@@ -44,7 +44,7 @@ sequenceDiagram
 The identity layer takes the customer from their access token, so one customer cannot start verification for another. It sends the code to the stored value, never to a value the application supplies, and records verification only if that value is still stored when the code is accepted. Other applications read the result in tokens, as of the customer's next sign-in, or from the account itself.
 
 :::tip Not Your Pattern?
-- If you need to stop repeated sign-in attempts or contain a compromised account, see [Account Protection](../../../guides/account-protection/overview).
+- If you need to stop repeated sign-in attempts or contain a compromised account, see [Protect Accounts from Sign-In Attacks and Compromise](../../account-protection/overview).
 - If you are building sign-up, sign-in, and recovery for a consumer application from the start, see [Secure Consumer Access to Your Application](../../b2c/).
 :::
 
