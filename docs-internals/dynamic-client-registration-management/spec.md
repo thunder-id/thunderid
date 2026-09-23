@@ -134,7 +134,7 @@ There is no `403`. A caller either holds the permission that governs every regis
 
 ### Configuration
 
-This feature adds no configuration keys. The existing dynamic client registration settings, `oauth.dcr.enabled` and `oauth.dcr.insecure`, are unchanged and are not consulted by the configuration endpoint, which is registered and authorized the same way regardless of them.
+This feature adds no configuration keys. The configuration endpoint is registered together with the registration endpoint, so `oauth.dcr.enabled` (default `true`) turns both on or off. `oauth.dcr.insecure` is not consulted by the configuration endpoint, which always requires the system permission.
 
 ## Requirements
 
