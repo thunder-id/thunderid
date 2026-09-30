@@ -46,7 +46,7 @@ func setExternalIdentity(execResp *providers.ExecutorResponse, connection *provi
 		delete(claims, key)
 	}
 	if sub != "" {
-		delete(claims, userAttributeSub)
+		delete(claims, claimSub)
 	}
 	identity := core.ExternalIdentity{Sub: sub, Claims: claims}
 	if connection != nil {
@@ -462,7 +462,7 @@ func validateFederatedIdentifierConsistency(ctx *providers.NodeContext, idpDTO *
 		return true
 	}
 
-	sub := systemutils.ConvertInterfaceValueToString(federatedIdentifiers[userAttributeSub])
+	sub := systemutils.ConvertInterfaceValueToString(federatedIdentifiers[claimSub])
 	earlier := core.GetExternalIdentity(ctx.RuntimeData)
 	if earlier != nil && earlier.Sub != "" && (earlier.IdpID != idpDTO.ID || earlier.Sub != sub) {
 		return false
