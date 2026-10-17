@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import type {TemplateWarning} from '@thunderid/configure-design';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
@@ -11,7 +12,7 @@ import {useProjectScope} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
 import {Alert, Box, Button, CircularProgress, Stack} from '@wso2/oxygen-ui';
 import {Home} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Navigate, useNavigate, useParams} from 'react-router';
 import useCreateNotificationTemplate from '../api/useCreateNotificationTemplate';
@@ -29,6 +30,7 @@ import {
   type TemplateColorScheme,
 } from '../models/notification-template';
 import type {CreateTemplateRequest} from '../models/requests';
+import areTemplateWarningsEqual from '../utils/areTemplateWarningsEqual';
 
 type CreateStep = 'organizationUnit' | 'template' | 'identity' | 'content';
 
@@ -92,6 +94,12 @@ export default function NotificationTemplateCreatePage({
   const [body, setBody] = useState('');
   const [colorScheme, setColorScheme] = useState<TemplateColorScheme>('light');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Computed by the preview (it holds the selected language) and shown on the fields.
+  const [warnings, setWarnings] = useState<TemplateWarning[]>([]);
+  // The preview reports on every recompute; keep the same array when nothing changed so the editor doesn't re-render.
+  const handleWarningsChange = useCallback((next: TemplateWarning[]): void => {
+    setWarnings((current) => (areTemplateWarningsEqual(current, next) ? current : next));
+  }, []);
 
   // A single-OU deployment adopts its only OU; otherwise the user's pick on the OU step.
   const soleOuId: string = !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
@@ -328,12 +336,14 @@ export default function NotificationTemplateCreatePage({
               setSubmitError(null);
             }}
             onColorSchemeChange={setColorScheme}
+            warnings={warnings}
           />
           <TemplatePreviewPanel
             channel={channel}
             subject={isEmail ? subject : undefined}
             body={body}
             colorScheme={colorScheme}
+            onWarningsChange={handleWarningsChange}
           />
         </Box>
       )}

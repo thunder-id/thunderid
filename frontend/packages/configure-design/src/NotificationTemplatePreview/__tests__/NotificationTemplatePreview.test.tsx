@@ -79,8 +79,9 @@ describe('NotificationTemplatePreview', () => {
     expect(emailSrcDoc()).toContain('<p>xy</p>');
   });
 
-  it('shows no warnings for supported, resolvable tokens', () => {
+  it('reports no warnings for supported, resolvable tokens', () => {
     setTranslations({'otp.subject': 'Your verification code'});
+    const onWarningsChange = vi.fn();
 
     render(
       <NotificationTemplatePreview
@@ -88,63 +89,156 @@ describe('NotificationTemplatePreview', () => {
         subject="{{t(otp.subject)}}"
         body="<p>{{ctx(otpCode)}}</p>"
         locale="en-US"
+        onWarningsChange={onWarningsChange}
       />,
     );
 
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
   });
 
   it('warns about an unsupported token', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{meta(application.name)}}" locale="en-US" />);
+    const onWarningsChange = vi.fn();
+    render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{meta(application.name)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
 
-    expect(screen.getByText(/is not a supported token/i)).toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'body', severity: 'error', code: 'unsupported', token: '{{meta(application.name)}}'},
+    ]);
+    // The editor shows warnings on the fields now; the preview no longer renders a banner.
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('warns when a design token is used in the subject', () => {
+    const onWarningsChange = vi.fn();
     render(
       <NotificationTemplatePreview
         channel="email"
         subject="{{design(palette.primary.main)}}"
         body="hi"
         locale="en-US"
+        onWarningsChange={onWarningsChange}
       />,
     );
 
-    expect(screen.getByText(/only allowed in the email body/i)).toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'subject', severity: 'error', code: 'designNotAllowed', token: '{{design(palette.primary.main)}}'},
+    ]);
   });
 
   it('warns when a translation has no value for the locale', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{t(missing.key)}}" locale="en-US" />);
+    const onWarningsChange = vi.fn();
+    render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{t(missing.key)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
 
-    expect(screen.getByText(/No translation for/i)).toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'body', severity: 'error', code: 'missingTranslation', token: '{{t(missing.key)}}'},
+    ]);
   });
 
   it('warns when an unknown context token is used', () => {
+    const onWarningsChange = vi.fn();
     render(
       <NotificationTemplatePreview
         channel="email"
         body="{{ctx(unknownKey)}}"
         locale="en-US"
         contextKeys={new Set(['otpCode'])}
+        onWarningsChange={onWarningsChange}
       />,
     );
 
-    expect(screen.getByText(/is not a recognized context value/i)).toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'body', severity: 'error', code: 'unknownContext', token: '{{ctx(unknownKey)}}'},
+    ]);
+  });
+
+  it('reports no warnings when it unmounts, so the caller clears them', () => {
+    const onWarningsChange = vi.fn();
+    const {unmount} = render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{meta(x)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'body', severity: 'error', code: 'unsupported', token: '{{meta(x)}}'},
+    ]);
+
+    unmount();
+
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it('clears the warnings once a bad token is fixed', () => {
+    const onWarningsChange = vi.fn();
+    const {rerender} = render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{meta(x)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
+    expect(onWarningsChange).toHaveBeenLastCalledWith([
+      {field: 'body', severity: 'error', code: 'unsupported', token: '{{meta(x)}}'},
+    ]);
+
+    rerender(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{ctx(otpCode)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
+
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
   });
 
   it('leaves ctx tokens unchecked when no context catalog is provided', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{ctx(unknownKey)}}" locale="en-US" />);
+    const onWarningsChange = vi.fn();
 
-    expect(screen.queryByText(/is not a recognized context value/i)).not.toBeInTheDocument();
+    render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{ctx(unknownKey)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
+
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
   });
 
   it('suppresses missing-translation warnings until translations have loaded', () => {
     // Fetch still in flight: translations empty and not yet successful.
     setTranslations({}, false);
+    const onWarningsChange = vi.fn();
 
-    render(<NotificationTemplatePreview channel="email" body="{{t(missing.key)}}" locale="en-US" />);
+    render(
+      <NotificationTemplatePreview
+        channel="email"
+        body="{{t(missing.key)}}"
+        locale="en-US"
+        onWarningsChange={onWarningsChange}
+      />,
+    );
 
-    expect(screen.queryByText(/No translation for/i)).not.toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
   });
 
   it('renders the resolved text for the SMS channel', () => {
@@ -156,18 +250,21 @@ describe('NotificationTemplatePreview', () => {
     expect(document.querySelector('iframe[title="Email preview"]')).toBeNull();
   });
 
-  it('shows a spinner and no warnings while the selected theme is loading (theme=null)', () => {
+  it('shows a spinner and reports no warnings while the selected theme is loading (theme=null)', () => {
+    const onWarningsChange = vi.fn();
+
     render(
       <NotificationTemplatePreview
         channel="email"
-        body="<p>{{design(palette.primary.main)}}</p>"
+        body="<p>{{design(palette.primary.main)}} {{meta(x)}}</p>"
         locale="en-US"
         theme={null}
+        onWarningsChange={onWarningsChange}
       />,
     );
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(onWarningsChange).toHaveBeenLastCalledWith([]);
     expect(document.querySelector('iframe[title="Email preview"]')).toBeNull();
   });
 });
