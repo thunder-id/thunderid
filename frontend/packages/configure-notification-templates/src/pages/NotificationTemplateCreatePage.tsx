@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
+import type {TemplateWarning} from '@thunderid/configure-design';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
 import {useProjectScope} from '@thunderid/configure-projects';
-import {getErrorMessage} from '@thunderid/utils';
+import {getErrorMessage, isEqual} from '@thunderid/utils';
 import {Alert, Box, Button, CircularProgress, Stack} from '@wso2/oxygen-ui';
 import {Home} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Navigate, useNavigate, useParams} from 'react-router';
 import useCreateNotificationTemplate from '../api/useCreateNotificationTemplate';
@@ -98,6 +99,12 @@ export default function NotificationTemplateCreatePage({
   const [body, setBody] = useState('');
   const [colorScheme, setColorScheme] = useState<TemplateColorScheme>('light');
   const [submitError, setSubmitError] = useState<string | null>(null);
+  // Computed by the preview panel (it holds the selected language) and shown on the fields.
+  const [warnings, setWarnings] = useState<TemplateWarning[]>([]);
+  // The panel reports on every recompute; keep the same array when nothing changed so the editor doesn't re-render.
+  const handleWarningsChange = useCallback((next: TemplateWarning[]): void => {
+    setWarnings((current) => (isEqual(current, next) ? current : next));
+  }, []);
 
   // A single-OU deployment adopts its only OU, once every lookup succeeded; otherwise the user's pick on the OU step.
   const soleOuId: string = !isInProject && !hasMultipleOUs && !isOuError && ouList.length === 1 ? ouList[0].id : '';
@@ -351,12 +358,14 @@ export default function NotificationTemplateCreatePage({
               setSubmitError(null);
             }}
             onColorSchemeChange={setColorScheme}
+            warnings={warnings}
           />
           <TemplatePreviewPanel
             channel={channel}
             subject={isEmail ? subject : undefined}
             body={body}
             colorScheme={colorScheme}
+            onWarningsChange={handleWarningsChange}
           />
         </Box>
       )}

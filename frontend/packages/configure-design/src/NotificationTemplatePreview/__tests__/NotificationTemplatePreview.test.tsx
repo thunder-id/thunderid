@@ -79,74 +79,6 @@ describe('NotificationTemplatePreview', () => {
     expect(emailSrcDoc()).toContain('<p>xy</p>');
   });
 
-  it('shows no warnings for supported, resolvable tokens', () => {
-    setTranslations({'otp.subject': 'Your verification code'});
-
-    render(
-      <NotificationTemplatePreview
-        channel="email"
-        subject="{{t(otp.subject)}}"
-        body="<p>{{ctx(otpCode)}}</p>"
-        locale="en-US"
-      />,
-    );
-
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('warns about an unsupported token', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{meta(application.name)}}" locale="en-US" />);
-
-    expect(screen.getByText(/is not a supported token/i)).toBeInTheDocument();
-  });
-
-  it('warns when a design token is used in the subject', () => {
-    render(
-      <NotificationTemplatePreview
-        channel="email"
-        subject="{{design(palette.primary.main)}}"
-        body="hi"
-        locale="en-US"
-      />,
-    );
-
-    expect(screen.getByText(/only allowed in the email body/i)).toBeInTheDocument();
-  });
-
-  it('warns when a translation has no value for the locale', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{t(missing.key)}}" locale="en-US" />);
-
-    expect(screen.getByText(/No translation for/i)).toBeInTheDocument();
-  });
-
-  it('warns when an unknown context token is used', () => {
-    render(
-      <NotificationTemplatePreview
-        channel="email"
-        body="{{ctx(unknownKey)}}"
-        locale="en-US"
-        contextKeys={new Set(['otpCode'])}
-      />,
-    );
-
-    expect(screen.getByText(/is not a recognized context value/i)).toBeInTheDocument();
-  });
-
-  it('leaves ctx tokens unchecked when no context catalog is provided', () => {
-    render(<NotificationTemplatePreview channel="email" body="{{ctx(unknownKey)}}" locale="en-US" />);
-
-    expect(screen.queryByText(/is not a recognized context value/i)).not.toBeInTheDocument();
-  });
-
-  it('suppresses missing-translation warnings until translations have loaded', () => {
-    // Fetch still in flight: translations empty and not yet successful.
-    setTranslations({}, false);
-
-    render(<NotificationTemplatePreview channel="email" body="{{t(missing.key)}}" locale="en-US" />);
-
-    expect(screen.queryByText(/No translation for/i)).not.toBeInTheDocument();
-  });
-
   it('renders the resolved text for the SMS channel', () => {
     setTranslations({'sms.body': 'Your code'});
 
@@ -156,7 +88,7 @@ describe('NotificationTemplatePreview', () => {
     expect(document.querySelector('iframe[title="Email preview"]')).toBeNull();
   });
 
-  it('shows a spinner and no warnings while the selected theme is loading (theme=null)', () => {
+  it('shows a spinner while the selected theme is loading (theme=null)', () => {
     render(
       <NotificationTemplatePreview
         channel="email"
@@ -167,7 +99,6 @@ describe('NotificationTemplatePreview', () => {
     );
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(document.querySelector('iframe[title="Email preview"]')).toBeNull();
   });
 });

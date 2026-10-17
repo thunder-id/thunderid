@@ -3,16 +3,10 @@
 
 import {type Theme} from '@thunderid/design';
 import {useGetTranslations} from '@thunderid/i18n';
-import {Alert, Box, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
+import {Box, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {useMemo, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
-import {
-  collectWarnings,
-  NOTIFICATION_NAMESPACE,
-  resolveForPreview,
-  type NotificationChannel,
-  type TemplateWarning,
-} from './templateTokens';
+import {NOTIFICATION_NAMESPACE, resolveForPreview, type NotificationChannel} from './templateTokens';
 
 export type {NotificationChannel} from './templateTokens';
 
@@ -40,22 +34,12 @@ export interface NotificationTemplatePreviewProps {
   /** Resolved theme (caller-provided). `undefined` → no theme, design tokens render empty; `null` → spinner. */
   theme?: Theme | null;
   colorScheme?: 'light' | 'dark';
-  /**
-   * ctx keys the runtime can inject (the catalog the editor offers). When set, a {{ctx(key)}} outside
-   * it is flagged; when omitted, ctx tokens are left unchecked.
-   */
-  contextKeys?: ReadonlySet<string>;
-  /**
-   * design keys the editor offers (the catalog). When set, a {{design(key)}} outside it is flagged,
-   * independent of the selected theme; when omitted, design tokens are left unchecked.
-   */
-  designKeys?: ReadonlySet<string>;
 }
 
 /**
  * Presentational live preview of a notification template (email/SMS) for a given locale,
  * theme and color scheme, rendered via GatePreview. Resolves {{t(key)}}; leaves {{ctx}}
- * and {{design}} literal; warns on tokens that won't render (see `collectWarnings`).
+ * and {{design}} literal. Callers get the warnings for the same template from `useTemplateWarnings`.
  * Reused by the flow step preview and the template editor.
  */
 export default function NotificationTemplatePreview({
@@ -65,13 +49,11 @@ export default function NotificationTemplatePreview({
   locale = undefined,
   theme = undefined,
   colorScheme = undefined,
-  contextKeys = undefined,
-  designKeys = undefined,
 }: NotificationTemplatePreviewProps): JSX.Element {
   const {t} = useTranslation('design');
 
   // Translations for the selected locale, notification namespace; disabled until a locale is set.
-  const {data: translationsData, isSuccess: translationsLoaded} = useGetTranslations({
+  const {data: translationsData} = useGetTranslations({
     language: locale ?? '',
     namespace: NOTIFICATION_NAMESPACE,
     enabled: Boolean(locale),
@@ -83,31 +65,11 @@ export default function NotificationTemplatePreview({
 
   // The theme {{design(...)}} tokens resolve against. No theme selected (undefined) means no design:
   // tokens resolve to empty, matching delivery for an app with no theme. null = the caller is still
-  // loading the selected theme (spinner below); don't warn on tokens we can't resolve yet.
+  // loading the selected theme (spinner below).
   const effectiveTheme = (theme ?? null) as Record<string, unknown> | null;
   const scheme = colorScheme ?? 'light';
   const chrome = PREVIEW_CHROME[scheme];
   const themeLoading = theme === null;
-
-  // Until translations have loaded (or when no locale is set), every {{t(key)}} would look missing;
-  // suppress those warnings so the preview doesn't flash false errors on load or language switch.
-  const skipMissingTranslation = !translationsLoaded;
-
-  const warnings = useMemo(
-    () =>
-      themeLoading
-        ? []
-        : collectWarnings({
-            subject,
-            body,
-            channel,
-            translations,
-            contextKeys,
-            designKeys,
-            skipMissingTranslation,
-          }),
-    [themeLoading, subject, body, channel, translations, contextKeys, designKeys, skipMissingTranslation],
-  );
 
   const opts = useMemo(
     () => ({translations, theme: effectiveTheme, colorScheme: scheme}),
@@ -173,16 +135,6 @@ export default function NotificationTemplatePreview({
 
   return (
     <Stack spacing={1.5} sx={{width: '100%'}}>
-      {warnings.length > 0 && (
-        <Stack spacing={1}>
-          {warnings.map((warning) => (
-            <Alert key={`${warning.code}:${warning.token}`} severity={warning.severity} sx={{py: 0.25}}>
-              {warningMessage(t, warning)}
-            </Alert>
-          ))}
-        </Stack>
-      )}
-
       {/* Floating card. Email renders the resolved HTML as a real document (iframe srcDoc) so
           {{design}}-driven styles, <style> blocks and body-level CSS apply like an email client;
           SMS renders the resolved text. */}
@@ -205,46 +157,4 @@ export default function NotificationTemplatePreview({
       </Box>
     </Stack>
   );
-}
-
-/** Maps a warning code to a localized message. */
-function warningMessage(
-  t: (key: string, defaultValue: string, options?: Record<string, unknown>) => string,
-  warning: TemplateWarning,
-): string {
-  const {code, token} = warning;
-  switch (code) {
-    case 'unsupported':
-      return t(
-        'notificationTemplatePreview.warnings.unsupported',
-        '"{{token}}" is not a supported token and will cause the template to fail to send.',
-        {token},
-      );
-    case 'designNotAllowed':
-      return t(
-        'notificationTemplatePreview.warnings.designNotAllowed',
-        'Design token "{{token}}" is only allowed in the email body, not here.',
-        {token},
-      );
-    case 'designUnresolved':
-      return t(
-        'notificationTemplatePreview.warnings.designUnresolved',
-        'Design token "{{token}}" is not a recognized design token; it may not render as expected.',
-        {token},
-      );
-    case 'missingTranslation':
-      return t(
-        'notificationTemplatePreview.warnings.missingTranslation',
-        'No translation for "{{token}}" in any language; the template will fail to send until it is added.',
-        {token},
-      );
-    case 'unknownContext':
-      return t(
-        'notificationTemplatePreview.warnings.unknownContext',
-        '"{{token}}" is not a recognized context value and will not be substituted when the template is sent.',
-        {token},
-      );
-    default:
-      return token;
-  }
 }

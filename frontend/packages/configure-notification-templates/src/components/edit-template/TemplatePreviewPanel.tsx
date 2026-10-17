@@ -1,11 +1,11 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {NotificationTemplatePreview} from '@thunderid/configure-design';
+import {NotificationTemplatePreview, useTemplateWarnings, type TemplateWarning} from '@thunderid/configure-design';
 import {useGetThemes, useGetTheme, type Theme} from '@thunderid/design';
 import {getDisplayNameForCode, I18nDefaultConstants, toFlagEmoji, useGetLanguages} from '@thunderid/i18n';
 import {Alert, Box, MenuItem, TextField, Typography} from '@wso2/oxygen-ui';
-import {useMemo, useState, type JSX} from 'react';
+import {useEffect, useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {CONTEXT_TOKEN_KEYS, DESIGN_TOKEN_KEYS} from '../../constants/template-tokens';
 import type {NotificationChannel, TemplateColorScheme} from '../../models/notification-template';
@@ -23,6 +23,8 @@ export interface TemplatePreviewPanelProps {
   body: string;
   /** Color scheme the email body is authored against. */
   colorScheme: TemplateColorScheme;
+  /** Receives the template's token warnings for the selected language, whatever the theme's state. */
+  onWarningsChange?: (warnings: TemplateWarning[]) => void;
 }
 
 /**
@@ -36,6 +38,7 @@ export default function TemplatePreviewPanel({
   subject = undefined,
   body,
   colorScheme,
+  onWarningsChange = undefined,
 }: TemplatePreviewPanelProps): JSX.Element {
   const {t} = useTranslation('notificationTemplates');
   const isEmail = channel === 'email';
@@ -57,6 +60,20 @@ export default function TemplatePreviewPanel({
 
   const [language, setLanguage] = useState('');
   const [themeId, setThemeId] = useState('');
+  const locale = language || defaultLocale;
+
+  // Warnings don't depend on the theme, so report them even while it loads or after it fails to load.
+  const warnings = useTemplateWarnings({
+    channel,
+    subject,
+    body,
+    locale,
+    contextKeys: CONTEXT_TOKEN_KEYS,
+    designKeys: DESIGN_TOKEN_KEYS,
+  });
+  useEffect(() => {
+    onWarningsChange?.(warnings);
+  }, [warnings, onWarningsChange]);
 
   // Selected theme drives the preview styling. No Theme: design tokens render empty, matching delivery
   // for an app with no theme. A fetch failure surfaces an error (below) rather than silently previewing
@@ -139,11 +156,9 @@ export default function TemplatePreviewPanel({
           channel={channel}
           subject={subject}
           body={body}
-          locale={language || defaultLocale}
+          locale={locale}
           theme={previewTheme}
           colorScheme={colorScheme}
-          contextKeys={CONTEXT_TOKEN_KEYS}
-          designKeys={DESIGN_TOKEN_KEYS}
         />
       )}
     </Box>
