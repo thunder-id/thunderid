@@ -138,15 +138,27 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 
 	recipient := userID
 	recipientAttr := authnprovidercm.UserAttributeUserID
+	heldSubject := userID
 
-	if recipient == "" && execResp.Status == providers.ExecFailure {
+	// No user was identified, so execResp already asks for input or carries the failure.
+	if recipient == "" {
+		destAttr, destValue := e.resolveOTPDestination(ctx)
 		if !isRegistrationFlow(ctx) {
 			logger.Debug(ctx.Context, "OTP generate: user not found, non-registration flow — aborting")
+			// A destination only a claim supplies names no user, and asking for it again would loop,
+			// since the prompt treats the claim as already supplied. An input the claims do not
+			// supply can still name the user, so it is asked for.
+			if execResp.Status == providers.ExecUserInputRequired && destValue != "" &&
+				!e.hasUnclaimedRequiredInput(ctx) {
+				execResp.Status = providers.ExecFailure
+				execResp.Error = errForEntityCategory(ErrEntityNotFound, categoryUnscoped)
+				execResp.Inputs = nil
+			}
 			return execResp, nil
 		}
-		// Registration: user does not exist yet — use the declared nodeInput attribute value
-		// directly as the OTP recipient so the session token is keyed to that identifier.
-		destAttr, destValue := e.resolveOTPDestination(ctx)
+		// Registration: user does not exist yet — use the declared nodeInput attribute value, or the
+		// claim that supplies it, directly as the OTP recipient so the session token is keyed to that
+		// identifier.
 		if destValue == "" {
 			execResp.Status = providers.ExecUserInputRequired
 			execResp.Error = nil
@@ -156,25 +168,26 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 
 		execResp.Status = ""
 		execResp.Error = nil
+		execResp.Inputs = nil
 		recipient = destValue
 		recipientAttr = destAttr
-	}
-
-	if execResp.Status == providers.ExecUserInputRequired {
-		return execResp, nil
+		heldSubject, err = e.claimedContactOwner(ctx, destAttr, destValue)
+		if err != nil {
+			return execResp, err
+		}
 	}
 
 	// A refusal that names no hold generates a code but skips delivery, so the step answers as a sent
 	// code does.
 	skipDelivery := false
-	if recipientAttr == authnprovidercm.UserAttributeUserID {
+	if heldSubject != "" {
 		plane := dispatchPlaneFor(ctx.FlowType)
 		// A pinned contact's code is a contact proof, which an automatic lock does not hold.
 		if proof != nil {
 			plane = providers.AccessPlaneVerification
 		}
 
-		withheld, stated, fault := e.accessGuard.heldAt(ctx.Context, recipient, plane,
+		withheld, stated, fault := e.accessGuard.heldAt(ctx.Context, heldSubject, plane,
 			providers.AuthenticationMethodOTP, logger)
 		if fault != nil {
 			return nil, fault
@@ -359,6 +372,30 @@ func (e *otpExecutor) resolveUserID(ctx *providers.NodeContext,
 	return *identifiedUserID, nil
 }
 
+// claimedContactOwner returns the user holding a contact the user search did not resolve, or "" when no
+// single user does. It serves only to check that user for a hold: the contact never names the user the flow
+// acts on.
+func (e *otpExecutor) claimedContactOwner(ctx *providers.NodeContext, attr, value string) (string, error) {
+	// The user search matches every attribute together, so finding nobody rules out an owner only when it
+	// searched on this contact alone.
+	if searched := e.buildSearchAttributes(ctx); len(searched) == 1 && searched[attr] == value {
+		return "", nil
+	}
+
+	ownerID, providerErr := e.entityProvider.IdentifyEntity(ctx.Context, map[string]interface{}{attr: value})
+	if providerErr != nil {
+		if providerErr.Code == entityprovider.ErrorCodeEntityNotFound ||
+			providerErr.Code == entityprovider.ErrorCodeAmbiguousEntity {
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to look up the owner of the claimed contact: %s", providerErr.Error())
+	}
+	if ownerID == nil {
+		return "", nil
+	}
+	return *ownerID, nil
+}
+
 // buildSearchAttributes collects non-OTP input values from UserInputs, RuntimeData, and ForwardedData
 // using the identifiers declared in NodeInputs.
 func (e *otpExecutor) buildSearchAttributes(ctx *providers.NodeContext) map[string]interface{} {
@@ -369,7 +406,8 @@ func (e *otpExecutor) buildSearchAttributes(ctx *providers.NodeContext) map[stri
 		inputs = e.getGenerateInputs(ctx)
 	}
 
-	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
+	// External claims are never searched on: a value the provider asserted would name an existing user
+	// the End-User never proved.
 	for _, input := range inputs {
 		if input.Identifier == userInputOTP || !isSearchableIdentifier(input.Identifier) {
 			continue
@@ -379,11 +417,6 @@ func (e *otpExecutor) buildSearchAttributes(ctx *providers.NodeContext) map[stri
 			continue
 		}
 		if v, ok := ctx.RuntimeData[input.Identifier]; ok && v != "" {
-			attrs[input.Identifier] = v
-			continue
-		}
-		// External claims are only a fallback and must never take priority over runtime data.
-		if v, ok := extIdentity.Claim(input.Identifier); ok && v != "" {
 			attrs[input.Identifier] = v
 			continue
 		}
@@ -456,12 +489,28 @@ func (e *otpExecutor) getAuthenticatedUser(authnCtx context.Context, ctx *provid
 	return authUser, authenticatedClaims, nil
 }
 
-// resolveOTPDestination returns the identifier and value of the first phone or email node input.
+// hasUnclaimedRequiredInput reports whether a required input that can name a user has no value among the
+// external identity's claims.
+func (e *otpExecutor) hasUnclaimedRequiredInput(ctx *providers.NodeContext) bool {
+	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
+	for _, input := range e.getGenerateInputs(ctx) {
+		if !input.Required || input.Identifier == userInputOTP || !isSearchableIdentifier(input.Identifier) {
+			continue
+		}
+		if value, ok := extIdentity.Claim(input.Identifier); !ok || value == "" {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveOTPDestination returns the identifier and value of the first phone or email node input that has a
+// value. A value from user input or runtime data in any of them comes before an external claim.
 // Channel is determined by input type or, as a fallback, by the well-known identifier names
 // (mobile_number, email), so flows that use TEXT_INPUT for these attributes work correctly.
 func (e *otpExecutor) resolveOTPDestination(ctx *providers.NodeContext) (attrName, attrValue string) {
-	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
-	for _, input := range ctx.NodeInputs {
+	var contacts []string
+	for _, input := range e.getGenerateInputs(ctx) {
 		isPhone := input.Type == providers.InputTypePhone || input.Identifier == common.AttributeMobileNumber
 		isEmail := input.Type == providers.InputTypeEmail || input.Identifier == common.AttributeEmail
 		if (!isPhone && !isEmail) || !isSearchableIdentifier(input.Identifier) {
@@ -473,14 +522,16 @@ func (e *otpExecutor) resolveOTPDestination(ctx *providers.NodeContext) (attrNam
 		if val, ok := ctx.RuntimeData[input.Identifier]; ok && val != "" {
 			return input.Identifier, val
 		}
-		// External claims are only a fallback and must never take priority over runtime data.
-		if val, ok := extIdentity.Claim(input.Identifier); ok && val != "" {
-			return input.Identifier, val
+		contacts = append(contacts, input.Identifier)
+	}
+
+	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
+	for _, contact := range contacts {
+		if val, ok := extIdentity.Claim(contact); ok && val != "" {
+			return contact, val
 		}
-		if val, ok := ctx.ForwardedData[input.Identifier]; ok {
-			if strVal, ok := val.(string); ok && strVal != "" {
-				return input.Identifier, strVal
-			}
+		if val, ok := ctx.ForwardedData[contact].(string); ok && val != "" {
+			return contact, val
 		}
 	}
 	return "", ""

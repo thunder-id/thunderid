@@ -713,6 +713,11 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_IdentifiedUserGetsTheSto
 		"without a stored mobile": {`{"username":"testuser"}`, func(ctx *providers.NodeContext) {
 			ctx.UserInputs[common.AttributeMobileNumber] = other
 		}, ""},
+		"without a stored mobile, over an external claim": {`{"username":"testuser"}`,
+			func(ctx *providers.NodeContext) {
+				ctx.RuntimeData[common.RuntimeKeyExternalIdentity] = externalIdentityEntry("idp-1", "sub-1",
+					map[string]interface{}{common.AttributeMobileNumber: other})
+			}, ""},
 	} {
 		suite.Run(name, func() {
 			suite.SetupTest()

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/thunder-id/thunderid/internal/flow/common"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
@@ -210,6 +211,45 @@ func (suite *AttributeCollectorTestSuite) TestExecute_Success() {
 	assert.NotNil(suite.T(), resp)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	suite.mockEntityProvider.AssertExpectations(suite.T())
+}
+
+// A user type saved before the reserved names were refused can still hold an attribute under one.
+func (suite *AttributeCollectorTestSuite) TestHasRequiredInputs_NeverWritesAReservedRuntimeKey() {
+	const reserved = common.RuntimeKeyLinkingCandidateUserIDs
+	for name, authnAttrs := range map[string]*providers.AttributesResponse{
+		"from the user profile": nil,
+		"from the authenticated user": {Attributes: map[string]*providers.AttributeResponse{
+			reserved: {Value: `["planted"]`}, "email": {Value: "user@example.com"},
+		}},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			authUser := newAuthenticatedAuthUser()
+			suite.mockAuthnProvider.On("GetUserAttributes", mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything).Return(authUser, authnAttrs, (*tidcommon.ServiceError)(nil))
+			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).Return(&providers.Entity{
+				ID:         testUserID,
+				Attributes: json.RawMessage(`{"linkingCandidateUserIds":"[\"planted\"]","email":"user@example.com"}`),
+			}, nil).Maybe()
+			execResp := &providers.ExecutorResponse{RuntimeData: map[string]string{}, AuthUser: authUser}
+
+			satisfied := suite.executor.HasRequiredInputs(&providers.NodeContext{
+				ExecutionID: "flow-123",
+				FlowType:    providers.FlowTypeAuthentication,
+				AuthUser:    authUser,
+				RuntimeData: map[string]string{userAttributeUserID: testUserID},
+				NodeInputs: []providers.Input{
+					{Identifier: reserved, Type: "string", Required: true},
+					{Identifier: "email", Type: "string", Required: true},
+				},
+				UserInputs: map[string]string{},
+			}, execResp)
+
+			suite.True(satisfied)
+			suite.NotContains(execResp.RuntimeData, reserved)
+			suite.Equal("user@example.com", execResp.RuntimeData["email"])
+		})
+	}
 }
 
 func (suite *AttributeCollectorTestSuite) TestExecute_UpdateUserFails() {

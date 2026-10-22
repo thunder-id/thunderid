@@ -817,7 +817,7 @@ func (s *FederatedMappingSuite) TestAuthzMapping_LocalGroupPlusMappedGroupCombin
 	}()
 
 	directGroupRoleID, err := testutils.CreateRole(testutils.Role{
-		Name: "Federated Direct Group Deleter Role " + s.nextSubject(),
+		Name: "Federated Direct Group Role " + s.nextSubject(),
 		OUID: s.ouID,
 		Permissions: []testutils.ResourcePermissions{
 			{ResourceServerID: s.authzResourceServerID, Permissions: []string{"delete"}},

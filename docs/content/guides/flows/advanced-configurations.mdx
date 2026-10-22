@@ -1029,14 +1029,16 @@ Generates a time-limited OTP, stores the session token in runtime data, and forw
 **How it identifies the user:**
 
 The executor resolves the OTP recipient in this order:
-1. **UserID from authenticated context**: if a prior executor (e.g., Identifier + Password) has already authenticated the user, the userID is read directly and the OTP is keyed to that user.
-2. **UserID from declared inputs**: if the user is not yet authenticated, the executor uses the declared node inputs (e.g., `mobile_number`) to look up the user in the user store.
-3. **Registration flows**: if no user is found and the flow type is registration, the first declared phone or email input value is used directly as the OTP recipient (since no user exists yet).
+1. **UserID from authenticated context**: if a prior executor (e.g., Identifier + Password or a federated sign-in with a local user) has already authenticated the user, the userID is read directly and the OTP is keyed to that user.
+2. **UserID from declared inputs**: if the user is not yet authenticated, the executor uses the declared node inputs (e.g., `mobile_number` or `email`) from user input, runtime data, or forwarded data to look up the user in the user store. A value the identity provider asserted as a claim never identifies a user.
+3. **Registration flows**: if no user is found and the flow type is registration, the first declared phone or email input value is used directly as the OTP recipient (since no user exists yet). A value the identity provider asserted is used here only as a fallback, after user input and runtime data of every declared input. If one existing user holds the contact and is suspended, the code is not sent. The user is looked up only for this check, and the flow does not act as that user.
+
+Outside registration, a destination that only a claim supplies does not identify a user. The node asks for the required inputs that the claims do not supply, such as a username. When the claims supply them all, it fails with a user-not-found error.
 
 **With a pinned contact:** After **Prepare Verification** pins an email address or mobile number, in any flow type, each code this node generates replaces the earlier one for that contact. An automatic lock on the user's one-time password does not hold back the code, and a suspension does. Without a pin, the node behaves as described above.
 
 **Input Configuration:**
-- `mobile_number` (optional): used to look up the user in the user store by their phone number. Required in non-authenticated flows where phone number is the user identifier.
+- `mobile_number` or `email` (optional): used to look up the user in the user store. Required in non-authenticated flows where that attribute is the user identifier.
 
 **Executor properties:**
 
@@ -1061,6 +1063,7 @@ The executor resolves the OTP recipient in this order:
 **Failure conditions:**
 - User not found for the provided phone number
 - User not identified and no identifying input declared
+- The user the OTP would reach is suspended (`FET-1114`, Account suspended)
 - Maximum OTP generation attempts exceeded (default: 3)
 - OTP service error
 
@@ -1314,8 +1317,11 @@ When delegated mode is disabled, these values are not applied. Provisioning alwa
 - In authentication flows, none or more than one of the application's allowed user types has self-registration enabled
 - User already exists with a conflicting unique attribute (in registration flows, prompts for a different value)
 - Required attribute validation failure
+- In any flow type, an account matched the identity but was never verified (`FET-1095`), for example when a flow reaches provisioning without passing through verification
 - Invalid or missing agent delegation settings
 - User or agent management service error
+
+Provisioning publishes `ACCOUNT_LINKED` with `link_method` set to `provisioned` when it records the link of a federated user it creates.
 
 Shared provisioning errors retain their codes while identifying the affected category as user or agent. A schema attribute conflict is reported for the relevant category. Connect correction paths to a prompt that can collect the failed attribute.
 
@@ -1440,7 +1446,7 @@ Looks up an existing user in the store by a submitted identifier (email, usernam
 
 **Prerequisites:** None.
 
-**View pairing:** Typically follows a View that collects an identifier (email, username, etc.). In federated flows, no View is needed: the identifier comes from the social executor's output.
+**View pairing:** Typically follows a View that collects an identifier (email, username, etc.). In federated flows, no View is needed, and the node does not read the identity provider's claims: it resolves the user from the users linked to the federated identity.
 
 **Input Configuration:** No registered defaults. Configure the identifier attribute(s) (e.g., `email`, `username`, `mobile_number`) as node inputs to specify which fields are used for the user store lookup.
 
@@ -1560,6 +1566,8 @@ Links a federated identity that has no recorded link to an existing account, aft
 
 When the identity is already linked (step 1) or the node has just recorded the link (step 4), it sets `entityState` to `exists` in runtime data.
 
+**Events and audit:** The node publishes `ACCOUNT_LINKED` when it records a link, `ACCOUNT_LINK_REJECTED` when the user refuses the match, and `ACCOUNT_LINK_FAILED` when a verification attempt ends without a link. A user who verifies the wrong account and then the right one produces `ACCOUNT_LINK_FAILED` and then `ACCOUNT_LINKED`. None of the events carries the federated subject. See [Event Types](../../../deployment/agent-analytics#event-types). `ACCOUNT_LINKED` does not prove that a link is stored: a user whose authentication provider stores no links is signed in and reported without one. Each link the provider records also writes a `user.linked_account.create` audit event with the connection as `connection_id`. A link write that is rejected or fails writes the same event with a failure outcome. A link [Provisioning](#user-provisioning-and-attributes) records for a new user is covered by that user's `user.create` audit event, which names no connection.
+
 The prompt details go into `AdditionalData` as `linkingPromptDetails`, a JSON array of `{"label","value"}` objects. There is one row for each local attribute that matched, so an `email` claim mapped to `username` that matches on both shows a `Username` row and an `Email` row. Each row is labeled with the attribute's display name in the matched accounts' user type schema, or with the attribute name when the schema gives none, and rows are ordered by attribute name. The values are the ones the connection supplied, so the prompt shows nothing about the matched accounts beyond the fact that one exists. It does not say how many matched. A view renders the list with a `KEY_VALUE_LIST` component whose `source` is `linkingPromptDetails`.
 
 Several accounts can match, for example when two users share a non-unique linking value, or when `email` matches one user's `username` and another user's `email`. The user does not pick one on the prompt. The account they verify is the one linked. If more than 10 accounts match, the node fails.
@@ -1603,7 +1611,7 @@ Flow validation rejects any other wiring, since the account that verified is che
 
 **Failure conditions:**
 - More than 10 accounts match the account-linking attributes, or one attribute matches several users held by a custom authn provider
-- The account that completed verification is not one of the candidates, and the identity saved before verification cannot be restored to prompt again
+- The account that completed verification is not one of the candidates, and the identity saved before verification cannot be restored to prompt again (`FET-1093`)
 - Recording the link is rejected
 - The node is reached a second time with nobody authenticated and no `REJECT` action forwarded, meaning the verification branch authenticated no one
 
@@ -2065,7 +2073,7 @@ Sends a transactional email using a configured template. Runs in the background:
 - **Recovery flows:** Send a password reset link to the user's registered email.
 
 **Prerequisites:**
-- `email` (required): the recipient email address must be resolvable before this executor runs. Resolved in priority order: the address **Prepare Verification** pinned → a constant node input → the user's address in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the address their external identity provider asserted, or else the address in user inputs if that user is the one signed in. When the flow knows the user, no other source is read, so an address an earlier step forwards (such as Generate Invite) or any other submitted address is not used. Otherwise: forwarded data from prior executors (e.g., Generate Invite, Magic Link) → runtime data → user inputs → claims from an external identity provider. The executor fails if none of these resolve to a non-empty address.
+- `email` (required): the recipient email address must be resolvable before this executor runs. Resolved in priority order: the address **Prepare Verification** pinned → a constant node input → the user's address in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else, only if that user is the one signed in, the address their external identity provider asserted or the address in user inputs. When the flow knows the user, no other source is read, so an address an earlier step forwards (such as Generate Invite) or any other submitted address is not used. Otherwise: forwarded data from prior executors (e.g., Generate Invite, Magic Link) → runtime data → user inputs → claims from an external identity provider. The executor fails if none of these resolve to a non-empty address.
 - `senderId` (required at runtime): the ID of the email provider the step sends through. A flow step does not use the server-wide default sender in [Notification Defaults](../../../deployment/configuration#notification-defaults); each step names its own provider. See [Configure an Email Provider](../../notifications/email-providers).
 
 **Skip delivery:** If `skipDelivery` is set to `true`, the executor returns complete immediately without sending anything. Use this in test environments. A skipped delivery does not count as a delivery for **Record Verification**.
@@ -2130,7 +2138,7 @@ Sends a transactional SMS using a configured template and sender. Runs in the ba
 **Recipient resolution order:**
 1. The number **Prepare Verification** pinned
 2. A constant node input
-3. The user's number in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the number their external identity provider asserted, or else the number in user inputs if that user is the one signed in. When the flow knows the user, no other source is read.
+3. The user's number in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else, only if that user is the one signed in, the number their external identity provider asserted or the number in user inputs. When the flow knows the user, no other source is read.
 4. Otherwise, user inputs, then runtime data, then claims from an external identity provider
 
 The number is read from the attribute named by the node's phone-type input, `mobile_number` by default.
@@ -2618,7 +2626,7 @@ Executes an HTTP request to an external endpoint, optionally retries on failure,
 | `headers` | Headers | No | - | HTTP headers as a map of strings |
 | `body` | Request Body | No | - | Request body (JSON object, only for POST/PUT/PATCH) |
 | `timeout` | Timeout (seconds) | No | 10s | Request timeout in seconds (max 20s) |
-| `responseMapping` | Response Mapping | No | - | Map response JSON fields for downstream executor use |
+| `responseMapping` | Response Mapping | No | - | Map response JSON fields for downstream executor use. A target key must not be one of the reserved flow-state names `externalIdentity`, `linkingCheckpoint`, `linkingVerificationRequested`, or `linkingCandidateUserIds`. Saving a flow that targets one is rejected, and a stored flow that does is skipped for that key at run time |
 | `errorHandling.failOnError` | Fail on Error | No | `false` | Whether HTTP error status codes cause flow failure |
 | `errorHandling.retryCount` | Retry Count | No | 0 | Number of retries on failure (max 5) |
 | `errorHandling.retryDelay` | Retry Delay (ms) | No | 0 | Delay between retries in milliseconds (max 5000ms) |
@@ -2930,6 +2938,8 @@ When one or more rules fail on a submission, the server returns `flowStatus: INC
 ## Default and Constant Input Values
 
 An input can carry a value from the flow definition. Set `defaultValue` on an input in the `inputs` of a TASK EXECUTION node or on an input of a PROMPT node. Set `constant` on an executor input only. Each node applies only its own inputs, so set the properties on every node that needs the value.
+
+An input identifier must not be one of the reserved flow-state names `externalIdentity`, `linkingCheckpoint`, `linkingVerificationRequested`, or `linkingCandidateUserIds`. Saving a flow that uses one is rejected.
 
 | Property | Type | Description |
 |---|---|---|

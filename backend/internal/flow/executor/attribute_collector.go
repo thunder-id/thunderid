@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/thunder-id/thunderid/internal/entityprovider"
+	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -141,6 +142,10 @@ func (a *attributeCollector) HasRequiredInputs(ctx *providers.NodeContext,
 		}
 
 		for _, input := range missingAttributes {
+			// A user type saved before these names were refused can still hold one.
+			if common.IsReservedRuntimeKey(input.Identifier) {
+				continue
+			}
 			attribute := authnUserAttrs.Attributes[input.Identifier]
 			if attribute != nil && !isEmptyAttribute(attribute.Value) {
 				// If the attribute is a password, do not retrieve it from the profile.
@@ -191,6 +196,10 @@ func (a *attributeCollector) HasRequiredInputs(ctx *providers.NodeContext,
 	}
 
 	for _, input := range missingInputs {
+		// A user type saved before these names were refused can still hold one.
+		if common.IsReservedRuntimeKey(input.Identifier) {
+			continue
+		}
 		attribute := userAttributes[input.Identifier]
 		if !isEmptyAttribute(attribute) {
 			// If the attribute is a password, do not retrieve it from the profile.

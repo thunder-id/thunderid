@@ -488,6 +488,33 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_UserNotFound
 	assert.Equal(suite.T(), providers.ExecUserInputRequired, resp.Status)
 }
 
+// A node that declares no inputs prompts for the default mobile number, so the number submitted at that
+// prompt is the destination.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_NoNodeInputs_UsesDefaultMobileInput() {
+	unchecked := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(suite.T())
+	suite.executor.accessGuard = newAccessGuard(unchecked)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}).
+		Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
+	suite.mockOTPService.On("GenerateOTP", mock.Anything, "+1234567890",
+		common.AttributeMobileNumber, mock.Anything).
+		Return("session-reg-3", "777888", int64(300), (*tidcommon.ServiceError)(nil))
+
+	ctx := &providers.NodeContext{
+		ExecutionID:  "exec-reg-3",
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{common.AttributeMobileNumber: "+1234567890"},
+		RuntimeData:  map[string]string{},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Equal(suite.T(), "session-reg-3", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+}
+
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_MaxAttemptsReached_ReturnsFailure() {
 	ctx := &providers.NodeContext{
 		ExecutionID:  "exec-5",
@@ -1131,6 +1158,307 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_DestinationF
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Equal(suite.T(), "session-fwd", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Authentication_ClaimDoesNotIdentifyUser() {
+	ctx := &providers.NodeContext{
+		ExecutionID:  "exec-claim-auth",
+		FlowType:     providers.FlowTypeAuthentication,
+		ExecutorMode: ExecutorModeGenerate,
+		NodeInputs: []providers.Input{
+			{Ref: "mobile_input", Identifier: common.AttributeMobileNumber,
+				Type: providers.InputTypePhone, Required: true},
+		},
+		UserInputs: map[string]string{},
+		RuntimeData: map[string]string{
+			common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-a", "sub-1",
+				map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}),
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
+	assert.Empty(suite.T(), resp.Inputs)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockOTPService.AssertNotCalled(suite.T(), "GenerateOTP",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Authentication_AsksForInputTheClaimsDoNotSupply() {
+	username := providers.Input{Identifier: "username", Type: providers.InputTypeText, Required: true}
+	optionalUsername := username
+	optionalUsername.Required = false
+	mobile := providers.Input{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone, Required: true}
+	cases := []struct {
+		name       string
+		inputs     []providers.Input
+		claims     map[string]interface{}
+		wantStatus providers.ExecutorStatus
+	}{
+		{
+			name: "required input missing", inputs: []providers.Input{username, mobile},
+			claims:     map[string]interface{}{common.AttributeMobileNumber: "+1234567890"},
+			wantStatus: providers.ExecUserInputRequired,
+		},
+		{
+			name: "only an optional input missing", inputs: []providers.Input{optionalUsername, mobile},
+			claims:     map[string]interface{}{common.AttributeMobileNumber: "+1234567890"},
+			wantStatus: providers.ExecFailure,
+		},
+		{
+			name: "every input claimed", inputs: []providers.Input{username, mobile},
+			claims: map[string]interface{}{
+				common.AttributeMobileNumber: "+1234567890", "username": "claimed",
+			},
+			wantStatus: providers.ExecFailure,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			resp, err := suite.executor.Execute(&providers.NodeContext{
+				ExecutionID:  "exec-claim-partial",
+				FlowType:     providers.FlowTypeAuthentication,
+				ExecutorMode: ExecutorModeGenerate,
+				NodeInputs:   tc.inputs,
+				UserInputs:   map[string]string{},
+				RuntimeData: map[string]string{
+					common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-a", "sub-1", tc.claims),
+				},
+			})
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.wantStatus, resp.Status)
+			if tc.wantStatus == providers.ExecUserInputRequired {
+				suite.Nil(resp.Error)
+				suite.Equal(tc.inputs, resp.Inputs)
+				return
+			}
+			suite.Require().NotNil(resp.Error)
+			suite.Empty(resp.Inputs)
+		})
+	}
+}
+
+func (suite *OTPExecutorTestSuite) TestResolveOTPDestination_ClaimIsAFallbackAcrossInputs() {
+	mobile := providers.Input{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone}
+	email := providers.Input{Identifier: common.AttributeEmail, Type: providers.InputTypeEmail}
+	claim := externalIdentityEntry("idp-a", "sub-1",
+		map[string]interface{}{common.AttributeMobileNumber: "+1234567890"})
+	cases := []struct {
+		name        string
+		userInputs  map[string]string
+		runtimeData map[string]string
+		forwarded   map[string]interface{}
+		wantAttr    string
+		wantValue   string
+	}{
+		{
+			name:       "typed value of a later input",
+			userInputs: map[string]string{common.AttributeEmail: "typed@example.com"},
+			wantAttr:   common.AttributeEmail, wantValue: "typed@example.com",
+		},
+		{
+			name:        "runtime value of a later input",
+			runtimeData: map[string]string{common.AttributeEmail: "runtime@example.com"},
+			wantAttr:    common.AttributeEmail, wantValue: "runtime@example.com",
+		},
+		{
+			name:      "claim over a forwarded value",
+			forwarded: map[string]interface{}{common.AttributeMobileNumber: "+1999999999"},
+			wantAttr:  common.AttributeMobileNumber, wantValue: "+1234567890",
+		},
+		{name: "claim alone", wantAttr: common.AttributeMobileNumber, wantValue: "+1234567890"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			runtimeData := map[string]string{common.RuntimeKeyExternalIdentity: claim}
+			for key, value := range tc.runtimeData {
+				runtimeData[key] = value
+			}
+			attr, value := suite.executor.resolveOTPDestination(&providers.NodeContext{
+				NodeInputs:    []providers.Input{mobile, email},
+				UserInputs:    tc.userInputs,
+				RuntimeData:   runtimeData,
+				ForwardedData: tc.forwarded,
+			})
+			suite.Equal(tc.wantAttr, attr)
+			suite.Equal(tc.wantValue, value)
+		})
+	}
+}
+
+// A code goes to a contact only a claim supplies unless the one user holding it is held. That user is
+// never recorded as the user the flow acts on.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_DestinationFromClaim() {
+	owner := testOTPUserID
+	cases := []struct {
+		name string
+		// ownerID and lookupErr are the answer to the lookup of the contact's owner.
+		ownerID    *string
+		lookupErr  *entityprovider.EntityProviderError
+		decision   *providers.AccessDecision
+		wantStatus providers.ExecutorStatus
+		wantSkip   bool
+		wantError  string
+		wantErr    bool
+	}{
+		{
+			name:       "nobody holds the contact",
+			lookupErr:  &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound},
+			wantStatus: providers.ExecComplete,
+		},
+		{
+			name:       "several users hold the contact",
+			lookupErr:  &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeAmbiguousEntity},
+			wantStatus: providers.ExecComplete,
+		},
+		{
+			name: "holder admitted", ownerID: &owner, decision: &providers.AccessDecision{Admitted: true},
+			wantStatus: providers.ExecComplete,
+		},
+		{
+			name: "holder held, hold not stated", ownerID: &owner, decision: &providers.AccessDecision{},
+			wantStatus: providers.ExecComplete, wantSkip: true,
+		},
+		{
+			name: "holder suspended", ownerID: &owner,
+			decision:   &providers.AccessDecision{Reason: providers.AccessRefusalReasonSuspended},
+			wantStatus: providers.ExecFailure, wantError: ErrAccountSuspended.Code,
+		},
+		{
+			name:      "lookup failed",
+			lookupErr: &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeSystemError},
+			wantErr:   true,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+				map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}).
+				Return(tc.ownerID, tc.lookupErr).Once()
+			if tc.decision != nil {
+				suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), testOTPUserID,
+					providers.AccessPlaneRecovery, providers.AuthenticationMethodOTP, *tc.decision, nil))
+			}
+			if tc.wantStatus == providers.ExecComplete {
+				suite.mockOTPService.On("GenerateOTP", mock.Anything, "+1234567890",
+					common.AttributeMobileNumber, mock.Anything).
+					Return("session-claim", "556677", int64(300), (*tidcommon.ServiceError)(nil)).Once()
+			}
+
+			resp, err := suite.executor.Execute(&providers.NodeContext{
+				ExecutionID:  "exec-reg-claim",
+				FlowType:     providers.FlowTypeRegistration,
+				ExecutorMode: ExecutorModeGenerate,
+				NodeInputs: []providers.Input{
+					{Ref: "mobile_input", Identifier: common.AttributeMobileNumber,
+						Type: providers.InputTypePhone, Required: true},
+				},
+				UserInputs: map[string]string{},
+				RuntimeData: map[string]string{
+					common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-a", "sub-1",
+						map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}),
+				},
+			})
+
+			suite.Require().Equal(tc.wantErr, err != nil)
+			if tc.wantErr {
+				return
+			}
+			suite.Equal(tc.wantStatus, resp.Status)
+			suite.Empty(resp.Inputs)
+			suite.NotContains(resp.RuntimeData, userAttributeUserID)
+			suite.Equal(tc.wantSkip, resp.RuntimeData[common.RuntimeKeySkipDelivery] == dataValueTrue)
+			if tc.wantError != "" {
+				suite.Require().NotNil(resp.Error)
+				suite.Equal(tc.wantError, resp.Error.Code)
+				return
+			}
+			suite.Equal("session-claim", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+		})
+	}
+}
+
+// A search that matched nobody covered the contact only when it searched on that contact alone, so a
+// contact entered next to another attribute still has its owner checked for a hold.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_ChecksOwnerOfContactSearchedWithOthers() {
+	owner := testOTPUserID
+	notFound := &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound}
+	contact := map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}
+	cases := []struct {
+		name       string
+		userInputs map[string]string
+		forwarded  map[string]interface{}
+		// claim is the mobile number the external identity carries.
+		claim    string
+		searched map[string]interface{}
+		wantSkip bool
+	}{
+		{
+			name:       "searched with another attribute",
+			userInputs: map[string]string{common.AttributeMobileNumber: "+1234567890", "username": "newcomer"},
+			searched: map[string]interface{}{
+				common.AttributeMobileNumber: "+1234567890", "username": "newcomer",
+			},
+			wantSkip: true,
+		},
+		{
+			name:      "searched with another value",
+			forwarded: map[string]interface{}{common.AttributeMobileNumber: "+1999999999"},
+			claim:     "+1234567890",
+			searched:  map[string]interface{}{common.AttributeMobileNumber: "+1999999999"},
+			wantSkip:  true,
+		},
+		{
+			name:       "searched alone",
+			userInputs: map[string]string{common.AttributeMobileNumber: "+1234567890"},
+			searched:   contact,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, tc.searched).
+				Return((*string)(nil), notFound).Once()
+			if tc.wantSkip {
+				suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, contact).
+					Return(&owner, (*entityprovider.EntityProviderError)(nil)).Once()
+				suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), testOTPUserID,
+					providers.AccessPlaneRecovery, providers.AuthenticationMethodOTP, providers.AccessDecision{}, nil))
+			}
+			suite.mockOTPService.On("GenerateOTP", mock.Anything, "+1234567890",
+				common.AttributeMobileNumber, mock.Anything).
+				Return("session-contact", "556677", int64(300), (*tidcommon.ServiceError)(nil)).Once()
+
+			runtimeData := map[string]string{}
+			if tc.claim != "" {
+				runtimeData[common.RuntimeKeyExternalIdentity] = externalIdentityEntry("idp-a", "sub-1",
+					map[string]interface{}{common.AttributeMobileNumber: tc.claim})
+			}
+			resp, err := suite.executor.Execute(&providers.NodeContext{
+				ExecutionID:  "exec-reg-contact",
+				FlowType:     providers.FlowTypeRegistration,
+				ExecutorMode: ExecutorModeGenerate,
+				NodeInputs: []providers.Input{
+					{Identifier: "username", Type: providers.InputTypeText, Required: true},
+					{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone, Required: true},
+				},
+				UserInputs:    tc.userInputs,
+				RuntimeData:   runtimeData,
+				ForwardedData: tc.forwarded,
+			})
+
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecComplete, resp.Status)
+			suite.NotContains(resp.RuntimeData, userAttributeUserID)
+			suite.Equal(tc.wantSkip, resp.RuntimeData[common.RuntimeKeySkipDelivery] == dataValueTrue)
+			suite.mockEntityProvider.AssertExpectations(suite.T())
+		})
+	}
 }
 
 // resolveUserID: userID already in RuntimeData (early return path)

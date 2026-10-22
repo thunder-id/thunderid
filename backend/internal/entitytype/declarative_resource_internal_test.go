@@ -257,6 +257,18 @@ func TestValidateEntityType(t *testing.T) {
 			wantErr: true,
 			errMsg:  "schema definition is required",
 		},
+		{
+			name: "attribute named after flow state rejected",
+			schema: &EntityType{
+				ID:          "schema-1",
+				Handle:      "valid-schema",
+				DisplayName: "Valid Schema",
+				OUID:        "ou-1",
+				Schema:      json.RawMessage(`{"linkingCheckpoint":{"type":"string"}}`),
+			},
+			wantErr: true,
+			errMsg:  "attribute name 'linkingCheckpoint' is reserved",
+		},
 	}
 
 	for _, tc := range testCases {

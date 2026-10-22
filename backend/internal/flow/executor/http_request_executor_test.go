@@ -527,6 +527,32 @@ func (suite *HTTPRequestExecutorTestSuite) TestExecute_ResponseMapping() {
 	assert.Empty(suite.T(), execResp.RuntimeData["data"])
 }
 
+func (suite *HTTPRequestExecutorTestSuite) TestExecute_ResponseMapping_SkipsReservedKey() {
+	suite.mockServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		err := json.NewEncoder(w).Encode(map[string]interface{}{"cp": "forged", "ok": "fine"})
+		assert.NoError(suite.T(), err)
+	}))
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "test-flow",
+		NodeProperties: map[string]interface{}{
+			"url": suite.mockServer.URL + "/api/data",
+			"responseMapping": `{"linkingCheckpoint": "response.data.cp", ` +
+				`"externalIdentity": "response.data.cp", "mapped": "response.data.ok"}`,
+		},
+		UserInputs:  make(map[string]string),
+		RuntimeData: make(map[string]string),
+	}
+
+	execResp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), "fine", execResp.RuntimeData["mapped"])
+	assert.NotContains(suite.T(), execResp.RuntimeData, "linkingCheckpoint")
+	assert.NotContains(suite.T(), execResp.RuntimeData, "externalIdentity")
+}
+
 func (suite *HTTPRequestExecutorTestSuite) TestExecute_DefaultMethod() {
 	suite.mockServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(suite.T(), "GET", r.Method)
