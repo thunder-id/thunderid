@@ -37,6 +37,7 @@ catalog:
   '@testing-library/jest-dom': 6.9.1
   '@testing-library/react': 16.3.0
   '@testing-library/user-event': 14.6.1
+  '@thunderid/browser': 1.28.0
   '@thunderid/react': 1.30.0
   '@thunderid/react-router': 1.25.0
   '@types/lodash-es': 4.17.12
