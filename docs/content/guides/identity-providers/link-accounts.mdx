@@ -86,6 +86,7 @@ A link cannot be removed without deleting the user, so verify the provider befor
 | A matching user never sees the link prompt | No linking attributes are configured, the provider sent none of them, or the flow has no **Account Linking** step. |
 | Sign-in fails for an identity linked to several accounts | The flow uses **Account Linking with Verification**. Use the account selection widget instead. |
 | Registration fails with **User already exists** | The identity was linked before this sign-in, and the federated sign-in step does not allow registration with an existing user, or several users hold the link. See [Provisioning](../../flows/advanced-configurations#user-provisioning-and-attributes). |
+| Sign-in fails with `FET-1095` | A user matched the identity but no verification settled it, so provisioning refuses to run. Check that every path from the linking prompt returns to the **Account Linking** step after verification. |
 | The direct authentication API does not link users | It cannot show a prompt, so it signs in only users with recorded links. |
 
 ## Next Steps

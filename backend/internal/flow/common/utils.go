@@ -19,3 +19,11 @@ func LookupRuntimeDataOrShared(runtimeData, sharedRuntimeData map[string]string,
 	value, ok := sharedRuntimeData[key]
 	return value, ok
 }
+
+// IsReservedRuntimeKey reports whether key names RuntimeData state that only its own executors may
+// write. Configuration must not name it as a key an executor writes, such as a user schema attribute
+// the attribute collector copies or an HTTP request response mapping target.
+func IsReservedRuntimeKey(key string) bool {
+	return key == RuntimeKeyExternalIdentity || key == RuntimeKeyLinkingCheckpoint ||
+		key == RuntimeKeyLinkingVerificationRequested || key == RuntimeKeyLinkingCandidateUserIDs
+}
