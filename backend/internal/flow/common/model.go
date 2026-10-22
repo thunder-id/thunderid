@@ -14,6 +14,14 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
+// IsReservedRuntimeKey reports whether key names RuntimeData state that only its own executors may
+// write. Configuration must not name it as a key an executor writes, such as a user schema attribute
+// the attribute collector copies or an HTTP request response mapping target.
+func IsReservedRuntimeKey(key string) bool {
+	return key == RuntimeKeyExternalIdentity || key == RuntimeKeyLinkingCheckpoint ||
+		key == RuntimeKeyLinkingVerificationRequested || key == RuntimeKeyLinkingCandidateUserIDs
+}
+
 // PrepareValidationRules compiles the regex pattern of every regex rule in place.
 // An empty or non-string regex value is treated as a no-op.
 func PrepareValidationRules(rules []providers.ValidationRule) error {

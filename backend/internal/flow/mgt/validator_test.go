@@ -2529,6 +2529,48 @@ func (s *ValidatorTestSuite) TestValidateSSOCheckExecutor_ValidPair() {
 	s.Nil(err)
 }
 
+func (s *ValidatorTestSuite) TestValidateHTTPRequestExecutor_ResponseMapping() {
+	cases := []struct {
+		name     string
+		mapping  interface{}
+		rejected string
+	}{
+		{"map with ordinary keys", map[string]interface{}{"riskScore": "data.score"}, ""},
+		{"map targeting externalIdentity", map[string]interface{}{"externalIdentity": "data"}, "externalIdentity"},
+		{"JSON string targeting linkingCheckpoint", `{"linkingCheckpoint":"data"}`, "linkingCheckpoint"},
+		{"JSON string targeting linkingCheckpoint beside an overflowing number",
+			`{"linkingCheckpoint":"response.status","unused":1e400}`, "linkingCheckpoint"},
+		{"map targeting linkingVerificationRequested", map[string]interface{}{"linkingVerificationRequested": "data"},
+			"linkingVerificationRequested"},
+		{"map targeting linkingCandidateUserIds", map[string]interface{}{"linkingCandidateUserIds": "data"},
+			"linkingCandidateUserIds"},
+		{"unparsable JSON string", `{`, ""},
+		{"absent", nil, ""},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			node := &providers.NodeDefinition{
+				ID:         "http",
+				Type:       string(common.NodeTypeTaskExecution),
+				Executor:   &providers.ExecutorDefinition{Name: executor.ExecutorNameHTTPRequest},
+				Properties: map[string]interface{}{},
+			}
+			if tc.mapping != nil {
+				node.Properties["responseMapping"] = tc.mapping
+			}
+			err := s.v.validateExecutorSpecificConstraints(node, nil, nil, "")
+			if tc.rejected == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Contains(err.ErrorDescription.DefaultValue, "must not target the reserved key")
+			s.Equal(tc.rejected, err.ErrorDescription.Params["targetKey"])
+		})
+	}
+}
+
 func (s *ValidatorTestSuite) TestValidateSSOCheckExecutor_CheckpointRefNotString() {
 	node := &providers.NodeDefinition{
 		ID:         "sso-check",

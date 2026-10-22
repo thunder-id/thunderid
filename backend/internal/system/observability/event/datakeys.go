@@ -74,6 +74,10 @@ var DataKey = struct {
 	// Attribute Verification Keys. Names the verified attribute, never its value.
 	Attribute          string
 	InvalidationReason string
+	// Account Linking Keys. LinkMethod is "verified" or "provisioned".
+	IdpID          string
+	LinkMethod     string
+	CandidateCount string
 
 	// Session & Delivery Keys
 	SessionID  string
@@ -148,6 +152,10 @@ var DataKey = struct {
 	// Attribute Verification Keys
 	Attribute:          "attribute",
 	InvalidationReason: "invalidation_reason",
+	// Account Linking Keys
+	IdpID:          "idp_id",
+	LinkMethod:     "link_method",
+	CandidateCount: "candidate_count",
 
 	// Session & Delivery Keys
 	SessionID:  "session_id",

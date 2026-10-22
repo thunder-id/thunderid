@@ -403,6 +403,12 @@ func (s *PayloadTestSuite) TestValidate() {
 		{"a user lock with its authentication method", EventUserLock,
 			NewPayload(ctx, testTarget, ActionLock, OutcomeSucceeded).WithSubject(testTarget).
 				WithDetails(map[string]string{DetailAuthenticationMethod: "credential"}), nil},
+		{"a user link with its connection", EventUserLinkedAccountCreate,
+			NewPayload(ctx, testTarget, ActionUpdate, OutcomeSucceeded).WithSubject(testTarget).
+				WithDetails(map[string]string{DetailConnectionID: "conn-1"}), nil},
+		{"a user link with the federated subject", EventUserLinkedAccountCreate,
+			NewPayload(ctx, testTarget, ActionUpdate, OutcomeSucceeded).
+				WithDetails(map[string]string{"sub": "federated-1"}), errDetailNotAllowed},
 		{"a user unlock", EventUserUnlock,
 			NewPayload(ctx, testTarget, ActionUnlock, OutcomeSucceeded), nil},
 		{"a user suspend", EventUserSuspend,

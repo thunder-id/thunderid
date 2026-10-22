@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -299,6 +300,50 @@ func (suite *OAuthUtilsTestSuite) TestBuildUserInfoRequestWithInvalidURL() {
 	suite.Nil(req)
 	suite.NotNil(err)
 	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (suite *OAuthUtilsTestSuite) TestSendUserInfoRequestKeepsLargeNumericIDExact() {
+	cases := []struct {
+		name    string
+		body    string
+		wantSub string
+	}{
+		{"numeric id", `{"id":1234567890123456789}`, "1234567890123456789"},
+		{"neighboring numeric id", `{"id":1234567890123456790}`, "1234567890123456790"},
+		{"lowercase id beside uppercase ID", `{"id":42,"ID":7}`, "42"},
+		{"numeric id beside an empty sub", `{"sub":"","id":1234567890123456789}`, "1234567890123456789"},
+		{"whole number with a fraction", `{"id":42.0}`, "42"},
+		{"whole number with an exponent", `{"id":4.2e1}`, "42"},
+		{"string sub", `{"sub":"user123"}`, "user123"},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			mockHTTPClient := httpmock.NewHTTPClientInterfaceMock(suite.T())
+			req, _ := http.NewRequest("GET", "https://localhost:8090/userinfo", nil)
+			mockHTTPClient.On("Do", req).Return(&http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(tc.body)),
+			}, nil)
+
+			resp, err := sendUserInfoRequest(req, mockHTTPClient, log.GetLogger())
+			suite.Nil(err)
+			ProcessSubClaim(resp)
+			suite.Equal(tc.wantSub, resp["sub"])
+		})
+	}
+}
+
+func (suite *OAuthUtilsTestSuite) TestSendUserInfoRequestKeepsIDBesideSubAsNumber() {
+	mockHTTPClient := httpmock.NewHTTPClientInterfaceMock(suite.T())
+	req, _ := http.NewRequest("GET", "https://localhost:8090/userinfo", nil)
+	mockHTTPClient.On("Do", req).Return(&http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(`{"sub":"user123","id":42}`)),
+	}, nil)
+
+	resp, err := sendUserInfoRequest(req, mockHTTPClient, log.GetLogger())
+	suite.Nil(err)
+	suite.Equal(float64(42), resp["id"])
 }
 
 func (suite *OAuthUtilsTestSuite) TestSendUserInfoRequestSuccess() {

@@ -22,6 +22,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/role"
+	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/user"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -32,6 +33,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
 	"github.com/thunder-id/thunderid/tests/mocks/groupmock"
+	"github.com/thunder-id/thunderid/tests/mocks/observabilityprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/rolemock"
 	"github.com/thunder-id/thunderid/tests/mocks/usermgtprovidermock"
 )
@@ -96,7 +98,7 @@ func (suite *ProvisioningExecutorTestSuite) SetupTest() {
 	suite.executor = newProvisioningExecutor(suite.mockFlowFactory,
 		suite.mockGroupService, suite.mockRoleService, suite.mockRoleAssignmentService, suite.mockEntityProvider,
 		suite.mockUserMgtProvider, suite.mockAgentMgtProvider, suite.mockEntityTypeService,
-		suite.mockAuthnProvider)
+		suite.mockAuthnProvider, nil)
 }
 
 // expectSchemaForProvisioning sets up the schema service mocks for Execute tests.
@@ -989,7 +991,7 @@ func (suite *ProvisioningExecutorTestSuite) newExecutorWithNodeInputs(inputs []p
 	return newProvisioningExecutor(mockFlowFactory,
 		suite.mockGroupService, suite.mockRoleService, suite.mockRoleAssignmentService, suite.mockEntityProvider,
 		suite.mockUserMgtProvider, suite.mockAgentMgtProvider, suite.mockEntityTypeService,
-		suite.mockAuthnProvider)
+		suite.mockAuthnProvider, nil)
 }
 
 func (suite *ProvisioningExecutorTestSuite) TestGetAttributesForProvisioning_FilteredPath_RequiredAttrFromUserInputs() {
@@ -5537,6 +5539,35 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_ProvisionsAndL
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
+// Provisioning a federated identity publishes the link it wrote, against the new account and the
+// connection, without the federated subject.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_PublishesProvisionedLink() {
+	published := []*providers.Event{}
+	obs := observabilityprovidermock.NewObservabilityProviderMock(suite.T())
+	obs.EXPECT().IsEnabled().Return(true)
+	obs.EXPECT().PublishEvent(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, evt *providers.Event) { published = append(published, evt) })
+	suite.executor.observability = obs
+	suite.expectSchemaForProvisioning()
+	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
+		Return(&providers.User{ID: testNewUserID, OUID: testOUID, Type: testUserType},
+			(*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(suite.federatedCtx(false))
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Require().Len(published, 1)
+	evt := published[0]
+	suite.Equal(string(event.EventTypeAccountLinked), evt.Type)
+	suite.Equal(testNewUserID, evt.Data[event.DataKey.Subject])
+	suite.Equal(testFederatedIdpID, evt.Data[event.DataKey.IdpID])
+	suite.Equal(linkMethodProvisioned, evt.Data[event.DataKey.LinkMethod])
+	for _, value := range evt.Data {
+		suite.NotEqual(testFederatedSub, value)
+	}
+}
+
 // Several users hold the link and no Resolve User node picked one. Provisioning would add another
 // holder on every sign-in, so the node fails instead.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_AmbiguousAuthenticationDoesNotProvision() {
@@ -5847,11 +5878,35 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_RegistrationWi
 	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser")
 }
 
+// The same in an authentication flow: a signed-in user does not skip the unsettled candidates, so
+// a failed linking cycle never completes as the account that signed in. GetEntityReference is not
+// stubbed, so the candidate check must run before the signed-in shortcut.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_AuthenticationWithSignedInCandidateFails() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAuthentication,
+		AuthUser:    newAuthenticatedAuthUser(),
+		RuntimeData: map[string]string{
+			common.RuntimeKeyLinkingCandidateUserIDs: `["` + testExistingUser123ID + `"]`,
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
+	assert.Equal(suite.T(), ErrUnverifiedLinkingCandidate.Code, resp.Error.Code)
+	suite.mockAuthnProvider.AssertNotCalled(suite.T(), "GetEntityReference", mock.Anything, mock.Anything)
+	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser")
+}
+
 // OpenID4VP marks users eligible for provisioning but sets no connection id, so it must keep
 // using the attribute path rather than falling into the federated branch.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_NoFederatedIdentifiers_UsesAttributePath() {
 	suite.expectSchemaForProvisioning()
 
+	// No link is written, so nothing is published: the mock fails on an unexpected call.
+	suite.executor.observability = observabilityprovidermock.NewObservabilityProviderMock(suite.T())
 	ctx := suite.federatedCtx(false)
 	ctx.RuntimeData[common.RuntimeKeyExternalIdentity] = externalIdentityEntry("", "", federatedTestClaims())
 	// Claims are saved for required attributes only.

@@ -72,6 +72,9 @@ var eventTypeToCategory = map[providers.EventType]EventCategory{
 	EventTypeIdentityLocked:                 CategoryAuthentication,
 	EventTypeIdentitySelfUnlocked:           CategoryAuthentication,
 	EventTypeIdentitySelfUnlockFailed:       CategoryAuthentication,
+	EventTypeAccountLinked:                  CategoryAuthentication,
+	EventTypeAccountLinkRejected:            CategoryAuthentication,
+	EventTypeAccountLinkFailed:              CategoryAuthentication,
 
 	// Administration events
 	EventTypeIdentitySuspended:          CategoryAdministration,

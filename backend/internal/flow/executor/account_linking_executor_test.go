@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"testing"
@@ -16,12 +17,14 @@ import (
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
+	"github.com/thunder-id/thunderid/tests/mocks/observabilityprovidermock"
 )
 
 type AccountLinkingExecutorTestSuite struct {
@@ -50,7 +53,7 @@ func (suite *AccountLinkingExecutorTestSuite) SetupTest() {
 		[]providers.Input{}, mock.Anything).Return(suite.mockBaseExecutor)
 
 	suite.executor = newAccountLinkingExecutor(suite.mockFlowFactory, suite.mockAuthnProvider,
-		suite.mockEntityTypeService)
+		suite.mockEntityTypeService, nil)
 }
 
 // linkingCandidateID is the account every test here matches on, and linkingOtherCandidateID the
@@ -226,7 +229,49 @@ func (suite *AccountLinkingExecutorTestSuite) TestExecute_NoCandidateCompletesAs
 
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
-	assert.NotContains(suite.T(), resp.RuntimeData, common.RuntimeKeyLinkingCandidateUserIDs)
+	assert.Empty(suite.T(), resp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs])
+}
+
+// Candidates an earlier failed cycle left behind are cleared when a later sign-in resolves through its
+// link, so provisioning does not fail that sign-in on them.
+func (suite *AccountLinkingExecutorTestSuite) TestExecute_AuthenticatedUserClearsStaleCandidates() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-1",
+		FlowType:    providers.FlowTypeAuthentication,
+		AuthUser:    authenticatedAuthUser(),
+		RuntimeData: map[string]string{common.RuntimeKeyLinkingCandidateUserIDs: `["user-2"]`},
+	}
+	suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, &providers.EntityReference{EntityID: "user-1"},
+			(*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	stale, written := resp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs]
+	assert.True(suite.T(), written)
+	assert.Empty(suite.T(), stale)
+}
+
+// Stale candidates are cleared for an ambiguous identity too, which skips matching.
+func (suite *AccountLinkingExecutorTestSuite) TestExecute_AmbiguousIdentityClearsStaleCandidates() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-1",
+		FlowType:    providers.FlowTypeAuthentication,
+		AuthUser:    authenticatedAuthUser(),
+		RuntimeData: map[string]string{
+			common.RuntimeKeyEntityState:             entityStateAmbiguous,
+			common.RuntimeKeyLinkingCandidateUserIDs: `["user-2"]`,
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	stale, written := resp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs]
+	assert.True(suite.T(), written)
+	assert.Empty(suite.T(), stale)
 }
 
 // Nobody authenticated at all: GetEntityReference must not be called, and being unauthenticated is
@@ -425,7 +470,7 @@ func (suite *AccountLinkingExecutorTestSuite) TestExecute_UnrestorableSavedAuthU
 		suite.Run(name, func() {
 			mockAuthnProvider := managermock.NewAuthnProviderManagerMock(suite.T())
 			executor := newAccountLinkingExecutor(suite.mockFlowFactory, mockAuthnProvider,
-				suite.mockEntityTypeService)
+				suite.mockEntityTypeService, nil)
 			ctx := &providers.NodeContext{
 				ExecutionID: "flow-1",
 				FlowType:    providers.FlowTypeAuthentication,
@@ -501,7 +546,7 @@ func (suite *AccountLinkingExecutorTestSuite) TestExecute_ServerErrorIsReturned(
 		suite.Run(name, func() {
 			mockAuthnProvider := managermock.NewAuthnProviderManagerMock(suite.T())
 			executor := newAccountLinkingExecutor(suite.mockFlowFactory, mockAuthnProvider,
-				suite.mockEntityTypeService)
+				suite.mockEntityTypeService, nil)
 			tc.stub(mockAuthnProvider)
 			ctx := &providers.NodeContext{
 				ExecutionID: "flow-1",
@@ -564,7 +609,7 @@ func (suite *AccountLinkingExecutorTestSuite) TestExecute_ReEntryByNonCandidateR
 		suite.Run(name, func() {
 			mockAuthnProvider := managermock.NewAuthnProviderManagerMock(suite.T())
 			executor := newAccountLinkingExecutor(suite.mockFlowFactory, mockAuthnProvider,
-				suite.mockEntityTypeService)
+				suite.mockEntityTypeService, nil)
 			runtime := returningFromVerification(withFederatedIdentity(verificationPendingFor(tc.candidates)))
 			ctx := &providers.NodeContext{
 				ExecutionID:       "flow-1",
@@ -610,7 +655,7 @@ func (suite *AccountLinkingExecutorTestSuite) TestExecute_ReEntryWithoutAuthenti
 		suite.Run(name, func() {
 			mockAuthnProvider := managermock.NewAuthnProviderManagerMock(suite.T())
 			executor := newAccountLinkingExecutor(suite.mockFlowFactory, mockAuthnProvider,
-				suite.mockEntityTypeService)
+				suite.mockEntityTypeService, nil)
 			ctx := &providers.NodeContext{
 				ExecutionID:       "flow-1",
 				FlowType:          providers.FlowTypeAuthentication,
@@ -1181,4 +1226,144 @@ func (suite *AccountLinkingExecutorTestSuite) TestCycle_RefusedThenLaterLinkingN
 	assert.Equal(suite.T(), providers.ExecUserInputRequired, resp.Status)
 	assert.Equal(suite.T(), dataValueTrue, resp.RuntimeData[common.RuntimeKeyLinkingVerificationRequested])
 	assert.NotEmpty(suite.T(), resp.RuntimeData[common.RuntimeKeyLinkingCheckpoint])
+}
+
+// --- linking events ---
+
+// publishingExecutor is the suite's executor with its events landing in the returned slice.
+func (suite *AccountLinkingExecutorTestSuite) publishingExecutor() *[]*providers.Event {
+	published := []*providers.Event{}
+	obs := observabilityprovidermock.NewObservabilityProviderMock(suite.T())
+	obs.EXPECT().IsEnabled().Return(true).Maybe()
+	obs.EXPECT().PublishEvent(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, evt *providers.Event) { published = append(published, evt) }).Maybe()
+	suite.executor.observability = obs
+	return &published
+}
+
+// Each way verification settles is published once, with the connection, the account when one
+// authenticated, and never the federated subject.
+func (suite *AccountLinkingExecutorTestSuite) TestExecute_PublishesHowVerificationSettled() {
+	cases := []struct {
+		name       string
+		authUser   providers.AuthUser
+		action     common.ActionType
+		stub       func()
+		wantType   providers.EventType
+		wantStatus string
+		wantEntity string
+		wantError  string
+		wantErr    bool
+	}{
+		{
+			name:     "linked",
+			authUser: verifiedAuthUser(),
+			stub: func() {
+				suite.expectEntity(verifiedAuthUser(), linkingCandidateID)
+				suite.expectLink(nil)
+			},
+			wantType: event.EventTypeAccountLinked, wantStatus: providers.StatusSuccess,
+			wantEntity: linkingCandidateID,
+		},
+		{
+			name:     "refused",
+			action:   common.ActionTypeReject,
+			stub:     func() {},
+			wantType: event.EventTypeAccountLinkRejected, wantStatus: providers.StatusSuccess,
+		},
+		{
+			name:     "nobody authenticated",
+			stub:     func() {},
+			wantType: event.EventTypeAccountLinkFailed, wantStatus: providers.StatusFailure,
+			wantError: ErrVerificationNotCompleted.Code,
+		},
+		{
+			name:     "not a candidate",
+			authUser: otherAuthUser(),
+			stub: func() {
+				suite.expectEntity(otherAuthUser(), "user-3")
+				suite.expectNobody(pendingAuthUser())
+			},
+			wantType: event.EventTypeAccountLinkFailed, wantStatus: providers.StatusFailure,
+			wantEntity: "user-3", wantError: ErrNonCandidateVerified.Code,
+		},
+		{
+			name:     "write rejected",
+			authUser: verifiedAuthUser(),
+			stub: func() {
+				suite.expectEntity(verifiedAuthUser(), linkingCandidateID)
+				suite.expectLink(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "AUTHN-MGR-1012"})
+			},
+			wantType: event.EventTypeAccountLinkFailed, wantStatus: providers.StatusFailure,
+			wantEntity: linkingCandidateID, wantError: ErrLinkingWriteFailed.Code,
+		},
+		{
+			name:     "write failed",
+			authUser: verifiedAuthUser(),
+			stub: func() {
+				suite.expectEntity(verifiedAuthUser(), linkingCandidateID)
+				suite.expectLink(&tidcommon.InternalServerError)
+			},
+			wantType: event.EventTypeAccountLinkFailed, wantStatus: providers.StatusFailure,
+			wantEntity: linkingCandidateID, wantError: tidcommon.InternalServerError.Code, wantErr: true,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			published := suite.publishingExecutor()
+			tc.stub()
+			ctx := &providers.NodeContext{
+				ExecutionID:   "flow-1",
+				FlowType:      providers.FlowTypeAuthentication,
+				AuthUser:      tc.authUser,
+				ForwardedData: linkingAction(tc.action),
+				RuntimeData:   returningFromVerification(withFederatedIdentity(verificationPending())),
+			}
+
+			_, err := suite.executor.Execute(ctx)
+
+			suite.Require().Equal(tc.wantErr, err != nil)
+			suite.Require().Len(*published, 1)
+			evt := (*published)[0]
+			suite.Equal(string(tc.wantType), evt.Type)
+			suite.Equal(tc.wantStatus, evt.Status)
+			suite.Equal(event.ComponentAccountLinking, evt.Component)
+			suite.Equal("flow-1", evt.Data[event.DataKey.ExecutionID])
+			suite.Equal(linkingIdpID, evt.Data[event.DataKey.IdpID])
+			suite.Equal(1, evt.Data[event.DataKey.CandidateCount])
+			if tc.wantEntity != "" {
+				suite.Equal(tc.wantEntity, evt.Data[event.DataKey.Subject])
+			} else {
+				suite.NotContains(evt.Data, event.DataKey.Subject)
+			}
+			if tc.wantError != "" {
+				suite.Equal(tc.wantError, evt.Data[event.DataKey.Error])
+			} else {
+				suite.NotContains(evt.Data, event.DataKey.Error)
+			}
+			if tc.wantType == event.EventTypeAccountLinked {
+				suite.Equal(linkMethodVerified, evt.Data[event.DataKey.LinkMethod])
+			}
+			for _, value := range evt.Data {
+				suite.NotEqual(linkingSub, value)
+			}
+		})
+	}
+}
+
+// The first pass only asks for verification, so it publishes nothing.
+func (suite *AccountLinkingExecutorTestSuite) TestExecute_RequestingVerificationPublishesNothing() {
+	published := suite.publishingExecutor()
+	suite.mockAuthnProvider.On("ResolveLinkCandidates", mock.Anything, mock.Anything).
+		Return(matchedCandidate(map[string]string{"email": "jane@example.com"}), (*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		ExecutionID: "flow-1",
+		FlowType:    providers.FlowTypeAuthentication,
+	})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecUserInputRequired, resp.Status)
+	suite.Empty(*published)
 }

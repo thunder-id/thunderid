@@ -488,6 +488,33 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_UserNotFound
 	assert.Equal(suite.T(), providers.ExecUserInputRequired, resp.Status)
 }
 
+// A node that declares no inputs prompts for the default mobile number, so the number submitted at that
+// prompt is the destination.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_NoNodeInputs_UsesDefaultMobileInput() {
+	unchecked := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(suite.T())
+	suite.executor.accessGuard = newAccessGuard(unchecked)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}).
+		Return((*string)(nil), &entityprovider.EntityProviderError{Code: entityprovider.ErrorCodeEntityNotFound})
+	suite.mockOTPService.On("GenerateOTP", mock.Anything, "+1234567890",
+		common.AttributeMobileNumber, mock.Anything).
+		Return("session-reg-3", "777888", int64(300), (*tidcommon.ServiceError)(nil))
+
+	ctx := &providers.NodeContext{
+		ExecutionID:  "exec-reg-3",
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{common.AttributeMobileNumber: "+1234567890"},
+		RuntimeData:  map[string]string{},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Equal(suite.T(), "session-reg-3", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+}
+
 func (suite *OTPExecutorTestSuite) TestExecuteGenerate_MaxAttemptsReached_ReturnsFailure() {
 	ctx := &providers.NodeContext{
 		ExecutionID:  "exec-5",
@@ -1131,6 +1158,63 @@ func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_DestinationF
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Equal(suite.T(), "session-fwd", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+}
+
+// A claim the provider asserted never names the user an OTP is sent to.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Authentication_ClaimDoesNotIdentifyUser() {
+	ctx := &providers.NodeContext{
+		ExecutionID:  "exec-claim-auth",
+		FlowType:     providers.FlowTypeAuthentication,
+		ExecutorMode: ExecutorModeGenerate,
+		NodeInputs: []providers.Input{
+			{Ref: "mobile_input", Identifier: common.AttributeMobileNumber,
+				Type: providers.InputTypePhone, Required: true},
+		},
+		UserInputs: map[string]string{},
+		RuntimeData: map[string]string{
+			common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-a", "sub-1",
+				map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}),
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecUserInputRequired, resp.Status)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything)
+	suite.mockOTPService.AssertNotCalled(suite.T(), "GenerateOTP",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A registration flow still sends to a destination a claim supplied, without searching on it.
+func (suite *OTPExecutorTestSuite) TestExecuteGenerate_Registration_DestinationFromClaim() {
+	suite.mockOTPService.On("GenerateOTP",
+		mock.Anything, "+1234567890",
+		common.AttributeMobileNumber, mock.Anything).
+		Return("session-claim", "556677", int64(300), (*tidcommon.ServiceError)(nil))
+
+	ctx := &providers.NodeContext{
+		ExecutionID:  "exec-reg-claim",
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		NodeInputs: []providers.Input{
+			{Ref: "mobile_input", Identifier: common.AttributeMobileNumber,
+				Type: providers.InputTypePhone, Required: true},
+		},
+		UserInputs: map[string]string{},
+		RuntimeData: map[string]string{
+			common.RuntimeKeyExternalIdentity: externalIdentityEntry("idp-a", "sub-1",
+				map[string]interface{}{common.AttributeMobileNumber: "+1234567890"}),
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Empty(suite.T(), resp.Inputs)
+	assert.Equal(suite.T(), "session-claim", resp.RuntimeData[common.RuntimeKeyOTPSessionToken])
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything)
 }
 
 // resolveUserID: userID already in RuntimeData (early return path)

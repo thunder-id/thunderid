@@ -139,7 +139,10 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 	recipient := userID
 	recipientAttr := authnprovidercm.UserAttributeUserID
 
-	if recipient == "" && execResp.Status == providers.ExecFailure {
+	// In a registration flow a destination only a claim supplies leaves nothing to search on, and is
+	// sent to directly.
+	if recipient == "" && (execResp.Status == providers.ExecFailure ||
+		(execResp.Status == providers.ExecUserInputRequired && isRegistrationFlow(ctx))) {
 		if !isRegistrationFlow(ctx) {
 			logger.Debug(ctx.Context, "OTP generate: user not found, non-registration flow — aborting")
 			return execResp, nil
@@ -156,6 +159,7 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 
 		execResp.Status = ""
 		execResp.Error = nil
+		execResp.Inputs = nil
 		recipient = destValue
 		recipientAttr = destAttr
 	}
@@ -369,7 +373,8 @@ func (e *otpExecutor) buildSearchAttributes(ctx *providers.NodeContext) map[stri
 		inputs = e.getGenerateInputs(ctx)
 	}
 
-	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
+	// External claims are never searched on: a value the provider asserted would name an existing user
+	// the End-User never proved.
 	for _, input := range inputs {
 		if input.Identifier == userInputOTP || !isSearchableIdentifier(input.Identifier) {
 			continue
@@ -379,11 +384,6 @@ func (e *otpExecutor) buildSearchAttributes(ctx *providers.NodeContext) map[stri
 			continue
 		}
 		if v, ok := ctx.RuntimeData[input.Identifier]; ok && v != "" {
-			attrs[input.Identifier] = v
-			continue
-		}
-		// External claims are only a fallback and must never take priority over runtime data.
-		if v, ok := extIdentity.Claim(input.Identifier); ok && v != "" {
 			attrs[input.Identifier] = v
 			continue
 		}
@@ -461,7 +461,7 @@ func (e *otpExecutor) getAuthenticatedUser(authnCtx context.Context, ctx *provid
 // (mobile_number, email), so flows that use TEXT_INPUT for these attributes work correctly.
 func (e *otpExecutor) resolveOTPDestination(ctx *providers.NodeContext) (attrName, attrValue string) {
 	extIdentity := core.GetExternalIdentity(ctx.RuntimeData)
-	for _, input := range ctx.NodeInputs {
+	for _, input := range e.getGenerateInputs(ctx) {
 		isPhone := input.Type == providers.InputTypePhone || input.Identifier == common.AttributeMobileNumber
 		isEmail := input.Type == providers.InputTypeEmail || input.Identifier == common.AttributeEmail
 		if (!isPhone && !isEmail) || !isSearchableIdentifier(input.Identifier) {

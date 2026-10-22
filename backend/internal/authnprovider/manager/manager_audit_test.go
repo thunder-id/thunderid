@@ -29,6 +29,8 @@ const (
 	testAuditCredentialID = "audit-passkey-credential-id-0123"
 	testAuditAttestation  = "audit-passkey-attestation-object-4567"
 	testAuditSessionToken = "audit-passkey-session-token-89ab"
+	testAuditConnectionID = "0196a1b2-0000-7000-8000-0000000000c3"
+	testAuditFederatedSub = "audit-federated-subject-cdef"
 )
 
 // publishedEvent is one audit event the manager published.
@@ -77,7 +79,8 @@ func newDiscardingBus(t testing.TB) eventbus.EventBusInterface {
 	return bus
 }
 
-// ManagerAuditTestSuite checks the audit event each attempt to enroll a credential publishes.
+// ManagerAuditTestSuite checks the audit event each attempt to enroll a credential or link an account
+// publishes.
 type ManagerAuditTestSuite struct {
 	suite.Suite
 	provider *providermock.AuthnProviderInterfaceMock
@@ -266,6 +269,71 @@ func (s *ManagerAuditTestSuite) TestEnroll_SucceedsWhenTheBusRefusesTheEvent() {
 
 	s.Nil(svcErr)
 	s.True(authUser.IsAuthenticated())
+}
+
+// linkingUser is the AuthUser a flow hands the link write: GetEntityReference has resolved it to
+// testAuditUserID.
+func linkingUser() providers.AuthUser {
+	authUser := providers.AuthUser{}
+	authUser.SetStateFor(defaultProviderName, providers.AuthState{
+		EntityReference: enrolledUser().EntityReference,
+		Attributes:      &providers.AttributesResponse{},
+	})
+	return authUser
+}
+
+func (s *ManagerAuditTestSuite) TestLinkAccount_PublishesOneEventPerStoreAttempt() {
+	cases := []struct {
+		name    string
+		err     *tidcommon.ServiceError
+		outcome audit.Outcome
+	}{
+		{name: "the link is stored", outcome: audit.OutcomeSucceeded},
+		{name: "the provider rejects the link", err: &tidcommon.ServiceError{
+			Type: tidcommon.ClientErrorType, Code: authnprovidercm.ErrorCodeInvalidRequest,
+		}, outcome: audit.OutcomeFailed("authn_mgr_1012")},
+		{name: "the provider fails", err: &tidcommon.InternalServerError, outcome: audit.OutcomeFailed("sse_5000")},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			bus, published := newRecordingBus(s.T())
+			s.provider.On("StoreAccountLink", mock.Anything,
+				map[string]interface{}{authnprovidercm.UserAttributeUserID: testAuditUserID},
+				testAuditConnectionID, testAuditFederatedSub).Return(tc.err).Once()
+
+			svcErr := s.manager(bus).LinkAccount(context.Background(), linkingUser(), testAuditConnectionID,
+				testAuditFederatedSub)
+
+			s.Equal(tc.err == nil, svcErr == nil)
+			events := published()
+			s.Require().Len(events, 1)
+			event := events[0]
+			user := audit.Ref{Type: audit.TargetTypeUser, ID: testAuditUserID}
+			s.Equal(audit.EventUserLinkedAccountCreate, event.name)
+			s.Equal(user, event.payload.Target())
+			s.Equal(audit.ActionUpdate, event.payload.Action())
+			s.Equal(tc.outcome, event.payload.Outcome())
+			s.Equal(audit.Actor{Type: audit.ActorTypeUser, ID: testAuditUserID}, event.payload.Actor())
+			s.Equal(map[string]string{audit.DetailConnectionID: testAuditConnectionID}, event.payload.Details())
+			if tc.err == nil {
+				s.Equal(user, event.payload.Subject())
+			}
+			s.NotContains(fmt.Sprintf("%+v", event.payload), testAuditFederatedSub,
+				"the subject at the connection is never recorded")
+		})
+	}
+}
+
+// A provider that does not store links stored nothing, so there is no link to record.
+func (s *ManagerAuditTestSuite) TestLinkAccount_PublishesNothingWhenTheProviderStoresNoLinks() {
+	bus, published := newRecordingBus(s.T())
+	s.provider.On("StoreAccountLink", mock.Anything, mock.Anything, testAuditConnectionID, testAuditFederatedSub).
+		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: authnprovidercm.ErrorCodeNotImplemented}).
+		Once()
+
+	s.Nil(s.manager(bus).LinkAccount(context.Background(), linkingUser(), testAuditConnectionID,
+		testAuditFederatedSub))
+	s.Empty(published())
 }
 
 func (s *ManagerAuditTestSuite) TestInitialize_RefusesANilEventBus() {

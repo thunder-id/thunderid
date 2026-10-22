@@ -15,6 +15,7 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/thunder-id/thunderid/internal/entitytype/model"
+	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
@@ -1286,12 +1287,34 @@ func validateEntityTypeDefinition(
 		return invalidEntityTypeRequestErr(category, err.Error())
 	}
 
+	if name := reservedRuntimeAttribute(schema.Schema); name != "" {
+		logger.Debug(ctx, "Entity type validation failed: attribute name is reserved",
+			log.String("attributeName", name))
+		return invalidEntityTypeRequestErr(category, fmt.Sprintf("attribute name '%s' is reserved", name))
+	}
+
 	systemAttrs, svcErr := validateSystemAttributes(category, compiledSchema, schema.SystemAttributes)
 	if svcErr != nil {
 		return svcErr
 	}
 	schema.SystemAttributes = systemAttrs
 	return nil
+}
+
+// reservedRuntimeAttribute returns the first top-level attribute named after flow state in RuntimeData,
+// or "" if there is none. The attribute collector writes attributes into RuntimeData under their own
+// names, so such an attribute would overwrite that state. The schema must already compile.
+func reservedRuntimeAttribute(schema json.RawMessage) string {
+	var properties map[string]json.RawMessage
+	if err := json.Unmarshal(schema, &properties); err != nil {
+		return ""
+	}
+	for name := range properties {
+		if flowcm.IsReservedRuntimeKey(name) {
+			return name
+		}
+	}
+	return ""
 }
 
 // validateSystemAttributes validates the system attributes against the compiled schema and returns
