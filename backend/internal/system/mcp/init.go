@@ -24,9 +24,10 @@ import (
 // NewServer creates the MCP server so other packages initializing during startup can register
 // tools on it. Call this first; call Initialize once a guard is available to actually mount its
 // HTTP routes (which may depend on services, such as token revocation, that aren't ready this
-// early in startup).
-func NewServer() *mcpsdk.Server {
-	return newServer(config.GetServerRuntime().Config.Server.ProductName)
+// early in startup). changes, when set, is told about each successful call to a tool that is not
+// marked read-only, since an MCP request's method and path do not say whether it changed anything.
+func NewServer(changes ChangeNotifier) *mcpsdk.Server {
+	return newServer(config.GetServerRuntime().Config.Server.ProductName, changes)
 }
 
 // Initialize mounts mcpServer's routes on mux, securing them with an Origin check and the given
