@@ -77,6 +77,20 @@ type AgentServiceInterface interface {
 		*model.AgentRoleListResponse, *tidcommon.ServiceError)
 	ValidateAgent(ctx context.Context, agent *providers.Agent, excludeID string) (
 		clientID, clientSecret string, client inboundmodel.InboundClient, svcErr *tidcommon.ServiceError)
+	// CheckOwner refuses an owner that a create or an update naming it would refuse. currentOwner and
+	// currentKind are the agent's owner and kind for an update, where an unchanged owner passes, and nil and
+	// empty for a create.
+	CheckOwner(ctx context.Context, owner, currentOwner *providers.AgentOwner,
+		currentKind providers.AgentKind) *tidcommon.ServiceError
+	// NormalizeOwner returns the owner as a create or an update naming it would store it, refusing what such a
+	// write would refuse without looking the owner up. currentOwner and currentKind are as for CheckOwner.
+	NormalizeOwner(owner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) (
+		*providers.AgentOwner, *tidcommon.ServiceError)
+	// CheckPersonalAgentOwner refuses an owner that a create of a personal agent naming it would refuse.
+	CheckPersonalAgentOwner(ctx context.Context, owner *providers.AgentOwner) *tidcommon.ServiceError
+	// CheckClientID refuses a client ID another entity holds, as a create or an update of the agent with
+	// the given id would; agentID is empty for a create.
+	CheckClientID(ctx context.Context, clientID, agentID string) *tidcommon.ServiceError
 	GetResourceDependencies(
 		ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error)
 	CascadeDeleteDependencies(ctx context.Context, resourceType, id string) (int, error)
@@ -2473,6 +2487,73 @@ func (s *agentService) resolveUpdateOwner(
 		return nil, svcErr
 	}
 	return owner, nil
+}
+
+// CheckOwner refuses an owner that a create or an update naming it would refuse: what NormalizeOwner refuses, or
+// a local one that names no entity. An update checks the owner only when it changes it, so an owner the same as
+// currentOwner passes; currentOwner is nil and currentKind empty for a create.
+func (s *agentService) CheckOwner(
+	ctx context.Context, owner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind,
+) *tidcommon.ServiceError {
+	normalized, svcErr := s.NormalizeOwner(owner, currentOwner, currentKind)
+	if svcErr != nil || normalized == nil {
+		return svcErr
+	}
+	if sameOwner(normalized, currentOwner) {
+		return nil
+	}
+	return s.checkOwner(ctx, normalized)
+}
+
+// NormalizeOwner returns the owner as a create or an update naming it would store it, refusing what such a write
+// refuses without looking the owner up: an ID, ID type or locality that is malformed, and, as resolveUpdateOwner
+// does, a changed owner for a personal agent. currentOwner is nil and currentKind empty for a create. A nil
+// owner stays nil.
+func (s *agentService) NormalizeOwner(
+	owner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind,
+) (*providers.AgentOwner, *tidcommon.ServiceError) {
+	normalized, svcErr := normalizeOwner(owner, s.keepsReferences)
+	if svcErr != nil || normalized == nil {
+		return nil, svcErr
+	}
+	if currentKind == providers.AgentKindPersonalAssistant && !sameOwner(normalized, currentOwner) {
+		return nil, &ErrorPersonalAgentOwnerImmutable
+	}
+	return normalized, nil
+}
+
+// CheckPersonalAgentOwner refuses an owner that a create of a personal agent naming it would refuse, as
+// validatePlacedAgent and CreateAgent do: a malformed one, none at all, one that is not local, and one that is
+// not an active user of this deployment.
+func (s *agentService) CheckPersonalAgentOwner(
+	ctx context.Context, owner *providers.AgentOwner,
+) *tidcommon.ServiceError {
+	normalized, svcErr := normalizeOwner(owner, s.keepsReferences)
+	if svcErr != nil {
+		return svcErr
+	}
+	if normalized == nil {
+		return &ErrorOwnerNotFound
+	}
+	if !normalized.Local() {
+		return &ErrorInvalidOwner
+	}
+	return s.checkPersonalAgentOwner(ctx, normalized)
+}
+
+// CheckClientID refuses a client ID an entity other than the agent holds.
+func (s *agentService) CheckClientID(ctx context.Context, clientID, agentID string) *tidcommon.ServiceError {
+	if clientID == "" {
+		return nil
+	}
+	taken, svcErr := s.isClientIDTaken(ctx, clientID, agentID)
+	if svcErr != nil {
+		return svcErr
+	}
+	if taken {
+		return &ErrorAgentAlreadyExistsWithClientID
+	}
+	return nil
 }
 
 // checkOwner checks that a local owner exists in this deployment. An external owner is managed in another

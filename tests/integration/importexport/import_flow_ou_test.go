@@ -154,10 +154,12 @@ func (suite *ImportExportErrorSuite) TestADryRunTakesTheUnitsTheImportCreates() 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	ouID := "dry-run-ou-" + suffix
 	ouHandle := "dry-run-ou-" + suffix
+	// A flow ID the caller gives must be a UUID, as the real import checks.
+	flowByID, flowByHandle := newImportUUID(suite), newImportUUID(suite)
 	documents := []string{
 		fmt.Sprintf("resource_type: organization_unit\nid: %s\nhandle: %s\nname: Dry Run Unit %s\n", ouID, ouHandle, suffix),
-		flowDocument("dry-run-flow-id-"+suffix, "dry-run-flow-id-"+suffix, "ouId: "+ouID+"\n"),
-		flowDocument("dry-run-flow-handle-"+suffix, "dry-run-flow-handle-"+suffix, "ouHandle: "+ouHandle+"\n"),
+		flowDocument(flowByID, "dry-run-flow-id-"+suffix, "ouId: "+ouID+"\n"),
+		flowDocument(flowByHandle, "dry-run-flow-handle-"+suffix, "ouHandle: "+ouHandle+"\n"),
 		fmt.Sprintf("resource_type: group\nid: dry-run-group-%s\nname: Dry Run Group %s\nouId: %s\n", suffix, suffix, ouID),
 		fmt.Sprintf("resource_type: role\nid: dry-run-role-%s\nname: Dry Run Role %s\nouId: %s\n", suffix, suffix, ouID),
 	}
@@ -176,5 +178,5 @@ func (suite *ImportExportErrorSuite) TestADryRunTakesTheUnitsTheImportCreates() 
 		suite.Equal("success", result.Status, "%s %s: %s %s", result.ResourceType, result.ResourceID, result.Code,
 			result.Message)
 	}
-	suite.Empty(suite.flowOwner("dry-run-flow-id-"+suffix), "a dry run wrote a flow")
+	suite.Empty(suite.flowOwner(flowByID), "a dry run wrote a flow")
 }
