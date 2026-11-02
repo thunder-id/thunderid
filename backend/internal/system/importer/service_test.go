@@ -50,6 +50,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/user"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
+	"github.com/thunder-id/thunderid/tests/mocks/agentmock"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/flowmgtmock"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -396,6 +398,9 @@ type fakeFlowService struct {
 	// valuesSet records the values each unit was given, in order, and valuesErr refuses them.
 	valuesSet []flowmgt.SetVariablesRequest
 	valuesErr *tidcommon.ServiceError
+	// FlowMgtServiceInterfaceMock answers the check a dry run makes of what a definition holds. A test that
+	// reaches it sets it and states what the check is expected to answer.
+	*flowmgtmock.FlowMgtServiceInterfaceMock
 }
 
 type fakeThemeService struct {
@@ -2447,7 +2452,11 @@ func TestImportResources_FlowDryRunTakesAPlannedProject(t *testing.T) {
 		"not planned": {flow, statusFailed},
 	} {
 		flowSvc := &fakeFlowService{missingProject: true,
-			byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{}}
+			byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{},
+			FlowMgtServiceInterfaceMock: flowmgtmock.NewFlowMgtServiceInterfaceMock(t)}
+		if tc.status == statusSuccess {
+			flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
+		}
 		svc := newImportServiceWithProjects(nil, &fakeProjectService{})
 		svc.(*importService).flowService = flowSvc
 
@@ -2465,7 +2474,9 @@ func TestImportResources_FlowDryRunTakesSystemUnitForAPlannedProjectOnlyFlow(t *
 		"resource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
 		"projectId: project-1\nnodes: []\n"
 	flowSvc := &fakeFlowService{missingProject: true,
-		byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{}}
+		byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{},
+		FlowMgtServiceInterfaceMock: flowmgtmock.NewFlowMgtServiceInterfaceMock(t)}
+	flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
 	svc := newImportServiceWithProjects(&fakeOUService{}, &fakeProjectService{})
 	svc.(*importService).flowService = flowSvc
 
@@ -2616,6 +2627,11 @@ func TestImportResources_FlowOrganizationUnit(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			flowSvc := existing()
+			// A dry run checks what the definition holds once the flow has an owner.
+			if tc.dryRun && tc.owner != "" {
+				flowSvc.FlowMgtServiceInterfaceMock = flowmgtmock.NewFlowMgtServiceInterfaceMock(t)
+				flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
+			}
 			svc := newImportService(
 				nil, nil, nil, flowSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 				discardingBus{})
@@ -3717,6 +3733,9 @@ type fakeAgentService struct {
 	deleteErr *tidcommon.ServiceError
 	// createErr, when set, is what CreateAgent refuses with.
 	createErr *tidcommon.ServiceError
+	// AgentServiceInterfaceMock answers the owner and client ID checks a dry run makes. A test that reaches
+	// them sets it and states what each check is expected to be asked and to answer.
+	*agentmock.AgentServiceInterfaceMock
 }
 
 func (f *fakeAgentService) CreateAgent(
@@ -4018,7 +4037,7 @@ func TestImportAgent_NilAdapter(t *testing.T) {
 
 // errAgentService wraps fakeAgentService with injectable per-method errors.
 type errAgentService struct {
-	inner     *fakeAgentService
+	*fakeAgentService
 	createErr *tidcommon.ServiceError
 	getErr    *tidcommon.ServiceError
 	updateErr *tidcommon.ServiceError
@@ -4027,7 +4046,7 @@ type errAgentService struct {
 func (e *errAgentService) UpdateAgentCredentials(
 	ctx context.Context, agentID string, credentials json.RawMessage,
 ) *tidcommon.ServiceError {
-	return e.inner.UpdateAgentCredentials(ctx, agentID, credentials)
+	return e.fakeAgentService.UpdateAgentCredentials(ctx, agentID, credentials)
 }
 
 func (e *errAgentService) CreateAgent(
@@ -4036,7 +4055,7 @@ func (e *errAgentService) CreateAgent(
 	if e.createErr != nil {
 		return nil, e.createErr
 	}
-	return e.inner.CreateAgent(ctx, req)
+	return e.fakeAgentService.CreateAgent(ctx, req)
 }
 
 func (e *errAgentService) GetAgent(
@@ -4045,7 +4064,7 @@ func (e *errAgentService) GetAgent(
 	if e.getErr != nil {
 		return nil, e.getErr
 	}
-	return e.inner.GetAgent(ctx, agentID, includeDisplay)
+	return e.fakeAgentService.GetAgent(ctx, agentID, includeDisplay)
 }
 
 func (e *errAgentService) UpdateAgent(
@@ -4054,7 +4073,7 @@ func (e *errAgentService) UpdateAgent(
 	if e.updateErr != nil {
 		return nil, e.updateErr
 	}
-	return e.inner.UpdateAgent(ctx, agentID, req)
+	return e.fakeAgentService.UpdateAgent(ctx, agentID, req)
 }
 
 func TestImportAgent_DecodeError(t *testing.T) {
@@ -4076,8 +4095,8 @@ func TestImportAgent_DecodeError(t *testing.T) {
 func TestImportAgent_DryRunUpsertNonNotFoundError(t *testing.T) {
 	internalErr := &tidcommon.ServiceError{Code: "AGT-9999", Error: tidcommon.I18nMessage{DefaultValue: "internal"}}
 	agentSvc := &errAgentService{
-		inner:  &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
-		getErr: internalErr,
+		fakeAgentService: &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
+		getErr:           internalErr,
 	}
 	svc := newImportService(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, agentSvc, nil, nil, nil, nil, nil,
@@ -4098,7 +4117,7 @@ func TestImportAgent_DryRunUpsertNonNotFoundError(t *testing.T) {
 func TestImportAgent_UpsertUpdateError(t *testing.T) {
 	updateErr := &tidcommon.ServiceError{Code: "AGT-9998", Error: tidcommon.I18nMessage{DefaultValue: "update failed"}}
 	agentSvc := &errAgentService{
-		inner: &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{
+		fakeAgentService: &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{
 			"agent-1": {ID: "agent-1", Attributes: json.RawMessage(`{"name":"Test Agent"}`)},
 		}},
 		updateErr: updateErr,
@@ -4121,8 +4140,8 @@ func TestImportAgent_UpsertUpdateError(t *testing.T) {
 func TestImportAgent_UpsertGetNonNotFoundError(t *testing.T) {
 	internalErr := &tidcommon.ServiceError{Code: "AGT-9997", Error: tidcommon.I18nMessage{DefaultValue: "server error"}}
 	agentSvc := &errAgentService{
-		inner:  &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
-		getErr: internalErr,
+		fakeAgentService: &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
+		getErr:           internalErr,
 	}
 	svc := newImportService(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, agentSvc, nil, nil, nil, nil, nil,
@@ -4142,8 +4161,8 @@ func TestImportAgent_UpsertGetNonNotFoundError(t *testing.T) {
 func TestImportAgent_CreateError(t *testing.T) {
 	createErr := &tidcommon.ServiceError{Code: "AGT-9996", Error: tidcommon.I18nMessage{DefaultValue: "create failed"}}
 	agentSvc := &errAgentService{
-		inner:     &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
-		createErr: createErr,
+		fakeAgentService: &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{}},
+		createErr:        createErr,
 	}
 	svc := newImportService(
 		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, agentSvc, nil, nil, nil, nil, nil,
@@ -7800,6 +7819,8 @@ func TestImportFlowWhoseValuesAreRefusedIsUndone(t *testing.T) {
 // A document with no values sets none, and a dry run sets none either.
 func TestImportFlowWithoutValuesOrOnADryRunSetsNone(t *testing.T) {
 	flowSvc := newFakeFlowService()
+	flowSvc.FlowMgtServiceInterfaceMock = flowmgtmock.NewFlowMgtServiceInterfaceMock(t)
+	flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
 	svc := newTestFlowImportWithSharing(flowSvc, &fakeSharingService{})
 
 	_, err := svc.ImportResources(context.Background(), &ImportRequest{Content: flowDocWithPolicies()})
@@ -7836,7 +7857,10 @@ func TestImportFlowUpdateAppliesTheValuesAndKeepsTheFlowWhenTheyAreRefused(t *te
 // A dry run writes nothing, so it replays nothing.
 func TestImportFlowDryRunDoesNotApplySharing(t *testing.T) {
 	sharingSvc := &fakeSharingService{}
-	svc := newTestFlowImportWithSharing(newFakeFlowService(), sharingSvc)
+	flowSvc := newFakeFlowService()
+	flowSvc.FlowMgtServiceInterfaceMock = flowmgtmock.NewFlowMgtServiceInterfaceMock(t)
+	flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
+	svc := newTestFlowImportWithSharing(flowSvc, sharingSvc)
 
 	resp, err := svc.ImportResources(context.Background(), &ImportRequest{
 		Content: flowDocWithPolicies(), DryRun: true})
@@ -8166,26 +8190,395 @@ func TestImportAgent_DryRunRefusesAPersonalAgentsCredentials(t *testing.T) {
 	}
 }
 
+// A dry run refuses a flow for what its definition holds, as the write would, and says what was refused.
+func TestImportFlowDryRunRefusesWhatTheDefinitionHolds(t *testing.T) {
+	flowSvc := newFakeFlowService()
+	flowSvc.FlowMgtServiceInterfaceMock = flowmgtmock.NewFlowMgtServiceInterfaceMock(t)
+	flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(
+		tidcommon.CustomServiceError(flowmgt.ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+			Key:          "error.test.unsupported_property",
+			DefaultValue: "Node '{{param(nodeID)}}': executor does not support property '{{param(property)}}'",
+			Params:       map[string]string{"nodeID": "provisioning", "property": "mode"},
+		})).Once()
+	svc := newTestFlowImportWithSharing(flowSvc, &fakeSharingService{})
+
+	resp, err := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: flowDocWithPolicies(), DryRun: true})
+
+	require.Nil(t, err)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, flowmgt.ErrorInvalidExecutorConfig.Code, resp.Results[0].Code)
+	assert.Equal(t, flowmgt.ErrorInvalidExecutorConfig.Error.DefaultValue, resp.Results[0].Message)
+	assert.Equal(t, "Node 'provisioning': executor does not support property 'mode'", resp.Results[0].Description)
+}
+
+const ownedAgentYAML = agentYAML + "owner:\n  id: user-1\n" +
+	"inboundAuthConfig:\n  - type: oauth2\n    config:\n      clientId: client-1\n"
+
+// ownerUser1 matches the agent owner the documents name.
+var ownerUser1 = mock.MatchedBy(func(owner *providers.AgentOwner) bool { return owner != nil && owner.ID == "user-1" })
+
+// noOwner is the current owner a create checks an owner against.
+var noOwner = (*providers.AgentOwner)(nil)
+
+// noKind is the current kind a create checks an owner against.
+const noKind = providers.AgentKind("")
+
+// expectOwnerNormalized has the agent service return the owner a document names as it is, as it does for an
+// owner that states nothing a write refuses and whose ID has no surrounding space.
+func expectOwnerNormalized(agentSvc *fakeAgentService, current *providers.AgentOwner, kind providers.AgentKind) {
+	agentSvc.EXPECT().NormalizeOwner(ownerUser1, current, kind).RunAndReturn(
+		func(owner, _ *providers.AgentOwner, _ providers.AgentKind) (*providers.AgentOwner, *tidcommon.ServiceError) {
+			return owner, nil
+		})
+}
+
+// A dry run refuses an agent whose owner the target does not hold, as a create would.
+func TestImportAgentDryRunRefusesAnOwnerTheTargetLacks(t *testing.T) {
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	expectOwnerNormalized(agentSvc, noOwner, noKind)
+	agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, noOwner, noKind).
+		Return(&agent.ErrorOwnerNotFound).Once()
+	svc := newAgentImport(agentSvc)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{Content: ownedAgentYAML, DryRun: true})
+
+	require.Nil(t, svcErr)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, agent.ErrorOwnerNotFound.Code, resp.Results[0].Code)
+	assert.Empty(t, agentSvc.created)
+}
+
+// An owner counts as held once the request has written it, as the real import would find it: users are
+// imported before agents, so a user the request imports owns its agents, and so does an agent written
+// earlier. Such an owner is not looked up, but what it states is still checked. An owner whose earlier
+// import failed is looked up in the target, as the real import would find it missing.
+func TestImportAgentDryRunCountsOnlyOwnersWrittenBefore(t *testing.T) {
+	userDoc := "resource_type: user\nid: user-1\ntype: person\nouId: root\n---\n"
+	for _, tc := range []struct {
+		name, content string
+		// user is what looking up user-1 answers when the request imports it, and nil when it does not.
+		user   *tidcommon.ServiceError
+		status string
+	}{
+		{
+			name:    "a user the request imports earlier",
+			content: userDoc + ownedAgentYAML,
+			user:    &user.ErrorUserNotFound,
+			status:  statusSuccess,
+		},
+		{
+			name:    "a user whose earlier import fails",
+			content: userDoc + ownedAgentYAML,
+			user:    &tidcommon.InternalServerError,
+			status:  statusFailed,
+		},
+		{
+			name: "an agent written before it",
+			content: strings.Replace(agentYAML, "agent-1", "user-1", 1) + "---\n" +
+				strings.Replace(ownedAgentYAML, "agent-1", "agent-2", 1),
+			status: statusSuccess,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			users := newUserAdapterMock(t)
+			agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+				AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+			options := &ImportOptions{ContinueOnError: boolPtr(true)}
+			if tc.user != nil {
+				users.EXPECT().GetUser(mock.Anything, "user-1", false).Return(nil, tc.user).Once()
+			}
+			expectOwnerNormalized(agentSvc, noOwner, noKind)
+			if tc.status == statusFailed {
+				agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, noOwner, noKind).
+					Return(&agent.ErrorOwnerNotFound).Once()
+			} else {
+				agentSvc.EXPECT().CheckClientID(mock.Anything, "client-1", "").Return(nil).Once()
+			}
+			svc := newImportService(
+				nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, users, nil, agentSvc, nil, nil, nil, nil,
+				nil, discardingBus{})
+
+			resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+				Content: tc.content, DryRun: true, Options: options})
+
+			require.Nil(t, svcErr)
+			require.Len(t, resp.Results, 2)
+			// The owner's own import ends as the agent's does: the agent fails only for an owner that failed.
+			assert.Equal(t, tc.status, resp.Results[0].Status)
+			owned := resp.Results[1]
+			assert.Equal(t, resourceTypeAgent, owned.ResourceType)
+			assert.Equal(t, tc.status, owned.Status)
+		})
+	}
+}
+
+// An owner the request writes earlier is not looked up, but one that states something a write refuses, such as a
+// local owner named by email, is refused as the write would refuse it.
+func TestImportAgentDryRunChecksWhatAnOwnerWrittenBeforeStates(t *testing.T) {
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	agentSvc.EXPECT().NormalizeOwner(mock.MatchedBy(func(owner *providers.AgentOwner) bool {
+		return owner != nil && owner.ID == "user-1" && owner.IDType == providers.AgentOwnerIDTypeEmail
+	}), noOwner, noKind).Return(nil, &agent.ErrorInvalidOwner).Once()
+	svc := newAgentImport(agentSvc)
+	content := strings.Replace(agentYAML, "agent-1", "user-1", 1) + "---\n" +
+		strings.Replace(strings.Replace(ownedAgentYAML, "agent-1", "agent-2", 1),
+			"  id: user-1\n", "  id: user-1\n  idType: email\n", 1)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: content, DryRun: true, Options: &ImportOptions{ContinueOnError: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	require.Len(t, resp.Results, 2)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, statusFailed, resp.Results[1].Status)
+	assert.Equal(t, agent.ErrorInvalidOwner.Code, resp.Results[1].Code)
+}
+
+// An owner the request writes earlier is matched by its ID as the write stores it, so one named with surrounding
+// space is still not looked up, as the real import finds it after trimming the ID.
+func TestImportAgentDryRunMatchesAnOwnerWrittenBeforeByItsStoredID(t *testing.T) {
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	agentSvc.EXPECT().NormalizeOwner(mock.MatchedBy(func(owner *providers.AgentOwner) bool {
+		return owner != nil && owner.ID == " user-1 "
+	}), noOwner, noKind).Return(&providers.AgentOwner{ID: "user-1"}, nil).Once()
+	agentSvc.EXPECT().CheckClientID(mock.Anything, "client-1", "").Return(nil).Once()
+	svc := newAgentImport(agentSvc)
+	content := strings.Replace(agentYAML, "agent-1", "user-1", 1) + "---\n" +
+		strings.Replace(strings.Replace(ownedAgentYAML, "agent-1", "agent-2", 1),
+			"  id: user-1\n", "  id: \" user-1 \"\n", 1)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: content, DryRun: true, Options: &ImportOptions{ContinueOnError: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	require.Len(t, resp.Results, 2)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, statusSuccess, resp.Results[1].Status, resp.Results[1].Message)
+}
+
+// A dry run of an update checks the owner against the existing agent's kind, so a personal agent's changed owner
+// is refused as the real update refuses it.
+func TestImportAgentDryRunRefusesAPersonalAgentOwnerChange(t *testing.T) {
+	current := &providers.AgentOwner{ID: "user-2"}
+	agentSvc := &fakeAgentService{
+		existing: map[string]*agentmodel.AgentGetResponse{
+			"agent-1": {ID: "agent-1", Owner: current, Kind: providers.AgentKindPersonalAssistant}},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t),
+	}
+	agentSvc.EXPECT().NormalizeOwner(ownerUser1, current, providers.AgentKindPersonalAssistant).
+		Return(nil, &agent.ErrorPersonalAgentOwnerImmutable).Once()
+	svc := newAgentImport(agentSvc)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: ownedAgentYAML, DryRun: true, Options: &ImportOptions{Upsert: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, agent.ErrorPersonalAgentOwnerImmutable.Code, resp.Results[0].Code)
+	assert.Equal(t, operationUpdate, resp.Results[0].Operation)
+	assert.Empty(t, agentSvc.updated)
+}
+
+// A dry run of a personal agent's create refuses what the real create refuses about its owner. An owner the target
+// lacks still passes when the request wrote it earlier as a user, but not when it wrote it as an agent, which is
+// not a user.
+func TestImportAgentDryRunChecksAPersonalAgentCreateOwner(t *testing.T) {
+	personal := "kind: " + string(providers.AgentKindPersonalAssistant) + "\n"
+	userDoc := "resource_type: user\nid: user-1\ntype: person\nouId: root\n---\n"
+	ownerAgentDoc := strings.Replace(agentYAML, "agent-1", "user-1", 1) + "---\n"
+	personalAgent := strings.Replace(agentYAML, "agent-1", "agent-2", 1) + "owner:\n  id: user-1\n" + personal
+	typeSvc := &fakeEntityTypeService{byHandle: map[string]*entitytype.EntityType{
+		"default": {Handle: "default", Schema: json.RawMessage(`{"name":{"type":"string"}}`)},
+	}}
+	for _, tc := range []struct {
+		name, content string
+		// refusal is what the agent service answers about the owner.
+		refusal *tidcommon.ServiceError
+		// normalized says whether the owner is matched against what the request wrote.
+		normalized bool
+		code       string
+	}{
+		{name: "an owner the target holds", content: personalAgent},
+		{name: "an owner that is not local", content: personalAgent, refusal: &agent.ErrorInvalidOwner,
+			code: agent.ErrorInvalidOwner.Code},
+		{name: "no owner", content: strings.Replace(agentYAML, "agent-1", "agent-2", 1) + personal,
+			refusal: &agent.ErrorOwnerNotFound, code: agent.ErrorOwnerNotFound.Code},
+		{name: "a user the request writes earlier", content: userDoc + personalAgent,
+			refusal: &agent.ErrorOwnerNotFound, normalized: true},
+		{name: "an agent the request writes earlier", content: ownerAgentDoc + personalAgent,
+			refusal: &agent.ErrorOwnerNotFound, normalized: true, code: agent.ErrorOwnerNotFound.Code},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			users := newUserAdapterMock(t)
+			users.EXPECT().GetUser(mock.Anything, "user-1", false).Return(nil, &user.ErrorUserNotFound).Maybe()
+			agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+				AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+			agentSvc.EXPECT().CheckPersonalAgentOwner(mock.Anything, mock.Anything).Return(tc.refusal).Once()
+			if tc.normalized {
+				expectOwnerNormalized(agentSvc, nil, noKind)
+			}
+			svc := newImportService(
+				nil, nil, nil, nil, nil, typeSvc, nil, nil, nil, nil, nil, nil, users, nil, agentSvc,
+				nil, nil, nil, nil, nil, discardingBus{})
+
+			resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{Content: tc.content,
+				DryRun: true, Options: &ImportOptions{Upsert: boolPtr(true), ContinueOnError: boolPtr(true)}})
+
+			require.Nil(t, svcErr)
+			last := resp.Results[len(resp.Results)-1]
+			if tc.code == "" {
+				assert.Equal(t, statusSuccess, last.Status, last.Message)
+			} else {
+				assert.Equal(t, statusFailed, last.Status)
+				assert.Equal(t, tc.code, last.Code)
+			}
+			assert.Equal(t, operationCreate, last.Operation)
+		})
+	}
+}
+
+// A dry run of a new user refuses a credential with no value, as the create refuses it, so an agent the user would
+// own is not counted as owned.
+func TestImportUserDryRunRefusesAnEmptyCredentialOnCreate(t *testing.T) {
+	users := newUserAdapterMock(t)
+	users.EXPECT().GetUser(mock.Anything, "user-1", false).Return(nil, &user.ErrorUserNotFound).Once()
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	expectOwnerNormalized(agentSvc, noOwner, noKind)
+	agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, noOwner, noKind).
+		Return(&agent.ErrorOwnerNotFound).Once()
+	svc := newImportService(
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, users, nil, agentSvc, nil, nil, nil, nil,
+		nil, discardingBus{})
+	content := "resource_type: user\nid: user-1\ntype: person\nouId: root\ncredentials:\n  password: \"\"\n---\n" +
+		ownedAgentYAML
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{Content: content, DryRun: true,
+		Options: &ImportOptions{Upsert: boolPtr(true), ContinueOnError: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	require.Len(t, resp.Results, 2)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, user.ErrorInvalidCredential.Code, resp.Results[0].Code)
+	assert.Equal(t, operationCreate, resp.Results[0].Operation)
+	assert.Equal(t, statusFailed, resp.Results[1].Status)
+	assert.Equal(t, agent.ErrorOwnerNotFound.Code, resp.Results[1].Code)
+}
+
+// Two agents of one request asking for the same client ID are refused as the real import refuses the
+// second, although the target holds neither.
+func TestImportAgentDryRunRefusesAClientIDTheRequestTookAlready(t *testing.T) {
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	expectOwnerNormalized(agentSvc, noOwner, noKind)
+	agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, noOwner, noKind).Return(nil).Twice()
+	agentSvc.EXPECT().CheckClientID(mock.Anything, "client-1", "").Return(nil).Twice()
+	svc := newAgentImport(agentSvc)
+	content := ownedAgentYAML + "---\n" + strings.Replace(ownedAgentYAML, "agent-1", "agent-2", 1)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: content, DryRun: true, Options: &ImportOptions{ContinueOnError: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	require.Len(t, resp.Results, 2)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, statusFailed, resp.Results[1].Status)
+	assert.Equal(t, agent.ErrorAgentAlreadyExistsWithClientID.Code, resp.Results[1].Code)
+}
+
+// Two documents without an ID each create an agent of their own, so the second asking for the client ID the
+// first took is refused, as the real import refuses it.
+func TestImportAgentDryRunRefusesAClientIDTwoDocumentsWithoutIDsAskFor(t *testing.T) {
+	agentSvc := &fakeAgentService{existing: map[string]*agentmodel.AgentGetResponse{},
+		AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+	expectOwnerNormalized(agentSvc, noOwner, noKind)
+	agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, noOwner, noKind).Return(nil).Twice()
+	agentSvc.EXPECT().CheckClientID(mock.Anything, "client-1", "").Return(nil).Twice()
+	svc := newAgentImport(agentSvc)
+	withoutID := strings.Replace(ownedAgentYAML, "id: agent-1\n", "", 1)
+
+	resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+		Content: withoutID + "---\n" + withoutID, DryRun: true,
+		Options: &ImportOptions{ContinueOnError: boolPtr(true)}})
+
+	require.Nil(t, svcErr)
+	require.Len(t, resp.Results, 2)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, statusFailed, resp.Results[1].Status)
+	assert.Equal(t, agent.ErrorAgentAlreadyExistsWithClientID.Code, resp.Results[1].Code)
+}
+
+// A dry run of an update checks the owner against the agent's current one and the client ID against the agent
+// itself, and refuses what the agent service refuses.
+func TestImportAgentDryRunRefusesAClientIDAnotherHolds(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    *tidcommon.ServiceError
+		status string
+	}{
+		{name: "held by another", err: &agent.ErrorAgentAlreadyExistsWithClientID, status: statusFailed},
+		{name: "held by the agent", status: statusSuccess},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			current := &providers.AgentOwner{ID: "user-1"}
+			agentSvc := &fakeAgentService{
+				existing: map[string]*agentmodel.AgentGetResponse{
+					"agent-1": {ID: "agent-1", Owner: current}},
+				AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t),
+			}
+			expectOwnerNormalized(agentSvc, current, noKind)
+			agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, current, noKind).Return(nil).Once()
+			agentSvc.EXPECT().CheckClientID(mock.Anything, "client-1", "agent-1").Return(tc.err).Once()
+			svc := newAgentImport(agentSvc)
+
+			resp, svcErr := svc.ImportResources(context.Background(), &ImportRequest{
+				Content: ownedAgentYAML, DryRun: true, Options: &ImportOptions{Upsert: boolPtr(true)}})
+
+			require.Nil(t, svcErr)
+			assert.Equal(t, tc.status, resp.Results[0].Status)
+			assert.Equal(t, operationUpdate, resp.Results[0].Operation)
+			assert.Empty(t, agentSvc.updated)
+		})
+	}
+}
+
 // A dry run of a personal agent that carries no credential still succeeds, for a new agent and an existing one.
 func TestImportAgent_DryRunAcceptsAPersonalAgentWithoutCredentials(t *testing.T) {
 	personal := "owner:\n  id: user-1\nkind: " + string(providers.AgentKindPersonalAssistant) + "\n"
 	typeSvc := &fakeEntityTypeService{byHandle: map[string]*entitytype.EntityType{
 		"default": {Handle: "default", Schema: json.RawMessage(`{"name":{"type":"string"}}`)},
 	}}
+	current := &providers.AgentOwner{ID: "user-1"}
 	cases := map[string]struct {
-		existing  map[string]*agentmodel.AgentGetResponse
-		operation string
+		existing     map[string]*agentmodel.AgentGetResponse
+		currentOwner *providers.AgentOwner
+		currentKind  providers.AgentKind
+		operation    string
 	}{
 		"create": {existing: map[string]*agentmodel.AgentGetResponse{}, operation: operationCreate},
 		"update": {
 			existing: map[string]*agentmodel.AgentGetResponse{
-				"agent-1": {ID: "agent-1", Kind: providers.AgentKindPersonalAssistant}},
-			operation: operationUpdate,
+				"agent-1": {ID: "agent-1", Owner: current, Kind: providers.AgentKindPersonalAssistant}},
+			currentOwner: current,
+			currentKind:  providers.AgentKindPersonalAssistant,
+			operation:    operationUpdate,
 		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			agentSvc := &fakeAgentService{existing: tc.existing}
+			agentSvc := &fakeAgentService{existing: tc.existing,
+				AgentServiceInterfaceMock: agentmock.NewAgentServiceInterfaceMock(t)}
+			if tc.operation == operationCreate {
+				agentSvc.EXPECT().CheckPersonalAgentOwner(mock.Anything, ownerUser1).Return(nil).Once()
+			} else {
+				expectOwnerNormalized(agentSvc, tc.currentOwner, tc.currentKind)
+				agentSvc.EXPECT().CheckOwner(mock.Anything, ownerUser1, tc.currentOwner, tc.currentKind).
+					Return(nil).Once()
+			}
 			svc := newImportService(
 				nil, nil, nil, nil, nil, typeSvc, nil, nil, nil, nil, nil, nil, nil, nil, agentSvc,
 				nil, nil, nil, nil, nil, discardingBus{})
@@ -8445,6 +8838,8 @@ func (s *ImportSharingRemovalsTestSuite) TestImportAWholeRemovalRefusalNamesNoUn
 // A dry run removes nothing, and a resource the request did not write is left alone.
 func (s *ImportSharingRemovalsTestSuite) TestImportDoesNotRemoveSharingOnADryRunOrForAResourceItDidNotWrite() {
 	flowSvc := existingFlowService()
+	flowSvc.FlowMgtServiceInterfaceMock = flowmgtmock.NewFlowMgtServiceInterfaceMock(s.T())
+	flowSvc.EXPECT().ValidateFlowShape(mock.Anything).Return(nil).Once()
 	sharingSvc := &fakeSharingService{}
 	svc := newTestFlowImportWithSharing(flowSvc, sharingSvc)
 

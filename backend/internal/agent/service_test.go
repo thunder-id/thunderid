@@ -7699,3 +7699,176 @@ func (suite *AgentServiceTestSuite) TestRegenerateAgentSecret() {
 		suite.Equal(&tidcommon.InternalServerError, svcErr)
 	})
 }
+
+// --- checks a dry run makes ---
+
+func (suite *AgentServiceTestSuite) TestCheckOwner_RefusesAnOwnerThatNamesNoEntity() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	clearMockCalls(mockEntity, "GetEntityProfile")
+	mockEntity.On("GetEntityProfile", mock.Anything, "missing-owner").
+		Return((*providers.Entity)(nil), entity.ErrEntityNotFound)
+
+	svcErr := svc.CheckOwner(context.Background(), &providers.AgentOwner{ID: "missing-owner"}, nil, "")
+
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), ErrorOwnerNotFound.Code, svcErr.Code)
+}
+
+// A personal agent's create is refused an owner it lacks, one that is not local or is malformed, and a local one that
+// names no entity, as validatePlacedAgent and CreateAgent refuse them.
+func (suite *AgentServiceTestSuite) TestCheckPersonalAgentOwner_Refusals() {
+	for name, tc := range map[string]struct {
+		owner *providers.AgentOwner
+		code  string
+	}{
+		"no owner": {owner: nil, code: ErrorOwnerNotFound.Code},
+		"an external owner": {
+			owner: externalOwner("alice@example.com", providers.AgentOwnerIDTypeEmail), code: ErrorInvalidOwner.Code},
+		"a malformed owner":   {owner: &providers.AgentOwner{ID: "  "}, code: ErrorInvalidOwner.Code},
+		"an owner not stored": {owner: &providers.AgentOwner{ID: " missing-owner "}, code: ErrorOwnerNotFound.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "GetEntityProfile")
+			mockEntity.On("GetEntityProfile", mock.Anything, "missing-owner").
+				Return((*providers.Entity)(nil), entity.ErrEntityNotFound).Maybe()
+
+			svcErr := svc.CheckPersonalAgentOwner(context.Background(), tc.owner)
+
+			suite.Require().NotNil(svcErr)
+			assert.Equal(suite.T(), tc.code, svcErr.Code)
+		})
+	}
+}
+
+// An update of a personal agent refuses a changed owner without looking it up, as resolveUpdateOwner does, and
+// passes the unchanged owner, even one named with surrounding space.
+func (suite *AgentServiceTestSuite) TestCheckOwner_PersonalAgent() {
+	current := &providers.AgentOwner{ID: "user-1", IDType: providers.AgentOwnerIDTypeUUID,
+		IsLocal: providers.AgentOwnerLocal}
+	for name, tc := range map[string]struct {
+		owner *providers.AgentOwner
+		code  string
+	}{
+		"the unchanged owner": {owner: &providers.AgentOwner{ID: " user-1 "}},
+		"another owner": {
+			owner: &providers.AgentOwner{ID: "user-2"}, code: ErrorPersonalAgentOwnerImmutable.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "GetEntityProfile")
+
+			svcErr := svc.CheckOwner(context.Background(), tc.owner, current, providers.AgentKindPersonalAssistant)
+
+			if tc.code == "" {
+				assert.Nil(suite.T(), svcErr)
+			} else {
+				suite.Require().NotNil(svcErr)
+				assert.Equal(suite.T(), tc.code, svcErr.Code)
+			}
+			mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+// Normalizing refuses what a write refuses an owner for on its own, and looks nothing up.
+func (suite *AgentServiceTestSuite) TestNormalizeOwner_RefusesWhatAnOwnerStates() {
+	for name, tc := range map[string]struct {
+		owner   *providers.AgentOwner
+		refused bool
+	}{
+		"a local owner by uuid":  {owner: &providers.AgentOwner{ID: "user-1"}},
+		"no owner":               {owner: nil},
+		"an external owner":      {owner: externalOwner("alice@example.com", providers.AgentOwnerIDTypeEmail)},
+		"a local owner by email": {owner: &providers.AgentOwner{ID: "a@example.com", IDType: "email"}, refused: true},
+		"an owner without an ID": {owner: &providers.AgentOwner{ID: "  "}, refused: true},
+		"an unknown ID type":     {owner: &providers.AgentOwner{ID: "user-1", IDType: "phone"}, refused: true},
+		"an unreadable locality": {owner: &providers.AgentOwner{ID: "user-1", IsLocal: "maybe"}, refused: true},
+		"an external malformed ID": {
+			owner: externalOwner("not-an-email", providers.AgentOwnerIDTypeEmail), refused: true},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "GetEntityProfile")
+
+			_, svcErr := svc.NormalizeOwner(tc.owner, nil, "")
+
+			if tc.refused {
+				suite.Require().NotNil(svcErr)
+				assert.Equal(suite.T(), ErrorInvalidOwner.Code, svcErr.Code)
+			} else {
+				assert.Nil(suite.T(), svcErr)
+			}
+			mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, mock.Anything)
+		})
+	}
+}
+
+// Normalizing returns the owner as a write stores it, so its ID is trimmed, and for an update of a personal agent
+// refuses a changed owner while an agent of another kind may change its owner.
+func (suite *AgentServiceTestSuite) TestNormalizeOwner_StoredOwnerAndPersonalAgent() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	clearMockCalls(mockEntity, "GetEntityProfile")
+	current := &providers.AgentOwner{ID: "user-1", IDType: providers.AgentOwnerIDTypeUUID,
+		IsLocal: providers.AgentOwnerLocal}
+
+	normalized, svcErr := svc.NormalizeOwner(&providers.AgentOwner{ID: " user-1 "}, nil, "")
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), "user-1", normalized.ID)
+
+	_, svcErr = svc.NormalizeOwner(&providers.AgentOwner{ID: "user-2"}, current, providers.AgentKindPersonalAssistant)
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), ErrorPersonalAgentOwnerImmutable.Code, svcErr.Code)
+
+	normalized, svcErr = svc.NormalizeOwner(&providers.AgentOwner{ID: "user-2"}, current, "")
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), "user-2", normalized.ID)
+	mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, mock.Anything)
+}
+
+func (suite *AgentServiceTestSuite) TestCheckClientID() {
+	held := "agent-2"
+	for name, tc := range map[string]struct {
+		clientID, agentID string
+		holder            *string
+		code              string
+	}{
+		"no client ID":           {clientID: "", agentID: "agent-1"},
+		"free":                   {clientID: "client-x", agentID: "agent-1"},
+		"held by another entity": {clientID: "client-x", agentID: "agent-1", holder: &held, code: "AGT-1037"},
+		"held by the agent":      {clientID: "client-x", agentID: "agent-2", holder: &held},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "IdentifyEntity")
+			switch {
+			case tc.clientID == "":
+			case tc.holder != nil:
+				mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).Return(tc.holder, nil)
+			default:
+				mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).
+					Return((*string)(nil), entity.ErrEntityNotFound)
+			}
+
+			svcErr := svc.CheckClientID(context.Background(), tc.clientID, tc.agentID)
+
+			if tc.code == "" {
+				assert.Nil(suite.T(), svcErr)
+			} else {
+				suite.Require().NotNil(svcErr)
+				assert.Equal(suite.T(), tc.code, svcErr.Code)
+			}
+		})
+	}
+}
+
+func (suite *AgentServiceTestSuite) TestCheckClientID_StoreError() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	clearMockCalls(mockEntity, "IdentifyEntity")
+	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).Return((*string)(nil), errors.New("db error"))
+
+	svcErr := svc.CheckClientID(context.Background(), "client-x", "")
+
+	suite.Require().NotNil(svcErr)
+	assert.Equal(suite.T(), tidcommon.InternalServerError.Code, svcErr.Code)
+}
