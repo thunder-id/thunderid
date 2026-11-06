@@ -40,18 +40,37 @@ Runs <ProductName /> with a single command. The CLI downloads the release, sets 
 Run the following command. On first run it downloads the latest release, initializes <ProductName />, and starts the server. Later runs reuse the cached installation and start immediately.
 
 ```bash
-npx {{productSlug}}
+npx {{npxPackage}}
 ```
+
+When the release ships a quickstart, the CLI installs it: the Control Plane and the Data Plane it manages, already connected, on fixed ports (8095 for the Control Plane, 8090 for the Data Plane, and 8091 for the sign-in service the Control Plane console uses). Otherwise it installs the Data Plane alone.
 
 ### Access <ProductName />
 
-Sign in to the Console with the admin credentials printed to your terminal on first run.
+Sign in with the admin credentials printed to your terminal on first run.
 
 :::tip Success
-Access the <ProductName /> Console on **https://localhost:8090/console**. It manages users, agents, groups, roles, organization units, applications, connections, and flows. You can also manage them through the REST API, declarative YAML, or the Control Plane console.
+Access the <ProductName /> Console on **https://localhost:8090/console**. It manages users, agents, groups, roles, organization units, applications, connections, and flows. You can also manage them through the REST API, declarative YAML, or the Control Plane console, which the quickstart serves on **https://localhost:8095/console**.
 :::
 
 </Stepper>
+
+## Choose What to Install
+
+Pass `--plane dp` to install the Data Plane on its own instead of the quickstart:
+
+```bash
+npx {{npxPackage}} --plane dp
+```
+
+Pass `--product-version` to install a specific release. It takes a version or a GitHub release page:
+
+```bash
+npx {{npxPackage}} --product-version <version>
+npx {{npxPackage}} --product-version https://github.com/<owner>/<repo>/releases/tag/<tag>
+```
+
+Run `npx {{npxPackage}} --help` to list every command and flag.
 
 </TabItem>
 
