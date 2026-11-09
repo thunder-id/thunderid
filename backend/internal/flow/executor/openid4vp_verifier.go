@@ -80,12 +80,24 @@ func (e *openid4vpVerifier) initiate(
 		execResp.Error = &ErrOpenID4VPDefinitionNotConfigured
 		return execResp, nil
 	}
-	init, svcErr := e.service.Initiate(ctx.Context, definitionID)
+	init, svcErr := e.service.Initiate(ctx.Context, definitionID, true)
 	if svcErr != nil {
-		logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
-			log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		if svcErr.Type == tidcommon.ClientErrorType {
+			logger.Debug(ctx.Context, "Failed to initiate OpenID4VP request",
+				log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		} else {
+			logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
+				log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		}
 		execResp.Status = providers.ExecFailure
-		execResp.Error = &ErrOpenID4VPInitiateFailed
+		switch svcErr.Code {
+		case openid4vp.ErrorDefinitionNotForSignIn.Code:
+			execResp.Error = &ErrOpenID4VPDefinitionNotForSignIn
+		case openid4vp.ErrorDefinitionWithoutTrustedIssuers.Code:
+			execResp.Error = &ErrOpenID4VPDefinitionWithoutTrustedIssuers
+		default:
+			execResp.Error = &ErrOpenID4VPInitiateFailed
+		}
 		return execResp, nil
 	}
 
@@ -143,12 +155,7 @@ func (e *openid4vpVerifier) poll(
 		logger.Debug(ctx.Context, "OpenID4VP presentation verification failed",
 			log.String("reason", rs.FailureReason))
 		execResp.Status = providers.ExecFailure
-		execResp.Error = tidcommon.CustomServiceError(ErrOpenID4VPVerificationFailed,
-			tidcommon.I18nMessage{
-				Key:          ErrOpenID4VPVerificationFailed.ErrorDescription.Key,
-				DefaultValue: "OpenID4VP presentation verification failed: {{param(reason)}}",
-				Params:       map[string]string{"reason": rs.FailureReason},
-			})
+		execResp.Error = verificationFailure(rs.FailureReason)
 	default:
 		// Still pending: keep the state, re-emit the QR data so the wait view
 		// keeps rendering it across polls, and keep the client polling.
@@ -158,6 +165,15 @@ func (e *openid4vpVerifier) poll(
 		execResp.Status = providers.ExecUserInputRequired
 	}
 	return execResp, nil
+}
+
+// verificationFailure returns the flow error for a presentation that failed verification for reason.
+func verificationFailure(reason string) *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrOpenID4VPVerificationFailed, tidcommon.I18nMessage{
+		Key:          ErrOpenID4VPVerificationFailed.ErrorDescription.Key,
+		DefaultValue: "OpenID4VP presentation verification failed: {{param(reason)}}",
+		Params:       map[string]string{"reason": reason},
+	})
 }
 
 // authenticate passes the verified presentation result through the authn provider
@@ -173,10 +189,27 @@ func (e *openid4vpVerifier) authenticate(
 		execResp.Error = &ErrOpenID4VPVerificationFailed
 		return nil
 	}
+	// Only a subject whose iss the trusted certificate names can sign in or be recorded as a link: a trusted
+	// issuer could otherwise mint another issuer's iss and sub, and the link would resolve that issuer's
+	// holder to the minter. The authentication provider refuses it too, but its refusal reaches the flow
+	// only as a generic failure, so the reason is stated here.
+	if !rs.Result.IssuerTrusted {
+		logger.Debug(ctx.Context, "OpenID4VP credential issuer is not trusted for sign-in")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = verificationFailure(openid4vp.ErrorUntrustedHolderIssuer.ErrorDescription.DefaultValue)
+		return nil
+	}
+	linkSubject := ""
+	if rs.Result.SubjectClaim != "" {
+		linkSubject = openid4vp.LinkedSubject(rs.Result.SubjectClaim, rs.Result.Subject)
+	}
 	credentials := map[string]interface{}{
 		authnprovidercm.CredentialTypeOpenID4VP: &authncommon.OpenID4VPCredential{
-			Subject: rs.Result.Subject,
-			Claims:  rs.Result.Claims,
+			DefinitionID:  rs.Result.DefinitionID,
+			Issuer:        rs.Result.Issuer,
+			IssuerTrusted: rs.Result.IssuerTrusted,
+			Subject:       linkSubject,
+			Claims:        rs.Result.Claims,
 		},
 	}
 
@@ -194,7 +227,8 @@ func (e *openid4vpVerifier) authenticate(
 		return nil
 	}
 
-	if err := setExternalIdentity(execResp, nil, "", authenticatedClaims); err != nil {
+	connection := &providers.IDPDTO{ID: openid4vp.LinkedConnectionID(rs.Result.DefinitionID, rs.Result.Issuer)}
+	if err := setExternalIdentity(execResp, connection, linkSubject, authenticatedClaims); err != nil {
 		return err
 	}
 

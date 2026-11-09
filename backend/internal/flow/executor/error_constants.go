@@ -1849,6 +1849,36 @@ var (
 
 	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
 	errCredentialReadOnly = errors.New("credentials are read-only")
+
+	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition names no subject claim,
+	// so it cannot sign users in.
+	ErrOpenID4VPDefinitionNotForSignIn = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1143",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in",
+			DefaultValue: "The presentation definition is not set up for sign-in",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in_desc",
+			DefaultValue: "Set a subject claim on the presentation definition to sign users in with it",
+		},
+	}
+
+	// ErrOpenID4VPDefinitionWithoutTrustedIssuers is returned when the presentation definition trusts no
+	// issuer certificate, so every presentation would fail verification.
+	ErrOpenID4VPDefinitionWithoutTrustedIssuers = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1144",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers",
+			DefaultValue: "The presentation definition trusts no issuer",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
+			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are
