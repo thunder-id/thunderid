@@ -182,6 +182,20 @@ var (
 			DefaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a group listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GRP-1026",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.groupservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.groupservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 	// ErrorMemberOUMismatch is the error returned when the group's organization unit neither owns a
 	// member nor has the member shared with it.
 	ErrorMemberOUMismatch = tidcommon.ServiceError{
