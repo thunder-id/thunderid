@@ -62,7 +62,8 @@ func callsOf(doc parsedDocument) []string {
 	return calls
 }
 
-// orderFlowsByCalls reorders the flow documents of ordered, which is sorted by resource type, so that each checked
+// orderFlowsByCalls reorders the flow documents of ordered, which is sorted by resource type. Flows that act for their
+// caller come first, so a flow that may not call them is refused whatever order the request lists them in. Each checked
 // flow comes after the flows it calls in the same request. The input is not changed.
 func orderFlowsByCalls(ordered []parsedDocument) []parsedDocument {
 	first, end := -1, -1
@@ -79,16 +80,31 @@ func orderFlowsByCalls(ordered []parsedDocument) []parsedDocument {
 		return ordered
 	}
 
-	reordered := placeFlowsAfterTheirCalls(ordered[first:end])
-	if reordered == nil {
-		return ordered
+	flows := placeCallerActingFlowsFirst(ordered[first:end])
+	if reordered := placeFlowsAfterTheirCalls(flows); reordered != nil {
+		flows = reordered
 	}
 
 	result := make([]parsedDocument, 0, len(ordered))
 	result = append(result, ordered[:first]...)
-	result = append(result, reordered...)
+	result = append(result, flows...)
 	result = append(result, ordered[end:]...)
 	return result
+}
+
+// placeCallerActingFlowsFirst returns flows with those that act for their caller ahead of the others, each group in
+// arrival order.
+func placeCallerActingFlowsFirst(flows []parsedDocument) []parsedDocument {
+	callerActing := make([]parsedDocument, 0, len(flows))
+	var others []parsedDocument
+	for _, doc := range flows {
+		if common.ActsForCaller(providers.FlowType(headOf(doc).FlowType)) {
+			callerActing = append(callerActing, doc)
+		} else {
+			others = append(others, doc)
+		}
+	}
+	return append(callerActing, others...)
 }
 
 // placeFlowsAfterTheirCalls places flows in arrival order, holding back each checked flow until every flow it

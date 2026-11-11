@@ -48,6 +48,10 @@ type FlowValidatorInterface interface {
 	// ValidateSystemFlowDefinition validates a system flow definition, which must be of the SYSTEM type
 	// and must not wait for input.
 	ValidateSystemFlowDefinition(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError
+	// ValidateCallTargets checks the flows the CALL nodes of a flow of flowType target, for a version that is
+	// activated without being saved again.
+	ValidateCallTargets(
+		ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition) *tidcommon.ServiceError
 }
 
 // httpConnectionProvider checks that an extension step's HTTP connection exists.
@@ -117,6 +121,13 @@ func (v *flowValidator) ValidateFlowDefinition(
 	return v.validateFlow(ctx, flowDef)
 }
 
+// ValidateCallTargets checks the flows the CALL nodes of a flow of flowType target.
+func (v *flowValidator) ValidateCallTargets(
+	ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	return v.validateCallTargets(ctx, flowType, nodes)
+}
+
 // ValidateSystemFlowDefinition runs all validation scopes on a system flow definition.
 func (v *flowValidator) ValidateSystemFlowDefinition(
 	ctx context.Context, flowDef *FlowDefinition,
@@ -155,7 +166,7 @@ func (v *flowValidator) validateFlow(ctx context.Context, flowDef *FlowDefinitio
 	if err := v.validateFlowTypeBasedConstraints(flowDef.FlowType, flowDef.Nodes); err != nil {
 		return err
 	}
-	if svcErr := v.validateCallTargetTypes(ctx, flowDef.FlowType, flowDef.Nodes); svcErr != nil {
+	if svcErr := v.validateCallTargets(ctx, flowDef.FlowType, flowDef.Nodes); svcErr != nil {
 		return svcErr
 	}
 
@@ -487,6 +498,44 @@ func (v *flowValidator) validateModeFlowTypes(
 	return nil
 }
 
+// validateCallTargets checks the flows the CALL nodes of a flow of flowType target. A flow type with an
+// Authentication call rule may call only Authentication flows. Any other flow that runs with the server's
+// authority may not call a flow that acts for its caller, which the engine refuses at runtime too. A target that
+// does not exist yet is not checked.
+func (v *flowValidator) validateCallTargets(
+	ctx context.Context, flowType providers.FlowType, nodes []providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	if _, ok := authenticationCallRules[flowType]; ok {
+		return v.validateCallTargetTypes(ctx, flowType, nodes)
+	}
+	if v.flowStore == nil || common.ActsForCaller(flowType) {
+		return nil
+	}
+	for _, node := range nodes {
+		if node.Type != string(common.NodeTypeCall) || node.Flow == nil || node.Flow.Ref == "" {
+			continue
+		}
+		target, err := v.flowStore.GetFlowByID(ctx, node.Flow.Ref)
+		if err != nil {
+			if errors.Is(err, errFlowNotFound) {
+				continue
+			}
+			v.logger.Error(ctx, "Failed to resolve call target flow",
+				log.String("flowID", node.Flow.Ref), log.Error(err))
+			return &tidcommon.InternalServerError
+		}
+		if target != nil && common.ActsForCaller(target.FlowType) {
+			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+				Key: "error.flowmgtservice.call_target_acts_for_caller_description",
+				DefaultValue: "CALL node '{{param(nodeID)}}' targets a {{param(targetType)}} flow, which a flow " +
+					"that runs with the server's authority cannot call",
+				Params: map[string]string{"nodeID": node.ID, "targetType": string(target.FlowType)},
+			})
+		}
+	}
+	return nil
+}
+
 // validateCallTargetTypes requires the CALL nodes of a flow type that calls an Authentication flow to
 // target Authentication flows. Other flow types have no such rule.
 func (v *flowValidator) validateCallTargetTypes(
@@ -503,14 +552,14 @@ func (v *flowValidator) validateCallTargetTypes(
 		target, err := v.flowStore.GetFlowByID(ctx, node.Flow.Ref)
 		if err != nil {
 			if errors.Is(err, errFlowNotFound) {
-				return &ErrorFlowNotFound
+				return &ErrorCallTargetFlowNotFound
 			}
 			v.logger.Error(ctx, "Failed to resolve call target flow",
 				log.String("flowType", string(flowType)), log.String("flowID", node.Flow.Ref), log.Error(err))
 			return &tidcommon.InternalServerError
 		}
 		if target == nil {
-			return &ErrorFlowNotFound
+			return &ErrorCallTargetFlowNotFound
 		}
 		if target.FlowType != providers.FlowTypeAuthentication {
 			return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, rule.invalidTarget)
