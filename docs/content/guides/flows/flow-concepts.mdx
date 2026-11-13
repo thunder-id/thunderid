@@ -123,7 +123,7 @@ Click the <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox
 | END → anything | No | END has no outputs |
 
 :::note
-Always connect both the success and failure ports on every TASK EXECUTION node. An unconnected failure port causes the flow to end with an error and no feedback to the user.
+Always connect both the success and failure ports on every TASK EXECUTION node. An unconnected failure port causes the flow to end with an error and no feedback to the user. A failure sent down a failure path doesn't end the flow, so what earlier nodes created, such as an organization unit, is kept.
 :::
 
 See [View and Executor Pairings](../advanced-configurations#view-and-executor-pairings) for guidance on pairing PROMPT nodes with the correct executors.
