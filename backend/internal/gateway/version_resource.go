@@ -36,7 +36,9 @@ type AppliedResource struct {
 	ResourceType string `json:"resourceType"`
 	// ID is the resource's id, or its name for a resource exported without one.
 	ID string `json:"id"`
-	// SourceVersion is the hash of the version the apply that wrote the resource sent it from.
+	// SourceVersion is the hash of the version the gateway runs the resource from. Left out for a
+	// resource whose last apply the gateway refused: the master names the refused version for it, not
+	// the one the document it still runs came from.
 	SourceVersion string `json:"sourceVersion,omitempty"`
 	// Resource is what the resource's own read returns.
 	Resource interface{} `json:"resource"`
@@ -106,9 +108,13 @@ func (s *appliedConfigurationService) GetAppliedConfiguration(ctx context.Contex
 	configuration.Complete = applied.Complete
 	configuration.AppliedAt = applied.AppliedAt
 
+	// Only a deployed entry's source is a version the gateway runs the resource from, and only that one
+	// is kept from pruning (see pinnedSources).
 	sources := make(map[string]string, len(master.Entries))
 	for _, entry := range master.Entries {
-		sources[entry.Key] = entry.SourceVersion
+		if entry.State == EntryDeployed {
+			sources[entry.Key] = entry.SourceVersion
+		}
 	}
 	for _, resource := range parseBundle(master.Resources) {
 		id := resource.ID
