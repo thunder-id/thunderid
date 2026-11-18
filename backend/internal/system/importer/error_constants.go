@@ -166,6 +166,21 @@ var (
 		},
 	}
 
+	// ErrorDefaultFlowsNotApplied marks an organization unit imported before the import stopped, whose default flows
+	// were left unset.
+	ErrorDefaultFlowsNotApplied = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IMP-1010",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.import.defaultFlowsNotApplied",
+			DefaultValue: "Default flows not applied",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.import.defaultFlowsNotApplied.description",
+			DefaultValue: "The import stopped before the default flows of the organization unit were set",
+		},
+	}
+
 	// errNilEventBus is returned when the service is initialized without the event bus it audits on.
 	errNilEventBus = errors.New("the import service needs an event bus")
 )
