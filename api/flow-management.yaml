@@ -2581,6 +2581,11 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string
 
     SharedFlowResponse:
       type: object

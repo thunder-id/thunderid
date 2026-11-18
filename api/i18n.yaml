@@ -888,6 +888,11 @@ components:
           type: string
           description: Default message in English (fallback).
           example: Missing language code
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string
 
     Error:
       type: object
