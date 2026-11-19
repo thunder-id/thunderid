@@ -14,6 +14,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
@@ -175,14 +176,54 @@ func (i *identifyingExecutor) Execute(ctx *providers.NodeContext) (*providers.Ex
 
 	switch ctx.ExecutorMode {
 	case ExecutorModeResolve:
-		return i.executeResolve(ctx, execResp)
+		resp, err := i.executeResolve(ctx, execResp)
+		return i.recordRequestedSubject(ctx, i.refuseUnadmittedSubject(ctx, resp)), err
 	case ExecutorModeCheckState:
 		return i.executeCheckState(ctx, execResp)
 	default:
 		// Default identify behavior (including explicit "identify" mode and unset).
 		// Fails if zero or more than one user matches.
-		return i.applyIdentifyProperties(ctx, i.executeIdentify(ctx, execResp))
+		resp, err := i.applyIdentifyProperties(ctx, i.refuseUnadmittedSubject(ctx, i.executeIdentify(ctx, execResp)))
+		return i.recordRequestedSubject(ctx, resp), err
 	}
+}
+
+// refuseUnadmittedSubject turns the match of a CIBA login hint into no match when the user it names is not admitted
+// by the client's subject constraints, so no one is notified of a request that cannot succeed and the refusal
+// cannot be told from a hint that matches nobody.
+func (i *identifyingExecutor) refuseUnadmittedSubject(
+	ctx *providers.NodeContext, resp *providers.ExecutorResponse,
+) *providers.ExecutorResponse {
+	if resp == nil || resp.Status != providers.ExecComplete || cibaLoginHintAttribute(ctx) == "" {
+		return resp
+	}
+	userID := resp.RuntimeData[userAttributeUserID]
+	if constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(ctx.Context); ok && userID != "" &&
+		!constraints.PermitsSubjectID(userID) {
+		return &providers.ExecutorResponse{
+			Status:         providers.ExecFailure,
+			Error:          errForEntityCategory(ErrEntityNotFound, categoryUnscoped),
+			AdditionalData: make(map[string]string),
+			RuntimeData:    make(map[string]string),
+		}
+	}
+	return resp
+}
+
+// recordRequestedSubject records the user a CIBA login hint identified, which the engine carries into the flows the
+// request calls, so only that user can sign in. A step that identified no user, or that no CIBA login hint drove,
+// records nothing, and so does a step that finds a user already recorded: the first user the request names stays.
+func (i *identifyingExecutor) recordRequestedSubject(
+	ctx *providers.NodeContext, resp *providers.ExecutorResponse,
+) *providers.ExecutorResponse {
+	if resp == nil || resp.Status != providers.ExecComplete || cibaLoginHintAttribute(ctx) == "" ||
+		ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID] != "" {
+		return resp
+	}
+	if userID := resp.RuntimeData[userAttributeUserID]; userID != "" {
+		resp.RuntimeData[common.RuntimeKeyRequestedSubjectID] = userID
+	}
+	return resp
 }
 
 // applyIdentifyProperties applies the node's properties to the identify outcome: boundToUserType fails a match of

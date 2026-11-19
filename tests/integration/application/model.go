@@ -14,6 +14,7 @@ type Application struct {
 	ClientSecret              string              `json:"clientSecret,omitempty"`
 	FlowSecret                string              `json:"flowSecret,omitempty"`
 	AuthFlowID                string              `json:"authFlowId,omitempty"`
+	CIBAFlowID                string              `json:"cibaFlowId,omitempty"`
 	RegistrationFlowID        string              `json:"registrationFlowId,omitempty"`
 	IsRegistrationFlowEnabled bool                `json:"isRegistrationFlowEnabled"`
 	ThemeID                   string              `json:"themeId,omitempty"`

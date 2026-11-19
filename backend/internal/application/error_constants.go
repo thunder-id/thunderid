@@ -947,6 +947,33 @@ var (
 			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
+	// errCIBAFlowRequired is returned when the CIBA grant is enabled without an assigned flow.
+	errCIBAFlowRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1072",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.ciba_flow_required",
+			DefaultValue: "CIBA flow is required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.ciba_flow_required_description",
+			DefaultValue: "Assign a CIBA flow before enabling the CIBA grant type",
+		},
+	}
+	// errInvalidCIBAFlowID is returned when an invalid CIBA flow is assigned.
+	errInvalidCIBAFlowID = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1073",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_ciba_flow_id",
+			DefaultValue: "Invalid CIBA flow ID",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.applicationservice.invalid_ciba_flow_id_description",
+			DefaultValue: "The assigned flow must be a valid CIBA flow that calls this application's " +
+				"Authentication flow",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

@@ -3181,7 +3181,7 @@ func (s *EngineTestSuite) TestExecuteNodePackage_SkipsNodeWhenShouldExecuteFalse
 
 // executeNodePackageCapturingContext runs one node and returns the context the engine handed it.
 func (s *EngineTestSuite) executeNodePackageCapturingContext(flowType providers.FlowType,
-	app providers.Application, requiredSubjectID string) context.Context {
+	app providers.Application, requiredSubjectID string, mutate ...func(*EngineContext)) context.Context {
 	t := s.T()
 	var captured context.Context
 	mockNode := coremock.NewNodeInterfaceMock(t)
@@ -3207,6 +3207,9 @@ func (s *EngineTestSuite) executeNodePackageCapturingContext(flowType providers.
 		ExecutionHistory: map[string]*providers.NodeExecutionRecord{},
 	}
 	ctx.RequiredSubjectID = requiredSubjectID
+	for _, apply := range mutate {
+		apply(ctx)
+	}
 
 	_, _, err := fe.executeNodePackage(ctx, mockNode, &FlowStep{}, 0)
 	s.Nil(err)
@@ -3237,6 +3240,32 @@ func (s *EngineTestSuite) TestExecuteNodePackage_CarriesRequiredSubjectOnAuthent
 	constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(nodeCtx)
 	s.True(ok)
 	s.Equal("owner-1", constraints.RequiredSubjectID)
+}
+
+// The user a CIBA request names reaches the authn providers as a subject they accept, next to the required one.
+func (s *EngineTestSuite) TestExecuteNodePackage_CarriesTheRequestedSubjectOnAuthenticationFlow() {
+	nodeCtx := s.executeNodePackageCapturingContext(providers.FlowTypeAuthentication, providers.Application{},
+		"owner-1", func(ctx *EngineContext) {
+			ctx.RuntimeData = map[string]string{common.RuntimeKeyRequestedSubjectID: "user-1"}
+		})
+
+	constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(nodeCtx)
+	s.True(ok)
+	s.Equal("owner-1", constraints.RequiredSubjectID)
+	s.Equal("user-1", constraints.RequestedSubjectID)
+}
+
+// A CIBA flow identifies the user a request names, so the application's subject types bind it as they bind a
+// sign-in.
+func (s *EngineTestSuite) TestExecuteNodePackage_CarriesSubjectTypeConstraintsOnCIBAFlow() {
+	app := providers.Application{}
+	app.AllowedUserTypes = []string{"customer"}
+
+	nodeCtx := s.executeNodePackageCapturingContext(providers.FlowTypeCIBA, app, "")
+
+	constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(nodeCtx)
+	s.True(ok)
+	s.Equal([]string{"customer"}, constraints.AllowedUserTypes)
 }
 
 func (s *EngineTestSuite) TestExecuteNodePackage_OmitsSubjectTypeConstraintsOnOtherFlowTypes() {
@@ -6459,4 +6488,24 @@ func (s *EngineTestSuite) TestProcessNodeResponse_RefusedSignInCalleeLeavesNoUse
 	s.False(seen.IsAuthenticated())
 	s.Empty(seen.ProviderNames())
 	s.Empty(c.ctx.Assertion)
+}
+
+func (s *EngineTestSuite) TestSwitchContextToCallee_CarriesTheUserARequestNames() {
+	ctx := s.calleeWithRuntimeData(providers.FlowTypeCIBA, false,
+		map[string]string{common.RuntimeKeyRequestedSubjectID: "user-123", "other": "kept in the caller"},
+		providers.FlowTypeAuthentication)
+
+	s.Equal("user-123", ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID])
+	s.NotContains(ctx.RuntimeData, "other")
+
+	ctx.popFrame()
+	s.Equal("user-123", ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID])
+	s.Equal("kept in the caller", ctx.RuntimeData["other"])
+}
+
+func (s *EngineTestSuite) TestSwitchContextToCallee_RequestNamingNoUserCarriesNone() {
+	ctx := s.calleeWithRuntimeData(providers.FlowTypeCIBA, false, map[string]string{"other": "x"},
+		providers.FlowTypeAuthentication)
+
+	s.NotContains(ctx.RuntimeData, common.RuntimeKeyRequestedSubjectID)
 }

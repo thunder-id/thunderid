@@ -105,6 +105,29 @@ func (suite *ServiceAdaptersTestSuite) TestImportAgent_UpsertKeepsProject() {
 	assert.Equal(t, statusSuccess, outcome.Status)
 }
 
+// An exported agent's flow ids are remapped to the flows the import created, so the agent keeps its CIBA and Device
+// Grant flows.
+func (suite *ServiceAdaptersTestSuite) TestImportAgent_RemapsFlowIDs() {
+	t := suite.T()
+	agentSvc := agentmock.NewAgentServiceInterfaceMock(t)
+	agentSvc.On("CreateAgent", mock.Anything, mock.MatchedBy(func(a *providers.Agent) bool {
+		return a.CIBAFlowID == "new-ciba-flow" && a.CIBAFlowHandle == "custom-ciba" &&
+			a.DeviceGrantFlowID == "new-device-grant-flow" && a.AuthFlowID == "new-auth-flow"
+	})).Return(&agentmodel.AgentCompleteResponse{ID: "agent-1"}, nil).Once()
+	svc := &importService{agentService: agentSvc}
+
+	outcome := svc.importAgent(context.Background(), agentDoc(t,
+		"id: agent-1\ntype: default\nouId: ou-1\nauthFlowId: old-auth-flow\n"+
+			"deviceGrantFlowId: old-device-grant-flow\ncibaFlowId: old-ciba-flow\ncibaFlowHandle: custom-ciba\n"),
+		noUpsert(), false, map[string]string{
+			"old-auth-flow":         "new-auth-flow",
+			"old-device-grant-flow": "new-device-grant-flow",
+			"old-ciba-flow":         "new-ciba-flow",
+		})
+
+	assert.Equal(t, statusSuccess, outcome.Status)
+}
+
 // A malformed validUntil is reported by the dry run, rather than only by the import it previews.
 func (suite *ServiceAdaptersTestSuite) TestImportAgent_MalformedLifespanFailsDryRun() {
 	t := suite.T()

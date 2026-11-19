@@ -71,6 +71,18 @@ func (suite *SubjectTypeConstraintsTestSuite) TestPermitsSubjectID() {
 		"no required subject leaves the subject to the type constraints")
 }
 
+func (suite *SubjectTypeConstraintsTestSuite) TestPermitsSubjectID_RequestedSubject() {
+	requested := SubjectTypeConstraints{RequestedSubjectID: "user-1"}
+	ownerAsked := SubjectTypeConstraints{RequiredSubjectID: "owner-1", RequestedSubjectID: "owner-1"}
+	anotherAsked := SubjectTypeConstraints{RequiredSubjectID: "owner-1", RequestedSubjectID: "user-1"}
+
+	assert.True(suite.T(), requested.PermitsSubjectID("user-1"))
+	assert.False(suite.T(), requested.PermitsSubjectID("user-2"))
+	assert.True(suite.T(), ownerAsked.PermitsSubjectID("owner-1"), "the owner is the user the request names")
+	assert.False(suite.T(), anotherAsked.PermitsSubjectID("owner-1"), "the owner is not the user named")
+	assert.False(suite.T(), anotherAsked.PermitsSubjectID("user-1"), "the user named is not the owner")
+}
+
 func (suite *SubjectTypeConstraintsTestSuite) TestContextRoundTrip() {
 	in := SubjectTypeConstraints{
 		AllowedUserTypes:  []string{"customer"},

@@ -1055,3 +1055,48 @@ inboundAuthConfig:
 	s.Require().Equal(1, imported.Summary.Failed, "import results: %+v", imported.Results)
 	s.Contains(imported.Results[0].Message, "excludeOuIds")
 }
+
+// An import that finds a flow by its handle under another ID than its document names updates that flow, and
+// the application imported with it is bound to the flow that was updated, not to the ID the document names.
+func (s *ApplicationImportExportSuite) TestImportBindsTheApplicationToTheCIBAFlowItUpdated() {
+	handle := "app-import-ciba-flow-" + s.handleSuffix
+	existingFlowID, err := testutils.CreateFlow(testutils.IsolatedCIBAFlow(handle, s.authFlowID))
+	s.Require().NoError(err)
+	defer func() { _ = testutils.DeleteFlow(existingFlowID) }()
+	documentFlowID, flowDocument, err := testutils.FlowImportDocument(
+		testutils.IsolatedCIBAFlow(handle, s.authFlowID))
+	s.Require().NoError(err)
+	s.Require().NotEqual(existingFlowID, documentFlowID)
+
+	importResp, err := s.importApps(appImportRequest{
+		Content: flowDocument + "\n---\n" + fmt.Sprintf(`resource_type: application
+name: App Import CIBA %s
+type: fullstack
+ouId: %s
+authFlowId: %s
+cibaFlowId: %s
+inboundAuthConfig:
+  - type: oauth2
+    config:
+      clientId: app-import-ciba-%s
+      clientSecret: app-import-ciba-secret-%s
+      grantTypes:
+        - urn:openid:params:grant-type:ciba
+      tokenEndpointAuthMethod: client_secret_basic
+`, s.handleSuffix, s.ouID, s.authFlowID, documentFlowID, s.handleSuffix, s.handleSuffix),
+		Options: appImportOptions{Upsert: true, ContinueOnError: false, Target: "runtime"},
+	})
+	s.Require().NoError(err)
+	s.Require().Equal(2, importResp.Summary.Imported, "import results: %+v", importResp.Results)
+	s.Equal("update", importResp.Results[0].Operation)
+	s.Equal(existingFlowID, importResp.Results[0].ResourceID)
+	appID := importResp.Results[1].ResourceID
+	s.Require().NotEmpty(appID)
+	defer func() { _ = testutils.DeleteApplication(appID) }()
+
+	body, err := s.appGet(appID)
+	s.Require().NoError(err)
+	var app testutils.Application
+	s.Require().NoError(json.Unmarshal(body, &app))
+	s.Equal(existingFlowID, app.CIBAFlowID)
+}
