@@ -155,6 +155,12 @@ describe('DeviceGrantFlowSection', () => {
     await waitFor(() => expect(onFieldChange).toHaveBeenCalledWith('deviceGrantFlowId', ''));
   });
 
+  it('names the selector for assistive technology', () => {
+    renderSection();
+
+    expect(screen.getByRole('combobox', {name: 'Device authorization flow'})).toBeInTheDocument();
+  });
+
   it('disables the selector for a readonly application', () => {
     renderSection(application(), {}, true);
 

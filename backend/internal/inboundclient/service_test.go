@@ -2490,6 +2490,46 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_UsesExplicit
 	suite.Equal("device-flow-1", client.DeviceGrantFlowID)
 }
 
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_DropsCIBAFlowWhenGrantNotEnabled() {
+	svc := &inboundClientService{}
+	client := &inboundmodel.InboundClient{ID: "app-1", CIBAFlowID: "ciba-flow-1"}
+	oauthProfile := &providers.OAuthProfile{GrantTypes: []string{string(providers.GrantTypeAuthorizationCode)}}
+
+	suite.NoError(svc.resolveFlowDefaults(context.Background(), client, oauthProfile))
+
+	suite.Empty(client.CIBAFlowID)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_KeepsCIBAFlowWhenGrantEnabled() {
+	svc := &inboundClientService{}
+	client := &inboundmodel.InboundClient{ID: "app-1", CIBAFlowID: "ciba-flow-1"}
+	oauthProfile := &providers.OAuthProfile{GrantTypes: []string{string(providers.GrantTypeCIBA)}}
+
+	suite.NoError(svc.resolveFlowDefaults(context.Background(), client, oauthProfile))
+
+	suite.Equal("ciba-flow-1", client.CIBAFlowID)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RequiresCIBAFlowWhenGrantEnabled() {
+	svc := &inboundClientService{}
+	client := &inboundmodel.InboundClient{ID: "app-1"}
+	oauthProfile := &providers.OAuthProfile{GrantTypes: []string{string(providers.GrantTypeCIBA)}}
+
+	err := svc.resolveFlowDefaults(context.Background(), client, oauthProfile)
+
+	suite.ErrorIs(err, ErrFKCIBAFlowRequired)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_AllowsNoCIBAFlowWhenGrantNotEnabled() {
+	svc := &inboundClientService{}
+	client := &inboundmodel.InboundClient{ID: "app-1"}
+	oauthProfile := &providers.OAuthProfile{GrantTypes: []string{string(providers.GrantTypeAuthorizationCode)}}
+
+	suite.NoError(svc.resolveFlowDefaults(context.Background(), client, oauthProfile))
+
+	suite.Empty(client.CIBAFlowID)
+}
+
 func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RecoveryFlowDisabledWhenEmpty() {
 	c := &inboundmodel.InboundClient{
 		ID:             "p1",
@@ -3908,6 +3948,19 @@ func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_Mismatc
 	assert.Equal(suite.T(), "reg-a", c.RegistrationFlowID, "mismatch must not clobber the existing binding")
 }
 
+func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_MismatchedCIBATargetRejects() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "auth").Return(
+		[]flowmgt.CallTarget{{FlowID: "ciba-b", FlowType: providers.FlowTypeCIBA}}, nil)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{AuthFlowID: "auth", CIBAFlowID: "ciba-a"}
+	err := svc.reconcileReferencedFlows(context.Background(), c)
+	var fm *FlowMismatchError
+	suite.Require().True(errors.As(err, &fm))
+	assert.Equal(suite.T(), providers.FlowTypeAuthentication, fm.SourceFlowType)
+	assert.Equal(suite.T(), providers.FlowTypeCIBA, fm.FlowType)
+}
+
 func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_MismatchedAuthTargetRejects() {
 	// A recovery flow referencing an AUTHENTICATION target different from the app's AuthFlowID
 	// must be rejected — direct-init auth for the app runs a different flow than the recovery
@@ -4639,4 +4692,78 @@ func (suite *InboundClientServiceTestSuite) TestSetSystemFlowProvider() {
 	suite.Same(provider, service.systemFlows)
 	suite.Error(SetSystemFlowProvider(NewInboundClientServiceInterfaceMock(suite.T()), provider))
 	suite.Error(SetSystemFlowProvider(nil, provider))
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveInboundAuthProfileHandles_ResolvesCIBAFlowHandle() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetFlowByHandle(mock.Anything, "ciba-handle", providers.FlowTypeCIBA).
+		Return(&providers.CompleteFlowDefinition{ID: "ciba-id"}, nil).Once()
+	svc := &inboundClientService{flowMgt: flowMgt}
+	profile := &providers.InboundAuthProfile{CIBAFlowHandle: "ciba-handle"}
+	assert.NoError(suite.T(), svc.ResolveInboundAuthProfileHandles(context.Background(), profile))
+	assert.Equal(suite.T(), "ciba-id", profile.CIBAFlowID)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveInboundAuthProfileHandles_CIBAFlowHandleNotFound() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetFlowByHandle(mock.Anything, "bad-handle", providers.FlowTypeCIBA).
+		Return(nil, &tidcommon.ServiceError{Code: "NOT_FOUND"}).Once()
+	svc := &inboundClientService{flowMgt: flowMgt}
+	profile := &providers.InboundAuthProfile{CIBAFlowHandle: "bad-handle"}
+	assert.ErrorIs(suite.T(), svc.ResolveInboundAuthProfileHandles(context.Background(), profile), ErrFKInvalidCIBAFlow)
+}
+
+func (suite *InboundClientServiceTestSuite) TestValidateFKs_CIBAFlowErrorPropagated() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().IsValidFlow(mock.Anything, "bad", providers.FlowTypeCIBA).Return(false, nil)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{CIBAFlowID: "bad"}
+	assert.ErrorIs(suite.T(), svc.validateFKs(context.Background(), c), ErrFKInvalidCIBAFlow)
+}
+
+func (suite *InboundClientServiceTestSuite) TestValidateFKs_CIBAFlowServerError() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().IsValidFlow(mock.Anything, "ciba", providers.FlowTypeCIBA).
+		Return(false, &tidcommon.InternalServerError)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{CIBAFlowID: "ciba"}
+	assert.ErrorIs(suite.T(), svc.validateFKs(context.Background(), c), ErrFKFlowServerError)
+}
+
+func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_CIBAFlowMustCallAnAuthenticationFlow() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "ciba").Return(nil, nil)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{CIBAFlowID: "ciba"}
+	assert.ErrorIs(suite.T(), svc.reconcileReferencedFlows(context.Background(), c), ErrFKInvalidCIBAFlow)
+}
+
+func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_CIBAFlowCallingTheConfiguredAuthFlow() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "auth").Return(nil, nil)
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "ciba").Return(
+		[]flowmgt.CallTarget{{FlowID: "auth", FlowType: providers.FlowTypeAuthentication}}, nil)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{AuthFlowID: "auth", CIBAFlowID: "ciba"}
+	assert.NoError(suite.T(), svc.reconcileReferencedFlows(context.Background(), c))
+}
+
+func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_CIBAFlowCallingAnotherAuthFlowIsRefused() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "auth").Return(nil, nil)
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "ciba").Return(
+		[]flowmgt.CallTarget{{FlowID: "other-auth", FlowType: providers.FlowTypeAuthentication}}, nil)
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{AuthFlowID: "auth", CIBAFlowID: "ciba"}
+	var mismatch *FlowMismatchError
+	assert.ErrorAs(suite.T(), svc.reconcileReferencedFlows(context.Background(), c), &mismatch)
+}
+
+func (suite *InboundClientServiceTestSuite) TestReconcileReferencedFlows_UnresolvableCIBAFlowIsInvalid() {
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().GetReachableCallTargets(mock.Anything, "ciba").Return(
+		nil, &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "NOT_FOUND"})
+	svc := &inboundClientService{flowMgt: flowMgt}
+	c := &inboundmodel.InboundClient{CIBAFlowID: "ciba"}
+	assert.ErrorIs(suite.T(), svc.reconcileReferencedFlows(context.Background(), c), ErrFKInvalidCIBAFlow)
 }

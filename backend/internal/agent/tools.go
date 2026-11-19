@@ -74,10 +74,11 @@ type agentAccessMCPInput struct {
 	Credential         string         `json:"credential,omitempty" jsonschema:"How the agent proves who it is. client_secret: the server issues a secret. private_key_jwt: the agent signs with its own key, given as jwksUri or jwks, so no secret is issued; prefer it when the agent can hold a private key. none: no credential."`
 	JWKSURI            string         `json:"jwksUri,omitempty" jsonschema:"URL of the agent's public key set, for private_key_jwt"`
 	JWKS               map[string]any `json:"jwks,omitempty" jsonschema:"The agent's public key set, for private_key_jwt. A JSON Web Key Set whose keys each have a unique kid and no private members."`
-	ActsForUsers       []string       `json:"actsForUsers,omitempty" jsonschema:"The ways the agent acts for users, in any combination. sign_in: a user who is present signs in, and the agent acts in that session; needs redirectUris. approval: the agent asks a user who isn't there, or is offline, to approve on their own device (CIBA); needs authFlowId. token_exchange: the agent exchanges a user token it already holds, or takes sub-tasks from another agent. Empty: the agent acts only on its own."`
+	ActsForUsers       []string       `json:"actsForUsers,omitempty" jsonschema:"The ways the agent acts for users, in any combination. sign_in: a user who is present signs in, and the agent acts in that session; needs redirectUris. approval: the agent asks a user who isn't there, or is offline, to approve on their own device (CIBA); needs cibaFlowId. token_exchange: the agent exchanges a user token it already holds, or takes sub-tasks from another agent. Empty: the agent acts only on its own."`
 	RedirectURIs       []string       `json:"redirectUris,omitempty" jsonschema:"Addresses a user returns to after signing in, for sign_in"`
 	AllowedUserTypes   []string       `json:"allowedUserTypes,omitempty" jsonschema:"Handles of the user types the agent can register and resolve when it signs users in. Their attributes are the ones its tokens can carry."`
-	AuthFlowID         string         `json:"authFlowId,omitempty" jsonschema:"ID of the authentication flow that sign_in and approval both run. approval needs a flow that can reach a user who isn't there; if the one given can't, the error names the flows that can. Without one, sign_in runs the default flow."`
+	AuthFlowID         string         `json:"authFlowId,omitempty" jsonschema:"ID of the authentication flow that sign_in runs and that the CIBA flow of approval calls. Without one, the default flow runs."`
+	CIBAFlowID         string         `json:"cibaFlowId,omitempty" jsonschema:"ID of the CIBA flow that approval runs. It finds the user from login_hint, sends them a link by email or SMS, then calls the agent's authentication flow. If the one given can't reach the user, the error names the flows that can. Approval needs one."`
 	RegistrationFlowID string         `json:"registrationFlowId,omitempty" jsonschema:"ID of the flow a new user registers through when signing in, for sign_in. Giving one turns registration on."`
 }
 
@@ -151,6 +152,7 @@ type agentMCPDetails struct {
 	RedirectURIs       []string                  `json:"redirectUris,omitempty"`
 	AllowedUserTypes   []string                  `json:"allowedUserTypes,omitempty"`
 	AuthFlowID         string                    `json:"authFlowId,omitempty"`
+	CIBAFlowID         string                    `json:"cibaFlowId,omitempty"`
 	RegistrationFlowID string                    `json:"registrationFlowId,omitempty"`
 	OtherGrantTypes    []string                  `json:"otherGrantTypes,omitempty"`
 	Attributes         map[string]any            `json:"attributes,omitempty"`
@@ -463,13 +465,13 @@ func (t *agentTools) getAgent(
 	// An agent set up before approval's flow was checked, or whose flow changed since, can report approval
 	// that can't work, so get_agent says so.
 	if slices.Contains(details.ActsForUsers, string(actingApproval)) {
-		problems, err := t.approvalFlowProblems(ctx, agent.AuthFlowID)
+		problems, err := t.approvalFlowProblems(ctx, agent.CIBAFlowID)
 		if err != nil {
 			details.Warnings = append(details.Warnings, "approval is on, and whether its flow can work could not "+
 				"be checked: "+err.Error())
 		} else if len(problems) > 0 {
 			details.Warnings = append(details.Warnings, "approval is on but can't work: "+
-				strings.Join(problems, "; ")+". Give it a flow that can with update_agent's authFlowId")
+				strings.Join(problems, "; ")+". Give it a flow that can with update_agent's cibaFlowId")
 		}
 	}
 	return nil, &details, nil
@@ -519,11 +521,11 @@ func (t *agentTools) onboardAgent(
 		jwks:         input.JWKS,
 		actsForUsers: modesOf(input.ActsForUsers),
 		redirectURIs: input.RedirectURIs,
-		authFlowID:   input.AuthFlowID,
+		cibaFlowID:   input.CIBAFlowID,
 	})
 	problems = append(problems, accessProblems...)
 	if slices.Contains(input.ActsForUsers, string(actingApproval)) {
-		flowProblems, err := t.approvalFlowProblems(ctx, input.AuthFlowID)
+		flowProblems, err := t.approvalFlowProblems(ctx, input.CIBAFlowID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to onboard agent: %w", err)
 		}
@@ -547,6 +549,7 @@ func (t *agentTools) onboardAgent(
 		Attributes:  rawAttributes,
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                input.AuthFlowID,
+			CIBAFlowID:                input.CIBAFlowID,
 			RegistrationFlowID:        input.RegistrationFlowID,
 			IsRegistrationFlowEnabled: input.RegistrationFlowID != "",
 			AllowedUserTypes:          input.AllowedUserTypes,
@@ -629,6 +632,10 @@ func (t *agentTools) updateAgent(
 	if input.AuthFlowID != "" {
 		authFlowID = input.AuthFlowID
 	}
+	cibaFlowID := current.CIBAFlowID
+	if input.CIBAFlowID != "" {
+		cibaFlowID = input.CIBAFlowID
+	}
 	currentConfig := oauthConfigOf(current.InboundAuthConfig)
 	oauthConfig := currentConfig
 	if changesAccess(input.agentAccessMCPInput) {
@@ -636,7 +643,7 @@ func (t *agentTools) updateAgent(
 			jwksURI:      input.JWKSURI,
 			jwks:         input.JWKS,
 			redirectURIs: input.RedirectURIs,
-			authFlowID:   authFlowID,
+			cibaFlowID:   cibaFlowID,
 		}
 		if input.Credential != "" {
 			credential := agentCredential(input.Credential)
@@ -660,8 +667,8 @@ func (t *agentTools) updateAgent(
 	if input.ActsForUsers != nil {
 		wantsApproval = slices.Contains(input.ActsForUsers, string(actingApproval))
 	}
-	if wantsApproval && (!hadApproval || input.AuthFlowID != "") {
-		flowProblems, err := t.approvalFlowProblems(ctx, authFlowID)
+	if wantsApproval && (!hadApproval || input.CIBAFlowID != "") {
+		flowProblems, err := t.approvalFlowProblems(ctx, cibaFlowID)
 		if err != nil {
 			return nil, nil, fmt.Errorf("failed to update agent: %w", err)
 		}
@@ -681,6 +688,7 @@ func (t *agentTools) updateAgent(
 		req.Description = *input.Description
 	}
 	req.AuthFlowID = authFlowID
+	req.CIBAFlowID = cibaFlowID
 	if input.RegistrationFlowID != "" {
 		req.RegistrationFlowID = input.RegistrationFlowID
 		req.IsRegistrationFlowEnabled = true
@@ -975,23 +983,23 @@ func directGroupsOf(ctx context.Context, entityService entity.EntityServiceInter
 	}
 }
 
-// approvalFlowProblems checks that the flow approval runs can reach a user who isn't there. Given no flow,
-// it only names the flows that can, since the missing authFlowId is reported with the other checks.
-func (t *agentTools) approvalFlowProblems(ctx context.Context, flowID string) ([]string, error) {
+// approvalFlowProblems checks that the CIBA flow approval runs can reach a user who isn't there. Given none, it only
+// names the flows that can.
+func (t *agentTools) approvalFlowProblems(ctx context.Context, cibaFlowID string) ([]string, error) {
 	// An agent may name a flow of another organization unit, such as a default flow, so the flows are read
 	// without the caller's authorization.
 	ctx = security.WithRuntimeContext(ctx)
 	problems := []string{}
-	if flowID != "" {
-		flow, svcErr := t.flowService.GetFlow(ctx, flowID)
+	if cibaFlowID != "" {
+		flow, svcErr := t.flowService.GetFlow(ctx, cibaFlowID)
 		switch {
 		case svcErr != nil && svcErr.Type == tidcommon.ClientErrorType:
-			problems = append(problems, fmt.Sprintf("authFlowId %s names no flow", flowID))
+			problems = append(problems, fmt.Sprintf("cibaFlowId %s names no flow", cibaFlowID))
 		case svcErr != nil:
 			return nil, fmt.Errorf("the approval flow could not be read: %s", svcErr.ErrorDescription)
-		case flow.FlowType != providers.FlowTypeAuthentication:
-			problems = append(problems, fmt.Sprintf("authFlowId %s names a %s flow, and approval needs an "+
-				"authentication flow", flowID, flow.FlowType))
+		case flow.FlowType != providers.FlowTypeCIBA:
+			problems = append(problems, fmt.Sprintf("cibaFlowId %s names a %s flow, and approval needs a CIBA flow",
+				cibaFlowID, flow.FlowType))
 		case reachesOfflineUser(flow):
 			return nil, nil
 		default:
@@ -999,24 +1007,24 @@ func (t *agentTools) approvalFlowProblems(ctx context.Context, flowID string) ([
 				"needs a flow that finds the user from login_hint and sends them a link by email or SMS", flow.Handle))
 		}
 	}
-	suitable, err := t.approvalFlows(ctx)
+	cibaFlows, err := t.approvalFlows(ctx, providers.FlowTypeCIBA)
 	if err != nil {
 		return nil, err
 	}
-	if len(suitable) == 0 {
+	if len(cibaFlows) == 0 {
 		return append(problems, "no flow here can reach a user who isn't there yet, so ask the administrator to "+
-			"create one, for example from the CIBA Email Notification template"), nil
+			"create a CIBA flow, for example from the CIBA Email Notification template"), nil
 	}
-	return append(problems, "flows that can: "+strings.Join(suitable, ", ")), nil
+	return append(problems, "CIBA flows that can: "+strings.Join(cibaFlows, ", ")), nil
 }
 
-// approvalFlows names the authentication flows that can reach a user who isn't there, as "handle (id)".
-func (t *agentTools) approvalFlows(ctx context.Context) ([]string, error) {
+// approvalFlows names the flows of a type that can reach a user who isn't there, as "handle (id)".
+func (t *agentTools) approvalFlows(ctx context.Context, flowType providers.FlowType) ([]string, error) {
 	suitable := []string{}
 	for offset := 0; ; {
-		list, svcErr := t.flowService.ListFlows(ctx, serverconst.MaxPageSize, offset, providers.FlowTypeAuthentication)
+		list, svcErr := t.flowService.ListFlows(ctx, serverconst.MaxPageSize, offset, flowType)
 		if svcErr != nil {
-			return nil, fmt.Errorf("the authentication flows could not be listed: %s", svcErr.ErrorDescription)
+			return nil, fmt.Errorf("the %s flows could not be listed: %s", flowType, svcErr.ErrorDescription)
 		}
 		for _, basic := range list.Flows {
 			flow, svcErr := t.flowService.GetFlow(ctx, basic.ID)
@@ -1064,6 +1072,7 @@ func describeAgent(agent *model.AgentGetResponse, nameAttribute string) agentMCP
 		RedirectURIs:     caps.redirectURIs,
 		AllowedUserTypes: agent.AllowedUserTypes,
 		AuthFlowID:       agent.AuthFlowID,
+		CIBAFlowID:       agent.CIBAFlowID,
 		OtherGrantTypes:  caps.otherGrantTypes,
 		Attributes:       attributes,
 	}
@@ -1137,7 +1146,7 @@ func tokenGuides(details agentMCPDetails, cfg *providers.OAuthConfigWithSecret) 
 					{
 						Request: "POST " + oauth2const.OAuth2BackchannelAuthEndpoint,
 						Parameters: []string{"scope: openid and the permissions it needs, separated by spaces",
-							"login_hint: identifies the user to the agent's authentication flow",
+							"login_hint: identifies the user to the flow that asks for approval",
 							"binding_message: shown to the user, at most 256 characters (optional)"},
 					},
 					{
@@ -1147,8 +1156,8 @@ func tokenGuides(details agentMCPDetails, cfg *providers.OAuthConfigWithSecret) 
 					},
 				},
 				Note: "Repeat the second request at the interval the first response gives, until the user " +
-					"approves or denies. The agent's authentication flow must find the user from login_hint " +
-					"and notify them.",
+					"approves or denies. The agent's CIBA flow must find the user from login_hint and notify " +
+					"them.",
 			})
 		case actingTokenExchange:
 			guides = append(guides, tokenGuideMCPItem{

@@ -421,6 +421,13 @@ func (s *inboundClientService) ResolveInboundAuthProfileHandles(
 		}
 		profile.DeviceGrantFlowID = flow.ID
 	}
+	if profile.CIBAFlowID == "" && profile.CIBAFlowHandle != "" {
+		flow, svcErr := s.flowMgt.GetFlowByHandle(ctx, profile.CIBAFlowHandle, providers.FlowTypeCIBA)
+		if svcErr != nil {
+			return ErrFKInvalidCIBAFlow
+		}
+		profile.CIBAFlowID = flow.ID
+	}
 	if profile.RegistrationFlowID == "" && profile.RegistrationFlowHandle != "" {
 		flow, svcErr := s.flowMgt.GetFlowByHandle(ctx, profile.RegistrationFlowHandle, providers.FlowTypeRegistration)
 		if svcErr != nil {
@@ -823,7 +830,8 @@ func BuildOAuthClient(
 }
 
 // resolveFlowDefaults fills the configured inbound flow IDs. Authentication may use its configured
-// defaults. Device Grant requires an explicit flow assignment when the OAuth profile enables it.
+// defaults. Device Grant and CIBA require an explicit flow assignment when the OAuth profile enables their grant. The
+// Device Grant and CIBA flows are dropped when their grant is not enabled, so no hidden binding outlives the grant.
 func (s *inboundClientService) resolveFlowDefaults(
 	ctx context.Context, c *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile,
 ) error {
@@ -840,11 +848,15 @@ func (s *inboundClientService) resolveFlowDefaults(
 	if !c.IsRecoveryFlowEnabled {
 		c.RecoveryFlowID = ""
 	}
-	deviceGrantEnabled := oauthProfileAllowsDeviceGrant(oauthProfile)
-	if !deviceGrantEnabled {
+	if !oauthProfileAllowsGrant(oauthProfile, providers.GrantTypeDeviceCode) {
 		c.DeviceGrantFlowID = ""
 	} else if c.DeviceGrantFlowID == "" {
 		return ErrFKDeviceGrantFlowRequired
+	}
+	if !oauthProfileAllowsGrant(oauthProfile, providers.GrantTypeCIBA) {
+		c.CIBAFlowID = ""
+	} else if c.CIBAFlowID == "" {
+		return ErrFKCIBAFlowRequired
 	}
 
 	if s.flowMgt == nil {
@@ -914,16 +926,12 @@ func (s *inboundClientService) resolveFlowDefaults(
 	return nil
 }
 
-func oauthProfileAllowsDeviceGrant(profile *providers.OAuthProfile) bool {
+// oauthProfileAllowsGrant reports whether the OAuth profile enables the grant type.
+func oauthProfileAllowsGrant(profile *providers.OAuthProfile, grant providers.GrantType) bool {
 	if profile == nil {
 		return false
 	}
-	for _, grantType := range profile.GrantTypes {
-		if grantType == string(providers.GrantTypeDeviceCode) {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(profile.GrantTypes, string(grant))
 }
 
 // IsDeclarative reports whether the entity's inbound profile was loaded from a declarative resource file.
@@ -1577,6 +1585,9 @@ func (s *inboundClientService) validateFKs(ctx context.Context, c *inboundmodel.
 	if err := s.validateDeviceGrantFlowID(ctx, c.DeviceGrantFlowID); err != nil {
 		return err
 	}
+	if err := s.validateCIBAFlowID(ctx, c.CIBAFlowID); err != nil {
+		return err
+	}
 	if err := s.validateReferencedFlows(ctx, c); err != nil {
 		return err
 	}
@@ -1665,6 +1676,22 @@ func (s *inboundClientService) validateDeviceGrantFlowID(ctx context.Context, fl
 	}
 	if !valid {
 		return ErrFKInvalidDeviceGrantFlow
+	}
+	return nil
+}
+
+// validateCIBAFlowID validates that a CIBA flow assigned to the client is a valid CIBA flow. An empty ID is valid here,
+// since a client without the CIBA grant has none. A client with the grant is refused earlier, in resolveFlowDefaults.
+func (s *inboundClientService) validateCIBAFlowID(ctx context.Context, flowID string) error {
+	if flowID == "" || s.flowMgt == nil {
+		return nil
+	}
+	valid, svcErr := s.flowMgt.IsValidFlow(ctx, flowID, providers.FlowTypeCIBA)
+	if svcErr != nil {
+		return ErrFKFlowServerError
+	}
+	if !valid {
+		return ErrFKInvalidCIBAFlow
 	}
 	return nil
 }
@@ -2259,6 +2286,25 @@ func (s *inboundClientService) validateReferencedFlows(
 	return s.walkReferencedFlows(ctx, c, false)
 }
 
+// invalidFlowError returns the error for an invalid flow of the type.
+func invalidFlowError(flowType providers.FlowType) error {
+	switch flowType {
+	case providers.FlowTypeAuthentication:
+		return ErrFKInvalidAuthFlow
+	case providers.FlowTypeRegistration:
+		return ErrFKInvalidRegistrationFlow
+	case providers.FlowTypeRecovery:
+		return ErrFKInvalidRecoveryFlow
+	case providers.FlowTypeSignOut:
+		return ErrFKInvalidSignOutFlow
+	case providers.FlowTypeDeviceGrant:
+		return ErrFKInvalidDeviceGrantFlow
+	case providers.FlowTypeCIBA:
+		return ErrFKInvalidCIBAFlow
+	}
+	return ErrFKFlowServerError
+}
+
 // walkReferencedFlows walks call-node targets reachable from the inbound client's configured
 // flows and either reconciles or validates the client's flow bindings, depending on the reconcile flag.
 // If reconcile is true, the client is mutated in place to auto-fill unset flow IDs and disable the
@@ -2279,6 +2325,7 @@ func (s *inboundClientService) walkReferencedFlows(
 		{c.RecoveryFlowID, providers.FlowTypeRecovery},
 		{c.SignOutFlowID, providers.FlowTypeSignOut},
 		{c.DeviceGrantFlowID, providers.FlowTypeDeviceGrant},
+		{c.CIBAFlowID, providers.FlowTypeCIBA},
 	}
 	for _, start := range starts {
 		if start.id == "" {
@@ -2288,25 +2335,14 @@ func (s *inboundClientService) walkReferencedFlows(
 		targets, svcErr := s.flowMgt.GetReachableCallTargets(ctx, start.id)
 		if svcErr != nil {
 			if svcErr.Type == tidcommon.ClientErrorType {
-				switch start.flowType {
-				case providers.FlowTypeAuthentication:
-					return ErrFKInvalidAuthFlow
-				case providers.FlowTypeRegistration:
-					return ErrFKInvalidRegistrationFlow
-				case providers.FlowTypeRecovery:
-					return ErrFKInvalidRecoveryFlow
-				case providers.FlowTypeSignOut:
-					return ErrFKInvalidSignOutFlow
-				case providers.FlowTypeDeviceGrant:
-					return ErrFKInvalidDeviceGrantFlow
-				}
+				return invalidFlowError(start.flowType)
 			}
 			return ErrFKFlowServerError
 		}
-		if start.flowType == providers.FlowTypeDeviceGrant {
-			if !containsFlowType(targets, providers.FlowTypeAuthentication) {
-				return ErrFKInvalidDeviceGrantFlow
-			}
+		// A Device Grant or CIBA flow signs the user in through the client's Authentication flow.
+		if (start.flowType == providers.FlowTypeDeviceGrant || start.flowType == providers.FlowTypeCIBA) &&
+			!containsFlowType(targets, providers.FlowTypeAuthentication) {
+			return invalidFlowError(start.flowType)
 		}
 
 		for _, t := range targets {
@@ -2328,6 +2364,8 @@ func (s *inboundClientService) walkReferencedFlows(
 				expected = c.SignOutFlowID
 			case providers.FlowTypeDeviceGrant:
 				expected = c.DeviceGrantFlowID
+			case providers.FlowTypeCIBA:
+				expected = c.CIBAFlowID
 			default:
 				continue
 			}

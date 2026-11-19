@@ -693,6 +693,54 @@ func (s *DeclarativeResourceTestSuite) TestLoadDeclarativeResources_InvalidStore
 	assert.Contains(s.T(), err.Error(), "failed to assert flowStore to *fileBasedStore")
 }
 
+// TestValidateDeclarativeCallTargets verifies that the declarative load requires the CALL nodes of a CIBA or
+// Device Grant flow to target Authentication flows, and checks no other flow type.
+func (s *DeclarativeResourceTestSuite) TestValidateDeclarativeCallTargets() {
+	callingFlow := func(flowType providers.FlowType) *providers.CompleteFlowDefinition {
+		return &providers.CompleteFlowDefinition{ID: "declared-flow", FlowType: flowType, Nodes: cibaValidationNodes()}
+	}
+	tests := []struct {
+		name    string
+		flow    *providers.CompleteFlowDefinition
+		target  *providers.CompleteFlowDefinition
+		wantErr string
+	}{
+		{name: "a CIBA flow that calls an Authentication flow", flow: callingFlow(providers.FlowTypeCIBA),
+			target: &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAuthentication}},
+		{name: "a Device Grant flow that calls another flow type", flow: callingFlow(providers.FlowTypeDeviceGrant),
+			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRegistration},
+			wantErr: `validation failed for declarative DEVICE_GRANT flow "declared-flow"`},
+		{name: "a CIBA flow that calls another flow type", flow: callingFlow(providers.FlowTypeCIBA),
+			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRecovery},
+			wantErr: `validation failed for declarative CIBA flow "declared-flow"`},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			store := newFlowStoreInterfaceMock(s.T())
+			store.EXPECT().GetFlowByID(mock.Anything, "authentication-flow-id").Return(tt.target, nil)
+			v := &flowValidator{flowStore: store, logger: log.GetLogger()}
+
+			err := validateDeclarativeCallTargets(context.Background(), v, []*providers.CompleteFlowDefinition{tt.flow})
+
+			if tt.wantErr == "" {
+				s.NoError(err)
+				return
+			}
+			s.ErrorContains(err, tt.wantErr)
+		})
+	}
+
+	s.Run("a flow type that calls no Authentication flow is not checked", func() {
+		store := newFlowStoreInterfaceMock(s.T())
+		v := &flowValidator{flowStore: store, logger: log.GetLogger()}
+
+		err := validateDeclarativeCallTargets(context.Background(), v,
+			[]*providers.CompleteFlowDefinition{callingFlow(providers.FlowTypeAuthentication)})
+
+		s.NoError(err)
+	})
+}
+
 // TestNodeDefinitionMarshalYAML_WithComplexMeta tests YAML marshaling with complex meta objects
 func (s *DeclarativeResourceTestSuite) TestNodeDefinitionMarshalYAML_WithComplexMeta() {
 	// Create a complex meta object similar to the test.yaml file

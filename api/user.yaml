@@ -2364,8 +2364,8 @@ paths:
         Grant types must be a subset of `authorization_code`, `urn:openid:params:grant-type:ciba`,
         `urn:ietf:params:oauth:grant-type:device_code` and `refresh_token`. The device code grant needs the Device
         Grant flow an administrator assigned, so it is refused on an agent that has none (`AGT-1065`), and removing
-        the grant removes the flow. An empty list removes every grant, so the agent gets no tokens until one is
-        added.
+        the grant removes the flow. The CIBA grant works the same way with the CIBA flow an administrator assigned
+        (`AGT-1071`). An empty list removes every grant, so the agent gets no tokens until one is added.
         With `authorization_code`, the agent uses response type `code` and PKCE, and needs at least one redirect
         URI; without it, both are removed. A grant the owner removes is refused from then on, including for
         outstanding refresh tokens.
@@ -4595,8 +4595,9 @@ components:
           description: |
             For a personal agent, a subset of `authorization_code`, `urn:openid:params:grant-type:ciba`,
             `urn:ietf:params:oauth:grant-type:device_code` and `refresh_token`. The device code grant needs the Device
-            Grant flow an administrator assigned, so it is refused on an agent that has none, and removing the grant
-            removes the flow. An empty list removes every grant, so the agent gets no tokens until one is added.
+            Grant flow an administrator assigned, and the CIBA grant needs the CIBA flow an administrator assigned, so
+            each is refused on an agent that has none, and removing a grant removes its flow. An empty list removes
+            every grant, so the agent gets no tokens until one is added.
         redirectUris:
           type: array
           items:

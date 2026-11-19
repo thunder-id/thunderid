@@ -32,8 +32,8 @@ type capabilityChange struct {
 	jwks         map[string]any
 	actsForUsers []actingMode
 	redirectURIs []string
-	// authFlowID is the authentication flow the agent uses after the change, which approval needs.
-	authFlowID string
+	// cibaFlowID is the CIBA flow the agent uses after the change. Approval needs it.
+	cibaFlowID string
 }
 
 // capabilityTarget is the credential and ways of acting an agent ends up with after a change.
@@ -147,9 +147,8 @@ func actingProblems(have agentCapabilities, change capabilityChange, target capa
 		problems = append(problems, "redirectUris apply only to sign_in")
 	}
 	if target.acts(actingApproval) && !slices.Contains(have.actsForUsers, actingApproval) &&
-		change.authFlowID == "" {
-		problems = append(problems, "approval needs authFlowId, an authentication flow that can reach a user "+
-			"who isn't there")
+		change.cibaFlowID == "" {
+		problems = append(problems, "approval needs cibaFlowId, a CIBA flow that can reach a user who isn't there")
 	}
 	return problems
 }

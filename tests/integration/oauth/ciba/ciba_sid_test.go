@@ -23,20 +23,19 @@ const (
 	cibaSignOutClientSecret    = "ciba_test_secret_sign_out"
 )
 
-// cibaSessionFlowNodes is the suite's CIBA flow with a Session node between credential
+// cibaSessionFlowNodes is the suite's sign-in flow with a Session node between credential
 // authentication and the assertion, so the authentication establishes an SSO session. The flow
 // validator requires an SSO-check node to reference it; for a CIBA request there is no session
 // cookie, so that check always falls through to the credential prompt.
-func cibaSessionFlowNodes(senderID string) []map[string]interface{} {
-	nodes := cibaAuthFlowNodes("username", senderID, false)
+func cibaSessionFlowNodes() []map[string]interface{} {
+	nodes := cibaSignInFlowNodes()
 	for _, node := range nodes {
 		// The check sits just before the credential prompt, so its failure path (the normal CIBA
 		// path) lands on a PROMPT node as the validator requires.
-		if node["onSuccess"] == "prompt_credentials" {
+		switch node["id"] {
+		case "start":
 			node["onSuccess"] = "sso_check"
-		}
-		executor, _ := node["executor"].(map[string]interface{})
-		if executor != nil && executor["name"] == "CredentialsAuthExecutor" {
+		case "authorization_check":
 			node["onSuccess"] = "session_main"
 		}
 	}
@@ -98,19 +97,21 @@ func (ts *CIBATestSuite) createCIBASessionApp() {
 		cibaSessionClientID, cibaSessionClientSecret)
 }
 
-// createCIBASessionAppAs creates a CIBA application with the given client on a flow with a Session node, both
-// removed when the test ends.
+// createCIBASessionAppAs creates a CIBA application with the given client, whose authentication flow has a Session
+// node and whose CIBA flow calls it. All are removed when the test ends.
 func (ts *CIBATestSuite) createCIBASessionAppAs(name, flowHandle, clientID, clientSecret string) {
-	flowID, err := testutils.CreateFlow(testutils.Flow{
+	signInFlowID, err := testutils.CreateFlow(testutils.Flow{
 		Name:     name + " Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   flowHandle,
-		Nodes:    cibaSessionFlowNodes(ts.senderID),
+		Nodes:    cibaSessionFlowNodes(),
 	})
 	ts.Require().NoError(err, "Failed to create the CIBA session test flow")
-	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(flowID) })
+	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(signInFlowID) })
+	cibaFlowID := ts.createCIBAFlow(name+" CIBA Flow", flowHandle+"_ciba", "username", signInFlowID)
+	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(cibaFlowID) })
 	appID := ts.createCIBAApp(name, clientID, clientSecret,
-		[]string{cibaGrantType, "refresh_token"}, flowID)
+		[]string{cibaGrantType, "refresh_token"}, signInFlowID, cibaFlowID)
 	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(appID) })
 }
 

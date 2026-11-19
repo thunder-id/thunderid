@@ -16,11 +16,19 @@ import (
 func actsForCaller(flowType providers.FlowType) bool {
 	switch flowType {
 	case providers.FlowTypeAuthentication, providers.FlowTypeRegistration, providers.FlowTypeRecovery,
-		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeSelf, providers.FlowTypeSystem:
+		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeCIBA, providers.FlowTypeSelf,
+		providers.FlowTypeSystem:
 		return false
 	default:
 		return true
 	}
+}
+
+// identifiesSignInSubject reports whether a flow of flowType identifies the subject a sign-in to the application is
+// for: an authentication flow, which signs the subject in, and a CIBA flow, which identifies the user a request names
+// and calls the flow that signs them in.
+func identifiesSignInSubject(flowType providers.FlowType) bool {
+	return flowType == providers.FlowTypeAuthentication || flowType == providers.FlowTypeCIBA
 }
 
 // recordsAuthority reports whether a flow of flowType records the caller who started it, to run its later steps

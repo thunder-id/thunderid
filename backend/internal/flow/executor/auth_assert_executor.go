@@ -239,7 +239,8 @@ func (a *authAssertExecutor) refuseOutsideSignInBoundary(ctx *providers.NodeCont
 func (a *authAssertExecutor) checkAssurance(ctx *providers.NodeContext,
 	logger *log.Logger) *tidcommon.ServiceError {
 	// acr_values: the completed authentication class must be one of the requested classes.
-	requested := strings.Fields(ctx.RuntimeData[common.RuntimeKeyRequestedAuthClasses])
+	requested := strings.Fields(common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequestedAuthClasses))
 	if len(requested) > 0 {
 		completed := ctx.RuntimeData[common.RuntimeKeySelectedAuthClass]
 		if completed == "" || !slices.Contains(requested, completed) {
@@ -330,10 +331,8 @@ func (a *authAssertExecutor) recordResolvedAttributes(
 	ctx *providers.NodeContext, jwtClaims map[string]interface{},
 	resolvedAttributes map[string]interface{}, entityRef *providers.EntityReference, logger *log.Logger,
 ) error {
-	ttlSecondsStr, exists := ctx.RuntimeData[common.RuntimeKeyUserAttributesCacheTTLSeconds]
-	if !exists {
-		ttlSecondsStr, exists = ctx.SharedRuntimeData[common.RuntimeKeyUserAttributesCacheTTLSeconds]
-	}
+	ttlSecondsStr, exists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyUserAttributesCacheTTLSeconds)
 	if !exists {
 		for attrKey, attrVal := range resolvedAttributes {
 			if reservedAssertionClaims[attrKey] {
@@ -655,11 +654,10 @@ func (a *authAssertExecutor) getRequestedUserAttributes(ctx *providers.NodeConte
 
 	// Check for essential/ optional attributes in runtime data.
 	// If present, we should apply attribute filtering based on these attributes
-	_, essentialExists := ctx.RuntimeData[common.RuntimeKeyRequiredEssentialAttributes]
-	_, optionalExists := ctx.RuntimeData[common.RuntimeKeyRequiredOptionalAttributes]
-	if !optionalExists {
-		_, optionalExists = ctx.SharedRuntimeData[common.RuntimeKeyRequiredOptionalAttributes]
-	}
+	_, essentialExists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequiredEssentialAttributes)
+	_, optionalExists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequiredOptionalAttributes)
 
 	if essentialExists || optionalExists {
 		userAttributes = []string{}
@@ -668,8 +666,8 @@ func (a *authAssertExecutor) getRequestedUserAttributes(ctx *providers.NodeConte
 
 		if essentialExists {
 			logger.Debug(ctx.Context, "Adding required essential attributes to user attributes list")
-			userAttributes = append(userAttributes,
-				strings.Fields(ctx.RuntimeData[common.RuntimeKeyRequiredEssentialAttributes])...)
+			userAttributes = append(userAttributes, strings.Fields(common.RuntimeDataOrShared(ctx.RuntimeData,
+				ctx.SharedRuntimeData, common.RuntimeKeyRequiredEssentialAttributes))...)
 		}
 		if optionalExists {
 			logger.Debug(ctx.Context, "Adding required optional attributes to user attributes list")

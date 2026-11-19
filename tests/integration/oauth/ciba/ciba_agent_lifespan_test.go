@@ -33,6 +33,7 @@ func (ts *CIBATestSuite) cibaLifespanAgent(validUntil string, withSecret bool) m
 		"ouId":              ts.ouID,
 		"attributes":        map[string]interface{}{"name": "CIBA Lifespan Test Agent"},
 		"authFlowId":        ts.flowID,
+		"cibaFlowId":        ts.cibaFlowID,
 		"allowedUserTypes":  []string{"ciba-test-person"},
 		"validUntil":        validUntil,
 		"inboundAuthConfig": []map[string]interface{}{{"type": "oauth2", "config": config}},

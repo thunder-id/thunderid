@@ -207,15 +207,16 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 		FlowVersion: ctx.SSOFlowVersion,
 	})
 	// The application's subject type constraints ride on the context for the same reason: the authn
-	// providers enforce them below the flow graph, so no node has to carry or check them. Only an
-	// authentication flow signs a subject in to the application; the other flow types resolve the
+	// providers enforce them below the flow graph, so no node has to carry or check them. Only a flow that
+	// identifies the subject a sign-in to the application is for carries them; the other flow types resolve the
 	// eligible entity types through their own executors.
 	nodeCtxContext := ssoCtx
-	if ctx.FlowType == providers.FlowTypeAuthentication {
+	if identifiesSignInSubject(ctx.FlowType) {
 		nodeCtxContext = authnprovidercm.WithSubjectTypeConstraints(ssoCtx, authnprovidercm.SubjectTypeConstraints{
-			AllowedUserTypes:  ctx.Application.AllowedUserTypes,
-			AllowedAgentTypes: ctx.Application.AllowedAgentTypes,
-			RequiredSubjectID: ctx.RequiredSubjectID,
+			AllowedUserTypes:   ctx.Application.AllowedUserTypes,
+			AllowedAgentTypes:  ctx.Application.AllowedAgentTypes,
+			RequiredSubjectID:  ctx.RequiredSubjectID,
+			RequestedSubjectID: ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID],
 		})
 	}
 	// A recovery flow is marked too, so the default provider checks its proofs at the recovery plane. So is an
@@ -1257,6 +1258,7 @@ func (fe *flowEngine) switchContextToCallee(ctx *EngineContext,
 	callerBounded := ctx.SignInBounded
 	callerOUID := ctx.RuntimeData[common.RuntimeKeyOUID]
 	callerOUFixed := ctx.RuntimeData[common.RuntimeKeyOUFixed]
+	callerRequestedSubject := ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID]
 
 	// Push the current frame before switching to the callee
 	resumeCallNodeID := ctx.CurrentNode.GetID()
@@ -1286,6 +1288,11 @@ func (fe *flowEngine) switchContextToCallee(ctx *EngineContext,
 		if callerOUFixed != "" {
 			ctx.RuntimeData[common.RuntimeKeyOUFixed] = callerOUFixed
 		}
+	}
+
+	// The user the request names stays the only one a callee signs in.
+	if callerRequestedSubject != "" {
+		ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID] = callerRequestedSubject
 	}
 
 	// Set the current node to the start node of the callee graph

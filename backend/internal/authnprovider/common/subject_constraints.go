@@ -24,6 +24,9 @@ type SubjectTypeConstraints struct {
 	// RequiredSubjectID, when set, is the entity ID of the only subject accepted, whatever its category:
 	// a personal agent accepts only its owner. Empty leaves the subject to the type constraints.
 	RequiredSubjectID string
+	// RequestedSubjectID, when set, is the entity ID of the user a CIBA request names with its login hint: only
+	// that subject is accepted, as well as the required one. Empty leaves the subject to the other constraints.
+	RequestedSubjectID string
 }
 
 // PermitsSubject reports whether an entity of the given category and type may authenticate under
@@ -38,9 +41,10 @@ func (c SubjectTypeConstraints) PermitsSubject(category providers.EntityCategory
 }
 
 // PermitsSubjectID reports whether the entity with the given ID may authenticate under these constraints:
-// any entity when no subject is required, otherwise only the required one.
+// any entity when no subject is required or requested, otherwise only the one required and the one requested.
 func (c SubjectTypeConstraints) PermitsSubjectID(entityID string) bool {
-	return c.RequiredSubjectID == "" || c.RequiredSubjectID == entityID
+	return (c.RequiredSubjectID == "" || c.RequiredSubjectID == entityID) &&
+		(c.RequestedSubjectID == "" || c.RequestedSubjectID == entityID)
 }
 
 type subjectTypeConstraintsContextKey struct{}

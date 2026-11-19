@@ -29,52 +29,19 @@ const (
 	cibaCallbackPath = "/oauth2/auth/callback"
 )
 
-// cibaDetailsFlow identifies the user from the login hint and sends the invite link, then, once the user
-// follows it, authenticates them, runs the type processors and asks for consent before asserting.
-func cibaDetailsFlow(senderID string) testutils.Flow {
+// cibaDetailsSignInFlow is the sign-in flow of the client whose CIBA flow calls it: credentials, the type
+// processors and consent, then the assertion. It has no CIBA knowledge of its own.
+func cibaDetailsSignInFlow() testutils.Flow {
 	credentials := []map[string]interface{}{
 		{"ref": "input_001", "identifier": "username", "type": "TEXT_INPUT", "required": true},
 		{"ref": "input_002", "identifier": "password", "type": "PASSWORD_INPUT", "required": true},
 	}
 	return testutils.Flow{
-		Name:     "Authorization Details CIBA Flow",
+		Name:     "Authorization Details CIBA Sign-in Flow",
 		FlowType: "AUTHENTICATION",
-		Handle:   "authz_details_ciba_flow",
+		Handle:   "authz_details_ciba_signin_flow",
 		Nodes: []map[string]interface{}{
-			{"id": "start", "type": "START", "onSuccess": "identify_user"},
-			{
-				"id":         "identify_user",
-				"type":       "TASK_EXECUTION",
-				"executor":   map[string]interface{}{"name": "IdentifyingExecutor", "mode": "identify"},
-				"properties": map[string]interface{}{"loginHintAttribute": "username"},
-				"onSuccess":  "generate_invite",
-			},
-			{
-				"id":        "generate_invite",
-				"type":      "TASK_EXECUTION",
-				"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "generate"},
-				"onSuccess": "send_notification",
-			},
-			{
-				"id":         "send_notification",
-				"type":       "TASK_EXECUTION",
-				"executor":   map[string]interface{}{"name": "SMSExecutor"},
-				"properties": map[string]interface{}{"senderId": senderID, "smsTemplate": "ciba-notification"},
-				"onSuccess":  "notification_sent",
-			},
-			{"id": "notification_sent", "type": "PROMPT", "next": "verify_invite"},
-			{
-				"id":   "verify_invite",
-				"type": "TASK_EXECUTION",
-				"executor": map[string]interface{}{
-					"name": "InviteExecutor",
-					"mode": "verify",
-					"inputs": []map[string]interface{}{
-						{"ref": "input_invite_token", "identifier": "inviteToken", "type": "HIDDEN", "required": true},
-					},
-				},
-				"onSuccess": "prompt_credentials",
-			},
+			{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
 			{
 				"id":   "prompt_credentials",
 				"type": "PROMPT",
@@ -112,6 +79,57 @@ func cibaDetailsFlow(senderID string) testutils.Flow {
 	}
 }
 
+// cibaDetailsCallFlow is a CIBA flow that identifies the user from the login hint, sends the invite link and,
+// once the user follows it, calls the sign-in flow.
+func cibaDetailsCallFlow(senderID, signInFlowID string) testutils.Flow {
+	return testutils.Flow{
+		Name:     "Authorization Details CIBA Call Flow",
+		FlowType: "CIBA",
+		Handle:   "authz_details_ciba_call_flow",
+		Nodes: []map[string]interface{}{
+			{"id": "start", "type": "START", "onSuccess": "identify_user"},
+			{
+				"id":         "identify_user",
+				"type":       "TASK_EXECUTION",
+				"executor":   map[string]interface{}{"name": "IdentifyingExecutor", "mode": "identify"},
+				"properties": map[string]interface{}{"loginHintAttribute": "username"},
+				"onSuccess":  "generate_invite",
+			},
+			{
+				"id":        "generate_invite",
+				"type":      "TASK_EXECUTION",
+				"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "generate"},
+				"onSuccess": "send_notification",
+			},
+			{
+				"id":         "send_notification",
+				"type":       "TASK_EXECUTION",
+				"executor":   map[string]interface{}{"name": "SMSExecutor"},
+				"properties": map[string]interface{}{"senderId": senderID, "smsTemplate": "ciba-notification"},
+				"onSuccess":  "notification_sent",
+			},
+			{"id": "notification_sent", "type": "PROMPT", "next": "verify_invite"},
+			{
+				"id":   "verify_invite",
+				"type": "TASK_EXECUTION",
+				"executor": map[string]interface{}{
+					"name": "InviteExecutor",
+					"mode": "verify",
+					"inputs": []map[string]interface{}{
+						{"ref": "input_invite_token", "identifier": "inviteToken", "type": "HIDDEN", "required": true},
+					},
+				},
+				"onSuccess": "call_sign_in",
+			},
+			{
+				"id": "call_sign_in", "type": "CALL", "onSuccess": "end",
+				"flow": map[string]interface{}{"ref": signInFlowID},
+			},
+			{"id": "end", "type": "END"},
+		},
+	}
+}
+
 type CIBATestSuite struct {
 	suite.Suite
 	notifications    *testutils.MockNotificationServer
@@ -120,8 +138,9 @@ type CIBATestSuite struct {
 	userTypeID       string
 	userID           string
 	resourceServerID string
-	flowID           string
 	appID            string
+	signInFlowID     string
+	cibaFlowID       string
 	flightTypeID     string
 	flightType       string
 }
@@ -185,15 +204,19 @@ func (s *CIBATestSuite) SetupSuite() {
 	s.Require().NoError(err)
 	s.resourceServerID = rsID
 
-	flowID, err := testutils.CreateFlow(cibaDetailsFlow(s.senderID))
+	signInFlowID, err := testutils.CreateFlow(cibaDetailsSignInFlow())
 	s.Require().NoError(err)
-	s.flowID = flowID
+	s.signInFlowID = signInFlowID
+	cibaFlowID, err := testutils.CreateFlow(cibaDetailsCallFlow(s.senderID, s.signInFlowID))
+	s.Require().NoError(err)
+	s.cibaFlowID = cibaFlowID
 
 	appID, err := testutils.CreateApplication(testutils.Application{
 		Name:             "Authorization Details CIBA App",
 		Type:             "fullstack",
 		OUID:             s.ouID,
-		AuthFlowID:       s.flowID,
+		AuthFlowID:       s.signInFlowID,
+		CIBAFlowID:       s.cibaFlowID,
 		AllowedUserTypes: []string{cibaUserType},
 		LoginConsent:     map[string]interface{}{"validityPeriod": 3600},
 		InboundAuthConfig: []map[string]interface{}{{
@@ -222,8 +245,11 @@ func (s *CIBATestSuite) TearDownSuite() {
 	if s.appID != "" {
 		_ = testutils.DeleteApplication(s.appID)
 	}
-	if s.flowID != "" {
-		_ = testutils.DeleteFlow(s.flowID)
+	if s.cibaFlowID != "" {
+		_ = testutils.DeleteFlow(s.cibaFlowID)
+	}
+	if s.signInFlowID != "" {
+		_ = testutils.DeleteFlow(s.signInFlowID)
 	}
 	if s.resourceServerID != "" {
 		_ = testutils.DeleteResourceServer(s.resourceServerID)
@@ -245,8 +271,8 @@ func (s *CIBATestSuite) TearDownSuite() {
 	}
 }
 
-// Details sent on the backchannel request are prompted to the user who follows the invite, and the token the
-// client then polls for carries the details the user approved.
+// Details sent on the backchannel request are prompted to the user who follows the invite, by the sign-in flow
+// the CIBA flow calls, and the token the client then polls for carries the details the user approved.
 func (s *CIBATestSuite) TestApprovedDetailsReachThePolledToken() {
 	details := `[{"type":"` + s.flightType + `","route":"CMB-SIN","maxFare":400}]`
 	authReqID, executionID, step := s.startAndSignIn(details)
