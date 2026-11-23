@@ -9,7 +9,37 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
+
+// ValidateTimeClaims validates the exp and nbf claims of a decoded JWT payload against now,
+// tolerating leeway of clock skew. exp is required, nbf is checked when present, and both
+// must be numbers.
+func ValidateTimeClaims(payload map[string]interface{}, now time.Time, leeway time.Duration) error {
+	expRaw, ok := payload["exp"]
+	if !ok {
+		return fmt.Errorf("%w: missing exp", errInvalidClaim)
+	}
+	exp, isNumber := expRaw.(float64)
+	if !isNumber {
+		return fmt.Errorf("%w: exp is not a number", errInvalidClaim)
+	}
+	if !now.Before(time.Unix(int64(exp), 0).Add(leeway)) {
+		return errClaimExpired
+	}
+
+	// Validate nbf only when present. Many OIDC providers omit this claim.
+	if nbfRaw, ok := payload["nbf"]; ok {
+		nbf, isNumber := nbfRaw.(float64)
+		if !isNumber {
+			return fmt.Errorf("%w: nbf is not a number", errInvalidClaim)
+		}
+		if now.Before(time.Unix(int64(nbf), 0).Add(-leeway)) {
+			return errClaimNotYetValid
+		}
+	}
+	return nil
+}
 
 // DecodeJWT decodes a JWT string and returns its header and payload as maps.
 func DecodeJWT(token string) (map[string]interface{}, map[string]interface{}, error) {
