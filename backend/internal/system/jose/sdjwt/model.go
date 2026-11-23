@@ -46,6 +46,9 @@ var (
 	// ErrIssuerSignature indicates the issuer-signed JWT signature is invalid
 	// (credential layer).
 	ErrIssuerSignature = errors.New("sdjwt: issuer signature verification failed")
+	// errCredentialValidity indicates the credential is expired, not yet valid,
+	// has no exp, or carries a malformed exp, nbf, or iat claim (credential layer).
+	errCredentialValidity = errors.New("sdjwt: credential is outside its validity period")
 
 	// ErrUnusedDisclosure indicates a provided disclosure was not referenced by
 	// any digest in the credential (selective-disclosure layer).
@@ -112,9 +115,11 @@ type VerifyOptions struct {
 	ExpectedAudience string
 	// ExpectedNonce is the value the Key Binding JWT "nonce" must equal. Required.
 	ExpectedNonce string
-	// Now is the reference time for iat checks. Defaults to time.Now() when zero.
+	// Now is the reference time for credential validity and Key Binding JWT iat
+	// checks. Defaults to time.Now() when zero.
 	Now time.Time
-	// Leeway tolerates clock skew on the Key Binding JWT iat. Defaults to 0.
+	// Leeway tolerates clock skew on the credential exp, nbf, and iat and on the
+	// Key Binding JWT iat. Defaults to 0.
 	Leeway time.Duration
 	// MaxIATAge rejects KB-JWTs with iat older than Now-MaxIATAge (replay protection). 0 = disabled.
 	MaxIATAge time.Duration

@@ -7,12 +7,14 @@ import (
 	"crypto"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
+	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 )
 
@@ -79,8 +81,9 @@ func (p *Presentation) IssuerClaims() (map[string]interface{}, error) {
 }
 
 // Verify runs the full SD-JWT verification stack in fail-fast order: issuer
-// signature, selective-disclosure resolution, then (when present or required)
-// holder binding. On success it returns the resolved credential claims.
+// signature, selective-disclosure resolution, credential validity, then (when
+// present or required) holder binding. On success it returns the resolved
+// credential claims.
 func Verify(p *Presentation, opts VerifyOptions) (*VerifiedCredential, error) {
 	if err := VerifyIssuerSignature(p, opts.IssuerKey); err != nil {
 		return nil, err
@@ -88,6 +91,10 @@ func Verify(p *Presentation, opts VerifyOptions) (*VerifiedCredential, error) {
 
 	cred, err := ResolveDisclosures(p)
 	if err != nil {
+		return nil, err
+	}
+
+	if err := VerifyValidity(cred, opts); err != nil {
 		return nil, err
 	}
 
@@ -154,6 +161,30 @@ func ResolveDisclosures(p *Presentation) (*VerifiedCredential, error) {
 		}
 	}
 	return cred, nil
+}
+
+// VerifyValidity checks the credential exp, nbf, and iat claims against
+// opts.Now, tolerating opts.Leeway of clock skew. exp is required: an exp the
+// issuer made selectively disclosable and the holder withheld cannot be told
+// apart from an absent one (RFC 9901 Section 9.7). nbf and iat are checked
+// when present. Each claim must be a NumericDate.
+func VerifyValidity(cred *VerifiedCredential, opts VerifyOptions) error {
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if err := jwt.ValidateTimeClaims(cred.Claims, now, opts.Leeway); err != nil {
+		return fmt.Errorf("%w: %w", errCredentialValidity, err)
+	}
+
+	iatRaw, ok := cred.Claims[claimIat]
+	if !ok {
+		return nil
+	}
+	if _, err := parseIat(iatRaw, now, opts.Leeway); err != nil {
+		return fmt.Errorf("%w: %w", errCredentialValidity, err)
+	}
+	return nil
 }
 
 // VerifyKeyBinding verifies the holder binding: the Key Binding JWT is signed by
@@ -396,22 +427,32 @@ func verifyIat(payload map[string]interface{}, opts VerifyOptions) error {
 	if !ok {
 		return fmt.Errorf("%w: missing iat", ErrKeyBindingClaims)
 	}
-	iatFloat, ok := iatRaw.(float64)
-	if !ok {
-		return fmt.Errorf("%w: iat is not a number", ErrKeyBindingClaims)
-	}
 	now := opts.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
-	iat := time.Unix(int64(iatFloat), 0)
-	if iat.After(now.Add(opts.Leeway)) {
-		return fmt.Errorf("%w: iat is in the future", ErrKeyBindingClaims)
+	iat, err := parseIat(iatRaw, now, opts.Leeway)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrKeyBindingClaims, err)
 	}
 	if opts.MaxIATAge > 0 && iat.Before(now.Add(-opts.MaxIATAge)) {
 		return fmt.Errorf("%w: iat too old (replay protection)", ErrKeyBindingClaims)
 	}
 	return nil
+}
+
+// parseIat reads an iat claim value as a NumericDate and rejects one later than
+// now plus leeway.
+func parseIat(iatRaw interface{}, now time.Time, leeway time.Duration) (time.Time, error) {
+	iatFloat, ok := iatRaw.(float64)
+	if !ok {
+		return time.Time{}, errors.New("iat is not a number")
+	}
+	iat := time.Unix(int64(iatFloat), 0)
+	if iat.After(now.Add(leeway)) {
+		return time.Time{}, errors.New("iat is in the future")
+	}
+	return iat, nil
 }
 
 // hashAlgFromIssuerJWT reads the _sd_alg claim from the issuer JWT, defaulting

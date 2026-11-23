@@ -52,8 +52,9 @@ func (v *sdjwtVCVerifier) VPFormatParams() map[string]interface{} {
 // Verify parses and verifies an SD-JWT VC presentation: the dc+sd-jwt typ, issuer trust and
 // signature, the issuer identifier (iss bound to the issuer certificate, or inferred from it when
 // iss is absent), disclosures, that no claim that must not be selectively disclosed was disclosed,
-// key binding against params.Nonce, that the credential has a vct and it is one of the credential
-// query's vct_values when set, and that every disclosure was requested by the query.
+// the credential validity period, key binding against params.Nonce, that the credential has a vct
+// and it is one of the credential query's vct_values when set, and that every disclosure was
+// requested by the query.
 func (v *sdjwtVCVerifier) Verify(
 	_ context.Context, presentation json.RawMessage, params providers.VCVerifierParams,
 ) (providers.VerifiedCredential, error) {
@@ -101,6 +102,9 @@ func (v *sdjwtVCVerifier) Verify(
 	}
 	if err := verifyNonDisclosableClaims(cred.DisclosedPaths); err != nil {
 		return providers.VerifiedCredential{}, err
+	}
+	if err := sdjwt.VerifyValidity(cred, sdjwt.VerifyOptions{Leeway: v.cfg.Leeway}); err != nil {
+		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
 	}
 	if err := verifyDisclosures(cred.DisclosedPaths, params.CredentialQuery); err != nil {
 		return providers.VerifiedCredential{}, err
