@@ -4,7 +4,19 @@
 package jwt
 
 import (
+	"errors"
+
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+)
+
+// Errors returned by ValidateTimeClaims.
+var (
+	// errClaimExpired indicates the token exp has passed.
+	errClaimExpired = errors.New("jwt: token has expired")
+	// errClaimNotYetValid indicates the token nbf is in the future.
+	errClaimNotYetValid = errors.New("jwt: token is not yet valid")
+	// errInvalidClaim indicates a missing or malformed exp or nbf claim.
+	errInvalidClaim = errors.New("jwt: invalid claim")
 )
 
 // Client errors for JWT service

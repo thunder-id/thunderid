@@ -455,6 +455,45 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseWrongNonceMarksFailed(
 	suite.NotEmpty(store[init.State].FailureReason)
 }
 
+// An issuer credential outside its validity period, or without exp, must not
+// complete the transaction, even with a fresh holder proof.
+func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRejectsCredentialOutsideValidity() {
+	now := time.Now()
+	tests := []struct {
+		name          string
+		iat, exp, nbf time.Time
+	}{
+		{name: "expired", iat: now.Add(-2 * time.Hour), exp: now.Add(-time.Hour)},
+		{name: "not yet valid", iat: now, exp: now.Add(2 * time.Hour), nbf: now.Add(time.Hour)},
+		{name: "issued in the future", iat: now.Add(time.Hour), exp: now.Add(2 * time.Hour)},
+		{name: "no expiry", iat: now},
+	}
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			b := newPIDBuilder(suite.T())
+			svc, store := newTestService(suite.T(), b)
+
+			init, svcErr := svc.Initiate(context.Background(), testDefinitionID)
+			suite.Require().Nil(svcErr)
+			rs := store[init.State]
+
+			presentation := b.buildWithValidity(rs.Nonce, map[string]interface{}{
+				"given_name": "Erika", "family_name": "Mustermann",
+			}, tc.iat, tc.exp, tc.nbf)
+			jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey,
+				responseBody(suite.T(), presentation, init.State))
+
+			pid, _, svcErr := svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+			suite.Require().NotNil(svcErr)
+			suite.Nil(pid)
+			suite.Equal(ErrorVerificationFailed.Code, svcErr.Code)
+			suite.Equal(StatusFailed, store[init.State].Status)
+			suite.Nil(store[init.State].Result)
+			suite.Contains(store[init.State].FailureReason, "credential is outside its validity period")
+		})
+	}
+}
+
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseStateMismatch() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
@@ -959,6 +998,16 @@ func (b *pidBuilder) trustStore() *trustAnchorStore {
 // Binding JWT signed by the holder key using the given nonce.
 func (b *pidBuilder) build(nonce string, claims map[string]interface{}) string {
 	b.t.Helper()
+	now := time.Now()
+	return b.buildWithValidity(nonce, claims, now, now.Add(time.Hour), time.Time{})
+}
+
+// buildWithValidity is build with explicit issuer iat and exp, and nbf when non-zero.
+// A zero exp omits the claim. The Key Binding JWT is always fresh.
+func (b *pidBuilder) buildWithValidity(
+	nonce string, claims map[string]interface{}, iat, exp, nbf time.Time,
+) string {
+	b.t.Helper()
 
 	raw, err := b.holderKey.PublicKey.Bytes()
 	require.NoError(b.t, err)
@@ -968,6 +1017,10 @@ func (b *pidBuilder) build(nonce string, claims map[string]interface{}) string {
 		"x": base64.RawURLEncoding.EncodeToString(raw[1:33]),
 		"y": base64.RawURLEncoding.EncodeToString(raw[33:]),
 	}
+	var alwaysVisible map[string]interface{}
+	if !nbf.IsZero() {
+		alwaysVisible = map[string]interface{}{"nbf": nbf.Unix()}
+	}
 
 	combined, _, err := sdjwt.Issue(sdjwt.IssueParams{
 		Header: map[string]interface{}{
@@ -976,9 +1029,10 @@ func (b *pidBuilder) build(nonce string, claims map[string]interface{}) string {
 		},
 		Issuer:          testIssuer,
 		VCT:             testVCT,
-		IssuedAt:        time.Now(),
-		ExpiresAt:       time.Now().Add(time.Hour),
+		IssuedAt:        iat,
+		ExpiresAt:       exp,
 		SelectiveClaims: claims,
+		AlwaysVisible:   alwaysVisible,
 		ConfirmationJWK: cnf,
 	}, func(signingInput string) ([]byte, error) {
 		h := sha256.Sum256([]byte(signingInput))

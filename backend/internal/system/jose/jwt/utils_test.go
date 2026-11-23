@@ -208,3 +208,51 @@ func (suite *JWTUtilsTestSuite) TestParseJWTHeaderInvalid() {
 	assert.Error(suite.T(), err)
 	assert.Nil(suite.T(), header)
 }
+
+func (suite *JWTUtilsTestSuite) TestValidateTimeClaims() {
+	now := time.Unix(1_800_000_000, 0)
+	at := func(d time.Duration) float64 { return float64(now.Add(d).Unix()) }
+
+	// unexpired returns a payload with a future exp, overridden by extra.
+	unexpired := func(extra map[string]interface{}) map[string]interface{} {
+		payload := map[string]interface{}{"exp": at(time.Hour)}
+		for k, v := range extra {
+			payload[k] = v
+		}
+		return payload
+	}
+
+	tests := []struct {
+		name    string
+		payload map[string]interface{}
+		leeway  time.Duration
+		wantErr error
+	}{
+		{name: "exp absent", payload: map[string]interface{}{}, wantErr: errInvalidClaim},
+		{name: "exp not a number", payload: map[string]interface{}{"exp": "soon"}, wantErr: errInvalidClaim},
+		{name: "unexpired", payload: unexpired(nil)},
+		{name: "expired", payload: unexpired(map[string]interface{}{"exp": at(-time.Second)}),
+			wantErr: errClaimExpired},
+		{name: "expires now", payload: unexpired(map[string]interface{}{"exp": at(0)}), wantErr: errClaimExpired},
+		{name: "expired within leeway", payload: unexpired(map[string]interface{}{"exp": at(-30 * time.Second)}),
+			leeway: time.Minute},
+		{name: "expired beyond leeway", payload: unexpired(map[string]interface{}{"exp": at(-2 * time.Minute)}),
+			leeway: time.Minute, wantErr: errClaimExpired},
+		{name: "nbf now", payload: unexpired(map[string]interface{}{"nbf": at(0)})},
+		{name: "nbf in future", payload: unexpired(map[string]interface{}{"nbf": at(time.Hour)}),
+			wantErr: errClaimNotYetValid},
+		{name: "nbf within leeway", payload: unexpired(map[string]interface{}{"nbf": at(30 * time.Second)}),
+			leeway: time.Minute},
+		{name: "nbf not a number", payload: unexpired(map[string]interface{}{"nbf": true}), wantErr: errInvalidClaim},
+	}
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			err := ValidateTimeClaims(tc.payload, now, tc.leeway)
+			if tc.wantErr != nil {
+				suite.ErrorIs(err, tc.wantErr)
+				return
+			}
+			suite.NoError(err)
+		})
+	}
+}
