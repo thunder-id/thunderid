@@ -4,6 +4,7 @@
 package capability
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,34 +25,54 @@ func (s *ActionsTestSuite) SetupTest() {
 	security.InitControlPlanePermissions("")
 }
 
-// catalogActions reads each catalog resource and the actions declared on it from the catalog
-// permissions, such as "system:app:view".
-func catalogActions() map[security.ResourceType][]string {
-	catalog := map[security.ResourceType][]string{}
-	for _, perm := range security.GetSystemPermissions().Catalog {
-		if parts := strings.Split(perm, ":"); len(parts) == 3 {
-			resource := security.ResourceType(parts[1])
-			catalog[resource] = append(catalog[resource], parts[2])
+// catalogActions reads each catalog resource and the permission of each action declared on it from the
+// catalog permissions, such as "system:app:view" or "system:gateway:secret:view". A permission that
+// another extends is a resource, not an action.
+func catalogActions() map[security.ResourceType]map[string]string {
+	perms := security.GetSystemPermissions().Catalog
+	catalog := map[security.ResourceType]map[string]string{}
+	for _, perm := range perms {
+		if slices.ContainsFunc(perms, func(other string) bool { return strings.HasPrefix(other, perm+":") }) {
+			continue
+		}
+		if parts := strings.Split(perm, ":"); len(parts) >= 3 {
+			resource := security.ResourceType(parts[len(parts)-2])
+			if catalog[resource] == nil {
+				catalog[resource] = map[string]string{}
+			}
+			catalog[resource][parts[len(parts)-1]] = perm
 		}
 	}
 	return catalog
 }
 
-// TestRequiredActionsMatchTheCatalog keeps the table in step with the system permission catalog, so the
-// response reports every catalog action and nothing else, each lists its own action first, and no listed
-// action needs the root permission.
+// TestRequiredActionsMatchTheCatalog keeps the tables in step with the system permission catalog, so the
+// response reports every catalog action and nothing else. A resource no system action covers is answered
+// from its routes. Either way each action lists its own first, and no listed action needs the root
+// permission.
 func (s *ActionsTestSuite) TestRequiredActionsMatchTheCatalog() {
 	catalog := catalogActions()
-	s.Len(requiredActions, len(catalog))
+	s.Len(catalog, len(requiredActions)+len(requiredRoutes))
 	for resource, names := range catalog {
+		if routes, ok := requiredRoutes[resource]; ok {
+			s.Len(routes, len(names), resource)
+			for name, own := range names {
+				if s.NotEmpty(routes[name], "%s:%s", resource, name) {
+					permission, _ := security.ResolveAPIPermission(routes[name][0])
+					s.Equal(own, permission,
+						"the first route of %s:%s is not its own", resource, name)
+				}
+			}
+			continue
+		}
 		s.Len(requiredActions[resource], len(names), resource)
-		for _, name := range names {
+		for name, own := range names {
 			actions := requiredActions[resource][name]
 			if !s.NotEmpty(actions, "%s:%s", resource, name) {
 				continue
 			}
 			if resource != security.ResourceTypeI18n || name != "create" {
-				s.Equal("system:"+string(resource)+":"+name, security.ResolveActionPermission(actions[0]),
+				s.Equal(own, security.ResolveActionPermission(actions[0]),
 					"the first action of %s:%s is not its own", resource, name)
 			}
 			for _, action := range actions {
