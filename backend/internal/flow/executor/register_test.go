@@ -398,6 +398,21 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestSetAgentMgtProvider_Injec
 	assert.Same(suite.T(), provider, provisioningExec.agentMgtProvider)
 }
 
+func (suite *BuiltInExecutorRegistrationTestSuite) TestSetAgentMgtProvider_InjectsIntoCredentialSetter() {
+	err := registerBuiltInExecutors(suite.registry, suite.depsForBuiltInRegistration(),
+		[]string{ExecutorNameCredentialSetter})
+	require.NoError(suite.T(), err)
+	provider := agentmgtprovidermock.NewAgentMgtProviderMock(suite.T())
+
+	require.NoError(suite.T(), SetAgentMgtProvider(suite.registry, provider))
+
+	exec, err := suite.registry.GetExecutor(ExecutorNameCredentialSetter)
+	require.NoError(suite.T(), err)
+	setter, ok := exec.(*credentialSetter)
+	require.True(suite.T(), ok)
+	assert.Same(suite.T(), provider, setter.agentMgtProvider)
+}
+
 func (suite *BuiltInExecutorRegistrationTestSuite) TestSetAgentMgtProvider_UnsupportedRegistry() {
 	err := SetAgentMgtProvider(NewExecutorRegistryInterfaceMock(suite.T()),
 		agentmgtprovidermock.NewAgentMgtProviderMock(suite.T()))

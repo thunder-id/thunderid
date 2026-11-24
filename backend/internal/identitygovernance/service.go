@@ -821,11 +821,14 @@ func (s *identityGovernanceService) audit(ctx context.Context, record *lifecycle
 		payload := audit.ChangePayload(ctx, target, record.auditAction, svcErr).
 			WithDetails(s.lifecycleAuditDetails(ctx, record))
 		// A recovery flow's unlock runs with the subject of the request it came in on, which a public
-		// path lets anyone's bearer token be, so its actor is the identity once released, else anonymous.
+		// path lets anyone's bearer token be, so once released its actor is the user who proved control: the
+		// user named with WithProvenBy, or else the released identity when it is a user. Otherwise it is anonymous.
 		if record.auditAction == audit.ActionUnlock && security.IsRuntimeContext(ctx) {
 			actor := audit.Actor{Type: audit.ActorTypeAnonymous}
-			if svcErr == nil {
-				actor = audit.Actor{Type: audit.ActorType(target.Type), ID: target.ID}
+			if provenBy := security.GetProvenBy(ctx); svcErr == nil && provenBy != "" {
+				actor = audit.Actor{Type: audit.ActorTypeUser, ID: provenBy}
+			} else if svcErr == nil && target.Type == audit.TargetTypeUser {
+				actor = audit.Actor{Type: audit.ActorTypeUser, ID: target.ID}
 			}
 			payload = payload.WithActor(actor)
 		}

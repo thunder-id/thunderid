@@ -1,7 +1,7 @@
 # Email and Mobile Attribute Verification Specification
 
 - **Status:** Draft
-- **Version:** 0.12
+- **Version:** 0.13
 - **Related documents:** Attribute verification threat model [#6258](https://github.com/thunder-id/thunderid/pull/6258); feature issue [#5439](https://github.com/thunder-id/thunderid/issues/5439); default self-service flows issue [#7370](https://github.com/thunder-id/thunderid/issues/7370); agent owner verification issue [#6528](https://github.com/thunder-id/thunderid/issues/6528); design discussion [#5440](https://github.com/thunder-id/thunderid/discussions/5440); contact attribute types [#5787](https://github.com/thunder-id/thunderid/pull/5787); account lock and suspension specification [#5442](https://github.com/thunder-id/thunderid/pull/5442) and identity governance service [#5681](https://github.com/thunder-id/thunderid/pull/5681); ThunderID Account self-care sample [thunder-id/samples#2](https://github.com/thunder-id/samples/pull/2); [OpenID Connect Core 1.0 §5.1](https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims); [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html); [OWASP ASVS 5.0.0 V6](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x15-V6-Authentication.md).
 
 ## Summary
@@ -225,6 +225,8 @@ An agent's owner can be managed in another identity system (`isLocal: false`). S
 **Recording.** `record` reads the agent's owner again under the entity lock and records `attributeVerification.owner.verifiedAt` in the agent's system attributes only when the owner's canonical value and ID type still match the pin.
 
 **Invalidation.** Every write of an agent's system attributes compares the owner before and after. A changed canonical value or ID type, or a removed owner, removes the verification in the same transaction and publishes `ATTRIBUTE_VERIFICATION_INVALIDATED` with subject type `agent`. A write that keeps the owner, including a control plane redeploy, keeps it. The key is reserved, so no caller writes it.
+
+**Use.** An administrator-initiated reset of an agent's credential emails its link to an external owner only while the owner is verified: an unverified one is refused with `AGT-1075` before anything is sent, and a link already sent stops working when the verification is removed. A local owner needs no verified email address, as a user's own reset does not.
 
 **Reads.** On a data plane, agent responses carry `owner.verified` and, once verified, `owner.verifiedAt`, for a verifiable owner only. A declarative agent states neither, as a declarative user states no `verifiedAttributes`, since its owner cannot be verified. Both are ignored on input, in imports and in declarative files. A control plane states neither, and exports drop them: a verification belongs to the deployment the owner proved control on and is not carried from a control plane to a data plane.
 
@@ -672,3 +674,4 @@ Set the `flow` section through declarative server configuration resources or the
 | 0.10 | 2026-12-15 | `flow.selfAttributeVerificationFlow` names the `SELF` flow applications start to verify an attribute, without its own expiry, and `GET /users/me/meta` returns it as `flows.attributeVerification.handle`, the entry left out when unset (#7370, AC5.23). |
 | 0.11 | 2026-12-18 | The Control Plane Console offers Verify on a runtime's user page too, since it runs that runtime's user administration through flows; AC9.1 no longer says it offers no action. |
 | 0.12 | 2026-12-18 | The Control Plane Console shows an agent owner's status and the owner verification panel on a runtime's agent page too, since it runs that runtime's agent administration through flows. |
+| 0.13 | 2026-12-22 | The administrator-initiated reset of an agent's credential sends its link to an external owner only while the owner is verified (#7043). |

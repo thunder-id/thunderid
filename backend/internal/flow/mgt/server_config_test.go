@@ -160,6 +160,10 @@ func (s *FlowConfigHandlerTestSuite) TestValidate_PerPurposeEntriesCheckTheirFlo
 			providers.FlowTypeAdminInitiated,
 			flowconfig.FlowSectionConfig{AdminUserCredentialResetFlow: flowconfig.FlowTypeConfig{
 				DefaultHandle: "default-admin-user-credential-reset-flow"}}},
+		{"adminAgentCredentialResetFlow", "default-admin-agent-credential-reset-flow",
+			providers.FlowTypeAdminInitiated,
+			flowconfig.FlowSectionConfig{AdminAgentCredentialResetFlow: flowconfig.FlowTypeConfig{
+				DefaultHandle: "default-admin-agent-credential-reset-flow"}}},
 		{"adminAgentOwnerVerificationFlow", "default-admin-agent-owner-verification-flow",
 			providers.FlowTypeAdminInitiated,
 			flowconfig.FlowSectionConfig{AdminAgentOwnerVerificationFlow: flowconfig.FlowTypeConfig{
@@ -369,6 +373,7 @@ func everyAdministrationFlow(prefix string) flowconfig.FlowSectionConfig {
 	return flowconfig.FlowSectionConfig{
 		AdminAttributeVerificationFlow:  handle("admin-attribute-verification"),
 		AdminUserCredentialResetFlow:    handle("admin-user-credential-reset"),
+		AdminAgentCredentialResetFlow:   handle("admin-agent-credential-reset"),
 		AdminAgentOwnerVerificationFlow: handle("agent-owner-verification"),
 		UserUnlockFlow:                  handle("user-unlock"),
 		UserSuspendFlow:                 handle("user-suspend"),

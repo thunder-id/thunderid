@@ -27,6 +27,10 @@ vi.mock('../../../../api/useSendOwnerVerification', () => ({
 vi.mock('@thunderid/configure-users', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-users')>()),
   useGetUsers: (...args: unknown[]): unknown => mockUseGetUsers(...args) as unknown,
+}));
+
+vi.mock('@thunderid/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/hooks')>()),
   useGetAdministrationFlowHandle: (...args: unknown[]): unknown => mockUseGetHandle(...args) as unknown,
 }));
 

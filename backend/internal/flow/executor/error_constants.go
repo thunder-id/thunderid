@@ -678,7 +678,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_set_failed_desc",
-			DefaultValue: "An error occurred while setting the user credentials",
+			DefaultValue: "An error occurred while setting the credentials",
 		},
 	}
 
@@ -1801,7 +1801,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_reset_not_delivered_desc",
-			DefaultValue: "The credential is invalidated only after its reset link is sent to the user",
+			DefaultValue: "The credential is invalidated only after its reset link is sent to its recipient",
 		},
 	}
 
@@ -1815,7 +1815,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key: "flows.executor.errors.credential_invalidation_failed_desc",
-			DefaultValue: "The current credential may already be removed, and the link sent to the user will not " +
+			DefaultValue: "The current credential may already be removed, and the link that was sent will not " +
 				"work. Start the reset again",
 		},
 	}
@@ -1832,8 +1832,8 @@ var (
 			DefaultValue: "The role no longer exists",
 		},
 	}
-	// ErrCredentialReadOnly is returned when the user's credentials can't be set on this server, as for a
-	// user declared in a resource file or deployed from a control plane.
+	// ErrCredentialReadOnly is returned when the user's or agent's credentials can't be set on this server, as for
+	// one declared in a resource file or deployed from a control plane.
 	ErrCredentialReadOnly = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1142",
@@ -1843,11 +1843,11 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.credential_read_only_description",
-			DefaultValue: "The user is managed outside this server, so its credentials can't be set in a flow",
+			DefaultValue: "The account is managed outside this server, so its credentials can't be set in a flow",
 		},
 	}
 
-	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
+	// errCredentialReadOnly reports that the user's or agent's credentials can't be set on this server.
 	errCredentialReadOnly = errors.New("credentials are read-only")
 
 	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition cannot sign users in:

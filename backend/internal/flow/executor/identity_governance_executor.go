@@ -69,7 +69,7 @@ func (e *identityGovernanceExecutor) Execute(
 
 // executeUnlock releases every automatic lock on the subject: the subject input in an administration
 // flow, and the proven subject in a recovery or administrator-initiated flow. An administrator-initiated
-// flow releases only the user it was started for.
+// flow releases only the user or agent it was started for.
 func (e *identityGovernanceExecutor) executeUnlock(
 	ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
 	logger := e.logger.With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
@@ -104,7 +104,14 @@ func (e *identityGovernanceExecutor) executeUnlock(
 		return execResp, nil
 	}
 
-	svcErr := e.governance.Unlock(security.WithRuntimeContext(ctx.Context), subject)
+	callCtx := security.WithRuntimeContext(ctx.Context)
+	// An agent's owner who completed the reset from its link is named for the release when they are a local user.
+	// A step sent with a token is not known to be theirs.
+	if ctx.FlowType == providers.FlowTypeAdminInitiated && security.IsRecordedCaller(ctx.Context) &&
+		ctx.RuntimeData[common.RuntimeKeyResetOwnerIsLocalUser] == dataValueTrue {
+		callCtx = security.WithProvenBy(callCtx, ctx.RuntimeData[common.RuntimeKeyResetOwnerID])
+	}
+	svcErr := e.governance.Unlock(callCtx, subject)
 	return e.complete(ctx, logger, execResp, subject, svcErr, true)
 }
 

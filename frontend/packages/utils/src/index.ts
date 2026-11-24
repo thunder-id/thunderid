@@ -75,6 +75,7 @@ export {
   resolveAdministrationFlows,
   readSentVerificationLink,
   runAdministrationFlow,
+  sendCredentialResetLink,
   startAdminInitiatedFlow,
 } from './flow/administrationFlow';
 export type {

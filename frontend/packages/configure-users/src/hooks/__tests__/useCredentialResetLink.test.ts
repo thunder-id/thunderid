@@ -12,8 +12,9 @@ let canReadServerConfig = true;
 let configuredHandle: string | undefined = 'custom-reset-flow';
 const mockUseGetAdministrationFlowHandle = vi.fn<(configKey: string, enabled: boolean) => void>();
 
-vi.mock('@/api/useGetAdministrationFlowHandle', () => ({
-  default: (configKey: string, enabled: boolean) => {
+vi.mock('@thunderid/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/hooks')>()),
+  useGetAdministrationFlowHandle: (configKey: string, enabled: boolean) => {
     mockUseGetAdministrationFlowHandle(configKey, enabled);
     return {data: enabled ? configuredHandle : undefined};
   },

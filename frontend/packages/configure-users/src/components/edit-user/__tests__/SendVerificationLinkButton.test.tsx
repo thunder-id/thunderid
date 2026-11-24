@@ -19,8 +19,9 @@ vi.mock('@/api/useSendUserAttributeVerification', () => ({
   default: () => ({mutate: mockMutate, isPending}),
 }));
 
-vi.mock('@/api/useGetAdministrationFlowHandle', () => ({
-  default: (_configKey: string, enabled: boolean) => {
+vi.mock('@thunderid/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/hooks')>()),
+  useGetAdministrationFlowHandle: (_configKey: string, enabled: boolean) => {
     mockUseGetAdministrationFlowHandle(enabled);
     return {data: enabled ? configuredHandle : undefined};
   },

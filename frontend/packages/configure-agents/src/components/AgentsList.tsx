@@ -156,6 +156,7 @@ export default function AgentsList({
           <AccessStatusIndicator
             status={params.row.status}
             category="agent"
+            personalAgent={params.row.kind === PERSONAL_AGENT_KIND}
             hint={lifespanHint(params.row)}
             tabIndex={params.tabIndex}
           />

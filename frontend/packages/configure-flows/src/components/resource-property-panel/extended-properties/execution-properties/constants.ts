@@ -279,3 +279,21 @@ export const EXECUTORS_WITH_FIXED_INPUTS = new Set<string>([
   ExecutionTypes.SharingExecutor,
   ExecutionTypes.TOTPAuth,
 ]);
+
+/**
+ * The Credential Setter mode that checks a credential reset, and the only one that reads subjectCategory.
+ */
+export const CREDENTIAL_SETTER_VALIDATE_MODE = 'validate';
+
+/**
+ * The node property naming the kind of entity a credential reset is for.
+ */
+export const CREDENTIAL_SETTER_SUBJECT_CATEGORY_PROPERTY = 'subjectCategory';
+
+/**
+ * The kinds of entity a credential reset can be for. A node without the property resets users.
+ */
+export const CREDENTIAL_SETTER_SUBJECT_CATEGORIES = {
+  AGENT: 'agent',
+  USER: 'user',
+} as const;

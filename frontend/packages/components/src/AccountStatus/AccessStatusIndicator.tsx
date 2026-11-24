@@ -17,6 +17,8 @@ export interface AccessStatusIndicatorProps {
    * Identity category, which decides the verb in the hover text. Defaults to `user`.
    */
   category?: LifecycleCategory;
+  /** Whether the agent is a personal agent, whose lock only an administrator releases early. */
+  personalAgent?: boolean;
   /**
    * Replaces the status's own hover text, for a page that knows more, such as when an agent's lifespan ends.
    */
@@ -41,11 +43,12 @@ const DOT_COLOR: Record<AccessStatus, string> = {
 export default function AccessStatusIndicator({
   status = undefined,
   category = 'user',
+  personalAgent = false,
   hint: hintOverride = undefined,
   tabIndex = 0,
 }: AccessStatusIndicatorProps): JSX.Element | null {
   const {t} = useTranslation('common');
-  const description = describeAccessStatus(status, category, t);
+  const description = describeAccessStatus(status, category, t, personalAgent);
 
   if (!description) {
     return null;

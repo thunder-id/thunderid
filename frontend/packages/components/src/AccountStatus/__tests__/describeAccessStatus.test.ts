@@ -179,14 +179,25 @@ describe('describeAccessStatus', () => {
     );
   });
 
-  it('says a held failed-attempts lock on an agent lasts until an administrator unlocks it', () => {
+  it('says a held failed-attempts lock on an agent lasts until a credential reset or an administrator unlocks it', () => {
     const {description} = describe_(
       {details: {lockedMethods: [{method: 'account'}], reason: 'FAILED_ATTEMPTS'}, value: 'LOCKED'},
       'agent',
     );
 
     expect(description?.hint).toBe(
-      'The agent was locked after too many failed authentication attempts. It stays locked until an administrator unlocks it.',
+      'The agent was locked after too many failed authentication attempts. It stays locked until its owner completes a credential reset or an administrator unlocks it.',
+    );
+  });
+
+  it.each([
+    {lockedMethods: [{method: 'account'}], reason: 'FAILED_ATTEMPTS' as const},
+    {lockedMethods: [{method: 'credential'}], reason: 'FAILED_ATTEMPTS' as const},
+  ])('names only the unlock for a locked personal agent', (details) => {
+    const description = describeAccessStatus({details, value: 'LOCKED'}, 'agent', catalogT().t, true);
+
+    expect(description?.hint).toBe(
+      'The agent is locked. A lock with an end time ends on its own, and an administrator can unlock the agent at any time.',
     );
   });
 
