@@ -159,8 +159,23 @@ func newApplicationService(
 	}
 }
 
+const detachedWriteTimeout = 30 * time.Second
+
+// detachedContext keeps the request's values (e.g. trace IDs) but drops its cancellation, bounded by a timeout.
+// Use it for writes that must complete once earlier changes have been committed.
+func detachedContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), detachedWriteTimeout)
+}
+
 func (as *applicationService) deleteEntityCompensation(ctx context.Context, appID string) {
+<<<<<<< HEAD
 	if delErr := as.entityService.DeleteEntity(ctx, appID); delErr != nil {
+=======
+	cleanupCtx, cancel := detachedContext(ctx)
+	defer cancel()
+	ctx = cleanupCtx
+	if delErr := as.entityProvider.DeleteEntity(ctx, appID); delErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		as.logger.Error(ctx, "Failed to delete entity during compensation", log.Error(delErr),
 			log.String("appID", appID))
 	}
@@ -254,9 +269,15 @@ func (as *applicationService) createApplication(ctx context.Context, app *model.
 		return nil, &tidcommon.InternalServerError
 	}
 
+<<<<<<< HEAD
 	_, entErr := as.entityService.CreateEntity(ctx, appEntity, sysCredsJSON, nil)
 	if entErr != nil {
 		if svcErr := mapEntityError(entErr); svcErr != nil {
+=======
+	_, epErr := as.entityProvider.CreateEntity(ctx, appEntity, sysCredsJSON)
+	if epErr != nil {
+		if svcErr := mapEntityProviderError(epErr); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return nil, svcErr
 		}
 		as.logger.Error(ctx, "Failed to create application entity",
@@ -386,6 +407,7 @@ func (as *applicationService) ValidateApplication(ctx context.Context, app *mode
 // unit owns, followed by the ones shared into it, as does a list without the filter by a caller confined to
 // an organization unit.
 func (as *applicationService) GetApplicationList(
+<<<<<<< HEAD
 	ctx context.Context, filters map[string]interface{}) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
 	return as.listApplications(ctx, filters, false)
 }
@@ -441,6 +463,19 @@ func (as *applicationService) listApplications(ctx context.Context, filters map[
 	}
 	if entErr != nil {
 		as.logger.Error(ctx, "Failed to list application entities", log.Error(entErr))
+=======
+	ctx context.Context) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
+	totalResults, epErr := as.entityProvider.GetEntityListCount(ctx, providers.EntityCategoryApp, nil)
+	if epErr != nil {
+		as.logger.Error(ctx, "Failed to count application entities", log.Error(epErr))
+		return nil, &tidcommon.InternalServerError
+	}
+
+	entities, epErr := as.entityProvider.GetEntityList(ctx,
+		providers.EntityCategoryApp, serverconst.MaxCompositeStoreRecords, 0, nil)
+	if epErr != nil {
+		as.logger.Error(ctx, "Failed to list application entities", log.Error(epErr))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		return nil, &tidcommon.InternalServerError
 	}
 	return as.buildApplicationList(ctx, entities, len(entities), totalResults)
@@ -622,8 +657,13 @@ func (as *applicationService) GetOAuthApplication(
 		return nil, &ErrorApplicationNotFound
 	}
 
+<<<<<<< HEAD
 	appEntity, entErr := as.entityService.GetEntityProfile(ctx, client.ID)
 	if entErr != nil && !errors.Is(entErr, entity.ErrEntityNotFound) {
+=======
+	entity, epErr := as.entityProvider.GetEntity(ctx, client.ID)
+	if epErr != nil && epErr.Code != entityprovider.ErrorCodeEntityNotFound {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		as.logger.Error(ctx, "Failed to load entity for OAuth client",
 			log.MaskedString(log.LoggerKeyEntityID, client.ID), log.Error(entErr))
 		return nil, &tidcommon.InternalServerError
@@ -794,6 +834,7 @@ func (as *applicationService) updateApplication(ctx context.Context, appID strin
 		inboundAuthConfig.OAuthConfig != nil &&
 		inboundAuthConfig.OAuthConfig.ClientSecret != ""
 
+<<<<<<< HEAD
 	write := func() *tidcommon.ServiceError {
 		// Update config first, while entity attributes still hold the previous client_id so the
 		// inbound client service can clean up the old OAuth-app cert.
@@ -819,6 +860,13 @@ func (as *applicationService) updateApplication(ctx context.Context, appID strin
 		svcErr = write()
 	}
 	if svcErr != nil {
+=======
+	// The inbound client update is already committed in a separate store, so the entity writes must not be
+	// aborted by request cancellation, which would leave the two stores inconsistent.
+	entityCtx, cancelEntity := detachedContext(ctx)
+	defer cancelEntity()
+	if svcErr := as.updateEntityDataForApplicationUpdate(entityCtx, appID, app, inboundAuthConfig); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		return nil, svcErr
 	}
 
@@ -874,8 +922,13 @@ func (as *applicationService) updateEntityDataForApplicationUpdate(ctx context.C
 		return &tidcommon.InternalServerError
 	}
 
+<<<<<<< HEAD
 	if entErr := as.entityService.UpdateSystemAttributes(ctx, appID, sysAttrsJSON); entErr != nil {
 		if svcErr := mapEntityError(entErr); svcErr != nil {
+=======
+	if epErr := as.entityProvider.UpdateSystemAttributes(ctx, appID, sysAttrsJSON); epErr != nil {
+		if svcErr := mapEntityProviderError(epErr); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return svcErr
 		}
 		as.logger.Error(ctx, "Failed to update entity system attributes",
@@ -903,8 +956,13 @@ func (as *applicationService) updateEntityDataForApplicationUpdate(ctx context.C
 			as.logger.Error(ctx, "Failed to build flow secret credentials for update", log.Error(marshalErr))
 			return &tidcommon.InternalServerError
 		}
+<<<<<<< HEAD
 		if entErr := as.entityService.UpdateSystemCredentials(ctx, appID, flowSecretJSON); entErr != nil {
 			if svcErr := mapEntityError(entErr); svcErr != nil {
+=======
+		if epErr := as.entityProvider.UpdateSystemCredentials(ctx, appID, flowSecretJSON); epErr != nil {
+			if svcErr := mapEntityProviderError(epErr); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				return svcErr
 			}
 			as.logger.Error(ctx, "Failed to update flow secret credentials",
@@ -929,8 +987,13 @@ func (as *applicationService) updateEntityDataForApplicationUpdate(ctx context.C
 		return &tidcommon.InternalServerError
 	}
 
+<<<<<<< HEAD
 	if entErr := as.entityService.UpdateSystemCredentials(ctx, appID, sysCredsJSON); entErr != nil {
 		if svcErr := mapEntityError(entErr); svcErr != nil {
+=======
+	if epErr := as.entityProvider.UpdateSystemCredentials(ctx, appID, sysCredsJSON); epErr != nil {
+		if svcErr := mapEntityProviderError(epErr); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return svcErr
 		}
 		as.logger.Error(ctx, "Failed to update entity system credentials",
@@ -1010,9 +1073,14 @@ func (as *applicationService) deleteApplication(ctx context.Context, appID strin
 		return &ErrorInvalidApplicationID
 	}
 
+<<<<<<< HEAD
 	found := false
 	if existing, entErr := as.entityService.GetEntityProfile(ctx, appID); entErr != nil {
 		if !errors.Is(entErr, entity.ErrEntityNotFound) {
+=======
+	if existing, epErr := as.entityProvider.GetEntity(ctx, appID); epErr != nil {
+		if epErr.Code != entityprovider.ErrorCodeEntityNotFound {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			as.logger.Error(ctx, "Failed to load entity before delete",
 				log.String("appID", appID), log.Error(entErr))
 			return &tidcommon.InternalServerError
@@ -1070,11 +1138,18 @@ func (as *applicationService) deleteApplication(ctx context.Context, appID strin
 		as.logger.Error(ctx, "Failed to delete application", log.Error(appErr), log.String("appID", appID))
 		return &tidcommon.InternalServerError
 	}
+<<<<<<< HEAD
 	// Delete entity, which revokes what was issued to it as a subject. A missing entity is non-fatal (e.g. on a
 	// retry after a partial delete) so the remaining delete steps still run.
 	if entErr := as.entityService.DeleteEntity(ctx, appID); entErr != nil &&
 		!errors.Is(entErr, entity.ErrEntityNotFound) {
 		if svcErr := mapEntityError(entErr); svcErr != nil {
+=======
+
+	// Delete entity.
+	if epErr := as.entityProvider.DeleteEntity(ctx, appID); epErr != nil {
+		if svcErr := mapEntityProviderError(epErr); svcErr != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return svcErr
 		}
 		as.logger.Error(ctx, "Failed to delete application entity",
@@ -1396,10 +1471,17 @@ func (as *applicationService) GetResourceDependencies(
 		return []resourcedependency.ResourceDependency{}, nil
 	}
 
+<<<<<<< HEAD
 	entities, entErr := as.entityService.GetEntitiesByIDs(ctx, ids)
 	if entErr != nil {
 		as.logger.Error(ctx, "Failed to get entities by IDs", log.Error(entErr))
 		return nil, entErr
+=======
+	entities, epErr := as.entityProvider.GetEntitiesByIDs(ctx, ids)
+	if epErr != nil {
+		as.logger.Error(ctx, "Failed to get entities by IDs", log.Error(epErr))
+		return nil, epErr
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	}
 
 	behavior := resourcedependency.BehaviorFallback
@@ -1497,9 +1579,15 @@ func (as *applicationService) ValidateReferenceUpdate(
 // (used during declarative loading and updates where the entity already exists).
 func (as *applicationService) isIdentifierTaken(
 	ctx context.Context, key, value, excludeID string) (bool, *tidcommon.ServiceError) {
+<<<<<<< HEAD
 	entityID, entErr := as.entityService.IdentifyEntity(ctx, map[string]interface{}{key: value})
 	if entErr != nil {
 		if errors.Is(entErr, entity.ErrEntityNotFound) {
+=======
+	entityID, epErr := as.entityProvider.IdentifyEntity(ctx, map[string]interface{}{key: value})
+	if epErr != nil {
+		if epErr.Code == entityprovider.ErrorCodeEntityNotFound {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			return false, nil
 		}
 		as.logger.Error(ctx, "Failed to check identifier availability",
@@ -1527,10 +1615,17 @@ func (as *applicationService) getApplication(
 		return nil, &ErrorApplicationNotFound
 	}
 
+<<<<<<< HEAD
 	appEntity, entErr := as.entityService.GetEntity(ctx, appID)
 	if entErr != nil {
 		if errors.Is(entErr, entity.ErrEntityNotFound) {
 			appEntity = nil
+=======
+	entity, epErr := as.entityProvider.GetEntity(ctx, appID)
+	if epErr != nil {
+		if epErr.Code == entityprovider.ErrorCodeEntityNotFound {
+			entity = nil
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		} else {
 			as.logger.Error(ctx, "Failed to get entity for application",
 				log.String("appID", appID), log.Error(entErr))

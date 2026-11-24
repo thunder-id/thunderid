@@ -857,8 +857,13 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_ConsumesDisambigua
 func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_IsConsumed() {
 	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
 	userID := testUserID
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
 		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&userID, nil)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "testuser"}).
+		Return(&userID, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1046,7 +1051,11 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_IdentifyMode_UserNotFound
 	mockBase.On("HasRequiredInputs", mock.Anything, mock.Anything).Return(true)
 	mockBase.On("GetRequiredInputs", mock.Anything).Return(inputs)
 
+<<<<<<< HEAD
 	// IdentifyEntity sets ExecFailure + userNotFound; executeIdentify must promote to UserInputRequired
+=======
+	// IdentifyUser sets ExecFailure + userNotFound; executeIdentify must promote to UserInputRequired
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
 		"username": "nonexistent",
 	}).Return(nil, entityprovider.NewEntityProviderError(
@@ -1212,7 +1221,11 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_WithEntityID_Succe
 	filters := map[string]interface{}{userAttributeUserID: entityID}
 	execResp := &providers.ExecutorResponse{RuntimeData: make(map[string]string)}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, entityID).
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, entityID).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(&providers.Entity{ID: entityID}, nil)
 
 	result, err := suite.executor.IdentifyEntity(context.Background(), filters, execResp, entitytype.TypeCategoryUser)
@@ -1227,7 +1240,11 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_WithEntityID_NotFo
 	filters := map[string]interface{}{userAttributeUserID: "missing-id"}
 	execResp := &providers.ExecutorResponse{RuntimeData: make(map[string]string)}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "missing-id").
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, "missing-id").
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	result, err := suite.executor.IdentifyEntity(context.Background(), filters, execResp, entitytype.TypeCategoryUser)
@@ -1243,7 +1260,11 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_WithEntityID_Syste
 	filters := map[string]interface{}{userAttributeUserID: testUserID}
 	execResp := &providers.ExecutorResponse{RuntimeData: make(map[string]string)}
 
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testUserID).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "", ""))
 
 	result, err := suite.executor.IdentifyEntity(context.Background(), filters, execResp, entitytype.TypeCategoryUser)

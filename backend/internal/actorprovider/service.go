@@ -163,8 +163,15 @@ func (p *actorProvider) AuthenticateActor(
 }
 
 // GetActor returns the backing entity record for the given actor ID.
+<<<<<<< HEAD
 func (p *actorProvider) GetActor(ctx context.Context, actorID string) (*providers.Entity, *tidcommon.ServiceError) {
 	entity, epErr := p.entityProvider.GetEntityProfile(ctx, actorID)
+=======
+func (p *actorProvider) GetActor(
+	ctx context.Context, actorID string,
+) (*providers.Entity, *tidcommon.ServiceError) {
+	entity, epErr := p.entityProvider.GetEntity(ctx, actorID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if epErr != nil {
 		return nil, mapEntityProviderError(epErr)
 	}
@@ -208,6 +215,7 @@ func (p *actorProvider) GetTransitiveGroupAncestors(
 // GetActorRoles returns the roles assigned to the actor, directly and through the given groups.
 func (p *actorProvider) GetActorRoles(
 	ctx context.Context, actorID string, groupIDs []string,
+<<<<<<< HEAD
 ) ([]string, *tidcommon.ServiceError) {
 	return p.GetActorRolesInOU(ctx, actorID, groupIDs, "")
 }
@@ -216,11 +224,17 @@ func (p *actorProvider) GetActorRoles(
 // groupIDs, counting only the assignments made in ouID, or those made anywhere when it is empty.
 func (p *actorProvider) GetActorRolesInOU(
 	ctx context.Context, actorID string, groupIDs []string, ouID string,
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 ) ([]string, *tidcommon.ServiceError) {
 	if p.roleService == nil {
 		return nil, nil
 	}
+<<<<<<< HEAD
 	return p.roleService.GetUserRoles(ctx, actorID, groupIDs, ouID)
+=======
+	return p.roleService.GetUserRoles(ctx, actorID, groupIDs)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 func mapEntityProviderError(epErr *entityprovider.EntityProviderError) *tidcommon.ServiceError {

@@ -151,7 +151,11 @@ type ActorProviderMock_GetActor_Call struct {
 // GetActor is a helper method to define mock.On call
 //   - ctx context.Context
 //   - actorID string
+<<<<<<< HEAD
 func (_e *ActorProviderMock_Expecter) GetActor(ctx any, actorID any) *ActorProviderMock_GetActor_Call {
+=======
+func (_e *ActorProviderMock_Expecter) GetActor(ctx interface{}, actorID interface{}) *ActorProviderMock_GetActor_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &ActorProviderMock_GetActor_Call{Call: _e.mock.On("GetActor", ctx, actorID)}
 }
 
@@ -221,7 +225,11 @@ type ActorProviderMock_GetActorGroups_Call struct {
 // GetActorGroups is a helper method to define mock.On call
 //   - ctx context.Context
 //   - actorID string
+<<<<<<< HEAD
 func (_e *ActorProviderMock_Expecter) GetActorGroups(ctx any, actorID any) *ActorProviderMock_GetActorGroups_Call {
+=======
+func (_e *ActorProviderMock_Expecter) GetActorGroups(ctx interface{}, actorID interface{}) *ActorProviderMock_GetActorGroups_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &ActorProviderMock_GetActorGroups_Call{Call: _e.mock.On("GetActorGroups", ctx, actorID)}
 }
 
@@ -292,7 +300,11 @@ type ActorProviderMock_GetActorRoles_Call struct {
 //   - ctx context.Context
 //   - actorID string
 //   - groupIDs []string
+<<<<<<< HEAD
 func (_e *ActorProviderMock_Expecter) GetActorRoles(ctx any, actorID any, groupIDs any) *ActorProviderMock_GetActorRoles_Call {
+=======
+func (_e *ActorProviderMock_Expecter) GetActorRoles(ctx interface{}, actorID interface{}, groupIDs interface{}) *ActorProviderMock_GetActorRoles_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &ActorProviderMock_GetActorRoles_Call{Call: _e.mock.On("GetActorRoles", ctx, actorID, groupIDs)}
 }
 
@@ -647,7 +659,11 @@ type ActorProviderMock_GetTransitiveGroupAncestors_Call struct {
 // GetTransitiveGroupAncestors is a helper method to define mock.On call
 //   - ctx context.Context
 //   - groupID string
+<<<<<<< HEAD
 func (_e *ActorProviderMock_Expecter) GetTransitiveGroupAncestors(ctx any, groupID any) *ActorProviderMock_GetTransitiveGroupAncestors_Call {
+=======
+func (_e *ActorProviderMock_Expecter) GetTransitiveGroupAncestors(ctx interface{}, groupID interface{}) *ActorProviderMock_GetTransitiveGroupAncestors_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &ActorProviderMock_GetTransitiveGroupAncestors_Call{Call: _e.mock.On("GetTransitiveGroupAncestors", ctx, groupID)}
 }
 
@@ -675,6 +691,7 @@ func (_c *ActorProviderMock_GetTransitiveGroupAncestors_Call) Return(strings []s
 }
 
 func (_c *ActorProviderMock_GetTransitiveGroupAncestors_Call) RunAndReturn(run func(ctx context.Context, groupID string) ([]string, *common.ServiceError)) *ActorProviderMock_GetTransitiveGroupAncestors_Call {
+<<<<<<< HEAD
 	_c.Call.Return(run)
 	return _c
 }
@@ -749,6 +766,8 @@ func (_c *ActorProviderMock_IsOAuthClientAccessibleFromOU_Call) Return(b bool, s
 }
 
 func (_c *ActorProviderMock_IsOAuthClientAccessibleFromOU_Call) RunAndReturn(run func(ctx context.Context, client *providers.OAuthClient, ouID string) (bool, *common.ServiceError)) *ActorProviderMock_IsOAuthClientAccessibleFromOU_Call {
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	_c.Call.Return(run)
 	return _c
 }

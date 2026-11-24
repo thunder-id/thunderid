@@ -830,11 +830,17 @@ func (suite *ClientCredentialsGrantHandlerTestSuite) TestHandleGrant_AgentSystem
 	}
 
 	suite.mockEntityProvider.On("GetActor", mock.Anything, agentApp.ID).Return(&providers.Entity{
+<<<<<<< HEAD
 		ID:         agentApp.ID,
 		Category:   providers.EntityCategoryAgent,
 		Attributes: []byte(`{"name":"Ledger Agent"}`),
 		SystemAttributes: []byte(`{"owner":{"id":"user-123","idType":"uuid","isLocal":true},` +
 			`"clientId":"cid"}`),
+=======
+		ID:               agentApp.ID,
+		Category:         providers.EntityCategoryAgent,
+		SystemAttributes: []byte(`{"name":"Ledger Agent","owner":"user-123","clientId":"cid"}`),
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	}, (*tidcommon.ServiceError)(nil))
 
 	suite.mockTokenBuilder.On("BuildAccessToken",

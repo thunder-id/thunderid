@@ -3220,7 +3220,11 @@ func (suite *InboundClientServiceTestSuite) TestGetOAuthClientByClientID_GetEnti
 	id := testServiceEntityID
 	ep := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
 	ep.EXPECT().IdentifyEntity(mock.Anything, mock.Anything).Return(&id, nil)
+<<<<<<< HEAD
 	ep.EXPECT().GetEntityProfile(mock.Anything, id).Return(nil, &entityprovider.EntityProviderError{
+=======
+	ep.EXPECT().GetEntity(mock.Anything, id).Return(nil, &entityprovider.EntityProviderError{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Code: entityprovider.ErrorCodeEntityNotFound,
 	})
 	svc := &inboundClientService{entityProvider: ep, store: newInboundClientStoreInterfaceMock(suite.T())}
@@ -3233,7 +3237,11 @@ func (suite *InboundClientServiceTestSuite) TestGetOAuthClientByClientID_OAuthPr
 	id := testServiceEntityID
 	ep := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
 	ep.EXPECT().IdentifyEntity(mock.Anything, mock.Anything).Return(&id, nil)
+<<<<<<< HEAD
 	ep.EXPECT().GetEntityProfile(mock.Anything, id).Return(&providers.Entity{ID: id, OUID: "ou-1"}, nil)
+=======
+	ep.EXPECT().GetEntity(mock.Anything, id).Return(&providers.Entity{ID: id, OUID: "ou-1"}, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	store := newInboundClientStoreInterfaceMock(suite.T())
 	store.EXPECT().GetOAuthProfileByEntityID(mock.Anything, id).Return(nil, ErrInboundClientNotFound)
@@ -3273,7 +3281,11 @@ func (suite *InboundClientServiceTestSuite) TestGetOAuthClientByClientID_StoreEr
 	id := testServiceEntityID
 	ep := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
 	ep.EXPECT().IdentifyEntity(mock.Anything, mock.Anything).Return(&id, nil)
+<<<<<<< HEAD
 	ep.EXPECT().GetEntityProfile(mock.Anything, id).Return(&providers.Entity{ID: id, OUID: "ou-1"}, nil)
+=======
+	ep.EXPECT().GetEntity(mock.Anything, id).Return(&providers.Entity{ID: id, OUID: "ou-1"}, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	storeErr := errors.New("db down")
 	store := newInboundClientStoreInterfaceMock(suite.T())

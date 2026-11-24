@@ -541,7 +541,15 @@ func (s *authzenService) resolveSubject(ctx context.Context, subject Subject) (S
 	if s.entityProvider == nil {
 		return subject, nil
 	}
+<<<<<<< HEAD
 	entity, err := s.entityProvider.GetEntityProfile(ctx, subject.ID)
+=======
+	if strings.TrimSpace(subject.Type) == "" {
+		return nil
+	}
+
+	entity, err := s.entityProvider.GetEntity(ctx, subject.ID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if err != nil {
 		if err.Code == entityprovider.ErrorCodeNotImplemented {
 			return subject, nil

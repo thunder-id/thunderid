@@ -450,7 +450,11 @@ func (s *inboundClientService) resolveClientID(ctx context.Context, entityID str
 	if s.entityProvider == nil {
 		return ""
 	}
+<<<<<<< HEAD
 	e, epErr := s.entityProvider.GetEntityProfile(ctx, entityID)
+=======
+	e, epErr := s.entityProvider.GetEntity(ctx, entityID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if epErr != nil {
 		s.logger.Warn(ctx, "Failed to resolve OAuth client_id from entity provider",
 			log.MaskedString(log.LoggerKeyEntityID, entityID), log.Error(epErr))
@@ -624,6 +628,7 @@ func (s *inboundClientService) GetOAuthClientByClientID(ctx context.Context, cli
 	if entityIDPtr == nil {
 		return nil, nil
 	}
+<<<<<<< HEAD
 	return s.oauthClientForEntity(ctx, *entityIDPtr, clientID)
 }
 
@@ -647,6 +652,10 @@ func (s *inboundClientService) GetOAuthClientByEntityID(ctx context.Context, ent
 func (s *inboundClientService) oauthClientForEntity(ctx context.Context, entityID, clientID string) (
 	*providers.OAuthClient, error) {
 	e, epErr := s.entityProvider.GetEntityProfile(ctx, entityID)
+=======
+	entityID := *entityIDPtr
+	e, epErr := s.entityProvider.GetEntity(ctx, entityID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if epErr != nil {
 		if epErr.Code == entityprovider.ErrorCodeEntityNotFound {
 			return nil, nil
@@ -853,7 +862,11 @@ func (s *inboundClientService) resolveFlowDefaults(
 
 	ouID := ""
 	if s.entityProvider != nil && c.ID != "" {
+<<<<<<< HEAD
 		if e, epErr := s.entityProvider.GetEntityProfile(ctx, c.ID); epErr == nil && e != nil {
+=======
+		if e, epErr := s.entityProvider.GetEntity(ctx, c.ID); epErr == nil && e != nil {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			ouID = e.OUID
 		}
 	}

@@ -390,9 +390,30 @@ func writeSessionValues(execResp *providers.ExecutorResponse, values *authnprovi
 	if values == nil {
 		values = &authnprovidercm.SessionValues{}
 	}
+<<<<<<< HEAD
 	attributes := ""
 	if len(values.Attributes) > 0 {
 		encoded, err := json.Marshal(values.Attributes)
+=======
+	if len(roleIDs) > 0 && (sessionOnly || role.IsDeclarativeOnly()) {
+		execResp.RuntimeData[common.RuntimeKeySessionRoleIDs] = systemutils.StringifyStringArray(roleIDs, " ")
+	}
+	return idpDTO, resolved, nil
+}
+
+// expandMappedGroupAncestors adds each mapped group's ancestor groups. Best-effort, like the rest of
+// authorization mapping at login.
+func expandMappedGroupAncestors(
+	ctx context.Context, entityProvider entityprovider.EntityProviderInterface, logger *log.Logger,
+	mappedGroupIDs []string,
+) []string {
+	if entityProvider == nil || len(mappedGroupIDs) == 0 {
+		return mappedGroupIDs
+	}
+	expanded := mappedGroupIDs
+	for _, groupID := range mappedGroupIDs {
+		ancestors, err := entityProvider.GetTransitiveGroupAncestors(ctx, groupID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		if err != nil {
 			return fmt.Errorf("failed to encode the session attributes: %w", err)
 		}
@@ -823,7 +844,11 @@ func resolveKnownRecipient(ctx *providers.NodeContext, execResp *providers.Execu
 	if entityProvider == nil {
 		return "", true, errors.New("entity provider is not configured for recipient resolution")
 	}
+<<<<<<< HEAD
 	user, providerErr := entityProvider.GetEntityProfile(ctx.Context, userID)
+=======
+	user, providerErr := entityProvider.GetEntity(ctx.Context, userID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	if providerErr != nil {
 		if providerErr.Code == entityprovider.ErrorCodeEntityNotFound {
 			return "", true, nil

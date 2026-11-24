@@ -248,8 +248,60 @@ func (s *oAuthAuthnService) FetchUserInfoWithClientConfig(ctx context.Context, o
 	return userInfo, nil
 }
 
+<<<<<<< HEAD
 // Authenticate exchanges the code for a token, resolves the user attributes, extracts the subject
 // claim and builds the federated token. The entity is resolved later through recorded links.
+=======
+// GetInternalUser retrieves the internal user based on the external subject identifier.
+func (s *oAuthAuthnService) GetInternalUser(
+	ctx context.Context, sub string) (*providers.Entity, *tidcommon.ServiceError) {
+	logger := s.logger.With(log.MaskedString("sub", sub))
+	logger.Debug(ctx, "Retrieving internal user for the given sub claim")
+
+	if strings.TrimSpace(sub) == "" {
+		return nil, &ErrorEmptySubClaim
+	}
+
+	filters := map[string]interface{}{
+		"sub": sub,
+	}
+	userID, upErr := s.entityProvider.IdentifyEntity(ctx, filters)
+	if upErr != nil {
+		if upErr.Code == entityprovider.ErrorCodeEntityNotFound {
+			logger.Debug(ctx, "No user found for the provided sub claim")
+			return nil, &common.ErrorUserNotFound
+		}
+		if upErr.Code == entityprovider.ErrorCodeAmbiguousEntity {
+			logger.Debug(ctx, "Multiple users found for the provided sub claim")
+			return nil, &common.ErrorAmbiguousUser
+		}
+		logger.Error(ctx, "Error while identifying user", log.String("errorCode", string(upErr.Code)),
+			log.String("description", upErr.Description))
+		return nil, &tidcommon.InternalServerError
+	}
+
+	if userID == nil {
+		logger.Debug(ctx, "User id is nil, no user found for the provided sub claim")
+		return nil, &common.ErrorUserNotFound
+	}
+
+	user, upErr := s.entityProvider.GetEntity(ctx, *userID)
+	if upErr != nil {
+		if upErr.Code == entityprovider.ErrorCodeEntityNotFound {
+			return nil, &common.ErrorUserNotFound
+		}
+		logger.Error(ctx, "Error while retrieving user", log.String("errorCode", string(upErr.Code)),
+			log.String("description", upErr.Description))
+		return nil, &tidcommon.InternalServerError
+	}
+
+	return user, nil
+}
+
+// Authenticate performs the full OAuth authentication flow: exchanges the code for a token,
+// resolves the user attributes, extracts the subject claim, and resolves the internal user.
+// A missing internal user is NOT an error — the caller decides how to handle it.
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (s *oAuthAuthnService) Authenticate(ctx context.Context, idpID string,
 	authzData common.AuthorizationData) (*common.AuthnResult, *tidcommon.ServiceError) {
 	logger := s.logger.With(log.String(log.LoggerKeyIDPID, idpID))
@@ -350,6 +402,79 @@ func (s *oAuthAuthnService) BuildFederatedAuthResult(ctx context.Context, idpID,
 	}, nil
 }
 
+<<<<<<< HEAD
+=======
+// buildAccountLinkingFilter resolves the local-user lookup filter for the federated identity: without
+// account linking configured it returns the subject filter unchanged; otherwise it tries the subject
+// first, then the configured account-linking attributes, falling back to the subject filter. When the
+// attributes combine into several filters, they are resolved here and must all agree on one user.
+func (s *oAuthAuthnService) buildAccountLinkingFilter(ctx context.Context, idpDTO *providers.IDPDTO,
+	sub string, mappedClaims map[string]interface{}, mappings []providers.AttributeMapping) (
+	map[string]interface{}, *tidcommon.ServiceError) {
+	subFilter := map[string]interface{}{"sub": sub}
+	if idpDTO.AttributeConfiguration == nil || idpDTO.AttributeConfiguration.AccountLinking == nil {
+		return subFilter, nil
+	}
+
+	userID, _, svcErr := s.resolveFilter(ctx, subFilter)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	if userID != "" {
+		return map[string]interface{}{common.UserAttributeUserID: userID}, nil
+	}
+
+	filters := buildAccountLinkingFilters(idpDTO.AttributeConfiguration.AccountLinking.Attributes,
+		mappedClaims, mappings)
+	switch len(filters) {
+	case 0:
+		return subFilter, nil
+	case 1:
+		return filters[0], nil
+	}
+
+	for _, filter := range filters {
+		entityID, ambiguous, svcErr := s.resolveFilter(ctx, filter)
+		if svcErr != nil {
+			return nil, svcErr
+		}
+		if ambiguous || (entityID != "" && userID != "" && entityID != userID) {
+			return map[string]interface{}{authnprovidercm.AccountLinkingAmbiguousKey: true}, nil
+		}
+		if entityID != "" {
+			userID = entityID
+		}
+	}
+	if userID == "" {
+		return filters[0], nil
+	}
+	return map[string]interface{}{common.UserAttributeUserID: userID}, nil
+}
+
+// resolveFilter looks up the filter and returns the ID of the one user it matches. "Not found" returns
+// an empty ID and "ambiguous" sets ambiguous, both with no error so the caller can try another filter;
+// any other (server) error is surfaced.
+func (s *oAuthAuthnService) resolveFilter(ctx context.Context, filter map[string]interface{}) (
+	string, bool, *tidcommon.ServiceError) {
+	entityID, epErr := s.entityProvider.IdentifyEntity(ctx, filter)
+	if epErr != nil {
+		switch epErr.Code {
+		case entityprovider.ErrorCodeEntityNotFound:
+			return "", false, nil
+		case entityprovider.ErrorCodeAmbiguousEntity:
+			return "", true, nil
+		}
+		s.logger.Error(ctx, "Error while identifying user for account linking",
+			log.String("errorCode", string(epErr.Code)), log.String("description", epErr.Description))
+		return "", false, &tidcommon.InternalServerError
+	}
+	if entityID == nil {
+		return "", false, nil
+	}
+	return *entityID, false, nil
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 // getIDP loads the identity provider, wrapping IDP-retrieval errors in the authn domain so the IDP
 // error code is not leaked to the caller.
 func (s *oAuthAuthnService) getIDP(ctx context.Context, idpID string) (

@@ -49,6 +49,144 @@ func (_m *EntityProviderInterfaceMock) EXPECT() *EntityProviderInterfaceMock_Exp
 	return &EntityProviderInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+<<<<<<< HEAD
+=======
+// CreateEntity provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) CreateEntity(ctx context.Context, entity *providers.Entity, systemCredentials json.RawMessage) (*providers.Entity, *entityprovider.EntityProviderError) {
+	ret := _mock.Called(ctx, entity, systemCredentials)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CreateEntity")
+	}
+
+	var r0 *providers.Entity
+	var r1 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *providers.Entity, json.RawMessage) (*providers.Entity, *entityprovider.EntityProviderError)); ok {
+		return returnFunc(ctx, entity, systemCredentials)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *providers.Entity, json.RawMessage) *providers.Entity); ok {
+		r0 = returnFunc(ctx, entity, systemCredentials)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*providers.Entity)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, *providers.Entity, json.RawMessage) *entityprovider.EntityProviderError); ok {
+		r1 = returnFunc(ctx, entity, systemCredentials)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0, r1
+}
+
+// EntityProviderInterfaceMock_CreateEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CreateEntity'
+type EntityProviderInterfaceMock_CreateEntity_Call struct {
+	*mock.Call
+}
+
+// CreateEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entity *providers.Entity
+//   - systemCredentials json.RawMessage
+func (_e *EntityProviderInterfaceMock_Expecter) CreateEntity(ctx interface{}, entity interface{}, systemCredentials interface{}) *EntityProviderInterfaceMock_CreateEntity_Call {
+	return &EntityProviderInterfaceMock_CreateEntity_Call{Call: _e.mock.On("CreateEntity", ctx, entity, systemCredentials)}
+}
+
+func (_c *EntityProviderInterfaceMock_CreateEntity_Call) Run(run func(ctx context.Context, entity *providers.Entity, systemCredentials json.RawMessage)) *EntityProviderInterfaceMock_CreateEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *providers.Entity
+		if args[1] != nil {
+			arg1 = args[1].(*providers.Entity)
+		}
+		var arg2 json.RawMessage
+		if args[2] != nil {
+			arg2 = args[2].(json.RawMessage)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_CreateEntity_Call) Return(entity1 *providers.Entity, entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_CreateEntity_Call {
+	_c.Call.Return(entity1, entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_CreateEntity_Call) RunAndReturn(run func(ctx context.Context, entity *providers.Entity, systemCredentials json.RawMessage) (*providers.Entity, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_CreateEntity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// DeleteEntity provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) DeleteEntity(ctx context.Context, entityID string) *entityprovider.EntityProviderError {
+	ret := _mock.Called(ctx, entityID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DeleteEntity")
+	}
+
+	var r0 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *entityprovider.EntityProviderError); ok {
+		r0 = returnFunc(ctx, entityID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0
+}
+
+// EntityProviderInterfaceMock_DeleteEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteEntity'
+type EntityProviderInterfaceMock_DeleteEntity_Call struct {
+	*mock.Call
+}
+
+// DeleteEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+func (_e *EntityProviderInterfaceMock_Expecter) DeleteEntity(ctx interface{}, entityID interface{}) *EntityProviderInterfaceMock_DeleteEntity_Call {
+	return &EntityProviderInterfaceMock_DeleteEntity_Call{Call: _e.mock.On("DeleteEntity", ctx, entityID)}
+}
+
+func (_c *EntityProviderInterfaceMock_DeleteEntity_Call) Run(run func(ctx context.Context, entityID string)) *EntityProviderInterfaceMock_DeleteEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_DeleteEntity_Call) Return(entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_DeleteEntity_Call {
+	_c.Call.Return(entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_DeleteEntity_Call) RunAndReturn(run func(ctx context.Context, entityID string) *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_DeleteEntity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 // GetEntitiesByIDs provides a mock function for the type EntityProviderInterfaceMock
 func (_mock *EntityProviderInterfaceMock) GetEntitiesByIDs(ctx context.Context, entityIDs []string) ([]providers.Entity, *entityprovider.EntityProviderError) {
 	ret := _mock.Called(ctx, entityIDs)
@@ -87,7 +225,11 @@ type EntityProviderInterfaceMock_GetEntitiesByIDs_Call struct {
 // GetEntitiesByIDs is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []string
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetEntitiesByIDs(ctx any, entityIDs any) *EntityProviderInterfaceMock_GetEntitiesByIDs_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetEntitiesByIDs(ctx interface{}, entityIDs interface{}) *EntityProviderInterfaceMock_GetEntitiesByIDs_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetEntitiesByIDs_Call{Call: _e.mock.On("GetEntitiesByIDs", ctx, entityIDs)}
 }
 
@@ -157,7 +299,11 @@ type EntityProviderInterfaceMock_GetEntity_Call struct {
 // GetEntity is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityID string
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetEntity(ctx any, entityID any) *EntityProviderInterfaceMock_GetEntity_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetEntity(ctx interface{}, entityID interface{}) *EntityProviderInterfaceMock_GetEntity_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetEntity_Call{Call: _e.mock.On("GetEntity", ctx, entityID)}
 }
 
@@ -230,7 +376,11 @@ type EntityProviderInterfaceMock_GetEntityList_Call struct {
 //   - limit int
 //   - offset int
 //   - filters map[string]interface{}
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetEntityList(ctx any, category any, limit any, offset any, filters any) *EntityProviderInterfaceMock_GetEntityList_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetEntityList(ctx interface{}, category interface{}, limit interface{}, offset interface{}, filters interface{}) *EntityProviderInterfaceMock_GetEntityList_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetEntityList_Call{Call: _e.mock.On("GetEntityList", ctx, category, limit, offset, filters)}
 }
 
@@ -314,7 +464,11 @@ type EntityProviderInterfaceMock_GetEntityListCount_Call struct {
 //   - ctx context.Context
 //   - category providers.EntityCategory
 //   - filters map[string]interface{}
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetEntityListCount(ctx any, category any, filters any) *EntityProviderInterfaceMock_GetEntityListCount_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetEntityListCount(ctx interface{}, category interface{}, filters interface{}) *EntityProviderInterfaceMock_GetEntityListCount_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetEntityListCount_Call{Call: _e.mock.On("GetEntityListCount", ctx, category, filters)}
 }
 
@@ -347,6 +501,7 @@ func (_c *EntityProviderInterfaceMock_GetEntityListCount_Call) Return(n int, ent
 }
 
 func (_c *EntityProviderInterfaceMock_GetEntityListCount_Call) RunAndReturn(run func(ctx context.Context, category providers.EntityCategory, filters map[string]interface{}) (int, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_GetEntityListCount_Call {
+<<<<<<< HEAD
 	_c.Call.Return(run)
 	return _c
 }
@@ -493,6 +648,8 @@ func (_c *EntityProviderInterfaceMock_GetLinkedEntities_Call) Return(entitys []*
 }
 
 func (_c *EntityProviderInterfaceMock_GetLinkedEntities_Call) RunAndReturn(run func(ctx context.Context, idpID string, sub string) ([]*providers.Entity, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_GetLinkedEntities_Call {
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	_c.Call.Return(run)
 	return _c
 }
@@ -535,7 +692,11 @@ type EntityProviderInterfaceMock_GetTransitiveEntityGroups_Call struct {
 // GetTransitiveEntityGroups is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityID string
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetTransitiveEntityGroups(ctx any, entityID any) *EntityProviderInterfaceMock_GetTransitiveEntityGroups_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetTransitiveEntityGroups(ctx interface{}, entityID interface{}) *EntityProviderInterfaceMock_GetTransitiveEntityGroups_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetTransitiveEntityGroups_Call{Call: _e.mock.On("GetTransitiveEntityGroups", ctx, entityID)}
 }
 
@@ -605,7 +766,11 @@ type EntityProviderInterfaceMock_GetTransitiveGroupAncestors_Call struct {
 // GetTransitiveGroupAncestors is a helper method to define mock.On call
 //   - ctx context.Context
 //   - groupID string
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) GetTransitiveGroupAncestors(ctx any, groupID any) *EntityProviderInterfaceMock_GetTransitiveGroupAncestors_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) GetTransitiveGroupAncestors(ctx interface{}, groupID interface{}) *EntityProviderInterfaceMock_GetTransitiveGroupAncestors_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_GetTransitiveGroupAncestors_Call{Call: _e.mock.On("GetTransitiveGroupAncestors", ctx, groupID)}
 }
 
@@ -675,7 +840,11 @@ type EntityProviderInterfaceMock_IdentifyEntity_Call struct {
 // IdentifyEntity is a helper method to define mock.On call
 //   - ctx context.Context
 //   - filters map[string]interface{}
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) IdentifyEntity(ctx any, filters any) *EntityProviderInterfaceMock_IdentifyEntity_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) IdentifyEntity(ctx interface{}, filters interface{}) *EntityProviderInterfaceMock_IdentifyEntity_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_IdentifyEntity_Call{Call: _e.mock.On("IdentifyEntity", ctx, filters)}
 }
 
@@ -745,7 +914,11 @@ type EntityProviderInterfaceMock_SearchEntities_Call struct {
 // SearchEntities is a helper method to define mock.On call
 //   - ctx context.Context
 //   - filters map[string]interface{}
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) SearchEntities(ctx any, filters any) *EntityProviderInterfaceMock_SearchEntities_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) SearchEntities(ctx interface{}, filters interface{}) *EntityProviderInterfaceMock_SearchEntities_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_SearchEntities_Call{Call: _e.mock.On("SearchEntities", ctx, filters)}
 }
 
@@ -773,6 +946,85 @@ func (_c *EntityProviderInterfaceMock_SearchEntities_Call) Return(entitys []*pro
 }
 
 func (_c *EntityProviderInterfaceMock_SearchEntities_Call) RunAndReturn(run func(ctx context.Context, filters map[string]interface{}) ([]*providers.Entity, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_SearchEntities_Call {
+<<<<<<< HEAD
+=======
+	_c.Call.Return(run)
+	return _c
+}
+
+// SyncFederatedEntity provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) SyncFederatedEntity(ctx context.Context, entityID string, sync providers.FederatedEntitySync) (map[string]interface{}, *entityprovider.EntityProviderError) {
+	ret := _mock.Called(ctx, entityID, sync)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SyncFederatedEntity")
+	}
+
+	var r0 map[string]interface{}
+	var r1 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.FederatedEntitySync) (map[string]interface{}, *entityprovider.EntityProviderError)); ok {
+		return returnFunc(ctx, entityID, sync)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.FederatedEntitySync) map[string]interface{}); ok {
+		r0 = returnFunc(ctx, entityID, sync)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]interface{})
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, providers.FederatedEntitySync) *entityprovider.EntityProviderError); ok {
+		r1 = returnFunc(ctx, entityID, sync)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0, r1
+}
+
+// EntityProviderInterfaceMock_SyncFederatedEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SyncFederatedEntity'
+type EntityProviderInterfaceMock_SyncFederatedEntity_Call struct {
+	*mock.Call
+}
+
+// SyncFederatedEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - sync providers.FederatedEntitySync
+func (_e *EntityProviderInterfaceMock_Expecter) SyncFederatedEntity(ctx interface{}, entityID interface{}, sync interface{}) *EntityProviderInterfaceMock_SyncFederatedEntity_Call {
+	return &EntityProviderInterfaceMock_SyncFederatedEntity_Call{Call: _e.mock.On("SyncFederatedEntity", ctx, entityID, sync)}
+}
+
+func (_c *EntityProviderInterfaceMock_SyncFederatedEntity_Call) Run(run func(ctx context.Context, entityID string, sync providers.FederatedEntitySync)) *EntityProviderInterfaceMock_SyncFederatedEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 providers.FederatedEntitySync
+		if args[2] != nil {
+			arg2 = args[2].(providers.FederatedEntitySync)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_SyncFederatedEntity_Call) Return(stringToIfaceVal map[string]interface{}, entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_SyncFederatedEntity_Call {
+	_c.Call.Return(stringToIfaceVal, entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_SyncFederatedEntity_Call) RunAndReturn(run func(ctx context.Context, entityID string, sync providers.FederatedEntitySync) (map[string]interface{}, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_SyncFederatedEntity_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	_c.Call.Return(run)
 	return _c
 }
@@ -805,7 +1057,11 @@ type EntityProviderInterfaceMock_UpdateAttributes_Call struct {
 //   - ctx context.Context
 //   - entityID string
 //   - attributes json.RawMessage
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) UpdateAttributes(ctx any, entityID any, attributes any) *EntityProviderInterfaceMock_UpdateAttributes_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) UpdateAttributes(ctx interface{}, entityID interface{}, attributes interface{}) *EntityProviderInterfaceMock_UpdateAttributes_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_UpdateAttributes_Call{Call: _e.mock.On("UpdateAttributes", ctx, entityID, attributes)}
 }
 
@@ -870,7 +1126,11 @@ type EntityProviderInterfaceMock_UpdateCredentials_Call struct {
 //   - ctx context.Context
 //   - entityID string
 //   - credentials json.RawMessage
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) UpdateCredentials(ctx any, entityID any, credentials any) *EntityProviderInterfaceMock_UpdateCredentials_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) UpdateCredentials(ctx interface{}, entityID interface{}, credentials interface{}) *EntityProviderInterfaceMock_UpdateCredentials_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_UpdateCredentials_Call{Call: _e.mock.On("UpdateCredentials", ctx, entityID, credentials)}
 }
 
@@ -903,6 +1163,85 @@ func (_c *EntityProviderInterfaceMock_UpdateCredentials_Call) Return(entityProvi
 }
 
 func (_c *EntityProviderInterfaceMock_UpdateCredentials_Call) RunAndReturn(run func(ctx context.Context, entityID string, credentials json.RawMessage) *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_UpdateCredentials_Call {
+<<<<<<< HEAD
+=======
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateEntity provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) UpdateEntity(ctx context.Context, entityID string, entity *providers.Entity) (*providers.Entity, *entityprovider.EntityProviderError) {
+	ret := _mock.Called(ctx, entityID, entity)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateEntity")
+	}
+
+	var r0 *providers.Entity
+	var r1 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *providers.Entity) (*providers.Entity, *entityprovider.EntityProviderError)); ok {
+		return returnFunc(ctx, entityID, entity)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, *providers.Entity) *providers.Entity); ok {
+		r0 = returnFunc(ctx, entityID, entity)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*providers.Entity)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, *providers.Entity) *entityprovider.EntityProviderError); ok {
+		r1 = returnFunc(ctx, entityID, entity)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0, r1
+}
+
+// EntityProviderInterfaceMock_UpdateEntity_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateEntity'
+type EntityProviderInterfaceMock_UpdateEntity_Call struct {
+	*mock.Call
+}
+
+// UpdateEntity is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - entity *providers.Entity
+func (_e *EntityProviderInterfaceMock_Expecter) UpdateEntity(ctx interface{}, entityID interface{}, entity interface{}) *EntityProviderInterfaceMock_UpdateEntity_Call {
+	return &EntityProviderInterfaceMock_UpdateEntity_Call{Call: _e.mock.On("UpdateEntity", ctx, entityID, entity)}
+}
+
+func (_c *EntityProviderInterfaceMock_UpdateEntity_Call) Run(run func(ctx context.Context, entityID string, entity *providers.Entity)) *EntityProviderInterfaceMock_UpdateEntity_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 *providers.Entity
+		if args[2] != nil {
+			arg2 = args[2].(*providers.Entity)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_UpdateEntity_Call) Return(entity1 *providers.Entity, entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_UpdateEntity_Call {
+	_c.Call.Return(entity1, entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_UpdateEntity_Call) RunAndReturn(run func(ctx context.Context, entityID string, entity *providers.Entity) (*providers.Entity, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_UpdateEntity_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	_c.Call.Return(run)
 	return _c
 }
@@ -935,7 +1274,11 @@ type EntityProviderInterfaceMock_UpdateSystemAttributes_Call struct {
 //   - ctx context.Context
 //   - entityID string
 //   - attributes json.RawMessage
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) UpdateSystemAttributes(ctx any, entityID any, attributes any) *EntityProviderInterfaceMock_UpdateSystemAttributes_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) UpdateSystemAttributes(ctx interface{}, entityID interface{}, attributes interface{}) *EntityProviderInterfaceMock_UpdateSystemAttributes_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_UpdateSystemAttributes_Call{Call: _e.mock.On("UpdateSystemAttributes", ctx, entityID, attributes)}
 }
 
@@ -1000,7 +1343,11 @@ type EntityProviderInterfaceMock_UpdateSystemCredentials_Call struct {
 //   - ctx context.Context
 //   - entityID string
 //   - credentials json.RawMessage
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) UpdateSystemCredentials(ctx any, entityID any, credentials any) *EntityProviderInterfaceMock_UpdateSystemCredentials_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) UpdateSystemCredentials(ctx interface{}, entityID interface{}, credentials interface{}) *EntityProviderInterfaceMock_UpdateSystemCredentials_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_UpdateSystemCredentials_Call{Call: _e.mock.On("UpdateSystemCredentials", ctx, entityID, credentials)}
 }
 
@@ -1075,7 +1422,11 @@ type EntityProviderInterfaceMock_ValidateEntityIDs_Call struct {
 // ValidateEntityIDs is a helper method to define mock.On call
 //   - ctx context.Context
 //   - entityIDs []string
+<<<<<<< HEAD
 func (_e *EntityProviderInterfaceMock_Expecter) ValidateEntityIDs(ctx any, entityIDs any) *EntityProviderInterfaceMock_ValidateEntityIDs_Call {
+=======
+func (_e *EntityProviderInterfaceMock_Expecter) ValidateEntityIDs(ctx interface{}, entityIDs interface{}) *EntityProviderInterfaceMock_ValidateEntityIDs_Call {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return &EntityProviderInterfaceMock_ValidateEntityIDs_Call{Call: _e.mock.On("ValidateEntityIDs", ctx, entityIDs)}
 }
 

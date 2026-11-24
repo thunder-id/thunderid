@@ -32,11 +32,14 @@ func (p *disabledEntityProvider) IdentifyEntity(
 
 func (p *disabledEntityProvider) SearchEntities(
 	_ context.Context, _ map[string]interface{}) ([]*providers.Entity, *EntityProviderError) {
+<<<<<<< HEAD
 	return nil, errNotImplemented
 }
 
 func (p *disabledEntityProvider) GetLinkedEntities(
 	_ context.Context, _, _ string) ([]*providers.Entity, *EntityProviderError) {
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return nil, errNotImplemented
 }
 
@@ -45,12 +48,29 @@ func (p *disabledEntityProvider) GetEntity(
 	return nil, errNotImplemented
 }
 
+<<<<<<< HEAD
 // GetEntityProfile is not available without an entity provider.
 func (p *disabledEntityProvider) GetEntityProfile(
 	_ context.Context, _ string) (*providers.Entity, *EntityProviderError) {
 	return nil, errNotImplemented
 }
 
+=======
+func (p *disabledEntityProvider) CreateEntity(_ context.Context, _ *providers.Entity,
+	_ json.RawMessage) (*providers.Entity, *EntityProviderError) {
+	return nil, errNotImplemented
+}
+
+func (p *disabledEntityProvider) UpdateEntity(_ context.Context, _ string,
+	_ *providers.Entity) (*providers.Entity, *EntityProviderError) {
+	return nil, errNotImplemented
+}
+
+func (p *disabledEntityProvider) DeleteEntity(_ context.Context, _ string) *EntityProviderError {
+	return errNotImplemented
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (p *disabledEntityProvider) UpdateCredentials(_ context.Context, _ string,
 	_ json.RawMessage) *EntityProviderError {
 	return errNotImplemented
@@ -61,6 +81,14 @@ func (p *disabledEntityProvider) UpdateAttributes(_ context.Context, _ string,
 	return errNotImplemented
 }
 
+<<<<<<< HEAD
+=======
+func (p *disabledEntityProvider) SyncFederatedEntity(_ context.Context, _ string,
+	_ providers.FederatedEntitySync) (map[string]interface{}, *EntityProviderError) {
+	return nil, errNotImplemented
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (p *disabledEntityProvider) UpdateSystemAttributes(_ context.Context, _ string,
 	_ json.RawMessage) *EntityProviderError {
 	return errNotImplemented
@@ -97,7 +125,12 @@ func (p *disabledEntityProvider) GetEntityListCount(
 }
 
 func (p *disabledEntityProvider) GetEntityList(
+<<<<<<< HEAD
 	_ context.Context, _ providers.EntityCategory, _, _ int, _ map[string]interface{},
 ) ([]providers.Entity, *EntityProviderError) {
+=======
+	_ context.Context, _ providers.EntityCategory, _, _ int,
+	_ map[string]interface{}) ([]providers.Entity, *EntityProviderError) {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	return nil, errNotImplemented
 }

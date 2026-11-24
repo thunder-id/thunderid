@@ -189,6 +189,149 @@ func (suite *ProvisioningExecutorTestSuite) createMockProvisioningExecutor() pro
 	return mockExec
 }
 
+<<<<<<< HEAD
+=======
+// A federated sign-in that account linking resolved to an existing user is not provisioned, even
+// when the provider's claims would not identify that user.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedUserSkipsProvisioning() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAuthentication,
+		RuntimeData: map[string]string{
+			userAttributeUserID:                          "existing-user-id",
+			common.RuntimeKeyUserEligibleForProvisioning: dataValueTrue,
+			attributeEmail:                               "a@example.com",
+			"sub":                                        "federated-sub",
+		},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Nil(suite.T(), resp.Error)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "CreateEntity", mock.Anything, mock.Anything)
+}
+
+// A federated sign-in that account linking resolved reaches provisioning through the AuthUser's
+// entity reference, with no user ID in runtime data.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedEntityReferenceSkipsProvisioning() {
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAuthentication,
+		AuthUser:    newAuthenticatedAuthUser(),
+		RuntimeData: map[string]string{
+			common.RuntimeKeyUserEligibleForProvisioning: dataValueTrue,
+			attributeEmail: "a@example.com",
+			"sub":          "federated-sub",
+		},
+	}
+	suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
+		Return(newAuthenticatedAuthUser(), &providers.EntityReference{EntityID: testExistingUserID},
+			(*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Nil(suite.T(), resp.Error)
+	assert.True(suite.T(), resp.AuthUser.IsAuthenticated())
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "CreateEntity", mock.Anything, mock.Anything)
+}
+
+// newResolvedCrossOUAuthnContext returns a sign-in resolved to testExistingUserID, eligible for
+// provisioning into testOUID, with cross-OU provisioning set to crossOU.
+func newResolvedCrossOUAuthnContext(crossOU bool) *providers.NodeContext {
+	return &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAuthentication,
+		RuntimeData: map[string]string{
+			userAttributeUserID: testExistingUserID,
+			ouIDKey:             testOUID,
+			userTypeKey:         testUserType,
+			common.RuntimeKeyUserEligibleForProvisioning: dataValueTrue,
+			attributeEmail: "a@example.com",
+		},
+		NodeProperties: map[string]interface{}{
+			common.NodePropertyAllowCrossOUProvisioning: crossOU,
+		},
+	}
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedUserInTargetOU_SkipsProvisioning() {
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testExistingUserID).
+		Return(&providers.Entity{ID: testExistingUserID, OUID: testOUID}, nil)
+
+	resp, err := suite.executor.Execute(newResolvedCrossOUAuthnContext(true))
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Nil(suite.T(), resp.Error)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "CreateEntity", mock.Anything, mock.Anything)
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedUserOutsideTargetOU_NoCrossOU_Skips() {
+	resp, err := suite.executor.Execute(newResolvedCrossOUAuthnContext(false))
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Nil(suite.T(), resp.Error)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "GetEntity", mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "CreateEntity", mock.Anything, mock.Anything)
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedUserOutsideTargetOU_Provisions() {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{attributeEmail: "a@example.com"}
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testExistingUserID).
+		Return(&providers.Entity{ID: testExistingUserID, OUID: "ou-source"}, nil)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+		return u.OUID == testOUID
+	}), mock.Anything).Return(&providers.Entity{ID: testNewUserID, Type: testUserType, OUID: testOUID}, nil)
+
+	resp, err := suite.executor.Execute(newResolvedCrossOUAuthnContext(true))
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	assert.Nil(suite.T(), resp.Error)
+	assert.Equal(suite.T(), dataValueTrue, resp.RuntimeData[common.RuntimeKeyUserAutoProvisioned])
+}
+
+// Uniqueness spans OUs, so a unique attribute the resolved user holds fails cross-OU provisioning.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_CrossOUConflict_Fails() {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{attributeEmail: "a@example.com"}
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testExistingUserID).
+		Return(&providers.Entity{ID: testExistingUserID, OUID: "ou-source"}, nil)
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "not found", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeAttributeConflict, "Attribute conflict", ""))
+
+	resp, err := suite.executor.Execute(newResolvedCrossOUAuthnContext(true))
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
+	assert.Equal(suite.T(), ErrProvisioningAttributeConflict.Code, resp.Error.Code)
+}
+
+func (suite *ProvisioningExecutorTestSuite) TestExecute_Authentication_ResolvedUserLookupError() {
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testExistingUserID).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db down", ""))
+
+	resp, err := suite.executor.Execute(newResolvedCrossOUAuthnContext(true))
+
+	assert.Error(suite.T(), err)
+	assert.Nil(suite.T(), resp)
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (suite *ProvisioningExecutorTestSuite) TestExecute_NonRegistrationFlow() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",
@@ -228,7 +371,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success() {
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+		"username":     "newuser",
+		attributeEmail: "new@example.com",
+	}).Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -237,12 +387,18 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success() {
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
 			return u.OUID == testOUID && u.Type == testUserType
 		})).Return(createdUser, nil)
 	// A user the node creates is signed in with the provisioned-entity credential.
 	suite.expectProvisionedSignIn(testNewUserID)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+		return u.OUID == testOUID && u.Type == testUserType
+	}), mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -422,8 +578,13 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CreateUserFails() {
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(nil, &tidcommon.InternalServerError)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "creation failed", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -452,8 +613,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CreateUserFails_Attribut
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(nil, &user.ErrorAttributeConflict)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entityprovider.NewEntityProviderError(
+			entityprovider.ErrorCodeAttributeConflict, "Attribute conflict", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1154,8 +1321,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_NewUser_NoGroupOrRolePro
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.MatchedBy(func(u *providers.User) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		return u.OUID == testOUID && u.Type == testUserType
 	})).Return(createdUser, nil)
 
@@ -1247,8 +1420,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UserEligibleForProvision
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.MatchedBy(func(u *providers.User) bool {
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		return u.OUID == testOUID && u.Type == testUserType
 	})).Return(createdUser, nil)
 
@@ -1294,8 +1473,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UserAutoProvisionedFlag_
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1450,8 +1635,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CreateUserFailures() {
 			attrs := map[string]interface{}{
 				"username": "newuser",
 			}
+<<<<<<< HEAD
 			suite.expectNoExistingUserFor(attrs)
 			suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
+=======
+			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+				entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+			suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 				Return(tt.createdUser, tt.createUserError)
 
 			resp, err := suite.executor.Execute(ctx)
@@ -2715,7 +2906,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Failure_GroupAssignmentF
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -2724,7 +2920,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Failure_GroupAssignmentF
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -2768,7 +2968,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Failure_RoleAssignmentFa
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -2777,7 +2982,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Failure_RoleAssignmentFa
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -2825,7 +3034,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_GroupWithExistingMembers
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -2834,7 +3048,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_GroupWithExistingMembers
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -2850,6 +3068,203 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_GroupWithExistingMembers
 	suite.mockGroupService.AssertExpectations(suite.T())
 }
 
+<<<<<<< HEAD
+=======
+// Mapped groups and roles are stored on the new account by default. The fixed assignGroup/assignRole
+// lists are added strictly, and the mapped ones go through replace with the fixed lists kept.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_StoresMappedGroupsAndRoles() {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{"username": "newuser"}
+	attrsJSON, _ := json.Marshal(attrs)
+
+	runtimeData := map[string]string{
+		ouIDKey:     testOUID,
+		userTypeKey: testUserType,
+	}
+	for k, v := range seedMappedAuthorizationTargets(suite.T(), []providers.AuthorizationTarget{
+		{Type: providers.AuthorizationTargetRole, ID: "mapped-role-id"},
+		{Type: providers.AuthorizationTargetGroup, ID: "mapped-group-id"},
+		// A permission target has no seeding equivalent and must be ignored.
+		{Type: providers.AuthorizationTargetPermission, ResourceServerID: "rs-1", Permission: "read"},
+	}) {
+		runtimeData[k] = v
+	}
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{"username": "newuser"},
+		RuntimeData: runtimeData,
+		NodeInputs: []providers.Input{
+			{Identifier: "username", Type: "string", Required: true},
+		},
+		NodeProperties: map[string]interface{}{
+			"assignGroup": "static-group-id",
+			"assignRole":  "static-role-id",
+		},
+	}
+
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+
+	createdUser := &providers.Entity{
+		ID: testNewUserID, OUID: testOUID, Type: testUserType, Attributes: attrsJSON,
+	}
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+
+	suite.mockGroupService.On("AddMembersToGroups",
+		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}},
+		[]string{"static-group-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+	suite.mockGroupService.On("AddEntityToGroups", mock.Anything, testNewUserID, providers.EntityCategoryUser,
+		[]string{"mapped-group-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+	suite.mockRoleAssignmentService.On("AddAssigneesToRoles", mock.Anything,
+		[]role.RoleAssignment{{ID: testNewUserID, Type: role.AssigneeTypeUser}},
+		[]string{"static-role-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+	suite.mockRoleAssignmentService.On("AddEntityToRoles", mock.Anything, testNewUserID, providers.EntityCategoryUser,
+		[]string{"mapped-role-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	suite.mockGroupService.AssertExpectations(suite.T())
+	suite.mockRoleAssignmentService.AssertExpectations(suite.T())
+}
+
+// newMappedOnlyProvisioningContext returns a registration context whose only group and role
+// assignments come from the authorization mapping.
+func (suite *ProvisioningExecutorTestSuite) newMappedOnlyProvisioningContext() *providers.NodeContext {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{"username": "newuser"}
+	attrsJSON, _ := json.Marshal(attrs)
+
+	runtimeData := map[string]string{
+		ouIDKey:     testOUID,
+		userTypeKey: testUserType,
+	}
+	for k, v := range seedMappedAuthorizationTargets(suite.T(), []providers.AuthorizationTarget{
+		{Type: providers.AuthorizationTargetRole, ID: "deleted-role-id"},
+		{Type: providers.AuthorizationTargetGroup, ID: "deleted-group-id"},
+	}) {
+		runtimeData[k] = v
+	}
+
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(&providers.Entity{
+		ID: testNewUserID, OUID: testOUID, Type: testUserType, Attributes: attrsJSON,
+	}, nil)
+
+	return &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{"username": "newuser"},
+		RuntimeData: runtimeData,
+		NodeInputs: []providers.Input{
+			{Identifier: "username", Type: "string", Required: true},
+		},
+	}
+}
+
+// A mapping that targets a group or role deleted after it was saved doesn't fail provisioning: mapped
+// targets skip the strict add, which rejects missing IDs, and go only through the entity add, which
+// skips them.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_MappedTargetsSkipStrictAdd() {
+	ctx := suite.newMappedOnlyProvisioningContext()
+	suite.mockGroupService.On("AddEntityToGroups", mock.Anything, testNewUserID, providers.EntityCategoryUser,
+		[]string{"deleted-group-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+	suite.mockRoleAssignmentService.On("AddEntityToRoles", mock.Anything, testNewUserID, providers.EntityCategoryUser,
+		[]string{"deleted-role-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	suite.mockGroupService.AssertNotCalled(suite.T(), "AddMembersToGroups", mock.Anything, mock.Anything, mock.Anything)
+	suite.mockRoleAssignmentService.AssertNotCalled(suite.T(), "AddAssigneesToRoles",
+		mock.Anything, mock.Anything, mock.Anything)
+	suite.mockGroupService.AssertExpectations(suite.T())
+	suite.mockRoleAssignmentService.AssertExpectations(suite.T())
+}
+
+// A server failure writing mapped groups, other than a missing group, is returned as an error.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_MappedGroupWriteFails() {
+	ctx := suite.newMappedOnlyProvisioningContext()
+	suite.mockGroupService.On("AddEntityToGroups", mock.Anything, testNewUserID, providers.EntityCategoryUser,
+		[]string{"deleted-group-id"}).
+		Return(&tidcommon.InternalServerError)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.Error(suite.T(), err)
+	assert.Nil(suite.T(), resp)
+	suite.mockRoleAssignmentService.AssertNotCalled(suite.T(), "AddEntityToRoles",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+// With session only groups and roles, mapped targets carried in runtime data aren't stored: only the
+// fixed assignGroup/assignRole lists are applied.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_SessionOnlyGroupsAndRoles_MappedTargetsNotStored() {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{"username": "newuser"}
+	attrsJSON, _ := json.Marshal(attrs)
+
+	runtimeData := map[string]string{
+		ouIDKey:                                 testOUID,
+		userTypeKey:                             testUserType,
+		common.RuntimeKeyGroupsAndRolesSyncMode: string(providers.SyncModeSessionOnly),
+	}
+	for k, v := range seedMappedAuthorizationTargets(suite.T(), []providers.AuthorizationTarget{
+		{Type: providers.AuthorizationTargetRole, ID: "mapped-role-id"},
+		{Type: providers.AuthorizationTargetGroup, ID: "mapped-group-id"},
+	}) {
+		runtimeData[k] = v
+	}
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{"username": "newuser"},
+		RuntimeData: runtimeData,
+		NodeInputs: []providers.Input{
+			{Identifier: "username", Type: "string", Required: true},
+		},
+		NodeProperties: map[string]interface{}{
+			"assignGroup": "static-group-id",
+			"assignRole":  "static-role-id",
+		},
+	}
+
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+
+	createdUser := &providers.Entity{
+		ID: testNewUserID, OUID: testOUID, Type: testUserType, Attributes: attrsJSON,
+	}
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+
+	suite.mockGroupService.On("AddMembersToGroups",
+		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"static-group-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+	suite.mockRoleAssignmentService.On("AddAssigneesToRoles", mock.Anything,
+		[]role.RoleAssignment{{ID: testNewUserID, Type: role.AssigneeTypeUser}}, []string{"static-role-id"}).
+		Return((*tidcommon.ServiceError)(nil))
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	suite.mockGroupService.AssertExpectations(suite.T())
+	suite.mockRoleAssignmentService.AssertExpectations(suite.T())
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 // Test authentication flow with auto-provisioning still assigns groups/roles
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AuthFlow_AutoProvisioning_AssignsGroupsAndRoles() {
 	suite.expectSchemaForProvisioning()
@@ -2877,7 +3292,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AuthFlow_AutoProvisionin
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         "user-provisioned",
@@ -2886,7 +3306,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AuthFlow_AutoProvisionin
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: "user-provisioned", Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -2933,7 +3357,14 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success_WithGroupAndRole
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+		"username":     "newuser",
+		attributeEmail: "new@example.com",
+	}).Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -2942,10 +3373,16 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success_WithGroupAndRole
 		Attributes: attrsJSON,
 	}
 
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
 			return u.OUID == testOUID && u.Type == testUserType
 		})).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+		return u.OUID == testOUID && u.Type == testUserType
+	}), mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"test-group-id"}).
@@ -2988,7 +3425,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success_WithMultipleGrou
 		},
 	}
 
+<<<<<<< HEAD
 	suite.expectNoExistingUserFor(attrs)
+=======
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(nil,
+		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	createdUser := &providers.User{
 		ID:         testNewUserID,
@@ -2996,7 +3438,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Success_WithMultipleGrou
 		Type:       testUserType,
 		Attributes: attrsJSON,
 	}
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	suite.mockGroupService.On("AddMembersToGroups",
 		mock.Anything, []group.Member{{ID: testNewUserID, Type: group.MemberTypeUser}}, []string{"group-1", "group-2"}).
@@ -3052,11 +3498,18 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_Success() {
 	}
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
 			return u.OUID == testOUID
 		})).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, existingUserID).Return(existingUser, nil)
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+		return u.OUID == testOUID
+	}), mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3119,7 +3572,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_Fails() {
 	}
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, existingUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3315,7 +3772,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_AuthnFlow
 	}
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, existingUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3365,7 +3826,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_Registrat
 	provMock.On(methodGetRequiredInputs, mock.Anything).Return(nodeInputs).Maybe()
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, existingUserID).Return(existingUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3397,7 +3862,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_GetUserError() {
 	}
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(nil,
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, existingUserID).Return(nil,
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db error", ""))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -4500,8 +4969,13 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UnmarshalAttributesError
 
 	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "newuser"}).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(&providers.User{
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(&providers.Entity{
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 			ID:         testNewUserID,
 			OUID:       testOUID,
 			Type:       testUserType,
@@ -4984,10 +5458,16 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_No
 			{ID: testExistingUserID, OUID: "ou-toyota"},
 			{ID: "other-user-id", OUID: "ou-honda"},
 		}, nil)
+<<<<<<< HEAD
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
 			return u.OUID == testOUID
 		})).Return(createdUser, nil)
+=======
+	suite.mockEntityProvider.On("CreateEntity", mock.Anything, mock.MatchedBy(func(u *providers.Entity) bool {
+		return u.OUID == testOUID
+	}), mock.Anything).Return(createdUser, nil)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -5021,7 +5501,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_Ma
 			{ID: testExistingUserID, OUID: testOUID},
 			{ID: "other-user-id", OUID: "ou-honda"},
 		}, nil)
+<<<<<<< HEAD
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testExistingUserID).
+=======
+	suite.mockEntityProvider.On("GetEntity", mock.Anything, testExistingUserID).
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 		Return(&providers.Entity{ID: testExistingUserID, OUID: testOUID}, nil)
 
 	resp, err := suite.executor.Execute(ctx)

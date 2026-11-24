@@ -14,8 +14,11 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/system/security"
+<<<<<<< HEAD
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+=======
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/sysauthzmock"
@@ -133,12 +136,17 @@ func (suite *DefaultEntityProviderTestSuite) TestGetEntityProfile() {
 
 	suite.mockService.On("GetEntityProfile", mock.Anything, testEntityID).Return(expected, nil).Once()
 
+<<<<<<< HEAD
 	e, err := suite.provider.GetEntityProfile(context.Background(), testEntityID)
+=======
+	e, err := suite.provider.CreateEntity(context.Background(), providerEntity, json.RawMessage(`{}`))
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.Nil(err)
 	suite.Equal(testEntityID, e.ID)
 	suite.Equal(providers.EntityCategory("user"), e.Category)
 	suite.mockService.AssertNotCalled(suite.T(), "GetEntity", mock.Anything, mock.Anything)
 
+<<<<<<< HEAD
 	suite.mockService.On("GetEntityProfile", mock.Anything, testEntityID).
 		Return(nil, entity.ErrEntityNotFound).Once()
 
@@ -146,6 +154,119 @@ func (suite *DefaultEntityProviderTestSuite) TestGetEntityProfile() {
 	suite.Nil(e)
 	suite.NotNil(err)
 	suite.Equal(ErrorCodeEntityNotFound, err.Code)
+=======
+	// Test Nil Entity
+	e, err = suite.provider.CreateEntity(context.Background(), nil, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+
+	// Test Attribute Conflict
+	suite.mockService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entity.ErrAttributeConflict).Once()
+
+	e, err = suite.provider.CreateEntity(context.Background(), providerEntity, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeAttributeConflict, err.Code)
+
+	// Test Schema Validation Failed
+	suite.mockService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entity.ErrSchemaValidationFailed).Once()
+
+	e, err = suite.provider.CreateEntity(context.Background(), providerEntity, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeSchemaValidationFailed, err.Code)
+
+	// Test Bad Attributes In Request
+	suite.mockService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entity.ErrBadAttributesInRequest).Once()
+
+	e, err = suite.provider.CreateEntity(context.Background(), providerEntity, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+
+	// Test Invalid Credential
+	suite.mockService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, entity.ErrInvalidCredential).Once()
+
+	e, err = suite.provider.CreateEntity(context.Background(), providerEntity, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+
+	// Test System Error
+	suite.mockService.On("CreateEntity", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, errors.New("db error")).Once()
+
+	e, err = suite.provider.CreateEntity(context.Background(), providerEntity, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeSystemError, err.Code)
+}
+
+func (suite *DefaultEntityProviderTestSuite) TestUpdateEntity() {
+	providerEntity := &providers.Entity{
+		ID:   testEntityID,
+		Type: "customer",
+	}
+	updated := &providers.Entity{
+		ID:   testEntityID,
+		Type: "customer",
+	}
+
+	// Test Success
+	suite.mockService.On("UpdateEntity", mock.Anything, testEntityID, mock.Anything).
+		Return(updated, nil).Once()
+
+	e, err := suite.provider.UpdateEntity(context.Background(), testEntityID, providerEntity)
+	suite.Nil(err)
+	suite.Equal(testEntityID, e.ID)
+
+	// Test Nil Entity
+	e, err = suite.provider.UpdateEntity(context.Background(), testEntityID, nil)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+
+	// Test Not Found
+	suite.mockService.On("UpdateEntity", mock.Anything, testEntityID, mock.Anything).
+		Return(nil, entity.ErrEntityNotFound).Once()
+
+	e, err = suite.provider.UpdateEntity(context.Background(), testEntityID, providerEntity)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeEntityNotFound, err.Code)
+
+	// Test Attribute Conflict
+	suite.mockService.On("UpdateEntity", mock.Anything, testEntityID, mock.Anything).
+		Return(nil, entity.ErrAttributeConflict).Once()
+
+	e, err = suite.provider.UpdateEntity(context.Background(), testEntityID, providerEntity)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeAttributeConflict, err.Code)
+
+	// Test Schema Validation Failed
+	suite.mockService.On("UpdateEntity", mock.Anything, testEntityID, mock.Anything).
+		Return(nil, entity.ErrSchemaValidationFailed).Once()
+
+	e, err = suite.provider.UpdateEntity(context.Background(), testEntityID, providerEntity)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeSchemaValidationFailed, err.Code)
+
+	// Test Bad Attributes In Request
+	suite.mockService.On("UpdateEntity", mock.Anything, testEntityID, mock.Anything).
+		Return(nil, entity.ErrBadAttributesInRequest).Once()
+
+	e, err = suite.provider.UpdateEntity(context.Background(), testEntityID, providerEntity)
+	suite.Nil(e)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
@@ -167,14 +288,20 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
 			err := tc.update(context.Background(), testEntityID, tc.creds)
 			suite.Nil(err)
 
+<<<<<<< HEAD
 			// Test Not Found
 			suite.mockService.On(tc.method, mock.Anything, testEntityID, tc.creds).
 				Return(entity.ErrEntityNotFound).Once()
+=======
+	err := suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
+	suite.Nil(err)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 			err = tc.update(context.Background(), testEntityID, tc.creds)
 			suite.NotNil(err)
 			suite.Equal(ErrorCodeEntityNotFound, err.Code)
 
+<<<<<<< HEAD
 			// Test Invalid Credential
 			suite.mockService.On(tc.method, mock.Anything, testEntityID, tc.creds).
 				Return(entity.ErrInvalidCredential).Once()
@@ -184,6 +311,19 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
 			suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
 		})
 	}
+=======
+	err = suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeEntityNotFound, err.Code)
+
+	// Test Invalid Credential
+	suite.mockService.On("UpdateCredentials", mock.Anything, testEntityID, creds).
+		Return(entity.ErrInvalidCredential).Once()
+
+	err = suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials_GrantNotPermitted() {
@@ -194,10 +334,15 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials_GrantNotPermi
 	suite.mockAuthz.On("CanControlEntity", mock.Anything, testEntityID).
 		Return(&sysauthz.ErrorGrantNotPermitted).Once()
 
+<<<<<<< HEAD
 	err := suite.provider.UpdateCredentials(context.Background(), testEntityID, json.RawMessage(`{"password":"pass"}`))
 	suite.NotNil(err)
 	suite.Equal(ErrorCodeUnauthorized, err.Code)
 }
+=======
+	err := suite.provider.DeleteEntity(context.Background(), testEntityID)
+	suite.Nil(err)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials_CoverageSystemError() {
 	suite.mockService.On("GetEntityProfile", mock.MatchedBy(security.IsRuntimeContext), testEntityID).
@@ -207,7 +352,18 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials_CoverageSyste
 	suite.mockAuthz.On("CanControlEntity", mock.Anything, testEntityID).
 		Return(&tidcommon.InternalServerError).Once()
 
+<<<<<<< HEAD
 	err := suite.provider.UpdateCredentials(context.Background(), testEntityID, json.RawMessage(`{"password":"pass"}`))
+=======
+	err = suite.provider.DeleteEntity(context.Background(), testEntityID)
+	suite.Nil(err)
+
+	// Test System Error
+	suite.mockService.On("DeleteEntity", mock.Anything, testEntityID).
+		Return(errors.New("db error")).Once()
+
+	err = suite.provider.DeleteEntity(context.Background(), testEntityID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 	suite.NotNil(err)
 	suite.Equal(ErrorCodeSystemError, err.Code)
 }
@@ -247,6 +403,52 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemAttributes() {
 	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
 }
 
+<<<<<<< HEAD
+=======
+func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemCredentials() {
+	creds := json.RawMessage(`{"clientSecret":"secret"}`)
+
+	// Test Success
+	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
+		Return(nil).Once()
+
+	err := suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
+	suite.Nil(err)
+
+	// Test Not Found
+	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
+		Return(entity.ErrEntityNotFound).Once()
+
+	err = suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeEntityNotFound, err.Code)
+
+	// Test Invalid Credential
+	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
+		Return(entity.ErrInvalidCredential).Once()
+
+	err = suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+}
+
+func (suite *DefaultEntityProviderTestSuite) TestSyncFederatedEntity() {
+	sync := providers.FederatedEntitySync{Groups: &providers.MembershipSync{IDs: []string{"g1"}}}
+	written := map[string]interface{}{"email": "new@example.com"}
+	suite.mockService.On("SyncFederatedEntity", mock.Anything, testEntityID, sync).Return(written, nil).Once()
+	got, err := suite.provider.SyncFederatedEntity(context.Background(), testEntityID, sync)
+	suite.Nil(err)
+	suite.Equal(written, got)
+
+	suite.mockService.On("SyncFederatedEntity", mock.Anything, testEntityID, sync).
+		Return(nil, entity.ErrSyncRejected).Once()
+	got, err = suite.provider.SyncFederatedEntity(context.Background(), testEntityID, sync)
+	suite.Nil(got)
+	suite.NotNil(err)
+	suite.Equal(ErrorCodeSyncRejected, err.Code)
+}
+
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 func (suite *DefaultEntityProviderTestSuite) TestMapEntityError() {
 	// Verifies the centralized error mapping helper.
 	cases := []struct {
@@ -366,6 +568,7 @@ func (suite *DefaultEntityProviderTestSuite) TestGetEntitiesByIDs() {
 	suite.Equal(ErrorCodeSystemError, err.Code)
 }
 
+<<<<<<< HEAD
 // writeCall invokes one of the writes the provider authorizes.
 type writeCall func(p EntityProviderInterface, ctx context.Context) *EntityProviderError
 
@@ -519,4 +722,18 @@ func (suite *DefaultEntityProviderTestSuite) TestWritesDeferToTheSystemAuthoriza
 	denied := provider.UpdateAttributes(otherCtx, testEntityID, attrs)
 	suite.Require().NotNil(denied)
 	suite.Equal(ErrorCodeUnauthorized, denied.Code)
+=======
+type testCtxKey struct{}
+
+func (suite *DefaultEntityProviderTestSuite) TestGetEntity_PropagatesContext() {
+	ctx := context.WithValue(context.Background(), testCtxKey{}, "trace-1")
+	suite.mockService.On("GetEntity", mock.MatchedBy(func(c context.Context) bool {
+		return c.Value(testCtxKey{}) == "trace-1" && security.IsRuntimeContext(c)
+	}), testEntityID).Return(&providers.Entity{ID: testEntityID}, nil).Once()
+
+	e, err := suite.provider.GetEntity(ctx, testEntityID)
+
+	suite.Nil(err)
+	suite.Equal(testEntityID, e.ID)
+>>>>>>> 13c9cd182 (Pass context through entity and actor providers)
 }
