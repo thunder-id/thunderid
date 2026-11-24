@@ -97,8 +97,8 @@ Always use the predefined constants. Do not pass raw strings as event types.
 | `event.EventTypeTokenIssuanceFailed` | `TOKEN_ISSUANCE_FAILED` | Token issuance failed |
 | `event.EventTypeTokenRevocationFailed` | `TOKEN_REVOCATION_FAILED` | A revocation record cannot be stored, such as during a suspension, a user deletion, or a sign-out. A suspension or deletion flow stops |
 | `event.EventTypeIdentityLocked` | `IDENTITY_LOCKED` | Failed authentication attempts lock a user or agent |
-| `event.EventTypeIdentitySelfUnlocked` | `IDENTITY_SELF_UNLOCKED` | A recovery flow releases every lock on the holder's own account |
-| `event.EventTypeIdentitySelfUnlockFailed` | `IDENTITY_SELF_UNLOCK_FAILED` | A recovery flow's unlock is refused or fails |
+| `event.EventTypeIdentitySelfUnlocked` | `IDENTITY_SELF_UNLOCKED` | A recovery flow, or a credential reset an administrator started, releases every lock on the account it is for |
+| `event.EventTypeIdentitySelfUnlockFailed` | `IDENTITY_SELF_UNLOCK_FAILED` | That unlock is refused or fails |
 
 **Flow execution events** (category: `observability.flows`):
 

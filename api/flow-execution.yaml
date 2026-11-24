@@ -54,8 +54,9 @@ paths:
         PermissionValidator node accepts, and runs as that administrator, so it acts only on a user or agent the administrator
         may update. The shipped flows accept `system:user:update` or `org:user:update` for a user, and
         `system:agent:update` or `org:agent:update` for an agent; a broader permission such as `system`
-        covers them. For an agent, the flow verifies
-        the agent's owner managed in another identity system. The person the flow reaches continues from
+        covers them. For an agent, the flow resets
+        the agent's credential through its owner, or verifies the agent's owner managed in another
+        identity system. The person the flow reaches continues from
         the link it sends, with the `executionId` and the invite token the link carries, and no access
         token; those steps run with the permissions the administrator still holds.
       tags:
@@ -150,6 +151,16 @@ paths:
                   verbose: true
                   inputs: {
                     "subject": "019fd0e4-e2b1-7a3c-8f2e-41c6a2d9b0e7"
+                  }
+              adminInitiatedAgentCredentialResetRequest:
+                summary: Administrator-initiated credential reset of an agent's password, completed by its owner
+                value:
+                  flowType: "ADMIN_INITIATED"
+                  handle: "default-admin-agent-credential-reset-flow"
+                  verbose: true
+                  inputs: {
+                    "subject": "019fd0e4-e2a1-7c3d-8f10-3b6a2c9d4e51",
+                    "credential": "password"
                   }
               adminInitiatedFlowLinkRequest:
                 summary: The user continues an administrator-initiated flow from the emailed link
@@ -518,7 +529,9 @@ components:
             Required handle of the `ADMIN_INITIATED` flow to execute. The server ships
             `default-admin-attribute-verification-flow`, which emails the user a link to verify
             their email address, and `default-admin-user-credential-reset-flow`, which emails the user a
-            link to set a new password or PIN and invalidates the current one once the email is sent, and
+            link to set a new password or PIN and invalidates the current one once the email is sent,
+            `default-admin-agent-credential-reset-flow`, which does the same for an agent's credential with
+            the link emailed to the agent's owner, and
             `default-admin-agent-owner-verification-flow`, which sends an agent's external owner a link, by
             email or SMS, to confirm their email address or mobile number.
           example: "default-admin-attribute-verification-flow"
@@ -537,7 +550,19 @@ components:
             user has no email address, and the credential still works. `FET-1139` means the same in a
             flow whose email step may complete without sending. A reset that ends with `FET-1140` sent a
             link that no longer works, and the credential may already be removed, so start the reset
-            again. Other flows may read further inputs.
+            again. For an agent, the subject is the agent's ID and the link goes to its owner: for an
+            owner who is a user of this deployment, the primary email attribute the owner's user type
+            names, and for an external owner identified by email, that ID, once the owner has verified it.
+            An agent whose owner has no such address is refused with `AGT-1073`, one whose owner is
+            suspended or expired with `AGT-1074`, and one whose external owner has not verified their
+            email address with `AGT-1075`, before anything is sent. The agent flow also refuses, before
+            anything is sent, a credential the agent's type does not declare as a string (`AGT-1016`), an agent declared in a
+            file (`AGT-1027`), an agent the control plane deployed (`AGT-1063`), a personal agent, whose
+            credentials only its owner sets (`AGT-1069`), and any agent when agent management is disabled
+            (`AGP-1004`). A link stops working when the agent's credential changes, its owner changes,
+            an external owner is no longer verified, or a local owner is suspended or expires before it
+            is used. Each reset flow resets one kind: the user flow refuses an agent's ID with
+            `USR-1003`, and the agent flow refuses a user's ID with `AGT-1004`. Other flows may read further inputs.
           additionalProperties:
             type: string
           example: {subject: "019fd0e4-de6c-7ea5-9541-7982f40beeb9"}

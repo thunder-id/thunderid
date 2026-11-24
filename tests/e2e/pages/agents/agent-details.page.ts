@@ -6,7 +6,7 @@
  *
  * Encapsulates an agent's details page. Covers the header's lifecycle controls (the Actions menu,
  * its dialogs and the status banner) through the shared AccountStatusControls component, and the
- * Sessions tab through the shared SessionsPanel.
+ * Sessions tab through the shared SessionsPanel. Also covers the Credentials tab's reset dialog.
  *
  * @example
  * const agentDetails = new AgentDetailsPage(page, baseUrl);
@@ -34,6 +34,13 @@ export class AgentDetailsPage extends BasePage {
   readonly ownerVerificationPanel: Locator;
   readonly sendOwnerVerificationButton: Locator;
 
+  // Credentials tab: the reset dialog, and its way of emailing the agent's owner a link to set the new value
+  readonly credentialResetDialog: Locator;
+  readonly ownerLinkOption: Locator;
+  readonly sendResetLinkButton: Locator;
+  readonly cancelResetButton: Locator;
+  readonly credentialResetError: Locator;
+
   constructor(page: Page, baseUrl: string) {
     super(page);
     this.baseUrl = baseUrl;
@@ -42,6 +49,11 @@ export class AgentDetailsPage extends BasePage {
     this.ownerNotVerified = page.getByTestId("agent-owner-not-verified");
     this.ownerVerificationPanel = page.getByTestId("agent-owner-verification");
     this.sendOwnerVerificationButton = page.getByTestId("agent-owner-send-verification");
+    this.credentialResetDialog = page.getByRole("dialog");
+    this.ownerLinkOption = this.credentialResetDialog.getByRole("radio", { name: /^email the agent's owner a link/i });
+    this.sendResetLinkButton = this.credentialResetDialog.getByRole("button", { name: /^send reset link$/i });
+    this.cancelResetButton = this.credentialResetDialog.getByRole("button", { name: /^cancel$/i });
+    this.credentialResetError = this.credentialResetDialog.getByTestId("credential-reset-error");
   }
 
   /** Navigate straight to an agent's details page by id and wait for its tabs. */
@@ -50,5 +62,25 @@ export class AgentDetailsPage extends BasePage {
       timeout: Timeouts.PAGE_LOAD,
     });
     await this.page.getByRole("tablist").first().waitFor({ state: "visible", timeout: Timeouts.PAGE_LOAD });
+  }
+
+  /** The Reset button of a credential on the open Credentials tab, such as "Password". */
+  resetButton(fieldLabel: string): Locator {
+    return this.page.getByRole("tabpanel").getByRole("button", { name: new RegExp(`^reset ${fieldLabel}$`, "i") });
+  }
+
+  /** Open the Credentials tab and the reset dialog of the credential named. */
+  async openCredentialReset(fieldLabel: string = "Password"): Promise<void> {
+    await this.page.getByRole("tab", { name: /^credentials$/i }).click();
+    const button = this.resetButton(fieldLabel);
+    await button.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
+    await button.click();
+    await this.credentialResetDialog.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
+  }
+
+  /** In the open reset dialog, choose emailing the agent's owner a link instead of setting the value. */
+  async chooseOwnerLink(): Promise<void> {
+    await this.ownerLinkOption.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
+    await this.ownerLinkOption.check();
   }
 }

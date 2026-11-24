@@ -75,7 +75,7 @@ const CATEGORY_FALLBACKS: Record<
     accountLabel: 'All authentication methods',
     accountHint: 'Prevent agents from authenticating using any method until the lockout ends.',
     ceilingHint:
-      'Require administrator intervention when the number of consecutive failed authentication attempts reaches this limit.',
+      'Require a credential reset or administrator intervention when the number of consecutive failed authentication attempts reaches this limit.',
   },
 };
 

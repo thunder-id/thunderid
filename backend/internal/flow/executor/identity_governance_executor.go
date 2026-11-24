@@ -104,7 +104,13 @@ func (e *identityGovernanceExecutor) executeUnlock(
 		return execResp, nil
 	}
 
-	svcErr := e.governance.Unlock(security.WithRuntimeContext(ctx.Context), subject)
+	callCtx := security.WithRuntimeContext(ctx.Context)
+	// An agent's owner proved control from the reset link, so the release is theirs when they are a local user.
+	if ctx.FlowType == providers.FlowTypeAdminInitiated &&
+		ctx.RuntimeData[common.RuntimeKeyResetOwnerIsLocalUser] == dataValueTrue {
+		callCtx = security.WithProvenBy(callCtx, ctx.RuntimeData[common.RuntimeKeyResetOwnerID])
+	}
+	svcErr := e.governance.Unlock(callCtx, subject)
 	return e.complete(ctx, logger, execResp, subject, svcErr, true)
 }
 

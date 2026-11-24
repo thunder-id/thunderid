@@ -93,7 +93,7 @@ Every event shares one envelope:
 | `IDENTITY_SUSPENDED`, `IDENTITY_SUSPENSION_FAILED` | A user, agent, or application is suspended, or the suspension is refused or fails |
 | `IDENTITY_UNSUSPENDED`, `IDENTITY_UNSUSPENSION_FAILED` | A suspension is released, or the release is refused or fails |
 | `IDENTITY_UNLOCKED`, `IDENTITY_UNLOCK_FAILED` | An operator releases every sign-in lock on a user or agent, or the unlock is refused or fails |
-| `IDENTITY_SELF_UNLOCKED`, `IDENTITY_SELF_UNLOCK_FAILED` | A recovery flow releases every sign-in lock on the holder's own account, or the unlock is refused or fails |
+| `IDENTITY_SELF_UNLOCKED`, `IDENTITY_SELF_UNLOCK_FAILED` | A recovery flow, or a credential reset an administrator started, releases every sign-in lock on the account it is for, or the unlock is refused or fails |
 | `AGENT_LIFESPAN_SET` | An agent is created, with or without a lifespan, through the API, a flow, or an import |
 | `AGENT_LIFESPAN_EXTENDED`, `AGENT_LIFESPAN_REDUCED` | An update moves an agent's `validUntil` later, including removing it, or earlier |
 | `AGENT_REACTIVATED` | An update brings back an expired agent. It follows the matching `AGENT_LIFESPAN_EXTENDED` |

@@ -431,6 +431,48 @@ func (s *ServiceAuditTestSuite) TestARecoveryUnlockIsPublishedWithTheIdentityAsA
 	s.Equal(audit.Actor{Type: audit.ActorTypeAnonymous}, payload.Actor(), "a failed recovery names no actor")
 }
 
+// A release whose control a user proved for the identity, such as an agent's owner completing a reset of its
+// credential, names that user as actor once released, and anonymous when it was not.
+func (s *ServiceAuditTestSuite) TestARecoveryUnlockProvenByAUserNamesThatUser() {
+	ctx := security.WithProvenBy(security.WithRuntimeContext(adminContext()), "owner-1")
+	svc, published := s.auditedService(s.permittingAuthorizer(1))
+	s.expectRead(s.activeEntity())
+	s.port.On("ClearAccessState", mock.Anything, "e1", AllAuthenticationMethods).Return(nil).Once()
+
+	s.Require().Nil(svc.Unlock(ctx, "e1"))
+
+	payload := s.requireOnlyEvent(published(), audit.EventUserUnlock, audit.ActionUnlock)
+	s.Equal(audit.Actor{Type: audit.ActorTypeUser, ID: "owner-1"}, payload.Actor())
+	s.Equal(audit.Ref{Type: audit.TargetTypeUser, ID: "e1"}, payload.Target())
+
+	s.SetupTest()
+	svc, published = s.auditedService(s.permittingAuthorizer(1))
+	s.expectRead(s.activeEntity())
+	s.port.On("ClearAccessState", mock.Anything, "e1", AllAuthenticationMethods).
+		Return(errors.New("database unavailable")).Once()
+
+	s.Require().NotNil(svc.Unlock(ctx, "e1"))
+
+	payload = s.requireOnlyEvent(published(), audit.EventUserUnlock, audit.ActionUnlock)
+	s.Equal(audit.Actor{Type: audit.ActorTypeAnonymous}, payload.Actor(), "a failed release names no actor")
+}
+
+// A self-service release of an agent with no user named as proving control, such as one an external owner
+// completed, names no actor, since the agent did not act.
+func (s *ServiceAuditTestSuite) TestARecoveryUnlockOfAnAgentWithoutAProvingUserIsAnonymous() {
+	svc, published := s.auditedService(s.permittingAuthorizer(1))
+	entity := s.activeEntity()
+	entity.Category = providers.EntityCategoryAgent
+	s.expectRead(entity)
+	s.port.On("ClearAccessState", mock.Anything, "e1", AllAuthenticationMethods).Return(nil).Once()
+
+	s.Require().Nil(svc.Unlock(security.WithRuntimeContext(context.Background()), "e1"))
+
+	payload := s.requireOnlyEvent(published(), audit.EventAgentUnlock, audit.ActionUnlock)
+	s.Equal(audit.Actor{Type: audit.ActorTypeAnonymous}, payload.Actor())
+	s.Equal(audit.OutcomeSucceeded, payload.Outcome())
+}
+
 // A failure that reaches the threshold forms a lock and publishes it once, with the locked method and
 // an anonymous actor even when the request carried a token. A failure below the threshold publishes
 // nothing.

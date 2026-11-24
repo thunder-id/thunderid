@@ -924,6 +924,48 @@ var (
 			DefaultValue: "The assigned flow must be a valid CIBA flow that calls this agent's Authentication flow",
 		},
 	}
+	// errorOwnerAddressUnavailable is returned when a credential reset for an agent has no owner email address to
+	// send its link to.
+	errorOwnerAddressUnavailable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1073",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_address_unavailable",
+			DefaultValue: "Owner email address unavailable",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_address_unavailable_description",
+			DefaultValue: "The agent's owner has no email address to send the reset link to",
+		},
+	}
+	// errorOwnerHeld is the client error returned when the reset link of an agent's credential would go to an
+	// owner who is suspended or whose account has expired.
+	errorOwnerHeld = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1074",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_held",
+			DefaultValue: "Agent owner is suspended or expired",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_held_description",
+			DefaultValue: "The agent's owner is suspended or expired, so they cannot reset its credential",
+		},
+	}
+	// errorOwnerUnverified is returned when the reset link of an agent's credential would go to an external owner
+	// who has not verified their email address.
+	errorOwnerUnverified = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1075",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_unverified",
+			DefaultValue: "Agent owner is not verified",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_unverified_description",
+			DefaultValue: "The agent's external owner must verify their email address before a reset link is sent",
+		},
+	}
 )
 
 // errInvalidDeclarativeLifespan is returned when a declarative agent's validUntil is not an RFC 3339

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {AdministrationModes, useAdministrationOperation, useCapabilitiesContext} from '@thunderid/contexts';
+import {useGetAdministrationFlowHandle} from '@thunderid/hooks';
 import type {AccessStatus} from '@thunderid/types';
 import {AdministrationFlowConfigKey} from '@thunderid/utils';
 import {useTranslation} from 'react-i18next';
-import useGetAdministrationFlowHandle from '../api/useGetAdministrationFlowHandle';
 
 /**
  * Whether the Console offers to send a user a credential reset link, and why it is held for them.

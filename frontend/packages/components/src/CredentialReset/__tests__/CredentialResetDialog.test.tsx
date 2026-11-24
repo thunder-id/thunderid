@@ -247,6 +247,38 @@ describe('CredentialResetDialog', () => {
       expect(onReset).not.toHaveBeenCalled();
     });
 
+    it('uses the given label, message and warning in place of the user wording', async () => {
+      render(
+        <CredentialResetDialog
+          open
+          field={passwordField}
+          onReset={onReset}
+          getErrorMessage={getErrorMessage}
+          resetLink={{
+            onSend,
+            getErrorMessage: getLinkErrorMessage,
+            label: 'Email the owner a link',
+            message: 'The owner gets the link.',
+            warning: 'The password stops working now.',
+          }}
+          onClose={onClose}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole('radio', {name: 'Email the owner a link'}));
+
+      expect(screen.getByText('The owner gets the link.')).toBeInTheDocument();
+      expect(screen.getByText('The password stops working now.')).toBeInTheDocument();
+      expect(screen.queryByText(/The user will receive/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/signed out everywhere/)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', SEND));
+
+      await waitFor(() => {
+        expect(onSend).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it("shows the link's own message when the send fails, and stays open", async () => {
       onSend.mockRejectedValue(new Error('No email'));
       renderWithLink();

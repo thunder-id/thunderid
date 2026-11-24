@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {AdministrationModes, useAdministrationOperation, useCapabilitiesContext, useToast} from '@thunderid/contexts';
+import {useGetAdministrationFlowHandle} from '@thunderid/hooks';
 import type {AccessStatus} from '@thunderid/types';
 import {AdministrationFlowConfigKey} from '@thunderid/utils';
 import {Button, Tooltip, Typography} from '@wso2/oxygen-ui';
 import {Send} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
-import useGetAdministrationFlowHandle from '../../api/useGetAdministrationFlowHandle';
 import useSendUserAttributeVerification from '../../api/useSendUserAttributeVerification';
 import getUserErrorMessage from '../../utils/getUserErrorMessage';
 

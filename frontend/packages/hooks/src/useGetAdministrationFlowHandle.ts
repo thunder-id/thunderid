@@ -10,12 +10,16 @@ import {
   type AdministrationFlowConfigKeyValue,
   type HttpLike,
 } from '@thunderid/utils';
-import UserQueryKeys from '../constants/user-query-keys';
 
 /**
  * How long the resolved handles stay fresh. The flow section changes rarely.
  */
 const STALE_TIME: number = 5 * 60 * 1000;
+
+/**
+ * Key of the shared read of the handles of the flows the server configures for each action.
+ */
+const ADMINISTRATION_FLOW_HANDLES_KEY = 'administration-flow-handles';
 
 /**
  * Reads the handle of the flow the server configures for an action, or an empty string when none is set.
@@ -41,7 +45,7 @@ export default function useGetAdministrationFlowHandle(
         getServerUrl(),
         Object.values(AdministrationFlowConfigKey),
       ),
-    queryKey: [UserQueryKeys.ADMINISTRATION_FLOW_HANDLES],
+    queryKey: [ADMINISTRATION_FLOW_HANDLES_KEY],
     select: (handles) => handles[configKey] ?? '',
     staleTime: STALE_TIME,
   });

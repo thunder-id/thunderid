@@ -30,10 +30,6 @@ const UserQueryKeys = {
    */
   ASSIGNABLE_ROLES: 'user-assignable-roles',
   /**
-   * Key for the handles of the flows the server configures for each action.
-   */
-  ADMINISTRATION_FLOW_HANDLES: 'administration-flow-handles',
-  /**
    * Base key for user type list queries.
    */
   USER_TYPES: 'userTypes',

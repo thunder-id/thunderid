@@ -11,7 +11,7 @@ import type {AccountLockCategory} from '../../models/accountAccess';
 /** The default first rung, used when there is nothing to escalate from. */
 const DEFAULT_RUNG_SECONDS = 300;
 
-/** Fallback copy for the held-lockout keys, matching en-US. An agent has no account recovery. */
+/** Fallback copy for the held-lockout keys, matching en-US. An agent has a credential reset, not account recovery. */
 const HELD_FALLBACKS: Record<AccountLockCategory, {option: string; endLabel: string; endHint: string}> = {
   user: {
     option: 'Until account recovery or an administrator unlocks',
@@ -20,9 +20,10 @@ const HELD_FALLBACKS: Record<AccountLockCategory, {option: string; endLabel: str
       'Keep the lockout in place until the user completes account recovery or an administrator unlocks the account.',
   },
   agent: {
-    option: 'Until an administrator unlocks',
-    endLabel: 'Require administrator intervention',
-    endHint: 'Keep the lockout in place until an administrator unlocks the agent.',
+    option: 'Until a credential reset or an administrator unlocks',
+    endLabel: 'Require a credential reset or administrator intervention',
+    endHint:
+      "Keep the lockout in place until the agent's owner completes a credential reset or an administrator unlocks the agent.",
   },
 };
 

@@ -112,7 +112,7 @@ function lockedHint(category: LifecycleCategory, t: TFunction): string {
   return category === 'agent'
     ? t(
         'common:accountStatus.locked.hint.agent',
-        'The agent is locked and cannot authenticate. An administrator can unlock it.',
+        'The agent is locked and cannot authenticate. A credential reset its owner completes, or an administrator unlock, removes the lock.',
       )
     : t(
         'common:accountStatus.locked.hint.user',
@@ -124,7 +124,7 @@ function lockedFailedAttemptsHint(category: LifecycleCategory, t: TFunction): st
   return category === 'agent'
     ? t(
         'common:accountStatus.locked.hint.failedAttempts.agent',
-        'The agent was locked after too many failed authentication attempts. It unlocks automatically at the time shown below. An administrator unlock also removes the lock.',
+        'The agent was locked after too many failed authentication attempts. It unlocks automatically at the time shown below. A credential reset its owner completes, or an administrator unlock, also removes the lock.',
       )
     : t(
         'common:accountStatus.locked.hint.failedAttempts.user',
@@ -136,7 +136,7 @@ function lockedFailedAttemptsPermanentHint(category: LifecycleCategory, t: TFunc
   return category === 'agent'
     ? t(
         'common:accountStatus.locked.hint.failedAttemptsPermanent.agent',
-        'The agent was locked after too many failed authentication attempts. It stays locked until an administrator unlocks it.',
+        'The agent was locked after too many failed authentication attempts. It stays locked until its owner completes a credential reset or an administrator unlocks it.',
       )
     : t(
         'common:accountStatus.locked.hint.failedAttemptsPermanent.user',
@@ -154,7 +154,7 @@ function lockedSomeMethodsHint(category: LifecycleCategory, t: TFunction): strin
   return category === 'agent'
     ? t(
         'common:accountStatus.locked.hint.someMethods.agent',
-        'Some authentication methods were locked after too many failed attempts. Other authentication methods are not affected. Each lock below shows when it ends. An administrator unlock removes them.',
+        'Some authentication methods were locked after too many failed attempts. Other authentication methods are not affected. Each lock below shows when it ends. A credential reset its owner completes, or an administrator unlock, removes them.',
       )
     : t(
         'common:accountStatus.locked.hint.someMethods.user',
