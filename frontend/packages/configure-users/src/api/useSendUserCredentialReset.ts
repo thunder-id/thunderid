@@ -4,14 +4,7 @@
 import {useMutation, type UseMutationResult} from '@tanstack/react-query';
 import {useConfig, useToast} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
-import {
-  AdministrationFlowData,
-  AdministrationFlowInput,
-  FlowExecutionFailure,
-  FlowStatus,
-  startAdminInitiatedFlow,
-  type HttpLike,
-} from '@thunderid/utils';
+import {sendCredentialResetLink, type HttpLike} from '@thunderid/utils';
 import {useTranslation} from 'react-i18next';
 
 /**
@@ -47,22 +40,8 @@ export default function useSendUserCredentialReset(): UseMutationResult<void, Er
   const {showToast} = useToast();
 
   return useMutation<void, Error, SendUserCredentialResetVariables>({
-    mutationFn: async ({userId, credential, handle}): Promise<void> => {
-      const result = await startAdminInitiatedFlow(http as unknown as HttpLike, getServerUrl(), handle, {
-        [AdministrationFlowInput.SUBJECT]: userId,
-        [AdministrationFlowInput.CREDENTIAL]: credential,
-      });
-
-      // Only a paused flow that reports a sent email has removed the credential and sent the link.
-      if (
-        result.flowStatus === FlowStatus.INCOMPLETE &&
-        result.data?.additionalData?.[AdministrationFlowData.EMAIL_SENT] === 'true'
-      ) {
-        return;
-      }
-
-      throw new FlowExecutionFailure(result.error ?? {}, 'The credential reset flow did not report a sent link');
-    },
+    mutationFn: ({userId, credential, handle}): Promise<void> =>
+      sendCredentialResetLink(http as unknown as HttpLike, getServerUrl(), handle, userId, credential),
     onSuccess: (_data, {label}) => {
       showToast(
         t(

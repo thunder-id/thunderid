@@ -5,7 +5,6 @@ package executor
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,14 +32,15 @@ var credentialSetterModeFlowTypes = map[string][]providers.FlowType{
 }
 
 // credentialSetter allows users to set their credentials for an existing user account. In an
-// administrator-initiated flow it also runs a credential reset: it checks the reset, invalidates the credential
-// once the link was sent, and sets the credential the reset invalidated unless a later credential change voided
-// the reset.
+// administrator-initiated flow it also runs a credential reset of a user or an agent: it checks the reset,
+// invalidates the credential once the link was sent, and sets the credential the reset invalidated unless a later
+// credential change voided the reset. An agent's reset link goes to the agent's owner.
 type credentialSetter struct {
 	providers.Executor
 	entityProvider    entityprovider.EntityProviderInterface
 	entityTypeService entitytype.EntityTypeServiceInterface
 	userMgtProvider   providers.UserMgtProvider
+	agentMgtProvider  providers.AgentMgtProvider
 	authnProvider     providers.AuthnProviderManager
 	accessGuard       *accessGuard
 	logger            *log.Logger
@@ -51,6 +51,7 @@ func newCredentialSetter(
 	flowFactory core.FlowFactoryInterface,
 	entityProvider entityprovider.EntityProviderInterface,
 	userMgtProvider providers.UserMgtProvider,
+	agentMgtProvider providers.AgentMgtProvider,
 	authnProvider providers.AuthnProviderManager,
 	accessGuard *accessGuard,
 	entityTypeService entitytype.EntityTypeServiceInterface,
@@ -76,6 +77,9 @@ func newCredentialSetter(
 		&providers.ExecutorMeta{
 			DefaultMode:    ExecutorModeSet,
 			SupportedModes: slices.Sorted(maps.Keys(credentialSetterModeFlowTypes)),
+			SupportedProperties: []providers.ExecutorSupportedProperties{
+				{Property: common.NodePropertySubjectCategory},
+			},
 		},
 	)
 	return &credentialSetter{
@@ -83,10 +87,16 @@ func newCredentialSetter(
 		entityProvider:    entityProvider,
 		entityTypeService: entityTypeService,
 		userMgtProvider:   userMgtProvider,
+		agentMgtProvider:  agentMgtProvider,
 		authnProvider:     authnProvider,
 		accessGuard:       accessGuard,
 		logger:            logger,
 	}
+}
+
+// setAgentMgtProvider injects the agent provider. See SetAgentMgtProvider.
+func (e *credentialSetter) setAgentMgtProvider(provider providers.AgentMgtProvider) {
+	e.agentMgtProvider = provider
 }
 
 // Execute runs the node's mode. Without a mode it sets the credential.
@@ -113,7 +123,7 @@ func (e *credentialSetter) Execute(ctx *providers.NodeContext) (*providers.Execu
 	}
 }
 
-// set sets the credential the node's input names for the user the flow identified.
+// set sets the credential the node's input names for the user or agent the flow identified.
 func (e *credentialSetter) set(ctx *providers.NodeContext, logger *log.Logger) (*providers.ExecutorResponse, error) {
 	logger.Debug(ctx.Context, "Executing credential set")
 
@@ -183,7 +193,7 @@ func (e *credentialSetter) set(ctx *providers.NodeContext, logger *log.Logger) (
 
 	entity, providerErr := e.entityProvider.GetEntity(ctx.Context, userID)
 	if providerErr != nil {
-		logger.Debug(ctx.Context, "Failed to get the entity", log.MaskedString(log.LoggerKeyUserID, userID),
+		logger.Debug(ctx.Context, "Failed to get the entity", log.MaskedString(log.LoggerKeyEntityID, userID),
 			log.Error(providerErr))
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrCredentialSetFailed
@@ -193,21 +203,21 @@ func (e *credentialSetter) set(ctx *providers.NodeContext, logger *log.Logger) (
 	return e.writeCredential(ctx, execResp, userID, entity.Category, input, credentials, logger), nil
 }
 
-// writeCredential writes the credential for the user unless the user is held at the recovery plane, and
+// writeCredential writes the entity's credential unless the entity is held at the recovery plane, and
 // publishes proof of control once it is written. A value the schema refuses asks for the input again.
 func (e *credentialSetter) writeCredential(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
-	userID string, category providers.EntityCategory, input providers.Input, credentials json.RawMessage,
+	entityID string, category providers.EntityCategory, input providers.Input, credentials json.RawMessage,
 	logger *log.Logger) *providers.ExecutorResponse {
 	credentialKey := input.Identifier
 	// Checked again here, since a hold can be placed after the identifying step's request.
-	if held := e.recoveryHold(ctx, execResp, userID, logger); held {
+	if held := e.recoveryHold(ctx, execResp, entityID, logger); held {
 		return execResp
 	}
 
-	refused, err := e.setCredentials(ctx.Context, userID, category, credentials)
+	refused, err := e.setCredentials(ctx, entityID, category, credentials)
 	if err != nil {
-		logger.Debug(ctx.Context, "Failed to update user credentials",
-			log.MaskedString(log.LoggerKeyUserID, userID), log.Error(err))
+		logger.Debug(ctx.Context, "Failed to update credentials",
+			log.MaskedString(log.LoggerKeyEntityID, entityID), log.Error(err))
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrCredentialSetFailed
 		return execResp
@@ -222,19 +232,19 @@ func (e *credentialSetter) writeCredential(ctx *providers.NodeContext, execResp 
 	}
 
 	// Proof of control for a later node, such as an unlock.
-	execResp.SharedRuntimeData = map[string]string{common.RuntimeKeyProvenSubject: userID}
+	execResp.SharedRuntimeData = map[string]string{common.RuntimeKeyProvenSubject: entityID}
 
-	logger.Debug(ctx.Context, "Successfully set credentials for user",
-		log.MaskedString(log.LoggerKeyUserID, userID))
+	logger.Debug(ctx.Context, "Successfully set credentials",
+		log.MaskedString(log.LoggerKeyEntityID, entityID))
 	execResp.Status = providers.ExecComplete
 	return execResp
 }
 
-// recoveryHold fails the response and reports true when the user is held at the recovery plane, such as by
+// recoveryHold fails the response and reports true when the entity is held at the recovery plane, such as by
 // a suspension, stating the hold where the decision names one. An automatic lock does not hold there.
 func (e *credentialSetter) recoveryHold(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
-	userID string, logger *log.Logger) bool {
-	held, stated, fault := e.accessGuard.heldAt(ctx.Context, userID, providers.AccessPlaneRecovery, "", logger)
+	entityID string, logger *log.Logger) bool {
+	held, stated, fault := e.accessGuard.heldAt(ctx.Context, entityID, providers.AccessPlaneRecovery, "", logger)
 	if fault != nil {
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrCredentialSetFailed
@@ -249,20 +259,30 @@ func (e *credentialSetter) recoveryHold(ctx *providers.NodeContext, execResp *pr
 }
 
 // setCredentials writes the entity's credentials and reports whether the value was refused. A user's go
-// through the user management provider, so the user service revokes what the user holds. Any other
-// entity's are written through the entity provider.
-func (e *credentialSetter) setCredentials(ctx context.Context, entityID string, category providers.EntityCategory,
-	credentials json.RawMessage) (bool, error) {
-	if category == providers.EntityCategoryUser {
-		if svcErr := e.userMgtProvider.UpdateUserCredentials(ctx, entityID, credentials); svcErr != nil {
+// through the user management provider, so the user service revokes what the user holds. An agent's in an
+// administrator-initiated reset go through the agent management provider, which checks the administrator's
+// control of the agent and audits the change. Any other entity's are written through the entity provider.
+func (e *credentialSetter) setCredentials(ctx *providers.NodeContext, entityID string,
+	category providers.EntityCategory, credentials json.RawMessage) (bool, error) {
+	switch {
+	case category == providers.EntityCategoryUser:
+		if svcErr := e.userMgtProvider.UpdateUserCredentials(ctx.Context, entityID, credentials); svcErr != nil {
 			if svcErr.Code == user.ErrorInvalidCredentialValue.Code {
 				return true, nil
 			}
 			return false, fmt.Errorf("failed to update user credentials: %s", svcErr.Code)
 		}
 		return false, nil
+	case category == providers.EntityCategoryAgent && ctx.FlowType == providers.FlowTypeAdminInitiated:
+		if svcErr := e.agentMgtProvider.UpdateAgentCredentials(ctx.Context, entityID, credentials); svcErr != nil {
+			if svcErr.Code == agentSchemaValidationFailedCode {
+				return true, nil
+			}
+			return false, fmt.Errorf("failed to update agent credentials: %s", svcErr.Code)
+		}
+		return false, nil
 	}
-	if providerErr := e.entityProvider.UpdateCredentials(ctx, entityID, credentials); providerErr != nil {
+	if providerErr := e.entityProvider.UpdateCredentials(ctx.Context, entityID, credentials); providerErr != nil {
 		if providerErr.Code == entityprovider.ErrorCodeSchemaValidationFailed {
 			return true, nil
 		}
@@ -272,8 +292,9 @@ func (e *credentialSetter) setCredentials(ctx context.Context, entityID string, 
 }
 
 // validateReset checks, changing nothing, that the administrator may invalidate the chosen credential of the
-// user the flow was started for, and that the user is not held. The checks run before anything is sent, so a refused
-// reset sends nothing.
+// user or agent the flow was started for, and that it is not held. The checks run before anything is sent, so a
+// refused reset sends nothing. An agent's link goes to its owner's email address, which the email step is given as
+// the expected recipient, so it never reads an address from the agent.
 func (e *credentialSetter) validateReset(ctx *providers.NodeContext,
 	logger *log.Logger) (*providers.ExecutorResponse, error) {
 	execResp := e.newResetResponse()
@@ -292,7 +313,24 @@ func (e *credentialSetter) validateReset(ctx *providers.NodeContext,
 		return execResp, nil
 	}
 
-	if svcErr := e.userMgtProvider.ValidateRemoveUserCredential(ctx.Context, subject,
+	category, err := e.resetCategory(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if category == providers.EntityCategoryAgent {
+		reset, svcErr := e.agentMgtProvider.ValidateRemoveAgentCredential(ctx.Context, subject, credentialType)
+		if svcErr != nil {
+			return refusalResponse(execResp, svcErr, ErrCredentialSetFailed, "failed to check the credential reset")
+		}
+		execResp.RuntimeData[common.RuntimeKeyRecipientType] = entitytypemodel.TypeEmail
+		execResp.RuntimeData[common.RuntimeKeyExpectedRecipient] = reset.OwnerAddress
+		execResp.RuntimeData[common.RuntimeKeyResetAgentName] = reset.AgentName
+		execResp.RuntimeData[common.RuntimeKeyResetOwnerID] = reset.OwnerID
+		if reset.OwnerIsLocalUser {
+			execResp.RuntimeData[common.RuntimeKeyResetOwnerIsLocalUser] = dataValueTrue
+		}
+		execResp.RuntimeData[common.RuntimeKeyResetSubjectCategory] = string(providers.EntityCategoryAgent)
+	} else if svcErr := e.userMgtProvider.ValidateRemoveUserCredential(ctx.Context, subject,
 		credentialType); svcErr != nil {
 		return refusalResponse(execResp, svcErr, ErrCredentialSetFailed, "failed to check the credential reset")
 	}
@@ -328,15 +366,21 @@ func (e *credentialSetter) invalidate(ctx *providers.NodeContext,
 		return e.voidedReset(execResp, &ErrCredentialResetNotDelivered), nil
 	}
 
-	marker, svcErr := e.userMgtProvider.RemoveUserCredential(ctx.Context, subject, credentialType)
+	var marker string
+	var svcErr *tidcommon.ServiceError
+	if e.resetsAgent(ctx) {
+		marker, svcErr = e.agentMgtProvider.RemoveAgentCredential(ctx.Context, subject, credentialType)
+	} else {
+		marker, svcErr = e.userMgtProvider.RemoveUserCredential(ctx.Context, subject, credentialType)
+	}
 	if svcErr != nil {
-		logger.Debug(ctx.Context, "Failed to invalidate the user's credential",
-			log.MaskedString(log.LoggerKeyUserID, subject), log.String("errorCode", svcErr.Code))
+		logger.Debug(ctx.Context, "Failed to invalidate the credential",
+			log.MaskedString(log.LoggerKeyEntityID, subject), log.String("errorCode", svcErr.Code))
 		return e.voidedReset(execResp, &ErrCredentialInvalidationFailed), nil
 	}
 	if marker == "" {
 		logger.Debug(ctx.Context, "Credential invalidation returned no marker",
-			log.MaskedString(log.LoggerKeyUserID, subject))
+			log.MaskedString(log.LoggerKeyEntityID, subject))
 		return e.voidedReset(execResp, &ErrCredentialInvalidationFailed), nil
 	}
 
@@ -346,8 +390,8 @@ func (e *credentialSetter) invalidate(ctx *providers.NodeContext,
 }
 
 // setResetCredential sets the credential an administrator-initiated reset invalidated, from the input of the
-// same name, while the reset is current and the user is not held. Both are checked on every request, before the
-// credential is asked for and before it is written. No other credential, and no other user, can be set this way,
+// same name, while the reset is current and the user or agent is not held. Both are checked on every request, before
+// the credential is asked for and before it is written. No other credential, and no other entity, can be set this way,
 // and the value is read only from a request after the one that opened the link.
 func (e *credentialSetter) setResetCredential(ctx *providers.NodeContext,
 	logger *log.Logger) (*providers.ExecutorResponse, error) {
@@ -413,15 +457,23 @@ func (e *credentialSetter) entityAttributes(ctx *providers.NodeContext,
 	return entity, attributes, nil
 }
 
-// currentReset returns the user of the flow's credential reset and whether the reset is still current: its
-// invalidation was recorded, and the user management provider says no credential change followed it.
+// currentReset returns the user or agent of the flow's credential reset and whether the reset is still current:
+// its invalidation was recorded, and the management provider of its category says no credential change followed
+// it, and for an agent, that its owner is still the one who received the link.
 func (e *credentialSetter) currentReset(ctx *providers.NodeContext) (string, bool, error) {
 	subject := ctx.GetBoundSubject()
 	recorded := ctx.RuntimeData[common.RuntimeKeyResetCredentialMarker]
 	if subject == "" || recorded == "" || ctx.RuntimeData[common.RuntimeKeyResetCredential] == "" {
 		return subject, false, nil
 	}
-	current, svcErr := e.userMgtProvider.IsUserCredentialUnchangedSince(ctx.Context, subject, recorded)
+	var current bool
+	var svcErr *tidcommon.ServiceError
+	if e.resetsAgent(ctx) {
+		current, svcErr = e.agentMgtProvider.IsAgentCredentialResetCurrent(ctx.Context, subject, recorded,
+			ctx.RuntimeData[common.RuntimeKeyResetOwnerID])
+	} else {
+		current, svcErr = e.userMgtProvider.IsUserCredentialUnchangedSince(ctx.Context, subject, recorded)
+	}
 	if svcErr != nil {
 		if svcErr.Type == tidcommon.ClientErrorType {
 			return subject, false, nil
@@ -429,6 +481,29 @@ func (e *credentialSetter) currentReset(ctx *providers.NodeContext) (string, boo
 		return "", false, fmt.Errorf("failed to check the credential reset: %s", svcErr.Code)
 	}
 	return subject, current, nil
+}
+
+// resetCategory returns the kind of entity the flow resets, as its subjectCategory property names it: agent, or
+// user when it names none. The subject is checked by that kind's management provider alone, which refuses an ID
+// of the other kind as unknown, so a flow and its email never serve the other kind.
+func (e *credentialSetter) resetCategory(ctx *providers.NodeContext) (providers.EntityCategory, error) {
+	category, _ := ctx.NodeProperties[common.NodePropertySubjectCategory].(string)
+	switch providers.EntityCategory(category) {
+	case "", providers.EntityCategoryUser:
+		return providers.EntityCategoryUser, nil
+	case providers.EntityCategoryAgent:
+		if e.agentMgtProvider == nil {
+			return "", errors.New("agent management provider is not configured")
+		}
+		return providers.EntityCategoryAgent, nil
+	default:
+		return "", fmt.Errorf("unsupported %s property: %s", common.NodePropertySubjectCategory, category)
+	}
+}
+
+// resetsAgent reports whether the flow's credential reset is for an agent, as validateReset recorded.
+func (e *credentialSetter) resetsAgent(ctx *providers.NodeContext) bool {
+	return ctx.RuntimeData[common.RuntimeKeyResetSubjectCategory] == string(providers.EntityCategoryAgent)
 }
 
 // credentialTypeInput returns the input that names the credential to reset: the node's first input, or

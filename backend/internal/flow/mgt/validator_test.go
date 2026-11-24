@@ -2958,6 +2958,70 @@ func (s *ValidatorTestSuite) TestValidateAgentTypeResolverExecutor() {
 	}
 }
 
+// A credential setter's subjectCategory names user or agent, or is left out for user; any other value is refused
+// when the flow is saved, since the node's reset could not run.
+func (s *ValidatorTestSuite) TestValidateCredentialSetterExecutor() {
+	const invalidValue = "error.flowmgtservice.invalid_ou_resolver_property_value_description"
+
+	tests := []struct {
+		name       string
+		properties map[string]interface{}
+		wantKey    string
+	}{
+		{"NoProperties", nil, ""},
+		{"User", map[string]interface{}{"subjectCategory": "user"}, ""},
+		{"Agent", map[string]interface{}{"subjectCategory": "agent"}, ""},
+		{"Application", map[string]interface{}{"subjectCategory": "app"}, invalidValue},
+		{"Empty", map[string]interface{}{"subjectCategory": ""}, invalidValue},
+		{"NotAString", map[string]interface{}{"subjectCategory": true}, invalidValue},
+	}
+	const unsupported = "error.flowmgtservice.unsupported_executor_property_description"
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			nodes := []providers.NodeDefinition{{
+				ID: "validate_reset", Type: string(common.NodeTypeTaskExecution),
+				Executor: &providers.ExecutorDefinition{Name: executor.ExecutorNameCredentialSetter,
+					Mode: executor.ExecutorModeValidate},
+				Properties: tc.properties,
+			}}
+
+			err := s.v.validateExecutorSpecificConstraints(
+				&nodes[0], nodeIndexFor(nodes), nodes, providers.FlowTypeAdminInitiated)
+
+			if tc.wantKey == "" {
+				s.Nil(err)
+				return
+			}
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+			s.Equal(tc.wantKey, err.ErrorDescription.Key)
+			s.Equal("validate_reset", err.ErrorDescription.Params["nodeID"])
+			s.Equal("subjectCategory", err.ErrorDescription.Params["propertyKey"])
+		})
+	}
+
+	// Only validate reads it, so another mode refuses it, and leaving it out is fine there.
+	for _, mode := range []string{executor.ExecutorModeSet, executor.ExecutorModeInvalidate, ""} {
+		s.Run("mode "+mode, func() {
+			node := providers.NodeDefinition{ID: "set_credential", Type: string(common.NodeTypeTaskExecution),
+				Executor:   &providers.ExecutorDefinition{Name: executor.ExecutorNameCredentialSetter, Mode: mode},
+				Properties: map[string]interface{}{"subjectCategory": "agent"}}
+			nodes := []providers.NodeDefinition{node}
+
+			err := s.v.validateExecutorSpecificConstraints(&nodes[0], nodeIndexFor(nodes), nodes,
+				providers.FlowTypeAdminInitiated)
+
+			s.Require().NotNil(err)
+			s.Equal(unsupported, err.ErrorDescription.Key)
+			s.Equal("subjectCategory", err.ErrorDescription.Params["propertyKey"])
+
+			nodes[0].Properties = nil
+			s.Nil(s.v.validateExecutorSpecificConstraints(&nodes[0], nodeIndexFor(nodes), nodes,
+				providers.FlowTypeAdminInitiated))
+		})
+	}
+}
+
 // attributeVerificationNodes is a flow running AttributeVerificationExecutor in each of the given modes.
 func attributeVerificationNodes(modes ...string) []providers.NodeDefinition {
 	names := make([]string, len(modes))

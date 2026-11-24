@@ -958,6 +958,18 @@ func (l *AgentOwnerLocality) UnmarshalYAML(node *yaml.Node) error {
 	return nil
 }
 
+// AgentCredentialReset is where the link of a reset of an agent's credential goes, and the agent it names.
+type AgentCredentialReset struct {
+	// OwnerID is the ID of the agent's owner, who receives the link.
+	OwnerID string
+	// OwnerIsLocalUser reports whether the owner is a user of this deployment.
+	OwnerIsLocalUser bool
+	// OwnerAddress is the email address of the agent's owner.
+	OwnerAddress string
+	// AgentName is the value of the agent type's display attribute, or the agent's ID when there is none.
+	AgentName string
+}
+
 // AgentOwner names who is accountable for an agent. A local owner is an entity of this deployment;
 // any other owner is managed in another identity system and is recorded as given.
 type AgentOwner struct {

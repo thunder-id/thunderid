@@ -168,14 +168,14 @@ describe('describeAccessStatus', () => {
     );
   });
 
-  it('says a held failed-attempts lock on an agent lasts until an administrator unlocks it', () => {
+  it('says a held failed-attempts lock on an agent lasts until a credential reset or an administrator unlocks it', () => {
     const {description} = describe_(
       {details: {lockedMethods: [{method: 'account'}], reason: 'FAILED_ATTEMPTS'}, value: 'LOCKED'},
       'agent',
     );
 
     expect(description?.hint).toBe(
-      'The agent was locked after too many failed authentication attempts. It stays locked until an administrator unlocks it.',
+      'The agent was locked after too many failed authentication attempts. It stays locked until its owner completes a credential reset or an administrator unlocks it.',
     );
   });
 

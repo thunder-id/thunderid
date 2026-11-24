@@ -164,6 +164,9 @@ const (
 	// NodePropertyRoles names, separated by spaces, the roles a role executor node records in an invitation flow
 	// instead of prompting for them, or assigns in a sign-up flow.
 	NodePropertyRoles = "roles"
+	// NodePropertySubjectCategory names the kind of entity a credential setter node's credential reset is for: user,
+	// the default, or agent.
+	NodePropertySubjectCategory = "subjectCategory"
 	// NodePropertyAssignGroup names, separated by commas, the IDs of the groups a provisioning node assigns to the
 	// entity it creates.
 	NodePropertyAssignGroup = "assignGroup"
@@ -427,12 +430,24 @@ const (
 	// sent to since an earlier node cleared it.
 	RuntimeKeyDeliveredRecipients = "deliveredRecipients"
 	// RuntimeKeyResetCredential holds the credential an administrator-initiated reset invalidates and the
-	// user replaces, such as password. The user is asked for one input named after it.
+	// person who opens the link replaces, such as password. They are asked for one input named after it.
 	RuntimeKeyResetCredential = "resetCredential" //nolint:gosec // a runtime data key, not a credential
 	// RuntimeKeyResetCredentialMarker holds the credential marker the reset's invalidation wrote. A later
-	// change to the user's credentials moves the marker, which voids the reset.
+	// change to the user's or agent's credentials moves the marker, which voids the reset.
 	RuntimeKeyResetCredentialMarker = "resetCredentialMarker" //nolint:gosec // a runtime data key, not a credential
-	// RuntimeKeyResetCredentialRequested marks that the reset's set step asked the user for the new credential,
+	// RuntimeKeyResetSubjectCategory holds agent when the reset is for an agent, whose credential the agent
+	// management provider removes and sets. Any other value is a user's reset.
+	RuntimeKeyResetSubjectCategory = "resetSubjectCategory"
+	// RuntimeKeyResetAgentName holds the name of the agent a credential reset is for, which the owner's email
+	// shows.
+	RuntimeKeyResetAgentName = "agentName"
+	// RuntimeKeyResetOwnerID holds the ID of the owner an agent's credential reset link was sent to, whose
+	// ownership the reset needs to stay current.
+	RuntimeKeyResetOwnerID = "resetOwnerID"
+	// RuntimeKeyResetOwnerIsLocalUser holds true when that owner is a user of this deployment, whom the audit of
+	// the reset's release then names.
+	RuntimeKeyResetOwnerIsLocalUser = "resetOwnerIsLocalUser"
+	// RuntimeKeyResetCredentialRequested marks that the reset's set step asked for the new credential,
 	// in the request that opened the link. The value is read only from a later request.
 	RuntimeKeyResetCredentialRequested = "resetCredentialRequested" //nolint:gosec // a runtime data key
 )

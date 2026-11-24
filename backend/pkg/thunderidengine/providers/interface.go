@@ -102,8 +102,8 @@ type ActorProvider interface {
 	GetTransitiveGroupAncestors(ctx context.Context, groupID string) ([]string, *common.ServiceError)
 }
 
-// AgentMgtProvider provisions agents on behalf of runtime capabilities. The rules and semantics of an
-// agent remain owned by the agent management service; this exposes only what the runtime needs.
+// AgentMgtProvider provisions agents and resets their credentials on behalf of runtime capabilities. The rules and
+// semantics of an agent remain owned by the agent management service; this exposes only what the runtime needs.
 type AgentMgtProvider interface {
 	// CreateAgent provisions the supplied agent through the agent management service, which applies
 	// its OAuth defaults and validates the agent. Agent.Delegated selects the grant types the agent
@@ -113,6 +113,25 @@ type AgentMgtProvider interface {
 	// client credentials. Fields the agent service does not echo come back zero, so the result is
 	// not a full round-trip. Owner falls back to the authenticated caller when nil.
 	CreateAgent(ctx context.Context, agent *Agent) (*Agent, *common.ServiceError)
+	// UpdateAgentCredentials sets schema-defined credentials, such as a password, for an existing agent, as an
+	// administrator does. Errors from the agent service are returned unchanged.
+	UpdateAgentCredentials(ctx context.Context, agentID string, credentials json.RawMessage) *common.ServiceError
+	// ValidateRemoveAgentCredential checks whether the caller may invalidate the agent's credential of
+	// credentialType, changing nothing, and returns the agent's owner and their email address, where the reset
+	// link goes, and the agent's name. An agent whose owner has no such address, or whose local owner is
+	// suspended or expired, is refused. Errors from the agent service are returned unchanged.
+	ValidateRemoveAgentCredential(ctx context.Context, agentID, credentialType string) (AgentCredentialReset,
+		*common.ServiceError)
+	// RemoveAgentCredential removes the agent's credential of credentialType, so its value no longer
+	// authenticates, and returns a marker of the removal for IsAgentCredentialResetCurrent. Errors from the
+	// agent service are returned unchanged.
+	RemoveAgentCredential(ctx context.Context, agentID, credentialType string) (string, *common.ServiceError)
+	// IsAgentCredentialResetCurrent reports whether the reset the removal that returned marker started can still
+	// be completed: no credential change was written to the agent since, its owner is still ownerID, who received
+	// the link, and a local owner is not suspended or expired. Errors from the agent service are returned
+	// unchanged.
+	IsAgentCredentialResetCurrent(ctx context.Context, agentID, marker, ownerID string) (bool,
+		*common.ServiceError)
 }
 
 // UserMgtProvider provisions users on behalf of runtime capabilities. The rules and semantics of a

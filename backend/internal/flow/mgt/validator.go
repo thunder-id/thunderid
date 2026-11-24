@@ -1480,6 +1480,25 @@ func (v *flowValidator) validateExecutorSpecificConstraints(
 		return validateAgentTypeResolverExecutor(node)
 	case executormeta.ExecutorNameRole:
 		return validateRoleExecutor(node, flowType)
+	case executormeta.ExecutorNameCredentialSetter:
+		return validateCredentialSetterExecutor(node)
+	}
+	return nil
+}
+
+// validateCredentialSetterExecutor refuses a subjectCategory other than user or agent, which the node's credential
+// reset could not run, and one on a node that does not validate a reset, the only mode that reads it.
+func validateCredentialSetterExecutor(node *providers.NodeDefinition) *tidcommon.ServiceError {
+	value, ok := node.Properties[common.NodePropertySubjectCategory]
+	if !ok {
+		return nil
+	}
+	if node.Executor.Mode != executormeta.ExecutorModeValidate {
+		return unsupportedPropertyError(node, common.NodePropertySubjectCategory)
+	}
+	if category, _ := value.(string); category != string(providers.EntityCategoryUser) &&
+		category != string(providers.EntityCategoryAgent) {
+		return invalidPropertyValueError(node, common.NodePropertySubjectCategory, "user or agent")
 	}
 	return nil
 }
