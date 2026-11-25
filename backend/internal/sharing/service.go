@@ -132,6 +132,9 @@ type SharingServiceInterface interface {
 	ListOverlayValues(
 		ctx context.Context, rt ResourceType, resourceID string,
 	) (map[string]map[string][]string, *tidcommon.ServiceError)
+	// ListOverlayValuesForOU returns the values one organization unit holds for the resources of a type. It reads
+	// what is stored and applies no rule.
+	ListOverlayValuesForOU(ctx context.Context, rt ResourceType, ouID string) ([]OverlayValueEntry, error)
 	// SetOverlayValue records one organization unit's own value for one field of a shared resource.
 	// Refused when the unit cannot see the resource, when its rule pins the field, or when the
 	// value reaches outside what that rule offers.
@@ -2036,15 +2039,39 @@ func (s *sharingService) clearOverlayValues(
 func (s *sharingService) notifyVisibilityLost(
 	ctx context.Context, rt ResourceType, resourceID, ouID string,
 ) error {
-	decl, ok := s.registry.get(rt)
-	if !ok {
-		return nil
+	if decl, ok := s.registry.get(rt); ok {
+		if hooks, ok := decl.(PolicyHooks); ok {
+			if err := hooks.OnVisibilityLost(ctx, resourceID, ouID); err != nil {
+				return err
+			}
+		}
 	}
-	hooks, ok := decl.(PolicyHooks)
-	if !ok {
-		return nil
+	return s.dropValuesNaming(ctx, rt, resourceID, ouID)
+}
+
+// dropValuesNaming deletes the values a unit holds, for resources of any type that implements ReferenceHolder, that
+// name a resource the unit has lost. They are deleted rather than checked, as the framework does for every value a
+// unit can no longer hold, so a unit stops using what it can no longer see.
+func (s *sharingService) dropValuesNaming(
+	ctx context.Context, rt ResourceType, resourceID, ouID string,
+) error {
+	for _, decl := range s.registry.all() {
+		holder, ok := decl.(ReferenceHolder)
+		if !ok {
+			continue
+		}
+		refs, err := holder.OverlayValuesNaming(ctx, rt, resourceID, ouID)
+		if err != nil {
+			return fmt.Errorf("failed to list the %s values naming %s: %w", decl.ResourceType(), resourceID, err)
+		}
+		for _, ref := range refs {
+			err := s.store.DeleteOverlayValue(ctx, ref.ResourceType, ref.ResourceID, ouID, ref.FieldKey)
+			if err != nil {
+				return fmt.Errorf("failed to drop a value of %s naming %s %s: %w", ref.ResourceID, rt, resourceID, err)
+			}
+		}
 	}
-	return hooks.OnVisibilityLost(ctx, resourceID, ouID)
+	return nil
 }
 
 // policyWriteHooks returns a resource type's PolicyWriteHooks, if its declaration implements them.
@@ -2829,6 +2856,13 @@ func (s *sharingService) ListOverlayValues(
 		return nil, &tidcommon.InternalServerError
 	}
 	return values, nil
+}
+
+// ListOverlayValuesForOU returns the values one organization unit holds for the resources of a type.
+func (s *sharingService) ListOverlayValuesForOU(
+	ctx context.Context, rt ResourceType, ouID string,
+) ([]OverlayValueEntry, error) {
+	return s.store.ListOverlayValuesForOU(ctx, rt, ouID)
 }
 
 // SetOverlayValue records one organization unit's own value for one field of a shared resource.

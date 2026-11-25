@@ -166,6 +166,14 @@ var (
 			WHERE RESOURCE_TYPE = $1 AND RESOURCE_ID = $2 AND DEPLOYMENT_ID = $3`,
 	}
 
+	// queryListOverlayValuesForOU returns the values one organization unit holds for the fields of every resource of
+	// a type.
+	queryListOverlayValuesForOU = dbmodel.DBQuery{
+		ID: "SHQ-SHARING_MGT-26",
+		Query: `SELECT RESOURCE_ID, FIELD_KEY, VALUE FROM "RESOURCE_OVERLAY_VALUE"
+			WHERE RESOURCE_TYPE = $1 AND OU_ID = $2 AND DEPLOYMENT_ID = $3`,
+	}
+
 	// queryDeleteOverlayValuesForField removes the value every organization unit holds for one field of a resource.
 	queryDeleteOverlayValuesForField = dbmodel.DBQuery{
 		ID: "SHQ-SHARING_MGT-24",
