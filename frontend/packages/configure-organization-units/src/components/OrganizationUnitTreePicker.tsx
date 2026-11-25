@@ -233,7 +233,9 @@ interface OrganizationUnitTreePickerProps {
   spacious?: boolean;
   /**
    * Auto-picks the first root organization unit once loaded, if nothing is selected yet. Only
-   * applies in global-root mode (i.e. when `rootOuId` isn't set).
+   * applies when `rootOuId` isn't set. Left unset, it is off in global-root mode and on in project
+   * mode, where the system organization unit is picked. Pass `false` to keep the value empty in
+   * project mode until the user picks one.
    */
   autoSelectFirst?: boolean;
   /**
@@ -261,7 +263,7 @@ export default function OrganizationUnitTreePicker({
   hideRoot = false,
   maxHeight = 300,
   spacious = false,
-  autoSelectFirst = false,
+  autoSelectFirst = undefined,
   projectId = undefined,
   withinOuId = undefined,
 }: OrganizationUnitTreePickerProps): JSX.Element {
@@ -287,7 +289,7 @@ export default function OrganizationUnitTreePicker({
   // In project mode the first item is the system organization unit, the placement a project
   // resource gets when no other is picked, so it is always selected when nothing is.
   useEffect((): void => {
-    if ((!autoSelectFirst && !isProjectMode) || rootOuId || value) return;
+    if (!(autoSelectFirst ?? isProjectMode) || rootOuId || value) return;
     const firstRootOuId = data?.organizationUnits[0]?.id;
     if (firstRootOuId) onChange(firstRootOuId);
   }, [autoSelectFirst, rootOuId, isProjectMode, value, data, onChange]);
