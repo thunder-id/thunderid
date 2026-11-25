@@ -141,6 +141,7 @@ const (
 	userInputRoles             = "roles"
 	userInputOTP               = "otp"
 	userInputTOTP              = "totp"
+	userInputPasskeyError      = "passkeyError"
 	userInputMagicLinkToken    = "token"
 	userInputConsentDecisions  = "consent_decisions"
 	userInputLoginHint         = "login_hint"
