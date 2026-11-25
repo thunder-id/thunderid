@@ -49,7 +49,7 @@ The flow proceeds in three phases:
 | Backchannel authentication endpoint | `POST /oauth2/bc-authorize` |
 | Token endpoint | `POST /oauth2/token` |
 | Grant type | `urn:openid:params:grant-type:ciba` |
-| Client type | Confidential clients only |
+| Client type | Confidential clients only. A public client, which uses the `none` authentication method, cannot be saved with the CIBA grant and is refused at `bc-authorize` with `invalid_client` |
 | User hint | Exactly one of `login_hint` or `id_token_hint` must be provided. The specification also defines `login_hint_token`, but it is not yet supported; the server returns `invalid_request` when provided. |
 | Poll mode | Only poll mode is supported; push mode is not implemented |
 | Default `expires_in` | 120 seconds |

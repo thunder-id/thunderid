@@ -26,6 +26,7 @@ import {useState, useCallback, useMemo, type SyntheticEvent, type JSX, type Reac
 import {useTranslation} from 'react-i18next';
 import {Link, useLocation, useNavigate, useParams} from 'react-router';
 import RouteConfig from '../../../configs/RouteConfig';
+import {isPublicClientWithCiba} from '../../applications/utils/oauth2Rules';
 import useGetAgent from '../api/useGetAgent';
 import useUpdateAgent from '../api/useUpdateAgent';
 import ShowClientSecret from '../components/create-agent/ShowClientSecret';
@@ -230,8 +231,14 @@ export default function AgentEditPage(): JSX.Element {
   const isMissingAllowedUserType = hasAuthorizationCodeGrant && allowedUserTypes.length === 0;
   const isMissingCertificate =
     oauth2Config?.tokenEndpointAuthMethod === 'private_key_jwt' && !oauth2Config?.certificate?.value;
+  // The server refuses a public client with the CIBA grant, stored earlier or set up here.
+  const hasPublicClientWithCiba = isPublicClientWithCiba(oauth2Config);
   const hasAnyValidationError =
-    hasAnyOtherValidationError || isMissingRedirectUri || isMissingAllowedUserType || isMissingCertificate;
+    hasAnyOtherValidationError ||
+    isMissingRedirectUri ||
+    isMissingAllowedUserType ||
+    isMissingCertificate ||
+    hasPublicClientWithCiba;
 
   // List every failing check by name rather than a single generic message, so the user knows
   // exactly what to fix instead of guessing which tab has the problem.
@@ -246,6 +253,14 @@ export default function AgentEditPage(): JSX.Element {
   }
   if (isMissingCertificate) {
     validationIssues.push(t('agents:edit.page.validation.missingCertificate', 'add a certificate'));
+  }
+  if (hasPublicClientWithCiba) {
+    validationIssues.push(
+      t(
+        'agents:edit.page.validation.publicClientWithCiba',
+        'remove the CIBA grant, because a public client cannot use it',
+      ),
+    );
   }
   if (hasAnyOtherValidationError) {
     validationIssues.push(t('agents:edit.page.validation.tokenSettings', 'fix the token settings'));

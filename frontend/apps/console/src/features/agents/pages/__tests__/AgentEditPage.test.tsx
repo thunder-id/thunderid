@@ -618,6 +618,40 @@ describe('AgentEditPage', () => {
       expect(screen.getByText('Before saving, add a redirect URI.')).toBeInTheDocument();
     });
 
+    it('names a public client that holds the CIBA grant as the reason Save is blocked', async () => {
+      const user = userEvent.setup();
+      mockUseGetAgent.mockReturnValue({
+        data: {
+          ...baseAgent,
+          allowedUserTypes: ['employee'],
+          inboundAuthConfig: [
+            {
+              type: 'oauth2' as const,
+              config: {
+                grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+                responseTypes: ['code'],
+                redirectUris: ['https://example.com/cb'],
+                publicClient: true,
+                clientId: 'client-id-xyz',
+              },
+            },
+          ],
+        },
+        isLoading: false,
+        error: null,
+        isError: false,
+        refetch: mockRefetch,
+      });
+
+      render(<AgentEditPage />);
+      await triggerAChange(user);
+
+      expect(
+        screen.getByText('Before saving, remove the CIBA grant, because a public client cannot use it.'),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    });
+
     it('enables Save once a redirect URI and an allowed user type are both set', async () => {
       const user = userEvent.setup();
       mockUseGetAgent.mockReturnValue({

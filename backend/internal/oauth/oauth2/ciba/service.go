@@ -90,6 +90,13 @@ func (s *cibaService) InitiateBackchannelAuth(
 			Message: "The client is not authorized to use the CIBA grant type",
 		}
 	}
+	// CIBA requires a confidential client.
+	if oauthApp.TokenEndpointAuthMethod == providers.TokenEndpointAuthMethodNone {
+		return nil, &CIBAError{
+			Code:    oauth2const.ErrorInvalidClient,
+			Message: "The CIBA grant type requires a confidential client",
+		}
+	}
 
 	scopes := utils.ParseStringArray(request.Scope, " ")
 	if validationErr := validateBackchannelAuthRequest(request, scopes); validationErr != nil {
