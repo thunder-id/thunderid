@@ -397,6 +397,34 @@ func (ts *AgentAPITestSuite) TestCreateAgent_MissingType() {
 	ts.Assert().Equal(http.StatusBadRequest, resp.StatusCode)
 }
 
+func (ts *AgentAPITestSuite) TestCreateAgent_PublicClientWithCIBAIsRejected() {
+	agent := Agent{
+		OUID:       testOUID,
+		Type:       "default",
+		Name:       "public-ciba-agent",
+		AuthFlowID: defaultAuthFlowID,
+		InboundAuthConfig: []InboundAuthConfig{{
+			Type: "oauth2",
+			Config: &OAuthAgentConfig{
+				ClientID:                "public-ciba-agent-client",
+				RedirectURIs:            []string{"https://localhost:3000/callback"},
+				GrantTypes:              []string{"authorization_code", "urn:openid:params:grant-type:ciba"},
+				ResponseTypes:           []string{"code"},
+				TokenEndpointAuthMethod: "none",
+				PKCERequired:            true,
+				PublicClient:            true,
+			},
+		}},
+	}
+	resp, err := doPost(testServerURL+agentBasePath, agent)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Assert().Equal(http.StatusBadRequest, resp.StatusCode)
+	body := readBody(resp)
+	ts.Assert().Contains(body, "AGT-1021")
+	ts.Assert().Contains(body, "requires a confidential client")
+}
+
 func (ts *AgentAPITestSuite) TestCreateAgent_DuplicateName() {
 	// Using the primary agent name which already exists.
 	dup := Agent{OUID: testOUID, Type: "default", Name: createdAgentName}
