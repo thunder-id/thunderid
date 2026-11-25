@@ -743,6 +743,80 @@ func (_c *sharingPolicyStoreInterfaceMock_ListAllPoliciesForResource_Call) RunAn
 	return _c
 }
 
+// ListOverlayValuesForOU provides a mock function for the type sharingPolicyStoreInterfaceMock
+func (_mock *sharingPolicyStoreInterfaceMock) ListOverlayValuesForOU(ctx context.Context, rt ResourceType, ouID string) ([]OverlayValueEntry, error) {
+	ret := _mock.Called(ctx, rt, ouID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListOverlayValuesForOU")
+	}
+
+	var r0 []OverlayValueEntry
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ResourceType, string) ([]OverlayValueEntry, error)); ok {
+		return returnFunc(ctx, rt, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ResourceType, string) []OverlayValueEntry); ok {
+		r0 = returnFunc(ctx, rt, ouID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]OverlayValueEntry)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ResourceType, string) error); ok {
+		r1 = returnFunc(ctx, rt, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListOverlayValuesForOU'
+type sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call struct {
+	*mock.Call
+}
+
+// ListOverlayValuesForOU is a helper method to define mock.On call
+//   - ctx context.Context
+//   - rt ResourceType
+//   - ouID string
+func (_e *sharingPolicyStoreInterfaceMock_Expecter) ListOverlayValuesForOU(ctx any, rt any, ouID any) *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call {
+	return &sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call{Call: _e.mock.On("ListOverlayValuesForOU", ctx, rt, ouID)}
+}
+
+func (_c *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call) Run(run func(ctx context.Context, rt ResourceType, ouID string)) *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ResourceType
+		if args[1] != nil {
+			arg1 = args[1].(ResourceType)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call) Return(overlayValueEntrys []OverlayValueEntry, err error) *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call {
+	_c.Call.Return(overlayValueEntrys, err)
+	return _c
+}
+
+func (_c *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call) RunAndReturn(run func(ctx context.Context, rt ResourceType, ouID string) ([]OverlayValueEntry, error)) *sharingPolicyStoreInterfaceMock_ListOverlayValuesForOU_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListOverlayValuesForResource provides a mock function for the type sharingPolicyStoreInterfaceMock
 func (_mock *sharingPolicyStoreInterfaceMock) ListOverlayValuesForResource(ctx context.Context, rt ResourceType, resourceID string) (map[string]map[string][]string, error) {
 	ret := _mock.Called(ctx, rt, resourceID)

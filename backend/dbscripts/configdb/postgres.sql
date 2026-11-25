@@ -733,6 +733,8 @@ CREATE TABLE "RESOURCE_OVERLAY_VALUE" (
     PRIMARY KEY (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, OU_ID, FIELD_KEY)
 );
 
+CREATE INDEX idx_resource_overlay_value_ou ON "RESOURCE_OVERLAY_VALUE" (DEPLOYMENT_ID, RESOURCE_TYPE, OU_ID);
+
 -- Table to store notification templates. Content is a single JSON document so a new channel can
 -- introduce its own content fields without a schema migration; the per-channel shape is validated at
 -- the service layer. HANDLE is the immutable, unique reference for a template within a channel and is
