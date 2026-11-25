@@ -194,6 +194,33 @@ describe('OAuth2ConfigSection', () => {
 
       expect(screen.getByText('applications:edit.advanced.labels.publicClient')).toBeInTheDocument();
     });
+
+    it('should disable the public client switch and explain why when the CIBA grant is selected', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code', 'urn:openid:params:grant-type:ciba'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      expect(screen.getByLabelText('applications:edit.advanced.labels.publicClient')).toBeDisabled();
+      expect(screen.getByText('applications:edit.advanced.publicClient.incompatibleWithCiba')).toBeInTheDocument();
+    });
+
+    it('should keep the public client switch available with the authorization code grant only', () => {
+      const oauth2Config: OAuth2Config = {
+        grantTypes: ['authorization_code'],
+        responseTypes: ['code'],
+        pkceRequired: false,
+        publicClient: false,
+      };
+
+      render(<OAuth2ConfigSection oauth2Config={oauth2Config} onOAuth2ConfigChange={vi.fn()} />);
+
+      expect(screen.getByLabelText('applications:edit.advanced.labels.publicClient')).toBeEnabled();
+    });
   });
 
   describe('PKCE Requirement Status', () => {

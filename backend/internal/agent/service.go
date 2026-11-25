@@ -1653,6 +1653,12 @@ func translateOAuthValidationError(err error) *tidcommon.ServiceError {
 			Key:          "error.agentservice.client_credentials_cannot_use_none_auth_description",
 			DefaultValue: "client_credentials grant type cannot use 'none' authentication method",
 		})
+	case errors.Is(err, inboundclient.ErrOAuthClientCIBACannotUseNoneAuth):
+		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
+			Key: "error.agentservice.ciba_cannot_use_none_auth_description",
+			DefaultValue: "CIBA grant type requires a confidential client and cannot use 'none' " +
+				"token endpoint authentication method",
+		})
 
 	// OAuth: public client
 	case errors.Is(err, inboundclient.ErrOAuthPublicClientMustUseNoneAuth):
