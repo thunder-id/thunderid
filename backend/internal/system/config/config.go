@@ -594,6 +594,31 @@ func (c OAuthConfig) ToEngineConfig() engineconfig.OAuthConfig {
 	}
 }
 
+// OAuthConfigFromEngine builds an OAuthConfig from an engineconfig.OAuthConfig value.
+// The engine-only fields on the input are dropped.
+func OAuthConfigFromEngine(c engineconfig.OAuthConfig) OAuthConfig {
+	return OAuthConfig{
+		RefreshToken:             c.RefreshToken,
+		AuthorizationCode:        c.AuthorizationCode,
+		AuthorizationRequest:     c.AuthorizationRequest,
+		DCR:                      c.DCR,
+		PAR:                      c.PAR,
+		DPoP:                     c.DPoP,
+		AuthClass:                c.AuthClass,
+		CIBA:                     c.CIBA,
+		ClientAssertion:          c.ClientAssertion,
+		Revocation:               c.Revocation,
+		TokenExchange:            c.TokenExchange,
+		AllowWildcardRedirectURI: c.AllowWildcardRedirectURI,
+		AllowedGrantTypes:        c.AllowedGrantTypes,
+		AllowedResponseTypes:     c.AllowedResponseTypes,
+		AllowedAuthMethods:       c.AllowedAuthMethods,
+		SendServerErrorsToClient: c.SendServerErrorsToClient,
+		TokenRevocation:          c.TokenRevocation,
+		Logout:                   c.Logout,
+	}
+}
+
 // Config holds the complete configuration details of the server.
 type Config struct {
 	Server               engineconfig.ServerConfig         `yaml:"server"                json:"server"`
