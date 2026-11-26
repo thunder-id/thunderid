@@ -92,6 +92,8 @@ const (
 	ExecutorModeRoleUnshare          = executormeta.ExecutorModeRoleUnshare
 	ExecutorModeMandateRemoval       = executormeta.ExecutorModeMandateRemoval
 
+	ExecutorModeResourceServerUnshare = executormeta.ExecutorModeResourceServerUnshare
+
 	ExecutorModeUnlock    = executormeta.ExecutorModeUnlock
 	ExecutorModeSuspend   = executormeta.ExecutorModeSuspend
 	ExecutorModeUnsuspend = executormeta.ExecutorModeUnsuspend

@@ -16,6 +16,7 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
@@ -122,6 +123,34 @@ func (s *SharingTestSuite) TestDeclarationSharesTheWholeServer() {
 		Kind:    sharing.FieldHierarchy,
 		Default: &sharing.OverlayRule{Editable: false},
 	}}, decl.Fields(), "with no rule a reached unit gets every permission, fixed")
+}
+
+// The units that lose the resource server run the unshare flow once, which revokes the tokens issued there for it.
+func (s *SharingTestSuite) TestUnshareRevocationFlow() {
+	s.Equal(sharing.UnshareFlow{Handle: "system-resource-server-unshare-pre",
+		ResourceInput: "targetResourceServerId", EveryUnit: true},
+		newResourceServerSharingDeclaration(s.svc).UnshareRevocationFlow())
+}
+
+// The audience a unit loses with the resource server is the resource server's identifier.
+func (s *SharingTestSuite) TestGetUnshareRevocationTarget() {
+	s.Run("the resource server's identifier", func() {
+		s.serverExists()
+
+		target, svcErr := s.svc.GetUnshareRevocationTarget(context.Background(), testSharingServerID)
+
+		s.Require().Nil(svcErr)
+		s.Equal(&revocation.AccessRevocationTarget{Audiences: []string{"booking"}}, target)
+	})
+	s.Run("a resource server that does not exist", func() {
+		s.serverMissing()
+
+		target, svcErr := s.svc.GetUnshareRevocationTarget(context.Background(), testSharingServerID)
+
+		s.Nil(target)
+		s.Require().NotNil(svcErr)
+		s.Equal(ErrorResourceServerNotFound.Code, svcErr.Code)
+	})
 }
 
 func (s *SharingTestSuite) TestFieldDelimiter() {
@@ -1031,6 +1060,10 @@ func (s *SharingTestSuite) TestTakingTheServerFromAUnitThatUsesIt() {
 	})
 	s.Run("the refusal keeps its own code", func() {
 		s.Equal(errorResourceServerUsedInOU.Code, translateSharingError(&errorResourceServerUsedInOU).Code)
+	})
+	s.Run("too many revocation entries keeps its own code", func() {
+		s.Equal(revocation.ErrorEntryLimitExceeded.Code,
+			translateSharingError(&revocation.ErrorEntryLimitExceeded).Code)
 	})
 }
 

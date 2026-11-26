@@ -1679,11 +1679,11 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CredentialSetter() {
 	}
 }
 
-// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
-// flow.
+// The access change validator plans a role permission change, a role unshare, a resource server unshare or a mandate
+// removal only in a system flow.
 func (s *ValidatorTestSuite) TestValidateModeFlowTypes_AccessChangeValidator() {
 	for _, mode := range []string{executor.ExecutorModeRolePermissionRemoval, executor.ExecutorModeRoleUnshare,
-		executor.ExecutorModeMandateRemoval} {
+		executor.ExecutorModeResourceServerUnshare, executor.ExecutorModeMandateRemoval} {
 		s.Run(mode, func() {
 			nodes := companionNodes(executor.ExecutorNameAccessChangeValidator)
 			nodes[1].Executor.Mode = mode

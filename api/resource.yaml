@@ -691,6 +691,14 @@ paths:
         its `excludedOuIds`. A section naming units can add or drop them, but cannot become one that reaches
         a whole group.
 
+        An edit that takes the resource server away from an organization unit revokes every token issued
+        there for it that carries a scope, whoever holds it. Only a token that states its unit in its `ouId`
+        claim is revoked; one that states none stays valid until it expires. If revoking before the change
+        fails, the policy is left as it was. If revoking after it fails, the change is saved but the request
+        returns an error.
+        The change is refused, and the policy kept, with `RVS-1001` when revoking needs more entries than
+        one change may record.
+
         Refused for resource servers that load from resource files only.
       requestBody:
         $ref: '#/components/requestBodies/ResourceServerSharingPolicyUpdate'
@@ -704,7 +712,7 @@ paths:
         "404":
           $ref: '#/components/responses/ResourceServerSharingPolicyNotFound'
         "409":
-          $ref: '#/components/responses/ResourceServerSharingPolicyConflict'
+          $ref: '#/components/responses/ResourceServerSharingPolicyUpdateConflict'
         "500":
           $ref: '#/components/responses/ResourceServerSharingServerError'
     delete:
@@ -712,7 +720,13 @@ paths:
         - Resource Server Sharing
       summary: Delete a sharing policy
       description: |
-        Removes the policy and the policies its sharees issued beneath it.
+        Removes the policy and the policies its sharees issued beneath it. In each organization unit that
+        loses the resource server, every token issued there for it that carries a scope is revoked, whoever
+        holds it. Only a token that states its unit in its `ouId` claim is revoked; one that states none stays
+        valid until it expires. If revoking before the change fails, the policy is left as it was. If revoking
+        after it fails, the change is saved but the request returns an error.
+        The change is refused, and the policy kept, with `RVS-1001` when revoking needs more entries than
+        one change may record.
 
         A declared policy cannot be deleted here. Its existence belongs to the resource file that declares
         it, so it goes away by being removed from that file. Where resource servers load from resource files
@@ -726,6 +740,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/ResourceServerSharingNotFound'
+        "409":
+          $ref: '#/components/responses/ResourceServerSharingPolicyDeleteConflict'
         "500":
           $ref: '#/components/responses/ResourceServerSharingServerError'
 
@@ -2966,6 +2982,16 @@ components:
                 description:
                   key: "error.resourceservice.resource_server_used_in_ou_description"
                   defaultValue: "Roles of an organization unit this change takes the resource server from still hold its permissions. Remove those permissions from the roles first"
+            revocationEntryLimitExceeded:
+              summary: Revoking the tokens needs more entries than one change may record
+              value:
+                code: "RVS-1001"
+                message:
+                  key: "error.revocationservice.entry_limit_exceeded"
+                  defaultValue: "Too many revocation entries"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 12000 revocation entries, more than the 10000 allowed for one change"
     ResourceServerSharingPolicyDeleteBadRequest:
       description: The policy exists but is not this endpoint's to remove.
       content:
@@ -3013,6 +3039,16 @@ components:
                 description:
                   key: "error.resourceservice.resource_server_used_in_ou_description"
                   defaultValue: "Roles of an organization unit this change takes the resource server from still hold its permissions. Remove those permissions from the roles first"
+            revocationEntryLimitExceeded:
+              summary: Revoking the tokens needs more entries than one change may record
+              value:
+                code: "RVS-1001"
+                message:
+                  key: "error.revocationservice.entry_limit_exceeded"
+                  defaultValue: "Too many revocation entries"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 12000 revocation entries, more than the 10000 allowed for one change"
     ResourceServerOverlayRulesBadRequest:
       description: The request does not say which organization unit to resolve for.
       content:
@@ -3125,6 +3161,48 @@ components:
                 description:
                   key: "error.resourceservice.sharing_policy_version_mismatch_description"
                   defaultValue: "The sharing policy changed since it was read; read it again and retry the edit"
+    ResourceServerSharingPolicyUpdateConflict:
+      description: |
+        The policy is stale, or the resource server's sharing changed while its tokens were being revoked.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            staleVersion:
+              summary: An edit against a stale version
+              value:
+                code: "RES-1032"
+                message:
+                  key: "error.resourceservice.sharing_policy_version_mismatch"
+                  defaultValue: "Sharing policy version mismatch"
+                description:
+                  key: "error.resourceservice.sharing_policy_version_mismatch_description"
+                  defaultValue: "The sharing policy changed since it was read; read it again and retry the edit"
+            sharingChangedDuringRevocation:
+              summary: The resource server's sharing changed while its tokens were being revoked
+              value:
+                code: "RES-1032"
+                message:
+                  key: "error.resourceservice.sharing_policy_version_mismatch"
+                  defaultValue: "Sharing policy version mismatch"
+                description:
+                  key: "error.sharingservice.sharing_changed_during_revocation_description"
+                  defaultValue: "The resource's sharing changed while access was being revoked; retry the change"
+    ResourceServerSharingPolicyDeleteConflict:
+      description: The resource server's sharing changed while its tokens were being revoked. Retry the delete.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "RES-1032"
+            message:
+              key: "error.resourceservice.sharing_policy_version_mismatch"
+              defaultValue: "Sharing policy version mismatch"
+            description:
+              key: "error.sharingservice.sharing_changed_during_revocation_description"
+              defaultValue: "The resource's sharing changed while access was being revoked; retry the change"
     ResourceServerSharingServerError:
       description: Internal server error
       content:

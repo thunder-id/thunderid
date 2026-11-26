@@ -2441,6 +2441,8 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.provisioning_failed_desc": "An error occurred while provisioning the {{param(entity)}}",
 	"flows.executor.errors.required_input_empty": "Required input is empty",
 	"flows.executor.errors.required_input_empty_desc": "The {{param(input)}} input is required and must not be empty",
+	"flows.executor.errors.resource_server_unshare_not_allowed": "Resource server unshare not allowed",
+	"flows.executor.errors.resource_server_unshare_not_allowed_description": "The tokens the organization units lose with the resource server could not be found",
 	"flows.executor.errors.role_assignment_failed": "Role assignment failed",
 	"flows.executor.errors.role_assignment_failed_desc": "The share was applied, but the selected roles could not be assigned",
 	"flows.executor.errors.role_assignment_removal_not_allowed": "Role assignment removal not allowed",

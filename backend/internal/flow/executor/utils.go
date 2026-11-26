@@ -738,6 +738,18 @@ func entityScopeOUCriterion(entityID string, scope revocation.AudienceScope, ouI
 		Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}
 }
 
+// decodeOUIDs reads the organization units an input lists as a JSON array, refusing an empty list or unit.
+func decodeOUIDs(encoded string) ([]string, error) {
+	var ouIDs []string
+	if err := json.Unmarshal([]byte(encoded), &ouIDs); err != nil {
+		return nil, fmt.Errorf("failed to decode the organization units: %w", err)
+	}
+	if len(ouIDs) == 0 || slices.Contains(ouIDs, "") {
+		return nil, fmt.Errorf("organization units are required")
+	}
+	return ouIDs, nil
+}
+
 // isClientDeletionPlan reports whether the plan removes a client, the only case that detaches session
 // participation: an inbound client's deletion, or an application deletion an administration flow plans. A secret
 // rotation does not: the session is still legitimately the user's.

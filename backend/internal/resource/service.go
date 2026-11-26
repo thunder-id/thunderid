@@ -123,6 +123,10 @@ type ResourceServiceInterface interface {
 	// ValidateDeleteAction reports whether the action may be deleted and returns the scope it retires.
 	ValidateDeleteAction(ctx context.Context, resourceServerID string, resourceID *string,
 		id string) (*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
+	// GetUnshareRevocationTarget returns the audience whose tokens an organization unit losing the resource server
+	// loses with it.
+	GetUnshareRevocationTarget(ctx context.Context, resourceServerID string) (
+		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
 	ValidatePermissions(
 		ctx context.Context, resourceServerID string, permissions []string,
 	) ([]string, *tidcommon.ServiceError)
@@ -1983,6 +1987,17 @@ func (rs *resourceService) publishEvent(ctx context.Context, name, targetType st
 		eventbus.NewEvent(ctx, name).With(audit.ChangePayload(ctx, target, action, svcErr)))
 }
 
+// GetUnshareRevocationTarget returns the resource server's identifier to revoke, read without an access check.
+func (rs *resourceService) GetUnshareRevocationTarget(
+	ctx context.Context, resourceServerID string,
+) (*revocation.AccessRevocationTarget, *tidcommon.ServiceError) {
+	resourceServer, svcErr := rs.getResourceServer(ctx, resourceServerID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	return &revocation.AccessRevocationTarget{Audiences: []string{resourceServer.Identifier}}, nil
+}
+
 // ValidateDeleteAction runs DeleteAction's checks and returns the action's scope, revoked deployment-wide.
 func (rs *resourceService) ValidateDeleteAction(
 	ctx context.Context,
@@ -2452,9 +2467,10 @@ func (rs *resourceService) resolveUpdateOU(ctx context.Context, existingOUID str
 }
 
 // translateSharingError maps a sharing framework error into this service's own codes, except a refusal this
-// package's sharing hooks raise.
+// package's sharing hooks raise and the revocation an unshare runs refusing a change that needs too many entries.
 func translateSharingError(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
-	if svcErr != nil && slices.Contains(sharingHookRefusals, svcErr.Code) {
+	if svcErr != nil && (slices.Contains(sharingHookRefusals, svcErr.Code) ||
+		svcErr.Code == revocation.ErrorEntryLimitExceeded.Code) {
 		return svcErr
 	}
 	return sharingErrors.Translate(svcErr)

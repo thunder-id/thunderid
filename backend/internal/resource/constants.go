@@ -3,10 +3,13 @@
 
 package resource
 
-// The system flows this service runs, by handle, before a change is written and after, and the inputs
-// naming the action they act on.
+// The system flows this service runs, and the one the sharing service runs for it, by handle, before a change is
+// written and after, and the inputs naming what they act on.
 const (
 	systemFlowActionDeletePre = "system-action-delete-pre"
+	// systemFlowResourceServerUnsharePre revokes, in a unit a sharing change takes the resource server from, every
+	// token issued there for it.
+	systemFlowResourceServerUnsharePre = "system-resource-server-unshare-pre"
 	// systemFlowRevocationPost follows every change whose pre flow revokes up to a cutoff, moving the
 	// cutoff past the write.
 	systemFlowRevocationPost      = "system-revocation-post"

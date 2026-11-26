@@ -981,6 +981,7 @@ describe('ResourceServerEditPage', () => {
         resourcePath: 'resource-servers/rs-1',
         enabled: false,
         wordingNamespace: 'resourceServers',
+        revokesOnUnshare: true,
       });
 
       openAccessTab();
@@ -1004,6 +1005,7 @@ describe('ResourceServerEditPage', () => {
         resourcePath: 'resource-servers/rs-2',
         enabled: false,
         wordingNamespace: 'resourceServers',
+        revokesOnUnshare: true,
       });
       expect(screen.getByRole('tab', {name: 'Resources'})).toHaveAttribute('aria-selected', 'true');
     });

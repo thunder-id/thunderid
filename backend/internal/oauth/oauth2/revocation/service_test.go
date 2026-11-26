@@ -320,7 +320,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_UsesCutoffAsRevoked
 
 func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_WritesTheOrganizationUnitScopedTypes() {
 	types := []CriterionType{CriterionTypeSubjectOU, CriterionTypeApplicationKeyOU, CriterionTypeEntityScopeOU,
-		CriterionTypeEntityScopeSubtreeOU}
+		CriterionTypeEntityScopeSubtreeOU, CriterionTypeAudienceOU}
 	store := newRevocationStoreInterfaceMock(s.T())
 	store.On("insertCriteria", mock.Anything, mock.MatchedBy(func(rows []revocationCriterion) bool {
 		if len(rows) != len(types) {
