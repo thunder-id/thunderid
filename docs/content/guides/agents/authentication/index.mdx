@@ -26,7 +26,7 @@ A client secret is issued when the agent has an OAuth 2.0 configuration, which t
 - **Console:** on the **Credentials** tab, click **Regenerate secret**. The new secret is shown once, and the old one stops working immediately.
 - **API:** send `POST /agents/{id}/client-secret/regenerate`. The server generates the new secret and returns it once in the response. It needs the same permission as updating the agent.
 
-When token revocation is on (`oauth.token_revocation.enabled`, the default), regenerating the secret also revokes the tokens the old secret issued, as described in [Token Revocation](../../protocols/oauth-oidc/token-revocation.mdx#client-deletion-and-secret-regeneration). With token revocation off, those tokens stay valid until they expire. A personal agent's secret cannot be regenerated.
+When token revocation is on (`oauth.token_revocation.enabled`, the default), regenerating the secret also revokes the tokens the old secret issued, as described in [Token Revocation](../../protocols/oauth-oidc/token-revocation.mdx#client-deletion-and-secret-regeneration). With token revocation off, those tokens stay valid until they expire. A personal agent's secret cannot be regenerated. An administrator cannot update a personal agent at all, including its secret and public key: only its owner changes it, and an administrator can suspend or delete it.
 
 Rotating the secret refreshes the agent's credential only. It does not change the agent's identity, its ID, or the access it has been granted.
 
@@ -47,4 +47,6 @@ See [Client Authentication Methods](../../protocols/oauth-oidc/client-authentica
 <ProductName /> agents are confidential clients, each holding its own credential (a client secret or a signed key). Because an agent runs unattended and acts on its own behalf, it must prove its own identity to the authorization server, and only a client-held credential can do that. This is what makes an agent's actions attributable to it.
 
 A public client (no secret) cannot prove its own identity, so it cannot use the `client_credentials` grant and can act only in user-delegated flows. Setting `tokenEndpointAuthMethod: none` therefore marks the agent as a public client, which rules out a client secret and the `client_credentials` grant. Both surfaces enforce this: the Console offers `none` but disables it unless the agent uses `authorization_code` without `client_credentials`, and the API rejects the `client_credentials` and `none` combination.
+
+A personal agent is always a confidential client. Setting `publicClient: true` or `tokenEndpointAuthMethod: none` for one fails with `AGT-1071`, whether it is created, imported, or loaded from a declarative resource file.
 :::
