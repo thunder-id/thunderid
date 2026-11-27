@@ -469,6 +469,21 @@ describe('AgentEditPage', () => {
       expect(screen.getByRole('button', {name: /Back to agents/i})).toBeInTheDocument();
     });
 
+    it('keeps the loaded agent when a later read fails', () => {
+      mockUseGetAgent.mockReturnValue({
+        data: baseAgent,
+        isLoading: false,
+        error: new Error('Boom'),
+        isError: true,
+        refetch: mockRefetch,
+      });
+
+      render(<AgentEditPage />);
+
+      expect(screen.queryByText('Failed to load agent')).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', {name: 'Overview'})).toBeInTheDocument();
+    });
+
     it('renders a not-found alert when agent is null', () => {
       mockUseGetAgent.mockReturnValue({
         data: undefined,
