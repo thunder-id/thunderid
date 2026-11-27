@@ -19,7 +19,7 @@ export type ApiAgent = {
   id: string;
   display?: string;
   clientId?: string;
-  owner?: { id: string; idType?: string; isLocal?: boolean };
+  owner?: { id: string; idType?: string; isLocal?: boolean; verified?: boolean; verifiedAt?: string };
   type?: string;
   ouId?: string;
   attributes?: Record<string, unknown>;
@@ -31,10 +31,10 @@ export class AgentsApi {
 
   /**
    * Create an agent of the bootstrap `default` type directly via the API, in the organization unit
-   * that type belongs to.
+   * that type belongs to. Without an owner, the signed-in administrator owns it.
    */
-  async create(name: string): Promise<ApiAgent> {
-    return this.createOfType(await this.defaultTypeOuId(), "default", { name });
+  async create(name: string, owner?: ApiAgent["owner"]): Promise<ApiAgent> {
+    return this.createOfType(await this.defaultTypeOuId(), "default", { name }, owner);
   }
 
   /** The organization unit the bootstrap `default` agent type belongs to. */
@@ -49,9 +49,19 @@ export class AgentsApi {
     return agentType.ouId;
   }
 
-  /** Create an agent of the agent type, in the organization unit, with the attributes. */
-  async createOfType(ouId: string, type: string, attributes: Record<string, unknown>): Promise<ApiAgent> {
-    const response = await sendOk(this.request, "POST", "/agents", { ouId, type, attributes });
+  /** Create an agent of the agent type, in the organization unit, with the attributes and, when given, the owner. */
+  async createOfType(
+    ouId: string,
+    type: string,
+    attributes: Record<string, unknown>,
+    owner?: ApiAgent["owner"],
+  ): Promise<ApiAgent> {
+    const response = await sendOk(this.request, "POST", "/agents", {
+      ouId,
+      type,
+      attributes,
+      ...(owner ? { owner } : {}),
+    });
     return (await response.json()) as ApiAgent;
   }
 

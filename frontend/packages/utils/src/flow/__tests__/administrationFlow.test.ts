@@ -8,12 +8,14 @@ import {
   FlowExecutionFailure,
   findAdministrationFlowId,
   findAdministrationFlows,
+  readSentVerificationLink,
   resolveAdministrationFlowHandle,
   resolveAdministrationFlowHandles,
   resolveAdministrationFlowId,
   resolveAdministrationFlows,
   runAdministrationFlow,
   startAdminInitiatedFlow,
+  type FlowExecutionResponse,
   type HttpLike,
 } from '../administrationFlow';
 
@@ -243,6 +245,43 @@ describe('startAdminInitiatedFlow', () => {
     const http = {request: vi.fn(() => Promise.resolve({}))};
 
     await expect(startAdminInitiatedFlow(http, SERVER, 'flow', {})).resolves.toEqual({});
+  });
+});
+
+describe('readSentVerificationLink', () => {
+  const paused = (additionalData: Record<string, string>) =>
+    ({flowStatus: 'INCOMPLETE', data: {additionalData}}) as FlowExecutionResponse;
+
+  it.each([
+    ['email', {channel: 'email', emailSent: 'true', maskedDestination: 'j•••@example.com'}],
+    ['SMS', {channel: 'sms', smsSent: 'true', maskedDestination: '+9477•••567'}],
+  ])('reads a link sent by %s as the channel and masked destination', (_name, data) => {
+    expect(readSentVerificationLink(paused(data))).toEqual({
+      channel: data.channel,
+      maskedDestination: data.maskedDestination,
+    });
+  });
+
+  it('leaves out a destination the flow does not name', () => {
+    expect(readSentVerificationLink(paused({channel: 'email', emailSent: 'true'}))).toEqual({
+      channel: 'email',
+      maskedDestination: undefined,
+    });
+  });
+
+  it('refuses a pause that sent nothing', () => {
+    expect(() => readSentVerificationLink(paused({channel: 'email', emailSent: 'false'}))).toThrow(
+      new FlowExecutionFailure({}, 'The verification link was not sent'),
+    );
+  });
+
+  it("refuses a pause at another step, and carries a failed step's code", () => {
+    expect(() => readSentVerificationLink(paused({}))).toThrow('The verification flow did not report a sent link');
+
+    const failed = {flowStatus: 'ERROR', error: {code: 'FET-1112'}} as FlowExecutionResponse;
+    expect(() => readSentVerificationLink(failed)).toThrow(
+      expect.objectContaining({code: 'FET-1112'}) as unknown as Error,
+    );
   });
 });
 

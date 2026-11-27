@@ -1443,6 +1443,97 @@ func (suite *FlowMgtAPITestSuite) TestCreateFlow_AttributeVerificationModesArePa
 	})
 }
 
+// On a prepare node, an attribute of owner names the agent owner, which only an administrator-initiated flow can
+// verify: any other flow type that fixes it there is refused with FLM-1023, naming the node, while the shipped
+// agent owner flow, and a self flow fixing a user attribute, save.
+func (suite *FlowMgtAPITestSuite) TestCreateFlow_AgentOwnerVerificationOnlyInAdministratorInitiatedFlows() {
+	selfID, err := testutils.GetFlowIDByHandle("default-self-attribute-verification-flow", "SELF")
+	suite.Require().NoError(err, "the self attribute verification flow must ship")
+	shippedSelf, err := testutils.GetFlow(selfID)
+	suite.Require().NoError(err)
+
+	for name, tc := range map[string]struct {
+		flow   testutils.Flow
+		nodeID string
+	}{
+		"Self flow fixing the agent owner": {
+			flow: withPrepareAttribute(suite.T(), shippedSelf, "owner"), nodeID: "prepare_verification"},
+		"Authentication flow fixing the agent owner": {
+			flow:   withPrepareAttribute(suite.T(), signInWithVerificationModes("prepare", "record"), "owner"),
+			nodeID: "verification_0"},
+	} {
+		suite.Run(name, func() {
+			tc.flow.Name = name
+			tc.flow.Handle = generateUniqueHandle("owner-outside-admin")
+
+			status, respBody := suite.postFlow(tc.flow)
+
+			suite.Require().Equal(http.StatusBadRequest, status, "%s", respBody)
+			var errorResp struct {
+				Code        string `json:"code"`
+				Description struct {
+					Key    string            `json:"key"`
+					Params map[string]string `json:"params"`
+				} `json:"description"`
+			}
+			suite.Require().NoError(json.Unmarshal(respBody, &errorResp))
+			suite.Equal("FLM-1023", errorResp.Code)
+			suite.Equal("error.flowmgtservice.agent_owner_verification_flow_type_description",
+				errorResp.Description.Key, "%s", respBody)
+			suite.Equal(tc.nodeID, errorResp.Description.Params["nodeID"], "%s", respBody)
+		})
+	}
+
+	suite.Run("Administrator-initiated agent owner flow", func() {
+		ownerID, err := testutils.GetFlowIDByHandle("default-admin-agent-owner-verification-flow", "ADMIN_INITIATED")
+		suite.Require().NoError(err, "the agent owner verification flow must ship")
+		owner, err := testutils.GetFlow(ownerID)
+		suite.Require().NoError(err)
+		owner.Name = "Agent Owner Verification Copy"
+		owner.Handle = generateUniqueHandle("owner-copy")
+
+		createdID, err := testutils.CreateFlow(owner)
+
+		suite.Require().NoError(err, "an administrator-initiated flow may verify the agent owner")
+		suite.trackFlow(createdID)
+	})
+
+	suite.Run("Self flow fixing a user attribute", func() {
+		flow := withPrepareAttribute(suite.T(), shippedSelf, "email")
+		flow.Name = "Self Flow Fixing Email"
+		flow.Handle = generateUniqueHandle("self-email")
+
+		createdID, err := testutils.CreateFlow(flow)
+
+		suite.Require().NoError(err, "any flow type may fix a user attribute")
+		suite.trackFlow(createdID)
+	})
+}
+
+// withPrepareAttribute returns a copy of the flow whose AttributeVerificationExecutor prepare nodes fix the
+// attribute they verify with a constant input. The flow passed in is left as it was.
+func withPrepareAttribute(t *testing.T, flow testutils.Flow, attribute string) testutils.Flow {
+	t.Helper()
+
+	copied := withoutFlowNodes(t, flow)
+	nodes, ok := copied.Nodes.([]interface{})
+	if !ok {
+		t.Fatalf("unexpected flow nodes type %T", copied.Nodes)
+	}
+	for _, item := range nodes {
+		node, _ := item.(map[string]interface{})
+		executor, _ := node["executor"].(map[string]interface{})
+		if executor["name"] != "AttributeVerificationExecutor" || executor["mode"] != "prepare" {
+			continue
+		}
+		executor["inputs"] = []interface{}{map[string]interface{}{
+			"identifier": "attribute", "type": "TEXT_INPUT", "required": true,
+			"defaultValue": attribute, "constant": true,
+		}}
+	}
+	return copied
+}
+
 // postFlow posts a flow definition and returns the status and body.
 func (suite *FlowMgtAPITestSuite) postFlow(flow testutils.Flow) (int, []byte) {
 	body, err := json.Marshal(flow)

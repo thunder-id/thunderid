@@ -826,11 +826,14 @@ type AttributeVerificationRequest struct {
 
 // AttributeVerificationPin binds proof to one contact value: an entity's stored value, or a value
 // collected for an entity pending creation, which has no subject until the contact is recorded.
+// SubjectCategory is the category of the entity the contact belongs to, so a refusal can name it even
+// after the entity is gone.
 type AttributeVerificationPin struct {
-	Subject   string              `json:"subject"`
-	Attribute string              `json:"attribute"`
-	Value     string              `json:"value"`
-	Channel   VerificationChannel `json:"channel"`
+	Subject         string              `json:"subject"`
+	Attribute       string              `json:"attribute"`
+	Value           string              `json:"value"`
+	Channel         VerificationChannel `json:"channel"`
+	SubjectCategory EntityCategory      `json:"subjectCategory,omitempty"`
 }
 
 // User represents a user in the system. Status is derived at read time and read-only. LastLoginAt is
@@ -968,6 +971,11 @@ type AgentOwner struct {
 	IDType AgentOwnerIDType `json:"idType,omitempty" yaml:"idType,omitempty"`
 	// IsLocal is empty when the owner does not say, which reads as local.
 	IsLocal AgentOwnerLocality `json:"isLocal,omitempty" yaml:"isLocal,omitempty"`
+	// Verified says, for an owner managed in another identity system, whether it proved control of its email
+	// address or mobile number. VerifiedAt is when it did. The server sets both on reads; they are never
+	// accepted as input, stored with the owner or exported.
+	Verified   *bool  `json:"verified,omitempty"   yaml:"-"`
+	VerifiedAt string `json:"verifiedAt,omitempty" yaml:"-"`
 }
 
 // Local reports whether the owner is an entity of this deployment. An owner whose locality is a
