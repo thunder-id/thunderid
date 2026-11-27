@@ -97,6 +97,9 @@ func (tb *tokenBuilder) BuildAccessToken(
 	if claimsErr != nil {
 		return nil, fmt.Errorf("failed to build access token claims: %w", claimsErr)
 	}
+	if err := tb.addActorOwnerClaims(ctx, tokenCtx, jwtClaims); err != nil {
+		return nil, err
+	}
 
 	tokenType := constants.TokenTypeBearer
 	if tokenCtx.DPoPJkt != "" {
@@ -508,6 +511,43 @@ func clientSubjectType(oauthApp *providers.OAuthClient) string {
 	default:
 		return ""
 	}
+}
+
+// addActorOwnerClaims adds the owner claims the acting agent's token configuration selects, owner and
+// owner_verified, to the act claim of a token the agent obtains for someone else, so a resource server
+// can see who is accountable for the agent acting. It applies only when the actor is the requesting
+// client itself, as this server issued it: an actor an external identity provider or another issuer
+// names is not this agent, even when its sub equals the agent's ID.
+func (tb *tokenBuilder) addActorOwnerClaims(ctx context.Context, tokenCtx *AccessTokenBuildContext,
+	claims map[string]interface{}) error {
+	actor := tokenCtx.ActorClaims
+	if actor == nil || tokenCtx.OAuthApp == nil || actor.Sub != tokenCtx.OAuthApp.ID || actor.SourceIDP != "" ||
+		(actor.Iss != "" && actor.Iss != tb.cfg.JWT.Issuer) {
+		return nil
+	}
+	names := clientConfigAttributeNames(tokenCtx.OAuthApp)
+	if !slices.Contains(names, constants.ClaimOwner) && !slices.Contains(names, constants.ClaimOwnerVerified) {
+		return nil
+	}
+	act, ok := claims[constants.ClaimAct].(map[string]interface{})
+	if !ok {
+		return nil
+	}
+
+	entity, err := fetchClientEntity(ctx, tokenCtx.OAuthApp, tb.actorProvider)
+	if err != nil {
+		return err
+	}
+	systemClaims, err := resolveClientSystemAttributes(tokenCtx.OAuthApp, entity)
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{constants.ClaimOwner, constants.ClaimOwnerVerified} {
+		if value, found := systemClaims[name]; found {
+			act[name] = value
+		}
+	}
+	return nil
 }
 
 // buildActorClaim builds the actor claim for token exchange.

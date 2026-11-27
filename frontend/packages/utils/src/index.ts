@@ -72,6 +72,7 @@ export {
   resolveAdministrationFlowHandles,
   resolveAdministrationFlowId,
   resolveAdministrationFlows,
+  readSentVerificationLink,
   runAdministrationFlow,
   startAdminInitiatedFlow,
 } from './flow/administrationFlow';
@@ -84,5 +85,6 @@ export type {
   FlowI18nMessage,
   FlowListResponse,
   HttpLike,
+  SentVerificationLink,
   ServerConfigLayers,
 } from './flow/administrationFlow';

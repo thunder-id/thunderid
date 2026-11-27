@@ -15,6 +15,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
+	entitypkg "github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/idp"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
@@ -469,14 +470,17 @@ func builderOwnedClaimNames() map[string]bool {
 
 // FilterAttributesByAllowList returns the subset of attrs whose keys are listed in the given
 // sub-config's Attributes allow-list. Returns an empty map when the sub-config or its allow-list
-// is empty. Used by grant handlers to resolve a user subject's access token attributes.
+// is empty. Used by grant handlers to resolve a user subject's access token attributes. owner_verified
+// is never copied from an attribute: only the server states it, for an agent's own token.
 func FilterAttributesByAllowList(
 	attrs map[string]interface{}, subConfig *providers.AccessTokenSubConfig,
 ) map[string]interface{} {
 	if subConfig == nil {
 		return make(map[string]interface{})
 	}
-	return filterAttributes(attrs, subConfig.Attributes)
+	filtered := filterAttributes(attrs, subConfig.Attributes)
+	delete(filtered, constants.ClaimOwnerVerified)
+	return filtered
 }
 
 // filterAttributes returns the entries of attrs whose names are listed in allowed.
@@ -692,6 +696,11 @@ func resolveClientEntityAttributes(
 		if reserved[name] {
 			continue
 		}
+		// owner_verified asserts that the server verified an agent's owner, so an attribute of the agent cannot
+		// state it, even where the server states no verification.
+		if name == constants.ClaimOwnerVerified && entity.Category == providers.EntityCategoryAgent {
+			continue
+		}
 		if val, ok := allAttrs[name]; ok {
 			filtered[name] = val
 		}
@@ -699,8 +708,8 @@ func resolveClientEntityAttributes(
 	return filtered, nil
 }
 
-// resolveClientSystemAttributes returns the agent system attributes (owner, sub_valid_until) selected by
-// ClientConfig.Attributes, read from Entity.SystemAttributes. Restricted to agent entities so an
+// resolveClientSystemAttributes returns the agent system attributes (owner, owner_verified, sub_valid_until)
+// selected by ClientConfig.Attributes, read from Entity.SystemAttributes. Restricted to agent entities so an
 // application client can never surface these claims regardless of its stored allow-list.
 // sub_valid_until is the stored validUntil, kept in RFC 3339 and surfaced in Unix seconds, as the other
 // time claims are, and is left out when the lifespan does not end.
@@ -726,6 +735,15 @@ func resolveClientSystemAttributes(
 			// An unreadable end is refused at issuance, so it never reaches a token.
 			if end, bounded, err := authnprovidercm.ValidUntilOf(entity.SystemAttributes); err == nil && bounded {
 				filtered[name] = end.Unix()
+			}
+			continue
+		}
+		if name == constants.ClaimOwnerVerified {
+			// Stated only for an owner that can be verified, as the agent's own reads state it: never for a
+			// declarative agent.
+			verifiedAt, verifiable := entitypkg.AgentOwnerVerifiedAt(entity.SystemAttributes)
+			if verifiable && !entity.IsReadOnly {
+				filtered[name] = verifiedAt != ""
 			}
 			continue
 		}

@@ -1386,6 +1386,7 @@ const translations = {
 
     // Edit page (header)
     'edit.page.errorTitle': 'Failed to load agent',
+    'edit.page.refreshError': 'The agent could not be read again, so what is shown may be out of date.',
     'edit.page.typeSchemaError': "The agent's type could not be loaded, so changes can't be saved.",
     'edit.page.notFound': 'Agent not found',
     'edit.page.back': 'Back to agents',
@@ -1451,6 +1452,37 @@ const translations = {
     'owner.errors.tooLong': 'Use at most 256 characters.',
     'owner.errors.email': 'Enter an email address, such as jane@example.com.',
     'owner.errors.mobile': 'Enter the number in international format: a + followed by the country code and number.',
+    'owner.verification.verified': 'Verified on {{date}}',
+    'owner.verification.notVerified': 'Not verified',
+    'owner.verification.send': 'Send verification link',
+    'owner.verification.resend': 'Send a new verification link',
+    'owner.verification.resendLink': 'Resend link',
+    'owner.verification.saveFirst': 'Save the new owner before you send a verification link.',
+    'owner.verification.sendFailed': 'The verification link could not be sent. Please try again.',
+    'owner.verification.sendSuspended': 'Unsuspend the agent to send its owner a verification link.',
+    'owner.verification.sendExpired':
+      "This agent's lifespan has ended, so its owner cannot be sent a verification link.",
+    'owner.verification.tokenClaimHint':
+      "This agent's access token does not carry the verification. To let the APIs it calls check it, add owner_verified to the token on the Tokens tab.",
+    'owner.verification.noFlow':
+      'No owner verification flow is set, so a link cannot be sent. Name one in adminAgentOwnerVerificationFlow in the flow server configuration.',
+    'owner.verification.settingUnreadable':
+      'A verification link cannot be sent from here, because the server configuration could not be read.',
+    'owner.verification.title': 'Ownership verification',
+    'owner.verification.descriptionEmail':
+      'Ask {{owner}} to confirm that they are accountable for this agent. They get a link by email and are verified once they confirm. They do not need an account.',
+    'owner.verification.descriptionMobile':
+      'Ask {{owner}} to confirm that they are accountable for this agent. They get a link by text message and are verified once they confirm. They do not need an account.',
+    'owner.verification.verifiedDescription':
+      '{{owner}} confirmed that they are accountable for this agent. Changing the owner removes the verification.',
+    'owner.verification.sending': 'Sending the verification link',
+    'owner.verification.pending': 'Link sent to the owner.',
+    'owner.verification.pendingTo': 'Link sent to {{destination}}.',
+    'owner.verification.pendingWaiting':
+      'Waiting for the owner to open it and confirm. This page updates when they do.',
+    'owner.verification.pendingStopped': 'The owner has not confirmed yet. Check again later, or resend the link.',
+    'owner.verification.checkNow': 'Check now',
+    'owner.verification.confirmedToast': 'The owner confirmed ownership of this agent',
     'edit.attributes.lifespan.title': 'Lifespan',
     'edit.attributes.lifespan.description':
       'When this agent stops being able to authenticate. Tokens issued to it expire no later than this.',
@@ -1656,7 +1688,7 @@ const translations = {
     'edit.tokens.user.jwtBearerAttributes.note': 'Tokens from a redeemed ID-JAG carry no user attributes.',
     'edit.tokens.agent.attributes.title': 'Access token attributes',
     'edit.tokens.agent.attributes.description':
-      'Extra attributes to add to the access token this agent receives for itself.',
+      'Extra attributes to add to the access token this agent receives for itself. A selected owner or owner_verified also appears in the act claim of tokens it obtains for a user.',
     'edit.tokens.agent.attributes.label': 'Add or remove attributes',
     'edit.tokens.agent.attributes.hint': 'Click on agent attributes to add them to its access token.',
     'edit.tokens.agent.attributes.empty':
@@ -1668,6 +1700,13 @@ const translations = {
     'edit.tokens.agent.validity.error': 'Enter a validity period of at least 1 second.',
 
     // Backend error code translations (per agent service error envelope).
+    // Raised by a flow the agent pages start, such as owner verification; scoped here so other features keep
+    // their own copy.
+    'errors.FET-1038':
+      'The flow has no usable email provider on its Send Email step. Select one in the flow, then try again.',
+    'errors.FET-1042':
+      'The flow has no usable notification sender on its Send SMS step. Select one in the flow, then try again.',
+    'errors.FET-1114': 'This agent is suspended. Unsuspend the agent and try again.',
     'errors.AGT-1001': 'The request body is malformed or contains invalid data.',
     'errors.AGT-1002': 'One or more redirect URIs are not valid.',
     'errors.AGT-1003': 'One or more grant types are not supported.',
@@ -4653,7 +4692,7 @@ const translations = {
     'create.type.self.description': 'Let signed-in users manage their own account, such as verifying an email address',
     'create.type.adminInitiated.label': 'Administrator-initiated',
     'create.type.adminInitiated.description':
-      'Let administrators start an action for a user, such as verifying their email address',
+      'Let administrators start an action for a user or an agent, such as verifying an email address',
     'create.template.title': 'Choose a starting template',
     'create.template.recommended': 'Recommended',
     'create.template.search': 'Search templates...',
@@ -4867,6 +4906,26 @@ const translations = {
     'core.executions.ouResolver.directChildrenOnly.label': 'Limit to direct children',
     'core.executions.ouResolver.directChildrenOnly.hint':
       'Only direct children of the parent OU can be selected. Declare an ouHandle input below to select by handle.',
+
+    // Attribute verification executor
+    'core.executions.attributeVerification.description':
+      'Choose whose email address or mobile number this step verifies. The flow then sends it a code or a link, and a Record Verification step marks it verified.',
+    'core.executions.attributeVerification.target.label': 'Whose contact to verify',
+    'core.executions.attributeVerification.target.userAttribute': 'User',
+    'core.executions.attributeVerification.target.agentOwner': 'Agent owner',
+    'core.executions.attributeVerification.attribute.label': 'Attribute to verify',
+    'core.executions.attributeVerification.attribute.placeholder': 'email',
+    'core.executions.attributeVerification.attribute.hint':
+      'An email address or mobile number attribute of the user the request names. The request can name another. Leave it empty to have the request always name one.',
+    'core.executions.attributeVerification.attribute.fixedHint':
+      'An email address or mobile number attribute of the user this flow establishes. The flow fixes it, so a value the user submits cannot change it.',
+    'core.executions.attributeVerification.agentOwner.hint':
+      'The email address or mobile number that names the external owner of the agent the request names. The owner needs no account.',
+    'core.executions.attributeVerification.agentOwner.flowTypeWarning':
+      "Only an administrator-initiated flow can verify an agent owner's contact, so this flow cannot be saved with this choice.",
+    'core.executions.attributeVerification.summary.agentOwner': "Verifies the agent owner's contact",
+    'core.executions.attributeVerification.summary.userAttribute': "Verifies the user's {{attribute}}",
+    'core.executions.attributeVerification.summary.requested': "Verifies the user's contact the request names",
 
     // Invite executor
     'core.executions.invite.description': 'Configure the invite executor mode.',

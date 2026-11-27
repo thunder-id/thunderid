@@ -2455,7 +2455,7 @@ In a sign-up flow, it skips the first two steps. It assigns the roles `roles` na
 
 #### Attribute Verification
 
-Both executors below are `AttributeVerificationExecutor`, selected by the node `mode`. The executor has no default mode. Flow validation accepts it in any flow type, but a flow that has a **Prepare Verification** node must also have a **Record Verification** node, and the reverse. A suspended user fails the node with `FET-1114`, and every other refusal of the user or the value with `FET-1112`. A server error ends the request with a server error instead.
+Both executors below are `AttributeVerificationExecutor`, selected by the node `mode`. The executor has no default mode. Flow validation accepts it in any flow type, but a flow that has a **Prepare Verification** node must also have a **Record Verification** node, and the reverse. A **Prepare Verification** node that verifies an agent owner's contact, with `owner` as the default value of its `attribute` input, is accepted only in an Administrator-initiated flow. A suspended user fails the node with `FET-1114`, and every other refusal of the user or the value with `FET-1112`. A server error ends the request with a server error instead.
 
 <details>
 <summary>Prepare Verification</summary>
@@ -2464,7 +2464,7 @@ Pins the email address or mobile number to verify, so that every later node acts
 
 **When to use:** Before Generate OTP or Generate Invite, in one of these flow types:
 - **Self:** at the start of the flow. The user is the signed-in user whose access token, issued by this deployment, started the flow.
-- **Administrator-initiated:** at the start of the flow, after Validate Permission. The user is the one the administrator names in the `subject` input of the request that starts the flow. The flow keeps that user to the end, so a later request cannot change it. The node refuses a user the administrator may not update, such as a user outside an organization unit administrator's units.
+- **Administrator-initiated:** at the start of the flow, after Validate Permission. The user is the one the administrator names in the `subject` input of the request that starts the flow. The flow keeps that user to the end, so a later request cannot change it. The node refuses a user the administrator may not update, such as a user outside an organization unit administrator's units. When `subject` names an agent and the attribute is `owner`, the node pins the agent's external owner instead, and refuses an agent the administrator may not update. `default-admin-agent-owner-verification-flow` does this.
 - **Recovery:** after Identify User. The user is the one the flow identified.
 - **Registration** and **User Onboarding:** the user is the one the flow established. Before Provisioning creates the user, the node pins the value the flow collected for the attribute, such as the address entered on the sign-up form or the invited address, and **Record Verification** after Provisioning records it for the new user.
 
@@ -2477,13 +2477,13 @@ Always paired with **Record Verification**: a flow that has one without the othe
 - In any other flow type, the node fails.
 
 **Input Configuration:**
-- `attribute` (required): the name of the attribute to verify, such as `email` or `mobile_number`. In a Self or Administrator-initiated flow, supply it when the flow starts, as `default-self-attribute-verification-flow` expects. `default-admin-attribute-verification-flow` sets `defaultValue` to `email` on the input, so a start without it verifies the email address. When it is missing and has no default, the node asks for it. In a Recovery, Registration or User Onboarding flow, fix it on the node with a constant input: list `attribute` in the node's executor `inputs` with `defaultValue` set to the attribute name and `constant` set to `true`, so a submitted value cannot change it. See [Default and Constant Input Values](#default-and-constant-input-values).
+- `attribute` (required): the name of the attribute to verify, such as `email` or `mobile_number`, or `owner` for an agent's external owner in an Administrator-initiated flow, which `default-admin-agent-owner-verification-flow` fixes with a constant input. In a Self or Administrator-initiated flow, supply it when the flow starts, as `default-self-attribute-verification-flow` expects. `default-admin-attribute-verification-flow` sets `defaultValue` to `email` on the input, so a start without it verifies the email address. When it is missing and has no default, the node asks for it. In a Recovery, Registration or User Onboarding flow, fix it on the node with a constant input: list `attribute` in the node's executor `inputs` with `defaultValue` set to the attribute name and `constant` set to `true`, so a submitted value cannot change it. See [Default and Constant Input Values](#default-and-constant-input-values). In the Console, set the input with the node's **Whose contact to verify** setting rather than by hand: **User** sets the attribute as a default that the start request can replace, or leaves it for the request to name, in a Self or Administrator-initiated flow, and fixes it as a constant in every other flow type; **Agent owner** fixes it to `owner`. On a **Prepare Verification** node, `owner` always names the agent owner: a user contact attribute named `owner` can be verified only when the start request names it, and cannot be fixed on a node outside an Administrator-initiated flow.
 
 **How it works:**
 1. Reads the user and the attribute. When the flow returns to this node, it keeps the attribute pinned earlier in the execution.
-2. For an existing user, checks that the user exists, is not a declarative (read-only) user, and that the flow's caller may update the user. A flow that runs with the server's authority may update any user.
-3. Checks that the attribute is a top-level `email` or `mobile` attribute of the user's type, is not a credential, and holds a value.
-4. For an existing user, checks that the user is not suspended. A user under an automatic sign-in lock can verify. Most flows check this before steps 2 and 3, so a suspended user is refused before any event. An Administrator-initiated flow checks it after them, so a caller who may not update the user is not told whether the user is suspended.
+2. For an existing user, checks that the user exists, is not a declarative (read-only) user, and that the flow's caller may update the user. A flow that runs with the server's authority may update any user. For an agent's owner, checks that the agent exists, is not declarative, and that an administrator who may update the agent started the flow; a flow that runs with the server's authority, such as a Self flow, cannot verify an agent's owner.
+3. Checks that the attribute is a top-level `email` or `mobile` attribute of the user's type, is not a credential, and holds a value. For an agent, checks that the attribute is `owner` and the owner is managed in another identity system and named by an email address or mobile number.
+4. For an existing user, or an agent, checks that it is not suspended. A user under an automatic sign-in lock can verify. Most flows check this before steps 2 and 3, so a suspended user is refused before any event. An Administrator-initiated flow checks it after them, so a caller who may not update the user is not told whether the user is suspended.
 5. Pins the attribute, its value and channel, and the user when one exists, and discards any code or link issued before.
 6. Writes the attribute's type, `email` or `mobile`, to runtime data as `recipientType`.
 7. Makes the pinned value the recipient of **Send Email** or **Send SMS**, and returns the channel and the masked contact in the `channel` and `maskedDestination` additional data, such as `email` and `a•••@example.com`, or `sms` and `•••67`.
@@ -2512,13 +2512,16 @@ For an existing user, on the start and on each resend, the node publishes the `A
 - The flow's caller may not update the user, such as a user outside an organization unit administrator's units (`FET-1112`)
 - The user is suspended (`FET-1114`, Account suspended)
 - Attribute is not a top-level `email` or `mobile` attribute of the user's type, is a credential, or holds no value; for a user not created yet, no user type is resolved (`FET-1112`)
+- For an agent: the attribute is not `owner`, the agent is declarative, the flow's caller may not update the agent, or no administrator started the flow, as in a Self flow an agent's own token starts (`FET-1112`)
+- For an agent: the agent has no owner, or its owner is local, named by a user ID, or holds a variable reference, so it is not an external owner named by an email address or mobile number (`FET-1112`)
+- For an agent: the agent is suspended (`FET-1114`, Account suspended), or its lifespan has ended (`FET-1112`)
 
 </details>
 
 <details>
 <summary>Record Verification</summary>
 
-Records that the user verified the email address or mobile number that **Prepare Verification** pinned. The user API then lists the attribute in the user's `verifiedAttributes`, with the time it was verified. Runs in the background: no user interaction at this step.
+Records that the user verified the email address or mobile number that **Prepare Verification** pinned. The user API then lists the attribute in the user's `verifiedAttributes`, with the time it was verified. For an agent's external owner, the agent API reports the verification as `owner.verified` and `owner.verifiedAt`. Runs in the background: no user interaction at this step.
 
 **When to use:** After Verify OTP or Verify Invite accepts the code or link. In a Registration or User Onboarding flow that pinned before the user existed, place it after Provisioning. Place a confirmation prompt between Verify Invite and this node, so opening the link alone records nothing, for example when a mail security scanner opens it. <ProductName /> does not check for the prompt. The Console's **Self Attribute Verification with Email Link** and **Administrator Attribute Verification with Email Link** templates include one.
 
@@ -2558,6 +2561,8 @@ A recorded verification publishes the `ATTRIBUTE_VERIFICATION_VERIFIED` event. A
 - User suspended since the pin (`FET-1114`, Account suspended)
 - User deleted, or the value changed or can no longer be verified, since the pin (`FET-1112`)
 - The flow's caller may no longer update the user, such as an administrator who lost the permission before the user confirmed (`FET-1112`)
+- For an agent: the agent was deleted, its owner changed, or the flow's caller may no longer update the agent, since the pin (`FET-1112`)
+- For an agent: the agent was suspended (`FET-1114`), or its lifespan ended (`FET-1112`), since the pin
 
 </details>
 

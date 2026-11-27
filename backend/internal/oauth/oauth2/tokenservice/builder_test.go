@@ -170,6 +170,87 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_CarriesActorSubOntoToke
 	assert.True(suite.T(), result.Delegated)
 }
 
+// actorFor reads an actor written as sub, sub@issuer or sub#identity-provider.
+func actorFor(actor string) *SubjectTokenClaims {
+	if sub, iss, found := strings.Cut(actor, "@"); found {
+		return &SubjectTokenClaims{Sub: sub, Iss: iss}
+	}
+	if sub, idp, found := strings.Cut(actor, "#"); found {
+		return &SubjectTokenClaims{Sub: sub, SourceIDP: idp}
+	}
+	return &SubjectTokenClaims{Sub: actor}
+}
+
+// A token an agent obtains for a user carries, inside act, the owner claims the agent's own token selects, read
+// from the agent as its own token reads them: never for another actor, and never owner_verified for a declarative
+// agent.
+func (suite *TokenBuilderTestSuite) TestBuildAccessToken_ActCarriesTheActingAgentsOwnerClaims() {
+	const verifiedOwner = `{"owner":{"id":"a@example.com","idType":"email","isLocal":false},` +
+		`"attributeVerification":{"owner":{"verifiedAt":"2026-11-17T06:19:41Z"}}}`
+	const unverifiedOwner = `{"owner":{"id":"a@example.com","idType":"email","isLocal":false}}`
+	tests := []struct {
+		name       string
+		selected   []string
+		actor      string
+		readOnly   bool
+		sysAttrs   string
+		wantClaims map[string]interface{}
+	}{
+		{"verified owner", []string{"owner", "owner_verified"}, "agent-entity-1", false, verifiedOwner,
+			map[string]interface{}{"owner": "a@example.com", "owner_verified": true}},
+		{"unverified owner", []string{"owner_verified"}, "agent-entity-1", false, unverifiedOwner,
+			map[string]interface{}{"owner_verified": false}},
+		{"nothing selected", []string{"sub_type"}, "agent-entity-1", false, verifiedOwner,
+			map[string]interface{}{}},
+		{"another actor", []string{"owner", "owner_verified"}, "someone-else", false, verifiedOwner,
+			map[string]interface{}{}},
+		{"actor issued here", []string{"owner_verified"}, "agent-entity-1@https://example.com", false, verifiedOwner,
+			map[string]interface{}{"owner_verified": true}},
+		{"actor from another issuer", []string{"owner", "owner_verified"}, "agent-entity-1@https://other.example",
+			false, verifiedOwner, map[string]interface{}{}},
+		{"actor from an external identity provider", []string{"owner", "owner_verified"},
+			"agent-entity-1#https://idp.example", false, verifiedOwner, map[string]interface{}{}},
+		{"declarative agent", []string{"owner", "owner_verified"}, "agent-entity-1", true, unverifiedOwner,
+			map[string]interface{}{"owner": "a@example.com"}},
+	}
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			actors := actorprovidermock.NewActorProviderMock(suite.T())
+			actors.On("GetActor", mock.Anything, "agent-entity-1").Return(&providers.Entity{
+				ID: "agent-entity-1", Category: providers.EntityCategoryAgent, IsReadOnly: tc.readOnly,
+				SystemAttributes: []byte(tc.sysAttrs),
+			}, (*tidcommon.ServiceError)(nil)).Maybe()
+			actors.On("GetActor", mock.Anything, mock.Anything).
+				Return((*providers.Entity)(nil), (*tidcommon.ServiceError)(nil)).Maybe()
+			suite.builder.actorProvider = actors
+			app := newOAuthAppForOwnAttributes(tc.selected)
+			app.ID = "agent-entity-1"
+			var act map[string]interface{}
+			suite.mockJWTService.On("GenerateJWT", mock.Anything, "user123", mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything, mock.Anything).
+				Run(func(args mock.Arguments) {
+					act, _ = args.Get(4).(map[string]interface{})["act"].(map[string]interface{})
+				}).Return(testAccessToken, time.Now().Unix(), nil)
+
+			_, err := suite.builder.BuildAccessToken(context.Background(), &AccessTokenBuildContext{
+				Subject: "user123", Audiences: []string{"app123"}, ClientID: "test-client",
+				GrantType: string(providers.GrantTypeAuthorizationCode), OAuthApp: app,
+				ActorClaims: actorFor(tc.actor),
+			})
+
+			suite.Require().NoError(err)
+			suite.Require().NotNil(act)
+			for _, name := range []string{"owner", "owner_verified"} {
+				want, wanted := tc.wantClaims[name]
+				got, found := act[name]
+				suite.Equal(wanted, found, name)
+				suite.Equal(want, got, name)
+			}
+		})
+	}
+}
+
 // An actor that resolves to no entity is withheld, but the issuance is still reported as delegated:
 // the identifier is dropped, not the fact.
 func (suite *TokenBuilderTestSuite) TestBuildAccessToken_UnresolvableActorIsWithheldButStaysDelegated() {
