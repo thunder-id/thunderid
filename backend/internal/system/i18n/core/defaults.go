@@ -1119,6 +1119,7 @@ var defaultMessages = map[string]string{
 	"error.flowmgtservice.task_node_invalid_incomplete_target_description": "TASK_EXECUTION node '{{param(nodeID)}}': onIncomplete must point to a PROMPT node",
 	"error.flowmgtservice.task_node_missing_executor_description": "TASK_EXECUTION node '{{param(nodeID)}}' must have an executor with a non-empty name",
 	"error.flowmgtservice.task_node_missing_on_success_description": "TASK_EXECUTION node '{{param(nodeID)}}' must have onSuccess",
+	"error.flowmgtservice.type_resolver_missing_before_provisioning_description": "Node '{{param(nodeID)}}' can be reached without passing a '{{param(userTypeResolver)}}' or '{{param(agentTypeResolver)}}' step",
 	"error.flowmgtservice.unknown_variable": "Unknown variable",
 	"error.flowmgtservice.unknown_variable_description": "The flow does not declare the variable '{{param(variable)}}', or no sharing policy names it for the organization unit",
 	"error.flowmgtservice.unsupported_executor_flow_type_description": "Node '{{param(nodeID)}}': executor '{{param(executorName)}}' is not compatible with flow type '{{param(flowType)}}'",

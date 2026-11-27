@@ -93,7 +93,7 @@ var fedRegistrationFlow = testutils.Flow{
 	Nodes: []map[string]interface{}{
 		{"id": "start", "type": "START", "onSuccess": "user_type_resolver"},
 		{
-			// REGISTRATION flows are required to carry a UserTypeResolver. The application allows a single
+			// A REGISTRATION flow runs a type resolver before provisioning. The application allows a single
 			// user type, so it resolves without input and the prompt below is never reached; it exists
 			// because onIncomplete must name a node.
 			"id":           "user_type_resolver",
