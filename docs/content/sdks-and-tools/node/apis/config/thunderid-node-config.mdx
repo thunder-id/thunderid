@@ -33,6 +33,7 @@ const config: ThunderIDNodeConfig = {
 | :--- | :--- | :---: | :--- | :--- |
 | `sessionCookie` | `SessionCookieConfig` | ❌ | - | Session cookie settings (expiry, httpOnly, sameSite, secure). |
 | `sessionCookie.expiryTime` | `number` | ❌ | `86400` (24 hours) | Session cookie lifetime in seconds. Determines how long the session cookie remains valid after sign-in. |
+| `storage` | `Storage \| StorageConfig` | ❌ | Process memory | Where sessions, sign-ins in progress, and other data are kept, such as Redis, so every instance that shares it shares the sessions. One storage, or one for each kind of data. See [`Storage`](../../utilities/storage). |
 
 #### Resolution Order for `sessionCookie.expiryTime`
 

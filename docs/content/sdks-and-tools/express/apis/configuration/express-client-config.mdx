@@ -129,6 +129,36 @@ The `sessionCookie` field is inherited from `ThunderIDNodeConfig`.
 | `sameSite` | `'lax' \| 'strict' \| 'none'` | `'lax'` | SameSite policy for the session cookie |
 | `secure` | `boolean` | `false` | Requires HTTPS when `true` |
 
+## Storage
+
+The Express session cookie carries only a session id. The tokens behind it live in the client's storage, which by default is the memory of the Node.js process: a restart signs everyone out, and each instance of the application sees only the sessions it created. Set `storage`, inherited from `ThunderIDNodeConfig`, to keep them in Redis or another shared store instead:
+
+```ts title="src/server.ts" showLineNumbers
+import Redis from 'ioredis'
+import { createRedisStorage, thunderID } from '@thunderid/express'
+
+const storage = createRedisStorage(new Redis(process.env.REDIS_URL))
+
+app.use(
+  thunderID({
+    baseUrl: 'https://localhost:8090',
+    clientId: '<your-client-id>',
+    clientSecret: '<your-client-secret>',
+    storage,
+  }),
+)
+```
+
+| Behavior | With `storage` |
+| :--- | :--- |
+| Tokens | Kept in the storage, under `<vendor>:0:<client id>:session:<session id>`, where `<vendor>` is the configured `vendor` (`thunderid` by default). The cookie is unchanged |
+| Sign-in in progress | Kept in the storage, so the callback can land on any instance |
+| Embedded flow sessions and the back-channel logout index | Kept in the storage, so [`handleFlow()`](../../middleware/handle-flow) and [`handleBackchannelLogout()`](../../middleware/handle-backchannel-logout) work across instances |
+| Lifetime | A session expires `sessionCookie.expiryTime` seconds after it was last written. A sign-in in progress expires after 15 minutes, as the sign-in cookie does, so a user who takes longer must start the sign-in again |
+| Client configuration | Stays in process memory. The client secret is never written to the storage |
+
+For a walkthrough, see [Keeping sessions in Redis](/sdks-and-tools/express/guides/redis-sessions). `createRedisStorage()` accepts an `ioredis` or `redis` (node-redis) client. `storage` also takes a storage for each kind of data. See [`Storage`](../../../../node/apis/utilities/storage) for the kinds, the keys, and using another store.
+
 ## Notes
 
 - `afterSignInUrl` and `afterSignOutUrl` are optional because the Express middleware can derive defaults from the first incoming request origin

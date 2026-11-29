@@ -216,7 +216,7 @@ const isProtectedRoute = createRouteMatcher([
 
 export default thunderIDProxy(async (thunderid, request) => {
   if (isProtectedRoute(request)) {
-    await thunderid.protectRoute()
+    return thunderid.protectRoute()
   }
 })
 
