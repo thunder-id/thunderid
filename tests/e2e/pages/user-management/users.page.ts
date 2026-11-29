@@ -19,6 +19,7 @@ import { BasePage } from "../base.page";
 import { Timeouts } from "../../constants/timeouts";
 import { AccountStatusControls } from "../components/account-status-controls";
 import { OrganizationAccessSettings } from "../components/organization-access";
+import { SessionsPanel } from "../components/sessions-panel";
 
 export type UserFormData = {
   username: string;
@@ -99,10 +100,14 @@ export class UsersPage extends BasePage {
   // Lifecycle controls (User Details page header: Actions menu, its dialogs and the status banner)
   readonly accountStatus: AccountStatusControls;
 
+  // Sessions tab: the user's sessions and the dialog that revokes them
+  readonly sessions: SessionsPanel;
+
   constructor(page: Page, baseUrl: string) {
     super(page);
     this.baseUrl = baseUrl;
     this.accountStatus = new AccountStatusControls(page);
+    this.sessions = new SessionsPanel(page);
 
     // Add User button
     this.addUserButton = page

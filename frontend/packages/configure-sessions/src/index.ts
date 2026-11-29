@@ -3,6 +3,7 @@
 
 // APIs
 export {default as useGetSessions} from './api/useGetSessions';
+export {default as useRevokeSessions} from './api/useRevokeSessions';
 
 // Components
 export {default as SessionsPanel} from './components/SessionsPanel';

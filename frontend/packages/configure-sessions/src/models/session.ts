@@ -2,8 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
+ * What revoking a session did to an application's grant in it: revoked, or none held to revoke.
+ *
+ * @public
+ */
+export type SessionCredentialsStatus = 'revoked' | 'none_held';
+
+/**
+ * How an application was asked to sign the user out when its session was revoked: a sign-out request was
+ * queued for it, it takes none, or the request couldn't be queued.
+ *
+ * @public
+ */
+export type SessionNotificationStatus = 'requested' | 'not_supported' | 'failed';
+
+/**
  * An application or an agent that has joined an SSO session under an organization unit. One signed in
- * under two organization units is two participants.
+ * under two organization units is two participants. `credentials`, `notification` and `channel` are set
+ * only on the sessions a revocation returns.
  *
  * @public
  */
@@ -15,6 +31,9 @@ export interface SessionParticipant {
   appLogoUrl?: string;
   firstJoinedAt: string;
   lastActiveAt: string;
+  credentials?: SessionCredentialsStatus;
+  notification?: SessionNotificationStatus;
+  channel?: 'backchannel_logout';
 }
 
 /**
@@ -55,3 +74,20 @@ export interface SessionListResponse {
  * @public
  */
 export type SessionFilter = {userId: string} | {appId: string};
+
+/**
+ * What to revoke: one session, or every session of a user.
+ *
+ * @public
+ */
+export type SessionRevocationTarget = {sessionId: string} | {userId: string};
+
+/**
+ * The sessions a revocation ended, each reporting what ending it did for each application. Empty when there
+ * was nothing to revoke.
+ *
+ * @public
+ */
+export interface SessionRevocationResponse {
+  sessions: Session[];
+}
