@@ -86,6 +86,12 @@ const (
 	DataOpenID4VPRequestURI = "openid4vpRequestUri"
 	// DataOpenID4VPWalletURI is the openid4vp:// authorization URI for the wallet.
 	DataOpenID4VPWalletURI = "openid4vpWalletUri"
+	// DataOpenID4VPBinding is the secret the browser that started an OpenID4VP request keeps, so the
+	// page at the wallet redirect can prove a same-device return. Sent only on the initiating step.
+	DataOpenID4VPBinding = "openid4vpBinding"
+	// DataOpenID4VPUserCodeRequired reports that the presentation is verified and the user code shown
+	// on the wallet device must be entered.
+	DataOpenID4VPUserCodeRequired = "openid4vpUserCodeRequired"
 	// DataOTPLength is the character length of the OTP minted by the OTP executor in generate mode,
 	// surfaced so the client renders the matching number of input boxes.
 	DataOTPLength = "otpLength"

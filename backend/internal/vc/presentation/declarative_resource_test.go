@@ -6,6 +6,8 @@ package presentation
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -15,7 +17,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/config"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/tests/mocks/vc/truststoremock"
 )
 
 type DefinitionExporterTestSuite struct {
@@ -232,7 +236,7 @@ func (s *DefinitionExporterTestSuite) TestParseToDefinitionDTOInvalidYAML() {
 func (s *DefinitionExporterTestSuite) TestGetAllResourceIDsListError() {
 	store := newDefinitionStoreInterfaceMock(s.T())
 	store.EXPECT().ListPresentationDefinitions(mock.Anything).Return(nil, errors.New("db boom"))
-	svc := newPresentationDefinitionService(store, nil)
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
 	exporter := newDefinitionExporter(svc)
 
 	_, err := exporter.GetAllResourceIDs(context.Background())
@@ -246,7 +250,7 @@ func (s *DefinitionExporterTestSuite) TestGetAllResourceIDsIsDeclarativeError() 
 		[]PresentationDefinitionDTO{{ID: "def-1", Handle: "h", VCT: "v"}}, nil)
 	store.EXPECT().IsPresentationDefinitionDeclarative(mock.Anything, mock.Anything).Return(
 		false, errors.New("db boom"))
-	svc := newPresentationDefinitionService(store, nil)
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
 	exporter := newDefinitionExporter(svc)
 
 	_, err := exporter.GetAllResourceIDs(context.Background())
@@ -263,7 +267,7 @@ func (s *DefinitionExporterTestSuite) TestGetAllResourceIDsExcludesDeclarative()
 		}, nil)
 	store.EXPECT().IsPresentationDefinitionDeclarative(mock.Anything, "mutable").Return(false, nil)
 	store.EXPECT().IsPresentationDefinitionDeclarative(mock.Anything, "declarative").Return(true, nil)
-	svc := newPresentationDefinitionService(store, nil)
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
 	exporter := newDefinitionExporter(svc)
 
 	ids, err := exporter.GetAllResourceIDs(context.Background())
@@ -294,5 +298,24 @@ func (s *DefinitionExporterTestSuite) TestLoadDeclarativeResourcesNoResources() 
 	fileStore := newDefinitionFileBasedStore()
 	s.Require().NoError(fileStore.GenericFileBasedStore.ClearByType())
 
-	s.Require().NoError(loadDeclarativeResources(&definitionStorer{store: fileStore}))
+	s.Require().NoError(loadDeclarativeResources(&definitionStorer{store: fileStore}, nil))
+}
+
+func (s *DefinitionExporterTestSuite) TestLoadDeclarativeResourcesRejectsUnknownTrustAnchor() {
+	home := s.T().TempDir()
+	dir := filepath.Join(home, "config", "resources", "presentation_definitions")
+	s.Require().NoError(os.MkdirAll(dir, 0o750))
+	s.Require().NoError(os.WriteFile(filepath.Join(dir, "pid.yaml"), []byte(
+		"id: def-1\nhandle: pid\nvct: urn:vct\ntrustedAuthorities:\n  - gone\n"), 0o600))
+	config.ResetServerRuntime()
+	s.T().Cleanup(config.ResetServerRuntime)
+	s.Require().NoError(config.InitializeServerRuntime(home, &config.Config{}))
+
+	fileStore := newDefinitionFileBasedStore()
+	s.Require().NoError(fileStore.GenericFileBasedStore.ClearByType())
+	trust := truststoremock.NewTrustStoreInterfaceMock(s.T())
+	trust.EXPECT().ValidateNames([]string{"gone"}).Return(truststore.ErrUnknownAnchor)
+
+	err := loadDeclarativeResources(&definitionStorer{store: fileStore}, trust)
+	s.ErrorIs(err, truststore.ErrUnknownAnchor)
 }

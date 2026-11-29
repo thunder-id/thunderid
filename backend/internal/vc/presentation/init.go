@@ -13,6 +13,8 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // Initialize builds the presentation-definition store and service, registers the
@@ -32,17 +34,31 @@ import (
 // (enabled => declarative, disabled => mutable).
 //
 // The single service built here is shared by both the management API and the
-// verifier engine, which resolves definitions through it on demand.
+// verifier engine, which resolves definitions through it on demand as a
+// VCVerifierClientConfigProvider. The registration certificate is loaded once here,
+// so a missing or empty file fails startup, as does the pre-registered client_id_scheme
+// without a client_id.
 func Initialize(
 	mux *http.ServeMux, ouService ou.OrganizationUnitServiceInterface,
-) (PresentationDefinitionServiceInterface, declarativeresource.ResourceExporter, error) {
-	store, err := initializeStore()
-	if err != nil {
-		return nil, nil, err
+	trustStore truststore.TrustStoreInterface, serverHome string,
+	cfg config.OpenID4VPConfig,
+) (PresentationDefinitionServiceInterface, providers.VCVerifierClientConfigProvider,
+	declarativeresource.ResourceExporter, error) {
+	if providers.ClientIDScheme(cfg.ClientIDScheme) == providers.ClientIDSchemePreRegistered && cfg.ClientID == "" {
+		return nil, nil, nil, fmt.Errorf("openid4vp: client_id is required for the %q client_id_scheme",
+			cfg.ClientIDScheme)
 	}
-	svc := newPresentationDefinitionService(store, ouService)
+	verifierInfo, err := loadVerifierInfo(cfg.RegistrationCertFile, serverHome)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	store, err := initializeStore(cfg, trustStore)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	svc := newPresentationDefinitionService(store, ouService, trustStore, cfg, verifierInfo)
 	registerRoutes(mux, newDefinitionHandler(svc))
-	return svc, newDefinitionExporter(svc), nil
+	return svc, svc, newDefinitionExporter(svc), nil
 }
 
 // registerRoutes registers the management endpoints. These are
@@ -80,8 +96,11 @@ func registerRoutes(mux *http.ServeMux, h *definitionHandler) {
 }
 
 // initializeStore builds the presentation-definition store based on the configured store mode.
-func initializeStore() (definitionStoreInterface, error) {
-	storeMode, err := getDefinitionStoreMode()
+// Declarative definitions must name configured trust anchors of trustStore.
+func initializeStore(
+	cfg config.OpenID4VPConfig, trustStore truststore.TrustStoreInterface,
+) (definitionStoreInterface, error) {
+	storeMode, err := getDefinitionStoreMode(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -90,14 +109,14 @@ func initializeStore() (definitionStoreInterface, error) {
 	case serverconst.StoreModeComposite:
 		fileStore := newDefinitionFileBasedStore()
 		dbStore := newDefinitionStore()
-		if err := loadDeclarativeResources(&definitionStorer{store: fileStore}); err != nil {
+		if err := loadDeclarativeResources(&definitionStorer{store: fileStore}, trustStore); err != nil {
 			return nil, err
 		}
 		return newCompositeDefinitionStore(fileStore, dbStore), nil
 
 	case serverconst.StoreModeDeclarative:
 		fileStore := newDefinitionFileBasedStore()
-		if err := loadDeclarativeResources(&definitionStorer{store: fileStore}); err != nil {
+		if err := loadDeclarativeResources(&definitionStorer{store: fileStore}, trustStore); err != nil {
 			return nil, err
 		}
 		return fileStore, nil
@@ -118,16 +137,15 @@ func initializeStore() (definitionStoreInterface, error) {
 //     - If disabled: return "mutable"
 //
 // Returns normalized store mode: "mutable", "declarative", or "composite".
-func getDefinitionStoreMode() (serverconst.StoreMode, error) {
-	cfg := config.GetServerRuntime().Config
-	if cfg.OpenID4VP.Store != "" {
-		mode := serverconst.StoreMode(strings.ToLower(strings.TrimSpace(cfg.OpenID4VP.Store)))
+func getDefinitionStoreMode(cfg config.OpenID4VPConfig) (serverconst.StoreMode, error) {
+	if cfg.Store != "" {
+		mode := serverconst.StoreMode(strings.ToLower(strings.TrimSpace(cfg.Store)))
 		switch mode {
 		case serverconst.StoreModeMutable, serverconst.StoreModeDeclarative, serverconst.StoreModeComposite:
 			return mode, nil
 		default:
 			return "", fmt.Errorf("invalid openid4vp store mode %q: must be one of %q, %q, or %q",
-				cfg.OpenID4VP.Store,
+				cfg.Store,
 				serverconst.StoreModeMutable,
 				serverconst.StoreModeDeclarative,
 				serverconst.StoreModeComposite,
