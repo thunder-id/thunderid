@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,6 +76,12 @@ type Service interface {
 	// checkpoint load. The absolute deadline is unchanged, and an expired, terminated or unknown session
 	// is left as it is without an error.
 	RecordActivity(ctx context.Context, sessionID string) error
+
+	// IsLiveForApp reports whether the session with the given id, SSO or direct, is live and the application
+	// still takes part in it. A live session is active and within both the deadlines stored with it and the
+	// timeouts in effect at now. A terminated, expired or unknown session, or one the application has left, is
+	// not live for the application, and is not an error; only a store failure is.
+	IsLiveForApp(ctx context.Context, sessionID, appID string, now time.Time) (bool, error)
 
 	// Terminate ends the session referenced by handle: it revokes the token families of every
 	// participating application (when a revoker is wired) and hard-deletes the session along with its
@@ -602,6 +609,24 @@ func (s *service) RecordActivity(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("failed to record SSO session activity: %w", err)
 	}
 	return nil
+}
+
+// IsLiveForApp implements Service. It applies the resolver's liveness rules to a session looked up by id rather
+// than by handle, then checks that the application takes part in it. The application may take part under any
+// organization unit, since a token records its organization unit only when the application asks for it.
+func (s *service) IsLiveForApp(ctx context.Context, sessionID, appID string, now time.Time) (bool, error) {
+	sess, err := s.store.GetByID(ctx, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("failed to load session: %w", err)
+	}
+	if sess == nil || !isLive(ctx, sess, s.timeouts, now) {
+		return false, nil
+	}
+	participants, err := s.store.ListBySessionID(ctx, sessionID)
+	if err != nil {
+		return false, fmt.Errorf("failed to list session participants: %w", err)
+	}
+	return slices.ContainsFunc(participants, func(p Participant) bool { return p.AppID == appID }), nil
 }
 
 // Terminate implements Service.

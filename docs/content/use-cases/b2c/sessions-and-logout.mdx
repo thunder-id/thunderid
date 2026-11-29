@@ -34,7 +34,8 @@ A short idle limit protects a device left unattended. A long one saves a returni
 afternoon. A short absolute limit caps the damage if a session is stolen quietly, because nothing extends it.
 
 Both apply to the whole deployment. Consumer products usually want a generous idle limit and an absolute limit measured
-in hours. To keep customers signed in for longer, use a refresh token rather than a longer session. See
+in hours. Once a session passes either limit, SSO can't reuse it and its refresh tokens stop working. Access tokens
+issued earlier stay valid until they expire, and the application's own session can last longer. See
 [Tokens & APIs](../tokens-and-apis#session-and-token-strategy).
 
 ## What a Returning Customer Skips

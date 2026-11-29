@@ -24,6 +24,9 @@ type sessionStore interface {
 	// GetByExecutionID fetches the session established by the given flow execution, or (nil, nil)
 	// when that execution has not established one.
 	GetByExecutionID(ctx context.Context, flowExecutionID string) (*Session, error)
+	// GetByID fetches a session, SSO or direct, by its id, the sid its tokens carry. It returns (nil, nil)
+	// when no session matches; liveness checks are the caller's responsibility.
+	GetByID(ctx context.Context, sessionID string) (*Session, error)
 	// ListBySubject returns every session belonging to the subject, SSO and direct.
 	ListBySubject(ctx context.Context, subjectID string) ([]Session, error)
 	// ListLiveBySubject returns one page of the subject's live sessions at now, SSO and direct, most recently

@@ -40,22 +40,21 @@ func (r *resolver) Resolve(ctx context.Context, handleID string, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	if s == nil {
-		return nil, nil
-	}
-
-	if s.State != StateActive {
-		return nil, nil
-	}
-	if expired(s.IdleExpiresAt, now) || expired(s.AbsoluteExpiresAt, now) {
-		return nil, nil
-	}
-	timeouts := r.timeouts.current(ctx)
-	if expiredAfter(s.LastActiveAt, timeouts.Idle, now) || expiredAfter(s.CreatedAt, timeouts.Absolute, now) {
+	if s == nil || !isLive(ctx, s, r.timeouts, now) {
 		return nil, nil
 	}
 
 	return s, nil
+}
+
+// isLive reports whether the session is active and within both the deadlines stored with it and the timeouts in
+// effect at now. The timeouts are read only for a session its state and stored deadlines leave live.
+func isLive(ctx context.Context, s *Session, timeouts timeoutsSource, now time.Time) bool {
+	if s.State != StateActive || expired(s.IdleExpiresAt, now) || expired(s.AbsoluteExpiresAt, now) {
+		return false
+	}
+	current := timeouts.current(ctx)
+	return !expiredAfter(s.LastActiveAt, current.Idle, now) && !expiredAfter(s.CreatedAt, current.Absolute, now)
 }
 
 // expired reports whether a deadline is set and has been reached at now. A zero deadline

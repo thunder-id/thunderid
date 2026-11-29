@@ -286,6 +286,84 @@ func (_c *ServiceMock_FindCheckpoint_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
+// IsLiveForApp provides a mock function for the type ServiceMock
+func (_mock *ServiceMock) IsLiveForApp(ctx context.Context, sessionID string, appID string, now time.Time) (bool, error) {
+	ret := _mock.Called(ctx, sessionID, appID, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsLiveForApp")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, sessionID, appID, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time) bool); ok {
+		r0 = returnFunc(ctx, sessionID, appID, now)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, time.Time) error); ok {
+		r1 = returnFunc(ctx, sessionID, appID, now)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// ServiceMock_IsLiveForApp_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsLiveForApp'
+type ServiceMock_IsLiveForApp_Call struct {
+	*mock.Call
+}
+
+// IsLiveForApp is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionID string
+//   - appID string
+//   - now time.Time
+func (_e *ServiceMock_Expecter) IsLiveForApp(ctx any, sessionID any, appID any, now any) *ServiceMock_IsLiveForApp_Call {
+	return &ServiceMock_IsLiveForApp_Call{Call: _e.mock.On("IsLiveForApp", ctx, sessionID, appID, now)}
+}
+
+func (_c *ServiceMock_IsLiveForApp_Call) Run(run func(ctx context.Context, sessionID string, appID string, now time.Time)) *ServiceMock_IsLiveForApp_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ServiceMock_IsLiveForApp_Call) Return(b bool, err error) *ServiceMock_IsLiveForApp_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *ServiceMock_IsLiveForApp_Call) RunAndReturn(run func(ctx context.Context, sessionID string, appID string, now time.Time) (bool, error)) *ServiceMock_IsLiveForApp_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // LoadCheckpoint provides a mock function for the type ServiceMock
 func (_mock *ServiceMock) LoadCheckpoint(ctx context.Context, in LoadCheckpointInput) (LoadCheckpointResult, error) {
 	ret := _mock.Called(ctx, in)

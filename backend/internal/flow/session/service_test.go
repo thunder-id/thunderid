@@ -185,6 +185,116 @@ func (suite *ServiceTestSuite) TestResolve_StoreError() {
 	suite.Contains(err.Error(), "failed to resolve SSO session")
 }
 
+// --- IsLiveForApp ---
+
+func (suite *ServiceTestSuite) TestIsLiveForApp() {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	withDeadlines := func(idle, absolute time.Time) *Session {
+		s := liveStoreSession()
+		s.IdleExpiresAt, s.AbsoluteExpiresAt = idle, absolute
+		return s
+	}
+	ended := liveStoreSession()
+	ended.State = StateEnded
+	// The application takes part under an organization unit, which a refresh token may not record.
+	joined := []Participant{{SessionID: "sess-1", AppID: "app-1", OUID: "ou-1"}}
+
+	// A nil participants list means the case must not reach the participant lookup.
+	cases := []struct {
+		name         string
+		stored       *Session
+		participants []Participant
+		expLive      bool
+	}{
+		{"within both deadlines", withDeadlines(now.Add(time.Hour), now.Add(8*time.Hour)), joined, true},
+		{"no deadlines set", liveStoreSession(), joined, true},
+		{"application left the session", liveStoreSession(), []Participant{{SessionID: "sess-1", AppID: "app-2"}},
+			false},
+		{"past the idle deadline", withDeadlines(now.Add(-time.Second), now.Add(8*time.Hour)), nil, false},
+		{"at the idle deadline", withDeadlines(now, now.Add(8*time.Hour)), nil, false},
+		{"past the absolute deadline", withDeadlines(now.Add(time.Hour), now.Add(-time.Second)), nil, false},
+		{"not active", ended, nil, false},
+		{"unknown session", nil, nil, false},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			svc, m := suite.newService()
+			m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(tc.stored, nil)
+			if tc.participants != nil {
+				m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(tc.participants, nil)
+			}
+
+			live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", now)
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.expLive, live)
+		})
+	}
+}
+
+// A session within its stored deadlines is still not live once the timeouts in effect have ended it.
+func (suite *ServiceTestSuite) TestIsLiveForApp_TimeoutsInEffect() {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	timeouts := newTimeouts(Config{}, deploymentLimits{})
+	timeouts.Idle, timeouts.Absolute = 30*time.Minute, time.Hour
+	withTimes := func(lastActive, created time.Time) *Session {
+		s := liveStoreSession()
+		s.LastActiveAt, s.CreatedAt = lastActive, created
+		return s
+	}
+
+	cases := []struct {
+		name    string
+		stored  *Session
+		expLive bool
+	}{
+		{"within both timeouts", withTimes(now.Add(-time.Minute), now.Add(-59*time.Minute)), true},
+		{"idle longer than the idle timeout", withTimes(now.Add(-31*time.Minute), now.Add(-31*time.Minute)), false},
+		{"older than the absolute timeout", withTimes(now.Add(-time.Minute), now.Add(-61*time.Minute)), false},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			svc, m := suite.newService()
+			source := newTimeoutsSourceMock(suite.T())
+			source.EXPECT().current(mock.Anything).Return(timeouts).Once()
+			svc.timeouts = source
+			m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(tc.stored, nil)
+			if tc.expLive {
+				m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").
+					Return([]Participant{{SessionID: "sess-1", AppID: "app-1"}}, nil)
+			}
+
+			live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", now)
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.expLive, live)
+		})
+	}
+}
+
+func (suite *ServiceTestSuite) TestIsLiveForApp_StoreError() {
+	svc, m := suite.newService()
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(nil, errors.New("store down"))
+
+	live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
+
+	suite.Require().Error(err)
+	suite.False(live)
+	suite.Contains(err.Error(), "failed to load session")
+}
+
+func (suite *ServiceTestSuite) TestIsLiveForApp_ParticipantStoreError() {
+	svc, m := suite.newService()
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, errors.New("store down"))
+
+	live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
+
+	suite.Require().Error(err)
+	suite.False(live)
+	suite.Contains(err.Error(), "failed to list session participants")
+}
+
 // --- FindCheckpoint ---
 
 // TestFindCheckpoint_Present also pins that the row itself is returned, not just its existence: the
