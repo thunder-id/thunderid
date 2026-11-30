@@ -114,6 +114,10 @@ func (tv *tokenValidator) ValidateAccessToken(ctx context.Context, token string)
 		return nil, fmt.Errorf("failed to decode access token payload: %w", err)
 	}
 
+	if isPastSelfIssuedExp(claims) {
+		return nil, ErrTokenExpired
+	}
+
 	// Extract and validate claims.
 	sub, subErr := extractStringClaim(claims, "sub")
 	if subErr != nil {
@@ -168,6 +172,9 @@ func (tv *tokenValidator) ValidateRefreshToken(
 	claims, err := jwt.DecodeJWTPayload(token)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode refresh token: %w", err)
+	}
+	if isPastSelfIssuedExp(claims) {
+		return nil, ErrTokenExpired
 	}
 
 	typ, _ := header["typ"].(string)
@@ -391,6 +398,9 @@ func (tv *tokenValidator) validateExchangeToken(
 		if err := tv.verifyTokenSignatureByIssuer(ctx, token, iss); err != nil {
 			return nil, nil, fmt.Errorf("invalid subject token signature: %w", err)
 		}
+		if isPastSelfIssuedExp(claims) {
+			return nil, nil, ErrTokenExpired
+		}
 		selfClaims, err := tv.extractSubjectTokenClaims(token, iss, claims, oauthApp, nil, MappedAuthorization{})
 		if err != nil {
 			return nil, nil, err
@@ -514,6 +524,9 @@ func (tv *tokenValidator) ValidateDeviceSecret(ctx context.Context, token string
 	claims, err := jwt.DecodeJWTPayload(token)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decode device secret: %w", err)
+	}
+	if isPastSelfIssuedExp(claims) {
+		return nil, ErrTokenExpired
 	}
 	subject, _ := claims[constants.ClaimSub].(string)
 	if subject == "" {
