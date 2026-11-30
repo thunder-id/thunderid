@@ -2258,6 +2258,8 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.credential_invalidation_failed_desc": "The current credential may already be removed, and the link sent to the user will not work. Start the reset again",
 	"flows.executor.errors.credential_processing_failed": "Failed to process credentials",
 	"flows.executor.errors.credential_processing_failed_desc": "An error occurred while processing the credentials",
+	"flows.executor.errors.credential_read_only": "This account's credentials can't be changed here. Contact your administrator.",
+	"flows.executor.errors.credential_read_only_description": "The user is managed outside this server, so its credentials can't be set in a flow",
 	"flows.executor.errors.credential_reset_not_delivered": "Reset link not delivered",
 	"flows.executor.errors.credential_reset_not_delivered_desc": "The credential is invalidated only after its reset link is sent to the user",
 	"flows.executor.errors.credential_set_failed": "Failed to set credentials",

@@ -873,6 +873,28 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestCredentialSetter_NoUserInConte
 	ts.assertPasswordUnchanged()
 }
 
+// TestCredentialSetter_DeclarativeUserIsRefused tests that a declarative user who follows the recovery link is told
+// its credentials can't be changed here, and that its password keeps working.
+func (ts *EmailLinkPasswordRecoveryTestSuite) TestCredentialSetter_DeclarativeUserIsRefused() {
+	if testutils.IsControlPlaneRun() {
+		ts.T().Skip("The Control Plane run loads no declarative resources")
+	}
+	ts.mockSMTP.ClearEmails()
+
+	flowStep, _ := ts.driveRecoveryToPasswordPromptAs("decl-user-1")
+
+	finalStep, err := common.CompleteFlow(flowStep.ExecutionID, map[string]string{"password": "DeclNew456!"},
+		"action_submit_password", flowStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the new password")
+	ts.Require().NotEqual("COMPLETE", finalStep.FlowStatus, "Recovery must not complete for a declarative user")
+	ts.Require().NotNil(finalStep.Error, "Expected the step to state why the password was not set")
+	ts.Equal("FET-1142", finalStep.Error.Code)
+
+	ok, err := testutils.AuthenticateWithCredential("username", "decl-user-1", "password", "TempPassword123!")
+	ts.Require().NoError(err, "Failed to authenticate with the declarative user's password")
+	ts.True(ok, "The declarative user's password must keep working")
+}
+
 // driveRecoveryToPasswordPrompt runs the recovery flow up to prompt_new_password and returns that
 // step, so tests that only care about the credential setting stage can skip the setup.
 func (ts *EmailLinkPasswordRecoveryTestSuite) driveRecoveryToPasswordPrompt() *common.FlowStep {
