@@ -112,6 +112,9 @@ func (suite *JWTAuthenticatorTestSuite) TestAuthenticate() {
 	)
 	badSignatureToken := buildFakeJWT(accessTokenHeader(), map[string]interface{}{"sub": "user123"})
 	expiredToken := buildFakeJWT(accessTokenHeader(), map[string]interface{}{"sub": "expired-user"})
+	pastExpToken := buildFakeJWT(accessTokenHeader(), map[string]interface{}{
+		"sub": "user123", "exp": float64(time.Now().Add(-10 * time.Second).Unix()),
+	})
 	malformedBase64PayloadToken := accessTokenHeaderB64() + ".invalid!base64!payload.signature"
 	malformedJSONPayloadToken := accessTokenHeaderB64() + ".bm90X3ZhbGlkX2pzb24.signature"
 
@@ -176,6 +179,15 @@ func (suite *JWTAuthenticatorTestSuite) TestAuthenticate() {
 					Error:            tidcommon.I18nMessage{DefaultValue: "Token has expired"},
 					ErrorDescription: tidcommon.I18nMessage{DefaultValue: "The JWT token has expired"},
 				})
+			},
+			expectedError: errInvalidToken,
+		},
+		{
+			// VerifyJWT accepts it within the clock-skew leeway, but a self-issued token expires at its exp.
+			name:       "Self-issued token past exp within leeway",
+			authHeader: "Bearer " + pastExpToken,
+			setupMock: func(m *jwtmock.JWTServiceInterfaceMock) {
+				m.On("VerifyJWT", mock.Anything, pastExpToken, "", "").Return(nil)
 			},
 			expectedError: errInvalidToken,
 		},

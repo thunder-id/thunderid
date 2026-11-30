@@ -231,7 +231,7 @@ Each event records the agent, who made the change, the previous `validUntil`, an
 
 - **A reduction does not shorten tokens already issued.** They stay valid until their original `exp`. Suspend the agent to revoke them.
 - **Several nodes with the in-memory cache.** The node that changes a lifespan updates its own cache, but other nodes keep the previous value for up to `cache.ttl`, one hour by default. Until then, a reduced agent can still obtain tokens on another node, and an extended one can still be refused. Use the `redis` cache when a change must take effect on every node at once. See [Cache Configuration](../../../deployment/configuration#cache-configuration).
-- **Validator leeway.** A token is accepted until its `exp` plus the validator's clock-skew tolerance. <ProductName />'s own validator allows `jwt.leeway`, 30 seconds by default, so a token can be used for up to that long after `validUntil`. See [JWT Configuration](../../../deployment/configuration#jwt-configuration).
+- **Validator leeway.** <ProductName /> rejects its own tokens from their `exp`, with no leeway. A resource server that validates tokens itself may accept a token until its `exp` plus its own clock-skew tolerance, so for up to that long after `validUntil`.
 - **Refusals do not say why.** An expired agent's client authentication fails with `invalid_client`, as for a wrong secret, and a refused token request with `invalid_grant`. Only [AuthZEN](../../protocols/authzen) access evaluation, which answers with the reason "Subject's lifespan has ended", and passkey enrolment, which refuses with `AUTHN-1013`, state it.
 - **Tokens issued before an agent had a lifespan.** They keep their full configured lifetime and can outlive a `validUntil` set later.
 

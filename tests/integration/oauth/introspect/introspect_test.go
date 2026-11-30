@@ -57,7 +57,7 @@ const (
 	shortRefreshClientSecret = "introspect_short_refresh_secret"
 
 	// jwtLeewaySeconds mirrors the server's jwt.leeway default (backend/cmd/server/config/default.json).
-	// Claim validation accepts a token until exp + leeway, but introspection reports it inactive from exp.
+	// A token this server issued is inactive from its exp, even while still inside this leeway.
 	jwtLeewaySeconds = 30
 
 	redirectURI              = "https://localhost:3000"

@@ -558,7 +558,7 @@ Controls JWT (JSON Web Token) generation and validation.
 | `jwt.validity_period` | `3600` | Default JWT validity period in seconds (1 hour) |
 | `jwt.audience` | `application` | Default audience claim for JWTs |
 | `jwt.preferred_key_id` | `default-key` | Key ID to use for signing JWTs |
-| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation |
+| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation. A token that <ProductName /> issued expires at its `exp` without it when presented as an access token, a refresh token, or a token exchange `subject_token` or `actor_token` |
 
 ## OAuth Configuration
 
