@@ -1850,8 +1850,8 @@ var (
 	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
 	errCredentialReadOnly = errors.New("credentials are read-only")
 
-	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition names no subject claim,
-	// so it cannot sign users in.
+	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition cannot sign users in:
+	// its issuers share no single subject claim that it requires.
 	ErrOpenID4VPDefinitionNotForSignIn = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1143",
@@ -1861,7 +1861,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in_desc",
-			DefaultValue: "Set a subject claim on the presentation definition to sign users in with it",
+			DefaultValue: "Every issuer connection must share one subject claim, and it must be a mandatory claim",
 		},
 	}
 
@@ -1875,8 +1875,9 @@ var (
 			DefaultValue: "The presentation definition trusts no issuer",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
-			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
+			Key: "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
+			DefaultValue: "Point the presentation definition at credential issuer connections its " +
+				"organization unit can use",
 		},
 	}
 )

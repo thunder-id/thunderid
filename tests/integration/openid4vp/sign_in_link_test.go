@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,21 +33,30 @@ var signInLinkTestOU = testutils.OrganizationUnit{
 }
 
 // OpenID4VPSignInLinkTestSuite signs holders in through an OpenID4VP flow and checks that the link
-// recorded on provisioning is scoped to the presentation definition and issuer.
+// recorded on provisioning belongs to the credential issuer connection and names the subject claim.
 type OpenID4VPSignInLinkTestSuite struct {
 	suite.Suite
-	wallet *testutils.VPWallet
-
-	ouID       string
-	userTypeID string
-
-	definitionAID  string
-	appA           string
-	appB           string
-	appNoSubject   string
+	wallet         *testutils.VPWallet
+	otherWallet    *testutils.VPWallet
+	ouID           string
+	userTypeID     string
 	userTypeHandle string
 
+	issuerID       string
+	otherIssuerID  string
+	changingID     string
+	mismatchID     string
+	changingConn   testutils.VCIssuerConnection
+	appA           string
+	appBoth        string
+	appChanging    string
+	appMismatch    string
+	appVerifyOnly  string
+	definitionAID  string
+	definitionVOID string
+
 	definitionIDs []string
+	issuerIDs     []string
 	flowIDs       []string
 	appIDs        []string
 	userIDs       []string
@@ -57,16 +67,18 @@ func TestOpenID4VPSignInLinkTestSuite(t *testing.T) {
 }
 
 func (ts *OpenID4VPSignInLinkTestSuite) SetupSuite() {
-	wallet, err := testutils.NewVPWallet()
+	var err error
+	ts.wallet, err = testutils.NewVPWallet()
 	ts.Require().NoError(err)
-	ts.wallet = wallet
+	ts.otherWallet, err = testutils.NewVPWalletForIssuer("https://second-sign-in-issuer.thunderid.local")
+	ts.Require().NoError(err)
 
 	ts.ouID, err = testutils.CreateOrganizationUnit(signInLinkTestOU)
 	ts.Require().NoError(err, "create test OU")
 
-	userTypeHandle := "openid4vp-sign-in-link-holder"
+	ts.userTypeHandle = "openid4vp-sign-in-link-holder"
 	ts.userTypeID, err = testutils.CreateUserType(testutils.UserType{
-		Handle:                userTypeHandle,
+		Handle:                ts.userTypeHandle,
 		DisplayName:           "OpenID4VP Holder",
 		OUID:                  ts.ouID,
 		AllowSelfRegistration: true,
@@ -77,18 +89,30 @@ func (ts *OpenID4VPSignInLinkTestSuite) SetupSuite() {
 		},
 	})
 	ts.Require().NoError(err, "create user type")
-	ts.userTypeHandle = userTypeHandle
 
-	trusted := []testutils.TrustedAuthority{{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()}}
-	ts.definitionAID = ts.createDefinition(ts.definition("sign_in_link_a", trusted))
-	ts.createDefinition(ts.definition("sign_in_link_b", trusted))
-	noSubject := ts.definition("sign_in_link_no_subject", trusted)
-	noSubject.SubjectClaim = ""
-	ts.createDefinition(noSubject)
+	ts.issuerID = ts.createIssuer(ts.wallet.Connection("sign-in-link-issuer", ts.ouID, signInLinkSubjectClaim))
+	ts.otherIssuerID = ts.createIssuer(
+		ts.otherWallet.Connection("sign-in-link-other-issuer", ts.ouID, signInLinkSubjectClaim))
+	ts.changingConn = ts.wallet.Connection("sign-in-link-changing-issuer", ts.ouID, signInLinkSubjectClaim)
+	ts.changingID = ts.createIssuer(ts.changingConn)
+	mismatched := ts.wallet.Connection("sign-in-link-mismatched-issuer", ts.ouID, signInLinkSubjectClaim)
+	mismatched.CredentialIssuer = "https://not-the-wallet.thunderid.local"
+	ts.mismatchID = ts.createIssuer(mismatched)
 
-	ts.appA = ts.createApp("sign_in_link_a", userTypeHandle)
-	ts.appB = ts.createApp("sign_in_link_b", userTypeHandle)
-	ts.appNoSubject = ts.createApp("sign_in_link_no_subject", userTypeHandle)
+	ts.definitionAID = ts.createDefinition(ts.definition("sign_in_link_a", ts.issuerID))
+	ts.createDefinition(ts.definition("sign_in_link_both", ts.issuerID, ts.otherIssuerID))
+	ts.createDefinition(ts.definition("sign_in_link_changing", ts.changingID))
+	ts.createDefinition(ts.definition("sign_in_link_mismatch", ts.mismatchID))
+	verifyOnly := ts.definition("sign_in_link_verify_only", ts.issuerID)
+	verifyOnly.MandatoryClaims = []string{"given_name"}
+	verifyOnly.OptionalClaims = []string{signInLinkSubjectClaim, signInLinkTaxIDClaim}
+	ts.definitionVOID = ts.createDefinition(verifyOnly)
+
+	ts.appA = ts.createApp("sign_in_link_a", ts.userTypeHandle)
+	ts.appBoth = ts.createApp("sign_in_link_both", ts.userTypeHandle)
+	ts.appChanging = ts.createApp("sign_in_link_changing", ts.userTypeHandle)
+	ts.appMismatch = ts.createApp("sign_in_link_mismatch", ts.userTypeHandle)
+	ts.appVerifyOnly = ts.createApp("sign_in_link_verify_only", ts.userTypeHandle)
 }
 
 func (ts *OpenID4VPSignInLinkTestSuite) TearDownSuite() {
@@ -110,6 +134,11 @@ func (ts *OpenID4VPSignInLinkTestSuite) TearDownSuite() {
 			ts.T().Logf("Failed to delete presentation definition %s: %v", id, err)
 		}
 	}
+	for _, id := range ts.issuerIDs {
+		if err := testutils.DeleteVCIssuerConnection(id); err != nil {
+			ts.T().Logf("Failed to delete credential issuer connection %s: %v", id, err)
+		}
+	}
 	if ts.userTypeID != "" {
 		if err := testutils.DeleteUserType(ts.userTypeID); err != nil {
 			ts.T().Logf("Failed to delete user type: %v", err)
@@ -122,19 +151,26 @@ func (ts *OpenID4VPSignInLinkTestSuite) TearDownSuite() {
 	}
 }
 
-// definition returns a definition that identifies the holder by the national_id claim.
+func (ts *OpenID4VPSignInLinkTestSuite) createIssuer(conn testutils.VCIssuerConnection) string {
+	id, err := testutils.CreateVCIssuerConnection(conn)
+	ts.Require().NoError(err, "create credential issuer connection %s", conn.Name)
+	ts.issuerIDs = append(ts.issuerIDs, id)
+	return id
+}
+
+// definition returns a definition that trusts the issuers and identifies the holder by the national_id claim, which
+// is mandatory.
 func (ts *OpenID4VPSignInLinkTestSuite) definition(
-	handle string, authorities []testutils.TrustedAuthority,
+	handle string, issuerIDs ...string,
 ) testutils.PresentationDefinition {
 	return testutils.PresentationDefinition{
-		Handle:             handle,
-		OUID:               ts.ouID,
-		Name:               "Sign-in Link Test Presentation",
-		VCT:                signInLinkVCT,
-		Format:             "dc+sd-jwt",
-		MandatoryClaims:    []string{"given_name", signInLinkSubjectClaim, signInLinkTaxIDClaim},
-		TrustedAuthorities: authorities,
-		SubjectClaim:       signInLinkSubjectClaim,
+		Handle:          handle,
+		OUID:            ts.ouID,
+		Name:            "Sign-in Link Test Presentation",
+		VCT:             signInLinkVCT,
+		Format:          "dc+sd-jwt",
+		MandatoryClaims: []string{"given_name", signInLinkSubjectClaim, signInLinkTaxIDClaim},
+		TrustedIssuers:  issuerIDs,
 	}
 }
 
@@ -210,22 +246,11 @@ func (ts *OpenID4VPSignInLinkTestSuite) createApp(definitionHandle, userTypeHand
 	return appID
 }
 
-// signIn runs appID's sign-in flow, presenting a credential that identifies the holder by nationalID,
-// and returns the final flow step.
-func (ts *OpenID4VPSignInLinkTestSuite) signIn(appID, nationalID string) *common.FlowStep {
-	return ts.signInWith(appID, nationalID, uniqueNationalID())
-}
-
-// signInWith is signIn with the credential's tax_id set too.
-func (ts *OpenID4VPSignInLinkTestSuite) signInWith(appID, nationalID, taxID string) *common.FlowStep {
-	return ts.present(appID, ts.wallet, nationalID, taxID, http.StatusOK)
-}
-
-// present runs appID's sign-in flow with a credential from wallet, expects the verifier to answer the
-// wallet's submission with submitStatus, and returns the final flow step.
-func (ts *OpenID4VPSignInLinkTestSuite) present(
-	appID string, wallet *testutils.VPWallet, nationalID, taxID string, submitStatus int,
-) *common.FlowStep {
+// presentAt starts appID's sign-in flow, has wallet present a credential that identifies the holder by nationalID
+// and taxID, and returns the HTTP status of the presentation and the final flow step.
+func (ts *OpenID4VPSignInLinkTestSuite) presentAt(
+	appID string, wallet *testutils.VPWallet, nationalID, taxID string,
+) (int, *common.FlowStep) {
 	step, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
 	ts.Require().NoError(err, "initiate sign-in")
 	requestURI := step.Data.AdditionalData["openid4vpRequestUri"]
@@ -246,19 +271,33 @@ func (ts *OpenID4VPSignInLinkTestSuite) present(
 	ts.Require().NoError(err)
 	submit, err := testutils.SubmitVPResponse(state, response)
 	ts.Require().NoError(err)
-	ts.Require().Equal(submitStatus, submit.StatusCode, "submit presentation: %s", string(submit.Body))
 
 	for i := 0; i < 10; i++ {
 		step, err = common.CompleteFlow(step.ExecutionID, map[string]string{}, signInLinkRefreshAction,
 			step.ChallengeToken)
 		ts.Require().NoError(err, "poll sign-in")
 		if step.FlowStatus != "INCOMPLETE" {
-			return step
+			return submit.StatusCode, step
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	ts.FailNow("sign-in did not finish", "last step: %+v", step)
-	return nil
+	return 0, nil
+}
+
+// signIn runs appID's sign-in flow with wallet, presenting a credential that identifies the holder by nationalID,
+// and returns the final flow step.
+func (ts *OpenID4VPSignInLinkTestSuite) signIn(appID string, wallet *testutils.VPWallet, nationalID string) *common.FlowStep {
+	return ts.signInWith(appID, wallet, nationalID, uniqueNationalID())
+}
+
+// signInWith is signIn with the credential's tax_id set too.
+func (ts *OpenID4VPSignInLinkTestSuite) signInWith(
+	appID string, wallet *testutils.VPWallet, nationalID, taxID string,
+) *common.FlowStep {
+	status, step := ts.presentAt(appID, wallet, nationalID, taxID)
+	ts.Require().Equal(http.StatusOK, status, "submit presentation")
+	return step
 }
 
 // signedInUser returns the user a completed sign-in asserts, and registers it for cleanup.
@@ -273,50 +312,111 @@ func (ts *OpenID4VPSignInLinkTestSuite) signedInUser(step *common.FlowStep) stri
 	return claims.Sub
 }
 
+// linksOf returns the subjects recorded for the user under the connection.
+func (ts *OpenID4VPSignInLinkTestSuite) linksOf(userID, connectionID string) []string {
+	out, err := testutils.QueryEntityDB(fmt.Sprintf(`SELECT VALUE FROM "ENTITY_IDENTIFIER" `+
+		`WHERE ENTITY_ID = '%s' AND NAME = 'linkedIds.%s' ORDER BY VALUE;`, userID, connectionID))
+	ts.Require().NoError(err, "the link rows must be readable")
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
+}
+
 func uniqueNationalID() string {
 	return fmt.Sprintf("DE-%d", time.Now().UnixNano())
 }
 
-func (ts *OpenID4VPSignInLinkTestSuite) TestDefinitionReturnsSubjectClaim() {
-	req, err := http.NewRequest(http.MethodGet,
-		testutils.TestServerURL+"/openid4vp/presentation-definitions/"+ts.definitionAID, nil)
-	ts.Require().NoError(err)
-	resp, err := testutils.GetHTTPClient().Do(req)
-	ts.Require().NoError(err)
-	defer resp.Body.Close()
-	ts.Require().Equal(http.StatusOK, resp.StatusCode)
-
-	var fetched map[string]any
-	ts.Require().NoError(json.NewDecoder(resp.Body).Decode(&fetched))
-	ts.Equal(signInLinkSubjectClaim, fetched["subjectClaim"])
+// A definition whose mandatory claims include its connection's subject claim can sign in, and one that does not
+// only verifies.
+func (ts *OpenID4VPSignInLinkTestSuite) TestDefinitionReportsWhetherItCanSignIn() {
+	for id, want := range map[string]bool{ts.definitionAID: true, ts.definitionVOID: false} {
+		req, err := http.NewRequest(http.MethodGet,
+			testutils.TestServerURL+"/openid4vp/presentation-definitions/"+id, nil)
+		ts.Require().NoError(err)
+		resp, err := testutils.GetHTTPClient().Do(req)
+		ts.Require().NoError(err)
+		var fetched map[string]any
+		ts.Require().NoError(json.NewDecoder(resp.Body).Decode(&fetched))
+		resp.Body.Close()
+		ts.Require().Equal(http.StatusOK, resp.StatusCode)
+		ts.Equal(want, fetched["canSignIn"], id)
+		ts.NotContains(fetched, "subjectClaim")
+	}
 }
 
-// The first sign-in provisions the holder and records the link, and the next one resolves to that user.
+// The first sign-in provisions the holder and records the link under the connection's ID with the subject claim's
+// name and value, and the next one resolves to that user.
 func (ts *OpenID4VPSignInLinkTestSuite) TestSignInRecordsAndResolvesLink() {
 	nationalID := uniqueNationalID()
 
-	first := ts.signedInUser(ts.signIn(ts.appA, nationalID))
-	second := ts.signedInUser(ts.signIn(ts.appA, nationalID))
+	first := ts.signedInUser(ts.signIn(ts.appA, ts.wallet, nationalID))
+	ts.Equal([]string{signInLinkSubjectClaim + ":" + nationalID}, ts.linksOf(first, ts.issuerID))
+	ts.Empty(ts.linksOf(first, ts.otherIssuerID))
+
+	second := ts.signedInUser(ts.signIn(ts.appA, ts.wallet, nationalID))
 	ts.Equal(first, second, "a returning holder must resolve to the user provisioned on first sign-in")
 
-	other := ts.signedInUser(ts.signIn(ts.appA, uniqueNationalID()))
+	other := ts.signedInUser(ts.signIn(ts.appA, ts.wallet, uniqueNationalID()))
 	ts.NotEqual(first, other, "another holder of the same issuer must not resolve to the first user")
 }
 
-// A link belongs to the definition that trusted the issuer, so another definition that trusts the same
-// issuer does not resolve it.
-func (ts *OpenID4VPSignInLinkTestSuite) TestLinkIsScopedToDefinition() {
+// A link belongs to the connection, so another definition that trusts the same connection resolves it.
+func (ts *OpenID4VPSignInLinkTestSuite) TestLinkIsSharedByDefinitionsOfTheSameConnection() {
 	nationalID := uniqueNationalID()
 
-	throughA := ts.signedInUser(ts.signIn(ts.appA, nationalID))
-	throughB := ts.signedInUser(ts.signIn(ts.appB, nationalID))
-	ts.NotEqual(throughA, throughB, "definition B must not resolve a link recorded through definition A")
+	throughA := ts.signedInUser(ts.signIn(ts.appA, ts.wallet, nationalID))
+	throughBoth := ts.signedInUser(ts.signIn(ts.appBoth, ts.wallet, nationalID))
+	ts.Equal(throughA, throughBoth, "a definition that trusts the same connection must resolve its link")
 }
 
-// A definition without a subject claim verifies presentations but cannot sign anyone in, so the flow
+// The same subject value presented by the holder of a second issuer connection is another holder, so it resolves a
+// different user, recorded under that connection.
+func (ts *OpenID4VPSignInLinkTestSuite) TestSameSubjectFromAnotherIssuerIsAnotherUser() {
+	nationalID := uniqueNationalID()
+
+	fromFirst := ts.signedInUser(ts.signIn(ts.appBoth, ts.wallet, nationalID))
+	fromSecond := ts.signedInUser(ts.signIn(ts.appBoth, ts.otherWallet, nationalID))
+	ts.NotEqual(fromFirst, fromSecond, "a subject is unique only within its issuer")
+	ts.Equal([]string{signInLinkSubjectClaim + ":" + nationalID}, ts.linksOf(fromSecond, ts.otherIssuerID))
+
+	again := ts.signedInUser(ts.signIn(ts.appBoth, ts.otherWallet, nationalID))
+	ts.Equal(fromSecond, again, "a returning holder must resolve through the link of their issuer")
+}
+
+// Links record the subject claim's name with its value, so after the connection's subject claim changes a holder
+// whose new claim carries the value an old link recorded under the old claim is not resolved to that user.
+func (ts *OpenID4VPSignInLinkTestSuite) TestChangedSubjectClaimDoesNotResolveOldLinks() {
+	value := uniqueNationalID()
+
+	byNationalID := ts.signedInUser(ts.signInWith(ts.appChanging, ts.wallet, value, uniqueNationalID()))
+
+	changed := ts.changingConn
+	changed.SubjectClaim = signInLinkTaxIDClaim
+	changed.TrustedCertificates = []testutils.TrustedCertificate{{Name: "wallet-issuer"}}
+	ts.Require().NoError(testutils.UpdateVCIssuerConnection(ts.changingID, changed), "change subject claim")
+
+	byTaxID := ts.signedInUser(ts.signInWith(ts.appChanging, ts.wallet, uniqueNationalID(), value))
+	ts.NotEqual(byNationalID, byTaxID, "a link recorded under national_id must not resolve a tax_id value")
+
+	again := ts.signedInUser(ts.signInWith(ts.appChanging, ts.wallet, uniqueNationalID(), value))
+	ts.Equal(byTaxID, again, "a returning holder must resolve through the link recorded under tax_id")
+}
+
+// A credential whose certificate the connection trusts but whose iss is not the connection's credential issuer
+// signs nobody in.
+func (ts *OpenID4VPSignInLinkTestSuite) TestIssuerNotMatchingTheConnectionIsRefused() {
+	status, step := ts.presentAt(ts.appMismatch, ts.wallet, uniqueNationalID(), uniqueNationalID())
+
+	ts.Equal(http.StatusBadRequest, status)
+	ts.NotEqual("COMPLETE", step.FlowStatus, "a mismatched issuer must not sign in: %+v", step)
+	ts.Empty(step.Assertion)
+}
+
+// A definition whose subject claim is not mandatory verifies presentations but cannot sign anyone in, so the flow
 // fails before handing out a request.
-func (ts *OpenID4VPSignInLinkTestSuite) TestDefinitionWithoutSubjectClaimCannotSignIn() {
-	step, err := common.InitiateAuthenticationFlow(ts.appNoSubject, false, nil, "")
+func (ts *OpenID4VPSignInLinkTestSuite) TestVerifyOnlyDefinitionCannotSignIn() {
+	step, err := common.InitiateAuthenticationFlow(ts.appVerifyOnly, false, nil, "")
 	ts.Require().NoError(err, "initiate sign-in")
 
 	ts.Equal("ERROR", step.FlowStatus)
@@ -330,46 +430,36 @@ func (ts *OpenID4VPSignInLinkTestSuite) TestUntrustedCertificateFailsSignIn() {
 	untrusted, err := testutils.NewVPWallet()
 	ts.Require().NoError(err)
 
-	step := ts.present(ts.appA, untrusted, uniqueNationalID(), uniqueNationalID(), http.StatusBadRequest)
+	status, step := ts.presentAt(ts.appA, untrusted, uniqueNationalID(), uniqueNationalID())
 
+	ts.Equal(http.StatusBadRequest, status)
 	ts.Equal("ERROR", step.FlowStatus)
 	ts.Require().NotNil(step.Error)
 	ts.Equal("FET-1079", step.Error.Code)
 	ts.NotEmpty(step.Error.Description.Params["reason"])
 }
 
-// A credential whose iss is not the issuer its trusted certificate names verifies, but its holder cannot
-// sign in: the flow fails instead of keying a link by an issuer the certificate does not vouch for.
-func (ts *OpenID4VPSignInLinkTestSuite) TestIssuerNotNamedByCertificateCannotSignIn() {
-	impostor := *ts.wallet
-	impostor.Issuer = "https://impostor-issuer.thunderid.local"
+// The result token of a verification names the issuer, and carries the plain subject value when the definition can
+// sign in and none when it only verifies.
+func (ts *OpenID4VPSignInLinkTestSuite) TestResultTokenClaims() {
+	nationalID := uniqueNationalID()
+	claims := map[string]any{"given_name": "Ada", signInLinkSubjectClaim: nationalID, signInLinkTaxIDClaim: "T-1"}
 
-	step := ts.present(ts.appA, &impostor, uniqueNationalID(), uniqueNationalID(), http.StatusOK)
+	result, err := testutils.RunVPVerification("sign_in_link_a", ts.wallet, claims)
+	ts.Require().NoError(err)
+	ts.Require().Equalf("COMPLETED", result.Status.Status, "error=%q", result.Status.Error)
+	token, err := testutils.DecodeJWTPayloadMap(result.Status.ResultToken)
+	ts.Require().NoError(err)
+	ts.Equal(nationalID, token["sub"])
+	ts.Equal(nationalID, token["subject"])
+	ts.Equal(ts.wallet.Issuer(), token["credential_issuer"])
 
-	ts.Equal("ERROR", step.FlowStatus)
-	ts.Require().NotNil(step.Error)
-	ts.Equal("FET-1079", step.Error.Code)
-	ts.Equal("Sign-in requires a credential whose issuer matches its certificate",
-		step.Error.Description.Params["reason"])
-}
-
-// Links record the subject claim's name with its value, so after the subject claim changes a holder whose
-// new claim carries the value an old link recorded under the old claim is not resolved to that user.
-func (ts *OpenID4VPSignInLinkTestSuite) TestChangedSubjectClaimDoesNotResolveOldLinks() {
-	trusted := []testutils.TrustedAuthority{{Name: "wallet-issuer", Certificate: ts.wallet.IssuerCertificatePEM()}}
-	def := ts.definition("sign_in_link_changed", trusted)
-	definitionID := ts.createDefinition(def)
-	app := ts.createApp(def.Handle, ts.userTypeHandle)
-	value := uniqueNationalID()
-
-	byNationalID := ts.signedInUser(ts.signInWith(app, value, uniqueNationalID()))
-
-	def.SubjectClaim = signInLinkTaxIDClaim
-	ts.Require().NoError(testutils.UpdatePresentationDefinition(definitionID, def), "change subject claim")
-
-	byTaxID := ts.signedInUser(ts.signInWith(app, uniqueNationalID(), value))
-	ts.NotEqual(byNationalID, byTaxID, "a link recorded under national_id must not resolve a tax_id value")
-
-	again := ts.signedInUser(ts.signInWith(app, uniqueNationalID(), value))
-	ts.Equal(byTaxID, again, "a returning holder must resolve through the link recorded under tax_id")
+	result, err = testutils.RunVPVerification("sign_in_link_verify_only", ts.wallet, claims)
+	ts.Require().NoError(err)
+	ts.Require().Equalf("COMPLETED", result.Status.Status, "error=%q", result.Status.Error)
+	token, err = testutils.DecodeJWTPayloadMap(result.Status.ResultToken)
+	ts.Require().NoError(err)
+	ts.NotContains(token, "sub")
+	ts.NotContains(token, "subject")
+	ts.Equal(ts.wallet.Issuer(), token["credential_issuer"])
 }

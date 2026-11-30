@@ -4,7 +4,14 @@
 package sample
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"math/big"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -228,6 +235,63 @@ func TestSetSkyPassIssuerCertificate(t *testing.T) {
 	}
 	if _, ok := vars["SKYPASS_ISSUER_CERTIFICATE"]; ok {
 		t.Error("key added to a sample that does not use it")
+	}
+}
+
+// SKYPASS_CREDENTIAL_ISSUER follows the https URI SAN of the signing certificate, falls back to the
+// started port, and leaves an operator-set value alone.
+func TestSetSkyPassCredentialIssuer(t *testing.T) {
+	root := t.TempDir()
+	certDir := filepath.Join(root, "config", "certs")
+	if err := os.MkdirAll(certDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeCert := func(uris ...*url.URL) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("key: %v", err)
+		}
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), URIs: uris,
+			NotAfter: time.Now().Add(time.Hour)}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatalf("cert: %v", err)
+		}
+		data := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+		if err := os.WriteFile(filepath.Join(certDir, "ecdsa-signing.cert"), data, 0o644); err != nil {
+			t.Fatalf("write cert: %v", err)
+		}
+	}
+	const key = "SKYPASS_CREDENTIAL_ISSUER"
+	run := func(initial string) string {
+		vars := map[string]string{key: initial}
+		if err := setSkyPassCredentialIssuer(vars, root, 9443); err != nil {
+			t.Fatalf("setSkyPassCredentialIssuer: %v", err)
+		}
+		return vars[key]
+	}
+
+	writeCert(&url.URL{Scheme: "https", Host: "idp.example.com:8443"})
+	if got := run("https://localhost:8090"); got != "https://idp.example.com:8443" {
+		t.Errorf("SAN issuer = %q", got)
+	}
+	if got := run("https://operator.example.com"); got != "https://operator.example.com" {
+		t.Errorf("operator value overwritten: %q", got)
+	}
+
+	writeCert(&url.URL{Scheme: "https", Host: "localhost:8090", Path: "/"})
+	if got := run(""); got != "https://localhost:8090" {
+		t.Errorf("SAN with a lone slash = %q", got)
+	}
+
+	writeCert()
+	if got := run("https://localhost:8090"); got != "https://localhost:9443" {
+		t.Errorf("fallback issuer = %q", got)
+	}
+
+	vars := map[string]string{}
+	if err := setSkyPassCredentialIssuer(vars, t.TempDir(), 9443); err != nil || len(vars) != 0 {
+		t.Errorf("sample without the key: vars=%v err=%v", vars, err)
 	}
 }
 

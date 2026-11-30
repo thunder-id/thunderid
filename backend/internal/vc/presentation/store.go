@@ -23,7 +23,6 @@ type claimsBlob struct {
 	Mandatory []string            `json:"mandatory,omitempty"`
 	Optional  []string            `json:"optional,omitempty"`
 	Values    map[string][]string `json:"values,omitempty"`
-	Subject   string              `json:"subject,omitempty"`
 }
 
 // definitionStoreInterface persists managed presentation definitions in configdb.
@@ -69,13 +68,13 @@ func (s *definitionStore) CreatePresentationDefinition(ctx context.Context, dto 
 	if err != nil {
 		return err
 	}
-	authoritiesJSON, err := marshalTrustedAuthorities(dto.TrustedAuthorities)
+	issuersJSON, err := marshalTrustedIssuers(dto.TrustedIssuers)
 	if err != nil {
 		return err
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryCreateDefinition,
 		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.VCT, dto.Format, claimsJSON,
-		authoritiesJSON, nullableString(dto.ProjectID), s.scope(ctx))
+		issuersJSON, nullableString(dto.ProjectID), s.scope(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to create presentation definition: %w", err)
 	}
@@ -194,13 +193,13 @@ func (s *definitionStore) UpdatePresentationDefinition(ctx context.Context, dto 
 	if err != nil {
 		return err
 	}
-	authoritiesJSON, err := marshalTrustedAuthorities(dto.TrustedAuthorities)
+	issuersJSON, err := marshalTrustedIssuers(dto.TrustedIssuers)
 	if err != nil {
 		return err
 	}
 	_, err = dbClient.ExecuteContext(ctx, queryUpdateDefinition,
 		dto.ID, dto.Handle, dto.OUID, dto.Name, dto.Description, dto.VCT, dto.Format, claimsJSON,
-		authoritiesJSON, nullableString(dto.ProjectID), s.scope(ctx))
+		issuersJSON, nullableString(dto.ProjectID), s.scope(ctx))
 	if err != nil {
 		return fmt.Errorf("failed to update presentation definition: %w", err)
 	}
@@ -259,7 +258,6 @@ func marshalClaims(dto PresentationDefinitionDTO) (string, error) {
 		Mandatory: dto.MandatoryClaims,
 		Optional:  dto.OptionalClaims,
 		Values:    dto.ClaimValues,
-		Subject:   dto.SubjectClaim,
 	})
 	if err != nil {
 		return "", fmt.Errorf("failed to marshal claims: %w", err)
@@ -267,15 +265,15 @@ func marshalClaims(dto PresentationDefinitionDTO) (string, error) {
 	return string(claimsBytes), nil
 }
 
-// marshalTrustedAuthorities serializes the trusted authorities, with their certificates,
-// to a JSON array, returning nil (SQL NULL) when none are configured.
-func marshalTrustedAuthorities(authorities []TrustedAuthority) (interface{}, error) {
-	if len(authorities) == 0 {
+// marshalTrustedIssuers serializes the trusted issuer IDs to a JSON array of strings, returning nil
+// (SQL NULL) when none are configured. The TRUSTED_AUTHORITIES column holds them.
+func marshalTrustedIssuers(issuers []string) (interface{}, error) {
+	if len(issuers) == 0 {
 		return nil, nil
 	}
-	b, err := json.Marshal(authorities)
+	b, err := json.Marshal(issuers)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal trusted authorities: %w", err)
+		return nil, fmt.Errorf("failed to marshal trusted issuers: %w", err)
 	}
 	return string(b), nil
 }
@@ -309,11 +307,13 @@ func buildDefinitionDTOFromRow(row map[string]interface{}) (*PresentationDefinit
 		dto.MandatoryClaims = cb.Mandatory
 		dto.OptionalClaims = cb.Optional
 		dto.ClaimValues = cb.Values
-		dto.SubjectClaim = cb.Subject
 	}
-	if authoritiesBytes := columnBytes(row["trusted_authorities"]); len(authoritiesBytes) > 0 {
-		if err := json.Unmarshal(authoritiesBytes, &dto.TrustedAuthorities); err != nil {
-			return nil, fmt.Errorf("failed to unmarshal trusted authorities: %w", err)
+	if issuersBytes := columnBytes(row["trusted_authorities"]); len(issuersBytes) > 0 {
+		// A row written before issuers became connections holds an array of certificate objects, which
+		// does not decode as strings. It reads as no issuers rather than failing the read.
+		var issuers []string
+		if err := json.Unmarshal(issuersBytes, &issuers); err == nil {
+			dto.TrustedIssuers = issuers
 		}
 	}
 	return dto, nil

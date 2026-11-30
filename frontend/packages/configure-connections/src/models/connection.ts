@@ -19,6 +19,7 @@ export const ConnectionTypes = {
   AUTHZEN_PDP: 'authzen-pdp',
   SMTP: 'email-smtp',
   HTTP: 'http',
+  VC_ISSUER: 'vc-issuer',
 } as const;
 
 export type ConnectionType = (typeof ConnectionTypes)[keyof typeof ConnectionTypes];
@@ -38,6 +39,7 @@ export type ConnectionCategory =
   | 'data-store'
   | 'authorization'
   | 'trusted-idp'
+  | 'credential-issuer'
   | 'custom';
 
 /**
@@ -49,6 +51,7 @@ export const ConnectionInstanceCategories = {
   AUTHORIZATION_PDP: 'authorization-pdp',
   EMAIL_PROVIDER: 'email-provider',
   HTTP: 'http',
+  CREDENTIAL_ISSUER: 'credential-issuer',
 } as const;
 
 export type ConnectionInstanceCategory =
@@ -99,6 +102,7 @@ export interface ConnectionListResponse {
  */
 export const ConnectionUsageResourceTypes = {
   FLOW: 'flow',
+  PRESENTATION_DEFINITION: 'presentationDefinition',
 } as const;
 
 /**
@@ -411,6 +415,32 @@ export interface HTTPConnectionRequest {
   authentication?: OutboundAuthConfig;
 }
 
+/**
+ * A trusted certificate of a credential issuer. The server never returns the PEM, so a stored
+ * certificate carries its name only. On update, an entry sent without `certificate` keeps the
+ * stored certificate of that name.
+ */
+export interface TrustedCertificate {
+  name: string;
+  /** PEM. Write-only: present only on a certificate being added. */
+  certificate?: string;
+}
+
+/**
+ * Request payload for a credential issuer connection: an issuer of verifiable credentials that
+ * wallet holders present, trusted by its certificates.
+ */
+export interface VCIssuerConnectionRequest {
+  name: string;
+  description?: string;
+  /** The issuer's identifier (an https URL). It cannot change after creation. */
+  credentialIssuer: string;
+  trustedCertificates: TrustedCertificate[];
+  /** The credential claim identifying the holder. It cannot contain a colon. */
+  subjectClaim: string;
+  attributeConfiguration?: AttributeConfiguration;
+}
+
 export interface HTTPHeader {
   name: string;
   value: string;
@@ -439,7 +469,8 @@ export type ConnectionRequest =
   | SMSGatewayConnectionRequest
   | AuthZENPDPConnectionRequest
   | SMTPConnectionRequest
-  | HTTPConnectionRequest;
+  | HTTPConnectionRequest
+  | VCIssuerConnectionRequest;
 
 /**
  * Request payload for creating a connection of any type. Every connection is owned by an organization unit,
@@ -489,6 +520,10 @@ export interface ConnectionResponse extends Partial<OIDCConnectionRequest> {
   tls?: string;
   /** HTTP endpoint plain headers. The URL and timeout share the fields above. */
   headers?: HTTPHeader[] | null;
+  /** Credential issuer fields. */
+  credentialIssuer?: string;
+  trustedCertificates?: TrustedCertificate[];
+  subjectClaim?: string;
   /** Outbound authentication returned with credential values masked. */
   authentication?: OutboundAuthenticationResponse;
 }
@@ -525,6 +560,8 @@ export interface ConnectionVendorMeta {
   reentersCredentialsOnOriginChange?: boolean;
   /** Whether the detail page lists the resources that use this connection. */
   showsUsages?: boolean;
+  /** Whether this connection takes no outbound authentication (it only verifies what others present). */
+  hasNoAuthentication?: boolean;
   /** Whether this connection exposes subject attribute mappings for authorization requests. */
   supportsSubjectMapping?: boolean;
   /** Copy variant for the General tab settings card. */

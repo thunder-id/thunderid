@@ -1618,6 +1618,7 @@ jobs:
               "ALEX_CARTER_PASSWORD": "alex.carter",
               "SMS_SENDER_ID": "sender-id-value",
               "CIBA_LOGIN_HINT_ATTRIBUTE": "email",
+              "SKYPASS_CREDENTIAL_ISSUER": "https://localhost:8090",
               "SKYPASS_ISSUER_CERTIFICATE": ${{ toJSON(env.SKYPASS_ISSUER_CERTIFICATE) }}
             }
 

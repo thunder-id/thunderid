@@ -401,6 +401,11 @@ func connectionModelFromIDPDTO(dto providers.IDPDTO) (connectionExportModel, err
 		Issuer:                 values[idp.PropIssuer],
 		TrustedTokenAudience:   values[idp.PropTrustedTokenAudience],
 		AttributeConfiguration: dto.AttributeConfiguration,
+		CredentialIssuer:       values[idp.PropCredentialIssuer],
+		SubjectClaim:           values[idp.PropSubjectClaim],
+	}
+	if model.TrustedCertificates, err = idp.TrustedCertificates(&dto); err != nil {
+		return connectionExportModel{}, err
 	}
 	if raw, ok := values[idp.PropTokenExchangeEnabled]; ok {
 		if enabled, parseErr := strconv.ParseBool(raw); parseErr == nil {
@@ -567,6 +572,18 @@ func connectionModelToDTO(model connectionExportModel) (*providers.IDPDTO, *ncom
 			AuthorizationEndpoint: model.AuthorizationEndpoint, TokenEndpoint: model.TokenEndpoint,
 			UserInfoEndpoint: model.UserInfoEndpoint, Scopes: model.Scopes, Prompt: model.Prompt,
 			AttributeConfiguration: model.AttributeConfiguration,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return dto, nil, nil
+	case "vc-issuer":
+		dto, err := vcIssuerToIDPDTO(vcIssuerConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID,
+			CredentialIssuer: model.CredentialIssuer, TrustedCertificates: model.TrustedCertificates,
+			SubjectClaim: model.SubjectClaim, AttributeConfiguration: model.AttributeConfiguration,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -934,6 +951,8 @@ func viewIDPConnection(dto providers.IDPDTO) (interface{}, error) {
 		return oidcFromIDPDTO(dto)
 	case providers.IDPTypeOAuth:
 		return oauthFromIDPDTO(dto)
+	case providers.IDPTypeVCIssuer:
+		return vcIssuerFromIDPDTO(dto)
 	default:
 		return nil, fmt.Errorf("unsupported identity provider type for connection view: %s", dto.Type)
 	}

@@ -6,6 +6,7 @@ package connection
 import (
 	"github.com/thunder-id/thunderid/internal/connection/authzenpdp"
 	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -43,6 +44,13 @@ type connectionExportModel struct {
 	TokenExchangeEnabled  *bool    `yaml:"tokenExchangeEnabled,omitempty"  json:"tokenExchangeEnabled,omitempty"`
 	TrustedTokenAudience  string   `yaml:"trustedTokenAudience,omitempty"  json:"trustedTokenAudience,omitempty"`
 	IDJagEnabled          *bool    `yaml:"idJagEnabled,omitempty"          json:"idJagEnabled,omitempty"`
+
+	// Credential issuer vendor fields (vc-issuer). The trusted certificates carry their PEM so an
+	// import recreates them.
+	CredentialIssuer string `yaml:"credentialIssuer,omitempty" json:"credentialIssuer,omitempty"`
+	//nolint:lll
+	TrustedCertificates []idp.TrustedCertificate `yaml:"trustedCertificates,omitempty" json:"trustedCertificates,omitempty"`
+	SubjectClaim        string                   `yaml:"subjectClaim,omitempty"        json:"subjectClaim,omitempty"`
 
 	//nolint:lll
 	AttributeConfiguration *providers.AttributeConfiguration `yaml:"attributeConfiguration,omitempty" json:"attributeConfiguration,omitempty"`

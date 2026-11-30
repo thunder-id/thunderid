@@ -51,6 +51,7 @@ import ConnectionUsagesSection from '../components/ConnectionUsagesSection';
 import OrganizationUnitSection from '../components/OrganizationUnitSection';
 import ReadOnlyCopyField from '../components/ReadOnlyCopyField';
 import SetDefaultEmailSenderDialog from '../components/SetDefaultEmailSenderDialog';
+import SubjectClaimChangeWarning from '../components/SubjectClaimChangeWarning';
 import SubjectMappingSection from '../components/SubjectMappingSection';
 import SyncSection from '../components/SyncSection';
 import {CONNECTION_FORM_FIELDS} from '../config/connectionFormFields';
@@ -144,7 +145,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const supportsAttributes: boolean = meta?.supportsAttributeMapping ?? false;
   const supportsSubjectMapping: boolean = meta?.supportsSubjectMapping ?? false;
   const supportsAuthentication: boolean = meta?.supportsAuthentication ?? false;
-  const hasGenericAuthenticationSection = !supportsAuthentication && connectionType !== ConnectionTypes.SMS_GATEWAY;
+  const hasGenericAuthenticationSection =
+    !supportsAuthentication && connectionType !== ConnectionTypes.SMS_GATEWAY && !meta?.hasNoAuthentication;
   const generalSettingsCardCopy = meta?.generalSettingsCardCopy ?? 'credentials';
   const isEmailSender: boolean = meta?.categories.includes('email') ?? false;
 
@@ -687,6 +689,11 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                     onSecretReplacingChange={setSecretReplacing}
                   />
                 </ReadOnlyFieldset>
+                {connectionType === ConnectionTypes.VC_ISSUER &&
+                  resolvedId &&
+                  (values['subjectClaim'] ?? '').trim() !== (baseline['subjectClaim'] ?? '').trim() && (
+                    <SubjectClaimChangeWarning connectionId={resolvedId} />
+                  )}
                 {credentialsMustBeReentered && (
                   <Alert severity="warning" sx={{mt: 2}}>
                     {connectionType === ConnectionTypes.SMTP

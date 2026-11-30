@@ -519,6 +519,13 @@ func newReservedLinkingAttributeError(attr string) *tidcommon.ServiceError {
 
 // validateIDP validates the identity provider details.
 func validateIDP(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger) *tidcommon.ServiceError {
+	return validateIDPDetails(ctx, idp, logger, false)
+}
+
+// validateIDPDetails validates the identity provider details. An update sets blankCertificates to let a
+// credential issuer's trusted certificate arrive without its PEM, to be carried over from the stored one.
+func validateIDPDetails(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger,
+	blankCertificates bool) *tidcommon.ServiceError {
 	if idp == nil {
 		return &ErrorIDPNil
 	}
@@ -541,6 +548,12 @@ func validateIDP(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger)
 		return svcErr
 	}
 	idp.Properties = updatedProperties
+
+	if idp.Type == providers.IDPTypeVCIssuer {
+		if svcErr := validateVCIssuerProperties(ctx, idp.Properties, blankCertificates); svcErr != nil {
+			return svcErr
+		}
+	}
 
 	return validateSyncConfiguration(idp.AttributeConfiguration)
 }
@@ -613,7 +626,8 @@ func ResolveAuthorizationMapping(
 // declarative connection loader, which otherwise writes straight to the file store without
 // running this validation.
 func ValidateIDP(dto *providers.IDPDTO) error {
-	if svcErr := validateIDP(context.Background(), dto, log.GetLogger()); svcErr != nil {
+	ctx := WithExpiredCertificatesAllowed(context.Background())
+	if svcErr := validateIDP(ctx, dto, log.GetLogger()); svcErr != nil {
 		if svcErr.ErrorDescription.IsEmpty() {
 			return errors.New(svcErr.Error.String())
 		}

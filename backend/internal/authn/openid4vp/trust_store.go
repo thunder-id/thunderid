@@ -9,7 +9,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/thunder-id/thunderid/internal/vc/presentation"
+	"github.com/thunder-id/thunderid/internal/idp"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // trustAnchorStore holds the trusted issuer certificates of a presentation definition,
@@ -68,19 +69,24 @@ func (s *trustAnchorStore) keyIDs() []string {
 	return out
 }
 
-// buildTrustStore builds the trust anchor store of a presentation definition from its trusted authorities.
-// Returns nil without error when the definition has none.
-func buildTrustStore(authorities []presentation.TrustedAuthority) (*trustAnchorStore, error) {
-	if len(authorities) == 0 {
-		return nil, nil
+// newIssuerTrust builds the trust of a credential issuer connection from its trusted certificates.
+func newIssuerTrust(conn *providers.IDPDTO) (*issuerTrust, error) {
+	entries, err := idp.TrustedCertificates(conn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the trusted certificates of connection %q: %w", conn.ID, err)
 	}
-	certs := make([]*x509.Certificate, 0, len(authorities))
-	for _, authority := range authorities {
-		cert, err := presentation.ParseTrustedAuthorityCertificate(authority.Certificate)
+	certs := make([]*x509.Certificate, 0, len(entries))
+	for _, entry := range entries {
+		cert, err := idp.ParseTrustedCertificate(entry.Certificate)
 		if err != nil {
-			return nil, fmt.Errorf("failed to load trusted authority %q: %w", authority.Name, err)
+			return nil, fmt.Errorf("failed to load trusted certificate %q of connection %q: %w",
+				entry.Name, conn.ID, err)
 		}
 		certs = append(certs, cert)
 	}
-	return newTrustAnchorStore(certs), nil
+	return &issuerTrust{
+		connectionID: conn.ID,
+		issuer:       idp.GetPropertyValue(conn.Properties, idp.PropCredentialIssuer),
+		store:        newTrustAnchorStore(certs),
+	}, nil
 }

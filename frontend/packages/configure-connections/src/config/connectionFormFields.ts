@@ -14,7 +14,8 @@ export type ConnectionFieldKind =
   | 'readonly-copy'
   | 'switch'
   | 'select'
-  | 'key-value';
+  | 'key-value'
+  | 'certificates';
 
 /** Which form mode renders a field. Defaults to 'both' when unset. */
 export type ConnectionFieldVisibility = 'create' | 'edit' | 'both';
@@ -71,6 +72,8 @@ export interface ConnectionFieldDef {
   rejectsUserInfo?: boolean;
   /** Shows validation errors before the user interacts with the field. */
   showErrorImmediately?: boolean;
+  /** Rendered read-only on edit: the value is set at creation and cannot change. */
+  immutable?: boolean;
   /** Which form mode renders this field (default 'both'). Optional fields are edit-only to keep create simple. */
   visibility?: ConnectionFieldVisibility;
 }
@@ -562,6 +565,46 @@ export const CONNECTION_FORM_FIELDS: Record<ConnectionType, ConnectionFieldDef[]
       placeholder: 'X-Tenant',
       addLabelKey: 'connections:form.fields.httpEndpointHeaders.add',
       showErrorImmediately: true,
+    },
+  ],
+  [ConnectionTypes.VC_ISSUER]: [
+    NAME_FIELD('National ID issuer'),
+    {
+      name: 'description',
+      labelKey: 'connections:form.fields.vcIssuerDescription.label',
+      kind: 'text',
+      pattern: /^[\s\S]{0,500}$/u,
+      patternErrorKey: 'connections:validation.httpEndpointDescriptionLength',
+    },
+    {
+      name: 'credentialIssuer',
+      labelKey: 'connections:form.fields.credentialIssuer.label',
+      hintKey: 'connections:form.fields.credentialIssuer.hint',
+      kind: 'url',
+      required: true,
+      immutable: true,
+      placeholder: 'https://issuer.example.gov',
+      pattern: /^https:\/\//i,
+      patternErrorKey: 'connections:validation.httpsUrl',
+      showErrorImmediately: true,
+    },
+    {
+      name: 'subjectClaim',
+      labelKey: 'connections:form.fields.subjectClaim.label',
+      hintKey: 'connections:form.fields.subjectClaim.hint',
+      kind: 'text',
+      required: true,
+      placeholder: 'personal_administrative_number',
+      pattern: /^[^:]+$/,
+      patternErrorKey: 'connections:validation.noColon',
+      showErrorImmediately: true,
+    },
+    {
+      name: 'trustedCertificates',
+      labelKey: 'connections:form.fields.trustedCertificates.label',
+      hintKey: 'connections:form.fields.trustedCertificates.hint',
+      kind: 'certificates',
+      required: true,
     },
   ],
   [ConnectionTypes.SMTP]: [

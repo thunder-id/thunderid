@@ -17,5 +17,6 @@ export const CONNECTION_CATEGORIES: ConnectionCategory[] = [
   'data-store',
   'authorization',
   'trusted-idp',
+  'credential-issuer',
   'custom',
 ];

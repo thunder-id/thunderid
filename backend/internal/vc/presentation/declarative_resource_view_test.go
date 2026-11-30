@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
+
+	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
 func viewDocument(t *testing.T, content string) *yaml.Node {
@@ -25,17 +28,20 @@ func TestViewResourceShowsAnExportedDefinitionAsItsRead(t *testing.T) {
 		ID: "pd-1", Handle: "employee-check", OUID: "ou-1", Name: "Employee check",
 		VCT: "var:PRESENTATION_DEFINITION_EMPLOYEE_CHECK_VCT", Format: DefaultCredentialFormat,
 		RequestedClaims: []string{"email"}, MandatoryClaims: []string{"email"}, OptionalClaims: []string{"name"},
-		ClaimValues:        map[string][]string{"department": {"engineering"}},
-		TrustedAuthorities: []TrustedAuthority{{Name: "corp-ca", Certificate: "pem"}},
+		ClaimValues:    map[string][]string{"department": {"engineering"}},
+		TrustedIssuers: []string{"corp-issuer"},
 	}
 	exported, err := yaml.Marshal(dto)
 	require.NoError(t, err)
 
-	view, err := newDefinitionExporter(nil).ViewResource(context.Background(),
+	service := NewPresentationDefinitionServiceInterfaceMock(t)
+	service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: true}, nil)
+
+	view, err := newDefinitionExporter(service).ViewResource(context.Background(),
 		viewDocument(t, "resource_type: presentation_definition\n"+string(exported)))
 
 	require.NoError(t, err)
-	assert.Equal(t, toResponse(*dto), view)
+	assert.Equal(t, toResponse(*dto, true), view)
 }
 
 // A document that is not a presentation definition is refused.
@@ -44,4 +50,16 @@ func TestViewResourceRefusesAnUnreadableDocument(t *testing.T) {
 
 	_, err := exporter.ViewResource(context.Background(), viewDocument(t, "handle: [not, a, handle]"))
 	assert.Error(t, err)
+}
+
+// A definition whose issuers cannot be resolved is shown as unable to sign in.
+func TestViewResourceShowsUnresolvableIssuersAsCannotSignIn(t *testing.T) {
+	service := NewPresentationDefinitionServiceInterfaceMock(t)
+	service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(nil, &tidcommon.InternalServerError)
+
+	view, err := newDefinitionExporter(service).ViewResource(context.Background(),
+		viewDocument(t, "resource_type: presentation_definition\nid: pd-1\nhandle: h\ntrustedIssuers: [i-1]\n"))
+
+	require.NoError(t, err)
+	assert.False(t, view.(presentationDefinitionResponse).CanSignIn)
 }

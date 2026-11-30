@@ -9,10 +9,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
+	"github.com/thunder-id/thunderid/internal/connection"
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
@@ -21,10 +23,23 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
 const maxProjectIDLength = 36
+
+// ResolvedIssuers is the credential issuer connections a presentation definition trusts, as they are now.
+type ResolvedIssuers struct {
+	// Issuers are the trusted connections that still exist as credential issuers. A trusted issuer that was
+	// deleted or is no longer a credential issuer is left out, so it is not trusted.
+	Issuers []*providers.IDPDTO
+	// CanSignIn is set when every trusted issuer resolves, all of them name one subject claim, and that claim
+	// is one of the definition's mandatory claims.
+	CanSignIn bool
+	// SubjectClaim is the claim that identifies the holder at sign-in. It is empty unless CanSignIn is set.
+	SubjectClaim string
+}
 
 // PresentationDefinitionServiceInterface manages OpenID4VP presentation
 // definitions in the configdb store, which the verifier engine reads on demand.
@@ -54,6 +69,9 @@ type PresentationDefinitionServiceInterface interface {
 		*PresentationDefinitionDTO, *tidcommon.ServiceError)
 	DeletePresentationDefinition(ctx context.Context, id string) *tidcommon.ServiceError
 	IsPresentationDefinitionDeclarative(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+	// ResolveIssuers resolves the issuer connections a definition trusts from their current state, since an
+	// issuer's subject claim can change after the definition is saved.
+	ResolveIssuers(ctx context.Context, dto *PresentationDefinitionDTO) (*ResolvedIssuers, *tidcommon.ServiceError)
 }
 
 // presentationDefinitionDeclarativeService resolves organization-unit handles
@@ -62,12 +80,18 @@ type presentationDefinitionDeclarativeService interface {
 	ResolvePresentationDefinitionOUHandle(
 		ctx context.Context, dto *PresentationDefinitionDTO,
 	) *tidcommon.ServiceError
+	ValidateTrustedIssuers(ctx context.Context, dto *PresentationDefinitionDTO) *tidcommon.ServiceError
 }
 
 type definitionService struct {
 	store     definitionStoreInterface
 	ouService ou.OrganizationUnitServiceInterface
 	authzSvc  sysauthz.SystemAuthorizationServiceInterface
+	// idpService resolves the issuer connections a definition trusts.
+	idpService idp.IDPServiceInterface
+	// sharingService tells which connections an organization unit was shared. Nil means only the connections
+	// the unit owns are visible.
+	sharingService sharing.SharingServiceInterface
 	// projectValidator is nil on a deployment that serves no projects.
 	projectValidator projectOUValidator
 	// projectRequired is set on a deployment that serves projects, where every definition belongs to one.
@@ -89,13 +113,16 @@ type projectOUValidator interface {
 // definition created without a project.
 func newPresentationDefinitionService(
 	store definitionStoreInterface, ouService ou.OrganizationUnitServiceInterface,
-	authzSvc sysauthz.SystemAuthorizationServiceInterface, projectValidator projectOUValidator,
+	authzSvc sysauthz.SystemAuthorizationServiceInterface, idpService idp.IDPServiceInterface,
+	sharingService sharing.SharingServiceInterface, projectValidator projectOUValidator,
 	projectRequired bool,
 ) *definitionService {
 	return &definitionService{
 		store:            store,
 		ouService:        ouService,
 		authzSvc:         authzSvc,
+		idpService:       idpService,
+		sharingService:   sharingService,
 		projectValidator: projectValidator,
 		projectRequired:  projectRequired,
 		logger:           log.GetLogger().With(log.String(log.LoggerKeyComponentName, "OpenID4VPDefinitionService")),
@@ -191,13 +218,13 @@ func (s *definitionService) CreatePresentationDefinition(
 	if svcErr := validateDefinition(dto); svcErr != nil {
 		return nil, svcErr
 	}
-	if svcErr := rejectExpiredCertificates(dto.TrustedAuthorities); svcErr != nil {
-		return nil, svcErr
-	}
 	if svcErr := s.resolvePlacement(ctx, dto); svcErr != nil {
 		return nil, svcErr
 	}
 	if svcErr := s.checkAccess(ctx, security.ActionCreateVC, dto.OUID); svcErr != nil {
+		return nil, svcErr
+	}
+	if svcErr := s.ValidateTrustedIssuers(ctx, dto); svcErr != nil {
 		return nil, svcErr
 	}
 
@@ -430,9 +457,6 @@ func (s *definitionService) UpdatePresentationDefinition(
 	if strings.TrimSpace(id) == "" || dto == nil {
 		return nil, &ErrorDefinitionInvalidRequest
 	}
-	if svcErr := rejectExpiredCertificates(dto.TrustedAuthorities); svcErr != nil {
-		return nil, svcErr
-	}
 
 	existing, err := s.store.GetPresentationDefinitionByID(ctx, id)
 	if err != nil {
@@ -449,9 +473,6 @@ func (s *definitionService) UpdatePresentationDefinition(
 		return nil, svcErr
 	}
 
-	if svcErr := carryStoredCertificates(dto.TrustedAuthorities, existing.TrustedAuthorities); svcErr != nil {
-		return nil, svcErr
-	}
 	if svcErr := validateDefinition(dto); svcErr != nil {
 		return nil, svcErr
 	}
@@ -464,6 +485,16 @@ func (s *definitionService) UpdatePresentationDefinition(
 		dto.OUID = existing.OUID
 	}
 	if svcErr := s.resolveOU(ctx, dto); svcErr != nil {
+		return nil, svcErr
+	}
+	// Moving the presentation definition places it in another organization unit, which the caller must be
+	// allowed to act for too.
+	if dto.OUID != existing.OUID {
+		if svcErr := s.checkAccess(ctx, security.ActionUpdateVC, dto.OUID); svcErr != nil {
+			return nil, svcErr
+		}
+	}
+	if svcErr := s.ValidateTrustedIssuers(ctx, dto); svcErr != nil {
 		return nil, svcErr
 	}
 	// The project is checked again only when the definition moves to another project or organization unit.
@@ -485,13 +516,6 @@ func (s *definitionService) UpdatePresentationDefinition(
 	}
 
 	dto.ID = id
-	// Moving the presentation definition places it in another organization unit, which the caller must be
-	// allowed to act for too.
-	if dto.OUID != existing.OUID {
-		if svcErr := s.checkAccess(ctx, security.ActionUpdateVC, dto.OUID); svcErr != nil {
-			return nil, svcErr
-		}
-	}
 	if err := s.store.UpdatePresentationDefinition(ctx, *dto); err != nil {
 		if errors.Is(err, ErrDefinitionIsImmutable) {
 			return nil, &ErrorDefinitionImmutable
@@ -622,17 +646,13 @@ func validateDefinition(dto *PresentationDefinitionDTO) *tidcommon.ServiceError 
 	if dto.Format != DefaultCredentialFormat {
 		return &ErrorDefinitionUnsupportedFormat
 	}
-	if dto.SubjectClaim != "" &&
-		(!slices.Contains(dto.MandatoryClaims, dto.SubjectClaim) || strings.Contains(dto.SubjectClaim, ":")) {
-		return &ErrorDefinitionInvalidSubjectClaim
-	}
 	if svcErr := validateClaimNames(dto.RequestedClaims); svcErr != nil {
 		return svcErr
 	}
 	if svcErr := validateClaimNames(slices.Concat(dto.MandatoryClaims, dto.OptionalClaims)); svcErr != nil {
 		return svcErr
 	}
-	return validateTrustedAuthorities(dto)
+	return validateTrustedIssuerList(dto.TrustedIssuers)
 }
 
 // validateClaimNames enforces non-empty, unique claim names within one requested list. The
@@ -654,81 +674,139 @@ func validateClaimNames(claims []string) *tidcommon.ServiceError {
 	return nil
 }
 
-// validateTrustedAuthorities enforces named, unique trusted authorities that each carry one parsable
-// certificate, within the supported limit. At least one is required, since every presentation is verified
-// against them.
-func validateTrustedAuthorities(dto *PresentationDefinitionDTO) *tidcommon.ServiceError {
-	authorities := dto.TrustedAuthorities
-	if len(authorities) > maxTrustedAuthorities {
-		return ErrorDefinitionTooManyTrustedAuthorities.WithParams(
-			map[string]string{"max": strconv.Itoa(maxTrustedAuthorities)})
+// validateTrustedIssuerList enforces a non-empty, duplicate-free list of trusted issuers within the supported
+// limit. At least one is required, since every presentation is verified against them.
+func validateTrustedIssuerList(ids []string) *tidcommon.ServiceError {
+	if len(ids) == 0 {
+		return &ErrorDefinitionNoTrustedIssuers
 	}
-	if len(authorities) == 0 {
-		return &ErrorDefinitionTrustedIssuerWithoutAuthorities
+	if len(ids) > maxTrustedIssuers {
+		return ErrorDefinitionTooManyTrustedIssuers.WithParams(
+			map[string]string{"max": strconv.Itoa(maxTrustedIssuers)})
 	}
-	names := make(map[string]bool, len(authorities))
-	certificates := make(map[string]bool, len(authorities))
-	for _, authority := range authorities {
-		name := strings.TrimSpace(authority.Name)
-		if name == "" {
-			return &ErrorDefinitionEmptyTrustedAuthorityName
+	seen := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if seen[id] {
+			return ErrorDefinitionDuplicateTrustedIssuer.WithParams(map[string]string{"id": id})
 		}
-		if names[name] {
-			return ErrorDefinitionDuplicateTrustedAuthority.WithParams(map[string]string{"name": name})
-		}
-		names[name] = true
-		cert, err := ParseTrustedAuthorityCertificate(authority.Certificate)
-		if err != nil {
-			return ErrorDefinitionInvalidTrustedAuthorityCertificate.WithParams(map[string]string{"name": name})
-		}
-		if certificates[string(cert.Raw)] {
-			return ErrorDefinitionDuplicateTrustedAuthority.WithParams(map[string]string{"name": name})
-		}
-		certificates[string(cert.Raw)] = true
+		seen[id] = true
 	}
 	return nil
 }
 
-// rejectExpiredCertificates rejects an expired certificate among the trusted authorities a request
-// supplies. Stored and declarative certificates are not checked here; an expired one fails verification.
-func rejectExpiredCertificates(authorities []TrustedAuthority) *tidcommon.ServiceError {
-	now := time.Now()
-	for _, authority := range authorities {
-		if authority.Certificate == "" {
-			continue
+// ValidateTrustedIssuers checks that each trusted issuer is a credential issuer connection the definition's
+// organization unit owns or was shared. When one of the issuers' subject claims is a mandatory claim of the
+// definition, which then signs users in, the issuers must all share that one subject claim. A definition none of
+// whose subject claims is mandatory only verifies, and may mix them.
+func (s *definitionService) ValidateTrustedIssuers(
+	ctx context.Context, dto *PresentationDefinitionDTO,
+) *tidcommon.ServiceError {
+	subjectClaims := make(map[string]bool, len(dto.TrustedIssuers))
+	for _, id := range dto.TrustedIssuers {
+		issuer, svcErr := s.fetchIssuer(ctx, id)
+		if svcErr != nil {
+			return svcErr
 		}
-		cert, err := ParseTrustedAuthorityCertificate(authority.Certificate)
-		if err != nil {
-			return ErrorDefinitionInvalidTrustedAuthorityCertificate.WithParams(
-				map[string]string{"name": authority.Name})
+		if issuer == nil {
+			return ErrorDefinitionInvalidTrustedIssuer.WithParams(map[string]string{"id": id})
 		}
-		if now.After(cert.NotAfter) {
-			return ErrorDefinitionExpiredTrustedAuthorityCertificate.WithParams(
-				map[string]string{"name": authority.Name})
+		visible, svcErr := s.issuerVisibleTo(ctx, issuer, dto.OUID)
+		if svcErr != nil {
+			return svcErr
+		}
+		if !visible {
+			return ErrorDefinitionTrustedIssuerNotVisible.WithParams(map[string]string{"id": id})
+		}
+		subjectClaims[idp.GetPropertyValue(issuer.Properties, idp.PropSubjectClaim)] = true
+	}
+	if len(subjectClaims) > 1 {
+		for claim := range subjectClaims {
+			if slices.Contains(dto.MandatoryClaims, claim) {
+				return &ErrorDefinitionMixedSubjectClaims
+			}
 		}
 	}
 	return nil
 }
 
-// carryStoredCertificates fills in the certificate of each requested trusted authority that is named
-// without one, from the stored authority of the same name. A name with no stored certificate is rejected.
-func carryStoredCertificates(requested, stored []TrustedAuthority) *tidcommon.ServiceError {
-	storedByName := make(map[string]string, len(stored))
-	for _, authority := range stored {
-		storedByName[authority.Name] = authority.Certificate
+// fetchIssuer returns the credential issuer connection with the given ID, or nil when no such connection exists
+// or it is of another type.
+func (s *definitionService) fetchIssuer(
+	ctx context.Context, id string,
+) (*providers.IDPDTO, *tidcommon.ServiceError) {
+	issuer, svcErr := s.idpService.GetIdentityProvider(ctx, id)
+	if svcErr != nil {
+		if svcErr.Code == idp.ErrorIDPNotFound.Code || svcErr.Code == idp.ErrorInvalidIDPID.Code {
+			return nil, nil
+		}
+		s.logger.Error(ctx, "Failed to get a trusted issuer", log.String("issuerID", id),
+			log.String("code", svcErr.Code))
+		return nil, &tidcommon.InternalServerError
 	}
-	for i, authority := range requested {
-		if authority.Certificate != "" {
+	if issuer.Type != providers.IDPTypeVCIssuer {
+		return nil, nil
+	}
+	return issuer, nil
+}
+
+// issuerVisibleTo reports whether an organization unit owns the issuer connection or was shared it.
+func (s *definitionService) issuerVisibleTo(
+	ctx context.Context, issuer *providers.IDPDTO, ouID string,
+) (bool, *tidcommon.ServiceError) {
+	if issuer.OUID == ouID {
+		return true, nil
+	}
+	if s.sharingService == nil {
+		return false, nil
+	}
+	shared, svcErr := s.sharingService.IsSharedWith(
+		security.WithRuntimeContext(ctx), connection.ConnectionSharingType, issuer.ID, ouID)
+	if svcErr != nil {
+		s.logger.Error(ctx, "Failed to check whether a trusted issuer is shared", log.String("issuerID", issuer.ID),
+			log.String("code", svcErr.Code))
+		return false, &tidcommon.InternalServerError
+	}
+	return shared, nil
+}
+
+// ResolveIssuers resolves the credential issuer connections a definition trusts that its organization unit still
+// sees, and the claim that identifies the
+// holder at sign-in when the definition can sign users in.
+func (s *definitionService) ResolveIssuers(
+	ctx context.Context, dto *PresentationDefinitionDTO,
+) (*ResolvedIssuers, *tidcommon.ServiceError) {
+	resolved := &ResolvedIssuers{}
+	complete := len(dto.TrustedIssuers) > 0
+	subjectClaims := make(map[string]bool, len(dto.TrustedIssuers))
+	for _, id := range dto.TrustedIssuers {
+		issuer, svcErr := s.fetchIssuer(ctx, id)
+		if svcErr != nil {
+			return nil, svcErr
+		}
+		if issuer == nil {
+			complete = false
 			continue
 		}
-		certificate, ok := storedByName[authority.Name]
-		if !ok {
-			return ErrorDefinitionInvalidTrustedAuthorityCertificate.WithParams(
-				map[string]string{"name": authority.Name})
+		visible, svcErr := s.issuerVisibleTo(ctx, issuer, dto.OUID)
+		if svcErr != nil {
+			return nil, svcErr
 		}
-		requested[i].Certificate = certificate
+		if !visible {
+			complete = false
+			continue
+		}
+		resolved.Issuers = append(resolved.Issuers, issuer)
+		subjectClaims[idp.GetPropertyValue(issuer.Properties, idp.PropSubjectClaim)] = true
 	}
-	return nil
+	if complete && len(subjectClaims) == 1 {
+		for claim := range subjectClaims {
+			if slices.Contains(dto.MandatoryClaims, claim) {
+				resolved.CanSignIn = true
+				resolved.SubjectClaim = claim
+			}
+		}
+	}
+	return resolved, nil
 }
 
 // checkAccess checks the caller may perform the action on a presentation definition of the organization unit.
@@ -770,24 +848,44 @@ func setManagedStore(service any, managed managedresource.StoreInterface) {
 }
 
 // GetResourceDependencies implements resourcedependency.Provider. It reports the presentation definitions an
-// organization unit owns, which block its deletion. Other resource types have no dependencies here.
+// organization unit owns, which block its deletion, and the ones that trust a credential issuer connection, which
+// block its deletion too. Other resource types have no dependencies here.
 func (s *definitionService) GetResourceDependencies(
 	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
-	if resourceType != resourcedependency.ResourceTypeOU {
+	switch resourceType {
+	case resourcedependency.ResourceTypeOU:
+		summaries, err := s.store.ListPresentationDefinitionSummariesByOUID(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		deps := make([]resourcedependency.ResourceDependency, 0, len(summaries))
+		for _, c := range summaries {
+			deps = append(deps, resourcedependency.ResourceDependency{
+				ResourceType:     resourcedependency.ResourceTypeVPDefinition,
+				ID:               c.ID,
+				DisplayName:      c.Handle,
+				BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+			})
+		}
+		return deps, nil
+	case resourcedependency.ResourceTypeIDP:
+		definitions, err := s.store.ListPresentationDefinitions(ctx)
+		if err != nil {
+			return nil, err
+		}
+		deps := make([]resourcedependency.ResourceDependency, 0)
+		for _, def := range definitions {
+			if slices.Contains(def.TrustedIssuers, id) {
+				deps = append(deps, resourcedependency.ResourceDependency{
+					ResourceType:     resourcedependency.ResourceTypeVPDefinition,
+					ID:               def.ID,
+					DisplayName:      def.Handle,
+					BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+				})
+			}
+		}
+		return deps, nil
+	default:
 		return []resourcedependency.ResourceDependency{}, nil
 	}
-	summaries, err := s.store.ListPresentationDefinitionSummariesByOUID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	deps := make([]resourcedependency.ResourceDependency, 0, len(summaries))
-	for _, c := range summaries {
-		deps = append(deps, resourcedependency.ResourceDependency{
-			ResourceType:     resourcedependency.ResourceTypeVPDefinition,
-			ID:               c.ID,
-			DisplayName:      c.Handle,
-			BehaviorOnDelete: resourcedependency.BehaviorRestrict,
-		})
-	}
-	return deps, nil
 }

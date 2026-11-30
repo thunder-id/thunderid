@@ -21,6 +21,9 @@ const (
 	PropTokenExchangeEnabled  = "token_exchange_enabled"
 	PropTrustedTokenAudience  = "trusted_token_audience"
 	PropIDJagEnabled          = "id_jag_enabled"
+	PropCredentialIssuer      = "credential_issuer" //nolint:gosec // a property name, not a credential
+	PropTrustedCertificates   = "trusted_certificates"
+	PropSubjectClaim          = "subject_claim"
 )
 
 // Claims and scopes shared by the OIDC-style providers. A claim is what the provider emits; a scope
@@ -149,7 +152,23 @@ var idpPropertyConfigs = map[providers.IDPType]idpPropertyConfig{
 			PropUserEmailEndpoint:     gitHubUserEmailEndpoint,
 		},
 	},
+	providers.IDPTypeVCIssuer: {
+		Required: []string{
+			PropCredentialIssuer,
+			PropTrustedCertificates,
+			PropSubjectClaim,
+		},
+		Defaults: map[string]string{},
+	},
 }
+
+// Limits for a credential issuer connection.
+const (
+	// maxTrustedCertificates is the most trusted certificates one credential issuer connection may carry.
+	maxTrustedCertificates = 10
+	// pemBlockTypeCertificate is the PEM block type of an X.509 certificate.
+	pemBlockTypeCertificate = "CERTIFICATE"
+)
 
 // tokenExchangeRequiredProps defines the required properties per IDP type when token exchange is enabled.
 var tokenExchangeRequiredProps = map[providers.IDPType][]string{

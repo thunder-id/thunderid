@@ -38,7 +38,7 @@ paths:
       summary: List configured connection instances
       description: >-
         Returns a paginated list of the configured connection instances across the
-        identity-provider, notification-sender, authorization PDP and HTTP endpoint connection types,
+        identity-provider, credential-issuer, notification-sender, authorization PDP and HTTP endpoint connection types,
         optionally filtered by functional category. Omit the category parameter to return all instances.
 
         An `ouId` filter lists the connections the organization unit owns, then those shared into it, with `isOwnedByOU` telling them apart. A shared connection carries the `ouId` of the organization unit in the filter, not its owner's. Without the filter, a caller confined to an organization unit lists that unit the same way.
@@ -49,7 +49,7 @@ paths:
           description: Filter instances by functional category. Omit to return all instances.
           schema:
             type: string
-            enum: [identity-provider, sms-provider, authorization-pdp, email-provider, http]
+            enum: [identity-provider, credential-issuer, sms-provider, authorization-pdp, email-provider, http]
         - $ref: '#/components/parameters/connectionFilterQueryParam'
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
@@ -573,6 +573,116 @@ paths:
       description: |
         Returns the resources that reference this connection, aggregated across all resource
         types (for example, flows that use it). Informational only — it drives the pre-delete
+        confirmation dialog in the UI and does not gate deletion on the server.
+
+        Each usage entry includes a `behaviorOnDelete` field describing what happens to the
+        referencing resource if the connection is deleted:
+        - `fallback`: the reference is kept as-is.
+        - `cascade`: the resource is permanently deleted along with the connection.
+        - `restrict`: the resource blocks deletion of the connection.
+
+        When usage data is unavailable (e.g. the server has not fully initialised),
+        `totalResults` and `summary` are `null` rather than `0`/empty. Consumers must treat
+        `null` as "unknown" and `0` as "confirmed empty".
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionUsages' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /connections/vc-issuer:
+    get:
+      tags: [Connections]
+      summary: List configured credential issuer connections
+      responses:
+        "200": { $ref: '#/components/responses/InstanceList' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Connections]
+      summary: Create a credential issuer connection
+      description: >-
+        Creates a connection to a credential issuer whose credentials wallets present. The issuer is trusted for
+        OpenID4VP sign-in once a presentation definition names the connection in `trustedIssuers`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VCIssuerConnectionCreateRequest' }
+      responses:
+        "201":
+          description: Connection created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VCIssuerConnectionResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/vc-issuer/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get a credential issuer connection
+      responses:
+        "200":
+          description: Connection details (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VCIssuerConnectionResponse' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connections]
+      summary: Update a credential issuer connection
+      description: >-
+        Replaces the connection. `credentialIssuer` cannot change after creation (IDP-1017). Omit a trusted
+        certificate's `certificate` to keep the stored certificate of the same name, which fails with IDP-1018
+        when none is stored under that name. A changed `subjectClaim` makes returning holders sign in as new users.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VCIssuerConnectionUpdateRequest' }
+      responses:
+        "200":
+          description: Connection updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VCIssuerConnectionResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connections]
+      summary: Delete a credential issuer connection
+      description: >-
+        Deletes the connection. It is refused with 409 while a presentation definition references it.
+      responses:
+        "204": { description: Connection deleted }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/vc-issuer/{id}/usages:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get credential issuer connection usages
+      description: |
+        Returns the resources that reference this connection, aggregated across all resource
+        types (for example, flows that use it). Informational only. It drives the pre-delete
         confirmation dialog in the UI and does not gate deletion on the server.
 
         Each usage entry includes a `behaviorOnDelete` field describing what happens to the
@@ -1122,7 +1232,7 @@ paths:
             path. An unregistered vendor is rejected.
           schema:
             type: string
-            enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, email-smtp, authzen-pdp, http]
+            enum: [google, github, oidc, oauth, vc-issuer, twilio, vonage, sms-gateway, email-smtp, authzen-pdp, http]
           example: "email-smtp"
       responses:
         "200":
@@ -1415,6 +1525,98 @@ paths:
     get:
       tags: [Connection Sharing]
       summary: Overlay rules of an OIDC connection for an organization unit
+      description: Resolves what one organization unit may do with the connection.
+      parameters:
+        - in: query
+          name: ouId
+          required: true
+          description: The organization unit to resolve for.
+          schema:
+            type: string
+          example: "acme-customer-a"
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionOverlayRules' }
+        "400": { $ref: '#/components/responses/ConnectionOverlayRulesBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionOverlayNotResolvable' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /connections/vc-issuer/{id}/sharing-policies:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    post:
+      tags: [Connection Sharing]
+      summary: Create a sharing policy for a credential issuer connection
+      description: Records one organization unit's decision about which other organization units may use this connection.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyCreate'
+      responses:
+        "201": { $ref: '#/components/responses/ConnectionSharingPolicyCreated' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyCreateBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    get:
+      tags: [Connection Sharing]
+      summary: List sharing policies of a credential issuer connection
+      description: Returns the connection's sharing policies, declared ones included.
+      parameters:
+        - { $ref: '#/components/parameters/limitQueryParam' }
+        - { $ref: '#/components/parameters/offsetQueryParam' }
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyList' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyListBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/vc-issuer/{id}/sharing-policies/{policyId}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+      - { $ref: '#/components/parameters/connectionSharingPolicyIdPathParam' }
+    get:
+      tags: [Connection Sharing]
+      summary: Get a sharing policy of a credential issuer connection
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connection Sharing]
+      summary: Replace a sharing policy of a credential issuer connection
+      description: Replaces the policy's sections.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyUpdate'
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyUpdateBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connection Sharing]
+      summary: Delete a sharing policy of a credential issuer connection
+      description: Removes the policy and the policies its sharees issued.
+      responses:
+        "204": { description: Sharing policy deleted, or the connection holds no policy under that id }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyDeleteBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/vc-issuer/{id}/overlay-rules:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connection Sharing]
+      summary: Overlay rules of a credential issuer connection for an organization unit
       description: Resolves what one organization unit may do with the connection.
       parameters:
         - in: query
@@ -3023,14 +3225,14 @@ components:
           type: string
           description: >-
             Lowercase vendor identifier. `sms-gateway` denotes a generic HTTP webhook SMS sender.
-          enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, http]
+          enum: [google, github, oidc, oauth, vc-issuer, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, http]
           example: "google"
         categories:
           type: array
           minItems: 1
           items:
             type: string
-            enum: [identity-provider, sms-provider, authorization-pdp, email-provider, http]
+            enum: [identity-provider, credential-issuer, sms-provider, authorization-pdp, email-provider, http]
           example: ["identity-provider"]
         isOwnedByOU:
           type: boolean
@@ -3078,7 +3280,7 @@ components:
         resourceType:
           type: string
           description: Type of the referencing resource.
-          enum: [flow]
+          enum: [flow, presentationDefinition]
           example: flow
         id:
           type: string
@@ -3288,6 +3490,85 @@ components:
         tokenExchangeEnabled: { type: boolean }
         idJagEnabled: { type: boolean, description: "Enable ID-JAG issuance for this identity provider (draft-ietf-oauth-identity-assertion-authz-grant), so that self-issued ID tokens naming it as issuer can be trusted for the jwt-bearer grant. Requires issuer and jwksEndpoint to be set." }
         trustedTokenAudience: { type: string }
+        attributeConfiguration: { $ref: '#/components/schemas/AttributeConfiguration' }
+        isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
+
+    VCIssuerTrustedCertificate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, description: "Name of the certificate, unique within the connection." }
+        certificate:
+          type: string
+          writeOnly: true
+          description: >-
+            PEM-encoded X.509 certificate of the credential issuer, or of a CA that signs it. It must be valid and
+            unexpired. Write-only. Required when the certificate is added. On update, omit it to keep the certificate
+            stored under the same name (IDP-1018 when none is stored under that name).
+    VCIssuerTrustedCertificateName:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+    VCIssuerConnectionUpdateRequest:
+      type: object
+      required: [name, credentialIssuer, trustedCertificates, subjectClaim]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection. Required when the connection is created (IDP-1016), and
+            the organization unit has to exist (IDP-1014). It cannot be changed afterwards: on an update, leave it out
+            to keep the owner, or give the one the connection has (IDP-1015).
+          example: "01900000-0000-7000-8000-000000000001"
+        credentialIssuer:
+          type: string
+          description: >-
+            https URL of the credential issuer, with no user info, query or fragment. A credential is verified only when
+            the signing certificate names this value and its `iss` claim, when present, equals it. Fixed after creation:
+            a change on update fails with IDP-1017.
+          example: "https://issuer.example.com"
+        trustedCertificates:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: >-
+            Trusted certificates of the issuer, 1 to 10, with unique names. A credential's x5c certificate chain must
+            verify against one of them.
+          items: { $ref: '#/components/schemas/VCIssuerTrustedCertificate' }
+        subjectClaim:
+          type: string
+          description: >-
+            Dotted claim path that identifies the holder at sign-in, for example `person.id`. Must not contain a colon.
+            Editable, but holders who return after a change sign in as new users. The issuer must keep the claim stable.
+          example: "person.id"
+        attributeConfiguration: { $ref: '#/components/schemas/AttributeConfiguration' }
+    VCIssuerConnectionCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/VCIssuerConnectionUpdateRequest'
+        - type: object
+          required: [ouId]
+    VCIssuerConnectionResponse:
+      type: object
+      required: [ouId]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection.
+          example: "01900000-0000-7000-8000-000000000001"
+        type: { type: string, example: "vc-issuer" }
+        credentialIssuer: { type: string, example: "https://issuer.example.com" }
+        trustedCertificates:
+          type: array
+          description: Names of the trusted certificates. Certificates are write-only and are never returned.
+          items: { $ref: '#/components/schemas/VCIssuerTrustedCertificateName' }
+        subjectClaim: { type: string, example: "person.id" }
         attributeConfiguration: { $ref: '#/components/schemas/AttributeConfiguration' }
         isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
 

@@ -420,6 +420,22 @@ func (s *ManagerTestSuite) TestAuthenticateUser_FederatedAmbiguousLink() {
 	s.Equal(ErrorAmbiguousUser.Code, svcErr.Code)
 }
 
+// A verified presentation resolves through recorded links like a federated sign-in.
+func (s *ManagerTestSuite) TestAuthenticateUser_OpenID4VPAmbiguousLink() {
+	credentials := map[string]interface{}{authnprovidercm.CredentialTypeOpenID4VP: "presentation"}
+	meta := &providers.AuthnMetadata{}
+	s.mockProvider.On("Authenticate", context.Background(), map[string]interface{}(nil), credentials, meta).
+		Return((*providers.AuthnResult)(nil), &tidcommon.ServiceError{
+			Code: authnprovidercm.ErrorCodeAmbiguousUser, Type: tidcommon.ClientErrorType,
+		})
+
+	_, _, svcErr := s.mgr.AuthenticateUser(context.Background(), nil, credentials,
+		nil, meta, providers.AuthUser{})
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorAmbiguousUser.Code, svcErr.Code)
+}
+
 // Other credentials keep reading an ambiguous result as a failed authentication.
 func (s *ManagerTestSuite) TestAuthenticateUser_NonFederatedAmbiguousIsAuthenticationFailure() {
 	s.assertAuthenticateUserClientErrorMapping(
@@ -1437,9 +1453,15 @@ func (s *ManagerTestSuite) TestLinkAccount_RejectsStateWithoutEntity() {
 // A verified flow authenticates federated first and by password second, so the AuthUser carries two
 // provider states. The link belongs to whichever provider claimed the first credential.
 func (s *ManagerTestSuite) TestLinkAccount_PrefersTheFirstCredentialProvider() {
+	s.assertLinkOwnedByProviderOf("corp", authnprovidercm.CredentialTypeFederated)
+}
+
+// assertLinkOwnedByProviderOf checks that, with the default provider also in the AuthUser, the link is stored
+// by the custom provider that claimed the credential type.
+func (s *ManagerTestSuite) assertLinkOwnedByProviderOf(name, credType string) {
 	custom := providermock.NewAuthnProviderInterfaceMock(s.T())
 	mgr, err := Initialize(s.mockProvider, map[string]providers.CustomAuthnProvider{
-		"corp": {Instance: custom, Creds: []string{authnprovidercm.CredentialTypeFederated}},
+		name: {Instance: custom, Creds: []string{credType}},
 	}, newDiscardingBus(s.T()), nil)
 	s.Require().NoError(err)
 
@@ -1452,12 +1474,18 @@ func (s *ManagerTestSuite) TestLinkAccount_PrefersTheFirstCredentialProvider() {
 			EntityReferenceToken: map[string]interface{}{"userID": "local-user"},
 			AttributeToken:       map[string]interface{}{"userID": "local-user"},
 		},
-		"corp": {EntityReferenceToken: corpToken, AttributeToken: corpToken},
+		name: {EntityReferenceToken: corpToken, AttributeToken: corpToken},
 	})
 
 	s.Nil(mgr.LinkAccount(context.Background(), au, "idp-a", "sub-1"))
 	s.mockProvider.AssertNotCalled(s.T(), "StoreAccountLink",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A link made by a presentation sign-in belongs to the provider that claimed the presentation credential,
+// when none claimed a federated one.
+func (s *ManagerTestSuite) TestLinkAccount_PresentationProviderOwnsTheLink() {
+	s.assertLinkOwnedByProviderOf("wallet", authnprovidercm.CredentialTypeOpenID4VP)
 }
 
 // --- ResolveLinkCandidates tests ---

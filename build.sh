@@ -1449,7 +1449,7 @@ function ensure_certificates() {
                     -key "$local_key_file" \
                     -out "$local_cert_file" \
                     -subj "/O=ThunderID/OU=${PRODUCT_NAME}/CN=localhost" \
-                    -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+                    -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,URI:${PUBLIC_URL%/}" \
                     2>&1 >/dev/null
             )
         else

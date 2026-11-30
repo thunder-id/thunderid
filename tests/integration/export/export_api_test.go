@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/suite"
 	"gopkg.in/yaml.v3"
@@ -41,6 +40,7 @@ type ExportAPITestSuite struct {
 	ouID           string
 	vcConfigID     string
 	vcDefinitionID string
+	vcIssuerID     string
 }
 
 // TestExportAPITestSuite runs the export API test suite.
@@ -80,20 +80,21 @@ func (ts *ExportAPITestSuite) SetupSuite() {
 	}
 	ts.vcConfigID = configID
 
-	certificate, err := testutils.NewSelfSignedCertificatePEM("Export Issuer CA", time.Now().Add(24*time.Hour))
+	issuerID, err := testutils.CreateTestVCIssuerConnection("Export Test Issuer", ouID)
 	if err != nil {
-		ts.T().Fatalf("Failed to create trusted authority certificate: %v", err)
+		ts.T().Fatalf("Failed to create test credential issuer connection: %v", err)
 	}
+	ts.vcIssuerID = issuerID
 	definitionID, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
-		Handle:             vcExportDefinitionHandle,
-		OUID:               ouID,
-		Name:               "Export Test Presentation",
-		Description:        "Presentation definition for export testing",
-		VCT:                vcExportConfigVCT,
-		Format:             "dc+sd-jwt",
-		RequestedClaims:    []string{"given_name", "family_name"},
-		MandatoryClaims:    []string{"given_name"},
-		TrustedAuthorities: []testutils.TrustedAuthority{{Name: "export-issuer", Certificate: certificate}},
+		Handle:          vcExportDefinitionHandle,
+		OUID:            ouID,
+		Name:            "Export Test Presentation",
+		Description:     "Presentation definition for export testing",
+		VCT:             vcExportConfigVCT,
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		TrustedIssuers:  []string{issuerID},
 	})
 	if err != nil {
 		ts.T().Fatalf("Failed to create test presentation definition: %v", err)
@@ -106,6 +107,11 @@ func (ts *ExportAPITestSuite) TearDownSuite() {
 	if ts.vcDefinitionID != "" {
 		if err := testutils.DeletePresentationDefinition(ts.vcDefinitionID); err != nil {
 			ts.T().Logf("Failed to delete test presentation definition: %v", err)
+		}
+	}
+	if ts.vcIssuerID != "" {
+		if err := testutils.DeleteVCIssuerConnection(ts.vcIssuerID); err != nil {
+			ts.T().Logf("Failed to delete test credential issuer connection: %v", err)
 		}
 	}
 	if ts.vcConfigID != "" {
@@ -624,6 +630,9 @@ func (ts *ExportAPITestSuite) TestPresentationDefinitionExport() {
 	ts.Assert().Contains(yamlContent, "family_name")
 	// Older gateways enforce issuer trust only when the export says so.
 	ts.Assert().Contains(yamlContent, "enforceTrustedIssuer: true")
+	ts.Assert().Contains(yamlContent, "trustedIssuers:")
+	ts.Assert().Contains(yamlContent, ts.vcIssuerID)
+	ts.Assert().NotContains(yamlContent, "BEGIN CERTIFICATE")
 }
 
 // TestVCResourcesExportYAML exports both VC resource types in a single request.

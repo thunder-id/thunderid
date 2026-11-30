@@ -93,6 +93,8 @@ fails. The `--admin-username` flag is optional and defaults to `admin`.
 ./start.sh --bootstrap-and-serve --admin-password <your-admin-password>
 ```
 
+Setup gives the credential signing certificate a URI SAN for the public URL, and the lounge accepts a Sky Pass only when that certificate names it. If setup ran before you set `public_url`, or the public URL has changed since (a quick tunnel gets a new one on every run), delete `ecdsa-signing.cert` and `ecdsa-signing.key` from `dp/config/certs` and run setup again. See [Add a Credential Issuer](../../../../guides/identity-providers/add-credential-issuer#how-a-credential-is-checked).
+
 <ProductName /> is now running and reachable at `<PUBLIC_URL>`.
 
 ### Get the Wayfinder Sample
@@ -103,7 +105,7 @@ Download the latest Wayfinder sample distribution.
 
 ### Import the Sample Bundle
 
-1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The lounge's presentation definition accepts only a Sky Pass signed by a certificate it trusts, and setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
+1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The lounge's presentation definition accepts only a Sky Pass that the Sky Pass credential issuer connection verifies, and that connection trusts only the certificate you set here, and setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
 
    ```bash
    awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert
@@ -122,6 +124,8 @@ Download the latest Wayfinder sample distribution.
    ```
 
    A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead.
+
+   Set `SKYPASS_CREDENTIAL_ISSUER` to the server's public URL, which the signing certificate names as a URI SAN. The file ships with `https://localhost:8090`.
 
 2. Open the <ProductName /> Console at **`<PUBLIC_URL>/console`**.
 3. Click **Import / Export** at the bottom of the sidebar, then click **Import**.

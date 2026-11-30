@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {Box, Stack, Typography} from '@wso2/oxygen-ui';
-import {KeyRound, Mail, MessagesSquare, ServerCog, ShieldCheck, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {BadgeCheck, KeyRound, Mail, MessagesSquare, ServerCog, ShieldCheck, Webhook} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import SelectableConnectionCard from './SelectableConnectionCard';
@@ -113,6 +113,17 @@ export default function SelectConnectionType({selectedType, onSelect}: SelectCon
       tagKey: 'wizard.type.http.tag',
       tagDefault: 'Extension · HTTP',
       icon: <Webhook size={28} />,
+      comingSoon: false,
+    },
+    {
+      type: ConnectionTypes.VC_ISSUER,
+      labelKey: 'wizard.type.vcIssuer.label',
+      labelDefault: 'Credential issuer',
+      descriptionKey: 'wizard.type.vcIssuer.description',
+      descriptionDefault: 'Trust an issuer of verifiable credentials that wallet holders present.',
+      tagKey: 'wizard.type.vcIssuer.tag',
+      tagDefault: 'Verifiable credentials · Wallet',
+      icon: <BadgeCheck size={28} />,
       comingSoon: false,
     },
   ];

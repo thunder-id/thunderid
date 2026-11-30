@@ -980,6 +980,7 @@ func authZENPDPImportServiceError(
 func (s *importService) importConnectionIDP(
 	ctx context.Context, req *providers.IDPDTO, options *ImportOptions, dryRun bool,
 ) ImportItemOutcome {
+	ctx = idp.WithExpiredCertificatesAllowed(ctx)
 	if s.idpService == nil {
 		return ImportItemOutcome{
 			ResourceType: resourceTypeConnection,
