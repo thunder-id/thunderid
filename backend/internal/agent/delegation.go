@@ -87,8 +87,12 @@ func resolveGrantTypes(
 // resolvePersonalAssistantGrantTypes applies the grant rules of an agent of the personal assistant kind: it may
 // hold only the personal grants, and gets the authorization code grant when it asks for none. Client credentials
 // are never added, so it cannot act on its own authority. With the authorization code grant it gets response
-// type code and PKCE; without it, neither.
+// type code and PKCE; without it, neither. It is always a confidential client, so a public client is refused
+// on every path that sets a personal agent's OAuth configuration.
 func resolvePersonalAssistantGrantTypes(oauthConfig *providers.OAuthConfigWithSecret) *tidcommon.ServiceError {
+	if isPublicClient(oauthConfig) {
+		return &ErrorPublicClientNotAllowedForPersonalAgent
+	}
 	grantTypes := slices.Clone(oauthConfig.GrantTypes)
 	if len(grantTypes) == 0 {
 		grantTypes = []providers.GrantType{providers.GrantTypeAuthorizationCode}

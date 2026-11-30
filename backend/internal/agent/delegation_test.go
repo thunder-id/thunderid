@@ -290,6 +290,27 @@ func (suite *DelegationTestSuite) TestPersonalAgentRefusesAGrantOutsideThePerson
 	}
 }
 
+func (suite *DelegationTestSuite) TestPersonalAgentRefusesAPublicClient() {
+	tests := map[string]func(*providers.OAuthConfigWithSecret){
+		"PublicClient": func(config *providers.OAuthConfigWithSecret) { config.PublicClient = true },
+		"NoneAuth": func(config *providers.OAuthConfigWithSecret) {
+			config.TokenEndpointAuthMethod = providers.TokenEndpointAuthMethodNone
+		},
+	}
+	for name, makePublic := range tests {
+		suite.Run(name, func() {
+			agent := agentWithGrants(false, authCode)
+			agent.Kind = providers.AgentKindPersonalAssistant
+			makePublic(agent.InboundAuthConfig[0].OAuthConfig)
+
+			svcErr := applyGrantTypes(agent)
+
+			suite.Require().NotNil(svcErr)
+			suite.Equal(ErrorPublicClientNotAllowedForPersonalAgent.Code, svcErr.Code)
+		})
+	}
+}
+
 func (suite *DelegationTestSuite) TestPersonalAgentWithoutAnOAuthConfigGetsOne() {
 	agent := &providers.Agent{Kind: providers.AgentKindPersonalAssistant}
 
