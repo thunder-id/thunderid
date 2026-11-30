@@ -4,7 +4,7 @@ This model covers OpenID Connect Back-Channel Logout 1.0 in ThunderID: the `sid`
 
 ## Overview
 
-Back-channel logout turns a session termination at ThunderID into a server-to-server notification at every application that joined the session. Three mechanisms make it up. The SSO session's `SESSION_ID` is published as the `sid` claim so a relying party can name the session that ended. A listener registered through the session service's termination hook is called after the terminating transaction commits, carrying the session id, the subject id, and the participant list. A bounded in-process queue and worker pool then mint one logout token per participating application that registered a `backchannel_logout_uri`, POST it, and record the outcome. An application signed in under several organization units has a participant row for each, and is still notified once.
+Back-channel logout turns a session termination at ThunderID into a server-to-server notification at every application that joined the session. Three mechanisms make it up. The SSO session's `SESSION_ID` is published as the `sid` claim so a relying party can name the session that ended. A listener registered through the session service's termination hook is called after the terminating transaction commits, carrying the session id, the subject id, and the participant list. For a revocation through the session management API, the listener reads each participant's client, queues a delivery for each application that registered a `backchannel_logout_uri`, and records how it asked each application, which the revocation returns to its caller. Any other termination is queued whole, and the worker reads each client. A bounded in-process queue and worker pool then mint one logout token per queued delivery, POST it, and record the outcome. An application signed in under several organization units has a participant row for each, and is still notified once.
 
 The security-relevant shift is direction. The OAuth surface a relying party touches today is inbound: a client calls, the server answers. This one is outbound. ThunderID dials a host named in a client's own registration, from inside the deployment's network, on a schedule an end user triggers. That single fact drives most of what follows: the address policy for the registered URI, the refusal to follow redirects, the bounds on concurrency and retry, and the residual risks at the end of this document.
 
@@ -16,7 +16,7 @@ This model covers:
 
 - Publication of the SSO session id as the `sid` claim on ID tokens and refresh tokens.
 - Registration and validation of `backchannel_logout_uri` through the Console, the application management API, and Dynamic Client Registration.
-- Observation of session termination through `session.TerminationListener`, on both the sign-out path (`Terminate`) and the administrative subject-revocation path (`TerminateBySubject`).
+- Observation of session termination through `session.TerminationListener`, on the sign-out path (`Terminate`), the administrative subject-revocation path (`TerminateBySubject`), and the session management API (`RevokeSession`, `RevokeUserSessions`, `RevokeOwnSession`, and `RevokeOwnSessions`).
 - Queueing, dispatch, retry, and graceful-shutdown drain in the back-channel dispatcher.
 - Minting of the logout token, including its signing and optional encryption.
 - The outbound HTTP POST to the relying party's registered endpoint and the handling of its response.
@@ -41,13 +41,15 @@ flowchart LR
   subgraph Untrusted ["Untrusted"]
     ADMIN[Administrator or DCR registrant]
     RPA[Initiating RP]
+    USER[Signed-in user<br/>own sessions]
     RPB[Participating RP<br/>backchannel_logout_uri]
     HOST[Any host the registrant names<br/>internal hosts only when allow_private_addresses is true]
   end
   subgraph Trusted ["Trust boundary: ThunderID deployment"]
     ES[end_session_endpoint<br/>flow sign-out]
     ADMFLOW[Administration flow<br/>subject revocation]
-    SESSVC[session.Service<br/>Terminate / TerminateBySubject]
+    SMAPI[Session management API<br/>session revocation]
+    SESSVC[session.Service<br/>Terminate / TerminateBySubject / revocations]
     TL[TerminationListener]
     Q[bounded queue<br/>worker pool]
     MINT[logout token builder<br/>token service]
@@ -60,6 +62,9 @@ flowchart LR
   RPA -->|HTTPS: end_session| ES
   ES --> SESSVC
   ADMFLOW --> SESSVC
+  ADMIN -->|HTTPS: DELETE /sessions| SMAPI
+  USER -->|HTTPS: DELETE /users/me/sessions| SMAPI
+  SMAPI --> SESSVC
   SESSVC --> SESS
   SESSVC -->|after commit| TL
   TL --> Q --> MINT
@@ -80,12 +85,12 @@ The trust boundary sits at the deployment edge. Everything inside it is ThunderI
 | `authAssertExecutor` and the authorization code | Carry `sid` from the flow to the OAuth layer beside the token family id |
 | ID token builder and refresh token grant | Stamp `sid` into the ID token, and carry it on the refresh token so a refreshed ID token keeps the same value |
 | `session.Service` | Owns the terminating transaction and the participant list. Calls the listener after commit, never inside the transaction, and never with I/O of its own |
-| `TerminationListener` | Copies the terminated session into an event and offers it to the queue without blocking. Does no I/O and no configuration lookup |
-| Dispatcher | Bounded channel plus fixed worker pool. Resolves each participant's OAuth profile, skips participants with no registered URI, bounds concurrency with a global semaphore of which each relying party may hold a quarter, and drains on graceful shutdown |
+| `TerminationListener` | For a revocation, reads each participant's OAuth profile, offers a delivery for each one with a registered URI to the queue without blocking, and records on the event how it asked each application. Any other termination is offered to the queue whole. Its only I/O is a revocation's read |
+| Dispatcher | Bounded channel plus fixed worker pool. Runs the queued deliveries, reads each profile before the first attempt and again after a failed read, bounds concurrency with a global semaphore of which each relying party may hold a quarter, and drains on graceful shutdown |
 | Logout token builder | `BuildLogoutToken` in the token service. Builds the claim set with `sub` set to the subject id, signs with the client's ID token algorithm, and encrypts through the same helper as the ID token when the client negotiated ID token encryption |
 | Delivery client | One POST per attempt with a per-attempt timeout, a redirect policy that refuses to follow 3xx, a capped response drain, and classified retry with backoff |
 | Client configuration validation | Rejects a relative URI, a URI with no host, userinfo, a fragment, a wildcard, plain HTTP for a public client, and, while `server.allow_private_addresses` is off, a private host |
-| Observability and logging | One event per participant, and one structured warning line for each delivery that fails, carrying no token and no subject attributes. Retries and successful deliveries log only at debug |
+| Observability and logging | One event per participant with a registered URI, unless the URI is removed before the first attempt, and one structured warning line for each delivery that fails, carrying no token and no subject attributes. Retries and successful deliveries log only at debug |
 
 ### Actors
 
@@ -93,9 +98,9 @@ The trust boundary sits at the deployment edge. Everything inside it is ThunderI
 
 | Actor | Description | Roles or permissions |
 | --- | --- | --- |
-| End user | Signs out of one application, or has their sessions revoked by an administrator | None over this feature; the trigger only |
+| End user | Signs out of one application, revokes their own sessions through the session management API, or has their sessions revoked by an administrator | None over this feature; the trigger only |
 | Participating relying party | An application that joined the SSO session and may have registered a back-channel logout URI | Receives a logout token scoped to itself |
-| Administrator | Configures `backchannelLogoutUri` through the Console or the application management API | Application configuration permission |
+| Administrator | Configures `backchannelLogoutUri` through the Console or the application management API, and revokes sessions through the session management API | Application configuration permission; `org:session:delete` or `system` to revoke sessions |
 | DCR registrant | Registers a client through `POST /oauth2/dcr/register`, supplying `backchannel_logout_uri` | System permission, unless the deployment set `oauth.dcr.insecure` |
 | Operator | Deploys ThunderID and owns `oauth.logout.backchannel` configuration, network egress policy, and log retention | Deployment configuration |
 | Network observer | Positioned between ThunderID and a relying party's endpoint | Observation, and modification absent TLS |
@@ -105,9 +110,9 @@ The trust boundary sits at the deployment edge. Everything inside it is ThunderI
 
 | Actor | Register a back-channel logout URI | Receive a logout token | Trigger a notification | Read delivery outcomes |
 | --- | --- | --- | --- | --- |
-| End user | [No] | [No] | [Yes], by signing out | [No] |
+| End user | [No] | [No] | [Yes], by signing out or revoking their own sessions | [No] |
 | Participating relying party | [Yes], for itself through DCR | [Yes], only tokens with its own `aud` | [Yes], by calling the end session endpoint | [No] |
-| Administrator | [Yes] | [No] | [Yes], by revoking a subject's sessions | [Yes], through observability events and logs |
+| Administrator | [Yes] | [No] | [Yes], by revoking a subject's sessions, or a session or a user's sessions through the session management API | [Yes], through observability events and logs |
 | DCR registrant | [Yes], for the client it registers | [Yes], for that client | [No] | [No] |
 | Operator | [Yes] | [No] | [No] | [Yes] |
 | Network observer | [No] | [Yes], only where the endpoint is plain HTTP | [No] | [No] |
@@ -177,7 +182,7 @@ sequenceDiagram
 
 | ID | Category | Threat | Materializable | Mitigation / comment |
 | --- | --- | --- | --- | --- |
-| 1 | [Elevation of Privilege] | The claim carries the session `HANDLE_ID`, which is the cookie value and a bearer credential, so every relying party that receives an ID token can resume the user's SSO session and impersonate them at every other application | [No] | `sid` is the internal `SESSION_ID`, a UUIDv7 that no API accepts and that confers nothing. Sessions are resolved only by the handle from the cookie transport; no endpoint, flow input, or lookup takes a session id, and the three places that read the `sid` claim, the auth assertion, the CIBA assertion, and the refresh token, all tokens ThunderID issued and verified, only copy it onto the next ID token. The choice is recorded in alternative A3, and the comment on `Session.SessionID` is updated to say the value is published |
+| 1 | [Elevation of Privilege] | The claim carries the session `HANDLE_ID`, which is the cookie value and a bearer credential, so every relying party that receives an ID token can resume the user's SSO session and impersonate them at every other application | [No] | `sid` is the internal `SESSION_ID`, a UUIDv7 that confers nothing. Sessions are resolved only by the handle from the cookie transport. The session management API's revoke routes take a session id to name a session, but only for a caller already allowed to revoke it, and no flow input or sign-in lookup takes one. The three places that read the `sid` claim, the auth assertion, the CIBA assertion, and the refresh token, all tokens ThunderID issued and verified, only copy it onto the next ID token. The choice is recorded in alternative A3, and the comment on `Session.SessionID` is updated to say the value is published |
 | 2 | [Tampering] | A `sid` copied out of a replayed flow snapshot names a session other than the one now in force, so a later termination notifies relying parties about a session they were never part of, or fails to notify about the one they were | [No] | The runtime key is added to `requestScopedSnapshotDenyList`, the same treatment the token family id already receives, so the value is republished after replay rather than restored from the snapshot |
 | 3 | [Information Disclosure] | A session identifier reaches a resource server through the access token, widening the set of parties that can correlate a user's activity to one session | [No] | Access tokens deliberately carry no `sid`. The token family design keeps session identifiers off resource-server-facing tokens, and nothing in delivery needs one there |
 | 4 | [Privacy Risk] | Every application in a session receives the same `sid`, so two relying parties that compare notes can establish that a given user's sessions at both are the same session, which is a correlation handle beyond the individual application | [Yes] | The same parties already share `sub`, since discovery advertises only the `public` subject type, so `sid` adds no new linkage today. It would become the residual linkage if pairwise subject identifiers were introduced. both token builders in the token service would need the same pairwise derivation, and a per-participant `sid` is the mitigation available at that point. Recorded as a residual |
@@ -238,7 +243,7 @@ sequenceDiagram
 
 **Description**
 
-`Terminate` and `TerminateBySubject` notify the listeners registered through the session service's termination hook after their transaction commits, passing the session id, subject id, participant list, and termination reason. The listener performs no I/O. Both take the participant list from the rows their participant deletes return inside the transaction, so neither reads the participants separately. `Terminate` revokes the token families of the same rows.
+`Terminate`, `TerminateBySubject`, and the session management API's revocations notify the listeners registered through the session service's termination hook after their transaction commits, passing the session id, subject id, participant list, and termination reason, and, for a termination that reports what it did, a recorder. For a revocation, the listener reads each participant's OAuth profile, records on the recorder whether it queued a sign-out request for the application, the application takes none, or the request couldn't be queued, and offers the deliveries to the queue. A sign-out or subject revocation carries no recorder, so the listener only offers each application to the queue, and the worker reads the profiles. Its only I/O is a revocation's profile read. All three take the participant list from the rows their participant deletes return inside the transaction, so none reads the participants separately, except that a revocation confined to an organization unit first reads them in one query to check the unit. `Terminate` and the revocations revoke the token families of the same rows, and the revocations notify with the reason `session_revocation`.
 
 **Assets involved**
 
@@ -251,16 +256,18 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   autonumber
-  participant F as Sign-out or administration flow
+  participant F as Sign-out flow, administration flow, or session management API
   participant S as session.Service
   participant D as Runtime persistent store
   participant L as TerminationListener
   participant Q as Dispatch queue
-  F->>S: Terminate / TerminateBySubject
-  S->>D: delete session rows, returning the participants, then revoke their families (Terminate only)
+  F->>S: Terminate / TerminateBySubject / session revocation
+  S->>D: delete session rows, returning the participants, then revoke their families (not TerminateBySubject)
   D->>S: commit
-  S->>L: OnEvent(TerminatedSession{sid, sub, participants, reason})
-  L->>Q: non-blocking offer, then return
+  S->>L: OnEvent(TerminatedSession{sid, sub, participants, reason, recorder on a revocation})
+  L->>L: on a revocation, read each participant's OAuth profile
+  L->>Q: non-blocking offer of the deliveries
+  L->>S: on a revocation, record requested, not_supported or failed for each application; then return
   S->>F: termination result
 ```
 
@@ -279,13 +286,14 @@ sequenceDiagram
 
 | ID | Category | Threat | Materializable | Mitigation / comment |
 | --- | --- | --- | --- | --- |
-| 1 | [Denial of Service] | A notification problem, such as a saturated queue or a slow endpoint, blocks or fails the user's logout, so a user who wants to sign out cannot | [No] | The listener is called after commit, does no I/O, and offers to the queue without blocking. The session is already gone before anything outbound happens, so a failed or dropped notification cannot fail a logout. A panic in the listener is recovered and logged, leaving the logout result untouched |
+| 1 | [Denial of Service] | A notification problem, such as a saturated queue or a slow endpoint, blocks or fails the user's logout, so a user who wants to sign out cannot | [No] | The listener is called after commit and offers to the queue without blocking. Only a revocation reads each participant's profile first, from the same configuration store sign-in reads, so a slow store delays a revocation's response by up to `request_timeout` for each revoked session, while a sign-out reads nothing. Nothing outbound is waited on. The session is already gone before anything outbound happens, so a failed read or a dropped notification cannot fail a logout: a failed read still queues the delivery, and a dropped one is recorded. A panic in the listener is recovered and logged, leaving the logout result untouched |
 | 2 | [Spoofing] | Relying parties are told a session ended when the terminating transaction actually rolled back, so they tear down live sessions and users are signed out of applications they never left | [No] | The listener runs only after `Transact` returns successfully. A failed transaction deletes nothing, revokes nothing, and produces no listener call |
 | 3 | [Repudiation] | Administrative subject revocation is not observed, so revoking a user's sessions leaves every relying party's local session alive and the administrator believes the user was signed out everywhere | [No] | `TerminateBySubject` calls the listener once for each session it removed, so a session that a concurrent termination already deleted is not notified a second time. That path revokes no token families, because a subject criterion already covers the tokens, but no token revocation touches a relying party's local session, so it must notify, and it does |
-| 4 | [Operational Risk] | A participant that joins while the session is being terminated is never notified, so one application keeps a session that ThunderID considers ended | [Yes] | Both termination paths take the participant list from the rows their participant delete returns, so the call that removes a live session notifies every participant that commits before its delete, including one that joins after the session was read. `TerminateBySubject` notifies nothing for a session that had already expired, since expiry never notifies. A sign-in that resolved the session before the termination and records its participant after the delete writes a row for a session that no longer exists, and no termination notifies it. The affected application's local session is bounded by its own timeout and by the ID token lifetime. Recorded as a residual |
-| 5 | [Information Disclosure] | The session package takes a dependency on the OAuth layer to build the notification, spreading protocol and client knowledge into the session core and widening what a defect there can reach | [No] | The listener is the generic `Listener[T]` from the system `eventlistener` package, which the session package only aliases, and every protocol-shaped concern sits behind it in `oauth2/logout/backchannel`. The session package learns nothing about clients, tokens, or HTTP |
-| 6 | [Denial of Service] | A subject holding a large number of sessions makes collecting their participants expensive enough to slow the revocation path | [No] | The participants come back from the participant delete each session already runs, so collecting them adds no query |
+| 4 | [Operational Risk] | A participant that joins while the session is being terminated is never notified, so one application keeps a session that ThunderID considers ended | [Yes] | Every termination path takes the participant list from the rows its participant delete returns, so the call that removes a live session notifies every participant that commits before its delete, including one that joins after the session was read. `TerminateBySubject` notifies nothing for a session that had already expired, since expiry never notifies. A sign-in that resolved the session before the termination and records its participant after the delete writes a row for a session that no longer exists, and no termination notifies it. The affected application's local session is bounded by its own timeout and by the ID token lifetime. Recorded as a residual |
+| 5 | [Information Disclosure] | The session package takes a dependency on the OAuth layer to build the notification, spreading protocol and client knowledge into the session core and widening what a defect there can reach | [No] | The listener is the generic `Listener[T]` from the system `eventlistener` package, which the session package only aliases, and every protocol-shaped concern sits behind it in `oauth2/logout/backchannel`. The session package learns nothing about clients, tokens, or HTTP: the listener reports only a status and a channel name per application, through a recorder interface the session package defines |
+| 6 | [Denial of Service] | A subject holding a large number of sessions makes collecting their participants expensive enough to slow the revocation path | [No] | The participants come back from the participant delete each session already runs, so collecting them adds no query. A revocation confined to an organization unit reads them once first, in one query keyed by the set of session ids, to check the unit |
 | 7 | [Spoofing] | Two nodes terminate the same session at the same moment, for example a sign-out racing a subject revocation, and both notify, sending each relying party two logout tokens | [No] | The listener is called only when the terminating transaction's delete actually removed the session row; the node whose delete affected no row stays silent. A duplicate that slipped through would still be harmless, because a relying party ignores a logout for a session it has already ended |
+| 8 | [Information Disclosure] | A revocation's response tells its caller which applications registered a back-channel logout URI, revealing client configuration to a user or an administrator who can't read applications | [No] | The response carries only whether a request was made, per application the caller's own listing already shows by name and logo, never the URI or any other client setting. The user needs exactly this to know which applications to sign out of themselves, and an administrator needs it to follow up with an application's owner |
 
 #### 04: Minting the logout token
 
@@ -401,7 +409,7 @@ sequenceDiagram
 
 **Description**
 
-Every participant with a registered URI ends in exactly one observability event, `BACKCHANNEL_LOGOUT_DELIVERED` on a 200 or 204 or `BACKCHANNEL_LOGOUT_FAILED` on a terminal failure; a termination dropped before it is expanded records every participant, unresolved. A delivery that fails also writes one structured warning line with the same fields and the cause; retries and successful deliveries are logged only at debug. Fields are `client_id`, `app_id`, `session_id`, `attempt_number`, `http_status`, `duration_ms`, and on failure a reason code.
+Every participant with a registered URI ends in exactly one observability event, unless its URI is removed before the first attempt, `BACKCHANNEL_LOGOUT_DELIVERED` on a 200 or 204 or `BACKCHANNEL_LOGOUT_FAILED` on a terminal failure; a revocation dropped before a worker takes it records each participant it would have delivered to, and a dropped sign-out records every participant, unresolved. A delivery that fails also writes one structured warning line with the same fields and the cause; retries and successful deliveries are logged only at debug. Fields are `client_id`, `app_id`, `session_id`, `attempt_number`, `http_status`, `duration_ms`, and on failure a reason code.
 
 **Assets involved**
 
@@ -438,7 +446,7 @@ sequenceDiagram
 
 | ID | Category | Threat | Materializable | Mitigation / comment |
 | --- | --- | --- | --- | --- |
-| 1 | [Repudiation] | A logout that never reached a relying party leaves no trace, so an incident responder cannot tell which applications were notified and which kept a live session | [No] | Every participant ends in one recorded outcome, including terminal failures and events dropped for `queue_full` or abandoned at `shutdown`, each with a reason code. The reason codes are the enumeration in the design's failure-mode table |
+| 1 | [Repudiation] | A logout that never reached a relying party leaves no trace, so an incident responder cannot tell which applications were notified and which kept a live session | [No] | Every participant with a registered URI ends in one recorded outcome, unless its URI is removed before the first attempt, including terminal failures and events dropped for `queue_full` or abandoned at `shutdown`, each with a reason code. The reason codes are the enumeration in the design's failure-mode table |
 | 2 | [Information Disclosure] | The logout token, or the registered URI's query string, reaches the log store, so anyone with log access holds a replayable credential or a secret embedded in the endpoint URL | [No] | Nothing records the token, the URI's query string, request or response bodies, or subject attributes. The recorded fields are identifiers, counters, and status codes |
 | 3 | [Privacy Risk] | `session_id` in an operator's log store links an application to a user's session for the life of the log retention, beyond what the operational purpose needs | [No] | `sid` is opaque and confers nothing, `sub` is not recorded, and the field is what makes a failed delivery traceable to the session it belonged to. Retention is the operator's, as it is for every other event this bus carries |
 | 4 | [Operational Risk] | No observability sink is configured, so the only record of a failed notification is lost | [No] | A delivery that fails also writes a structured warning line, so the failure is on record at the logger without any sink. Successful deliveries are then visible only at debug level, which loses nothing an investigation needs: it is the failures that leave a session live |
@@ -536,3 +544,4 @@ The feature processes one personal identifier, the subject id, and one identifie
 | 0.3 | 2026-10-31 | One logout token per participating application, now that participants are recorded per organization unit. |
 | 0.4 | 2026-11-25 | The private address guard follows the server-wide `server.allow_private_addresses`, which also opens back-channel logout URIs when turned on for another destination; recorded as a residual. |
 | 0.5 | 2026-11-26 | Termination notifies the participants its participant delete returns, so one that joins before the delete is notified; one recorded after the delete stays a residual. |
+| 0.6 | 2026-12-02 | The session management API's revocations added as a termination path, in the diagrams, the actors and the entitlement matrix, as reviewed in #6152. When a session is revoked, the listener reads each participant's profile and records how it asked each application, which the revocation returns to its caller, and other terminations still leave the reads to the worker: interaction 03 threats 1, 5 and 6 updated, and threat 8 added for what the response reveals. |

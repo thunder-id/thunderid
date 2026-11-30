@@ -50,7 +50,7 @@ func (r *resolver) Resolve(ctx context.Context, handleID string, now time.Time) 
 // isLive reports whether the session is active and within both the deadlines stored with it and the timeouts in
 // effect at now. The timeouts are read only for a session its state and stored deadlines leave live.
 func isLive(ctx context.Context, s *Session, timeouts timeoutsSource, now time.Time) bool {
-	if s.State != StateActive || expired(s.IdleExpiresAt, now) || expired(s.AbsoluteExpiresAt, now) {
+	if !s.live(now) {
 		return false
 	}
 	current := timeouts.current(ctx)

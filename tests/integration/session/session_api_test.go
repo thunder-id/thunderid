@@ -42,9 +42,16 @@ const (
 	// nativeClientID is an app-native application on a flow without a session step.
 	nativeClientID = "session_api_native_client"
 
+	// ouRevokeClientID is an application shared into a child organization unit, for the revocation tests.
+	ouRevokeClientID = "session_api_ou_revoke_client"
+
+	// delegateClientID is an application that exchanges a user's token for a delegated one.
+	delegateClientID = "session_api_delegate_client"
+
 	deviceSSOScope     = "openid device_sso"
 	tokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
 	jwtTokenType       = "urn:ietf:params:oauth:token-type:jwt"
+	accessTokenType    = "urn:ietf:params:oauth:token-type:access_token"
 )
 
 var (

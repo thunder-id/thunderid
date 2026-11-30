@@ -35,3 +35,24 @@ func toSessionResponse(sess sessionDetail, displays map[string]string, apps map[
 		Participants:      participants,
 	}
 }
+
+// toRevokedSessionResponse maps a session a revocation ended to the API view, as toSessionResponse does, and
+// reports for each participant what ending it did to its grants and how it was asked to sign the subject out. An
+// application no listener asked takes no sign-out request.
+func toRevokedSessionResponse(ended endedSession, displays map[string]string,
+	apps map[string]appDisplay) sessionResponse {
+	resp := toSessionResponse(ended.sessionDetail, displays, apps)
+	for i, p := range ended.Participants {
+		resp.Participants[i].Credentials = credentialsNoneHeld
+		if ended.familiesRevoked && p.TokenFamilyID != "" {
+			resp.Participants[i].Credentials = credentialsRevoked
+		}
+		n, asked := ended.notifications[p.AppID]
+		if !asked {
+			n = notification{status: NotificationStatusNotSupported}
+		}
+		resp.Participants[i].Notification = n.status
+		resp.Participants[i].Channel = n.channel
+	}
+	return resp
+}

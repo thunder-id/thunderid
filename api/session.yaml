@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Session Management API
   version: "1.0"
-  description: List live sessions. Administrators list the sessions of a user or of an application, and signed-in users list their own. A sign-in through a flow with SSO records an SSO session, which later sign-ins can reuse, and a sign-in through a flow without SSO records a direct session of its own, unless the deployment turns session tracking off. Both are listed, each with its `type`, and only live sessions are returned.
+  description: List and revoke live sessions. Administrators list the sessions of a user or of an application and revoke a user's sessions, and signed-in users list and revoke their own. A sign-in through a flow with SSO records an SSO session, which later sign-ins can reuse, and a sign-in through a flow without SSO records a direct session of its own, unless the deployment turns session tracking off. Both are listed and revoked, each listed with its `type`, and only live sessions are returned.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -17,7 +17,7 @@ servers:
 
 tags:
   - name: Sessions
-    description: List the live sessions of users and applications.
+    description: List the sessions of users and applications, and revoke one session or all of a user's sessions.
   - name: Self
     description: Self-service operations that the authenticated user performs on their own profile.
 
@@ -131,6 +131,115 @@ paths:
         "500":
           $ref: '#/components/responses/InternalServerError'
 
+    delete:
+      tags:
+        - Sessions
+      summary: Revoke a user's sessions
+      description: |
+        Revokes every live session of the user. Revoking a session signs it out: the token families of
+        its applications are revoked and the session is deleted, so the next sign-in to those
+        applications asks for credentials again. Only each application's latest grant in the session is
+        revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Tokens that were not issued
+        through a session are not affected. Requires the `org:session:delete` permission, which revokes only
+        the user's sessions with an application signed in under the organization unit the token names. Each
+        such session ends whole, signing the user out of its applications in other units too, though the
+        response lists only the applications under that unit. The `system` permission revokes every session of
+        the user. The response lists the sessions revoked, with what revoking each did for its applications.
+        When no session is revoked, it answers `204`.
+      parameters:
+        - in: query
+          name: userId
+          required: true
+          description: The user whose sessions are revoked.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The sessions that were revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRevocationResponse'
+        "204":
+          description: "No session was revoked: the user has no live session in reach"
+        "400":
+          description: The userId query parameter is missing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "SSM-1004"
+                message:
+                  key: "error.sessionmgt.missing_user_id"
+                  defaultValue: "Missing user ID"
+                description:
+                  key: "error.sessionmgt.missing_user_id_description"
+                  defaultValue: "The userId query parameter is required"
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+  /sessions/{sessionId}:
+    delete:
+      tags:
+        - Sessions
+      summary: Revoke a session
+      description: |
+        Revokes one session. Revoking a session signs it out: the token families of
+        its applications are revoked and the session is deleted, so the next sign-in to those
+        applications asks for credentials again. Only each application's latest grant in the session is
+        revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Requires
+        the `org:session:delete` permission, which revokes the session only when an application signed in to
+        it under the organization unit the token names, and then ends it whole, though the response lists only
+        the applications under that unit. Otherwise nothing is revoked and it answers `204`, as for
+        a session that is already gone or expired. The `system` permission revokes any session. The response
+        lists the session revoked, with what revoking it did for its applications.
+      parameters:
+        - $ref: '#/components/parameters/sessionIdPathParam'
+      responses:
+        "200":
+          description: The session that was revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRevocationResponse'
+              example:
+                sessions:
+                  - id: "019a1b2c-0000-7000-8000-0000000000aa"
+                    type: SSO
+                    userId: "019a1b2c-0000-7000-8000-000000000001"
+                    userDisplayName: "Alice"
+                    userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0"
+                    authenticatedAt: "2026-11-26T09:12:00Z"
+                    createdAt: "2026-11-26T09:12:00Z"
+                    lastActiveAt: "2026-11-26T09:41:00Z"
+                    participants:
+                      - appId: "019a1b2c-0000-7000-8000-0000000000a1"
+                        appName: "Wayfinder"
+                        firstJoinedAt: "2026-11-26T09:12:00Z"
+                        lastActiveAt: "2026-11-26T09:41:00Z"
+                        credentials: revoked
+                        notification: requested
+                        channel: backchannel_logout
+                      - appId: "019a1b2c-0000-7000-8000-0000000000a2"
+                        appName: "Reports"
+                        firstJoinedAt: "2026-11-26T09:20:00Z"
+                        lastActiveAt: "2026-11-26T09:20:00Z"
+                        credentials: revoked
+                        notification: not_supported
+        "204":
+          description: "No session was revoked: it was already gone, expired, or out of reach"
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
   /users/me/sessions:
     get:
       tags:
@@ -166,6 +275,109 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "500":
           $ref: '#/components/responses/InternalServerError'
+    delete:
+      tags:
+        - Self
+      summary: Revoke my sessions
+      description: |
+        Revokes the signed-in user's sessions. With `excludeCurrent=true` the session that issued the
+        access token is kept, so the caller stays signed in. Revoking a session signs it out: the token families of
+        its applications are revoked and the session is deleted, so the next sign-in to those
+        applications asks for credentials again. Only each application's latest grant in the session is
+        revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Only the
+        sessions that `GET /users/me/sessions` lists are revoked: those with an application signed in under
+        the same organization unit as the sign-in that issued the access token. An access token that no
+        session issued revokes nothing. A delegated token, issued to a client acting for the user, is
+        refused. The response lists the sessions revoked as `GET /users/me/sessions` lists them, with what
+        revoking each did for its applications. When no session is revoked, it answers `204`.
+      security:
+        - OAuth2: []
+      parameters:
+        - in: query
+          name: excludeCurrent
+          required: false
+          description: Keeps the session that issued the access token. When the access token identifies no session, including one that expired and was cleaned up, nothing is revoked and the request fails with `SSM-1006`. An expired session that is not cleaned up yet has nothing left to keep, so the other sessions are revoked.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The sessions that were revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRevocationResponse'
+        "204":
+          description: "No session was revoked: none was left to revoke"
+        "400":
+          description: Invalid excludeCurrent, or the access token doesn't identify the current session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalid-exclude-current:
+                  summary: Invalid excludeCurrent
+                  value:
+                    code: "SSM-1005"
+                    message:
+                      key: "error.sessionmgt.invalid_exclude_current"
+                      defaultValue: "Invalid excludeCurrent parameter"
+                    description:
+                      key: "error.sessionmgt.invalid_exclude_current_description"
+                      defaultValue: "The excludeCurrent parameter must be true or false"
+                current-session-unknown:
+                  summary: Current session unknown
+                  value:
+                    code: "SSM-1006"
+                    message:
+                      key: "error.sessionmgt.current_session_unknown"
+                      defaultValue: "Current session unknown"
+                    description:
+                      key: "error.sessionmgt.current_session_unknown_description"
+                      defaultValue: "The access token does not identify the current session, so it cannot be kept"
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/DelegatedTokenNotAllowed'
+        "500":
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/sessions/{sessionId}:
+    delete:
+      tags:
+        - Self
+      summary: Revoke one of my sessions
+      description: |
+        Revokes one of the signed-in user's sessions. Revoking a session signs it out: the token families of
+        its applications are revoked and the session is deleted, so the next sign-in to those
+        applications asks for credentials again. Only each application's latest grant in the session is
+        revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Only a
+        session that `GET /users/me/sessions` lists is revoked. Any other session, such as another user's, an
+        expired one, or one with no application signed in under the same organization unit as the sign-in
+        that issued the access token, is left as it is and it answers `204`, as for one that
+        doesn't exist, so session IDs can't be probed. A delegated token, issued to a client acting for the
+        user, is refused. The response lists the session revoked as `GET /users/me/sessions` lists it, with
+        what revoking it did for its applications.
+      security:
+        - OAuth2: []
+      parameters:
+        - $ref: '#/components/parameters/sessionIdPathParam'
+      responses:
+        "200":
+          description: The session that was revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRevocationResponse'
+        "204":
+          description: "No session was revoked: the caller has no such session"
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/DelegatedTokenNotAllowed'
+        "500":
+          $ref: '#/components/responses/InternalServerError'
 
 components:
   securitySchemes:
@@ -183,6 +395,13 @@ components:
             system: Access to system management APIs
 
   parameters:
+    sessionIdPathParam:
+      in: path
+      name: sessionId
+      required: true
+      description: The session ID.
+      schema:
+        type: string
     limitQueryParam:
       in: query
       name: limit
@@ -218,6 +437,20 @@ components:
             description:
               key: "error.auth.unauthorized_description"
               defaultValue: "Authentication is required to access this resource"
+    DelegatedTokenNotAllowed:
+      description: The access token is a delegated one, issued to a client acting for the user
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "SSM-1007"
+            message:
+              key: "error.sessionmgt.delegated_token_not_allowed"
+              defaultValue: "Delegated token not allowed"
+            description:
+              key: "error.sessionmgt.delegated_token_not_allowed_description"
+              defaultValue: "A token issued to a client acting for the user cannot revoke the user's sessions"
     Forbidden:
       description: The caller lacks the permission the operation requires
       content:
@@ -317,6 +550,29 @@ components:
         lastActiveAt:
           type: string
           format: date-time
+        credentials:
+          type: string
+          enum: [revoked, none_held]
+          description: >-
+            Only in a revocation response. `revoked` when the application's grant in the session was revoked, so
+            its refresh and access tokens from that grant are refused. `none_held` when its tokens stay valid: it held no token family, or token revocation is turned off.
+        notification:
+          type: string
+          enum: [requested, not_supported, failed]
+          description: >-
+            Only in a revocation response. How the application was asked to sign the user out. `requested` when a
+            sign-out request was queued for it. Its delivery doesn't wait for the response, so it doesn't say the
+            application received it or acted on it. `not_supported` when the application takes no sign-out
+            request, such as one that registered no back-channel logout URI, or when back-channel logout is
+            turned off. `failed` when the application no longer exists or the request couldn't be queued. The delivery
+            outcome is published as an observability event, not returned. An application that removes its
+            back-channel logout URI before the delivery is sent nothing.
+        channel:
+          type: string
+          enum: [backchannel_logout]
+          description: >-
+            Only in a revocation response, when `notification` is `requested` or `failed`. The mechanism the
+            application is asked to sign out through, also when the request couldn't be queued.
 
     SessionListResponse:
       type: object
@@ -339,6 +595,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Link'
+
+    SessionRevocationResponse:
+      type: object
+      required: [sessions]
+      properties:
+        sessions:
+          type: array
+          description: >-
+            The sessions this request revoked, each with what revoking it did for each application. Empty when
+            there was nothing to revoke. A session that another request revoked at the same time is in that
+            request's response, not this one's.
+          items:
+            $ref: '#/components/schemas/Session'
 
     Link:
       type: object

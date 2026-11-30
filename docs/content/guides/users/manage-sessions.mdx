@@ -3,7 +3,7 @@ title: Sessions
 docType: guide
 sidebar_position: 6
 persona: iam
-description: View the active sessions of a user or an application from the Console or the API, with or without Single Sign-On (SSO). Users can also list their own sessions.
+description: View the active sessions of a user or an application from the Console or the API, and revoke one session or all of a user's sessions through the API, with or without Single Sign-On (SSO). Users can also manage their own sessions.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -11,7 +11,7 @@ import TabItem from '@theme/TabItem';
 
 # Manage Sessions
 
-A session records that a user signed in. A sign-in through a flow with Single Sign-On (SSO) enabled records an SSO session, which other applications on that flow can reuse. A sign-in through a flow without SSO records a direct session of its own, unless direct sessions are turned off. You can view the active sessions of a user or an application, and the API marks each with its `type`, `SSO` or `DIRECT`.
+A session records that a user signed in. A sign-in through a flow with Single Sign-On (SSO) enabled records an SSO session, which other applications on that flow can reuse. A sign-in through a flow without SSO records a direct session of its own, unless direct sessions are turned off. View the active sessions of a user or an application, and revoke any one of them, or every session of a user. The API marks each session with its `type`, `SSO` or `DIRECT`.
 
 For how sessions and SSO work, see [Sessions and Single Sign-On](../../../key-concepts/authentication/sessions).
 
@@ -19,7 +19,7 @@ For how sessions and SSO work, see [Sessions and Single Sign-On](../../../key-co
 
 - <ProductName /> running locally. See [Get <ProductName />](../../../getting-started/get-thunderid).
 - A user who has signed in to an application. A sign-in without SSO records a session only while direct sessions are on, which they are by default. See [Sign-Ins Without SSO](../../../key-concepts/authentication/sessions#sign-ins-without-sso).
-- The `org:session:view` permission, which reaches the organization unit you hold it in, or the `system` permission, which reaches every organization unit. See [System Permissions](../manage-roles#system-permissions).
+- The `org:session:view` permission, which reaches the organization unit you hold it in, or the `system` permission, which reaches every organization unit. Revoking also needs `org:session:delete`, unless you hold `system`. See [System Permissions](../manage-roles#system-permissions).
 
 ## View Sessions
 
@@ -45,15 +45,23 @@ Call `GET /sessions?userId=<user-id>` for a user's sessions, or `GET /sessions?a
 </TabItem>
 </Tabs>
 
+## Revoke Sessions
+
+Revoke a session to end it and revoke its applications' grants. <ProductName /> revokes each application's latest grant in the session. When token revocation is on (`oauth.token_revocation.enabled`, the default), it then refuses the refresh and access tokens from that grant; with it off, they stay valid until they expire or you turn it back on. The next sign-in to those applications asks for credentials again, and <ProductName /> sends a logout token in the background to each application that registered a back-channel logout URI. Delivery can fail, and the response says only whether it was queued. See [Back-Channel Logout](../../protocols/oauth-oidc/backchannel-logout).
+
+Call `DELETE /sessions/<session-id>` to revoke one session, or `DELETE /sessions?userId=<user-id>` to revoke every session of a user. Both return `200` with the revoked sessions, or `204` when they revoke none. For each application in them, the response reports whether its tokens are now refused (`credentials`) and whether it was asked to sign the user out (`notification` and `channel`). Revoking one session that is already gone or expired, or that has no application signed in under your organization unit, revokes nothing. Revoking a user's sessions leaves such sessions out of the response. See the [Sessions API Reference](../../../apis#tag/sessions) for the values.
+
 ## Organization Units
 
 One session can hold applications from more than one organization unit. For example, a user who switches organization in an application shared between two units stays in the same session, and the application appears once for each unit, with its `ouId`.
 
-With `org:session:view`, you see only the sessions with an application signed in under your organization unit, and only those applications. See [System Permissions](../manage-roles#system-permissions).
+With `org:session:view`, you see only the sessions with an application signed in under your organization unit, and only those applications. With `org:session:delete`, you revoke only those sessions, but each one ends as a whole, so its applications in other organization units lose their access too. See [System Permissions](../manage-roles#system-permissions).
 
-## Let Users View Their Own Sessions
+## Let Users Manage Their Own Sessions
 
-Signed-in users can list their own sessions with `GET /users/me/sessions`, using only their own access token. Each session has `isCurrent`, which is `true` for the session that issued the access token, and the listing leaves out `userDisplayName`. It shows only the sessions and applications of the organization unit the user signed in under. An access token from a sign-in without SSO finds its direct session the same way. A token from a sign-in that recorded no session, for example with direct sessions turned off, lists no sessions. See the [Sessions API Reference](../../../apis#tag/sessions).
+Signed-in users can list their own sessions with `GET /users/me/sessions`, using only their own access token. Each session has `isCurrent`, which is `true` for the session that issued the access token, and the listing leaves out `userDisplayName`. It shows only the sessions and applications of the organization unit the user signed in under. An access token from a sign-in without SSO finds its direct session the same way. A token from a sign-in that recorded no session, for example with direct sessions turned off, lists no sessions.
+
+Users revoke one of those sessions with `DELETE /users/me/sessions/<session-id>`, or all of them with `DELETE /users/me/sessions`. Add `excludeCurrent=true` to keep the session that issued the access token, so the user stays signed in. The response lists the revoked sessions as the user's own listing shows them. When nothing is revoked, for example for a session the listing doesn't show, such as another user's, it returns `204`. A delegated token, issued to a client acting for the user, cannot revoke the user's sessions. See the [Sessions API Reference](../../../apis#tag/sessions).
 
 ## Next Steps
 

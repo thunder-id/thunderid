@@ -33,6 +33,9 @@ type sessionStore interface {
 	// active first. A non-nil ouID keeps only the sessions with an application signed in under it.
 	ListLiveBySubject(ctx context.Context, subjectID string, ouID *string, now time.Time, limit, offset int) (
 		[]Session, error)
+	// ListAllLiveBySubject returns every live session of the subject, SSO and direct: active and within both stored
+	// deadlines at now.
+	ListAllLiveBySubject(ctx context.Context, subjectID string, now time.Time) ([]Session, error)
 	// CountLiveBySubject counts the subject's live sessions at now, under ouID when it is not nil.
 	CountLiveBySubject(ctx context.Context, subjectID string, ouID *string, now time.Time) (int, error)
 	// ListLiveByApp returns one page of the live sessions at now that the application has joined, SSO and
@@ -86,6 +89,14 @@ type sessionStore interface {
 	ListByAppID(ctx context.Context, appID string) ([]Participant, error)
 	// DeleteParticipant removes one application's participation in one session under one organization unit.
 	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error
+}
+
+// NotificationRecorderInterface takes, for one terminated session, how each participating application was asked to sign
+// the subject out.
+type NotificationRecorderInterface interface {
+	// Record notes the status for the application, with the channel the request went through, or none when
+	// nothing was sent.
+	Record(appID string, status NotificationStatus, channel NotificationChannel)
 }
 
 // applicationProvider reads the applications shown with each session. The application service satisfies it.
