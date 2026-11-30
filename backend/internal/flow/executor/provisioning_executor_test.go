@@ -133,7 +133,7 @@ func (suite *ProvisioningExecutorTestSuite) expectProvisionedSignIn(entityID str
 
 // expectNoExistingUserFor mocks the existing-user lookup over attrs as finding nothing.
 func (suite *ProvisioningExecutorTestSuite) expectNoExistingUserFor(attrs map[string]interface{}) {
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 }
 
@@ -321,7 +321,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_ResolvedEntityReference_
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Nil(suite.T(), resp.Error)
-	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		mock.Anything)
 	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser")
 }
 
@@ -350,7 +351,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PreResolvedUserIDInRunti
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
 	assert.Equal(suite.T(), ErrEntityAlreadyExists.Code, resp.Error.Code)
-	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		mock.Anything)
 	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser")
 }
 
@@ -377,7 +379,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UserAlreadyExists() {
 	provMock.On(methodGetRequiredInputs, mock.Anything).Return(nodeInputs).Maybe()
 
 	userID := "user-existing"
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, map[string]interface{}{
 		"username": "existinguser",
 	}).Return(&userID, nil)
 
@@ -420,7 +422,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CreateUserFails() {
 		NodeInputs: []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(nil, &tidcommon.InternalServerError)
@@ -450,7 +452,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CreateUserFails_Attribut
 		NodeInputs: []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(nil, &user.ErrorAttributeConflict)
@@ -1110,7 +1112,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AllowRegistrationWithExi
 	attrs := map[string]interface{}{
 		"username": "existinguser",
 	}
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&userID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).Return(&userID, nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -1279,7 +1281,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_MissingInputs_MissingOUI
 		NodeInputs:  []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "newuser"}).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		map[string]interface{}{"username": "newuser"}).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
@@ -1313,7 +1316,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UserProvisioning_Delegat
 		NodeInputs: []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.User
@@ -1350,7 +1353,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_MissingInputs_MissingUse
 	assert.NoError(suite.T(), err)
 	assert.NotNil(suite.T(), resp)
 	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
-	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		mock.Anything)
 	suite.mockUserMgtProvider.AssertNotCalled(suite.T(), "CreateUser")
 }
 
@@ -1598,7 +1602,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UnknownCategory_ReturnsE
 // generated identifier and client credentials, which the create response is the only chance to read.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_DelegatesToAgentMgtProvider() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -1666,7 +1670,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 // create call in the attributes payload and is checked for an existing agent first.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_NameOnlyProvisionsWithNameAttribute() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -1695,6 +1699,36 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_NameOn
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	require.NotNil(suite.T(), received)
 	assert.JSONEq(suite.T(), `{"name":"support-bot"}`, string(received.Attributes))
+}
+
+// The existence check looks only among agents, so a value a user holds does not stop an agent from
+// being provisioned.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_ExistenceCheckIsScopedToAgents() {
+	suite.expectSchemaForAgentProvisioning()
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, providers.EntityCategoryAgent,
+		map[string]interface{}{"name": "shared"}).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", "")).Once()
+	suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.Anything).
+		Return(&providers.Agent{ID: testNewAgentID}, nil).Once()
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeAdministration,
+		UserInputs:  map[string]string{"name": "shared"},
+		RuntimeData: map[string]string{
+			ouIDKey:         testOUID,
+			categoryNameKey: string(entitytype.TypeCategoryAgent),
+			categoryTypeKey: testAgentType,
+		},
+		NodeInputs: []providers.Input{},
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	require.NotNil(suite.T(), resp)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
 }
 
 // An attribute the schema restricts to a fixed set is offered as a choice. A prompt node that
@@ -1889,7 +1923,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UserProvisioning_NoAttri
 // mapping wired to the wrong call would still hand the services a user principal.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_AssignsAsAnAgentPrincipal() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.Anything).
 		Return(&providers.Agent{ID: testNewAgentID}, nil).Once()
@@ -1948,7 +1982,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Redire
 		suite.Run(tt.name, func() {
 			suite.SetupTest()
 			suite.expectSchemaForAgentProvisioning()
-			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+			suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil,
 				entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 			var received *providers.Agent
@@ -2021,7 +2056,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Separa
 // agent on its own behalf would give a caller who asked for delegation the opposite of it.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_RejectsAnUnreadableDelegatedValue() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	ctx := &providers.NodeContext{
@@ -2135,7 +2170,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 // Without delegation the redirect URI stays optional, so its absence must not hold up the create.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_RedirectURIOptionalWhenNotDelegated() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.MatchedBy(isNotDelegated)).
 		Return(&providers.Agent{ID: testNewAgentID}, nil).Once()
@@ -2161,7 +2196,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Redire
 // the flow collected before the choice changed.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_NotDelegatedIgnoresOnBehalfOfInputs() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -2222,7 +2257,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 		suite.Run(tt.name, func() {
 			suite.SetupTest()
 			suite.expectSchemaForAgentProvisioning()
-			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+			suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil,
 				entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 			var receivedDelegated bool
@@ -2298,7 +2334,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Proper
 // A property that is not a boolean is refused rather than read as a mode.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_RejectsANonBooleanDelegatedProperty() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	execResp, err := suite.executor.Execute(&providers.NodeContext{
@@ -2368,7 +2404,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 		suite.Run(tt.name, func() {
 			suite.SetupTest()
 			suite.expectSchemaForAgentProvisioning()
-			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+			suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil,
 				entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 			var received *providers.Agent
@@ -2423,7 +2460,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 // violation it can correct from a configuration problem it cannot.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_SurfacesServiceError() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	svcErr := &tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
@@ -2477,7 +2514,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentAlreadyExists_Error
 		model.AttributeFilter{AllowCredential: true, AllowNonCredential: true}).
 		Return([]model.AttributeInfo{{Attribute: "username", Required: false}}, nil).Maybe()
 	existingID := "agent-existing"
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(&existingID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		mock.Anything).Return(&existingID, nil)
 
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",
@@ -3011,7 +3049,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_Success() {
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
@@ -3044,7 +3083,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_NotEnabled_Fails
 		NodeProperties: map[string]interface{}{},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3078,7 +3118,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_Fails() {
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -3109,7 +3150,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_NoTargetOU_Fails
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3159,9 +3201,10 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_RetryableProvisioningErr
 			provMock.On(methodGetRequiredInputs, mock.Anything).Return(nodeInputs).Maybe()
 
 			existingID := tt.existingUserID
-			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
-				"username": "existinguser",
-			}).Return(&existingID, nil)
+			suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+				map[string]interface{}{
+					"username": "existinguser",
+				}).Return(&existingID, nil)
 
 			resp, err := suite.executor.Execute(ctx)
 
@@ -3195,7 +3238,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_NotEnabled_Authn
 		NodeProperties: map[string]interface{}{},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3238,7 +3282,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_NotEnabled_Regis
 	}
 	provMock.On(methodGetRequiredInputs, mock.Anything).Return(nodeInputs).Maybe()
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -3274,7 +3319,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_AuthnFlow
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -3324,7 +3370,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_Registrat
 	}
 	provMock.On(methodGetRequiredInputs, mock.Anything).Return(nodeInputs).Maybe()
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(existingUser, nil)
 
 	resp, err := suite.executor.Execute(ctx)
@@ -3356,7 +3403,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_GetUserError() {
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(&existingUserID, nil)
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		attrs).Return(&existingUserID, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, existingUserID).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db error", ""))
 
@@ -4432,7 +4480,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_IdentifyEntity_Ambiguous
 		NodeInputs: []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
 		map[string]interface{}{"username": "newuser"}).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 
@@ -4458,7 +4506,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_UnmarshalAttributesError
 		NodeInputs: []providers.Input{{Identifier: "username", Type: "string", Required: true}},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{"username": "newuser"}).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		map[string]interface{}{"username": "newuser"}).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.Anything).
 		Return(&providers.User{
@@ -4937,12 +4986,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_No
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 	suite.mockEntityProvider.On("SearchEntities", mock.Anything, attrs).
 		Return([]*providers.Entity{
-			{ID: testExistingUserID, OUID: "ou-toyota"},
-			{ID: "other-user-id", OUID: "ou-honda"},
+			{ID: testExistingUserID, Category: providers.EntityCategoryUser, OUID: "ou-toyota"},
+			{ID: "other-user-id", Category: providers.EntityCategoryUser, OUID: "ou-honda"},
 		}, nil)
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool {
@@ -4953,6 +5002,45 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_No
 
 	assert.NoError(suite.T(), err)
 	assert.NotNil(suite.T(), resp)
+	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+}
+
+// Ambiguous user + cross-OU allowed + only another category matches in the target OU → that match is
+// not an existing user, so the user is created.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_OtherCategoryInTargetOU_Creates() {
+	suite.expectSchemaForProvisioning()
+	attrs := map[string]interface{}{"sub": "user-sub-123"}
+	attrsJSON, _ := json.Marshal(attrs)
+
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{"sub": "user-sub-123"},
+		RuntimeData: map[string]string{
+			ouIDKey:         testOUID,
+			categoryTypeKey: testUserType,
+		},
+		NodeProperties: map[string]interface{}{
+			common.NodePropertyAllowCrossOUProvisioning: true,
+		},
+	}
+
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, providers.EntityCategoryUser, attrs).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
+	suite.mockEntityProvider.On("SearchEntities", mock.Anything, attrs).
+		Return([]*providers.Entity{
+			{ID: "agent-in-target", Category: providers.EntityCategoryAgent, OUID: testOUID},
+			{ID: "other-user-id", Category: providers.EntityCategoryUser, OUID: "ou-honda"},
+		}, nil)
+	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
+		mock.MatchedBy(func(u *providers.User) bool {
+			return u.OUID == testOUID
+		})).Return(&providers.User{ID: testNewUserID, Type: testUserType, OUID: testOUID, Attributes: attrsJSON}, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	assert.NoError(suite.T(), err)
+	require.NotNil(suite.T(), resp)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 }
 
@@ -4974,12 +5062,12 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_Ma
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 	suite.mockEntityProvider.On("SearchEntities", mock.Anything, attrs).
 		Return([]*providers.Entity{
-			{ID: testExistingUserID, OUID: testOUID},
-			{ID: "other-user-id", OUID: "ou-honda"},
+			{ID: testExistingUserID, Category: providers.EntityCategoryUser, OUID: testOUID},
+			{ID: "other-user-id", Category: providers.EntityCategoryUser, OUID: "ou-honda"},
 		}, nil)
 	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testExistingUserID).
 		Return(&providers.Entity{ID: testExistingUserID, OUID: testOUID}, nil)
@@ -5007,7 +5095,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_Cr
 		NodeProperties: map[string]interface{}{},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -5036,7 +5124,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousUser_Se
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 	suite.mockEntityProvider.On("SearchEntities", mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "search failed", ""))
@@ -5066,7 +5154,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_AmbiguousSearchI
 			common.NodePropertyAllowCrossOUProvisioning: true,
 		},
 	}
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeAmbiguousEntity, "ambiguous", ""))
 	var searchCtx context.Context
 	suite.mockEntityProvider.On("SearchEntities", mock.Anything, attrs).
@@ -5098,7 +5186,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SystemError_NoSe
 		},
 	}
 
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).
 		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeSystemError, "db error", ""))
 
 	resp, err := suite.executor.Execute(ctx)
@@ -5144,7 +5232,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_NameIs
 // Description and logo are optional, so their absence must not hold up the create.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_DescriptionAndLogoOptional() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.MatchedBy(isNotDelegated)).
 		Return(&providers.Agent{ID: testNewAgentID}, nil).Once()
@@ -5169,7 +5257,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Descri
 // A collected lifespan end is passed to the agent service, which validates it.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_PassesValidUntil() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -5202,7 +5290,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Passes
 // that check lives in the resolver. A submitted value must therefore never reach the created agent.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_IgnoresSubmittedOwner() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -5236,7 +5324,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Ignore
 // What the resolver verified is what gets provisioned, even when a different owner is submitted.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_UsesResolvedOwner() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -5266,7 +5354,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_UsesRe
 
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_ConstantsWinOverRuntimeRecordFields() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	var received *providers.Agent
@@ -5532,7 +5620,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_Federated_ProvisionsAndL
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Equal(suite.T(), dataValueTrue, resp.RuntimeData[common.RuntimeKeyUserAutoProvisioned])
-	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntityInCategory", mock.Anything, mock.Anything,
+		mock.Anything)
 	suite.mockAuthnProvider.AssertNotCalled(suite.T(), "LinkAccount",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
@@ -5920,7 +6009,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_ExistenceLookupIsDeploym
 	}
 	userID := "user-existing"
 	var lookupCtx context.Context
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, map[string]interface{}{
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, map[string]interface{}{
 		"username": "existinguser",
 	}).Run(func(args mock.Arguments) { lookupCtx = args.Get(0).(context.Context) }).Return(&userID, nil)
 
@@ -5937,7 +6026,7 @@ func (suite *ProvisioningExecutorTestSuite) placementContext(flowType providers.
 	properties map[string]interface{}) *providers.NodeContext {
 	suite.expectSchemaForProvisioning()
 	attrs := map[string]interface{}{"username": "newuser", attributeEmail: "new@example.com"}
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, attrs).Return(
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, attrs).Return(
 		nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", "")).Maybe()
 	return &providers.NodeContext{
 		Context:     adminContext(),
@@ -6055,7 +6144,7 @@ func personalAgentRegistrationContext(userInputs map[string]string) *providers.N
 // provider receives.
 func (suite *ProvisioningExecutorTestSuite) expectPersonalAgentCreate() **providers.Agent {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, &providers.EntityReference{EntityID: "user-owner-1"},
@@ -6193,7 +6282,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PersonalAgentRegistratio
 	suite.Run("TokenSubject", func() {
 		suite.SetupTest()
 		suite.expectSchemaForAgentProvisioning()
-		suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+		suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 			entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 		var received *providers.Agent
 		suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.Anything).
@@ -6229,7 +6318,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PersonalAgentRegistratio
 	suite.Run("DelegatedTokenIsRefused", func() {
 		suite.SetupTest()
 		suite.expectSchemaForAgentProvisioning()
-		suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+		suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 			entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 		ctx := personalAgentRegistrationContext(inputs)
 		ctx.AuthUser = providers.AuthUser{}
@@ -6258,7 +6347,8 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PersonalAgentRegistratio
 		suite.Run(name, func() {
 			suite.SetupTest()
 			suite.expectSchemaForAgentProvisioning()
-			suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+			suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil,
 				entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 			ctx := personalAgentRegistrationContext(inputs)
 			ctx.AuthUser = providers.AuthUser{}
@@ -6283,7 +6373,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PersonalAgentRegistratio
 	suite.Run("NotAuthenticated", func() {
 		suite.SetupTest()
 		suite.expectSchemaForAgentProvisioning()
-		suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+		suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 			entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 		ctx := personalAgentRegistrationContext(inputs)
 		ctx.AuthUser = providers.AuthUser{}
@@ -6300,7 +6390,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_PersonalAgentRegistratio
 	suite.Run("UnresolvableUser", func() {
 		suite.SetupTest()
 		suite.expectSchemaForAgentProvisioning()
-		suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+		suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 			entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 		suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).
 			Return(providers.AuthUser{}, (*providers.EntityReference)(nil),
@@ -6357,7 +6447,7 @@ func adminAgentContext(inputs map[string]string) *providers.NodeContext {
 // expectAgentCreate captures the agent the provider receives.
 func (suite *ProvisioningExecutorTestSuite) expectAgentCreate() **providers.Agent {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 	received := new(*providers.Agent)
 	suite.mockAgentMgtProvider.On("CreateAgent", mock.Anything, mock.Anything).
@@ -6427,7 +6517,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_AgentI
 // A consent setting that is not a boolean is refused rather than read as false.
 func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_RejectsAnUnreadableConsentValue() {
 	suite.expectSchemaForAgentProvisioning()
-	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything, mock.Anything).Return(nil,
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, mock.Anything, mock.Anything).Return(nil,
 		entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
 
 	resp, err := suite.executor.Execute(adminAgentContext(map[string]string{alwaysPromptConsentKey: "sometimes"}))

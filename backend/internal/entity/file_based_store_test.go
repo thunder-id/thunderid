@@ -122,14 +122,14 @@ func (s *FileBasedStoreTestSuite) TestUnsupportedMutations() {
 
 func (s *FileBasedStoreTestSuite) TestIdentifyEntity_NoMatch() {
 	s.seedEntity(makeTestEntity("e5", "user", "ou1"))
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "nobody@nowhere.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "nobody@nowhere.com"})
 	s.ErrorIs(err, ErrEntityNotFound)
 }
 
 func (s *FileBasedStoreTestSuite) TestIdentifyEntity_OneMatch() {
 	e := makeTestEntity("e6", "user", "ou1")
 	s.seedEntity(e)
-	id, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "e6@test.com"})
+	id, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "e6@test.com"})
 	s.NoError(err)
 	s.Equal("e6", *id)
 }
@@ -138,7 +138,7 @@ func (s *FileBasedStoreTestSuite) TestIdentifyEntity_ArrayItemMatch() {
 	attrs, _ := json.Marshal(map[string]interface{}{"email": []string{"primary@test.com", "secondary@test.com"}})
 	s.seedEntity(providers.Entity{ID: "arr1", Category: providers.EntityCategoryUser, Attributes: attrs})
 
-	id, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "secondary@test.com"})
+	id, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "secondary@test.com"})
 	s.NoError(err)
 	s.Equal("arr1", *id)
 }
@@ -149,7 +149,7 @@ func (s *FileBasedStoreTestSuite) TestIdentifyEntity_ArrayItemSharedWithScalar_A
 	s.seedEntity(providers.Entity{ID: "arr2", Category: providers.EntityCategoryUser, Attributes: arrayAttrs})
 	s.seedEntity(providers.Entity{ID: "scl2", Category: providers.EntityCategoryUser, Attributes: scalarAttrs})
 
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "shared@test.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "shared@test.com"})
 	s.ErrorIs(err, ErrAmbiguousEntity)
 }
 
@@ -161,8 +161,51 @@ func (s *FileBasedStoreTestSuite) TestIdentifyEntity_MultipleMatches() {
 	s.seedEntity(e1)
 	s.seedEntity(e2)
 
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "dup@test.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "dup@test.com"})
 	s.Error(err)
+}
+
+func (s *FileBasedStoreTestSuite) seedFooEntity(id string, category providers.EntityCategory) {
+	attrs, _ := json.Marshal(map[string]interface{}{"name": "Foo"})
+	s.seedEntity(providers.Entity{ID: id, Category: category, Attributes: attrs})
+}
+
+func (s *FileBasedStoreTestSuite) TestIdentifyEntity_Category_IgnoresOtherCategory() {
+	s.seedFooEntity("u1", providers.EntityCategoryUser)
+	s.seedFooEntity("a1", providers.EntityCategoryAgent)
+
+	id, err := s.store.IdentifyEntity(s.ctx, string(providers.EntityCategoryAgent),
+		map[string]interface{}{"name": "Foo"})
+	s.NoError(err)
+	s.Equal("a1", *id)
+
+	_, err = s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"name": "Foo"})
+	s.ErrorIs(err, ErrAmbiguousEntity)
+}
+
+func (s *FileBasedStoreTestSuite) TestIdentifyEntity_Category_NotFoundInCategory() {
+	s.seedFooEntity("u1", providers.EntityCategoryUser)
+
+	_, err := s.store.IdentifyEntity(s.ctx, string(providers.EntityCategoryAgent),
+		map[string]interface{}{"name": "Foo"})
+	s.ErrorIs(err, ErrEntityNotFound)
+}
+
+func (s *FileBasedStoreTestSuite) TestIdentifyEntity_Category_MultipleInCategory_Ambiguous() {
+	s.seedFooEntity("a1", providers.EntityCategoryAgent)
+	s.seedFooEntity("a2", providers.EntityCategoryAgent)
+
+	_, err := s.store.IdentifyEntity(s.ctx, string(providers.EntityCategoryAgent),
+		map[string]interface{}{"name": "Foo"})
+	s.ErrorIs(err, ErrAmbiguousEntity)
+}
+
+func (s *FileBasedStoreTestSuite) TestIdentifyEntity_Category_EmptyCategory_MatchesAnyCategory() {
+	s.seedFooEntity("u1", providers.EntityCategoryUser)
+
+	id, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"name": "Foo"})
+	s.NoError(err)
+	s.Equal("u1", *id)
 }
 
 func (s *FileBasedStoreTestSuite) seedLinkedEntity(id, linkedIDs string) {

@@ -302,6 +302,39 @@ func (ts *AgentSubjectTypeTestSuite) TestAgentOfUnlistedTypeRejected() {
 		"the sign-in should fail on the subject, not on the credentials")
 }
 
+// TestSignInByValueSharedWithUserIsRefused verifies that a user may hold the agent's unique agent_username,
+// since uniqueness is checked within a category, and that a sign-in by that value, which then names two
+// entities, is refused as a client error rather than signing either of them in.
+func (ts *AgentSubjectTypeTestSuite) TestSignInByValueSharedWithUserIsRefused() {
+	userTypeID, err := testutils.CreateUserType(testutils.UserType{
+		Handle:      "agent-subject-shared-value-user",
+		DisplayName: "Agent Subject Shared Value User",
+		OUID:        ts.ouID,
+		Schema: map[string]interface{}{
+			"agent_username": map[string]interface{}{"type": "string", "required": true, "unique": true},
+		},
+	})
+	ts.Require().NoError(err, "Failed to create the user type")
+	defer func() { _ = testutils.DeleteUserType(userTypeID) }()
+
+	attributes, err := json.Marshal(map[string]string{"agent_username": agentSubjectAgentUsername})
+	ts.Require().NoError(err)
+	userID, err := testutils.CreateUser(testutils.User{
+		Type:       "agent-subject-shared-value-user",
+		OUID:       ts.ouID,
+		Attributes: attributes,
+	})
+	ts.Require().NoError(err, "an agent's unique value must not block a user")
+	defer func() { _ = testutils.DeleteUser(userID) }()
+
+	step := ts.submitAgentCredentials(ts.newSessionClient(), ts.allowedAppID)
+
+	ts.Require().NotEqual("COMPLETE", step.FlowStatus, "a value two entities hold must not complete the flow")
+	ts.Require().Empty(step.Assertion, "no assertion should be issued for an ambiguous sign-in")
+	ts.Require().NotNil(step.Error, "the refused sign-in should report an error")
+	ts.Equal(errCodeInvalidCredentials, step.Error.Code)
+}
+
 // submitAgentCredentials runs the flow for the given application up to the credentials node with the
 // `default` agent's credentials and returns the step that node produced.
 func (ts *AgentSubjectTypeTestSuite) submitAgentCredentials(

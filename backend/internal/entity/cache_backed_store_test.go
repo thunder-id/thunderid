@@ -211,9 +211,9 @@ func (s *CacheBackedEntityStoreTestSuite) TestGetEntityWithCredentials_StoreErro
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CallsStore() {
 	entityID := testEntityID
 	filters := map[string]interface{}{"clientId": "client-1"}
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(&entityID, nil).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&entityID, nil).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Nil(err)
 	s.Equal(entityID, *result)
 	s.mockStore.AssertExpectations(s.T())
@@ -222,9 +222,9 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CallsStore() {
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_StoreError() {
 	filters := map[string]interface{}{"clientId": "bad-client"}
 	storeErr := errors.New("not found")
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(nil, storeErr).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(nil, storeErr).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Equal(storeErr, err)
 	s.Nil(result)
 	s.mockStore.AssertExpectations(s.T())
@@ -527,7 +527,7 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CacheHit_CacheableI
 	s.entityIDByIdentifierData["clientId:client-1"] = &entityID
 
 	result, err := s.cachedStore.IdentifyEntity(context.Background(),
-		map[string]interface{}{"clientId": "client-1"})
+		"", map[string]interface{}{"clientId": "client-1"})
 	s.Nil(err)
 	s.Equal(entityID, *result)
 	s.mockStore.AssertNotCalled(s.T(), "IdentifyEntity")
@@ -536,9 +536,9 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CacheHit_CacheableI
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CacheMiss_CacheableIdentifier_PopulatesCache() {
 	entityID := testEntityID
 	filters := map[string]interface{}{"clientId": "client-1"}
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(&entityID, nil).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&entityID, nil).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Nil(err)
 	s.Equal(entityID, *result)
 	s.mockStore.AssertExpectations(s.T())
@@ -549,14 +549,38 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_CacheMiss_Cacheable
 	s.Equal(entityID, *cachedID)
 }
 
+func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_Category_BypassesCache() {
+	entityID := testEntityID
+	cachedID := "other-category-id"
+	s.entityIDByIdentifierData["clientId:client-1"] = &cachedID
+	filters := map[string]interface{}{"clientId": "client-1"}
+	s.mockStore.On("IdentifyEntity", mock.Anything, "app", filters).Return(&entityID, nil).Once()
+
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "app", filters)
+	s.Nil(err)
+	s.Equal(entityID, *result)
+	s.mockStore.AssertExpectations(s.T())
+	s.Equal(&cachedID, s.entityIDByIdentifierData["clientId:client-1"])
+}
+
+func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_Category_StoreError() {
+	storeErr := errors.New("store failure")
+	filters := map[string]interface{}{"name": "Foo"}
+	s.mockStore.On("IdentifyEntity", mock.Anything, "agent", filters).Return(nil, storeErr).Once()
+
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "agent", filters)
+	s.Nil(result)
+	s.ErrorIs(err, storeErr)
+}
+
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_MultipleFilters_BypassesCache() {
 	entityID := testEntityID
 	s.entityIDByIdentifierData["clientId:client-1"] = &entityID
 
 	filters := map[string]interface{}{"clientId": "client-1", "name": "app"}
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(&entityID, nil).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&entityID, nil).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Nil(err)
 	s.Equal(entityID, *result)
 	s.mockStore.AssertExpectations(s.T())
@@ -565,9 +589,9 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_MultipleFilters_Byp
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_NonCacheableFilter_BypassesCache() {
 	entityID := testEntityID
 	filters := map[string]interface{}{"email": "user@example.com"}
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(&entityID, nil).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&entityID, nil).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Nil(err)
 	s.Equal(entityID, *result)
 	s.mockStore.AssertExpectations(s.T())
@@ -576,9 +600,9 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_NonCacheableFilter_
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_StoreError_DoesNotPopulateCache() {
 	filters := map[string]interface{}{"clientId": "bad-client"}
 	storeErr := errors.New("not found")
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).Return(nil, storeErr).Once()
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).Return(nil, storeErr).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Equal(storeErr, err)
 	s.Nil(result)
 
@@ -589,10 +613,10 @@ func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_StoreError_DoesNotP
 
 func (s *CacheBackedEntityStoreTestSuite) TestIdentifyEntity_StoreReturnsNil_DoesNotPopulateCache() {
 	filters := map[string]interface{}{"clientId": "unknown"}
-	s.mockStore.On("IdentifyEntity", mock.Anything, filters).
+	s.mockStore.On("IdentifyEntity", mock.Anything, "", filters).
 		Return((*string)(nil), nil).Once()
 
-	result, err := s.cachedStore.IdentifyEntity(context.Background(), filters)
+	result, err := s.cachedStore.IdentifyEntity(context.Background(), "", filters)
 	s.Nil(err)
 	s.Nil(result)
 
@@ -621,6 +645,30 @@ func (s *CacheBackedEntityStoreTestSuite) TestDeleteEntity_InvalidatesIdentifier
 	_, ok = s.entityIDByIdentifierCache.Get(context.Background(),
 		cache.CacheKey{Key: "clientId:client-1"})
 	s.False(ok)
+}
+
+func (s *CacheBackedEntityStoreTestSuite) TestUpdateEntity_SchemaAttributeDoesNotReplaceCachedClientID() {
+	appID := "app-1"
+	s.entityIDByIdentifierData["clientId:client-1"] = &appID
+	user := providers.Entity{
+		ID:         "user-1",
+		Category:   providers.EntityCategoryUser,
+		Type:       "person",
+		State:      providers.EntityStateActive,
+		Attributes: json.RawMessage(`{"clientId":"client-1"}`),
+	}
+	s.entityByIDData[user.ID] = &user
+
+	s.mockStore.On("UpdateEntity", mock.Anything, &user).Return(nil).Once()
+
+	err := s.cachedStore.UpdateEntity(context.Background(), &user)
+	s.Nil(err)
+	s.mockStore.AssertExpectations(s.T())
+
+	cachedID, ok := s.entityIDByIdentifierCache.Get(context.Background(),
+		cache.CacheKey{Key: "clientId:client-1"})
+	s.True(ok, "the user's update must not drop the application's mapping")
+	s.Equal(appID, *cachedID, "the user must not replace the application's mapping")
 }
 
 func (s *CacheBackedEntityStoreTestSuite) TestUpdateEntity_InvalidatesAndRewarmsIdentifierCache() {

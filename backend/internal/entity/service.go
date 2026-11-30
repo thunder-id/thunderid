@@ -77,6 +77,8 @@ type EntityServiceInterface interface {
 
 	// Identification
 	IdentifyEntity(ctx context.Context, filters map[string]interface{}) (*string, error)
+	IdentifyEntityInCategory(ctx context.Context, category providers.EntityCategory,
+		filters map[string]interface{}) (*string, error)
 	ResolveLinkedAccounts(ctx context.Context, idpID, sub string) ([]string, error)
 	GetLinkedEntities(ctx context.Context, idpID, sub string) ([]providers.Entity, error)
 	LinkAccount(ctx context.Context, entityID, idpID, sub string) error
@@ -729,13 +731,16 @@ func (s *entityService) SetValidUntil(ctx context.Context, entityID string, vali
 // users in it are considered, so a username another unit also uses still identifies one user.
 func (s *entityService) IdentifyEntity(ctx context.Context,
 	filters map[string]interface{}) (*string, error) {
+	return s.IdentifyEntityInCategory(ctx, "", filters)
+}
+
+// IdentifyEntityInCategory identifies an entity of the given category using the given filters. An empty category
+// matches any category. When a sign-in has fixed its organization unit, only entities in it are considered.
+func (s *entityService) IdentifyEntityInCategory(ctx context.Context, category providers.EntityCategory,
+	filters map[string]interface{}) (*string, error) {
 	ouID := signInOU(ctx)
 	if ouID == "" {
-		id, err := s.store.IdentifyEntity(ctx, filters)
-		if err != nil {
-			return nil, err
-		}
-		return id, nil
+		return s.store.IdentifyEntity(ctx, string(category), filters)
 	}
 
 	// A search without filters lists every entity, which identifies none of them.
@@ -746,10 +751,20 @@ func (s *entityService) IdentifyEntity(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	if len(entities) > 1 {
-		return nil, ErrAmbiguousEntity
+	var match *string
+	for i := range entities {
+		if category != "" && entities[i].Category != category {
+			continue
+		}
+		if match != nil {
+			return nil, ErrAmbiguousEntity
+		}
+		match = &entities[i].ID
 	}
-	return &entities[0].ID, nil
+	if match == nil {
+		return nil, ErrEntityNotFound
+	}
+	return match, nil
 }
 
 // EntityOUs returns the organization units an entity is in: its own first, then, when its category can be shared,
@@ -1989,7 +2004,13 @@ func (s *entityService) validateEntityType(
 	// Validate attribute uniqueness. It reads the store, so a sign-in boundary does not narrow it.
 	isValid, svcErr = s.entityTypeService.ValidateEntityUniqueness(ctx, schemaCategory, entityType, attributes,
 		func(filters map[string]interface{}) (bool, error) {
-			id, err := s.store.IdentifyEntity(ctx, filters)
+			// A client ID is looked up across every category to resolve an application or an agent, so a
+			// value it holds is checked against every category.
+			lookupCategory := string(category)
+			if _, ok := filters[attrClientID]; ok {
+				lookupCategory = ""
+			}
+			id, err := s.store.IdentifyEntity(ctx, lookupCategory, filters)
 			if err != nil {
 				if errors.Is(err, ErrEntityNotFound) {
 					return false, nil // Not found = unique

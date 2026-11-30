@@ -127,3 +127,83 @@ func (_c *identifyingExecutorInterfaceMock_IdentifyEntity_Call) RunAndReturn(run
 	_c.Call.Return(run)
 	return _c
 }
+
+// IdentifyEntityInCategory provides a mock function for the type identifyingExecutorInterfaceMock
+func (_mock *identifyingExecutorInterfaceMock) IdentifyEntityInCategory(ctx context.Context, filters map[string]interface{}, execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error) {
+	ret := _mock.Called(ctx, filters, execResp, category)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IdentifyEntityInCategory")
+	}
+
+	var r0 *string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}, *providers.ExecutorResponse, entitytype.TypeCategory) (*string, error)); ok {
+		return returnFunc(ctx, filters, execResp, category)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}, *providers.ExecutorResponse, entitytype.TypeCategory) *string); ok {
+		r0 = returnFunc(ctx, filters, execResp, category)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, map[string]interface{}, *providers.ExecutorResponse, entitytype.TypeCategory) error); ok {
+		r1 = returnFunc(ctx, filters, execResp, category)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IdentifyEntityInCategory'
+type identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call struct {
+	*mock.Call
+}
+
+// IdentifyEntityInCategory is a helper method to define mock.On call
+//   - ctx context.Context
+//   - filters map[string]interface{}
+//   - execResp *providers.ExecutorResponse
+//   - category entitytype.TypeCategory
+func (_e *identifyingExecutorInterfaceMock_Expecter) IdentifyEntityInCategory(ctx any, filters any, execResp any, category any) *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call {
+	return &identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call{Call: _e.mock.On("IdentifyEntityInCategory", ctx, filters, execResp, category)}
+}
+
+func (_c *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call) Run(run func(ctx context.Context, filters map[string]interface{}, execResp *providers.ExecutorResponse, category entitytype.TypeCategory)) *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 map[string]interface{}
+		if args[1] != nil {
+			arg1 = args[1].(map[string]interface{})
+		}
+		var arg2 *providers.ExecutorResponse
+		if args[2] != nil {
+			arg2 = args[2].(*providers.ExecutorResponse)
+		}
+		var arg3 entitytype.TypeCategory
+		if args[3] != nil {
+			arg3 = args[3].(entitytype.TypeCategory)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call) Return(s *string, err error) *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call) RunAndReturn(run func(ctx context.Context, filters map[string]interface{}, execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error)) *identifyingExecutorInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Return(run)
+	return _c
+}
