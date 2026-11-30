@@ -8,9 +8,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/thunder-id/thunderid/internal/actorprovider"
 	"github.com/thunder-id/thunderid/internal/attributecache"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/authz"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
@@ -40,7 +42,9 @@ type tokenExchangeGrantHandler struct {
 	// the code grant does. It is nil when the authorization code grant is not enabled.
 	codeGrant *authorizationCodeGrantHandler
 	attrCache attributecache.AttributeCacheServiceInterface
-	cfg       oauthconfig.Config
+	// ssoSession reads the absolute deadline of an auth assertion's session, which caps the exchanged token's expiry.
+	ssoSession session.Service
+	cfg        oauthconfig.Config
 }
 
 // newTokenExchangeGrantHandler creates a new instance of tokenExchangeGrantHandler.
@@ -53,6 +57,7 @@ func newTokenExchangeGrantHandler(
 	authorizeService authz.AuthorizeServiceInterface,
 	codeGrant *authorizationCodeGrantHandler,
 	attrCache attributecache.AttributeCacheServiceInterface,
+	ssoSession session.Service,
 	cfg oauthconfig.Config,
 ) GrantHandlerInterface {
 	return &tokenExchangeGrantHandler{
@@ -64,6 +69,7 @@ func newTokenExchangeGrantHandler(
 		authorizeService: authorizeService,
 		codeGrant:        codeGrant,
 		attrCache:        attrCache,
+		ssoSession:       ssoSession,
 		cfg:              cfg,
 	}
 }
@@ -374,39 +380,81 @@ func (h *tokenExchangeGrantHandler) HandleGrant(ctx context.Context, tokenReques
 
 	finalScopes = compactPermissionScopes(finalScopes, oidcScopes, targetRS)
 
-	binding, err := tokenservice.ResolveBinding(providers.GrantTypeTokenExchange,
-		tokenservice.SessionBinding{TokenFamilyID: subjectClaims.TokenFamilyID})
-	if err != nil {
-		return nil, tokenBuildErrorResponse(ctx, logger, err, "Failed to generate token")
+	binding, sessionDeadline, errResp := h.exchangeBindingAndDeadline(ctx, subjectClaims, logger)
+	if errResp != nil {
+		return nil, errResp
 	}
 
 	// Build access token using token builder. It joins the subject token's token family, so revoking the grant
 	// it came from, or ending the session that grant belongs to, also revokes it.
 	userSubConfig := oauthApp.UserAccessTokenConfig()
 	accessToken, err := h.tokenBuilder.BuildAccessToken(ctx, &tokenservice.AccessTokenBuildContext{
-		Subject:           subjectClaims.Sub,
-		Audiences:         finalAudiences,
-		ClientID:          tokenRequest.ClientID,
-		Scopes:            finalScopes,
-		SubjectAttributes: tokenservice.FilterAttributesByAllowList(subjectClaims.UserAttributes, userSubConfig),
-		GrantType:         string(providers.GrantTypeTokenExchange),
-		OAuthApp:          oauthApp,
-		ActorClaims:       actorClaims,
-		ValidityPeriod:    userSubConfig.ValidityPeriodOrZero(),
-		DPoPJkt:           dpop.GetJkt(ctx),
-		TokenFamilyID:     binding.TokenFamilyID,
-		SubjectEntityID:   subjectEntityID,
-		SubjectCategory:   subjectCategory,
-		SourceIDP:         subjectClaims.SourceIDP,
-		AuthTime:          subjectClaims.AuthTime,
+		Subject:            subjectClaims.Sub,
+		Audiences:          finalAudiences,
+		ClientID:           tokenRequest.ClientID,
+		Scopes:             finalScopes,
+		SubjectAttributes:  tokenservice.FilterAttributesByAllowList(subjectClaims.UserAttributes, userSubConfig),
+		GrantType:          string(providers.GrantTypeTokenExchange),
+		OAuthApp:           oauthApp,
+		ActorClaims:        actorClaims,
+		ValidityPeriod:     userSubConfig.ValidityPeriodOrZero(),
+		DPoPJkt:            dpop.GetJkt(ctx),
+		TokenFamilyID:      binding.TokenFamilyID,
+		SubjectEntityID:    subjectEntityID,
+		SubjectCategory:    subjectCategory,
+		SourceIDP:          subjectClaims.SourceIDP,
+		AuthTime:           subjectClaims.AuthTime,
+		SessionDeadline:    sessionDeadline,
+		SubjectTokenExpiry: subjectClaims.AccessTokenExpiry,
 	})
 	if err != nil {
-		return nil, tokenBuildErrorResponse(ctx, logger, err, "Failed to generate token")
+		return nil, h.exchangeErrorResponse(ctx, logger, err, "Failed to generate token")
 	}
 
 	return &model.TokenResponseDTO{
 		AccessToken: *accessToken,
 	}, nil
+}
+
+// exchangeBindingAndDeadline returns the binding the exchanged token carries and, for an auth assertion or an
+// ID token, the absolute deadline of the session it names, which caps the token.
+func (h *tokenExchangeGrantHandler) exchangeBindingAndDeadline(ctx context.Context,
+	subjectClaims *tokenservice.SubjectTokenClaims, logger *log.Logger) (
+	tokenservice.SessionBinding, time.Time, *model.ErrorResponse) {
+	binding, err := tokenservice.ResolveBinding(providers.GrantTypeTokenExchange,
+		tokenservice.SessionBinding{TokenFamilyID: subjectClaims.TokenFamilyID})
+	if err != nil {
+		return tokenservice.SessionBinding{}, time.Time{}, tokenBuildErrorResponse(ctx, logger, err,
+			"Failed to generate token")
+	}
+	sessionDeadline, err := loginSessionDeadline(ctx, h.ssoSession, subjectClaims.SessionID)
+	if err != nil {
+		return tokenservice.SessionBinding{}, time.Time{}, h.exchangeErrorResponse(ctx, logger, err,
+			"Session state could not be verified")
+	}
+	return binding, sessionDeadline, nil
+}
+
+// exchangeErrorResponse returns the response for an exchange that could not issue its token. A subject_token whose
+// session has ended, or that expires while the token is built, answers invalid_request, as RFC 8693 does for any
+// subject_token it can't accept.
+func (h *tokenExchangeGrantHandler) exchangeErrorResponse(ctx context.Context, logger *log.Logger, err error,
+	description string) *model.ErrorResponse {
+	switch {
+	case errors.Is(err, tokenservice.ErrSessionEnded):
+		logger.Debug(ctx, "Token exchange refused", log.Error(err))
+		return &model.ErrorResponse{
+			Error:            constants.ErrorInvalidRequest,
+			ErrorDescription: "The subject_token's session has ended",
+		}
+	case errors.Is(err, tokenservice.ErrTokenExpired):
+		logger.Debug(ctx, "Token exchange refused", log.Error(err))
+		return &model.ErrorResponse{
+			Error:            constants.ErrorInvalidRequest,
+			ErrorDescription: "The subject_token has expired",
+		}
+	}
+	return tokenBuildErrorResponse(ctx, logger, err, description)
 }
 
 // handleDeviceSecretGrant exchanges a device secret: it runs the client's authentication flow silently

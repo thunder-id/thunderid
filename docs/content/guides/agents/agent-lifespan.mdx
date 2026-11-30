@@ -42,7 +42,7 @@ exp = min(issued at + configured validity, validUntil of every agent involved)
 
 For example, an agent whose lifespan ends in five minutes requests a token, and the configured access token validity is twenty minutes. The token expires in five minutes, and `expires_in` in the response is `300`.
 
-<ProductName /> stops issuing one second before `validUntil`, so a token's `exp` can be up to a second earlier than `validUntil`.
+A token the lifespan caps expires exactly at `validUntil`.
 
 The cap is fixed when a token is issued. If you later move `validUntil` earlier, tokens already issued are not revoked and stay valid until their original `exp`. See [Change or remove a lifespan](#change-or-remove-a-lifespan).
 
@@ -243,7 +243,7 @@ Each event records the agent, who made the change, the previous `validUntil`, an
 | `AGT-1046` | A new `validUntil` must be later than the current time. To end an agent's access now, suspend it, or set an end a few minutes ahead. |
 | An agent's requests fail with `invalid_client` or `invalid_grant` | Check its status. An `EXPIRED` agent is refused until its lifespan is extended. If the agent acts for a user, also check the other agents involved, since any expired agent refuses the token. |
 | An agent still gets tokens after you reduced its lifespan | On a deployment with several nodes and the in-memory cache, the other nodes can serve the previous value for up to `cache.ttl`. |
-| Tokens expire sooner than the configured validity | The agent's lifespan, or that of another agent involved, ends sooner. Check `validUntil` on each agent. |
+| Tokens expire sooner than the configured validity | The agent's lifespan, or that of another agent involved, ends sooner. Check `validUntil` on each agent. Access and refresh tokens issued under a session also expire no later than its absolute deadline. See [Session Lifetime](../../../key-concepts/authentication/sessions#session-lifetime). |
 | **Valid Until** cannot be changed | The agent is declarative and read only; change the file. Otherwise, check that you hold `system:agent`. |
 
 ## Next Steps

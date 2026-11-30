@@ -26,6 +26,7 @@ import (
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/tests/mocks/attributecachemock"
 	"github.com/thunder-id/thunderid/tests/mocks/authzdetailprovidermock"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/cibamock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/revocationmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
@@ -55,7 +56,7 @@ func (suite *CIBAGrantHandlerTestSuite) SetupTest() {
 	suite.mockResource = resourcemock.NewResourceServiceInterfaceMock(suite.T())
 	suite.mockEnforcement = revocationmock.NewEnforcementServiceInterfaceMock(suite.T())
 	suite.handler = newCIBAGrantHandler(suite.mockCIBAService, suite.mockTokenBuilder,
-		suite.mockAttrCacheService, suite.mockResource, nil, noAuthzDetails())
+		suite.mockAttrCacheService, suite.mockResource, nil, noAuthzDetails(), nil)
 	suite.oauthApp = &providers.OAuthClient{
 		ClientID: "client-1",
 		ScopeClaims: map[string][]string{
@@ -299,7 +300,7 @@ func (suite *CIBAGrantHandlerTestSuite) TestHandleGrant_Authenticated_IssuesAuth
 	modified := json.RawMessage(`[{"type":"payment_initiation","amount":20}]`)
 	authzDetails := authzdetailprovidermock.NewAuthorizationDetailProviderMock(suite.T())
 	handler := newCIBAGrantHandler(suite.mockCIBAService, suite.mockTokenBuilder, suite.mockAttrCacheService,
-		suite.mockResource, nil, authzDetails)
+		suite.mockResource, nil, authzDetails, nil)
 	record := suite.pendingRecord()
 	record.State = ciba.CIBAStateAuthenticated
 	record.AuthorizationDetails = granted
@@ -752,11 +753,56 @@ func (suite *CIBAGrantHandlerTestSuite) TestHandleGrant_Authenticated_CarriesSes
 	suite.Equal("sess-1", resp.SessionID)
 }
 
+func (suite *CIBAGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).Return(deadline, true, nil).Once()
+	handler := newCIBAGrantHandler(suite.mockCIBAService, suite.mockTokenBuilder, suite.mockAttrCacheService,
+		suite.mockResource, nil, noAuthzDetails(), sessions)
+	record := suite.pendingRecord()
+	record.State = ciba.CIBAStateAuthenticated
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	suite.mockCIBAService.EXPECT().GetByAuthReqID(mock.Anything, "auth-req-1").Return(record, nil)
+	suite.mockTokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "access-token", TokenType: "Bearer", ExpiresIn: 1800}, nil)
+	suite.mockTokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil)
+	suite.mockCIBAService.EXPECT().MarkConsumed(mock.Anything, "auth-req-1").Return(true, nil)
+
+	resp, errResp := handler.HandleGrant(context.Background(), suite.tokenReq, suite.oauthApp)
+
+	suite.Nil(errResp)
+	suite.Require().NotNil(resp)
+	suite.Equal(deadline, resp.SessionDeadline)
+}
+
+func (suite *CIBAGrantHandlerTestSuite) TestHandleGrant_EndedSessionRefusesTokens() {
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	handler := newCIBAGrantHandler(suite.mockCIBAService, suite.mockTokenBuilder, suite.mockAttrCacheService,
+		suite.mockResource, nil, noAuthzDetails(), sessions)
+	record := suite.pendingRecord()
+	record.State = ciba.CIBAStateAuthenticated
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	suite.mockCIBAService.EXPECT().GetByAuthReqID(mock.Anything, "auth-req-1").Return(record, nil)
+
+	resp, errResp := handler.HandleGrant(context.Background(), suite.tokenReq, suite.oauthApp)
+
+	suite.Nil(resp)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
 // pollAgainstDenyList polls an authenticated record against an enforcing handler, echoing the minted scopes.
 func (suite *CIBAGrantHandlerTestSuite) pollAgainstDenyList(record *ciba.CIBAAuthRequest,
 	lookup func(context.Context, revocation.RevocationIdentity) error) (*model.TokenResponseDTO, *model.ErrorResponse) {
 	suite.handler = newCIBAGrantHandler(suite.mockCIBAService, suite.mockTokenBuilder,
-		suite.mockAttrCacheService, suite.mockResource, suite.mockEnforcement, noAuthzDetails())
+		suite.mockAttrCacheService, suite.mockResource, suite.mockEnforcement, noAuthzDetails(), nil)
 	suite.mockCIBAService.EXPECT().GetByAuthReqID(mock.Anything, "auth-req-1").Return(record, nil)
 	suite.expectResourceServer()
 	suite.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).RunAndReturn(lookup)

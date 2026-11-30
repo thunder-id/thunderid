@@ -78,11 +78,11 @@ func newGrantHandlerProvider(
 	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypeTokenExchange) {
 		grantProvider.tokenExchangeGrantHandler = newTokenExchangeGrantHandler(
 			tokenBuilder, tokenValidator, resourceService, rbacAuthzService, actorProvider, authzService, codeGrant,
-			attrCacheService, cfg)
+			attrCacheService, ssoSession, cfg)
 	}
 	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypeCIBA) {
 		grantProvider.cibaGrantHandler = newCIBAGrantHandler(cibaService, tokenBuilder, attrCacheService,
-			resourceService, enforcementService, authzDetails)
+			resourceService, enforcementService, authzDetails, ssoSession)
 	}
 	if isGrantTypeAllowed(allowedGrantTypes, providers.GrantTypeDeviceCode) {
 		grantProvider.deviceCodeGrantHandler = newDeviceCodeGrantHandler(
