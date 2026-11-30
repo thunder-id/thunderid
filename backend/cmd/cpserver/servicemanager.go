@@ -345,7 +345,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Verifiable-credential DEFINITION management. Presentation definitions and credential
 	// configurations are authored here; the OpenID4VP verifier and OpenID4VCI issuer runtimes are
 	// data plane concerns and are dropped.
-	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, ouAuthzService, projectService)
+	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(
+		mux, ouService, ouAuthzService, idpService, sharingService, projectService)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
 	projectService.AddResourceCheck(openid4vpDefSvc.ProjectHasPresentationDefinitions)
 	if vpDefExp != nil {

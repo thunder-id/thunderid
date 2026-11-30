@@ -102,8 +102,12 @@ openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
 openssl ecparam -name prime256v1 -genkey -noout -param_enc named_curve -out ecdsa-signing.key
 openssl req -new -x509 -nodes -days 3650 -key ecdsa-signing.key -out ecdsa-signing.cert \
   -subj "/O=ThunderID/OU=ThunderID/CN=localhost" \
-  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1"
+  -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,URI:<SERVER_PUBLIC_URL>"
 ```
+
+Replace `<SERVER_PUBLIC_URL>` with the server's public URL, port included. Credentials
+the server issues carry it as their issuer, and a credential issuer connection trusts
+them only when the ECDSA certificate names it as a URI SAN.
 
 Then push everything, including those files, as properties of **one remote
 secret per environment** (`@file` reads a property value from a file):

@@ -39,6 +39,7 @@ import (
 const (
 	credentialConfigurationsEndpoint = "/openid4vci/credential-configurations"
 	presentationDefinitionsEndpoint  = "/openid4vp/presentation-definitions"
+	vcIssuerConnectionsEndpoint      = "/connections/vc-issuer"
 )
 
 // CreateCredentialConfiguration creates a credential configuration via API and
@@ -102,6 +103,97 @@ func DeleteCredentialConfiguration(id string) error {
 		return fmt.Errorf("expected status 200 or 204, got %d. Response: %s", resp.StatusCode, string(responseBody))
 	}
 	return nil
+}
+
+// CreateVCIssuerConnection creates a credential issuer connection and returns its ID.
+func CreateVCIssuerConnection(conn VCIssuerConnection) (string, error) {
+	body, err := json.Marshal(conn)
+	if err != nil {
+		return "", fmt.Errorf("failed to marshal credential issuer connection: %w", err)
+	}
+	req, err := http.NewRequest("POST", TestServerURL+vcIssuerConnectionsEndpoint, bytes.NewReader(body))
+	if err != nil {
+		return "", fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := GetHTTPClient().Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("failed to read response body: %w", err)
+	}
+	if resp.StatusCode != http.StatusCreated {
+		return "", fmt.Errorf("expected status 201, got %d. Response: %s", resp.StatusCode, string(raw))
+	}
+	var created map[string]any
+	if err := json.Unmarshal(raw, &created); err != nil {
+		return "", fmt.Errorf("failed to parse response body: %w. Response: %s", err, string(raw))
+	}
+	id, ok := created["id"].(string)
+	if !ok {
+		return "", fmt.Errorf("response does not contain id. Response: %s", string(raw))
+	}
+	return id, nil
+}
+
+// UpdateVCIssuerConnection replaces the credential issuer connection with the given ID.
+func UpdateVCIssuerConnection(id string, conn VCIssuerConnection) error {
+	body, err := json.Marshal(conn)
+	if err != nil {
+		return fmt.Errorf("failed to marshal credential issuer connection: %w", err)
+	}
+	req, err := http.NewRequest("PUT", TestServerURL+vcIssuerConnectionsEndpoint+"/"+id, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := GetHTTPClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		raw, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("expected status 200, got %d. Response: %s", resp.StatusCode, string(raw))
+	}
+	return nil
+}
+
+// DeleteVCIssuerConnection deletes a credential issuer connection by ID.
+func DeleteVCIssuerConnection(id string) error {
+	req, err := http.NewRequest("DELETE", TestServerURL+vcIssuerConnectionsEndpoint+"/"+id, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create delete request: %w", err)
+	}
+	resp, err := GetHTTPClient().Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to send delete request: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		raw, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("expected status 204, got %d. Response: %s", resp.StatusCode, string(raw))
+	}
+	return nil
+}
+
+// CreateTestVCIssuerConnection creates a credential issuer connection owned by ouID that trusts a
+// fresh self-signed certificate, and returns its ID. Delete it after the definitions that trust it.
+func CreateTestVCIssuerConnection(name, ouID string) (string, error) {
+	certificate, err := NewSelfSignedCertificatePEM(name+" CA", time.Now().Add(24*time.Hour))
+	if err != nil {
+		return "", err
+	}
+	return CreateVCIssuerConnection(VCIssuerConnection{
+		Name:                name,
+		OUID:                ouID,
+		CredentialIssuer:    "https://issuer.thunderid.local",
+		TrustedCertificates: []TrustedCertificate{{Name: "root", Certificate: certificate}},
+		SubjectClaim:        "national_id",
+	})
 }
 
 // CreatePresentationDefinition creates a presentation definition via API and
@@ -446,25 +538,35 @@ func lengthPrefixed(data []byte) []byte {
 
 // OpenID4VP wallet simulator.
 
-// VPWalletIssuer is the "iss" claim placed in the self-signed SD-JWT VC. Issuer trust is established
-// by pinning the wallet's issuer certificate on a definition, and iss matches a DNS SAN of that
-// certificate so a sign-in can identify the holder.
+// VPWalletIssuer is the default "iss" claim placed in the self-signed SD-JWT VC. Issuer trust is
+// established by a credential issuer connection that holds the wallet's issuer certificate and
+// names this issuer, and iss is a URI SAN of that certificate.
 const VPWalletIssuer = "https://integration-test-issuer.thunderid.local"
 
 // VPWallet is a self-contained OpenID4VP wallet. It owns a self-signed issuer
 // key/cert (placed in the SD-JWT x5c header) and a holder key (bound via cnf and
 // used to sign the Key Binding JWT).
 type VPWallet struct {
-	// Issuer is the credential's "iss" claim, VPWalletIssuer unless a test sets another.
-	Issuer        string
+	issuer        string
 	issuerKey     *ecdsa.PrivateKey
 	issuerCertDER []byte
 	holderKey     *DPoPKey
+	omitIssuer    bool
 }
 
 // NewVPWallet builds a wallet with a fresh self-signed ES256 issuer certificate
 // and a fresh ES256 holder key.
 func NewVPWallet() (*VPWallet, error) {
+	return NewVPWalletForIssuer(VPWalletIssuer)
+}
+
+// NewVPWalletForIssuer is NewVPWallet for a wallet whose credentials name issuer in iss, which
+// the issuer certificate carries as a URI SAN.
+func NewVPWalletForIssuer(issuer string) (*VPWallet, error) {
+	issuerURI, err := url.Parse(issuer)
+	if err != nil {
+		return nil, fmt.Errorf("parse issuer: %w", err)
+	}
 	issuerKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return nil, fmt.Errorf("generate issuer key: %w", err)
@@ -476,7 +578,7 @@ func NewVPWallet() (*VPWallet, error) {
 	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(1),
 		Subject:               pkix.Name{CommonName: "ThunderID Integration Test Issuer"},
-		DNSNames:              []string{"integration-test-issuer.thunderid.local"},
+		URIs:                  []*url.URL{issuerURI},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
@@ -491,14 +593,32 @@ func NewVPWallet() (*VPWallet, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate holder key: %w", err)
 	}
-	return &VPWallet{Issuer: VPWalletIssuer, issuerKey: issuerKey, issuerCertDER: der, holderKey: holderKey}, nil
+	return &VPWallet{issuer: issuer, issuerKey: issuerKey, issuerCertDER: der, holderKey: holderKey}, nil
+}
+
+// OmitIssuer makes the wallet issue credentials without an "iss" claim, which SD-JWT VC allows.
+func (w *VPWallet) OmitIssuer() { w.omitIssuer = true }
+
+// Issuer returns the "iss" claim of the wallet's credentials.
+func (w *VPWallet) Issuer() string { return w.issuer }
+
+// Connection returns a credential issuer connection request that trusts this wallet's issuer
+// certificate and names its issuer.
+func (w *VPWallet) Connection(name, ouID, subjectClaim string) VCIssuerConnection {
+	return VCIssuerConnection{
+		Name:                name,
+		OUID:                ouID,
+		CredentialIssuer:    w.issuer,
+		TrustedCertificates: []TrustedCertificate{{Name: "wallet-issuer", Certificate: w.IssuerCertificatePEM()}},
+		SubjectClaim:        subjectClaim,
+	}
 }
 
 // HolderKey exposes the wallet's holder key (for tests that need its JWK).
 func (w *VPWallet) HolderKey() *DPoPKey { return w.holderKey }
 
-// IssuerCertificatePEM returns the wallet's issuer certificate as PEM, for pinning
-// as a trusted authority on a presentation definition.
+// IssuerCertificatePEM returns the wallet's issuer certificate as PEM, for registering as a
+// trusted certificate on a credential issuer connection.
 func (w *VPWallet) IssuerCertificatePEM() string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: w.issuerCertDER}))
 }
@@ -540,9 +660,17 @@ func NewSelfSignedCertificatePEM(commonName string, notAfter time.Time) (string,
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), nil
 }
 
-// TrustedAuthoritiesYAML is a top-level trustedAuthorities block for a presentation_definition YAML
-// document. It pins the declarative fixture's issuer certificate, valid until 2126.
-const TrustedAuthoritiesYAML = `trustedAuthorities:
+// DeclarativeVCIssuerYAML is a credential issuer connection document for a declarative resources file. The
+// connection is owned by the organization unit with ouID and trusts a fixed certificate valid until 2126.
+func DeclarativeVCIssuerYAML(id, ouID string) string {
+	return `resource_type: connection
+id: ` + id + `
+ouId: ` + ouID + `
+name: ` + id + `
+type: vc-issuer
+credentialIssuer: https://declarative-issuer.example.com
+subjectClaim: national_id
+trustedCertificates:
   - name: decl-issuer-ca
     certificate: |
       -----BEGIN CERTIFICATE-----
@@ -557,6 +685,7 @@ const TrustedAuthoritiesYAML = `trustedAuthorities:
       Sw+jAiA/Vp2/isHGmXeF/dz+Ty8Rvq2Mwh6PkmySUk7CTU1wKg==
       -----END CERTIFICATE-----
 `
+}
 
 // VPRequestObject is the decoded authorization request the wallet fetches from
 // /openid4vp/request. Only the fields a wallet needs are surfaced.
@@ -671,13 +800,16 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 		"x5c": []string{base64.StdEncoding.EncodeToString(w.issuerCertDER)},
 	}
 	payload := map[string]any{
-		"iss":     w.Issuer,
+		"iss":     w.issuer,
 		"vct":     req.VCT,
 		"iat":     now.Unix(),
 		"exp":     now.Add(time.Hour).Unix(),
 		"cnf":     map[string]any{"jwk": w.holderKey.JWK},
 		"_sd":     digests,
 		"_sd_alg": "sha-256",
+	}
+	if w.omitIssuer {
+		delete(payload, "iss")
 	}
 	issuerJWT, err := signCompactJWS(header, payload, w.issuerKey, "ES256")
 	if err != nil {

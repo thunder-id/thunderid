@@ -131,6 +131,11 @@ func registerRoutes(mux *http.ServeMux, h *handler) {
 		getHandler(h, providers.IDPTypeOAuth, oauthFromIDPDTO),
 		updateHandler(h, providers.IDPTypeOAuth, oauthToIDPDTO, oauthFromIDPDTO),
 		collectionOpts, itemOpts)
+	registerVendorRoutes(mux, h, "/connections/vc-issuer", providers.IDPTypeVCIssuer,
+		createHandler(h, vcIssuerToIDPDTO, vcIssuerFromIDPDTO),
+		getHandler(h, providers.IDPTypeVCIssuer, vcIssuerFromIDPDTO),
+		updateHandler(h, providers.IDPTypeVCIssuer, vcIssuerToIDPDTO, vcIssuerFromIDPDTO),
+		collectionOpts, itemOpts)
 
 	// SMS-backed vendors.
 	message := ncommon.NotificationSenderTypeMessage

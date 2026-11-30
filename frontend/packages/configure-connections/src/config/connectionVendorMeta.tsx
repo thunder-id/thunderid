@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {GithubIcon, GoogleIcon, ResourceAvatar} from '@thunderid/components';
-import {Mail, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {BadgeCheck, Mail, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
 import {CONNECTION_CATEGORIES} from '../constants/connection-categories';
 import ConnectionConstants from '../constants/connection-constants';
 import {
@@ -156,6 +156,20 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
     showsUsages: true,
     generalSettingsCardCopy: 'configuration',
     deleteDescriptionKey: 'connections:detail.dangerZone.delete.httpDescription',
+  },
+  {
+    key: 'vc-issuer',
+    backendType: ConnectionTypes.VC_ISSUER,
+    displayName: 'Credential issuer',
+    descriptionKey: 'connections:vendor.vc-issuer.description',
+    logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<BadgeCheck size={28} />} />,
+    categories: ['credential-issuer', 'custom'],
+    presentation: 'custom',
+    supportsAttributeMapping: true,
+    showsUsages: true,
+    generalSettingsCardCopy: 'configuration',
+    hasNoAuthentication: true,
+    deleteDescriptionKey: 'connections:detail.dangerZone.delete.vcIssuerDescription',
   },
 ];
 

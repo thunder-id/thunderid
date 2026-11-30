@@ -134,7 +134,7 @@ func (m *authnProviderManager) AuthenticateUser(ctx context.Context, identifiers
 				log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))
 			return authUser, nil, &ErrorInvalidRequest
 		case authnprovidercm.ErrorCodeAmbiguousUser:
-			if _, federated := credentials[authnprovidercm.CredentialTypeFederated]; federated {
+			if authnprovidercm.IsFederatedCredential(credentials) {
 				// Two entities hold the recorded link. Reported as such so the caller does not read it as
 				// a failed exchange with the connection.
 				m.logger.Debug(ctx, "federated authentication resolved an ambiguous link",
@@ -539,6 +539,9 @@ func (m *authnProviderManager) linkTargetProvider(authUser providers.AuthUser) (
 	}
 
 	linkOwner, ok := m.credToProviderMapping[authnprovidercm.CredentialTypeFederated]
+	if !ok {
+		linkOwner, ok = m.credToProviderMapping[authnprovidercm.CredentialTypeOpenID4VP]
+	}
 	if !ok {
 		linkOwner = defaultProviderName
 	}

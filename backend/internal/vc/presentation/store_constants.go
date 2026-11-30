@@ -65,4 +65,14 @@ var (
 		Query: `SELECT COUNT(*) AS total FROM "PRESENTATION_DEFINITION" ` +
 			`WHERE PROJECT_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+	queryListDefinitionSummariesByTrustedIssuer = dbmodel.DBQuery{
+		ID: "OVPQ-PD_MGT-11",
+		PostgresQuery: `SELECT ID, HANDLE, OU_ID, PROJECT_ID, NAME, VCT, FORMAT ` +
+			`FROM "PRESENTATION_DEFINITION" ` +
+			`WHERE TRUSTED_AUTHORITIES @> jsonb_build_array($1::text) AND DEPLOYMENT_ID = $2`,
+		SQLiteQuery: `SELECT ID, HANDLE, OU_ID, PROJECT_ID, NAME, VCT, FORMAT ` +
+			`FROM "PRESENTATION_DEFINITION" ` +
+			`WHERE EXISTS (SELECT 1 FROM json_each("PRESENTATION_DEFINITION".TRUSTED_AUTHORITIES) ` +
+			`WHERE json_each.value = $1) AND DEPLOYMENT_ID = $2`,
+	}
 )

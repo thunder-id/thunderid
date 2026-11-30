@@ -715,6 +715,11 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'doc',
+                  id: 'guides/identity-providers/add-credential-issuer',
+                  label: 'Add Credential Issuer',
+                },
+                {
+                  type: 'doc',
                   id: 'guides/identity-providers/manage-identity-providers',
                   label: 'Manage Identity Providers',
                 },

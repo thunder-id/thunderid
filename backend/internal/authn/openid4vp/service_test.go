@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -29,12 +30,15 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
+	"github.com/thunder-id/thunderid/internal/idp"
+	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/crypto/cryptomock"
+	"github.com/thunder-id/thunderid/tests/mocks/idp/idpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/jose/jwtmock"
 	"github.com/thunder-id/thunderid/tests/mocks/vc/presentationmock"
 )
@@ -73,7 +77,7 @@ func newStatefulStore(t *testing.T, entries map[string]*RequestState) *openID4VP
 // newStatefulDefinitionReader returns a PresentationDefinitionServiceInterface mock backed by
 // byHandle, returning ErrorDefinitionNotFound for unseeded handles.
 func newStatefulDefinitionReader(
-	t *testing.T, byHandle map[string]presentation.PresentationDefinitionDTO,
+	t *testing.T, byHandle map[string]presentation.PresentationDefinitionDTO, conns map[string]*providers.IDPDTO,
 ) *presentationmock.PresentationDefinitionServiceInterfaceMock {
 	t.Helper()
 	m := presentationmock.NewPresentationDefinitionServiceInterfaceMock(t)
@@ -85,7 +89,37 @@ func newStatefulDefinitionReader(
 			}
 			return &dto, nil
 		}).Maybe()
+	m.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).RunAndReturn(
+		func(_ context.Context, dto *presentation.PresentationDefinitionDTO,
+		) (*presentation.ResolvedIssuers, *tidcommon.ServiceError) {
+			return resolveFrom(conns, dto), nil
+		}).Maybe()
 	return m
+}
+
+// resolveFrom mimics the definition service: it resolves the trusted issuers that are credential issuer
+// connections in conns, and lets the definition sign in when every one resolved and they share a subject claim
+// that the definition requires.
+func resolveFrom(
+	conns map[string]*providers.IDPDTO, dto *presentation.PresentationDefinitionDTO,
+) *presentation.ResolvedIssuers {
+	resolved := &presentation.ResolvedIssuers{}
+	claims := map[string]bool{}
+	for _, id := range dto.TrustedIssuers {
+		if conn, ok := conns[id]; ok {
+			resolved.Issuers = append(resolved.Issuers, conn)
+			claims[idp.GetPropertyValue(conn.Properties, idp.PropSubjectClaim)] = true
+		}
+	}
+	resolved.Complete = len(dto.TrustedIssuers) > 0 && len(resolved.Issuers) == len(dto.TrustedIssuers)
+	if resolved.Complete && len(claims) == 1 {
+		for claim := range claims {
+			if slices.Contains(dto.MandatoryClaims, claim) {
+				resolved.CanSignIn, resolved.SubjectClaim = true, claim
+			}
+		}
+	}
+	return resolved
 }
 
 // newTestCryptoProvider returns a mock RuntimeCryptoProvider that signs with key (ES256).
@@ -153,7 +187,7 @@ func fabricateResponseJWE(t *testing.T, recipientPub *ecdsa.PublicKey, plaintext
 
 func newTestService(t *testing.T) (*openid4vpService, map[string]*RequestState) {
 	t.Helper()
-	svc, store, _ := newTestServiceWithDefs(t)
+	svc, store, _, _ := newTestServiceWithDefs(t)
 	return svc, store
 }
 
@@ -162,7 +196,8 @@ func newTestService(t *testing.T) (*openid4vpService, map[string]*RequestState) 
 // map at call time).
 func newTestServiceWithDefs(
 	t *testing.T,
-) (*openid4vpService, map[string]*RequestState, map[string]presentation.PresentationDefinitionDTO) {
+) (*openid4vpService, map[string]*RequestState, map[string]presentation.PresentationDefinitionDTO,
+	map[string]*providers.IDPDTO) {
 	t.Helper()
 	signerKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
@@ -185,28 +220,57 @@ func newTestServiceWithDefs(
 			Format:          presentation.DefaultCredentialFormat,
 			RequestedClaims: []string{"given_name", "family_name", "birthdate"},
 			MandatoryClaims: []string{"given_name", "family_name"},
-			TrustedAuthorities: []presentation.TrustedAuthority{
-				{Name: "test-root", Certificate: certPEM(rootCert)},
-			},
+			TrustedIssuers:  []string{testConnectionID},
 		},
 	}
-	defStore := newStatefulDefinitionReader(t, byHandle)
+	// The connection's subject claim is none the definition requires, so it verifies but cannot sign in.
+	conns := map[string]*providers.IDPDTO{
+		testConnectionID: newTestConnection(t, testConnectionID, testIssuer, "national_id", rootCert),
+	}
+	defStore := newStatefulDefinitionReader(t, byHandle, conns)
 	provider := newTestCryptoProvider(t, signerKey)
 	svc, err := newOpenID4VPService(cfg, store, testAudience,
 		provider, providers.KeyRef{KeyID: "test-key"}, "ES256", nil,
-		defStore, nil, "")
+		defStore, idpmock.NewIDPServiceInterfaceMock(t), nil, "")
 	require.NoError(t, err)
-	return svc, stateEntries, byHandle
+	return svc, stateEntries, byHandle, conns
 }
 
 // testDefinitionID is the definition handle, which in the management model also
 // serves as the DCQL credential id the wallet keys its vp_token by.
 const testDefinitionID = credentialID
 
+// testConnectionID is the credential issuer connection the default test definition trusts.
+const testConnectionID = "issuer-1"
+
+// signInClaim makes the default definition able to sign users in, with family_name identifying the holder.
+func signInClaim(conns map[string]*providers.IDPDTO) {
+	conns[testConnectionID] = withSubjectClaim(conns[testConnectionID], "family_name")
+}
+
+// withSubjectClaim returns the connection with its subject claim replaced.
+func withSubjectClaim(conn *providers.IDPDTO, claim string) *providers.IDPDTO {
+	prop, _ := cmodels.NewProperty(idp.PropSubjectClaim, claim, false)
+	return withProperty(conn, *prop)
+}
+
+// withProperty returns the connection with the property of that name replaced.
+func withProperty(conn *providers.IDPDTO, prop cmodels.Property) *providers.IDPDTO {
+	out := *conn
+	out.Properties = slices.Clone(conn.Properties)
+	for i, existing := range out.Properties {
+		if existing.GetName() == prop.GetName() {
+			out.Properties[i] = prop
+		}
+	}
+	return &out
+}
+
 func (suite *OpenID4VPServiceTestSuite) TestNewServiceValidation() {
 	provider := newTestCryptoProvider(suite.T(), nil)
 	store := newOpenID4VPStoreInterfaceMock(suite.T())
 	defStore := presentationmock.NewPresentationDefinitionServiceInterfaceMock(suite.T())
+	idpSvc := idpmock.NewIDPServiceInterfaceMock(suite.T())
 	valid := serviceConfig{
 		RequestURIBase:  "https://x/req",
 		ResponseURIBase: "https://x/resp",
@@ -214,23 +278,27 @@ func (suite *OpenID4VPServiceTestSuite) TestNewServiceValidation() {
 	}
 	keyRef := providers.KeyRef{KeyID: "test-key"}
 
-	_, err := newOpenID4VPService(valid, nil, "x509_hash:x", provider, keyRef, "ES256", nil, defStore, nil, "")
+	_, err := newOpenID4VPService(valid, nil, "x509_hash:x", provider, keyRef, "ES256", nil, defStore, idpSvc, nil, "")
 	suite.ErrorIs(err, ErrPolicy)
 
-	_, err = newOpenID4VPService(valid, store, "", provider, keyRef, "ES256", nil, defStore, nil, "")
+	_, err = newOpenID4VPService(valid, store, "", provider, keyRef, "ES256", nil, defStore, idpSvc, nil, "")
 	suite.ErrorIs(err, ErrPolicy)
 
-	_, err = newOpenID4VPService(valid, store, "x509_hash:x", nil, keyRef, "ES256", nil, defStore, nil, "")
+	_, err = newOpenID4VPService(valid, store, "x509_hash:x", nil, keyRef, "ES256", nil, defStore, idpSvc, nil, "")
 	suite.ErrorIs(err, ErrPolicy)
 
-	_, err = newOpenID4VPService(valid, store, "x509_hash:x", provider, keyRef, "ES256", nil, nil, nil, "")
+	_, err = newOpenID4VPService(valid, store, "x509_hash:x", provider, keyRef, "ES256", nil, nil, idpSvc, nil, "")
+	suite.ErrorIs(err, ErrPolicy)
+
+	_, err = newOpenID4VPService(valid, store, "x509_hash:x", provider, keyRef, "ES256", nil, defStore, nil, nil, "")
 	suite.ErrorIs(err, ErrPolicy)
 
 	_, err = newOpenID4VPService(serviceConfig{}, store, "x509_hash:x", provider, keyRef, "ES256",
-		nil, defStore, nil, "")
+		nil, defStore, idpSvc, nil, "")
 	suite.ErrorIs(err, ErrPolicy)
 
-	svc, err := newOpenID4VPService(valid, store, "x509_hash:x", provider, keyRef, "ES256", nil, defStore, nil, "")
+	svc, err := newOpenID4VPService(valid, store, "x509_hash:x", provider, keyRef, "ES256", nil, defStore,
+		idpSvc, nil, "")
 	suite.Require().NoError(err)
 	suite.Equal(5*time.Minute, svc.cfg.TTL)
 	suite.Equal("x509_hash:x", svc.clientID)
@@ -346,105 +414,56 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseAcceptsFirstValidOfMan
 	suite.Equal(StatusCompleted, store[init.State].Status)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRestrictsTrustedAuthority() {
-	b := newPIDBuilder(suite.T())
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
-
-	// The definition enables trust enforcement and pins an anchor the credential's leaf does NOT chain to.
-	unrelatedRoot, _ := newTestRootCA(suite.T())
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = []presentation.TrustedAuthority{
-		{Name: "unrelated-root", Certificate: certPEM(unrelatedRoot)},
-	}
-	byHandle[testDefinitionID] = def
-
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+// submitPresentation initiates a request, answers it with a presentation of claims built by b, and returns the
+// outcome.
+func (suite *OpenID4VPServiceTestSuite) submitPresentation(
+	svc *openid4vpService, store map[string]*RequestState, b *pidBuilder, claims map[string]interface{},
+	forSignIn bool,
+) (*VerifiedPresentation, *tidcommon.ServiceError, string) {
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, forSignIn)
 	suite.Require().Nil(svcErr)
 	rs := store[init.State]
-
-	presentation := b.build(rs.Nonce, map[string]interface{}{"given_name": "Erika", "family_name": "M"})
-	body, err := json.Marshal(map[string]interface{}{
-		"state":    init.State,
-		"vp_token": map[string]interface{}{credentialID: []string{presentation}},
-	})
-	suite.Require().NoError(err)
+	body := responseBody(suite.T(), b.build(rs.Nonce, claims), init.State)
 	jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey, body)
 
-	_, _, svcErr = svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+	vp, _, svcErr := svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+	return vp, svcErr, init.State
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRestrictsTrustedAuthority() {
+	b := newPIDBuilder(suite.T())
+	svc, store, _, conns := newTestServiceWithDefs(suite.T())
+
+	// The connection pins an anchor the credential's leaf does NOT chain to.
+	unrelatedRoot, _ := newTestRootCA(suite.T())
+	conns[testConnectionID] = newTestConnection(suite.T(), testConnectionID, testIssuer, "national_id", unrelatedRoot)
+
+	_, svcErr, state := suite.submitPresentation(svc, store, b,
+		map[string]interface{}{"given_name": "Erika", "family_name": "M"}, false)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorVerificationFailed.Code, svcErr.Code)
-	suite.Equal(StatusFailed, store[init.State].Status)
+	suite.Equal(StatusFailed, store[state].Status)
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseAcceptsCorrectTrustedAuthority() {
 	b := newPIDBuilder(suite.T())
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
+	svc, store, byHandle, _ := newTestServiceWithDefs(suite.T())
 
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = []presentation.TrustedAuthority{
-		{Name: "test-root", Certificate: certPEM(b.rootCert)},
-	}
-	byHandle[testDefinitionID] = def
-
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
-	suite.Require().Nil(svcErr)
-	rs := store[init.State]
-
-	presentation := b.build(rs.Nonce, map[string]interface{}{"given_name": "Erika", "family_name": "M"})
-	body, err := json.Marshal(map[string]interface{}{
-		"state":    init.State,
-		"vp_token": map[string]interface{}{credentialID: []string{presentation}},
-	})
-	suite.Require().NoError(err)
-	jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey, body)
-
-	pid, _, svcErr := svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+	pid, svcErr, _ := suite.submitPresentation(svc, store, b,
+		map[string]interface{}{"given_name": "Erika", "family_name": "M"}, false)
 	suite.Require().Nil(svcErr)
 	suite.Equal("Erika", pid.Claims["given_name"])
-	// The definition whose authorities verified the issuer scopes the holder's link.
-	suite.True(pid.IssuerTrusted)
-	suite.Equal(def.ID, pid.DefinitionID)
-}
-
-// A connection id too long for the identifier column records no link, so the issuer is not trusted for
-// sign-in even though its certificate carries it.
-func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseConnectionIDTooLongIsNotTrusted() {
-	b := newPIDBuilder(suite.T())
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
-
-	def := byHandle[testDefinitionID]
-	def.ID = strings.Repeat("d", maxLinkedConnectionIDLength-len(LinkedConnectionID("", testIssuer))+1)
-	def.TrustedAuthorities = []presentation.TrustedAuthority{
-		{Name: "test-root", Certificate: certPEM(b.rootCert)},
-	}
-	byHandle[testDefinitionID] = def
-
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
-	suite.Require().Nil(svcErr)
-	rs := store[init.State]
-
-	presentation := b.build(rs.Nonce, map[string]interface{}{"given_name": "Erika", "family_name": "M"})
-	body, err := json.Marshal(map[string]interface{}{
-		"state":    init.State,
-		"vp_token": map[string]interface{}{credentialID: []string{presentation}},
-	})
-	suite.Require().NoError(err)
-	jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey, body)
-
-	pid, _, svcErr := svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
-	suite.Require().Nil(svcErr)
-	suite.False(pid.IssuerTrusted)
+	suite.Equal(byHandle[testDefinitionID].ID, pid.DefinitionID)
+	suite.Equal(testConnectionID, pid.ConnectionID)
+	suite.Equal(testIssuer, pid.Issuer)
+	// The definition cannot sign users in, so no subject is derived.
+	suite.Empty(pid.SubjectClaim)
+	suite.Empty(pid.Subject)
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestRequestObjectEmitsTrustedAuthorityAKI() {
 	b := newPIDBuilder(suite.T())
-	svc, _, byHandle := newTestServiceWithDefs(suite.T())
-
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = []presentation.TrustedAuthority{
-		{Name: "test-root", Certificate: certPEM(b.rootCert)},
-	}
-	byHandle[testDefinitionID] = def
+	svc, _ := newTestService(suite.T())
 
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
@@ -470,52 +489,94 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectEmitsTrustedAuthorityAK
 	suite.Equal([]interface{}{ski}, entry["values"])
 }
 
-// A definition stored before trusted authorities were required, with none, shows no request for any use.
-func (suite *OpenID4VPServiceTestSuite) TestInitiateWithoutTrustedAuthoritiesIsRefused() {
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
-
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = nil
-	def.SubjectClaim = "family_name"
-	byHandle[testDefinitionID] = def
-
-	for _, forSignIn := range []bool{false, true} {
-		_, svcErr := svc.Initiate(context.Background(), testDefinitionID, forSignIn)
-		suite.Require().NotNil(svcErr)
-		suite.Equal(ErrorDefinitionWithoutTrustedIssuers.Code, svcErr.Code)
+// A definition with no issuers, or one that no longer resolves, shows no request for any use.
+func (suite *OpenID4VPServiceTestSuite) TestInitiateWithoutResolvedIssuersIsRefused() {
+	cases := map[string]func(def *presentation.PresentationDefinitionDTO, conns map[string]*providers.IDPDTO){
+		"no issuers": func(def *presentation.PresentationDefinitionDTO, _ map[string]*providers.IDPDTO) {
+			def.TrustedIssuers = nil
+		},
+		"issuer deleted": func(_ *presentation.PresentationDefinitionDTO, conns map[string]*providers.IDPDTO) {
+			delete(conns, testConnectionID)
+		},
+		"one of two deleted": func(def *presentation.PresentationDefinitionDTO, _ map[string]*providers.IDPDTO) {
+			def.TrustedIssuers = []string{testConnectionID, "gone"}
+		},
 	}
-	suite.Empty(store)
+	for name, change := range cases {
+		suite.Run(name, func() {
+			svc, store, byHandle, conns := newTestServiceWithDefs(suite.T())
+			signInClaim(conns)
+			def := byHandle[testDefinitionID]
+			change(&def, conns)
+			byHandle[testDefinitionID] = def
+
+			for _, forSignIn := range []bool{false, true} {
+				_, svcErr := svc.Initiate(context.Background(), testDefinitionID, forSignIn)
+				suite.Require().NotNil(svcErr)
+				suite.Equal(ErrorDefinitionWithoutTrustedIssuers.Code, svcErr.Code)
+			}
+			suite.Empty(store)
+		})
+	}
 }
 
-// A definition whose trusted authorities are gone by the time the wallet responds accepts no presentation.
-func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseWithoutTrustedAuthoritiesFails() {
-	b := newPIDBuilder(suite.T())
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
+// An issuer gone by the time the wallet acts leaves a definition no pending request may use, even when the
+// issuer that remains would verify the credential.
+func (suite *OpenID4VPServiceTestSuite) TestPendingRequestWithoutResolvedIssuersIsRefused() {
+	for name, twoIssuers := range map[string]bool{"only issuer deleted": false, "one of two deleted": true} {
+		suite.Run(name, func() {
+			b := newPIDBuilder(suite.T())
+			svc, store, byHandle, conns := newTestServiceWithDefs(suite.T())
+			gone := testConnectionID
+			if twoIssuers {
+				rootCert, _ := sharedTestRoot(suite.T())
+				gone = "issuer-2"
+				conns[gone] = newTestConnection(suite.T(), gone, "https://other.example.com", "national_id", rootCert)
+				def := byHandle[testDefinitionID]
+				def.TrustedIssuers = []string{testConnectionID, gone}
+				byHandle[testDefinitionID] = def
+			}
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
-	suite.Require().Nil(svcErr)
-	rs := store[init.State]
+			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			suite.Require().Nil(svcErr)
+			rs := store[init.State]
+			delete(conns, gone)
 
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = nil
-	byHandle[testDefinitionID] = def
+			_, svcErr = svc.GetRequestObject(context.Background(), init.State)
+			suite.Require().NotNil(svcErr)
+			suite.Equal(ErrorDefinitionWithoutTrustedIssuers.Code, svcErr.Code)
 
-	jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey,
-		responseBody(suite.T(), b.build(rs.Nonce, map[string]interface{}{"given_name": "Erika", "family_name": "M"}),
-			init.State))
+			jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey,
+				responseBody(suite.T(),
+					b.build(rs.Nonce, map[string]interface{}{"given_name": "Erika", "family_name": "M"}), init.State))
+			_, _, svcErr = svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+			suite.Require().NotNil(svcErr)
+			suite.Equal(ErrorDefinitionWithoutTrustedIssuers.Code, svcErr.Code)
+			suite.Equal(StatusFailed, store[init.State].Status)
+		})
+	}
+}
 
-	_, _, svcErr = svc.SubmitResponse(context.Background(), init.State, []byte(jweToken))
+func (suite *OpenID4VPServiceTestSuite) TestInitiateFailsOnCorruptTrustedCertificate() {
+	svc, _, _, conns := newTestServiceWithDefs(suite.T())
+
+	broken, err := cmodels.NewProperty(idp.PropTrustedCertificates, `[{"name":"broken","certificate":"not pem"}]`,
+		false)
+	suite.Require().NoError(err)
+	conns[testConnectionID] = withProperty(conns[testConnectionID], *broken)
+
+	_, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().NotNil(svcErr)
-	suite.Equal(ErrorVerificationFailed.Code, svcErr.Code)
-	suite.Equal(StatusFailed, store[init.State].Status)
+	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestInitiateFailsOnCorruptTrustedAuthority() {
-	svc, _, byHandle := newTestServiceWithDefs(suite.T())
-
-	def := byHandle[testDefinitionID]
-	def.TrustedAuthorities = []presentation.TrustedAuthority{{Name: "broken", Certificate: "not pem"}}
-	byHandle[testDefinitionID] = def
+func (suite *OpenID4VPServiceTestSuite) TestInitiateFailsWhenIssuersCannotBeResolved() {
+	svc, _ := newTestService(suite.T())
+	defStore := presentationmock.NewPresentationDefinitionServiceInterfaceMock(suite.T())
+	defStore.EXPECT().GetPresentationDefinitionByHandle(mock.Anything, mock.Anything).Return(
+		&presentation.PresentationDefinitionDTO{Handle: testDefinitionID}, nil)
+	defStore.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(nil, &tidcommon.InternalServerError)
+	svc.defStore = defStore
 
 	_, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().NotNil(svcErr)
@@ -690,8 +751,8 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateRejectsUnknownDefinition() {
 	suite.Equal(ErrorUnknownDefinition.Code, err.Code)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestInitiateForSignInRequiresSubjectClaim() {
-	svc, store, byHandle := newTestServiceWithDefs(suite.T())
+func (suite *OpenID4VPServiceTestSuite) TestInitiateForSignInRequiresASignInDefinition() {
+	svc, store, _, conns := newTestServiceWithDefs(suite.T())
 
 	_, err := svc.Initiate(context.Background(), testDefinitionID, true)
 	suite.Require().NotNil(err)
@@ -702,9 +763,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateForSignInRequiresSubjectClai
 	_, err = svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(err)
 
-	def := byHandle[testDefinitionID]
-	def.SubjectClaim = "family_name"
-	byHandle[testDefinitionID] = def
+	signInClaim(conns)
 	_, err = svc.Initiate(context.Background(), testDefinitionID, true)
 	suite.Require().Nil(err)
 }
@@ -717,45 +776,35 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseSubjectClaim() {
 	}{
 		"string value identifies the holder": {
 			claims:      map[string]interface{}{"given_name": "Erika", "family_name": "M", "birthdate": "1984-01-26"},
-			wantSubject: "1984-01-26",
+			wantSubject: "M",
 		},
-		"absent value fails": {
-			claims:  map[string]interface{}{"given_name": "Erika", "family_name": "M"},
+		"empty value fails": {
+			claims:  map[string]interface{}{"given_name": "Erika", "family_name": ""},
 			wantErr: true,
 		},
 		"non-string value fails": {
-			claims:  map[string]interface{}{"given_name": "Erika", "family_name": "M", "birthdate": 1984},
+			claims:  map[string]interface{}{"given_name": "Erika", "family_name": 1984},
 			wantErr: true,
 		},
 	}
 	for name, c := range cases {
 		suite.Run(name, func() {
 			b := newPIDBuilder(suite.T())
-			svc, store, byHandle := newTestServiceWithDefs(suite.T())
-			def := byHandle[testDefinitionID]
-			def.SubjectClaim = "birthdate"
-			byHandle[testDefinitionID] = def
+			svc, store, _, conns := newTestServiceWithDefs(suite.T())
+			signInClaim(conns)
 
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, true)
-			suite.Require().Nil(svcErr)
-			rs := store[init.State]
-			body, err := json.Marshal(map[string]interface{}{
-				"state":    init.State,
-				"vp_token": map[string]interface{}{credentialID: []string{b.build(rs.Nonce, c.claims)}},
-			})
-			suite.Require().NoError(err)
-
-			pid, _, svcErr := svc.SubmitResponse(context.Background(), init.State,
-				[]byte(fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey, body)))
+			pid, svcErr, state := suite.submitPresentation(svc, store, b, c.claims, true)
 			if c.wantErr {
 				suite.Require().NotNil(svcErr)
 				suite.Equal(ErrorVerificationFailed.Code, svcErr.Code)
-				suite.Equal(StatusFailed, store[init.State].Status)
+				suite.Equal(StatusFailed, store[state].Status)
+				suite.Contains(store[state].FailureReason, ErrInvalidSubjectClaim.Error())
 				return
 			}
 			suite.Require().Nil(svcErr)
-			suite.Equal("birthdate", pid.SubjectClaim)
+			suite.Equal("family_name", pid.SubjectClaim)
 			suite.Equal(c.wantSubject, pid.Subject)
+			suite.Equal(testConnectionID, pid.ConnectionID)
 		})
 	}
 }
@@ -788,59 +837,56 @@ func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_NilCredential() {
 	suite.NotNil(err)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_ValidCredential() {
+func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_FederatedResult() {
 	svc, _ := newTestService(suite.T())
+	conn := newTestConnection(suite.T(), "issuer-1", testIssuer, "national_id")
+	conn.AttributeConfiguration = &providers.AttributeConfiguration{
+		UserTypeResolution: &providers.UserTypeResolution{Default: "person"},
+		UserTypeAttributeMappings: []providers.UserTypeAttributeMapping{{
+			UserType: "person",
+			Attributes: []providers.AttributeMapping{
+				{ExternalAttribute: "given_name", LocalAttribute: "firstName"},
+			},
+		}},
+		AccountLinking: &providers.AccountLinking{Attributes: []string{"firstName"}},
+	}
+	idpSvc := idpmock.NewIDPServiceInterfaceMock(suite.T())
+	idpSvc.EXPECT().GetIdentityProvider(mock.Anything, "issuer-1").Return(conn, nil)
+	svc.idpService = idpSvc
+
 	cred := &authncommon.OpenID4VPCredential{
-		DefinitionID:  "def-1",
-		Issuer:        testIssuer,
-		IssuerTrusted: true,
-		Subject:       "national_id:sub-42",
-		Claims: map[string]interface{}{
-			"given_name": "Ada", "family_name": "Lovelace", "national_id": "sub-42", "sub": "wallet-sub",
-		},
+		ConnectionID: "issuer-1",
+		Subject:      "national_id:sub-42",
+		Claims:       map[string]interface{}{"given_name": "Ada", "national_id": "sub-42"},
 	}
 	result, err := svc.Authenticate(context.Background(), cred)
 	suite.Require().Nil(err)
 	suite.Require().NotNil(result)
-	// The identification token names the link scoped to the definition and issuer, and the subject prefixed
-	// with its claim, so the holder resolves through it.
-	suite.Equal(map[string]interface{}{
-		"federatedIdpId": "openid4vp:def-1:" + testIssuer,
-		"sub":            "national_id:sub-42",
-	}, result.Token)
-	// AuthenticatedClaims carries the disclosed claims as presented.
-	suite.Equal(cred.Claims, result.AuthenticatedClaims)
+
+	// The token names the connection and the subject prefixed with its claim, like a federated sign-in, and
+	// carries the connection's account-linking lookups.
+	suite.Equal("issuer-1", result.Token["federatedIdpId"])
+	suite.Equal("national_id:sub-42", result.Token["sub"])
+	suite.Equal([]map[string]interface{}{{"firstName": "Ada"}}, result.Token["accountLinkingFilters"])
+	// Claims are mapped to local attributes, and sub always carries the verified subject.
+	suite.Equal("Ada", result.AuthenticatedClaims["firstName"])
+	suite.Equal("national_id:sub-42", result.AuthenticatedClaims["sub"])
+	suite.Equal(cred.Claims, result.ReceivedClaims)
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestLinkedSubject() {
 	suite.Equal("national_id:DE123", LinkedSubject("national_id", "DE123"))
 }
 
-// An untrusted issuer's subject is not matched: anyone can mint it, so it must not reach an existing
-// user.
-func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_UntrustedIssuer() {
+func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_MissingConnection() {
 	svc, _ := newTestService(suite.T())
-	cred := &authncommon.OpenID4VPCredential{
-		Subject: "sub-42",
-		Claims:  map[string]interface{}{"given_name": "Ada"},
-	}
-	result, err := svc.Authenticate(context.Background(), cred)
+	result, err := svc.Authenticate(context.Background(),
+		&authncommon.OpenID4VPCredential{Subject: "sub-42", Claims: map[string]interface{}{"given_name": "Ada"}})
 	suite.Nil(result)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorUntrustedHolderIssuer.Code, err.Code)
 
-	// Trust is reported first, since it is what the definition must change to sign anyone in.
 	_, err = svc.Authenticate(context.Background(), &authncommon.OpenID4VPCredential{})
-	suite.Require().NotNil(err)
-	suite.Equal(ErrorUntrustedHolderIssuer.Code, err.Code)
-}
-
-// A trusted issuer without the definition that trusted it names no link scope.
-func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_NoDefinition() {
-	svc, _ := newTestService(suite.T())
-	cred := &authncommon.OpenID4VPCredential{Issuer: testIssuer, IssuerTrusted: true, Subject: "sub-42"}
-	result, err := svc.Authenticate(context.Background(), cred)
-	suite.Nil(result)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorUntrustedHolderIssuer.Code, err.Code)
 }
@@ -848,10 +894,8 @@ func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_NoDefinition() {
 func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_NoSubject() {
 	svc, _ := newTestService(suite.T())
 	cred := &authncommon.OpenID4VPCredential{
-		DefinitionID:  "def-1",
-		Issuer:        testIssuer,
-		IssuerTrusted: true,
-		Claims:        map[string]interface{}{"given_name": "Ada"},
+		ConnectionID: "issuer-1",
+		Claims:       map[string]interface{}{"given_name": "Ada"},
 	}
 	result, err := svc.Authenticate(context.Background(), cred)
 	// Nothing identifies the holder, so no user is resolved or provisioned for the presentation.
@@ -860,22 +904,38 @@ func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_NoSubject() {
 	suite.Equal(ErrorNoHolderIdentifier.Code, err.Code)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestSubjectDeriverFor() {
-	vp := &VerifiedPresentation{
-		Subject: "sub-1",
-		Claims:  map[string]interface{}{"sub": "sub-1", "national_id": "DE123", "age": 42},
+func (suite *OpenID4VPServiceTestSuite) TestAuthenticate_ConnectionErrors() {
+	social := &providers.IDPDTO{ID: "social", Type: providers.IDPTypeGoogle}
+	cases := map[string]struct {
+		conn     *providers.IDPDTO
+		svcErr   *tidcommon.ServiceError
+		wantCode string
+	}{
+		"unknown connection": {nil, &idp.ErrorIDPNotFound, ErrorUntrustedHolderIssuer.Code},
+		"other connection type": {
+			social, nil, ErrorUntrustedHolderIssuer.Code,
+		},
+		"no connection": {nil, nil, ErrorUntrustedHolderIssuer.Code},
+		"server error":  {nil, &tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
 	}
-	// Without a subject claim nothing identifies the holder, not even sub.
-	suite.Empty(subjectDeriverFor("")(vp))
-	suite.Equal("DE123", subjectDeriverFor("national_id")(vp))
-	suite.Equal("sub-1", subjectDeriverFor("sub")(vp))
-	// A configured claim that is absent or not a string never falls back to sub.
-	suite.Empty(subjectDeriverFor("missing")(vp))
-	suite.Empty(subjectDeriverFor("age")(vp))
+	for name, c := range cases {
+		suite.Run(name, func() {
+			svc, _ := newTestService(suite.T())
+			idpSvc := idpmock.NewIDPServiceInterfaceMock(suite.T())
+			idpSvc.EXPECT().GetIdentityProvider(mock.Anything, "issuer-1").Return(c.conn, c.svcErr)
+			svc.idpService = idpSvc
+
+			result, err := svc.Authenticate(context.Background(),
+				&authncommon.OpenID4VPCredential{ConnectionID: "issuer-1", Subject: "national_id:1"})
+			suite.Nil(result)
+			suite.Require().NotNil(err)
+			suite.Equal(c.wantCode, err.Code)
+		})
+	}
 }
 
-// The holder's key identifies a wallet, not a person, so nothing stands in for a missing subject.
-func (suite *OpenID4VPServiceTestSuite) TestGetResult_NoSubjectIssuesTokenWithoutSub() {
+// A verify-only definition has no subject, and the result token carries none: nothing stands in for it.
+func (suite *OpenID4VPServiceTestSuite) TestGetResult_VerifyOnlyIssuesTokenWithoutSub() {
 	svc, store := newTestService(suite.T())
 	svc.jwtSvc = stubResultTokenIssuer(suite.T())
 	svc.issuerURL = testIssuerURL
@@ -883,7 +943,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetResult_NoSubjectIssuesTokenWithou
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusCompleted
-	store[init.State].Result = &VerifiedPresentation{Issuer: "https://issuer.example"}
+	store[init.State].Result = &VerifiedPresentation{ConnectionID: testConnectionID, Issuer: "https://issuer.example"}
 
 	rs, svcErr := svc.GetResult(context.Background(), init.State)
 	suite.Require().Nil(svcErr)
@@ -892,22 +952,6 @@ func (suite *OpenID4VPServiceTestSuite) TestGetResult_NoSubjectIssuesTokenWithou
 	suite.NotContains(claims, "sub")
 	suite.NotContains(claims, "subject")
 	suite.Equal("https://issuer.example", claims["credential_issuer"])
-}
-
-// A credential whose certificate names no issuer has none to scope its subject, so the token names none.
-func (suite *OpenID4VPServiceTestSuite) TestGetResult_NoIssuerIssuesTokenWithoutCredentialIssuer() {
-	svc, store := newTestService(suite.T())
-	svc.jwtSvc = stubResultTokenIssuer(suite.T())
-	svc.issuerURL = testIssuerURL
-
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
-	suite.Require().Nil(svcErr)
-	store[init.State].Status = StatusCompleted
-	store[init.State].Result = &VerifiedPresentation{}
-
-	rs, svcErr := svc.GetResult(context.Background(), init.State)
-	suite.Require().Nil(svcErr)
-	suite.NotContains(decodeFakeToken(suite.T(), rs.ResultToken), "credential_issuer")
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestGetResultDeletesOnCompleted() {
@@ -1145,6 +1189,7 @@ type pidBuilder struct {
 	issuerCert *x509.Certificate
 	holderKey  *ecdsa.PrivateKey
 	rootCert   *x509.Certificate
+	rootKey    *ecdsa.PrivateKey
 }
 
 var (
@@ -1167,32 +1212,43 @@ func newPIDBuilder(t *testing.T) *pidBuilder {
 
 	issuerKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	require.NoError(t, err)
-	issuerTmpl := &x509.Certificate{
+	holderKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+
+	b := &pidBuilder{
+		t:         t,
+		issuer:    testIssuer,
+		issuerKey: issuerKey,
+		holderKey: holderKey,
+		rootCert:  rootCert,
+		rootKey:   rootKey,
+	}
+	return b.reissue([]string{"pid.bundesdruckerei.de"})
+}
+
+// reissue replaces the issuer certificate with one, signed by the root, that names the DNS and URI SANs.
+func (b *pidBuilder) reissue(dnsNames []string, uris ...string) *pidBuilder {
+	b.t.Helper()
+	tmpl := &x509.Certificate{
 		SerialNumber:          big.NewInt(2),
 		Subject:               pkix.Name{CommonName: "test-issuer"},
-		DNSNames:              []string{"pid.bundesdruckerei.de"},
+		DNSNames:              dnsNames,
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(10 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 		SubjectKeyId:          []byte{5, 6, 7, 8},
 	}
-	issuerDER, err := x509.CreateCertificate(rand.Reader, issuerTmpl, rootCert, &issuerKey.PublicKey, rootKey)
-	require.NoError(t, err)
-	issuerCert, err := x509.ParseCertificate(issuerDER)
-	require.NoError(t, err)
-
-	holderKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	require.NoError(t, err)
-
-	return &pidBuilder{
-		t:          t,
-		issuer:     testIssuer,
-		issuerKey:  issuerKey,
-		issuerCert: issuerCert,
-		holderKey:  holderKey,
-		rootCert:   rootCert,
+	for _, raw := range uris {
+		parsed, err := url.Parse(raw)
+		require.NoError(b.t, err)
+		tmpl.URIs = append(tmpl.URIs, parsed)
 	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, b.rootCert, &b.issuerKey.PublicKey, b.rootKey)
+	require.NoError(b.t, err)
+	b.issuerCert, err = x509.ParseCertificate(der)
+	require.NoError(b.t, err)
+	return b
 }
 
 func (b *pidBuilder) trustStore() *trustAnchorStore {
@@ -1260,13 +1316,16 @@ func (b *pidBuilder) build(nonce string, claims map[string]interface{}) string {
 
 // testVerifier wraps the verification path for use in table-driven tests.
 type testVerifier struct {
-	trust  *trustAnchorStore
-	policy policy
+	issuers []issuerTrust
+	policy  policy
 }
 
 func newTestVerifier(t *testing.T, b *pidBuilder, p policy) *testVerifier {
 	t.Helper()
-	return &testVerifier{trust: b.trustStore(), policy: p}
+	return &testVerifier{
+		issuers: []issuerTrust{{connectionID: testConnectionID, issuer: testIssuer, store: b.trustStore()}},
+		policy:  p,
+	}
 }
 
 func (v *testVerifier) verifyResponse(body []byte, credID, nonce string) (*VerifiedPresentation, error) {
@@ -1282,7 +1341,7 @@ func (v *testVerifier) verifyResponse(body []byte, credID, nonce string) (*Verif
 		return nil, fmt.Errorf("no presentations found for %q", credID)
 	}
 	cred, err := verifySDJWTPresentation(
-		presentations[0], v.trust, v.policy.Audience, nonce,
+		presentations[0], v.issuers, v.policy.Audience, nonce,
 		v.policy.Leeway, v.policy.KeyBindingMaxAge,
 		v.policy.EnforceKeyBinding)
 	if err != nil {
@@ -1387,7 +1446,8 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_HappyPath() {
 	pid, err := v.verifyResponse(body, credentialID, testNonce)
 	suite.Require().NoError(err)
 	suite.Equal("Erika", pid.Claims["given_name"])
-	suite.True(pid.IssuerTrusted)
+	suite.Equal(testConnectionID, pid.ConnectionID)
+	suite.Equal(testIssuer, pid.Issuer)
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_PropagatesVerificationFailure() {
@@ -1410,61 +1470,280 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_MissingCredential() {
 	suite.ErrorIs(err, ErrInvalidResponse)
 }
 
-// A credential whose iss is not in its certificate still verifies, since issuers do not always follow
-// the SAN convention, but it does not identify a holder: iss is then the issuer's own claim, and one
-// trusted issuer could otherwise assert another's subjects.
-func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_IssuerNotInCertificateIsNotBound() {
+// A credential whose iss is not the connection's credential issuer is refused, even under a trusted
+// certificate: one trusted issuer could otherwise assert another's iss.
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_IssuerNotTheConnectionsIsRefused() {
 	b := newPIDBuilder(suite.T())
 	b.issuer = "https://other-issuer.example"
 	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
 
 	v := newTestVerifier(suite.T(), b, defaultPolicy())
+	_, err := v.verifyResponse(
+		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_IssuerNotInCertificateIsRefused() {
+	b := newPIDBuilder(suite.T())
+	b.issuer = "https://other-issuer.example"
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+
+	// The connection names the issuer the credential claims, but the certificate does not carry it.
+	v := newTestVerifier(suite.T(), b, defaultPolicy())
+	v.issuers[0].issuer = b.issuer
+	_, err := v.verifyResponse(
+		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_WildcardSANIsRefused() {
+	b := newPIDBuilder(suite.T()).reissue([]string{"*.bundesdruckerei.de"})
+	b.issuer = "https://*.bundesdruckerei.de"
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+
+	v := newTestVerifier(suite.T(), b, defaultPolicy())
+	v.issuers[0].issuer = b.issuer
+	_, err := v.verifyResponse(
+		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_URISANIssuerIsAccepted() {
+	b := newPIDBuilder(suite.T()).reissue(nil, "https://issuer.example/tenant-a")
+	b.issuer = "https://issuer.example/tenant-a"
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+
+	v := newTestVerifier(suite.T(), b, defaultPolicy())
+	v.issuers[0].issuer = b.issuer
 	pid, err := v.verifyResponse(
 		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
 	suite.Require().NoError(err)
-	suite.False(pid.IssuerTrusted)
-	suite.Equal(testIssuer, pid.Issuer, "the issuer is the one the certificate names, not the claimed iss")
+	suite.Equal("https://issuer.example/tenant-a", pid.Issuer)
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestAuthenticatedIssuer() {
-	leaf := &x509.Certificate{DNSNames: []string{"pid.example"}}
-	cases := map[string]struct {
-		iss        string
-		leaf       *x509.Certificate
-		wantIssuer string
-		wantBound  bool
-	}{
-		"iss the certificate names":      {"https://pid.example", leaf, "https://pid.example", true},
-		"no iss":                         {"", leaf, "https://pid.example", true},
-		"iss naming another issuer":      {"https://other.example", leaf, "https://pid.example", false},
-		"no iss, certificate names none": {"", &x509.Certificate{}, "", false},
-		"iss, certificate names none":    {"https://other.example", &x509.Certificate{}, "", false},
+// An iss that is present but not a non-empty string is malformed and refused, not treated as absent.
+func (suite *OpenID4VPServiceTestSuite) TestVerifySDJWTPresentation_MalformedIssIsRefused() {
+	b := newPIDBuilder(suite.T())
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+	parts := strings.Split(b.build(testNonce, claims), "~")
+	jwtParts := strings.Split(parts[0], ".")
+	payload, err := base64.RawURLEncoding.DecodeString(jwtParts[1])
+	suite.Require().NoError(err)
+
+	resign := func(iss interface{}) string {
+		var decoded map[string]interface{}
+		suite.Require().NoError(json.Unmarshal(payload, &decoded))
+		decoded["iss"] = iss
+		raw, err := json.Marshal(decoded)
+		suite.Require().NoError(err)
+		input := jwtParts[0] + "." + base64.RawURLEncoding.EncodeToString(raw)
+		h := sha256.Sum256([]byte(input))
+		r, sv, err := ecdsa.Sign(rand.Reader, b.issuerKey, h[:])
+		suite.Require().NoError(err)
+		sig := make([]byte, 64)
+		r.FillBytes(sig[:32])
+		sv.FillBytes(sig[32:])
+		return input + "." + base64.RawURLEncoding.EncodeToString(sig) +
+			"~" + strings.Join(parts[1:len(parts)-1], "~") + "~"
 	}
-	for name, tc := range cases {
+
+	for name, iss := range map[string]interface{}{
+		"number": 42, "object": map[string]interface{}{"x": 1}, "empty string": "",
+	} {
 		suite.Run(name, func() {
-			issuer, bound := authenticatedIssuer(tc.iss, tc.leaf)
-			suite.Equal(tc.wantIssuer, issuer)
-			suite.Equal(tc.wantBound, bound)
+			_, err := verifySDJWTPresentation(resign(iss), []issuerTrust{{
+				connectionID: testConnectionID, issuer: testIssuer, store: b.trustStore(),
+			}}, testAudience, testNonce, 0, 0, false)
+			suite.ErrorIs(err, ErrInvalidPresentation)
+			suite.ErrorContains(err, "iss must be a non-empty string")
 		})
 	}
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestIssuerFromCertificate() {
-	uri, err := url.Parse("https://issuer.example/tenant-a")
-	suite.Require().NoError(err)
-	suite.Equal("https://issuer.example/tenant-a",
-		issuerFromCertificate(&x509.Certificate{DNSNames: []string{"pid.example"}, URIs: []*url.URL{uri}}))
-	suite.Equal("https://pid.example", issuerFromCertificate(&x509.Certificate{DNSNames: []string{"pid.example"}}))
-	suite.Equal("https://pid.example",
-		issuerFromCertificate(&x509.Certificate{DNSNames: []string{"*.wild.example", "pid.example"}}))
-	suite.Empty(issuerFromCertificate(&x509.Certificate{DNSNames: []string{"*.wild.example"}}))
-	suite.Empty(issuerFromCertificate(&x509.Certificate{}))
+// SD-JWT VC makes iss optional: a credential without one matches the connection whose credential issuer its
+// leaf certificate names.
+func (suite *OpenID4VPServiceTestSuite) TestMatchIssuer_MissingIss() {
+	const otherIssuer = "https://other.example"
+	const tenantIssuer = "https://issuer.example/tenant-a"
+	cases := []struct {
+		name      string
+		dnsNames  []string
+		uris      []string
+		issuers   []string
+		wantMatch string
+	}{
+		{name: "URI SAN", uris: []string{tenantIssuer},
+			issuers: []string{otherIssuer, tenantIssuer}, wantMatch: tenantIssuer},
+		{name: "DNS SAN origin", dnsNames: []string{"pid.bundesdruckerei.de"},
+			issuers: []string{otherIssuer, testIssuer}, wantMatch: testIssuer},
+		{name: "no connection named", dnsNames: []string{"pid.bundesdruckerei.de"},
+			issuers: []string{otherIssuer}},
+		{name: "two connections named", dnsNames: []string{"pid.bundesdruckerei.de"}, uris: []string{otherIssuer},
+			issuers: []string{otherIssuer, testIssuer}},
+	}
+	for _, c := range cases {
+		suite.Run(c.name, func() {
+			b := newPIDBuilder(suite.T()).reissue(c.dnsNames, c.uris...)
+			chain := []*x509.Certificate{b.issuerCert}
+			issuers := make([]issuerTrust, 0, len(c.issuers))
+			for i, iss := range c.issuers {
+				issuers = append(issuers, issuerTrust{
+					connectionID: fmt.Sprintf("conn-%d", i), issuer: iss, store: b.trustStore()})
+			}
+
+			matched, leaf, err := matchIssuer(issuers, chain, "")
+			if c.wantMatch == "" {
+				suite.ErrorIs(err, ErrUntrustedIssuer)
+				suite.Nil(matched)
+				return
+			}
+			suite.Require().NoError(err)
+			suite.Equal(c.wantMatch, matched.issuer)
+			suite.Equal(b.issuerCert, leaf)
+		})
+	}
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestMatchIssuer_NoIssuers() {
+	b := newPIDBuilder(suite.T())
+	matched, leaf, err := matchIssuer(nil, []*x509.Certificate{b.issuerCert}, testIssuer)
+	suite.Nil(matched)
+	suite.Nil(leaf)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+}
+
+// Each issuer connection verifies against its own certificates only.
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_ChainIsVerifiedPerIssuer() {
+	b := newPIDBuilder(suite.T())
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+	otherRoot, _ := newTestRootCA(suite.T())
+	other := newTrustAnchorStore([]*x509.Certificate{otherRoot})
+
+	v := newTestVerifier(suite.T(), b, defaultPolicy())
+	v.issuers[0].store = other
+	_, err := v.verifyResponse(
+		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+
+	// Another connection trusting the right root but naming another issuer does not vouch for it either.
+	v.issuers = append(v.issuers, issuerTrust{connectionID: "issuer-2", issuer: "https://other.example",
+		store: b.trustStore()})
+	_, err = v.verifyResponse(
+		responseBody(suite.T(), b.build(testNonce, claims), "state-123"), credentialID, testNonce)
+	suite.ErrorIs(err, ErrUntrustedIssuer)
+}
+
+// Connections sharing a CA are told apart by the issuer they name, and exactly one must match.
+func (suite *OpenID4VPServiceTestSuite) TestVerifyResponse_ExactlyOneConnectionMatches() {
+	b := newPIDBuilder(suite.T())
+	claims := map[string]interface{}{"given_name": "Erika", "family_name": "M"}
+	build := func() []byte {
+		return responseBody(suite.T(), b.build(testNonce, claims), "state-123")
+	}
+
+	suite.Run("distinct issuers on a shared CA", func() {
+		v := newTestVerifier(suite.T(), b, defaultPolicy())
+		v.issuers = []issuerTrust{
+			{connectionID: "issuer-2", issuer: "https://other.example", store: b.trustStore()},
+			v.issuers[0],
+		}
+		pid, err := v.verifyResponse(build(), credentialID, testNonce)
+		suite.Require().NoError(err)
+		suite.Equal(testConnectionID, pid.ConnectionID)
+	})
+
+	suite.Run("same issuer on a shared CA is ambiguous", func() {
+		v := newTestVerifier(suite.T(), b, defaultPolicy())
+		v.issuers = append(v.issuers,
+			issuerTrust{connectionID: "issuer-2", issuer: testIssuer, store: b.trustStore()})
+		_, err := v.verifyResponse(build(), credentialID, testNonce)
+		suite.ErrorIs(err, ErrUntrustedIssuer)
+	})
+
+	suite.Run("no connection", func() {
+		v := newTestVerifier(suite.T(), b, defaultPolicy())
+		v.issuers = nil
+		_, err := v.verifyResponse(build(), credentialID, testNonce)
+		suite.ErrorIs(err, ErrUntrustedIssuer)
+	})
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestDtoToDefinitionTrustedAuthorityKeyIDUnion() {
+	rootA := caCertWithSKI(suite.T(), []byte{0xaa, 0x01})
+	rootB := caCertWithSKI(suite.T(), []byte{0xbb, 0x02})
+	noSKI := certWithoutSKI(suite.T())
+	skiA := base64.RawURLEncoding.EncodeToString(rootA.SubjectKeyId)
+	skiB := base64.RawURLEncoding.EncodeToString(rootB.SubjectKeyId)
+	dto := presentation.PresentationDefinitionDTO{
+		Handle: "h", VCT: testVCT, MandatoryClaims: []string{"given_name"}, TrustedIssuers: []string{"a", "b"},
+	}
+	resolve := func(conns ...*providers.IDPDTO) *presentation.ResolvedIssuers {
+		return &presentation.ResolvedIssuers{Issuers: conns, Complete: len(conns) == len(dto.TrustedIssuers)}
+	}
+
+	suite.Run("deduplicated union across issuers", func() {
+		def, err := dtoToDefinition(dto, resolve(
+			newTestConnection(suite.T(), "a", "https://a.example", "sub", rootA, rootB),
+			newTestConnection(suite.T(), "b", "https://b.example", "sub", rootB)), testAudience, true)
+		suite.Require().NoError(err)
+		suite.Equal([]string{skiA, skiB}, def.DCQL.TrustedAuthorityKeyIDs)
+		suite.True(def.complete)
+		suite.Len(def.issuers, 2)
+	})
+
+	suite.Run("none when any anchor has no SubjectKeyId", func() {
+		def, err := dtoToDefinition(dto, resolve(
+			newTestConnection(suite.T(), "a", "https://a.example", "sub", rootA),
+			newTestConnection(suite.T(), "b", "https://b.example", "sub", noSKI)), testAudience, true)
+		suite.Require().NoError(err)
+		suite.Empty(def.DCQL.TrustedAuthorityKeyIDs)
+	})
+
+	suite.Run("incomplete when an issuer did not resolve", func() {
+		def, err := dtoToDefinition(dto, resolve(
+			newTestConnection(suite.T(), "a", "https://a.example", "sub", rootA)), testAudience, true)
+		suite.Require().NoError(err)
+		suite.False(def.complete)
+	})
+
+	suite.Run("sign-in comes from the resolved issuers", func() {
+		def, err := dtoToDefinition(dto, &presentation.ResolvedIssuers{
+			Issuers:   []*providers.IDPDTO{newTestConnection(suite.T(), "a", "https://a.example", "sub", rootA)},
+			CanSignIn: true, SubjectClaim: "given_name",
+		}, testAudience, true)
+		suite.Require().NoError(err)
+		suite.True(def.canSignIn)
+		suite.Equal("given_name", def.subjectClaim)
+	})
+
+	suite.Run("corrupt certificate", func() {
+		conn := newTestConnection(suite.T(), "a", "https://a.example", "sub", rootA)
+		conn = withProperty(conn, mustProperty(suite.T(), idp.PropTrustedCertificates, "{"))
+		_, err := dtoToDefinition(dto, resolve(conn), testAudience, true)
+		suite.Error(err)
+	})
+}
+
+func mustProperty(t *testing.T, name, value string) cmodels.Property {
+	t.Helper()
+	prop, err := cmodels.NewProperty(name, value, false)
+	require.NoError(t, err)
+	return *prop
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestIssuerMatchesCertificate() {
 	uri, err := url.Parse("https://issuer.example/tenant-a")
 	suite.Require().NoError(err)
 	leaf := &x509.Certificate{DNSNames: []string{"pid.example", "*.wild.example"}, URIs: []*url.URL{uri}}
+	portURI, err := url.Parse("https://h:8090/")
+	suite.Require().NoError(err)
+	slashLeaf := &x509.Certificate{URIs: []*url.URL{portURI}}
+	bareURI, err := url.Parse("https://h:8090")
+	suite.Require().NoError(err)
+	bareLeaf := &x509.Certificate{URIs: []*url.URL{bareURI}}
+	pathURI, err := url.Parse("https://h:8090/a")
+	suite.Require().NoError(err)
+	pathLeaf := &x509.Certificate{URIs: []*url.URL{pathURI}}
 
 	cases := map[string]struct {
 		iss  string
@@ -1490,6 +1769,18 @@ func (suite *OpenID4VPServiceTestSuite) TestIssuerMatchesCertificate() {
 			suite.Equal(c.want, issuerMatchesCertificate(c.iss, leaf))
 		})
 	}
+
+	suite.Run("issuer without slash, URI SAN with slash", func() {
+		suite.True(issuerMatchesCertificate("https://h:8090", slashLeaf))
+	})
+	suite.Run("issuer with slash, URI SAN without slash", func() {
+		suite.True(issuerMatchesCertificate("https://h:8090/", bareLeaf))
+	})
+	suite.Run("URI SAN path differs from issuer", func() {
+		suite.False(issuerMatchesCertificate("https://h:8090/b", pathLeaf))
+		suite.False(issuerMatchesCertificate("https://h:8090", pathLeaf))
+		suite.False(issuerMatchesCertificate("https://h:8090/a", slashLeaf))
+	})
 }
 
 // policyWithValues returns the default policy with claim value constraints added.
@@ -1635,9 +1926,10 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusCompletedWithIssuer() {
 
 	store[init.State].Status = StatusCompleted
 	store[init.State].Result = &VerifiedPresentation{
-		Issuer:  "https://issuer.example",
-		Subject: "sub",
-		Claims:  map[string]interface{}{"given_name": "Erika"},
+		ConnectionID: testConnectionID,
+		Issuer:       "https://issuer.example",
+		Subject:      "sub",
+		Claims:       map[string]interface{}{"given_name": "Erika"},
 	}
 
 	ts, svcErr := svc.GetResult(context.Background(), init.State)
@@ -1720,4 +2012,23 @@ func newTestRootCA(t *testing.T) (*x509.Certificate, *ecdsa.PrivateKey) {
 	cert, err := x509.ParseCertificate(der)
 	require.NoError(t, err)
 	return cert, key
+}
+
+// certWithoutSKI mints a self-signed certificate that is no CA, so it carries no SubjectKeyId.
+func certWithoutSKI(t *testing.T) *x509.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(t, err)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(3),
+		Subject:      pkix.Name{CommonName: "no-ski"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(10 * time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	require.NoError(t, err)
+	cert, err := x509.ParseCertificate(der)
+	require.NoError(t, err)
+	require.Empty(t, cert.SubjectKeyId)
+	return cert
 }

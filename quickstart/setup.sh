@@ -140,17 +140,18 @@ echo "⚙️  Setting up auth-dp (backs the Control Plane's own sign-in)..."
 # is what lets a token auth-dp issued (the Control Plane mints none of its own, and the managed
 # Data Plane issues its own, independent tokens for its own Gate/Admin Console) verify on the
 # Control Plane too, once its deployment.yaml is patched (at package time) to claim auth-dp's
-# issuer as its own.
+# issuer as its own. The managed Data Plane keeps its own ECDSA pair: it issues wallet credentials,
+# and that certificate's URI SAN must name its own URL, not auth-dp's.
 echo ""
 echo "⚙️  Sharing auth-dp's key material with the Data Plane and the Control Plane..."
 mkdir -p dp/config/certs cp/config/certs
 for target in dp cp; do
     cp auth-dp/config/certs/server.cert auth-dp/config/certs/server.key \
        auth-dp/config/certs/signing.cert auth-dp/config/certs/signing.key \
-       auth-dp/config/certs/ecdsa-signing.cert auth-dp/config/certs/ecdsa-signing.key \
        auth-dp/config/certs/crypto.key \
        "$target/config/certs/"
 done
+cp auth-dp/config/certs/ecdsa-signing.cert auth-dp/config/certs/ecdsa-signing.key cp/config/certs/
 
 # The Control Plane's bootstrap gateway resource trusts the managed Data Plane by its certificate.
 export_dp_ca_certificate

@@ -172,14 +172,16 @@ Invoke-PlaneSetup -Directory "auth-dp" -Script "setup.ps1" -Username $ADMIN_USER
 # is what lets a token auth-dp issued (the Control Plane mints none of its own, and the managed
 # Data Plane issues its own, independent tokens for its own Gate/Admin Console) verify on the
 # Control Plane too, once its deployment.yaml is patched (at package time) to claim auth-dp's
-# issuer as its own.
+# issuer as its own. The managed Data Plane keeps its own ECDSA pair: it issues wallet credentials,
+# and that certificate's URI SAN must name its own URL, not auth-dp's.
 Write-Host ""
 Write-Host "Sharing auth-dp's key material with the Data Plane and the Control Plane..."
 foreach ($target in @("dp", "cp")) {
     $targetCerts = Join-Path $target "config/certs"
     New-Item -ItemType Directory -Force -Path $targetCerts | Out-Null
-    foreach ($file in @("server.cert", "server.key", "signing.cert", "signing.key",
-            "ecdsa-signing.cert", "ecdsa-signing.key", "crypto.key")) {
+    $files = @("server.cert", "server.key", "signing.cert", "signing.key", "crypto.key")
+    if ($target -eq "cp") { $files += @("ecdsa-signing.cert", "ecdsa-signing.key") }
+    foreach ($file in $files) {
         Copy-Item -LiteralPath (Join-Path "auth-dp/config/certs" $file) -Destination $targetCerts -Force
     }
 }

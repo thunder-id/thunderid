@@ -573,3 +573,55 @@ describe('ConnectionForm', () => {
     });
   });
 });
+
+describe('ConnectionForm credential issuer', () => {
+  const props = {
+    type: 'vc-issuer' as const,
+    mode: 'create' as const,
+    values: {
+      name: 'National ID',
+      description: '',
+      credentialIssuer: '',
+      subjectClaim: '',
+      trustedCertificates: '[]',
+    },
+    secretReplacing: false,
+    hasStoredSecret: false,
+    vendorDisplayName: 'Credential issuer',
+    showAuthentication: false,
+    onFieldChange: vi.fn(),
+    onSecretReplacingChange: vi.fn(),
+  };
+
+  it('adds a certificate row with a name and a PEM box, and removes it again', () => {
+    const onFieldChange = vi.fn();
+    render(<ControlledConnectionForm {...props} onFieldChange={onFieldChange} />);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add certificate'}));
+    expect(onFieldChange).toHaveBeenLastCalledWith('trustedCertificates', '[{"name":"","certificate":""}]');
+    expect(screen.getByRole('textbox', {name: /Certificate \(PEM\)/})).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Remove certificate 1'}));
+    expect(onFieldChange).toHaveBeenLastCalledWith('trustedCertificates', '[]');
+  });
+
+  it('shows a stored certificate by name only and locks the credential issuer on edit', () => {
+    render(
+      <ConnectionForm
+        {...props}
+        mode="edit"
+        hasStoredSecret
+        values={{
+          ...props.values,
+          credentialIssuer: 'https://issuer.example.gov',
+          trustedCertificates: '[{"name":"primary"}]',
+        }}
+      />,
+    );
+
+    expect(screen.getByDisplayValue('primary')).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Remove certificate primary'})).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', {name: /Certificate \(PEM\)/})).not.toBeInTheDocument();
+    expect(getConnectionField('credentialIssuer')).toBeDisabled();
+  });
+});

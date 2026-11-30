@@ -1792,7 +1792,7 @@ function Ensure-Certificates {
                 if ($Algorithm -eq "ECDSA") {
                     & openssl ecparam -name prime256v1 -genkey -noout -param_enc named_curve -out $local_key_file 2>$null
                     if ($LASTEXITCODE -ne 0) { throw "Error generating EC key: OpenSSL failed with exit code $LASTEXITCODE" }
-                    & openssl req -new -x509 -nodes -key $local_key_file -out $local_cert_file -days 3650 -subj "/O=ThunderID/OU=$PRODUCT_NAME/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" 2>$null
+                    & openssl req -new -x509 -nodes -key $local_key_file -out $local_cert_file -days 3650 -subj "/O=ThunderID/OU=$PRODUCT_NAME/CN=localhost" -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,URI:$($PUBLIC_URL.TrimEnd('/'))" 2>$null
                 }
                 else {
                     & openssl req -x509 -nodes -days 365 -newkey rsa:2048 `
@@ -1839,6 +1839,9 @@ function Ensure-Certificates {
 
                     $sanBuilder = New-Object System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder
                     $sanBuilder.AddDnsName("localhost")
+                    if ($Algorithm -eq "ECDSA") {
+                        $sanBuilder.AddUri([System.Uri]$PUBLIC_URL.TrimEnd('/'))
+                    }
                     $certReq.CertificateExtensions.Add($sanBuilder.Build())
 
                     $notBefore = (Get-Date).AddDays(-1)
