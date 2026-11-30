@@ -154,6 +154,63 @@ jwt:
 	assert.Equal(suite.T(), dummyCryptoKey, config.Crypto.Encryption.Key) // Default value
 }
 
+// An explicit renew_on_grant: false in the deployment file overrides the true default from default.json,
+// and leaving the key out keeps the default.
+func (suite *ConfigTestSuite) TestLoadConfigRenewOnGrantOverride() {
+	tempDir := suite.T().TempDir()
+
+	dummyCryptoKey := "0579f866ac7c9273580d0ff163fa01a7b2401a7ff3ddc3e3b14ae3136fa6025e"
+	cryptoPath := suite.createTempFile(tempDir, "crypto*.key", dummyCryptoKey)
+	defaultPath := suite.createTempFile(tempDir, "default*.json", fmt.Sprintf(`{
+  "crypto": {
+    "encryption": {
+      "key": "file://%q"
+    }
+  },
+  "oauth": {
+    "refresh_token": {
+      "renew_on_grant": true,
+      "revoke_previous_on_renew": true,
+      "validity_period": 86400
+    }
+  },
+  "notification": {
+    "otp": {
+      "length": 6,
+      "use_numeric_only": true,
+      "validity_period_seconds": 120
+    }
+  }
+}`, cryptoPath))
+
+	suite.Run("explicit false overrides the default", func() {
+		userPath := suite.createTempFile(tempDir, "user*.yaml", `
+oauth:
+  refresh_token:
+    renew_on_grant: false
+`)
+
+		config, err := LoadConfig(userPath, defaultPath, tempDir)
+
+		assert.NoError(suite.T(), err)
+		assert.False(suite.T(), config.OAuth.RefreshToken.RenewOnGrantEnabled())
+		assert.True(suite.T(), config.OAuth.RefreshToken.RevokePreviousOnRenewEnabled())
+		assert.Equal(suite.T(), int64(86400), config.OAuth.RefreshToken.ValidityPeriod)
+	})
+
+	suite.Run("absent key keeps the default", func() {
+		userPath := suite.createTempFile(tempDir, "user*.yaml", `
+server:
+  hostname: "user-host"
+`)
+
+		config, err := LoadConfig(userPath, defaultPath, tempDir)
+
+		assert.NoError(suite.T(), err)
+		assert.True(suite.T(), config.OAuth.RefreshToken.RenewOnGrantEnabled())
+	})
+}
+
 // The server mode is chosen by the entry point, so a deployment file cannot set it: the YAML loader
 // refuses a key Config does not have.
 func (suite *ConfigTestSuite) TestLoadConfigRejectsAServerModeInTheDeploymentFile() {
@@ -626,7 +683,7 @@ func (suite *ConfigTestSuite) TestMergeStructs() {
 		},
 		OAuth: OAuthConfig{
 			RefreshToken: engineconfig.RefreshTokenConfig{
-				RenewOnGrant:   false,
+				RenewOnGrant:   boolPtr(false),
 				ValidityPeriod: 7200,
 			},
 		},
@@ -673,7 +730,7 @@ func (suite *ConfigTestSuite) TestMergeStructs() {
 		},
 		OAuth: OAuthConfig{
 			RefreshToken: engineconfig.RefreshTokenConfig{
-				RenewOnGrant: true, // Override
+				RenewOnGrant: boolPtr(true), // Override
 				// ValidityPeriod: 0 (zero value, should not override)
 			},
 		},
@@ -706,7 +763,7 @@ func (suite *ConfigTestSuite) TestMergeStructs() {
 	assert.Equal(suite.T(), "/base-error", base.GateClient.ErrorPath)            // Not overridden (zero value)
 	assert.Equal(suite.T(), "user-issuer", base.JWT.Issuer)                      // Overridden
 	assert.Equal(suite.T(), int64(3600), base.JWT.ValidityPeriod)                // Not overridden (zero value)
-	assert.Equal(suite.T(), true, base.OAuth.RefreshToken.RenewOnGrant)          // Overridden
+	assert.True(suite.T(), base.OAuth.RefreshToken.RenewOnGrantEnabled())        // Overridden
 	assert.Equal(suite.T(), int64(7200), base.OAuth.RefreshToken.ValidityPeriod) // Not overridden (zero value)
 
 	// Test slice override
@@ -982,7 +1039,10 @@ func (suite *ConfigTestSuite) TestMergeConfigs_BoolPointerOverride() {
 			OpenID4VP:    OpenID4VPConfig{EnforceKeyBinding: boolPtr(true)},
 			DirectAPI:    DirectAPIConfig{Enabled: boolPtr(true)},
 			OAuth: OAuthConfig{
-				RefreshToken:    engineconfig.RefreshTokenConfig{RevokePreviousOnRenew: boolPtr(true)},
+				RefreshToken: engineconfig.RefreshTokenConfig{
+					RenewOnGrant:          boolPtr(true),
+					RevokePreviousOnRenew: boolPtr(true),
+				},
 				TokenRevocation: engineconfig.OAuthTokenRevocationConfig{Enabled: boolPtr(true)},
 				Logout:          engineconfig.LogoutConfig{Enabled: boolPtr(true)},
 				CIMD:            engineconfig.CIMDConfig{Enabled: boolPtr(true)},
@@ -1005,7 +1065,10 @@ func (suite *ConfigTestSuite) TestMergeConfigs_BoolPointerOverride() {
 			OpenID4VP:    OpenID4VPConfig{EnforceKeyBinding: boolPtr(false)},
 			DirectAPI:    DirectAPIConfig{Enabled: boolPtr(false)},
 			OAuth: OAuthConfig{
-				RefreshToken:    engineconfig.RefreshTokenConfig{RevokePreviousOnRenew: boolPtr(false)},
+				RefreshToken: engineconfig.RefreshTokenConfig{
+					RenewOnGrant:          boolPtr(false),
+					RevokePreviousOnRenew: boolPtr(false),
+				},
 				TokenRevocation: engineconfig.OAuthTokenRevocationConfig{Enabled: boolPtr(false)},
 				Logout:          engineconfig.LogoutConfig{Enabled: boolPtr(false)},
 				CIMD:            engineconfig.CIMDConfig{Enabled: boolPtr(false)},
@@ -1025,6 +1088,7 @@ func (suite *ConfigTestSuite) TestMergeConfigs_BoolPointerOverride() {
 		assert.False(suite.T(), base.Notification.OTP.UsesNumericOnly())
 		assert.False(suite.T(), base.OpenID4VP.EnforceKeyBindingEnabled())
 		assert.False(suite.T(), base.DirectAPI.IsEnabled())
+		assert.False(suite.T(), base.OAuth.RefreshToken.RenewOnGrantEnabled())
 		assert.False(suite.T(), base.OAuth.RefreshToken.RevokePreviousOnRenewEnabled())
 		assert.False(suite.T(), base.OAuth.TokenRevocation.IsEnabled())
 		assert.False(suite.T(), base.OAuth.Logout.IsEnabled())
@@ -1043,6 +1107,7 @@ func (suite *ConfigTestSuite) TestMergeConfigs_BoolPointerOverride() {
 		assert.True(suite.T(), base.Notification.OTP.UsesNumericOnly())
 		assert.True(suite.T(), base.OpenID4VP.EnforceKeyBindingEnabled())
 		assert.True(suite.T(), base.DirectAPI.IsEnabled())
+		assert.True(suite.T(), base.OAuth.RefreshToken.RenewOnGrantEnabled())
 		assert.True(suite.T(), base.OAuth.RefreshToken.RevokePreviousOnRenewEnabled())
 		assert.True(suite.T(), base.OAuth.TokenRevocation.IsEnabled())
 		assert.True(suite.T(), base.OAuth.Logout.IsEnabled())
@@ -1854,7 +1919,7 @@ func (suite *ConfigTestSuite) TestOAuthConfig_ToEngineConfig_CopiesYAMLFields() 
 		Acceptance: engineconfig.IDJAGRoleConfig{Enabled: new(false)},
 	}
 	src := OAuthConfig{
-		RefreshToken:             engineconfig.RefreshTokenConfig{RenewOnGrant: true, ValidityPeriod: 7200},
+		RefreshToken:             engineconfig.RefreshTokenConfig{RenewOnGrant: boolPtr(true), ValidityPeriod: 7200},
 		AuthorizationCode:        engineconfig.AuthorizationCodeConfig{ValidityPeriod: 300},
 		AuthorizationRequest:     engineconfig.AuthorizationRequestConfig{ValidityPeriod: 60},
 		DCR:                      engineconfig.DCRConfig{Insecure: true},

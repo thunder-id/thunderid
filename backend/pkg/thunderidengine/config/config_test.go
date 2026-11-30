@@ -52,3 +52,9 @@ func TestIDJAGRolesAreOnUnlessSwitchedOff(t *testing.T) {
 	assert.True(t, IDJAGRoleConfig{Enabled: new(true)}.IsEnabled())
 	assert.False(t, IDJAGRoleConfig{Enabled: new(false)}.IsEnabled())
 }
+
+func TestRenewOnGrantEnabled(t *testing.T) {
+	assert.False(t, RefreshTokenConfig{}.RenewOnGrantEnabled())
+	assert.True(t, RefreshTokenConfig{RenewOnGrant: new(true)}.RenewOnGrantEnabled())
+	assert.False(t, RefreshTokenConfig{RenewOnGrant: new(false)}.RenewOnGrantEnabled())
+}

@@ -89,7 +89,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) SetupTest() {
 		OAuth: config.OAuthConfig{
 			RefreshToken: engineconfig.RefreshTokenConfig{
 				ValidityPeriod: 86400,
-				RenewOnGrant:   false,
+				RenewOnGrant:   boolPtr(false),
 			},
 		},
 	}
@@ -692,7 +692,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_Success_WithRene
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokesConsumedRefreshToken() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
@@ -731,7 +731,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokesCons
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewRevokeFailureFailsClosed() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
@@ -769,7 +769,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RevokePreviousOn
 	// When the token_revocation feature is disabled, refreshRevoker is nil even though
 	// renew_on_grant/revoke_previous_on_renew are independently configured. The handler must
 	// skip revocation rather than dereference the nil revoker.
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(true)
 	suite.handler = newRefreshTokenGrantHandler(
 		suite.mockJWTService,
@@ -814,7 +814,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RevokePreviousOn
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_Success_WithRenewOnGrantEnabled() {
 	// Enable RenewOnGrant in config
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	// Mock successful refresh token validation
@@ -860,7 +860,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_Success_WithRene
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_CarriesAuthorizationDetailsForward() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	details := testPaymentDetails
 	suite.withAuthorizationDetails(details)
 
@@ -970,7 +970,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_BuildAccessToken
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IssueRefreshTokenError() {
 	// Enable RenewOnGrant in config
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	// Mock successful refresh token validation
@@ -1349,7 +1349,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_NoRenewOnGrant_E
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewOnGrant_ExtendsAttributeCacheTTL() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	suite.mockTokenValidator.
@@ -1401,7 +1401,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewOnGrant_Ext
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewOnGrant_ExtendAttributeCacheTTLError() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	suite.mockTokenValidator.
@@ -1605,7 +1605,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestExtendCacheTTL_ExtendFails_R
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenWithRenewOnGrant() {
 	// Enable RenewOnGrant in config
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	// Mock successful refresh token validation with openid scope
@@ -1881,7 +1881,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_BoundResourceSer
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewOnGrant_PreservesSingleAudience() {
 	// When renewRefreshToken=true, the new refresh token must carry the SAME single bound audience.
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	suite.mockTokenValidator.
@@ -2117,7 +2117,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_UnboundRT_Volunt
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_DPoPBoundRT_RenewOnGrant_RotatesJkt_PublicClient() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	suite.oauthApp.PublicClient = true
@@ -2160,7 +2160,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_DPoPBoundRT_Rene
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RenewOnGrant_ConfidentialClient_RTNotBound() {
 	// Confidential clients never receive a bound refresh token, even when a DPoP
 	// proof is presented at /token.
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 
 	suite.oauthApp.PublicClient = false
@@ -2341,7 +2341,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_DropsScopesNoLon
 // The rotated refresh token carries the narrowed scopes, so a revoked permission does not come back
 // on the next refresh.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RotatedRefreshTokenCarriesNarrowedScopes() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.resetAuthzMocks()
 	suite.refreshClaimsValid()
 
@@ -2376,7 +2376,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RotatedRefreshTo
 
 // A refresh token that records the OU it was issued in is re-authorized there only, and its rotation keeps it.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_ReauthorizesInTheIssuingOU() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.resetAuthzMocks()
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
@@ -2548,7 +2548,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_ReauthorizationC
 
 // Details whose type was deleted, recreated or made one-off are dropped from both tokens.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_DropsDetailsNoLongerRenewable() {
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	details := testPaymentDetails
 	authzDetails := authzdetailprovidermock.NewAuthorizationDetailProviderMock(suite.T())
 	authzDetails.EXPECT().RefreshableAuthorizationDetails(mock.Anything, details).
@@ -3413,7 +3413,7 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestIssueRefreshToken_NilRespons
 // A refreshed access token and the rotated refresh token keep the original auth_time.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_CarriesAuthTimeForward() {
 	const authTime = int64(1700000000)
-	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = boolPtr(true)
 	suite.rebuildHandlerWithConfig()
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
