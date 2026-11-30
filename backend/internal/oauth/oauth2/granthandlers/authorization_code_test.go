@@ -1892,6 +1892,43 @@ func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_CarriesCode
 	suite.mockTokenBuilder.AssertExpectations(suite.T())
 }
 
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).Return(deadline, true, nil).Once()
+	suite.handler.ssoSession = sessions
+	authCode := suite.testAuthzCode
+	authCode.SessionID = testSessionID
+	suite.mockAuthzService.On("GetAuthorizationCodeDetails", mock.Anything, testClientID, "test-auth-code").
+		Return(&authCode, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "test-jwt-token", ExpiresIn: 1800, ClientID: testClientID}, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	suite.Equal(deadline, result.SessionDeadline)
+}
+
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_EndedSessionRefusesTokens() {
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	suite.handler.ssoSession = sessions
+	authCode := suite.testAuthzCode
+	authCode.SessionID = testSessionID
+	suite.mockAuthzService.On("GetAuthorizationCodeDetails", mock.Anything, testClientID, "test-auth-code").
+		Return(&authCode, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	suite.Nil(result)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
 // redeemBoundCode redeems a code bound to testResourceURL against the given deny list, echoing the minted scopes.
 func (suite *AuthorizationCodeGrantHandlerTestSuite) redeemBoundCode(scopes string,
 	rows ...revocation.CriteriaRevocation) (*model.TokenResponseDTO, *model.ErrorResponse) {

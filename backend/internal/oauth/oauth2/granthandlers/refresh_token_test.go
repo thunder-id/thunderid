@@ -3321,8 +3321,8 @@ func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefresh() *model.Toke
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RecordsSessionActivity() {
 	ssoSession := sessionmock.NewServiceMock(suite.T())
-	ssoSession.EXPECT().IsLiveForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
-		Return(true, nil).Once()
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, true, nil).Once()
 	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(nil).Once()
 	suite.handler.ssoSession = ssoSession
 
@@ -3335,8 +3335,8 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RecordsSessionAc
 // Recording activity is best-effort: a failure does not fail a refresh that otherwise succeeded.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionActivityFailureDoesNotFailRefresh() {
 	ssoSession := sessionmock.NewServiceMock(suite.T())
-	ssoSession.EXPECT().IsLiveForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
-		Return(true, nil).Once()
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, true, nil).Once()
 	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(errors.New("db down")).Once()
 	suite.handler.ssoSession = ssoSession
 
@@ -3365,7 +3365,8 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionNotLiveRe
 	app := *suite.oauthApp
 	app.ID = "app-1"
 	ssoSession := sessionmock.NewServiceMock(suite.T())
-	ssoSession.EXPECT().IsLiveForApp(mock.Anything, testSessionID, "app-1", mock.Anything).Return(false, nil).Once()
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, "app-1", mock.Anything).
+		Return(time.Time{}, false, nil).Once()
 	suite.handler.ssoSession = ssoSession
 
 	response, errResp := suite.handler.HandleGrant(context.Background(), suite.stubSessionRefreshToken(), &app)
@@ -3381,8 +3382,8 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionNotLiveRe
 // The session store being unreachable fails the refresh closed rather than issuing tokens unchecked.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionCheckFailureFailsClosed() {
 	ssoSession := sessionmock.NewServiceMock(suite.T())
-	ssoSession.EXPECT().IsLiveForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
-		Return(false, errors.New("db down")).Once()
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, false, errors.New("db down")).Once()
 	suite.handler.ssoSession = ssoSession
 
 	response, errResp := suite.handler.HandleGrant(context.Background(), suite.stubSessionRefreshToken(),
@@ -3421,7 +3422,33 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RefreshTokenWith
 
 	assert.Nil(suite.T(), errResp)
 	assert.Equal(suite.T(), "new.access.token", response.AccessToken.Token)
-	ssoSession.AssertNotCalled(suite.T(), "IsLiveForApp", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	ssoSession.AssertNotCalled(suite.T(), "AbsoluteDeadlineForApp", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(false)
+	suite.rebuildHandlerWithConfig()
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(deadline, true, nil).Once()
+	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(nil).Once()
+	suite.handler.ssoSession = ssoSession
+	tokenRequest := suite.stubSessionRefreshToken()
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "new.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 1800}, nil)
+	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.RefreshTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "new.refresh.token"}, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	assert.Equal(suite.T(), "new.access.token", response.AccessToken.Token)
+	assert.Equal(suite.T(), "new.refresh.token", response.RefreshToken.Token)
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestIssueRefreshToken_CarriesResponseSessionID() {

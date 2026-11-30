@@ -20,6 +20,7 @@ import (
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/revocationmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
 )
@@ -442,4 +443,48 @@ func (s *GrantHandlerUtilsTestSuite) TestBuildDeviceSecret() {
 			s.Equal(tc.wantToken, got.Token)
 		})
 	}
+}
+
+func (s *GrantHandlerUtilsTestSuite) TestLoginSessionDeadline() {
+	deadline := time.Now().Add(time.Hour).UTC()
+	storeErr := errors.New("db down")
+	cases := []struct {
+		name        string
+		sessionID   string
+		deadline    time.Time
+		live        bool
+		err         error
+		expDeadline time.Time
+		expErr      error
+	}{
+		{name: "live session", sessionID: "sess-1", deadline: deadline, live: true, expDeadline: deadline},
+		{name: "ended or expired session", sessionID: "sess-1", expErr: tokenservice.ErrSessionEnded},
+		{name: "store failure", sessionID: "sess-1", err: storeErr, expErr: storeErr},
+		{name: "login without a session"},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			sessions := sessionmock.NewServiceMock(s.T())
+			if tc.sessionID != "" {
+				sessions.EXPECT().AbsoluteDeadline(mock.Anything, tc.sessionID, mock.Anything).
+					Return(tc.deadline, tc.live, tc.err).Once()
+			}
+
+			got, err := loginSessionDeadline(s.T().Context(), sessions, tc.sessionID)
+
+			s.Equal(tc.expDeadline, got)
+			if tc.expErr == nil {
+				s.NoError(err)
+				return
+			}
+			s.ErrorIs(err, tc.expErr)
+		})
+	}
+}
+
+func (s *GrantHandlerUtilsTestSuite) TestLoginSessionDeadline_NoSessionService() {
+	got, err := loginSessionDeadline(s.T().Context(), nil, "sess-1")
+
+	s.NoError(err)
+	s.True(got.IsZero())
 }

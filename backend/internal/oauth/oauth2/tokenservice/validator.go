@@ -314,9 +314,14 @@ func (tv *tokenValidator) ValidateSubjectToken(
 			return nil, err
 		}
 		subjectClaims.AuthTime = assertionClaims.AuthTime.Unix()
-	} else if authTime, err := extractInt64Claim(payload, constants.ClaimAuthTime); err == nil && authTime > 0 {
-		// A token this server issued keeps its auth_time across the exchange (RFC 9068).
-		subjectClaims.AuthTime = authTime
+		subjectClaims.SessionID = assertionClaims.SessionID
+	} else {
+		// An ID token's sid names its session, whose absolute deadline caps the exchanged token.
+		subjectClaims.SessionID, _ = extractStringClaim(payload, constants.ClaimSessionID)
+		if authTime, err := extractInt64Claim(payload, constants.ClaimAuthTime); err == nil && authTime > 0 {
+			// A token this server issued keeps its auth_time across the exchange (RFC 9068).
+			subjectClaims.AuthTime = authTime
+		}
 	}
 
 	return subjectClaims, nil
@@ -400,6 +405,11 @@ func (tv *tokenValidator) validateExchangeToken(
 				return nil, nil, fmt.Errorf("subject token has an invalid 'idp' claim")
 			}
 			selfClaims.SourceIDP = sourceIDP
+		}
+		if jwt.IsAccessTokenType(typ) {
+			if exp, err := extractInt64Claim(claims, constants.ClaimExp); err == nil {
+				selfClaims.AccessTokenExpiry = time.Unix(exp, 0)
+			}
 		}
 		selfTokenFamilyID, _ := extractStringClaim(claims, constants.ClaimTokenFamilyID)
 		if err := tv.ensureNotRevoked(ctx, claims, selfClaims.JTI, selfTokenFamilyID); err != nil {

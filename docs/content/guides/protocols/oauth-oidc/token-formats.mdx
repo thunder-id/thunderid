@@ -66,6 +66,8 @@ Access token and ID token lifetimes are configured per application. Both default
 | `token.accessToken.clientConfig.validityPeriod` | `jwt.validity_period` | Lifetime in seconds of access tokens a client obtains for itself with the client credentials grant. <ProductName /> never fills it in on save, so when it is unset the server `jwt.validity_period` applies at runtime |
 | `token.idToken.validityPeriod` | `jwt.validity_period` | ID token lifetime in seconds. When a client created or updated through the API sets none, <ProductName /> fills it in on save from the client's `assertion.validityPeriod`, or else from the server `jwt.validity_period` |
 
+An access token issued under a session expires no later than the session's absolute deadline, so its lifetime can be shorter than `validityPeriod`. See [Session Lifetime](../../../../key-concepts/authentication/sessions#session-lifetime). A token exchanged from an access token that <ProductName /> issued expires no later than that access token, and one exchanged from an ID token that <ProductName /> issued expires no later than the session's absolute deadline. See [Token Exchange](../token-exchange).
+
 Refresh tokens are governed separately. See [Refresh Token](../refresh-token).
 
 ## Embedded User Attributes

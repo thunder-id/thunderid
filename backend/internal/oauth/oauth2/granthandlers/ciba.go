@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/ciba"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
@@ -30,7 +31,9 @@ type cibaGrantHandler struct {
 	resourceService    providers.ResourceServerProvider
 	enforcementService revocation.EnforcementServiceInterface
 	authzDetails       providers.AuthorizationDetailProvider
-	logger             *log.Logger
+	// ssoSession reads the absolute deadline of the approval's session, which caps the tokens' expiry.
+	ssoSession session.Service
+	logger     *log.Logger
 }
 
 // newCIBAGrantHandler creates a new instance of cibaGrantHandler.
@@ -41,6 +44,7 @@ func newCIBAGrantHandler(
 	resourceService providers.ResourceServerProvider,
 	enforcementService revocation.EnforcementServiceInterface,
 	authzDetails providers.AuthorizationDetailProvider,
+	ssoSession session.Service,
 ) GrantHandlerInterface {
 	return &cibaGrantHandler{
 		cibaService:        cibaService,
@@ -49,6 +53,7 @@ func newCIBAGrantHandler(
 		resourceService:    resourceService,
 		enforcementService: enforcementService,
 		authzDetails:       authzDetails,
+		ssoSession:         ssoSession,
 		logger:             log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CIBAGrantHandler")),
 	}
 }
@@ -241,6 +246,10 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 	if errResp != nil {
 		return nil, errResp
 	}
+	sessionDeadline, err := loginSessionDeadline(ctx, h.ssoSession, record.SessionID)
+	if err != nil {
+		return nil, tokenBuildErrorResponse(ctx, h.logger, err, "Session state could not be verified")
+	}
 
 	userSubConfig := oauthApp.UserAccessTokenConfig()
 	accessTokenCtx := &tokenservice.AccessTokenBuildContext{
@@ -259,6 +268,7 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 		TokenFamilyID:        record.TokenFamilyID,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             record.AuthTime.Unix(),
+		SessionDeadline:      sessionDeadline,
 	}
 	if oauthApp.ShouldAppendActorClaim() {
 		accessTokenCtx.ActorClaims = &tokenservice.SubjectTokenClaims{Sub: oauthApp.ID}
@@ -273,6 +283,7 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 	tokenResponse := &model.TokenResponseDTO{
 		AccessToken:                     *accessToken,
 		SessionID:                       record.SessionID,
+		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
 	}
 

@@ -699,6 +699,14 @@ func (ts *SSOLogoutTestSuite) login(client *http.Client, username, state string)
 // the session), and returns the issued tokens. It asserts the initial step prompts for credentials,
 // proving the session did not already exist.
 func (ts *SSOLogoutTestSuite) loginTokens(client *http.Client, username, state string) *testutils.TokenResponse {
+	token := ts.exchangeCode(client, ts.loginCode(client, username, state))
+	ts.Require().NotEmpty(token.IDToken, "id_token should be issued for openid scope")
+	return token
+}
+
+// loginCode drives a first-time SSO login as loginTokens does, and returns the authorization code without
+// redeeming it.
+func (ts *SSOLogoutTestSuite) loginCode(client *http.Client, username, state string) string {
 	authID, executionID := ts.authorize(client, "openid", state)
 
 	initial := ts.flowExecute(client, map[string]interface{}{"executionId": executionID})
@@ -716,10 +724,7 @@ func (ts *SSOLogoutTestSuite) loginTokens(client *http.Client, username, state s
 	clientRedirect := ts.completeAuthorization(client, authID, step.Assertion)
 	code, err := testutils.ExtractAuthorizationCode(clientRedirect)
 	ts.Require().NoError(err, "failed to extract authorization code")
-
-	token := ts.exchangeCode(client, code)
-	ts.Require().NotEmpty(token.IDToken, "id_token should be issued for openid scope")
-	return token
+	return code
 }
 
 // introspectActive reports whether the access token is active per the AS introspection endpoint.

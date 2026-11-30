@@ -115,15 +115,15 @@ func (h *refreshTokenGrantHandler) ValidateGrant(ctx context.Context, tokenReque
 // client, and confirms the session it was issued under is still live with the client in it.
 // ValidateRefreshToken enforces the RFC 7009 deny list, so a revoked token is rejected as invalid_grant like
 // any other invalid token and an unavailable deny list fails closed with a server_error. It returns the
-// token's claims and the binding the new tokens carry.
+// token's claims, the binding the new tokens carry, and the session's absolute deadline, which caps them.
 func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
 	tokenRequest *model.TokenRequest, oauthApp *providers.OAuthClient, logger *log.Logger) (
-	*tokenservice.RefreshTokenClaims, tokenservice.SessionBinding, *model.ErrorResponse) {
+	*tokenservice.RefreshTokenClaims, tokenservice.SessionBinding, time.Time, *model.ErrorResponse) {
 	refreshTokenClaims, err := h.tokenValidator.ValidateRefreshToken(ctx, tokenRequest.RefreshToken)
 	if err != nil {
 		logger.Debug(ctx, "Failed to validate refresh token", log.Error(err))
 		if errors.Is(err, revocation.ErrEnforcementUnavailable) {
-			return nil, tokenservice.SessionBinding{}, &model.ErrorResponse{
+			return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 				Error:            constants.ErrorServerError,
 				ErrorDescription: "Token revocation status could not be verified",
 			}
@@ -134,7 +134,7 @@ func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
 		if errors.Is(err, revocation.ErrTokenIDRevoked) {
 			h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
 		}
-		return nil, tokenservice.SessionBinding{}, &model.ErrorResponse{
+		return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorInvalidGrant,
 			ErrorDescription: "Invalid refresh token",
 		}
@@ -143,23 +143,24 @@ func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
 	// A client may only redeem refresh tokens issued to it.
 	if refreshTokenClaims.ClientID != tokenRequest.ClientID {
 		logger.Debug(ctx, "Refresh token does not belong to the requesting client")
-		return nil, tokenservice.SessionBinding{}, &model.ErrorResponse{
+		return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorInvalidGrant,
 			ErrorDescription: "Invalid refresh token",
 		}
 	}
 
-	if errResp := h.verifySessionLive(ctx, refreshTokenClaims.SessionID, oauthApp.ID, logger); errResp != nil {
-		return nil, tokenservice.SessionBinding{}, errResp
+	sessionDeadline, errResp := h.liveSessionDeadline(ctx, refreshTokenClaims.SessionID, oauthApp.ID, logger)
+	if errResp != nil {
+		return nil, tokenservice.SessionBinding{}, time.Time{}, errResp
 	}
 
 	binding, err := tokenservice.ResolveBinding(providers.GrantTypeRefreshToken, tokenservice.SessionBinding{
 		SessionID: refreshTokenClaims.SessionID, TokenFamilyID: refreshTokenClaims.TokenFamilyID})
 	if err != nil {
-		return nil, tokenservice.SessionBinding{}, tokenBuildErrorResponse(ctx, logger, err,
+		return nil, tokenservice.SessionBinding{}, time.Time{}, tokenBuildErrorResponse(ctx, logger, err,
 			"Failed to generate access token")
 	}
-	return refreshTokenClaims, binding, nil
+	return refreshTokenClaims, binding, sessionDeadline, nil
 }
 
 // getCachedAttributes returns the user attributes held in the attribute cache entry with the given ID, and the
@@ -194,7 +195,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 	*model.TokenResponseDTO, *model.ErrorResponse) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RefreshTokenGrantHandler"))
 
-	refreshTokenClaims, binding, errResp := h.resolveRefreshToken(ctx, tokenRequest, oauthApp, logger)
+	refreshTokenClaims, binding, sessionDeadline, errResp := h.resolveRefreshToken(ctx, tokenRequest, oauthApp,
+		logger)
 	if errResp != nil {
 		return nil, errResp
 	}
@@ -323,6 +325,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		TokenFamilyID:        binding.TokenFamilyID,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             refreshTokenClaims.AuthTime,
+		SessionDeadline:      sessionDeadline,
 	}
 	setRefreshSubjectIdentity(accessTokenCtx, subjectEntity, cacheEntry)
 	// Replay the on-behalf-of decision frozen at issuance, sourced from the stored marker
@@ -339,6 +342,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 	tokenResponse := &model.TokenResponseDTO{
 		AccessToken:                     *accessToken,
 		SessionID:                       binding.SessionID,
+		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: grantedDetails,
 		OUID:                            refreshTokenClaims.OUID,
 	}
@@ -412,33 +416,33 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 	return tokenResponse, nil
 }
 
-// verifySessionLive rejects a refresh token issued under a session that has since ended or expired, or that its
-// client no longer takes part in, so a refresh token can't keep issuing tokens after its session's idle or
-// absolute deadline. The check runs before the refresh records activity, so a late refresh can't move the
-// deadline it is checked against. A refresh token with no sid was issued outside a session and isn't checked.
-// An ended, expired or unknown session gets the same response as any other invalid refresh token, so the
-// response says nothing about the session.
-func (h *refreshTokenGrantHandler) verifySessionLive(ctx context.Context, sessionID, appID string,
-	logger *log.Logger) *model.ErrorResponse {
+// liveSessionDeadline returns the absolute deadline of the refresh token's session, which caps the new tokens. It
+// rejects a refresh token issued under a session that has since ended or expired, or that its client no longer
+// takes part in, so a refresh token can't keep issuing tokens after its session's idle or absolute deadline. The
+// check runs before the refresh records activity, so a late refresh can't move the deadline it is checked against.
+// A refresh token with no sid was issued outside a session and isn't checked. An ended, expired or unknown session
+// gets the same response as any other invalid refresh token, so the response says nothing about the session.
+func (h *refreshTokenGrantHandler) liveSessionDeadline(ctx context.Context, sessionID, appID string,
+	logger *log.Logger) (time.Time, *model.ErrorResponse) {
 	if sessionID == "" || h.ssoSession == nil {
-		return nil
+		return time.Time{}, nil
 	}
-	live, err := h.ssoSession.IsLiveForApp(ctx, sessionID, appID, time.Now().UTC())
+	deadline, live, err := h.ssoSession.AbsoluteDeadlineForApp(ctx, sessionID, appID, time.Now().UTC())
 	if err != nil {
 		logger.Error(ctx, "Failed to check the session of the refresh token", log.Error(err))
-		return &model.ErrorResponse{
+		return time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorServerError,
 			ErrorDescription: "Session state could not be verified",
 		}
 	}
 	if !live {
 		logger.Debug(ctx, "Refresh token's session has ended, expired, or no longer includes the client")
-		return &model.ErrorResponse{
+		return time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorInvalidGrant,
 			ErrorDescription: "Invalid refresh token",
 		}
 	}
-	return nil
+	return deadline, nil
 }
 
 // recordSessionActivity counts the refresh as a use of the SSO session the grant was issued under, so
@@ -507,6 +511,7 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 		DPoPJkt:              dpopJktForRefresh(ctx, oauthApp),
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            tokenResponse.SessionID,
+		SessionDeadline:      tokenResponse.SessionDeadline,
 		AuthorizationDetails: tokenResponse.RefreshableAuthorizationDetails,
 		SubjectEntityID:      tokenResponse.AccessToken.SubjectID,
 		OUID:                 issuingOUID(tokenResponse),

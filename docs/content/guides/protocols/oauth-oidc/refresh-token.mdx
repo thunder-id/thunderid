@@ -15,7 +15,7 @@ Refresh tokens are long-lived credentials and must be treated as such: they repl
 
 ## How It Works
 
-The refresh request goes directly to the token endpoint and returns a new token bundle.
+The refresh request goes directly to the token endpoint and returns a new token bundle. For a refresh token issued under a session, the new access token and a rotated refresh token expire no later than the session's absolute deadline, so `expires_in` can be shorter than the configured validity period. See [Session Lifetime](../../../../key-concepts/authentication/sessions#session-lifetime).
 
 ```http
 POST /oauth2/token HTTP/1.1
@@ -72,7 +72,7 @@ Access tokens issued earlier stay valid until they expire, except after a stored
 | Client authentication | Same methods as the original grant, see [Client Authentication Methods](../client-authentication-methods) |
 | Rotation | Controlled globally by `oauth.refresh_token.renew_on_grant` in `deployment.yaml`, enabled by default. Every refresh issues a new `refresh_token`; when disabled, the existing one is reused |
 | Old token after rotation | When `oauth.refresh_token.revoke_previous_on_renew` is enabled, the consumed refresh token is revoked after renewal. A revocation failure stops the rotation |
-| Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, or the session the grant was issued under has ended or expired, the user must authenticate again |
+| Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, or ends at the session's absolute deadline when that comes first, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, or the session the grant was issued under has ended or expired, the user must authenticate again |
 | Audience preservation | The new access token keeps the refresh token's single audience when `resource` is omitted |
 | Resource validation | When supplied, `resource` must match the refresh token's audience. A mismatch returns `invalid_target` |
 | Scope narrowing | The `scope` parameter may request a subset of the originally granted scopes. Asking for a wider scope returns `invalid_scope` |
