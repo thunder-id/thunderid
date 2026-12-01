@@ -192,7 +192,7 @@ func (p *authZENPDPEngine) evaluateBatch(
 	started := time.Now()
 	batchEndpoint := settings.batchEndpoint
 	payload := authzen.AccessEvaluationsRequest{
-		Evaluations: make([]authzen.AccessEvaluationRequest, 0, len(request.Evaluations)),
+		Evaluations: make([]authzen.AccessEvaluationsItem, 0, len(request.Evaluations)),
 	}
 	for index, evaluation := range request.Evaluations {
 		converted := toAuthZENEvaluationRequest(
@@ -201,10 +201,10 @@ func (p *authZENPDPEngine) evaluateBatch(
 			settings.subjectAttributeMappings,
 			memberships[index],
 		)
-		payload.Evaluations = append(payload.Evaluations, authzen.AccessEvaluationRequest{
-			Subject:  converted.Subject,
-			Resource: converted.Resource,
-			Action:   converted.Action,
+		payload.Evaluations = append(payload.Evaluations, authzen.AccessEvaluationsItem{
+			Subject:  &converted.Subject,
+			Resource: &converted.Resource,
+			Action:   &converted.Action,
 			Context:  evaluation.Context,
 		})
 	}

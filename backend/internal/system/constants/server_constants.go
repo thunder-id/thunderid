@@ -39,6 +39,10 @@ const RetryAfterHeaderName = "Retry-After"
 // the request's trace ID across service boundaries.
 const CorrelationIDHeaderName = "X-Correlation-ID"
 
+// RequestIDHeaderName is the name of the request ID header a caller may send to identify a request.
+// The server echoes it unchanged on the response (AuthZEN 1.0 requires this of a PDP).
+const RequestIDHeaderName = "X-Request-ID"
+
 // XForwardedForHeaderName is the name of the header a reverse proxy reports the client IP in.
 const XForwardedForHeaderName = "X-Forwarded-For"
 

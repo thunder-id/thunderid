@@ -38,9 +38,37 @@ type AccessEvaluationResponse struct {
 	Context  map[string]interface{} `json:"context,omitempty"`
 }
 
-// AccessEvaluationsRequest represents a batched AuthZEN access evaluations request.
+// AccessEvaluationsRequest represents a batched AuthZEN access evaluations request. The top-level
+// subject, action, resource and context are defaults; an evaluation that carries its own replaces
+// the default for that evaluation.
 type AccessEvaluationsRequest struct {
-	Evaluations []AccessEvaluationRequest `json:"evaluations"`
+	Subject     Subject                 `json:"subject,omitzero"`
+	Action      Action                  `json:"action,omitzero"`
+	Resource    Resource                `json:"resource,omitzero"`
+	Context     map[string]interface{}  `json:"context,omitempty"`
+	Evaluations []AccessEvaluationsItem `json:"evaluations"`
+	Options     EvaluationsOptions      `json:"options,omitzero"`
+}
+
+// AccessEvaluationsItem is one evaluation of a batched request. A member it leaves out is nil and
+// takes the request's top-level default; a member it sends, even an empty one, is used as sent.
+type AccessEvaluationsItem struct {
+	Subject  *Subject               `json:"subject,omitempty"`
+	Resource *Resource              `json:"resource,omitempty"`
+	Action   *Action                `json:"action,omitempty"`
+	Context  map[string]interface{} `json:"context,omitempty"`
+}
+
+// Values of the evaluations_semantic batch option.
+const (
+	evaluationsSemanticExecuteAll          = "execute_all"
+	evaluationsSemanticDenyOnFirstDeny     = "deny_on_first_deny"
+	evaluationsSemanticPermitOnFirstPermit = "permit_on_first_permit"
+)
+
+// EvaluationsOptions holds the options of a batched access evaluations request.
+type EvaluationsOptions struct {
+	EvaluationsSemantic string `json:"evaluations_semantic,omitempty"`
 }
 
 // AccessEvaluationsResponse represents a batched AuthZEN access evaluations response.
