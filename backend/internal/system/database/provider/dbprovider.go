@@ -323,7 +323,7 @@ const sqliteForeignKeysPragma = "_pragma=foreign_keys(1)"
 // child behind. A DSN parameter is applied to every connection the driver opens.
 func sqliteDSN(dbPath, configured string) string {
 	parameters := strings.TrimPrefix(configured, "?")
-	path, pathParameters, _ := strings.Cut(dbPath, "?")
+	filePath, pathParameters, _ := strings.Cut(dbPath, "?")
 	if !setsForeignKeysPragma(parameters) && !setsForeignKeysPragma(pathParameters) {
 		if parameters != "" {
 			parameters += "&"
@@ -334,9 +334,9 @@ func sqliteDSN(dbPath, configured string) string {
 		return dbPath
 	}
 	if pathParameters != "" {
-		return path + "?" + pathParameters + "&" + parameters
+		return filePath + "?" + pathParameters + "&" + parameters
 	}
-	return path + "?" + parameters
+	return filePath + "?" + parameters
 }
 
 // setsForeignKeysPragma reports whether a DSN's query string carries a foreign_keys pragma, among its
@@ -347,7 +347,7 @@ func setsForeignKeysPragma(query string) bool {
 		return false
 	}
 	for _, pragma := range values["_pragma"] {
-		if strings.HasPrefix(strings.TrimSpace(pragma), "foreign_keys") {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(pragma)), "foreign_keys") {
 			return true
 		}
 	}

@@ -28,6 +28,7 @@ func TestSQLiteDSNAddsForeignKeys(t *testing.T) {
 		{"file::memory:?cache=shared", "", "file::memory:?cache=shared&_pragma=foreign_keys(1)"},
 		{"file::memory:?cache=shared", "mode=memory", "file::memory:?cache=shared&mode=memory&_pragma=foreign_keys(1)"},
 		{"file::memory:?_pragma=foreign_keys(0)", "", "file::memory:?_pragma=foreign_keys(0)"},
+		{"/srv/db.db", "_pragma= FOREIGN_KEYS(0)", "/srv/db.db?_pragma= FOREIGN_KEYS(0)"},
 	} {
 		assert.Equal(t, tc.want, sqliteDSN(tc.path, tc.configured), tc.path+" "+tc.configured)
 	}
