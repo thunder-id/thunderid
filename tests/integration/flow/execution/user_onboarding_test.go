@@ -6,6 +6,7 @@ package execution
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -517,6 +518,64 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_ChildOUPromptsForUserType() {
 	user := ts.findOnboardedUser(username)
 	ts.Equal(ts.childOUID, user.OUID, "The user must be provisioned into the selected OU")
 	ts.Equal(ts.childTypeName, user.Type, "The selected user type must be the one applied")
+}
+
+func (ts *UserOnboardingTestSuite) TestOnboarding_ProvisionUserWithTypeFromSecondPage() {
+	const catalogSize = 101
+	const flowHandle = "user_onboarding_paginated_types_test"
+	t := ts.T()
+	var targetType string
+	for i := range catalogSize {
+		targetType = fmt.Sprintf("onboarding-paged-type-%03d", i+1)
+		typeID, err := testutils.CreateUserType(onboardingUserTypeSchema(targetType, ts.rootOUID))
+		ts.Require().NoError(err, "Failed to create user type %s", targetType)
+		t.Cleanup(func() {
+			if err := testutils.DeleteUserType(typeID); err != nil {
+				t.Errorf("cleanup: failed to delete user type %s: %v", typeID, err)
+			}
+		})
+	}
+
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name:     "User Onboarding With Paginated Types",
+		FlowType: "USER_ONBOARDING",
+		Handle:   flowHandle,
+		Nodes:    onboardingFlowNodes([]string{targetType}),
+	})
+	ts.Require().NoError(err, "Failed to create paginated onboarding flow")
+	t.Cleanup(func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			t.Errorf("cleanup: failed to delete flow %s: %v", flowID, err)
+		}
+	})
+	ts.setOnboardingDefaultHandle(flowHandle)
+
+	step := ts.initiateOnboarding(nil)
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus)
+	step, err = common.CompleteFlow(step.ExecutionID,
+		map[string]string{"ouId": ts.rootOUID}, "action_ou", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to select the OU")
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus)
+	ts.Require().True(common.HasInput(step.Data.Inputs, "username"), "The only allowed type should be auto-selected")
+
+	username := common.GenerateUniqueUsername("onboard_second_page")
+	completed, err := common.CompleteFlow(step.ExecutionID, map[string]string{
+		"username": username,
+		"email":    username + "@onboarding.test",
+	}, "action_details", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit user details")
+	ts.Require().Equal("COMPLETE", completed.FlowStatus)
+
+	user, err := testutils.FindUserByAttribute("username", username)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(user)
+	t.Cleanup(func() {
+		if err := testutils.DeleteUser(user.ID); err != nil {
+			t.Errorf("cleanup: failed to delete user %s: %v", user.ID, err)
+		}
+	})
+	ts.Equal(targetType, user.Type)
+	ts.Equal(ts.rootOUID, user.OUID)
 }
 
 // An OU id that does not exist is refused and the selection is asked for again, so a bad id cannot
