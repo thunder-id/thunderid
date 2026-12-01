@@ -1230,10 +1230,21 @@ func (ts *CIBATestSuite) cibaBackchannelAuthorize(loginHint, scope string) (int,
 func (ts *CIBATestSuite) cibaBackchannelAuthorizeForm(
 	form url.Values, clientID, clientSecret string,
 ) (int, cibaBackchannelResponse) {
+	return ts.cibaBackchannelAuthorizeFrom(form, clientID, clientSecret, "")
+}
+
+// cibaBackchannelAuthorizeFrom submits the request as cibaBackchannelAuthorizeForm does, sending userAgent as the
+// client's User-Agent when it is set.
+func (ts *CIBATestSuite) cibaBackchannelAuthorizeFrom(
+	form url.Values, clientID, clientSecret, userAgent string,
+) (int, cibaBackchannelResponse) {
 	req, err := http.NewRequest("POST", testutils.TestServerURL+cibaBackchannelEndpoint,
 		strings.NewReader(form.Encode()))
 	ts.Require().NoError(err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 	req.SetBasicAuth(clientID, clientSecret)
 
 	resp, err := ts.client.Do(req)

@@ -15,6 +15,12 @@ import (
 const (
 	cibaSessionClientID     = "ciba_test_client_session"
 	cibaSessionClientSecret = "ciba_test_secret_session"
+	// Each test below has its own client: deleting a client revokes grants established up to that second, so a
+	// test reusing the ID within the same second would have its grant refused.
+	cibaClientInfoClientID     = "ciba_test_client_client_info"
+	cibaClientInfoClientSecret = "ciba_test_secret_client_info"
+	cibaSignOutClientID        = "ciba_test_client_sign_out"
+	cibaSignOutClientSecret    = "ciba_test_secret_sign_out"
 )
 
 // cibaSessionFlowNodes is the suite's CIBA flow with a Session node between credential
@@ -55,10 +61,17 @@ func cibaSessionFlowNodes(senderID string) []map[string]interface{} {
 // approval started, as the approving browser holds them.
 func (ts *CIBATestSuite) cibaTokensFor(clientID, clientSecret string) (
 	cibaTokenResult, []testutils.FlowSessionData) {
+	return ts.cibaTokensFrom(clientID, clientSecret, "")
+}
+
+// cibaTokensFrom runs a CIBA request as cibaTokensFor does, with userAgent as the requesting client's User-Agent
+// when it is set.
+func (ts *CIBATestSuite) cibaTokensFrom(clientID, clientSecret, userAgent string) (
+	cibaTokenResult, []testutils.FlowSessionData) {
 	form := url.Values{}
 	form.Set("login_hint", cibaTestUsername)
 	form.Set("scope", "openid")
-	status, bcResp := ts.cibaBackchannelAuthorizeForm(form, clientID, clientSecret)
+	status, bcResp := ts.cibaBackchannelAuthorizeFrom(form, clientID, clientSecret, userAgent)
 	ts.Require().Equal(http.StatusOK, status, "bc-authorize should succeed")
 	ts.Require().NotEmpty(bcResp.AuthReqID)
 
@@ -81,15 +94,22 @@ func (ts *CIBATestSuite) cibaTokensFor(clientID, clientSecret string) (
 
 // createCIBASessionApp creates the CIBA application on a flow with a Session node, removed when the test ends.
 func (ts *CIBATestSuite) createCIBASessionApp() {
+	ts.createCIBASessionAppAs("CIBASessionTestApp", "auth_flow_ciba_session_test",
+		cibaSessionClientID, cibaSessionClientSecret)
+}
+
+// createCIBASessionAppAs creates a CIBA application with the given client on a flow with a Session node, both
+// removed when the test ends.
+func (ts *CIBATestSuite) createCIBASessionAppAs(name, flowHandle, clientID, clientSecret string) {
 	flowID, err := testutils.CreateFlow(testutils.Flow{
-		Name:     "CIBA Session Test Flow",
+		Name:     name + " Flow",
 		FlowType: "AUTHENTICATION",
-		Handle:   "auth_flow_ciba_session_test",
+		Handle:   flowHandle,
 		Nodes:    cibaSessionFlowNodes(ts.senderID),
 	})
 	ts.Require().NoError(err, "Failed to create the CIBA session test flow")
 	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(flowID) })
-	appID := ts.createCIBAApp("CIBASessionTestApp", cibaSessionClientID, cibaSessionClientSecret,
+	appID := ts.createCIBAApp(name, clientID, clientSecret,
 		[]string{cibaGrantType, "refresh_token"}, flowID)
 	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(appID) })
 }
@@ -130,16 +150,49 @@ func (ts *CIBATestSuite) TestCIBATokensCarryTheirSessionAndFamily() {
 // TestSigningOutRevokesCIBATokens verifies that signing out with the session a CIBA approval started revokes the
 // request's tokens, since they carry that session's token family.
 func (ts *CIBATestSuite) TestSigningOutRevokesCIBATokens() {
-	ts.createCIBASessionApp()
-	tokens, sessions := ts.cibaTokensFor(cibaSessionClientID, cibaSessionClientSecret)
+	ts.createCIBASessionAppAs("CIBASignOutTestApp", "auth_flow_ciba_sign_out_test",
+		cibaSignOutClientID, cibaSignOutClientSecret)
+	tokens, sessions := ts.cibaTokensFor(cibaSignOutClientID, cibaSignOutClientSecret)
 	ts.Require().Len(sessions, 1, "the approval started one session")
-	active, err := testutils.IntrospectActive(tokens.accessToken, cibaSessionClientID, cibaSessionClientSecret)
+	active, err := testutils.IntrospectActive(tokens.accessToken, cibaSignOutClientID, cibaSignOutClientSecret)
 	ts.Require().NoError(err)
 	ts.Require().True(active, "the access token should be active before sign-out")
 
 	ts.Require().NoError(testutils.SignOutWithSessions(tokens.idToken, sessions))
 
-	active, err = testutils.IntrospectActive(tokens.accessToken, cibaSessionClientID, cibaSessionClientSecret)
+	active, err = testutils.IntrospectActive(tokens.accessToken, cibaSignOutClientID, cibaSignOutClientSecret)
 	ts.Require().NoError(err)
 	ts.False(active, "signing out must revoke the CIBA tokens")
+}
+
+// TestCIBASessionRecordsTheRequestingClient verifies a CIBA session records the client that sent the request, not
+// the device that approved it, whether the flow establishes an SSO session or records a direct one.
+func (ts *CIBATestSuite) TestCIBASessionRecordsTheRequestingClient() {
+	ts.createCIBASessionAppAs("CIBAClientInfoTestApp", "auth_flow_ciba_client_info_test",
+		cibaClientInfoClientID, cibaClientInfoClientSecret)
+	const clientUserAgent = "SmartTV/1.0 (CIBA integration test)"
+
+	for _, tc := range []struct {
+		name, clientID, clientSecret, sessionType string
+	}{
+		{"SSO session", cibaClientInfoClientID, cibaClientInfoClientSecret, "SSO"},
+		{"direct session", cibaClientID, cibaClientSecret, "DIRECT"},
+	} {
+		ts.Run(tc.name, func() {
+			tokens, _ := ts.cibaTokensFrom(tc.clientID, tc.clientSecret, clientUserAgent)
+			idClaims, err := testutils.DecodeJWTPayloadMap(tokens.idToken)
+			ts.Require().NoError(err)
+			sid, _ := idClaims["sid"].(string)
+			ts.Require().NotEmpty(sid, "the ID token must name the session")
+
+			listed, err := testutils.ListedSession(testutils.GetHTTPClient(),
+				"/sessions?userId="+url.QueryEscape(ts.userID), sid)
+			ts.Require().NoError(err)
+			ts.Require().NotNil(listed, "the session must be listed for the user")
+			ts.Equal(tc.sessionType, listed.Type)
+			// The approval ran from the test's HTTP client, whose User-Agent is Go's default.
+			ts.Equal(clientUserAgent, listed.UserAgent, "the session records the requesting client")
+			ts.NotEmpty(listed.CreationIP, "the requesting client's IP is recorded")
+		})
+	}
 }

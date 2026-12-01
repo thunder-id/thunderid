@@ -19,6 +19,7 @@ import (
 	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/executor"
 	"github.com/thunder-id/thunderid/internal/flow/flowexec"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/resourceindicators"
@@ -167,6 +168,8 @@ func (s *cibaService) InitiateBackchannelAuth(
 		bindingMessage = defaultBindingMessage(authReqID)
 	}
 
+	// The user approves on another device, so the session records this client rather than that one.
+	client := session.ClientInfoFrom(ctx)
 	runtimeData := map[string]string{
 		flowcm.RuntimeKeyAuthorizationRequestID:      authReqID,
 		flowcm.RuntimeKeyCallbackType:                string(providers.GrantTypeCIBA),
@@ -179,6 +182,8 @@ func (s *cibaService) InitiateBackchannelAuth(
 		flowcm.RuntimeKeyUserAttributesCacheTTLSeconds: cacheTTL,
 		flowcm.RuntimeKeyBindingMessage:                bindingMessage,
 		flowcm.RuntimeKeyForceConsentReprompt:          "true",
+		flowcm.RuntimeKeyInitiatorClientIP:             client.IP,
+		flowcm.RuntimeKeyInitiatorUserAgent:            client.UserAgent,
 	}
 	if request.ACRValues != "" {
 		runtimeData[flowcm.RuntimeKeyRequestedAuthClasses] = request.ACRValues
