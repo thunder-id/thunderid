@@ -12,7 +12,6 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
@@ -55,42 +54,6 @@ type getRoleMCPInput struct {
 	Include []string `json:"include,omitempty" jsonschema:"Details to add. holders: the users, apps, agents and groups the role is assigned to."`
 	Limit   int      `json:"limit,omitempty" jsonschema:"Maximum number of holders to return, at most 100"`
 	Offset  int      `json:"offset,omitempty" jsonschema:"Number of holders to skip"`
-}
-
-// listResourceServerPermissionsMCPInput is the input of the list_resource_server_permissions tool.
-//
-//nolint:lll
-type listResourceServerPermissionsMCPInput struct {
-	ResourceServer string `json:"resourceServer" jsonschema:"Identifier of the resource server, an API or MCP server, such as https://api.example.com/orders or https://mcp.example.com/mcp"`
-}
-
-// listResourceServersMCPInput is the input of the list_resource_servers tool.
-//
-//nolint:lll
-type listResourceServersMCPInput struct {
-	Name      string `json:"name,omitempty" jsonschema:"Part of the resource server's name or identifier, in any case, such as orders"`
-	Type      string `json:"type,omitempty" jsonschema:"Kind of resource server to list: API, MCP (an MCP server) or CUSTOM"`
-	ProjectID string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to list only the resource servers in that project"`
-	OUID      string `json:"ouId,omitempty" jsonschema:"ID of an organization unit, to list the resource servers it owns and then the ones shared with it: the ones a role in that unit can grant. With projectId, only the project's resource servers that unit owns."`
-	Limit     int    `json:"limit,omitempty" jsonschema:"Maximum number of resource servers to return, at most 100, and 30 when not given. Only without name and type: a search returns every match."`
-	Offset    int    `json:"offset,omitempty" jsonschema:"Number of resource servers to skip. Only without name and type."`
-}
-
-// resourceServerMCPItem is one resource server in a list.
-type resourceServerMCPItem struct {
-	ResourceServer string `json:"resourceServer"`
-	Name           string `json:"name"`
-	Type           string `json:"type"`
-	Description    string `json:"description,omitempty"`
-	OUID           string `json:"ouId"`
-	ProjectID      string `json:"projectId,omitempty"`
-	Shared         bool   `json:"shared,omitempty"`
-}
-
-// resourceServerListMCPResponse is the list_resource_servers output.
-type resourceServerListMCPResponse struct {
-	TotalResults    int                     `json:"totalResults"`
-	ResourceServers []resourceServerMCPItem `json:"resourceServers"`
 }
 
 // roleAssigneeMCPInput is a user, app, agent or group a role is granted to or revoked from.
@@ -180,24 +143,6 @@ type roleMCPDetails struct {
 	NotIncluded  []string                               `json:"notIncluded,omitempty"`
 }
 
-// resourceServerPermissionMCPItem is one permission a resource server offers.
-type resourceServerPermissionMCPItem struct {
-	Permission  string `json:"permission"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	// Kind is tool or resource for a permission on an MCP server's tool or resource, and empty otherwise.
-	Kind string `json:"kind,omitempty"`
-}
-
-// resourceServerPermissionsMCPResponse is the list_resource_server_permissions output.
-type resourceServerPermissionsMCPResponse struct {
-	ResourceServer string                            `json:"resourceServer"`
-	Name           string                            `json:"name"`
-	Type           string                            `json:"type"`
-	TotalResults   int                               `json:"totalResults"`
-	Permissions    []resourceServerPermissionMCPItem `json:"permissions"`
-}
-
 // updateRolePermissionsMCPResponse is the update_role_permissions output.
 type updateRolePermissionsMCPResponse struct {
 	Role    roleMCPDetails `json:"role"`
@@ -281,35 +226,6 @@ func RegisterMCPTools(server *mcp.Server, roleService RoleServiceInterface,
 			tool.WithEnum("", "include", []string{roleDetailHolders})),
 		Annotations: &mcp.ToolAnnotations{Title: "Get Role", ReadOnlyHint: true, OpenWorldHint: new(false)},
 	}, tools.getRole)
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "list_resource_servers",
-		Description: `Find the resource servers whose permissions roles grant: the APIs and MCP servers this ` +
-			`server protects, such as "the orders API" or "our messaging MCP server". name matches part of a ` +
-			`resource server's name or identifier in any case, type lists only APIs, MCP servers or custom ` +
-			`ones, and projectId lists only a project's resource servers. ouId lists the resource servers an ` +
-			`organization unit owns, then the ones shared with it, marked shared: a role in that unit can grant ` +
-			`permissions only of these. Returns each one's identifier, which ` +
-			`list_resource_server_permissions, list_roles, create_role and update_role_permissions take, its ` +
-			`type and its project. A search by name or type returns every match. Without one, the resource ` +
-			`servers are paged with limit and offset, and totalResults counts them all.`,
-		InputSchema: tool.GenerateSchema[listResourceServersMCPInput](
-			tool.WithEnum("", "type", resourceServerTypeNames())),
-		Annotations: &mcp.ToolAnnotations{
-			Title: "List Resource Servers", ReadOnlyHint: true, OpenWorldHint: new(false)},
-	}, tools.listResourceServers)
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "list_resource_server_permissions",
-		Description: `List the permissions a resource server offers, by its identifier, such as ` +
-			`https://api.example.com/orders; find the identifier with list_resource_servers. For an MCP server, ` +
-			`kind says whether a permission is for a tool or a resource. Use these exact strings in ` +
-			`create_role and update_role_permissions instead of guessing them. Returns every permission, and ` +
-			`totalResults counts them.`,
-		InputSchema: tool.GenerateSchema[listResourceServerPermissionsMCPInput](),
-		Annotations: &mcp.ToolAnnotations{
-			Title: "List Resource Server Permissions", ReadOnlyHint: true, OpenWorldHint: new(false)},
-	}, tools.listResourceServerPermissions)
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "create_role",
@@ -521,118 +437,6 @@ func (t *roleTools) rolesInProject(ctx context.Context, projectID string, roles 
 		}
 	}
 	return kept, nil
-}
-
-// listResourceServers handles the list_resource_servers tool call. Without a name or a type, the resource
-// service pages the resource servers. The resource service has no search by name or type, so a search
-// reads every page, matches here, and returns every match.
-func (t *roleTools) listResourceServers(ctx context.Context, _ *mcp.CallToolRequest,
-	input listResourceServersMCPInput) (*mcp.CallToolResult, *resourceServerListMCPResponse, error) {
-	wanted := strings.ToLower(strings.TrimSpace(input.Name))
-	// A project's resource servers come from the project's own listing.
-	list := func(limit, offset int) (*resourcepkg.ResourceServerList, *tidcommon.ServiceError) {
-		if input.ProjectID != "" {
-			return t.resourceService.GetResourceServerListByProject(ctx, input.ProjectID, input.OUID, limit, offset)
-		}
-		if input.OUID != "" {
-			return t.resourceService.GetResourceServerListByOUID(ctx, input.OUID, limit, offset)
-		}
-		return t.resourceService.GetResourceServerList(ctx, limit, offset)
-	}
-	if wanted == "" && input.Type == "" {
-		limit, err := pageLimit(input.Limit, input.Offset)
-		if err != nil {
-			return nil, nil, fmt.Errorf("failed to list resource servers: %w", err)
-		}
-		page, svcErr := list(limit, input.Offset)
-		if svcErr != nil {
-			return nil, nil, fmt.Errorf("failed to list resource servers: %s", svcErr.ErrorDescription)
-		}
-		servers := make([]resourceServerMCPItem, 0, len(page.ResourceServers))
-		for _, server := range page.ResourceServers {
-			servers = append(servers, resourceServerItemOf(server))
-		}
-		return nil, &resourceServerListMCPResponse{TotalResults: page.TotalResults, ResourceServers: servers}, nil
-	}
-	if input.Limit != 0 || input.Offset != 0 {
-		return nil, nil, errors.New("failed to list resource servers: a search by name or type returns every " +
-			"match, so limit and offset can't be used with it")
-	}
-
-	servers := []resourceServerMCPItem{}
-	for offset := 0; ; {
-		page, svcErr := list(serverconst.MaxPageSize, offset)
-		if svcErr != nil {
-			return nil, nil, fmt.Errorf("failed to list resource servers: %s", svcErr.ErrorDescription)
-		}
-		for _, server := range page.ResourceServers {
-			item := resourceServerItemOf(server)
-			if input.Type != "" && item.Type != input.Type {
-				continue
-			}
-			if wanted == "" || strings.Contains(strings.ToLower(server.Name), wanted) ||
-				strings.Contains(strings.ToLower(server.Identifier), wanted) {
-				servers = append(servers, item)
-			}
-		}
-		offset += len(page.ResourceServers)
-		if len(page.ResourceServers) == 0 || offset >= page.TotalResults {
-			break
-		}
-	}
-	slices.SortFunc(servers, func(a, b resourceServerMCPItem) int { return strings.Compare(a.Name, b.Name) })
-	return nil, &resourceServerListMCPResponse{TotalResults: len(servers), ResourceServers: servers}, nil
-}
-
-// listResourceServerPermissions handles the list_resource_server_permissions tool call. A resource server's
-// permissions are its actions and those of each of its resources, which the resource service lists
-// separately, so no single paged list holds them all. It returns every permission.
-func (t *roleTools) listResourceServerPermissions(ctx context.Context, _ *mcp.CallToolRequest,
-	input listResourceServerPermissionsMCPInput) (*mcp.CallToolResult, *resourceServerPermissionsMCPResponse,
-	error) {
-	server, err := t.resourceServerByIdentifier(ctx, input.ResourceServer)
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to list resource server permissions: %w", err)
-	}
-
-	permissions := []resourceServerPermissionMCPItem{}
-	addActions := func(resourceID *string) *tidcommon.ServiceError {
-		for offset := 0; ; {
-			actions, svcErr := t.resourceService.GetActionList(ctx, server.ID, resourceID, "",
-				serverconst.MaxPageSize, offset)
-			if svcErr != nil {
-				return svcErr
-			}
-			for _, action := range actions.Actions {
-				permissions = append(permissions, resourceServerPermissionMCPItem{
-					Permission: action.Permission, Name: action.Name, Description: action.Description,
-					Kind: string(action.Kind)})
-			}
-			offset += len(actions.Actions)
-			if len(actions.Actions) == 0 || offset >= actions.TotalResults {
-				return nil
-			}
-		}
-	}
-	if svcErr := addActions(nil); svcErr != nil {
-		return nil, nil, fmt.Errorf("failed to list resource server permissions: %s", svcErr.ErrorDescription)
-	}
-	resources, svcErr := t.resourceService.GetAllResourceList(ctx, server.ID)
-	if svcErr != nil {
-		return nil, nil, fmt.Errorf("failed to list resource server permissions: %s", svcErr.ErrorDescription)
-	}
-	for _, resource := range resources {
-		permissions = append(permissions, resourceServerPermissionMCPItem{
-			Permission: resource.Permission, Name: resource.Name, Description: resource.Description})
-		if svcErr := addActions(&resource.ID); svcErr != nil {
-			return nil, nil, fmt.Errorf("failed to list resource server permissions: %s", svcErr.ErrorDescription)
-		}
-	}
-	slices.SortFunc(permissions, func(a, b resourceServerPermissionMCPItem) int {
-		return strings.Compare(a.Permission, b.Permission)
-	})
-	return nil, &resourceServerPermissionsMCPResponse{ResourceServer: server.Identifier, Name: server.Name,
-		Type: typeOf(server), TotalResults: len(permissions), Permissions: permissions}, nil
 }
 
 // createRole handles the create_role tool call.
@@ -882,28 +686,6 @@ func (t *roleTools) describeRole(ctx context.Context, roleID, ouID string) (*rol
 		details.Permissions = append(details.Permissions, item)
 	}
 	return details, nil
-}
-
-// resourceServerItemOf describes a resource server in a list.
-func resourceServerItemOf(server providers.ResourceServer) resourceServerMCPItem {
-	return resourceServerMCPItem{ResourceServer: server.Identifier, Name: server.Name, Type: typeOf(&server),
-		Description: server.Description, OUID: server.OUID, ProjectID: server.ProjectID,
-		Shared: server.IsOwnedByOU != nil && !*server.IsOwnedByOU}
-}
-
-// typeOf returns a resource server's type. One without a type is a custom resource server, as the
-// resource service stores it.
-func typeOf(server *providers.ResourceServer) string {
-	if server.Type == "" {
-		return string(providers.ResourceServerTypeCustom)
-	}
-	return string(server.Type)
-}
-
-// resourceServerTypeNames lists the resource server types list_resource_servers filters by.
-func resourceServerTypeNames() []string {
-	return []string{string(providers.ResourceServerTypeAPI), string(providers.ResourceServerTypeMCP),
-		string(providers.ResourceServerTypeCustom)}
 }
 
 // resourceServerByIdentifier finds the resource server with the given identifier.

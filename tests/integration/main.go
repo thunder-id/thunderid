@@ -255,6 +255,8 @@ func useTrustedIssuerTokens(issuer *testutils.TrustedIssuer) error {
 		{testutils.MCPScopedTokenEnv, mcp, "system", now, now.Add(managementTokenLifetime)},
 		{testutils.MCPUnscopedTokenEnv, mcp, "", now, now.Add(managementTokenLifetime)},
 		{testutils.MCPExpiredTokenEnv, mcp, "system", now.Add(-2 * time.Hour), now.Add(-time.Hour)},
+		{testutils.MCPResourceServerChangeTokenEnv, mcp, "system:rs:update system:rs:delete", now,
+			now.Add(managementTokenLifetime)},
 		{testutils.OtherResourceTokenEnv, testutils.OtherResource, "system", now, now.Add(managementTokenLifetime)},
 	}
 	for _, t := range mcpTokens {

@@ -331,3 +331,56 @@ func (s *ResourceAuthzTestSuite) TestValidateDeleteAction_ReadsActionWithoutView
 	s.Equal("orders:read", target.Scopes[0].Scope)
 	s.authz.AssertNotCalled(s.T(), "IsActionAllowed", mock.Anything, security.ActionReadResourceServer, mock.Anything)
 }
+
+// A change is read for with only the permission to make it, in the organization unit that owns the resource server.
+func (s *ResourceAuthzTestSuite) TestGetResourceServerForChange_OwnOUWithoutView() {
+	expectOwnOUOnly(s.authz, security.ActionUpdateResourceServer)
+	s.storedResourceServer(authzOwnOU)
+
+	rs, svcErr := s.service.GetResourceServerForChange(context.Background(), authzRSID,
+		security.ActionUpdateResourceServer)
+
+	s.Require().Nil(svcErr)
+	s.Equal(authzRSID, rs.ID)
+	s.Equal(authzOwnOU, rs.OUID)
+	s.authz.AssertNotCalled(s.T(), "IsActionAllowed", mock.Anything, security.ActionReadResourceServer, mock.Anything)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetResourceServerForChange_OtherOU() {
+	expectOwnOUOnly(s.authz, security.ActionDeleteResourceServer)
+	s.storedResourceServer(authzOtherOU)
+
+	rs, svcErr := s.service.GetResourceServerForChange(context.Background(), authzRSID,
+		security.ActionDeleteResourceServer)
+
+	s.Nil(rs)
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+// An organization unit a resource server is shared with reads it, but can't change it.
+func (s *ResourceAuthzTestSuite) TestGetResourceServerForChange_SharedIntoCallerOU() {
+	s.confinedToOwnOU(true, nil)
+	expectOwnOUOnly(s.authz, security.ActionUpdateResourceServer)
+
+	rs, svcErr := s.service.GetResourceServerForChange(context.Background(), authzRSID,
+		security.ActionUpdateResourceServer)
+
+	s.Nil(rs)
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+}
+
+func (s *ResourceAuthzTestSuite) TestGetResourceServerForChange_NotFoundAndMissingID() {
+	s.store.On("GetResourceServer", mock.Anything, "rs-gone").
+		Return(providers.ResourceServer{}, errResourceServerNotFound).Once()
+
+	_, svcErr := s.service.GetResourceServerForChange(context.Background(), "rs-gone",
+		security.ActionUpdateResourceServer)
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorResourceServerNotFound.Code, svcErr.Code)
+
+	_, svcErr = s.service.GetResourceServerForChange(context.Background(), "", security.ActionUpdateResourceServer)
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorMissingID.Code, svcErr.Code)
+}
