@@ -17,3 +17,8 @@ const (
 	systemFlowInputResource       = "targetResourceId"
 	systemFlowInputAction         = "targetActionId"
 )
+
+const (
+	// defaultToolPageSize is the number of resource servers an MCP tool list returns when no limit is given.
+	defaultToolPageSize = 30
+)
