@@ -232,6 +232,13 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 	if !result.AuthenticatedAt.IsZero() {
 		execResp.RuntimeData[common.RuntimeKeyAuthTime] =
 			strconv.FormatInt(result.AuthenticatedAt.Unix(), 10)
+		// The time is this sign-in's only when the session recorded it; when refreshing an existing session's
+		// time failed it names an earlier authentication, so max_age is checked strictly against it.
+		inExecution := ""
+		if result.AuthenticatedAtRefreshed {
+			inExecution = dataValueTrue
+		}
+		execResp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] = inExecution
 	}
 
 	execResp.RuntimeData[savedKey] = result.Handle
@@ -343,6 +350,9 @@ func (e *sessionExecutor) loadCheckpoint(ctx *providers.NodeContext, execResp *p
 		execResp.RuntimeData[common.RuntimeKeyAuthTime] =
 			strconv.FormatInt(ssoSession.AuthenticatedAt.Unix(), 10)
 	}
+	// The subject did not sign in during this execution, so max_age is checked strictly against the
+	// session's auth_time. Setting the key empty is what clears it, because the engine merges by overwriting.
+	execResp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] = ""
 	// Publish the participant's token family after the snapshot replay, so a stale copy never shadows it.
 	if loaded.TokenFamilyID != "" {
 		execResp.RuntimeData[common.RuntimeKeyTokenFamilyID] = loaded.TokenFamilyID
@@ -396,6 +406,8 @@ var requestScopedSnapshotDenyList = map[string]struct{}{
 	common.RuntimeKeyForceReauth:    {},
 	common.RuntimeKeyMaxAge:         {},
 	common.RuntimeKeySilentAuthOnly: {},
+	// Whether the subject signed in during an execution answers that execution only.
+	common.RuntimeKeyAuthenticatedInExecution: {},
 	// Authorization details and the consent prompt belong to the establishing authorization request.
 	common.RuntimeKeyRequestedAuthorizationDetails: {},
 	common.RuntimeKeyConsentedAuthorizationDetails: {},

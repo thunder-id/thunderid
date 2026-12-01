@@ -367,6 +367,10 @@ const (
 	// RuntimeKeyAuthTime holds the Unix timestamp (seconds) at which the subject authenticated
 	// for the current session, carried across the SSO path for downstream assurance checks.
 	RuntimeKeyAuthTime = "ssoAuthTime"
+	// RuntimeKeyAuthenticatedInExecution is "true" when RuntimeKeyAuthTime records a sign-in completed in
+	// this execution rather than one loaded from a reused session. Such a sign-in satisfies max_age even
+	// when the clock has moved into the next second since auth_time, which is truncated to the second.
+	RuntimeKeyAuthenticatedInExecution = "authenticatedInExecution"
 	// RuntimeKeySSOSessionHandle is the SSO session handle key. It is used both as the RuntimeData key
 	// that carries the run's session handle across nodes (resolved on reuse, minted on a fresh login)
 	// and as the ExecutorResponse EngineData key the Session node uses to hand the session's handle

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -159,8 +160,9 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_PublishesAuthTime() {
 	sso := sessionmock.NewServiceMock(suite.T())
 	var in session.SaveCheckpointInput
 	captureSave(sso, &in, session.SaveCheckpointResult{
-		Handle:          "handle-xyz",
-		AuthenticatedAt: time.Unix(1700000000, 0).UTC(),
+		Handle:                   "handle-xyz",
+		AuthenticatedAt:          time.Unix(1700000000, 0).UTC(),
+		AuthenticatedAtRefreshed: true,
 	})
 	exec := suite.newExecutor(sso, suite.saveAuthnMock())
 
@@ -168,6 +170,30 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_PublishesAuthTime() {
 	suite.Require().NoError(err)
 
 	suite.Equal("1700000000", resp.RuntimeData[common.RuntimeKeyAuthTime])
+	// The subject signed in during this execution, which the max_age check reads.
+	suite.Equal(dataValueTrue, resp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution])
+}
+
+// TestFreshSave_UnrefreshedAuthTimeIsNotMarked covers a save whose session kept an earlier authentication
+// time because refreshing it failed: that time is published but not marked as this execution's sign-in, so
+// the max_age check compares it strictly rather than passing it.
+func (suite *SessionExecutorTestSuite) TestFreshSave_UnrefreshedAuthTimeIsNotMarked() {
+	sso := sessionmock.NewServiceMock(suite.T())
+	var in session.SaveCheckpointInput
+	captureSave(sso, &in, session.SaveCheckpointResult{
+		Handle:          "handle-xyz",
+		AuthenticatedAt: time.Unix(1600000000, 0).UTC(),
+	})
+	exec := suite.newExecutor(sso, suite.saveAuthnMock())
+	ctx := freshCtx()
+	// An earlier save in this execution marked its sign-in; this save's time is not that sign-in's.
+	ctx.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] = dataValueTrue
+
+	resp, err := exec.Execute(ctx)
+	suite.Require().NoError(err)
+
+	suite.Equal("1600000000", resp.RuntimeData[common.RuntimeKeyAuthTime])
+	suite.Equal("", resp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution])
 }
 
 // TestFreshSave_NoAuthTimeWhenUnset covers a result carrying no authentication time: the key is
@@ -483,6 +509,46 @@ func (suite *SessionExecutorTestSuite) TestSSOLoad_PassesClientInfo() {
 	suite.Require().NoError(err)
 }
 
+// TestSSOLoadThenSave_MarksTheSignIn covers an execution that reuses a session and then signs in again,
+// as a step-up does: the load clears the mark, and the later save sets it, so the assertion reads the
+// step-up's sign-in as this execution's.
+func (suite *SessionExecutorTestSuite) TestSSOLoadThenSave_MarksTheSignIn() {
+	sso := sessionmock.NewServiceMock(suite.T())
+	sso.EXPECT().LoadCheckpoint(mock.Anything, mock.Anything).Return(session.LoadCheckpointResult{
+		Session: &session.Session{
+			SessionID: "sess-1", SubjectID: "user-1", HandleID: "handle-abc",
+			AuthenticatedAt: time.Unix(1600000000, 0).UTC(),
+		},
+		Context: &session.SessionContext{
+			SessionID: "sess-1",
+			AuthUser: json.RawMessage(
+				`{"default":{"entityReference":{"entityId":"user-1","ouId":"ou-1","type":"person"}}}`),
+			ContextVersion: 1,
+		},
+	}, nil)
+	var in session.SaveCheckpointInput
+	captureSave(sso, &in, session.SaveCheckpointResult{
+		Handle:                   "handle-abc",
+		AuthenticatedAt:          time.Unix(1700000000, 0).UTC(),
+		AuthenticatedAtRefreshed: true,
+	})
+	exec := suite.newExecutor(sso, suite.saveAuthnMock())
+
+	loaded, err := exec.Execute(ssoLoadCtx())
+	suite.Require().NoError(err)
+	suite.Equal("", loaded.RuntimeData[common.RuntimeKeyAuthenticatedInExecution])
+
+	// The engine merges the load's RuntimeData into the execution before the step-up's Session node runs.
+	ctx := freshCtx()
+	ctx.CurrentNodeID = "step_up_session"
+	maps.Copy(ctx.RuntimeData, loaded.RuntimeData)
+	saved, err := exec.Execute(ctx)
+	suite.Require().NoError(err)
+
+	suite.Equal("1700000000", saved.RuntimeData[common.RuntimeKeyAuthTime])
+	suite.Equal(dataValueTrue, saved.RuntimeData[common.RuntimeKeyAuthenticatedInExecution])
+}
+
 // TestSSOLoad verifies the load path rehydrates the subject from the service-returned context, replays
 // the snapshotted RuntimeData, and overrides auth_time from the lean session.
 func (suite *SessionExecutorTestSuite) TestSSOLoad() {
@@ -504,6 +570,8 @@ func (suite *SessionExecutorTestSuite) TestSSOLoad() {
 				"department": "eng",
 				// A stale auth_time in the snapshot must be overridden by the session's value on load.
 				common.RuntimeKeyAuthTime: "1600000000",
+				// A stale fresh-sign-in flag in the snapshot must not survive the load.
+				common.RuntimeKeyAuthenticatedInExecution: dataValueTrue,
 			},
 			AuthUser:       json.RawMessage(snapAuthUser),
 			ContextVersion: 1,
@@ -529,6 +597,8 @@ func (suite *SessionExecutorTestSuite) TestSSOLoad() {
 	suite.Equal("eng", resp.RuntimeData["department"])
 	// auth_time comes from the lean session and wins over the stale snapshot copy.
 	suite.Equal("1700000000", resp.RuntimeData[common.RuntimeKeyAuthTime])
+	// The subject did not sign in during this execution, so max_age is checked strictly.
+	suite.Equal("", resp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution])
 	// The reused session's handle is emitted, so the response returns it, with the end the session was
 	// created with.
 	suite.Equal("handle-abc", resp.EngineData[common.RuntimeKeySSOSessionHandle])
@@ -625,10 +695,11 @@ func (suite *SessionExecutorTestSuite) TestSSOLoad_RehydrateErrorFailsFlow() {
 // the assurance check now that auth_time comes from the session rather than the current time.
 func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_DropsRequestScopedReauthKeys() {
 	sanitized := sanitizeSnapshotRuntimeData(map[string]string{
-		common.RuntimeKeyForceReauth:    "true",
-		common.RuntimeKeyMaxAge:         "60",
-		common.RuntimeKeySilentAuthOnly: "true",
-		"keep_me":                       "value",
+		common.RuntimeKeyForceReauth:              "true",
+		common.RuntimeKeyMaxAge:                   "60",
+		common.RuntimeKeySilentAuthOnly:           "true",
+		common.RuntimeKeyAuthenticatedInExecution: dataValueTrue,
+		"keep_me": "value",
 	})
 
 	_, hasForceReauth := sanitized[common.RuntimeKeyForceReauth]
@@ -637,6 +708,8 @@ func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_DropsRequ
 	suite.False(hasMaxAge, "max_age belongs to one request and must not be persisted")
 	_, hasSilent := sanitized[common.RuntimeKeySilentAuthOnly]
 	suite.False(hasSilent, "the silent marker belongs to one request and must not be persisted")
+	_, hasFresh := sanitized[common.RuntimeKeyAuthenticatedInExecution]
+	suite.False(hasFresh, "a sign-in in this execution must not read as fresh on a later reuse")
 	suite.Equal("value", sanitized["keep_me"], "unrelated runtime data must still be snapshotted")
 }
 
