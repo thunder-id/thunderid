@@ -6,8 +6,13 @@ import {render, screen, fireEvent, waitFor} from '@testing-library/react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import ExternalLink from '../ExternalLink';
 
-const {mockGetDocumentationLink} = vi.hoisted(() => ({
+const {mockGetDocumentationLink, mockTrack} = vi.hoisted(() => ({
   mockGetDocumentationLink: vi.fn<(key: string) => string | undefined>(),
+  mockTrack: vi.fn<(name: string, data?: Record<string, string>) => void>(),
+}));
+
+vi.mock('@thunderid/react', () => ({
+  useThunderID: () => ({telemetry: {track: mockTrack}}),
 }));
 
 vi.mock('react-i18next', () => ({
@@ -47,6 +52,7 @@ Object.defineProperty(navigator, 'clipboard', {
 describe('ExternalLink', () => {
   beforeEach(() => {
     mockGetDocumentationLink.mockReset();
+    mockTrack.mockReset();
     vi.spyOn(window, 'open').mockImplementation(() => null);
   });
 
@@ -83,6 +89,7 @@ describe('ExternalLink', () => {
       '_blank',
       'noopener,noreferrer',
     );
+    expect(mockTrack).toHaveBeenCalledWith('docs.open', {doc: 'users'});
   });
 
   it('closes without navigating when Stay is clicked', async () => {
@@ -93,6 +100,7 @@ describe('ExternalLink', () => {
     fireEvent.click(screen.getByText('Stay'));
 
     expect(window.open).not.toHaveBeenCalled();
+    expect(mockTrack).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(screen.queryByText('You are leaving ThunderID')).not.toBeInTheDocument();
     });
@@ -139,5 +147,6 @@ describe('ExternalLink', () => {
       'noopener,noreferrer',
     );
     expect(screen.queryByText('You are leaving ThunderID')).not.toBeInTheDocument();
+    expect(mockTrack).toHaveBeenCalledWith('docs.open', {doc: 'users'});
   });
 });

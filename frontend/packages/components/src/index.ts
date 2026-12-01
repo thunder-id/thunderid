@@ -28,7 +28,11 @@ export type {DurationParts, DurationUnit} from './DurationField/duration';
 export {default as ExternalLinkConfirmDialog} from './ExternalLinkConfirm/ExternalLinkConfirmDialog';
 export type {ExternalLinkConfirmDialogProps} from './ExternalLinkConfirm/ExternalLinkConfirmDialog';
 export {default as useExternalLinkConfirmation} from './ExternalLinkConfirm/useExternalLinkConfirmation';
-export type {ExternalLinkConfirmationState} from './ExternalLinkConfirm/useExternalLinkConfirmation';
+export type {
+  ExternalLinkConfirmationOptions,
+  ExternalLinkConfirmationState,
+} from './ExternalLinkConfirm/useExternalLinkConfirmation';
+export {default as useReportExternalLink} from './ExternalLinkConfirm/useReportExternalLink';
 export {default as GradientBorderButton} from './GradientBorderButton/GradientBorderButton';
 export {default as Helmet} from './Helmet/Helmet';
 export type {HelmetProps} from './Helmet/Helmet';

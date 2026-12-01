@@ -58,6 +58,7 @@ vi.mock('@thunderid/react', () => ({
     sendCookiesInRequests,
     sendIdTokenInLogoutRequest,
     discovery,
+    telemetry,
     /* eslint-enable react/require-default-props */
   }: {
     children: React.ReactNode;
@@ -71,6 +72,7 @@ vi.mock('@thunderid/react', () => ({
     sendCookiesInRequests?: boolean;
     sendIdTokenInLogoutRequest?: boolean;
     discovery?: Record<string, unknown>;
+    telemetry?: {endpoint?: string; apiEvents?: {apis?: string[]; exclude?: string[]}};
   }) => {
     capturedProviderProps = {
       baseUrl,
@@ -83,6 +85,7 @@ vi.mock('@thunderid/react', () => ({
       sendCookiesInRequests,
       sendIdTokenInLogoutRequest,
       discovery,
+      telemetry,
     };
     return (
       <div
@@ -536,6 +539,40 @@ describe('withConfig (console)', () => {
 
       render(<WithConfigComponent />);
       expect(capturedProviderProps.scopes).toEqual(['openid', 'email', 'custom']);
+    });
+  });
+
+  describe('telemetry', () => {
+    it('adds nothing to telemetry without an endpoint, so it stays off', () => {
+      mockConfig.sdk = {telemetry: {prefix: 'thunderid'}};
+      render(<WithConfigComponent />);
+      expect(capturedProviderProps.telemetry).toEqual({prefix: 'thunderid'});
+    });
+
+    it("adds the ThunderID API rules and watches the console's own API behind a trusted issuer", () => {
+      mockConfig.trusted_issuer = {hostname: 'localhost', port: 8091, http_only: false};
+      mockConfig.sdk = {telemetry: {endpoint: '/telemetry/v1/logs', apiEvents: {exclude: ['/reports/**']}}};
+      mockGetServerUrl.mockReturnValue('https://localhost:8095/');
+      mockGetTrustedIssuerUrl.mockReturnValue('https://localhost:8091');
+      mockGetTrustedIssuerClientId.mockReturnValue('CP_CONSOLE');
+      mockGetClientUrl.mockReturnValue('https://localhost:8095/console');
+
+      render(<WithConfigComponent />);
+      const telemetry = capturedProviderProps.telemetry as {
+        endpoint: string;
+        apiEvents: {apis: string[]; exclude: string[]};
+      };
+      expect(telemetry.endpoint).toBe('/telemetry/v1/logs');
+      expect(telemetry.apiEvents.apis).toEqual(['https://localhost:8095']);
+      expect(telemetry.apiEvents.exclude).toContain('/flow/**');
+      expect(telemetry.apiEvents.exclude.at(-1)).toBe('/reports/**');
+    });
+
+    it('adds no API to watch when the console signs in against its own server', () => {
+      mockConfig.sdk = {telemetry: {endpoint: '/telemetry/v1/logs'}};
+      mockGetServerUrl.mockReturnValue('https://localhost:8090');
+      render(<WithConfigComponent />);
+      expect((capturedProviderProps.telemetry as {apiEvents: {apis: string[]}}).apiEvents.apis).toEqual([]);
     });
   });
 });
