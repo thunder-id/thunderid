@@ -576,6 +576,8 @@ var defaultMessages = map[string]string{
 	"error.authorizationdetailservice.unknown_authorization_detail_type_description": "authorization_details entry {{param(index)}} names the unknown type {{param(type)}}",
 	"error.authzen.invalid_action": "Invalid action",
 	"error.authzen.invalid_action_description": "Action name is not registered on the resource server",
+	"error.authzen.invalid_evaluations_semantic": "Invalid evaluations semantic",
+	"error.authzen.invalid_evaluations_semantic_description": "The evaluations_semantic option must be execute_all, deny_on_first_deny or permit_on_first_permit",
 	"error.authzen.invalid_request_format": "Invalid request format",
 	"error.authzen.invalid_request_format_description": "The request body is malformed or contains invalid data",
 	"error.authzen.invalid_resource": "Invalid resource",

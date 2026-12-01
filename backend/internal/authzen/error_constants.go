@@ -125,4 +125,18 @@ var (
 			DefaultValue: "Resource type is not registered as a resource server",
 		},
 	}
+	// ErrorInvalidEvaluationsSemantic is returned when a batch request names an unknown evaluations_semantic.
+	ErrorInvalidEvaluationsSemantic = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AZN-1010",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.authzen.invalid_evaluations_semantic",
+			DefaultValue: "Invalid evaluations semantic",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.authzen.invalid_evaluations_semantic_description",
+			DefaultValue: "The evaluations_semantic option must be execute_all, deny_on_first_deny or " +
+				"permit_on_first_permit",
+		},
+	}
 )

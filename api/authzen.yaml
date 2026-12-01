@@ -2,7 +2,9 @@ openapi: 3.0.3
 
 info:
   title: AuthZEN API
-  description: AuthZEN policy decision point discovery, access evaluation, batch evaluation, and action search endpoints.
+  description: |
+    AuthZEN policy decision point discovery, access evaluation, batch evaluation, and action search endpoints.
+    An `X-Request-ID` request header is returned unchanged on the response.
   version: "1.0"
   license:
     name: Apache 2.0
@@ -95,6 +97,14 @@ paths:
         Every evaluation for a suspended subject is denied; one that is otherwise valid gets the
         reason `Subject is suspended`, while one with a missing field or an unknown resource keeps
         that error context.
+
+        The top-level `subject`, `action`, `resource` and `context` are defaults. An evaluation
+        that leaves one out takes the default; one that sets it uses its own value in full.
+
+        `options.evaluations_semantic` selects how much of the batch is returned: `execute_all`
+        (the default) returns every decision, `deny_on_first_deny` stops after the first denied
+        decision, and `permit_on_first_permit` stops after the first permitted decision. Any other
+        value returns a transport error.
       tags:
         - AuthZEN
       requestBody:
@@ -123,6 +133,22 @@ paths:
                         type: https://api.example.com/booking
                         id: booking123
                       action:
+                        name: booking:delete
+              bookingActionsWithDefaults:
+                summary: Evaluate multiple booking actions with top-level defaults
+                value:
+                  subject:
+                    type: user
+                    id: user1
+                  resource:
+                    type: https://api.example.com/booking
+                    id: booking123
+                  options:
+                    evaluations_semantic: deny_on_first_deny
+                  evaluations:
+                    - action:
+                        name: booking:read
+                    - action:
                         name: booking:delete
       responses:
         "200":
@@ -337,11 +363,50 @@ components:
       required:
         - evaluations
       properties:
+        subject:
+          $ref: "#/components/schemas/Subject"
+        resource:
+          $ref: "#/components/schemas/Resource"
+        action:
+          $ref: "#/components/schemas/Action"
+        context:
+          type: object
+          additionalProperties: true
+          description: Default request context for the evaluations.
         evaluations:
           type: array
           minItems: 1
+          description: Evaluations to run. Each one takes the top-level default for a member it leaves out.
           items:
-            $ref: "#/components/schemas/AccessEvaluationRequest"
+            $ref: "#/components/schemas/AccessEvaluationsItem"
+        options:
+          $ref: "#/components/schemas/AccessEvaluationsOptions"
+
+    AccessEvaluationsItem:
+      type: object
+      properties:
+        subject:
+          $ref: "#/components/schemas/Subject"
+        resource:
+          $ref: "#/components/schemas/Resource"
+        action:
+          $ref: "#/components/schemas/Action"
+        context:
+          type: object
+          additionalProperties: true
+          description: Request context for the evaluation.
+
+    AccessEvaluationsOptions:
+      type: object
+      properties:
+        evaluations_semantic:
+          type: string
+          enum:
+            - execute_all
+            - deny_on_first_deny
+            - permit_on_first_permit
+          default: execute_all
+          description: How much of the batch is returned.
 
     AccessEvaluationsResponse:
       type: object
@@ -395,6 +460,7 @@ components:
             - Invalid subject
             - Invalid action
             - Invalid resource
+            - Invalid evaluations semantic
             - Internal server error
 
     SecurityErrorResponse:

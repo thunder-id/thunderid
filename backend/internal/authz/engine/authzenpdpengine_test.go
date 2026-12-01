@@ -441,6 +441,32 @@ func (suite *AuthZENPDPEngineTestSuite) TestAuthZENPDPEvaluateAccessBatch() {
 	require.False(t, response.Evaluations[1].Decision)
 }
 
+func (suite *AuthZENPDPEngineTestSuite) TestAuthZENPDPEvaluateAccessBatchSendsOnlyEvaluations() {
+	t := suite.T()
+	server := newAuthZENTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request map[string]any
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&request))
+		require.Contains(t, request, "evaluations")
+		require.Len(t, request, 1)
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"evaluations":[{"decision":true}]}`))
+	}))
+	defer server.Close()
+
+	settings := authZENPDPConfig(server)
+	pdp := newLegacyAuthZENPDP(server.Client())
+
+	response, err := pdp.EvaluateAccessBatch(context.Background(), settings, AccessEvaluationsRequest{
+		Evaluations: []AccessEvaluationRequest{
+			{Subject: Subject{ID: "user-1"}, ResourceServer: ResourceServer{ID: "resource-1"},
+				Permission: Permission{Name: "read"}},
+		},
+	})
+	require.NoError(t, err)
+	require.Len(t, response.Evaluations, 1)
+}
+
 func (suite *AuthZENPDPEngineTestSuite) TestAuthZENPDPEvaluateAccessBatchFallsBackToSingleEndpoint() {
 	t := suite.T()
 	server := newAuthZENTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

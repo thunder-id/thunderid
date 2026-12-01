@@ -126,6 +126,10 @@ func (s *authzenService) EvaluateAccessBatch(ctx context.Context, request Access
 	if len(request.Evaluations) == 0 {
 		return nil, &ErrorMissingEvaluations
 	}
+	semantic, svcErr := resolveEvaluationsSemantic(request.Options)
+	if svcErr != nil {
+		return nil, svcErr
+	}
 	authzEvaluations := make([]providers.AccessEvaluationRequest, 0, len(request.Evaluations))
 	responses := make([]AccessEvaluationResponse, len(request.Evaluations))
 	authzEvaluationIndexes := make([]int, 0, len(request.Evaluations))
@@ -134,7 +138,13 @@ func (s *authzenService) EvaluateAccessBatch(ctx context.Context, request Access
 	resourceServerIDsByIdentifier := make(map[string]string)
 	resolvedSubjects := make(map[string]Subject)
 	validActions := make(map[string]struct{})
-	for i, evaluation := range request.Evaluations {
+	for i, item := range request.Evaluations {
+		// Under deny_on_first_deny, an item denied before the RBAC call ends the response, so later
+		// items are neither resolved nor returned.
+		if semantic == evaluationsSemanticDenyOnFirstDeny && i > 0 && !queuedForRBAC(authzEvaluationIndexes, i-1) {
+			break
+		}
+		evaluation := applyEvaluationDefaults(request, item)
 		if svcErr := validateEvaluationRequest(evaluation); svcErr != nil {
 			responses[i] = AccessEvaluationResponse{
 				Decision: false,
@@ -228,7 +238,7 @@ func (s *authzenService) EvaluateAccessBatch(ctx context.Context, request Access
 
 	if len(authzEvaluations) == 0 {
 		return &AccessEvaluationsResponse{
-			Evaluations: responses,
+			Evaluations: truncateAtShortCircuit(responses, semantic),
 		}, nil
 	}
 
@@ -252,8 +262,65 @@ func (s *authzenService) EvaluateAccessBatch(ctx context.Context, request Access
 	}
 
 	return &AccessEvaluationsResponse{
-		Evaluations: responses,
+		Evaluations: truncateAtShortCircuit(responses, semantic),
 	}, nil
+}
+
+// resolveEvaluationsSemantic returns the batch's evaluations_semantic, execute_all when it names none.
+func resolveEvaluationsSemantic(options EvaluationsOptions) (string, *tidcommon.ServiceError) {
+	switch options.EvaluationsSemantic {
+	case "", evaluationsSemanticExecuteAll:
+		return evaluationsSemanticExecuteAll, nil
+	case evaluationsSemanticDenyOnFirstDeny, evaluationsSemanticPermitOnFirstPermit:
+		return options.EvaluationsSemantic, nil
+	default:
+		return "", &ErrorInvalidEvaluationsSemantic
+	}
+}
+
+// truncateAtShortCircuit drops the decisions after the first deny (deny_on_first_deny) or the first
+// permit (permit_on_first_permit). Under execute_all every decision is kept.
+func truncateAtShortCircuit(responses []AccessEvaluationResponse, semantic string) []AccessEvaluationResponse {
+	if semantic == evaluationsSemanticExecuteAll {
+		return responses
+	}
+	stopOn := semantic == evaluationsSemanticPermitOnFirstPermit
+	for i, response := range responses {
+		if response.Decision == stopOn {
+			return responses[:i+1]
+		}
+	}
+	return responses
+}
+
+// queuedForRBAC reports whether the item at index went to the RBAC call rather than being denied before it.
+func queuedForRBAC(authzEvaluationIndexes []int, index int) bool {
+	return len(authzEvaluationIndexes) > 0 && authzEvaluationIndexes[len(authzEvaluationIndexes)-1] == index
+}
+
+// applyEvaluationDefaults fills the subject, action, resource and context an evaluation leaves out
+// from the batch's top-level defaults. A member the evaluation does carry replaces the default whole.
+func applyEvaluationDefaults(
+	request AccessEvaluationsRequest, item AccessEvaluationsItem) AccessEvaluationRequest {
+	evaluation := AccessEvaluationRequest{
+		Subject:  request.Subject,
+		Resource: request.Resource,
+		Action:   request.Action,
+		Context:  request.Context,
+	}
+	if item.Subject != nil {
+		evaluation.Subject = *item.Subject
+	}
+	if item.Resource != nil {
+		evaluation.Resource = *item.Resource
+	}
+	if item.Action != nil {
+		evaluation.Action = *item.Action
+	}
+	if item.Context != nil {
+		evaluation.Context = item.Context
+	}
+	return evaluation
 }
 
 // SearchActions returns actions the subject is authorized to perform on the resource.
