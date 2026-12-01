@@ -326,8 +326,8 @@ catalogs:
       specifier: 16.0.1
       version: 16.0.1
     react-router:
-      specifier: 8.3.0
-      version: 8.3.0
+      specifier: 8.5.3
+      version: 8.5.3
     rimraf:
       specifier: 6.1.4
       version: 6.1.4
@@ -555,7 +555,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@docusaurus/module-type-aliases':
         specifier: 3.9.2
@@ -670,7 +670,7 @@ importers:
         version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -703,7 +703,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -920,7 +920,7 @@ importers:
         version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -983,7 +983,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       react-syntax-highlighter:
         specifier: ^16.1.0
         version: 16.1.1(react@19.2.9)
@@ -1212,7 +1212,7 @@ importers:
         version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -1272,7 +1272,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       yaml:
         specifier: 2.8.3
         version: 2.8.3
@@ -1393,7 +1393,7 @@ importers:
         version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -1420,7 +1420,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@codecov/vite-plugin':
         specifier: 'catalog:'
@@ -1553,7 +1553,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -1656,7 +1656,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -1855,7 +1855,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -1996,7 +1996,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2038,7 +2038,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -2225,7 +2225,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2426,7 +2426,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2531,7 +2531,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2639,7 +2639,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2741,7 +2741,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2780,7 +2780,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -2952,7 +2952,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -2994,7 +2994,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3172,7 +3172,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -3217,7 +3217,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3507,7 +3507,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -3597,7 +3597,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -3693,7 +3693,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -3732,7 +3732,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@playwright/test':
         specifier: 'catalog:'
@@ -3838,7 +3838,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -3956,7 +3956,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -4137,7 +4137,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -4714,7 +4714,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -4798,7 +4798,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -4882,7 +4882,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -4963,7 +4963,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -5070,7 +5070,7 @@ importers:
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
@@ -5178,7 +5178,7 @@ importers:
         version: 19.2.9(react@19.2.9)
       react-router:
         specifier: 'catalog:'
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@eslint/js':
         specifier: 9.39.1
@@ -5400,8 +5400,8 @@ importers:
         specifier: ^19.2.9
         version: 19.2.9(react@19.2.9)
       react-router:
-        specifier: 8.3.0
-        version: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        specifier: 8.5.3
+        version: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     devDependencies:
       '@vitejs/plugin-react':
         specifier: ^5.0.4
@@ -8489,6 +8489,9 @@ packages:
   '@preact/signals-core@1.14.2':
     resolution: {integrity: sha512-RZHdBj9ZF4n40Rp4jS052EHHjBWf96P9oNdXPfhQTovCuWY9iQn3Gq+gOTJSgBO9A/JBuPfMOWsSX/lIU9Pc/A==}
 
+  '@remix-run/route-pattern@0.22.1':
+    resolution: {integrity: sha512-czdGJWh09Lapvcqt7Vb09KlrU2PhRJ8xQaI+AItTuD9aDJ5MAgxnS38lnys6Ll+6RJEqPiaUqTwIQhVLwFvv+w==}
+
   '@replit/codemirror-css-color-picker@6.3.0':
     resolution: {integrity: sha512-19biDANghUm7Fz7L1SNMIhK48tagaWuCOHj4oPPxc7hxPGkTVY2lU/jVZ8tsbTKQPVG7BO2CBDzs7CBwb20t4A==}
     peerDependencies:
@@ -9776,7 +9779,7 @@ packages:
     resolution: {integrity: sha512-bdyo8rB3NnQbikdMpHaML9Z1OZPBu6fFOBo+OtxsBlvMJtysWskmBcnbIDhUqgC8tcxNv/a+BcV5U+2nQMm1OQ==}
     engines: {node: ^18.0.0 || ^20.0.0 || >=22.0.0}
     peerDependencies:
-      vite: 8.1.6
+      vite: '>=8.0.16'
 
   '@vitejs/plugin-react@5.2.0':
     resolution: {integrity: sha512-YmKkfhOAi3wsB1PhJq5Scj3GXMn3WvtQ/JC0xoopuHoXSdmtdStOpFrYaT1kie2YgFBcIe64ROzMYRjCrYOdYw==}
@@ -9790,7 +9793,7 @@ packages:
     peerDependencies:
       '@rolldown/plugin-babel': ^0.1.7 || ^0.2.0
       babel-plugin-react-compiler: ^1.0.0
-      vite: 8.1.6
+      vite: '>=8.0.16'
     peerDependenciesMeta:
       '@rolldown/plugin-babel':
         optional: true
@@ -9836,7 +9839,7 @@ packages:
     resolution: {integrity: sha512-fKShNpKZzupWZuY0z7egydvL0sqW4INEZBEExMBMAa6izlENEVHwoXgdaTCaBZ5fwlr4xf2o1wXC83n9RpO+NA==}
     peerDependencies:
       msw: ^2.4.9
-      vite: 8.1.6
+      vite: '>=8.0.16'
     peerDependenciesMeta:
       msw:
         optional: true
@@ -10725,8 +10728,8 @@ packages:
   crelt@1.0.6:
     resolution: {integrity: sha512-VQ2MBenTq1fWZUH9DJNGti7kKv6EeAuYr3cLwxUWhIu1baTaXh4Ib5W2CqHVqib4/MqbYGJqiL3Zb8GJZr3l4g==}
 
-  cross-spawn@7.0.6:
-    resolution: {integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==}
+  cross-spawn@7.1.2:
+    resolution: {integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==}
     engines: {node: '>= 8'}
 
   crypto-random-string@4.0.0:
@@ -14412,13 +14415,19 @@ packages:
     peerDependencies:
       react: '>=15'
 
-  react-router@8.3.0:
-    resolution: {integrity: sha512-qyPMvW83jGIct3yiieisxdk9M745anqhpIMKN5m1t6yBMfgVPpt77aHOqs5fUlEJRMCGffg9BaQLH9oPVOL7xQ==}
+  react-router@8.5.3:
+    resolution: {integrity: sha512-oPYDMFH4CFeJ8n2dKvKHPAByYQhEikuvUf6OruNMuxgrq2hvZn7jz0cO/IdFW//EH1a/Vcwi84v405B2Q/gxTw==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
+      '@types/react': '>=19.2.0'
+      '@types/react-dom': '>=19.2.0'
       react: '>=19.2.7'
       react-dom: '>=19.2.7'
     peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      '@types/react-dom':
+        optional: true
       react-dom:
         optional: true
 
@@ -15811,7 +15820,7 @@ packages:
       '@vitest/ui': 4.1.12
       happy-dom: '*'
       jsdom: '*'
-      vite: 8.1.6
+      vite: '>=8.0.16'
     peerDependenciesMeta:
       '@edge-runtime/vm':
         optional: true
@@ -19876,7 +19885,7 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.18.0)
       content-type: 1.0.5
       cors: 2.8.6
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       eventsource: 3.0.7
       eventsource-parser: 3.0.8
       express: 5.2.1(supports-color@10.2.2)
@@ -20464,6 +20473,8 @@ snapshots:
   '@popperjs/core@2.11.8': {}
 
   '@preact/signals-core@1.14.2': {}
+
+  '@remix-run/route-pattern@0.22.1': {}
 
   '@replit/codemirror-css-color-picker@6.3.0(@codemirror/language@6.12.3)(@codemirror/state@6.6.0)(@codemirror/view@6.42.1)':
     dependencies:
@@ -21279,12 +21290,12 @@ snapshots:
       jose: 6.2.3
       tslib: 2.8.1
 
-  '@thunderid/react-router@1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)':
+  '@thunderid/react-router@1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@thunderid/browser': 1.24.0
       '@thunderid/react': 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react: 19.2.9
-      react-router: 8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       tslib: 2.8.1
 
   '@thunderid/react@0.13.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
@@ -23121,7 +23132,7 @@ snapshots:
 
   crelt@1.0.6: {}
 
-  cross-spawn@7.0.6:
+  cross-spawn@7.1.2:
     dependencies:
       path-key: 3.1.1
       shebang-command: 2.0.0
@@ -24050,7 +24061,7 @@ snapshots:
       '@nodelib/fs.walk': 1.2.8
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0
@@ -24094,7 +24105,7 @@ snapshots:
       '@types/estree': 1.0.8
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0
@@ -24135,7 +24146,7 @@ snapshots:
       '@types/estree': 1.0.8
       ajv: 6.15.0
       chalk: 4.1.2
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       debug: 4.4.3(supports-color@10.2.2)
       escape-string-regexp: 4.0.0
       eslint-scope: 8.4.0
@@ -24250,7 +24261,7 @@ snapshots:
 
   execa@5.1.1:
     dependencies:
-      cross-spawn: 7.0.6
+      cross-spawn: 7.1.2
       get-stream: 6.0.1
       human-signals: 2.1.0
       is-stream: 2.0.1
@@ -27547,11 +27558,14 @@ snapshots:
       tiny-invariant: 1.3.3
       tiny-warning: 1.0.3
 
-  react-router@8.3.0(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
+  react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
     dependencies:
+      '@remix-run/route-pattern': 0.22.1
       cookie-es: 3.1.1
       react: 19.2.9
     optionalDependencies:
+      '@types/react': 19.2.14
+      '@types/react-dom': 19.2.3(@types/react@19.2.14)
       react-dom: 19.2.9(react@19.2.9)
 
   react-syntax-highlighter@16.1.1(react@19.2.9):
