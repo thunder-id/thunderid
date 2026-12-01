@@ -26,6 +26,7 @@ import (
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jti"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/runtimestore"
 	"github.com/thunder-id/thunderid/internal/system/cache"
@@ -38,6 +39,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/kmprovider"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm/pki"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
+	"github.com/thunder-id/thunderid/internal/vc/verifier"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
@@ -140,6 +143,10 @@ func New(mux *http.ServeMux, opts ...Option) *Engine {
 	_ = flowmeta.Initialize(mux, engineCtx.actorProvider, engineCtx.ouProvider,
 		engineCtx.designResolveProvider, engineCtx.i18nProvider)
 
+	if err := engineCtx.initOpenID4VP(mux); err != nil {
+		logger.Fatal(ctx, "Failed to initialize OpenID4VP verification", log.Error(err))
+	}
+
 	// Initialize flow core services.
 	flowConfig := flowconfig.Config{
 		Flow: engineCtx.flowConfig,
@@ -147,14 +154,15 @@ func New(mux *http.ServeMux, opts ...Option) *Engine {
 	flowFactory, graphCache := core.Initialize(engineCtx.cacheManager)
 	engineCtx.flowFactory = flowFactory
 	execDeps := executor.ExecutorDependencies{
-		FlowFactory:       engineCtx.flowFactory,
-		AttributeCacheSvc: engineCtx.attributeCacheService,
-		AuthZService:      engineCtx.authzProvider,
-		ConsentEnforcer:   engineCtx.consentProvider,
-		AuthnProvider:     authnProviderManager,
-		JWTService:        engineCtx.jwtService,
-		AuthAssertGen:     engineCtx.authAssertGen,
-		ResourceService:   engineCtx.resourceProvider,
+		FlowFactory:          engineCtx.flowFactory,
+		AttributeCacheSvc:    engineCtx.attributeCacheService,
+		AuthZService:         engineCtx.authzProvider,
+		ConsentEnforcer:      engineCtx.consentProvider,
+		AuthnProvider:        authnProviderManager,
+		JWTService:           engineCtx.jwtService,
+		AuthAssertGen:        engineCtx.authAssertGen,
+		ResourceService:      engineCtx.resourceProvider,
+		OpenID4VPVerifierSvc: engineCtx.openid4vpService,
 	}
 	interceptorDeps := interceptor.InterceptorDependencies{
 		FlowFactory:    engineCtx.flowFactory,
@@ -302,6 +310,50 @@ func (e *engineContext) applyCustomExecutors() error {
 	return nil
 }
 
+// initOpenID4VP initializes the trust anchor store, the VC verifier registry and the OpenID4VP
+// verifier service. OpenID4VP is optional: without a verifier client config provider it is not set up.
+func (e *engineContext) initOpenID4VP(mux *http.ServeMux) error {
+	if e.verifierClientConfigProvider == nil {
+		return nil
+	}
+	trustStore, err := truststore.Initialize(e.openid4vpConfig.TrustedAnchors, e.serverHome)
+	if err != nil {
+		return fmt.Errorf("failed to initialize trust anchor store: %w", err)
+	}
+	e.verifierRegistry = verifier.Initialize(trustStore, verifier.Config{
+		Leeway:           time.Duration(e.openid4vpConfig.LeewaySeconds) * time.Second,
+		KeyBindingMaxAge: time.Duration(e.openid4vpConfig.KeyBindingMaxAgeSeconds) * time.Second,
+	})
+	if err := e.registerVCVerifiers(); err != nil {
+		return fmt.Errorf("failed to register VC verifiers: %w", err)
+	}
+	e.openid4vpService, err = openid4vp.Initialize(mux, e.serverConfig.PublicURL, e.serverHome,
+		e.runtimeCryptoSvc, e.jwtService, e.openid4vpConfig, e.verifierClientConfigProvider,
+		e.runtimeStoreProvider, e.verifierRegistry)
+	if err != nil {
+		return fmt.Errorf("failed to initialize OpenID4VP verifier service: %w", err)
+	}
+	return nil
+}
+
+// registerVCVerifiers registers the VC verifiers with the verifier registry. A provided verifier
+// replaces the built-in verifier for its format.
+func (e *engineContext) registerVCVerifiers() error {
+	if len(e.vcVerifiers) == 0 {
+		return nil
+	}
+	if e.verifierRegistry == nil {
+		return errors.New("thunderidengine: verifier registry is nil")
+	}
+	for name, verifier := range e.vcVerifiers {
+		err := e.verifierRegistry.Register(name, verifier)
+		if err != nil {
+			return fmt.Errorf("failed to register VC verifier '%s': %w", name, err)
+		}
+	}
+	return nil
+}
+
 // buildOriginReader validates cfg and, if it carries any allowed origins, returns a
 // cors.ServerConfigReader that serves them as a static read-only layer with no writable layer.
 // An empty cfg returns a nil reader and no error: the caller then leaves the CORS dynamic matcher
@@ -353,6 +405,8 @@ type engineContext struct {
 	dpopVerifier          dpop.VerifierInterface
 	flowExecService       flowexec.FlowExecServiceInterface
 	attributeCacheService attributecache.AttributeCacheServiceInterface
+	openid4vpService      openid4vp.OpenID4VPServiceInterface
+	verifierRegistry      verifier.VCVerifierRegistryInterface
 
 	serverHome             string
 	runtimeTransientDBType string
@@ -368,22 +422,25 @@ type engineContext struct {
 	logConfig              engineconfig.LogConfig
 	attributeCacheConfig   engineconfig.AttributeCacheConfig
 	originConfig           engineconfig.OriginConfig
+	openid4vpConfig        engineconfig.OpenID4VPConfig
 
-	actorProvider             providers.ActorProvider
-	defaultAuthnProvider      providers.AuthnProviderInterface
-	customAuthnProviders      map[string]providers.CustomAuthnProvider
-	resourceProvider          providers.ResourceServerProvider
-	ouProvider                providers.OrganizationUnitProvider
-	designResolveProvider     providers.DesignProvider
-	flowProvider              providers.FlowProvider
-	i18nProvider              providers.I18nProvider
-	idpProvider               providers.IDPProvider
-	consentProvider           providers.ConsentProvider
-	customExecutors           map[string]providers.Executor
-	observabilitySvc          providers.ObservabilityProvider
-	authzProvider             providers.AuthorizationProvider
-	attestationProvider       providers.AttestationProvider
-	captchaValidationProvider providers.CaptchaValidationProvider
+	actorProvider                providers.ActorProvider
+	defaultAuthnProvider         providers.AuthnProviderInterface
+	customAuthnProviders         map[string]providers.CustomAuthnProvider
+	resourceProvider             providers.ResourceServerProvider
+	ouProvider                   providers.OrganizationUnitProvider
+	designResolveProvider        providers.DesignProvider
+	flowProvider                 providers.FlowProvider
+	i18nProvider                 providers.I18nProvider
+	idpProvider                  providers.IDPProvider
+	consentProvider              providers.ConsentProvider
+	customExecutors              map[string]providers.Executor
+	observabilitySvc             providers.ObservabilityProvider
+	authzProvider                providers.AuthorizationProvider
+	attestationProvider          providers.AttestationProvider
+	captchaValidationProvider    providers.CaptchaValidationProvider
+	verifierClientConfigProvider providers.VCVerifierClientConfigProvider
+	vcVerifiers                  map[string]providers.VCVerifierProvider
 
 	transactioner        providers.Transactioner
 	runtimeStoreProvider providers.RuntimeStoreProvider
@@ -460,6 +517,11 @@ func WithFlowConfig(config engineconfig.FlowConfig) Option {
 // WithObservabilityConfig supplies the observability configuration.
 func WithObservabilityConfig(config engineconfig.ObservabilityConfig) Option {
 	return func(c *engineContext) { c.observabilityConfig = config }
+}
+
+// WithOpenID4VPConfig supplies the OpenID4VP configuration.
+func WithOpenID4VPConfig(config engineconfig.OpenID4VPConfig) Option {
+	return func(c *engineContext) { c.openid4vpConfig = config }
 }
 
 // WithActorProvider supplies the actor provider.
@@ -569,4 +631,22 @@ func WithCaptchaValidationProvider(provider providers.CaptchaValidationProvider)
 // WithRuntimeCryptoProvider supplies the RuntimeCryptoProvider.
 func WithRuntimeCryptoProvider(provider kmprovider.RuntimeCryptoProvider) Option {
 	return func(c *engineContext) { c.runtimeCryptoSvc = provider }
+}
+
+// WithVerifierClientConfigProvider supplies the verifier client config provider. It is optional;
+// without it, OpenID4VP verification is not set up.
+func WithVerifierClientConfigProvider(provider providers.VCVerifierClientConfigProvider) Option {
+	return func(c *engineContext) { c.verifierClientConfigProvider = provider }
+}
+
+// WithVCVerifierProviders supplies the VC verifier providers to be registered with the engine.
+func WithVCVerifierProviders(verifiers map[string]providers.VCVerifierProvider) Option {
+	return func(c *engineContext) {
+		if c.vcVerifiers == nil {
+			c.vcVerifiers = make(map[string]providers.VCVerifierProvider, len(verifiers))
+		}
+		for name, v := range verifiers {
+			c.vcVerifiers[name] = v
+		}
+	}
 }

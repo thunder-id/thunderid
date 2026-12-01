@@ -5,14 +5,20 @@ package executor
 
 import (
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
-	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+)
+
+const (
+	// propertyKeyRequireUserCodeConfirmation is the node property that, when set to true, makes the
+	// verifier confirm a user code before completing a presentation that finished on another device.
+	propertyKeyRequireUserCodeConfirmation = "require_user_code_confirmation"
 )
 
 // openid4vpVerifier drives an OpenID4VP presentation as a flow step: it
@@ -30,15 +36,26 @@ func newOpenID4VPVerifier(
 	flowFactory core.FlowFactoryInterface, service openid4vp.OpenID4VPServiceInterface,
 	authnProvider providers.AuthnProviderManager,
 ) providers.Executor {
+	// The user code is one-time use, so a wrong code is not resubmitted by the next status poll.
+	defaultInputs := []providers.Input{
+		{
+			Ref:        "user_code_input",
+			Identifier: userInputUserCode,
+			Type:       providers.InputTypeOTP,
+			Required:   true,
+			OneTimeUse: true,
+		},
+	}
 	base := flowFactory.CreateExecutor(
 		ExecutorNameOpenID4VPVerify,
 		providers.ExecutorTypeAuthentication,
-		[]providers.Input{},
+		defaultInputs,
 		[]providers.Input{},
 		&providers.ExecutorMeta{
 			SupportedProperties: []providers.ExecutorSupportedProperties{
 				{Property: propertyKeyPresentationDefinitionID, IsRequired: true},
 				{Property: common.NodePropertyAllowAuthenticationWithoutLocalUser},
+				{Property: propertyKeyRequireUserCodeConfirmation},
 			},
 		},
 	)
@@ -78,7 +95,7 @@ func (e *openid4vpVerifier) initiate(
 		execResp.Error = &ErrOpenID4VPDefinitionNotConfigured
 		return execResp, nil
 	}
-	init, svcErr := e.service.Initiate(ctx.Context, definitionID)
+	init, svcErr := e.service.Initiate(ctx.Context, definitionID, requireUserCodeConfirmation(ctx))
 	if svcErr != nil {
 		logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
 			log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
@@ -89,6 +106,9 @@ func (e *openid4vpVerifier) initiate(
 
 	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = init.State
 	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI)
+	if init.Binding != "" {
+		execResp.AdditionalData[common.DataOpenID4VPBinding] = init.Binding
+	}
 	execResp.Status = providers.ExecUserInputRequired
 	return execResp, nil
 }
@@ -97,11 +117,18 @@ func (e *openid4vpVerifier) initiate(
 // properties, returning "" when the node has not configured one.
 func presentationDefinitionID(ctx *providers.NodeContext) string {
 	if ctx.NodeProperties != nil {
+		// TODO - Should we change this property name?
 		if v, ok := ctx.NodeProperties[propertyKeyPresentationDefinitionID].(string); ok {
 			return v
 		}
 	}
 	return ""
+}
+
+// requireUserCodeConfirmation reports whether the node sets require_user_code_confirmation to true.
+func requireUserCodeConfirmation(ctx *providers.NodeContext) bool {
+	require, ok := ctx.NodeProperties[propertyKeyRequireUserCodeConfirmation].(bool)
+	return ok && require
 }
 
 // setQRData populates the QR / deep-link payload for the client.
@@ -135,6 +162,8 @@ func (e *openid4vpVerifier) poll(
 		}
 		delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 		execResp.Status = providers.ExecComplete
+	case openid4vp.StatusUserCodeIssued:
+		e.confirmUserCode(ctx, state, execResp, logger)
 	case openid4vp.StatusFailed:
 		logger.Debug(ctx.Context, "OpenID4VP presentation verification failed",
 			log.String("reason", rs.FailureReason))
@@ -146,14 +175,59 @@ func (e *openid4vpVerifier) poll(
 				Params:       map[string]string{"reason": rs.FailureReason},
 			})
 	default:
-		// Still pending: keep the state, re-emit the QR data so the wait view
-		// keeps rendering it across polls, and keep the client polling.
+		// Still waiting on the wallet, or on the response_code exchange after StatusVerified: keep
+		// the state, re-emit the QR data so the wait view keeps rendering it across polls, and keep
+		// the client polling.
 		execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
-		setQRData(execResp, rs.ClientID, rs.RequestURI,
-			openid4vp.WalletAuthorizationURI(rs.ClientID, rs.RequestURI))
+		setQRData(execResp, rs.ClientID, rs.RequestURI, rs.WalletURI)
 		execResp.Status = providers.ExecUserInputRequired
 	}
 	return execResp, nil
+}
+
+// confirmUserCode asks for the user code shown on the wallet device and, once it is entered and
+// confirmed, authenticates the verified holder.
+func (e *openid4vpVerifier) confirmUserCode(
+	ctx *providers.NodeContext, state string, execResp *providers.ExecutorResponse, logger *log.Logger,
+) {
+	userCode, _ := ctx.ConsumeInput(userInputUserCode)
+	if userCode == "" {
+		e.requestUserCode(state, execResp, nil)
+		return
+	}
+
+	rs, svcErr := e.service.ConfirmUserCode(ctx.Context, state, userCode)
+	if svcErr != nil {
+		switch svcErr.Code {
+		case openid4vp.ErrorInvalidUserCode.Code:
+			e.requestUserCode(state, execResp, &ErrOpenID4VPInvalidUserCode)
+		default:
+			logger.Debug(ctx.Context, "OpenID4VP user code confirmation failed",
+				log.String("errorCode", svcErr.Code))
+			execResp.Status = providers.ExecFailure
+			execResp.Error = &ErrOpenID4VPUserCodeRejected
+		}
+		return
+	}
+
+	e.authenticate(ctx, rs, execResp, logger)
+	if execResp.Status == providers.ExecFailure {
+		return
+	}
+	delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
+	execResp.Status = providers.ExecComplete
+}
+
+// requestUserCode keeps the request state and asks the client for the user code, with an optional
+// error for a wrong code.
+func (e *openid4vpVerifier) requestUserCode(
+	state string, execResp *providers.ExecutorResponse, svcErr *tidcommon.ServiceError,
+) {
+	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
+	execResp.AdditionalData[common.DataOpenID4VPUserCodeRequired] = dataValueTrue
+	execResp.Inputs = e.GetDefaultInputs()
+	execResp.Error = svcErr
+	execResp.Status = providers.ExecUserInputRequired
 }
 
 // authenticate passes the verified presentation result through the authn provider
@@ -169,15 +243,22 @@ func (e *openid4vpVerifier) authenticate(
 		execResp.Error = &ErrOpenID4VPVerificationFailed
 		return
 	}
+	identifiers := map[string]interface{}{
+		"username": rs.Result.Subject,
+	}
 	credentials := map[string]interface{}{
 		authnprovidercm.CredentialTypeOpenID4VP: &authncommon.OpenID4VPCredential{
-			Subject: rs.Result.Subject,
-			Claims:  rs.Result.Claims,
+			Format:               rs.Result.Format,
+			Type:                 rs.Result.Type,
+			Subject:              rs.Result.Subject,
+			Claims:               rs.Result.Claims,
+			KeyBindingThumbprint: rs.Result.KeyBindingThumbprint,
+			ValidatedVP:          rs.ValidatedVP,
 		},
 	}
 
 	authUser, authenticatedClaims, svcErr := e.authnProvider.AuthenticateUser(
-		ctx.Context, nil, credentials, nil, nil, execResp.AuthUser)
+		ctx.Context, identifiers, credentials, nil, nil, execResp.AuthUser)
 	execResp.AuthUser = authUser
 	if svcErr != nil {
 		logger.Debug(ctx.Context, "OpenID4VP authentication through provider failed",

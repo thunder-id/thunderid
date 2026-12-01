@@ -462,12 +462,12 @@ configuration:
   # Leave signingKeyId empty to keep the verifier signing engine disabled.
   openid4vp:
     # Scheme used to derive the verifier client_id from the signing certificate.
-    # One of: "x509_hash", "x509_san_dns", "redirect_uri".
+    # One of: "x509_hash", "x509_san_dns", "redirect_uri", "pre-registered".
     clientIdScheme: "x509_san_dns"
+    # Verifier client_id registered with the wallets. Required for, and used only with, "pre-registered".
+    clientId: ""
     # Key ID (from crypto.keys) used to sign the request object. Empty disables OpenID4VP.
     signingKeyId: ""
-    # Ephemeral key ID (from crypto.keys) used for response encryption.
-    ephemeralKeyId: "vp-enc"
     # Supported response encryption (JWE enc) values.
     responseEncValues:
       - "A128GCM"

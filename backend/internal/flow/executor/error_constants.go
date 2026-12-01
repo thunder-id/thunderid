@@ -1117,6 +1117,36 @@ var (
 		},
 	}
 
+	// ErrOpenID4VPInvalidUserCode is returned when the entered OpenID4VP user code is wrong and the user
+	// can try again.
+	ErrOpenID4VPInvalidUserCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1121",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_invalid_user_code",
+			DefaultValue: "Invalid user code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_invalid_user_code_desc",
+			DefaultValue: "The code does not match the code shown on your wallet device",
+		},
+	}
+
+	// ErrOpenID4VPUserCodeRejected is returned when the OpenID4VP user code expired or too many wrong
+	// codes were entered.
+	ErrOpenID4VPUserCodeRejected = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1122",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_user_code_rejected",
+			DefaultValue: "User code confirmation failed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_user_code_rejected_desc",
+			DefaultValue: "The user code expired or too many wrong codes were entered. Start again",
+		},
+	}
+
 	// ErrProvisioningAttributeConflict is returned when user provisioning fails due to an attribute conflict.
 	ErrProvisioningAttributeConflict = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
