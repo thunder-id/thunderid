@@ -5,16 +5,18 @@ package session
 
 import sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 
-// toSessionResponse maps a session and its participants to the API view, filling in the resolved names and
-// logos. A value missing from displays or apps is left out.
-func toSessionResponse(sess sessionDetail, displays map[string]string, apps map[string]appDisplay) sessionResponse {
+// toSessionResponse maps a session and its participants to the API view, filling in the resolved names, logos
+// and participant categories. A value missing from displays or participantDisplays is left out.
+func toSessionResponse(sess sessionDetail, displays map[string]string,
+	participantDisplays map[string]participantDisplay) sessionResponse {
 	participants := make([]participantResponse, 0, len(sess.Participants))
 	for _, p := range sess.Participants {
 		participants = append(participants, participantResponse{
 			AppID:         p.AppID,
 			OUID:          p.OUID,
-			AppName:       apps[p.AppID].name,
-			AppLogoURL:    apps[p.AppID].logoURL,
+			Type:          participantDisplays[p.AppID].category,
+			AppName:       participantDisplays[p.AppID].name,
+			AppLogoURL:    participantDisplays[p.AppID].logoURL,
 			FirstJoinedAt: sysutils.FormatRFC3339(p.FirstJoinedAt),
 			LastActiveAt:  sysutils.FormatRFC3339(p.LastActiveAt),
 		})
@@ -40,8 +42,8 @@ func toSessionResponse(sess sessionDetail, displays map[string]string, apps map[
 // reports for each participant what ending it did to its grants and how it was asked to sign the subject out. An
 // application no listener asked takes no sign-out request.
 func toRevokedSessionResponse(ended endedSession, displays map[string]string,
-	apps map[string]appDisplay) sessionResponse {
-	resp := toSessionResponse(ended.sessionDetail, displays, apps)
+	participantDisplays map[string]participantDisplay) sessionResponse {
+	resp := toSessionResponse(ended.sessionDetail, displays, participantDisplays)
 	for i, p := range ended.Participants {
 		resp.Participants[i].Credentials = credentialsNoneHeld
 		if ended.familiesRevoked && p.TokenFamilyID != "" {

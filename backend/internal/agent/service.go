@@ -3394,7 +3394,7 @@ func setLogoProperty(client *inboundmodel.InboundClient, logoURL string) {
 	if client.Properties == nil {
 		client.Properties = map[string]interface{}{}
 	}
-	client.Properties[propLogoURL] = logoURL
+	client.Properties[serverconst.LogoURLPropertyName] = logoURL
 }
 
 // logoURLFromProperties reads the logo URL from an inbound client's PROPERTIES blob.
@@ -3402,7 +3402,7 @@ func logoURLFromProperties(props map[string]interface{}) string {
 	if props == nil {
 		return ""
 	}
-	if logoURL, ok := props[propLogoURL].(string); ok {
+	if logoURL, ok := props[serverconst.LogoURLPropertyName].(string); ok {
 		return logoURL
 	}
 	return ""

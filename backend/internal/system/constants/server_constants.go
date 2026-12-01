@@ -87,6 +87,9 @@ const (
 	SubTypeClaimName = "sub_type"
 )
 
+// LogoURLPropertyName is the inbound client property that holds an application's or an agent's logo URL.
+const LogoURLPropertyName = "logo_url"
+
 // CRLF is the carriage return and line feed sequence that ends a line in text-based wire protocols
 // such as SMTP and HTTP.
 const CRLF = "\r\n"

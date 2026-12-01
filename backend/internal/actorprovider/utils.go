@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -97,7 +98,7 @@ func BuildApplicationMetadata(
 	}
 	meta.Name = entityDisplayName(entity, readEntitySystemAttributes(entity))
 	if props != nil {
-		if v, ok := props["logo_url"].(string); ok {
+		if v, ok := props[serverconst.LogoURLPropertyName].(string); ok {
 			meta.LogoURL = v
 		}
 		if v, ok := props["url"].(string); ok {

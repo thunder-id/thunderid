@@ -588,7 +588,7 @@ func (suite *AgentServiceTestSuite) TestCreateAgent_WithLogo_PersistsLogoPropert
 	suite.Require().NotNil(resp)
 	assert.Equal(suite.T(), testAgentLogo, resp.LogoURL)
 	suite.Require().NotNil(capturedClient)
-	assert.Equal(suite.T(), testAgentLogo, capturedClient.Properties[propLogoURL])
+	assert.Equal(suite.T(), testAgentLogo, capturedClient.Properties[serverconst.LogoURLPropertyName])
 }
 
 func (suite *AgentServiceTestSuite) TestCreateAgent_InvalidLogoURL() {
@@ -904,7 +904,7 @@ func (suite *AgentServiceTestSuite) TestGetAgent_ReturnsLogoFromProperties() {
 	inboundRec := &inboundmodel.InboundClient{
 		ID:         testAgentID,
 		AuthFlowID: "flow-1",
-		Properties: map[string]interface{}{propLogoURL: testAgentLogo},
+		Properties: map[string]interface{}{serverconst.LogoURLPropertyName: testAgentLogo},
 	}
 	clearMockCalls(mockInbound, "GetInboundClientByEntityID")
 	mockInbound.On("GetInboundClientByEntityID", mock.Anything, testAgentID).Return(inboundRec, nil)
@@ -1016,7 +1016,7 @@ func (suite *AgentServiceTestSuite) TestGetAgentList_ReturnsLogoFromInboundClien
 	mockInbound.On("GetInboundClientByEntityID", mock.Anything, testAgentID).
 		Return(&inboundmodel.InboundClient{
 			ID:         testAgentID,
-			Properties: map[string]interface{}{propLogoURL: testAgentLogo},
+			Properties: map[string]interface{}{serverconst.LogoURLPropertyName: testAgentLogo},
 		}, nil)
 
 	resp, svcErr := svc.GetAgentList(context.Background(), 0, 0, nil, false)
@@ -3210,7 +3210,7 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_SetsLogoProperty() {
 	suite.Require().NotNil(resp)
 	assert.Equal(suite.T(), testAgentLogo, resp.LogoURL)
 	suite.Require().NotNil(capturedClient)
-	assert.Equal(suite.T(), testAgentLogo, capturedClient.Properties[propLogoURL])
+	assert.Equal(suite.T(), testAgentLogo, capturedClient.Properties[serverconst.LogoURLPropertyName])
 }
 
 func (suite *AgentServiceTestSuite) TestUpdateAgent_PopulatesOUHandle_SkipsWhenOUIDEmpty() {
