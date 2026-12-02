@@ -17,12 +17,15 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 )
 
 type HandlerTestSuite struct {
 	suite.Suite
-	store *sessionStoreMock
-	mux   *http.ServeMux
+	store    *sessionStoreMock
+	entities *entitymock.EntityServiceInterfaceMock
+	mux      *http.ServeMux
 }
 
 func TestHandlerTestSuite(t *testing.T) {
@@ -35,9 +38,16 @@ func (s *HandlerTestSuite) SetupSuite() {
 
 func (s *HandlerTestSuite) SetupTest() {
 	s.store = newSessionStoreMock(s.T())
+	s.entities = entitymock.NewEntityServiceInterfaceMock(s.T())
 	s.mux = http.NewServeMux()
-	registerRoutes(s.mux, newSessionMgtHandler(&service{store: s.store, timeouts: defaultTimeouts(s.T()),
-		logger: log.GetLogger()}))
+	registerRoutes(s.mux, newSessionMgtHandler(&service{store: s.store, entities: s.entities,
+		timeouts: defaultTimeouts(s.T()), logger: log.GetLogger()}))
+}
+
+// expectSubject makes the read of the subject a userId or agentId filter names find an entity of the category.
+func (s *HandlerTestSuite) expectSubject(id string, category providers.EntityCategory) {
+	s.entities.EXPECT().GetEntityProfile(mock.Anything, id).
+		Return(&providers.Entity{ID: id, Category: category}, nil).Once()
 }
 
 func (s *HandlerTestSuite) serve(r *http.Request) *httptest.ResponseRecorder {
@@ -77,6 +87,7 @@ func (s *HandlerTestSuite) TestList_PassesTheFilterAndPage() {
 }
 
 func (s *HandlerTestSuite) TestList_DefaultPage() {
+	s.expectSubject("user-1", providers.EntityCategoryUser)
 	s.store.EXPECT().CountLiveBySubject(mock.Anything, "user-1", noOU, mock.Anything).Return(1, nil)
 	s.store.EXPECT().ListLiveBySubject(mock.Anything, "user-1", noOU, mock.Anything, 30, 0).Return([]Session{}, nil)
 	s.store.EXPECT().ListBySessionIDs(mock.Anything, []string{}).Return(nil, nil)
@@ -84,6 +95,22 @@ func (s *HandlerTestSuite) TestList_DefaultPage() {
 	w := s.serve(adminRequest("/sessions?userId=user-1"))
 
 	s.Equal(http.StatusOK, w.Code)
+}
+
+func (s *HandlerTestSuite) TestList_PassesTheAgentFilter() {
+	s.expectSubject("agent-1", providers.EntityCategoryAgent)
+	s.store.EXPECT().CountLiveBySubject(mock.Anything, "agent-1", noOU, mock.Anything).Return(45, nil)
+	s.store.EXPECT().ListLiveBySubject(mock.Anything, "agent-1", noOU, mock.Anything, 20, 0).
+		Return([]Session{}, nil)
+	s.store.EXPECT().ListBySessionIDs(mock.Anything, []string{}).Return(nil, nil)
+
+	w := s.serve(adminRequest("/sessions?agentId=agent-1&limit=20"))
+
+	s.Equal(http.StatusOK, w.Code)
+	var body sessionListResponse
+	s.Require().NoError(json.Unmarshal(w.Body.Bytes(), &body))
+	s.Equal(45, body.TotalResults)
+	s.Contains(w.Body.String(), "agentId=agent-1", "the pagination links keep the filter")
 }
 
 func (s *HandlerTestSuite) TestList_InvalidPagination() {
@@ -109,17 +136,20 @@ func (s *HandlerTestSuite) TestList_InvalidPagination() {
 }
 
 func (s *HandlerTestSuite) TestList_ServiceErrors() {
-	s.Run("client error", func() {
-		w := s.serve(adminRequest("/sessions?userId=u&appId=a"))
-		s.Equal(http.StatusBadRequest, w.Code)
-		s.Contains(w.Body.String(), ErrorInvalidListFilter.Code)
-	})
+	for _, query := range []string{"?userId=u&appId=a", "?userId=u&agentId=g", "?agentId=g&appId=a"} {
+		s.Run("client error "+query, func() {
+			w := s.serve(adminRequest("/sessions" + query))
+			s.Equal(http.StatusBadRequest, w.Code)
+			s.Contains(w.Body.String(), ErrorInvalidListFilter.Code)
+		})
+	}
 	s.Run("unauthorized", func() {
 		w := s.serve(userRequest("/sessions?userId=u"))
 		s.Equal(http.StatusForbidden, w.Code)
 		s.Contains(w.Body.String(), tidcommon.ErrorUnauthorized.Code)
 	})
 	s.Run("server error", func() {
+		s.expectSubject("u", providers.EntityCategoryUser)
 		s.store.EXPECT().CountLiveBySubject(mock.Anything, "u", noOU, mock.Anything).
 			Return(0, errors.New("db down")).Once()
 		w := s.serve(adminRequest("/sessions?userId=u"))
@@ -133,13 +163,16 @@ func (s *HandlerTestSuite) TestSelfList() {
 		Return(&Participant{OUID: "ou-1"}, nil)
 	s.store.EXPECT().CountLiveBySubject(mock.Anything, "user-1", new("ou-1"), mock.Anything).Return(1, nil)
 	s.store.EXPECT().ListLiveBySubject(mock.Anything, "user-1", new("ou-1"), mock.Anything, 10, 0).
-		Return([]Session{{SessionID: "sess-1"}}, nil)
+		Return([]Session{{SessionID: "sess-1", SubjectID: "user-1"}}, nil)
 	s.store.EXPECT().ListBySessionIDs(mock.Anything, []string{"sess-1"}).Return(nil, nil)
+	s.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").
+		Return(&providers.Entity{ID: "user-1", Category: providers.EntityCategoryUser}, nil)
 
 	w := s.serve(selfRequest("/users/me/sessions?limit=10"))
 
 	s.Equal(http.StatusOK, w.Code)
 	s.Contains(w.Body.String(), `"id":"sess-1"`)
+	s.Contains(w.Body.String(), `"subjectType":"user"`)
 }
 
 func (s *HandlerTestSuite) TestSelfList_Errors() {
@@ -190,18 +223,27 @@ func (s *HandlerTestSuite) TestRevoke_ByID() {
 	})
 }
 
-func (s *HandlerTestSuite) TestRevoke_ByUser() {
+func (s *HandlerTestSuite) TestRevoke_BySubject() {
 	s.Run("none to revoke", func() {
+		s.expectSubject("user-1", providers.EntityCategoryUser)
 		s.store.EXPECT().ListAllLiveBySubject(mock.Anything, "user-1", mock.Anything).Return([]Session{}, nil).Once()
 		w := s.serve(deleteRequest(adminRequest("/sessions?userId=user-1")))
 		s.Equal(http.StatusNoContent, w.Code)
 		s.Empty(w.Body.String())
 	})
-	s.Run("missing userId", func() {
-		w := s.serve(deleteRequest(adminRequest("/sessions?userId=%20")))
-		s.Equal(http.StatusBadRequest, w.Code)
-		s.Contains(w.Body.String(), ErrorMissingUserID.Code)
+	s.Run("an agent's, none to revoke", func() {
+		s.expectSubject("agent-1", providers.EntityCategoryAgent)
+		s.store.EXPECT().ListAllLiveBySubject(mock.Anything, "agent-1", mock.Anything).Return([]Session{}, nil).Once()
+		w := s.serve(deleteRequest(adminRequest("/sessions?agentId=agent-1")))
+		s.Equal(http.StatusNoContent, w.Code)
 	})
+	for _, query := range []string{"?userId=%20", "?appId=a", "?userId=u&agentId=g"} {
+		s.Run("invalid filter "+query, func() {
+			w := s.serve(deleteRequest(adminRequest("/sessions" + query)))
+			s.Equal(http.StatusBadRequest, w.Code)
+			s.Contains(w.Body.String(), errorInvalidRevokeFilter.Code)
+		})
+	}
 }
 
 func (s *HandlerTestSuite) TestRevokeSelf_ByID() {

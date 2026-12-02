@@ -13,11 +13,11 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
 	"slices"
-	"strings"
 	"time"
 
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
@@ -926,47 +926,73 @@ func (s *service) getSubjectParticipantByTokenFamily(ctx context.Context, subjec
 	return participant, nil
 }
 
-// ListSessions returns one page of the live sessions of a user (userID) or of an application (appID). Exactly
-// one of them must be given.
-func (s *service) ListSessions(ctx context.Context, userID, appID string, limit, offset int) (
+// ListSessions returns one page of the live sessions of a user (userID), of an agent (agentID) or of an
+// application (appID). Exactly one of them must be given.
+func (s *service) ListSessions(ctx context.Context, userID, agentID, appID string, limit, offset int) (
 	*sessionListResponse, *tidcommon.ServiceError) {
-	userID = strings.TrimSpace(userID)
-	appID = strings.TrimSpace(appID)
-	if (userID == "") == (appID == "") {
+	filters := sessionFilters(userID, agentID, appID)
+	if len(filters) != 1 {
 		return nil, &ErrorInvalidListFilter
 	}
+	filter := filters[0]
 	ouID, svcErr := s.confinedOU(ctx)
 	if svcErr != nil {
 		return nil, svcErr
 	}
 
-	var (
-		page       *sessionPage
-		err        error
-		extraQuery string
-	)
-	now := time.Now().UTC()
-	if userID != "" {
-		page, err = s.listLiveBySubject(ctx, userID, ouID, now, limit, offset)
-		extraQuery = "&userId=" + url.QueryEscape(userID)
-	} else {
-		page, err = s.listLiveByApp(ctx, appID, ouID, now, limit, offset)
-		extraQuery = "&appId=" + url.QueryEscape(appID)
-	}
+	page, subjects, err := s.listLive(ctx, filter, ouID, time.Now().UTC(), limit, offset)
 	if err != nil {
 		s.logger.Error(ctx, "Failed to list sessions", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	displays := s.subjectDisplays(ctx, page.Sessions)
 	// A session permission doesn't let the caller read participants, so they are read as the runtime.
 	participants := s.participantDisplays(security.WithRuntimeContext(ctx), page.Sessions)
 	sessions := make([]sessionResponse, 0, len(page.Sessions))
 	for _, sess := range page.Sessions {
-		sessions = append(sessions, toSessionResponse(sess, displays, participants))
+		sessions = append(sessions, toSessionResponse(sess, subjects, participants))
 	}
 
-	return s.buildListResponse(sessions, page.TotalResults, "/sessions", limit, offset, extraQuery), nil
+	return s.buildListResponse(sessions, page.TotalResults, "/sessions", limit, offset,
+		"&"+filter.param+"="+url.QueryEscape(filter.id)), nil
+}
+
+// listLive returns one page of the live sessions at now that the filter matches, with their subjects resolved: those
+// an application has joined, or those of a subject. A subject filter whose ID names another kind matches none.
+func (s *service) listLive(ctx context.Context, filter sessionFilter, ouID *string, now time.Time,
+	limit, offset int) (*sessionPage, map[string]subjectDisplay, error) {
+	if filter.category == "" {
+		page, err := s.listLiveByApp(ctx, filter.id, ouID, now, limit, offset)
+		if err != nil {
+			return nil, nil, err
+		}
+		return page, s.subjectDisplays(ctx, page.Sessions), nil
+	}
+	subject, matches, err := s.filterSubject(ctx, filter)
+	if err != nil {
+		return nil, nil, err
+	}
+	if !matches {
+		return &sessionPage{Sessions: []sessionDetail{}}, nil, nil
+	}
+	page, err := s.listLiveBySubject(ctx, filter.id, ouID, now, limit, offset)
+	if err != nil {
+		return nil, nil, err
+	}
+	return page, s.filterSubjectDisplays(ctx, subject, len(page.Sessions)), nil
+}
+
+// filterSubject reads the subject a userId or agentId filter names, which matches unless it's another kind of
+// entity. A subject that no longer exists matches without an entity, so its sessions can still be ended.
+func (s *service) filterSubject(ctx context.Context, filter sessionFilter) (*providers.Entity, bool, error) {
+	subject, err := s.entities.GetEntityProfile(ctx, filter.id)
+	if errors.Is(err, entity.ErrEntityNotFound) {
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to read the session subject: %w", err)
+	}
+	return subject, subject.Category == filter.category, nil
 }
 
 // ListOwnSessions returns one page of the authenticated caller's own live sessions, with the one behind the
@@ -989,11 +1015,12 @@ func (s *service) ListOwnSessions(ctx context.Context, limit, offset int) (
 		return nil, &tidcommon.InternalServerError
 	}
 
-	// Only the participants are resolved, as the runtime, since the caller may not be allowed to read them.
+	// The caller may not be allowed to read the participants, so they are read as the runtime.
+	subjects := s.ownSubjectDisplays(ctx, subject, len(page.Sessions))
 	participants := s.participantDisplays(security.WithRuntimeContext(ctx), page.Sessions)
 	sessions := make([]sessionResponse, 0, len(page.Sessions))
 	for _, sess := range page.Sessions {
-		resp := toSessionResponse(sess, nil, participants)
+		resp := toSessionResponse(sess, subjects, participants)
 		isCurrent := isCurrentSession(sess, tokenFamilyID)
 		resp.IsCurrent = &isCurrent
 		sessions = append(sessions, resp)
@@ -1018,28 +1045,36 @@ func (s *service) RevokeSession(ctx context.Context, sessionID string) (*session
 		s.logger.Error(ctx, "Failed to revoke session", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
-	return s.revocationResponse(ctx, ended, ouID, true), nil
+	return s.revocationResponse(ctx, ended, ouID, s.endedSubjectDisplays(ctx, ended)), nil
 }
 
-// RevokeUserSessions ends the user's live sessions, SSO and direct, confined as RevokeSession is, and returns them
-// as RevokeSession does.
-func (s *service) RevokeUserSessions(ctx context.Context, userID string) (*sessionRevocationResponse,
+// RevokeSubjectSessions ends the live sessions, SSO and direct, of a user (userID) or an agent (agentID), confined and
+// returned as RevokeSession does. Exactly one of them must be given.
+func (s *service) RevokeSubjectSessions(ctx context.Context, userID, agentID string) (*sessionRevocationResponse,
 	*tidcommon.ServiceError) {
-	userID = strings.TrimSpace(userID)
-	if userID == "" {
-		return nil, &ErrorMissingUserID
+	filters := sessionFilters(userID, agentID, "")
+	if len(filters) != 1 {
+		return nil, &errorInvalidRevokeFilter
 	}
 	ouID, svcErr := s.confinedOU(ctx)
 	if svcErr != nil {
 		return nil, svcErr
 	}
 
-	ended, err := s.revokeBySubject(ctx, userID, ouID, "")
+	subject, matches, err := s.filterSubject(ctx, filters[0])
 	if err != nil {
-		s.logger.Error(ctx, "Failed to revoke user sessions", log.Error(err))
+		s.logger.Error(ctx, "Failed to read the session subject", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
-	return s.revocationResponse(ctx, ended, ouID, true), nil
+	if !matches {
+		return &sessionRevocationResponse{Sessions: []sessionResponse{}}, nil
+	}
+	ended, err := s.revokeBySubject(ctx, filters[0].id, ouID, "")
+	if err != nil {
+		s.logger.Error(ctx, "Failed to revoke subject sessions", log.Error(err))
+		return nil, &tidcommon.InternalServerError
+	}
+	return s.revocationResponse(ctx, ended, ouID, s.filterSubjectDisplays(ctx, subject, len(ended))), nil
 }
 
 // RevokeOwnSession ends one of the sessions the caller's own list shows and returns it, as that list shows it. Any
@@ -1173,11 +1208,10 @@ func (s *service) revokeBySubject(ctx context.Context, subjectID string, ouID *s
 	return ended, nil
 }
 
-// revocationResponse builds the body of a revocation from the sessions it ended. A non-nil ouID shows only the
-// participants signed in under that organization unit, as the listing does, and withDisplays resolves the users'
-// display names.
+// revocationResponse builds the body of a revocation from the sessions it ended, with their subjects resolved. A
+// non-nil ouID shows only the participants signed in under that organization unit, as the listing does.
 func (s *service) revocationResponse(ctx context.Context, ended []endedSession, ouID *string,
-	withDisplays bool) *sessionRevocationResponse {
+	subjects map[string]subjectDisplay) *sessionRevocationResponse {
 	shown := make([]endedSession, 0, len(ended))
 	details := make([]sessionDetail, 0, len(ended))
 	for _, result := range ended {
@@ -1189,15 +1223,11 @@ func (s *service) revocationResponse(ctx context.Context, ended []endedSession, 
 		details = append(details, result.sessionDetail)
 	}
 
-	var displays map[string]string
-	if withDisplays {
-		displays = s.subjectDisplays(ctx, details)
-	}
 	// The caller may not be allowed to read participants, so they are read as the runtime, as in the listing.
 	participants := s.participantDisplays(security.WithRuntimeContext(ctx), details)
 	sessions := make([]sessionResponse, 0, len(shown))
 	for _, result := range shown {
-		sessions = append(sessions, toRevokedSessionResponse(result, displays, participants))
+		sessions = append(sessions, toRevokedSessionResponse(result, subjects, participants))
 	}
 	return &sessionRevocationResponse{Sessions: sessions}
 }
@@ -1207,7 +1237,7 @@ func (s *service) revocationResponse(ctx context.Context, ended []endedSession, 
 // the caller's access token was issued in marked as current.
 func (s *service) ownRevocationResponse(ctx context.Context, ended []endedSession, ouID,
 	tokenFamilyID string) *sessionRevocationResponse {
-	resp := s.revocationResponse(ctx, ended, &ouID, false)
+	resp := s.revocationResponse(ctx, ended, &ouID, s.ownSubjectDisplays(ctx, security.GetSubject(ctx), len(ended)))
 	for i := range resp.Sessions {
 		isCurrent := isCurrentSession(ended[i].sessionDetail, tokenFamilyID)
 		resp.Sessions[i].IsCurrent = &isCurrent
@@ -1215,9 +1245,9 @@ func (s *service) ownRevocationResponse(ctx context.Context, ended []endedSessio
 	return resp
 }
 
-// subjectDisplays resolves the display name of each distinct user or agent across the sessions in one read.
-// A subject that can't be found, or a failed read, leaves the name out.
-func (s *service) subjectDisplays(ctx context.Context, sessions []sessionDetail) map[string]string {
+// subjectDisplays resolves the type and display name of each distinct user or agent across the sessions in one read.
+// A subject that can't be found, or a failed read, leaves both out.
+func (s *service) subjectDisplays(ctx context.Context, sessions []sessionDetail) map[string]subjectDisplay {
 	seen := make(map[string]bool, len(sessions))
 	subjectIDs := make([]string, 0, len(sessions))
 	for _, sess := range sessions {
@@ -1231,10 +1261,61 @@ func (s *service) subjectDisplays(ctx context.Context, sessions []sessionDetail)
 	}
 	subjects, err := s.entities.GetEntitiesByIDs(ctx, subjectIDs)
 	if err != nil {
-		s.logger.Warn(ctx, "Failed to read the session subjects for their display names", log.Error(err))
+		s.logger.Warn(ctx, "Failed to read the session subjects for their types and display names", log.Error(err))
 		return nil
 	}
-	return entitytype.ResolveEntityDisplays(ctx, subjects, s.entityTypes, s.logger)
+	return s.resolveSubjectDisplays(ctx, subjects, true)
+}
+
+// endedSubjectDisplays resolves the subjects of the sessions a revocation ended, as subjectDisplays does.
+func (s *service) endedSubjectDisplays(ctx context.Context, ended []endedSession) map[string]subjectDisplay {
+	details := make([]sessionDetail, 0, len(ended))
+	for _, result := range ended {
+		details = append(details, result.sessionDetail)
+	}
+	return s.subjectDisplays(ctx, details)
+}
+
+// ownSubjectDisplays resolves the type of the caller, the subject of every session of its own, without its name, once
+// there are sessions to show. A caller that can't be read gets none.
+func (s *service) ownSubjectDisplays(ctx context.Context, subjectID string, sessions int) map[string]subjectDisplay {
+	if sessions == 0 {
+		return nil
+	}
+	subject, err := s.entities.GetEntityProfile(ctx, subjectID)
+	if err != nil {
+		if !errors.Is(err, entity.ErrEntityNotFound) {
+			s.logger.Warn(ctx, "Failed to read the caller for their type", log.Error(err))
+		}
+		return nil
+	}
+	return s.resolveSubjectDisplays(ctx, []providers.Entity{*subject}, false)
+}
+
+// filterSubjectDisplays resolves the type and display name of the subject a filter read, without reading it again,
+// once it has sessions to show. A subject that no longer exists has none.
+func (s *service) filterSubjectDisplays(ctx context.Context, subject *providers.Entity,
+	sessions int) map[string]subjectDisplay {
+	if subject == nil || sessions == 0 {
+		return nil
+	}
+	return s.resolveSubjectDisplays(ctx, []providers.Entity{*subject}, true)
+}
+
+// resolveSubjectDisplays gives each user or agent among the subjects its type and, withNames, its display name.
+func (s *service) resolveSubjectDisplays(ctx context.Context, subjects []providers.Entity,
+	withNames bool) map[string]subjectDisplay {
+	var names map[string]string
+	if withNames {
+		names = entitytype.ResolveEntityDisplays(ctx, subjects, s.entityTypes, s.logger)
+	}
+	displays := make(map[string]subjectDisplay, len(subjects))
+	for _, subject := range subjects {
+		if subject.Category == providers.EntityCategoryUser || subject.Category == providers.EntityCategoryAgent {
+			displays[subject.ID] = subjectDisplay{category: subject.Category, name: names[subject.ID]}
+		}
+	}
+	return displays
 }
 
 // participantDisplays resolves each participant's category, name and logo, reading them all in one entity read.

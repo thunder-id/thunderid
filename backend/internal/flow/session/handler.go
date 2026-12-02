@@ -26,7 +26,7 @@ func newSessionMgtHandler(svc *service) *sessionMgtHandler {
 	return &sessionMgtHandler{svc: svc}
 }
 
-// HandleSessionListRequest handles GET /sessions?userId= or GET /sessions?appId=.
+// HandleSessionListRequest handles GET /sessions?userId=, GET /sessions?agentId= or GET /sessions?appId=.
 func (h *sessionMgtHandler) HandleSessionListRequest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	query := r.URL.Query()
@@ -35,7 +35,8 @@ func (h *sessionMgtHandler) HandleSessionListRequest(w http.ResponseWriter, r *h
 		handleError(ctx, w, svcErr)
 		return
 	}
-	resp, svcErr := h.svc.ListSessions(ctx, query.Get("userId"), query.Get("appId"), limit, offset)
+	resp, svcErr := h.svc.ListSessions(ctx, query.Get("userId"), query.Get("agentId"), query.Get("appId"), limit,
+		offset)
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)
 		return
@@ -76,11 +77,12 @@ func (h *sessionMgtHandler) HandleSessionRevokeRequest(w http.ResponseWriter, r 
 	writeRevocation(ctx, w, resp)
 }
 
-// HandleUserSessionsRevokeRequest handles DELETE /sessions?userId=. It responds with the sessions it revoked, or
-// with 204 when it revoked none.
-func (h *sessionMgtHandler) HandleUserSessionsRevokeRequest(w http.ResponseWriter, r *http.Request) {
+// HandleSubjectSessionsRevokeRequest handles DELETE /sessions?userId= or DELETE /sessions?agentId=. It responds with
+// the sessions it revoked, or with 204 when it revoked none.
+func (h *sessionMgtHandler) HandleSubjectSessionsRevokeRequest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	resp, svcErr := h.svc.RevokeUserSessions(ctx, r.URL.Query().Get("userId"))
+	query := r.URL.Query()
+	resp, svcErr := h.svc.RevokeSubjectSessions(ctx, query.Get("userId"), query.Get("agentId"))
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)
 		return
