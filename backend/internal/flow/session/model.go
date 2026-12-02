@@ -41,6 +41,36 @@ const (
 	TerminationReasonSignOut TerminationReason = "sign_out"
 	// TerminationReasonSubjectRevocation is an administrative termination of all the subject's sessions.
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
+	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
+	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+)
+
+// NotificationStatus is how a participating application was asked to sign the subject out when its session ended.
+type NotificationStatus string
+
+const (
+	// NotificationStatusRequested is a sign-out request queued for delivery to the application.
+	NotificationStatusRequested NotificationStatus = "requested"
+	// NotificationStatusNotSupported is an application that takes no sign-out request.
+	NotificationStatusNotSupported NotificationStatus = "not_supported"
+	// NotificationStatusFailed is a sign-out request that could not be queued for the application.
+	NotificationStatusFailed NotificationStatus = "failed"
+)
+
+// NotificationChannel names how an application is asked to sign the subject out.
+type NotificationChannel string
+
+// NotificationChannelBackchannelLogout is OpenID Connect Back-Channel Logout.
+const NotificationChannelBackchannelLogout NotificationChannel = "backchannel_logout"
+
+// credentialsStatus is what ending a session did to a participant's grants.
+type credentialsStatus string
+
+const (
+	// credentialsRevoked is a participant whose token family was revoked.
+	credentialsRevoked credentialsStatus = "revoked"
+	// credentialsNoneHeld is a participant that held no token family to revoke.
+	credentialsNoneHeld credentialsStatus = "none_held"
 )
 
 // TerminatedSession describes a session the service has ended. Participants are the rows the termination
@@ -50,6 +80,9 @@ type TerminatedSession struct {
 	SubjectID    string
 	Participants []Participant
 	Reason       TerminationReason
+	// Notifications, when not nil, takes how each participating application was asked to sign the subject
+	// out. A listener records to it before it returns, never afterwards.
+	Notifications NotificationRecorderInterface
 }
 
 // TerminationListener is told about every terminated session after the terminating transaction
@@ -107,6 +140,11 @@ type Session struct {
 	State State
 	// Version is the optimistic-lock token, incremented on every successful update.
 	Version int
+}
+
+// live reports whether the session is active and neither of its deadlines has been reached at now.
+func (s *Session) live(now time.Time) bool {
+	return s.State == StateActive && !expired(s.IdleExpiresAt, now) && !expired(s.AbsoluteExpiresAt, now)
 }
 
 // idleSlide is one refresh of a session's idle deadline: where it moves the deadline, and the bounds a
@@ -205,15 +243,44 @@ type sessionPage struct {
 	TotalResults int
 }
 
+// endedSession is a session one termination removed, with the participants it had and how each participating
+// application was asked to sign the subject out.
+type endedSession struct {
+	sessionDetail
+	// familiesRevoked reports whether revoking the participants' token families stopped their tokens.
+	familiesRevoked bool
+	notifications   notifications
+}
+
+// notification is how one application was asked to sign the subject out.
+type notification struct {
+	status  NotificationStatus
+	channel NotificationChannel
+}
+
+// notifications holds, by application id, how the participants of one terminated session were asked to sign the
+// subject out. It implements NotificationRecorderInterface.
+type notifications map[string]notification
+
+// Record implements NotificationRecorderInterface.
+func (n notifications) Record(appID string, status NotificationStatus, channel NotificationChannel) {
+	n[appID] = notification{status: status, channel: channel}
+}
+
 // participantResponse is an application that has joined a session under an organization unit. OUID is
-// omitted when the sign-in had none, and AppName and AppLogoURL when they can't be resolved.
+// omitted when the sign-in had none, and AppName and AppLogoURL when they can't be resolved. Credentials,
+// Notification and Channel are set only on the sessions a revocation returns, and Channel only when a sign-out
+// request was made.
 type participantResponse struct {
-	AppID         string `json:"appId"`
-	OUID          string `json:"ouId,omitempty"`
-	AppName       string `json:"appName,omitempty"`
-	AppLogoURL    string `json:"appLogoUrl,omitempty"`
-	FirstJoinedAt string `json:"firstJoinedAt"`
-	LastActiveAt  string `json:"lastActiveAt"`
+	AppID         string              `json:"appId"`
+	OUID          string              `json:"ouId,omitempty"`
+	AppName       string              `json:"appName,omitempty"`
+	AppLogoURL    string              `json:"appLogoUrl,omitempty"`
+	FirstJoinedAt string              `json:"firstJoinedAt"`
+	LastActiveAt  string              `json:"lastActiveAt"`
+	Credentials   credentialsStatus   `json:"credentials,omitempty"`
+	Notification  NotificationStatus  `json:"notification,omitempty"`
+	Channel       NotificationChannel `json:"channel,omitempty"`
 }
 
 // sessionResponse is the API view of a live session. It never carries the session handle, the
@@ -243,6 +310,12 @@ type sessionListResponse struct {
 	Count        int               `json:"count"`
 	Sessions     []sessionResponse `json:"sessions"`
 	Links        []sysutils.Link   `json:"links"`
+}
+
+// sessionRevocationResponse is the body of the DELETE /sessions and DELETE /users/me/sessions routes: the
+// sessions the call ended.
+type sessionRevocationResponse struct {
+	Sessions []sessionResponse `json:"sessions"`
 }
 
 // appDisplay is the name and logo of a participating application, shown with the session.

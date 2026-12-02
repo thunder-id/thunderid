@@ -71,22 +71,7 @@ func (st *store) GetByID(ctx context.Context, sessionID string) (*Session, error
 
 // ListBySubject returns every session owned by the subject.
 func (st *store) ListBySubject(ctx context.Context, subjectID string) ([]Session, error) {
-	result := make([]Session, 0)
-	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		rows, err := dbClient.QueryContext(ctx, queryListSessionsBySubject, subjectID, st.deploymentID)
-		if err != nil {
-			return fmt.Errorf("failed to list sessions by subject: %w", err)
-		}
-		for _, row := range rows {
-			sess, buildErr := buildSessionFromRow(row)
-			if buildErr != nil {
-				return buildErr
-			}
-			result = append(result, *sess)
-		}
-		return nil
-	})
-	return result, err
+	return st.querySessions(ctx, "sessions by subject", queryListSessionsBySubject, subjectID, st.deploymentID)
 }
 
 // getSingle runs a single-key lookup query and maps the at-most-one row into a Session, returning
@@ -448,6 +433,12 @@ func (st *store) ListLiveBySubject(ctx context.Context, subjectID string, ouID *
 	return st.listLive(ctx, queryListLiveSessionsBySubject, now, limit, offset, subjectID)
 }
 
+// ListAllLiveBySubject returns every live session of the subject at now, SSO and direct.
+func (st *store) ListAllLiveBySubject(ctx context.Context, subjectID string, now time.Time) ([]Session, error) {
+	return st.querySessions(ctx, "live sessions by subject", queryListAllLiveSessionsBySubject, subjectID, now,
+		st.deploymentID)
+}
+
 // CountLiveBySubject counts the subject's live sessions.
 func (st *store) CountLiveBySubject(ctx context.Context, subjectID string, ouID *string,
 	now time.Time) (int, error) {
@@ -506,16 +497,23 @@ func (st *store) GetSubjectParticipantByTokenFamily(ctx context.Context, subject
 // id, then the organization unit id for a query confined to one.
 func (st *store) listLive(ctx context.Context, query model.DBQuery, now time.Time, limit, offset int,
 	keys ...string) ([]Session, error) {
+	args := make([]any, 0, len(keys)+4)
+	for _, key := range keys {
+		args = append(args, key)
+	}
+	args = append(args, now, limit, offset, st.deploymentID)
+	return st.querySessions(ctx, "live sessions", query, args...)
+}
+
+// querySessions runs a query that selects whole session rows and builds a session from each. what names the
+// sessions in the error of a failed query.
+func (st *store) querySessions(ctx context.Context, what string, query model.DBQuery, args ...any) (
+	[]Session, error) {
 	result := make([]Session, 0)
 	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		args := make([]any, 0, len(keys)+4)
-		for _, key := range keys {
-			args = append(args, key)
-		}
-		args = append(args, now, limit, offset, st.deploymentID)
 		rows, err := dbClient.QueryContext(ctx, query, args...)
 		if err != nil {
-			return fmt.Errorf("failed to list live sessions: %w", err)
+			return fmt.Errorf("failed to list %s: %w", what, err)
 		}
 		for _, row := range rows {
 			sess, buildErr := buildSessionFromRow(row)

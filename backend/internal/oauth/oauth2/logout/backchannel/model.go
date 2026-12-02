@@ -9,13 +9,13 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// termination is the listener's copy of a terminated session, so the caller's data never crosses
-// into a goroutine.
+// termination is what one terminated session queues: a job for each participating application to
+// deliver to, built from the listener's copy of the event, so the caller's data never crosses into a
+// goroutine.
 type termination struct {
 	traceID   string
 	sessionID string
-	subjectID string
-	appIDs    []string
+	jobs      []*job
 }
 
 // job is one participant of one termination: the dispatcher's unit of work.

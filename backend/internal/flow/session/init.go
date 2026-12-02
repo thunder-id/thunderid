@@ -41,6 +41,7 @@ func Initialize(mux *http.ServeMux, dbProvider provider.DBProviderInterface, dep
 		resolver:         newResolver(store, timeouts),
 		transactioner:    transactioner,
 		criteriaRevoker:  criteriaRevoker,
+		familiesEnforced: cfg.TokenRevocation,
 		ouEligibility:    ouEligibility,
 		terminationTopic: eventlistener.NewTopic[TerminatedSession]("session.terminated"),
 		timeouts:         timeouts,
@@ -75,17 +76,29 @@ func SetApplicationProvider(sessions Service, provider applicationProvider) erro
 // registerRoutes registers the routes for session management operations.
 func registerRoutes(mux *http.ServeMux, handler *sessionMgtHandler) {
 	opts := middleware.CORSOptions{
-		AllowedMethods:   []string{"GET"},
+		AllowedMethods:   []string{"GET", "DELETE"},
 		AllowedHeaders:   middleware.DefaultAllowedHeaders,
 		AllowCredentials: true,
 		MaxAge:           600,
 	}
+	idOpts := middleware.CORSOptions{
+		AllowedMethods:   []string{"DELETE"},
+		AllowedHeaders:   middleware.DefaultAllowedHeaders,
+		AllowCredentials: true,
+		MaxAge:           600,
+	}
+	preflight := func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}
 	mux.HandleFunc(middleware.WithCORS("GET /sessions", handler.HandleSessionListRequest, opts))
-	mux.HandleFunc(middleware.WithCORS("OPTIONS /sessions", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /sessions", handler.HandleUserSessionsRevokeRequest, opts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /sessions", preflight, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /sessions/{id}", handler.HandleSessionRevokeRequest, idOpts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /sessions/{id}", preflight, idOpts))
 	mux.HandleFunc(middleware.WithCORS("GET /users/me/sessions", handler.HandleSelfSessionListRequest, opts))
-	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/sessions", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	}, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /users/me/sessions", handler.HandleSelfSessionsRevokeRequest, opts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/sessions", preflight, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /users/me/sessions/{id}",
+		handler.HandleSelfSessionRevokeRequest, idOpts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/sessions/{id}", preflight, idOpts))
 }

@@ -311,6 +311,17 @@ var (
 			`PROPERTIES, STATE, VERSION ` +
 			`FROM "SESSION" WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+
+	// queryListAllLiveSessionsBySubject returns every live session of a subject, SSO and direct, within both its
+	// stored deadlines. Backed by idx_session_subject.
+	queryListAllLiveSessionsBySubject = model.DBQuery{
+		ID: "SEQ-SESS-30",
+		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION ` +
+			`FROM "SESSION" WHERE SUBJECT_ID = $1 AND STATE = 'ACTIVE' ` +
+			`AND IDLE_EXPIRES_AT > $2 AND ABSOLUTE_EXPIRES_AT > $2 AND DEPLOYMENT_ID = $3`,
+	}
 )
 
 // participantsBySessionIDsChunkSize caps the session ids per query, keeping it under the

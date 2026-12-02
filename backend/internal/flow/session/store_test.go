@@ -758,6 +758,38 @@ func (s *StoreTestSuite) TestListLiveBySubject() {
 	s.mockDBClient.AssertExpectations(s.T())
 }
 
+func (s *StoreTestSuite) TestListAllLiveBySubject() {
+	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	now := base.Add(time.Minute)
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryListAllLiveSessionsBySubject,
+		"user-1", now, testDeploymentID).
+		Return([]map[string]interface{}{liveSessionRow("sess-1", base)}, nil)
+
+	got, err := s.store.ListAllLiveBySubject(context.Background(), "user-1", now)
+
+	s.NoError(err)
+	s.Require().Len(got, 1)
+	s.Equal("sess-1", got[0].SessionID)
+	s.mockDBClient.AssertExpectations(s.T())
+	s.NotContains(queryListAllLiveSessionsBySubject.Query, "TYPE =",
+		"a user's direct sessions are revoked with their SSO sessions")
+	s.NotContains(queryListAllLiveSessionsBySubject.Query, "LAST_ACTIVE_AT >",
+		"revoking reaches every session the listing shows, which the timeouts in effect don't narrow")
+}
+
+func (s *StoreTestSuite) TestListAllLiveBySubject_QueryError() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	s.mockDBClient.On("QueryContext", context.Background(), queryListAllLiveSessionsBySubject,
+		"user-1", now, testDeploymentID).
+		Return(nil, errors.New("db down"))
+
+	_, err := s.store.ListAllLiveBySubject(context.Background(), "user-1", now)
+
+	s.ErrorContains(err, "failed to list live sessions by subject")
+}
+
 func (s *StoreTestSuite) TestListLiveByApp() {
 	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)

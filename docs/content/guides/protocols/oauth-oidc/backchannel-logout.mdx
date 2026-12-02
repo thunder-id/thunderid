@@ -44,7 +44,7 @@ RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Executi
 
 | Aspect | Behavior |
 |---|---|
-| Trigger | Every path that terminates an SSO session: RP-Initiated Logout, a sign-out flow, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
+| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
 | Who is notified | Every application that joined the session and has a `backchannelLogoutUri`. An application without one is skipped |
 | Ordering | <ProductName /> does not wait for deliveries before redirecting the browser after RP-Initiated Logout |
 | Discovery | Advertised as `backchannel_logout_supported` and `backchannel_logout_session_supported`, both `true` while the feature is enabled, see [Server Metadata](../server-metadata) |

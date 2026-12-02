@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,9 +31,10 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// DispatcherInterface turns terminated sessions into logout token deliveries. OnEvent copies the
-// event onto a bounded queue and returns; workers resolve each participant, build a token per
-// attempt, POST it, retry transient failures, and record one terminal outcome per participant.
+// DispatcherInterface turns terminated sessions into logout token deliveries. OnEvent queues them and returns; for
+// a revocation it first reads each client and records on the event how each application was asked. Workers read
+// the client before the first attempt, build a token per attempt, POST it, retry transient failures, and record
+// one terminal outcome per delivery. An application whose URI is gone by then gets no delivery and no record.
 type DispatcherInterface interface {
 	eventlistener.Listener[session.TerminatedSession]
 	// Start launches the workers. It is not called on the bootstrap path.
@@ -50,6 +50,8 @@ type dispatcher struct {
 	cfg engineconfig.BackchannelLogoutConfig
 	// retryDelay is cfg's whole seconds as a duration, so tests can shorten it.
 	retryDelay time.Duration
+	// lookupTimeout bounds the client reads a revocation makes on the terminating request: request_timeout.
+	lookupTimeout time.Duration
 	// workerCount and shutdownBudget are not deployment settings.
 	workerCount    int
 	shutdownBudget time.Duration
@@ -92,6 +94,7 @@ func newDispatcher(cfg engineconfig.BackchannelLogoutConfig, tokens tokenservice
 	return &dispatcher{
 		cfg:            cfg,
 		retryDelay:     time.Duration(cfg.RetryDelay) * time.Second,
+		lookupTimeout:  time.Duration(cfg.RequestTimeout) * time.Second,
 		workerCount:    defaultWorkers,
 		shutdownBudget: defaultShutdownBudget,
 		clientLimit:    max(1, cfg.MaxInFlight/clientShareDivisor),
@@ -123,21 +126,75 @@ func (d *dispatcher) Start(ctx context.Context) {
 	}
 }
 
-// OnEvent implements eventlistener.Listener. It never blocks.
+// OnEvent implements eventlistener.Listener. A revocation reports how each application was asked, so its
+// participants' clients are read here: a delivery is queued to every one with a registered URI, and the event records
+// how each was asked. Any other termination queues every application, and the worker reads each client, so the
+// terminating request reads nothing. It never waits on the queue or on a delivery.
 func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSession) {
-	t := termination{
-		traceID:   syscontext.GetTraceID(ctx),
-		sessionID: ended.SessionID,
-		subjectID: ended.SubjectID,
-		appIDs:    make([]string, 0, len(ended.Participants)),
-	}
+	t := termination{traceID: syscontext.GetTraceID(ctx), sessionID: ended.SessionID}
 	// An application signed in under several organization units has a row for each, and is notified once.
+	seen := make(map[string]bool, len(ended.Participants))
+	jobs := make([]*job, 0, len(ended.Participants))
 	for _, p := range ended.Participants {
-		if !slices.Contains(t.appIDs, p.AppID) {
-			t.appIDs = append(t.appIDs, p.AppID)
+		if !seen[p.AppID] {
+			seen[p.AppID] = true
+			jobs = append(jobs, &job{traceID: t.traceID, sessionID: ended.SessionID, subjectID: ended.SubjectID,
+				appID: p.AppID})
 		}
 	}
+	if ended.Notifications == nil {
+		t.jobs = jobs
+		if len(t.jobs) > 0 {
+			d.enqueue(t)
+		}
+		return
+	}
 
+	// These reads run on the terminating request, so request_timeout bounds them.
+	lookupCtx, cancel := context.WithTimeout(ctx, d.lookupTimeout)
+	defer cancel()
+	statuses := make(map[string]session.NotificationStatus, len(jobs))
+	for _, j := range jobs {
+		statuses[j.appID] = d.classify(lookupCtx, j)
+		if statuses[j.appID] == session.NotificationStatusRequested {
+			t.jobs = append(t.jobs, j)
+		}
+	}
+	if len(t.jobs) > 0 && !d.enqueue(t) {
+		for _, j := range t.jobs {
+			statuses[j.appID] = session.NotificationStatusFailed
+		}
+	}
+	for appID, status := range statuses {
+		channel := session.NotificationChannelBackchannelLogout
+		if status == session.NotificationStatusNotSupported {
+			channel = ""
+		}
+		ended.Notifications.Record(appID, status, channel)
+	}
+}
+
+// classify reads the participant's client and reports how the participant is asked to sign out. The job keeps the
+// client only for its records: the worker reads it again before the first attempt, so a registration removed
+// meanwhile gets no delivery, and a failed read here still queues one. An application that no longer exists is
+// recorded as a failure.
+func (d *dispatcher) classify(ctx context.Context, j *job) session.NotificationStatus {
+	result, client, _ := d.lookup(ctx, j.appID)
+	j.client = client
+	switch result {
+	case lookupNoURI:
+		return session.NotificationStatusNotSupported
+	case lookupMissing:
+		d.record(j, reasonClientNotFound, 0, 0, nil)
+		return session.NotificationStatusFailed
+	default:
+		return session.NotificationStatusRequested
+	}
+}
+
+// enqueue offers the termination to the workers without blocking, and records it as dropped when it can't be
+// queued: before Start, after Stop, or while the queue is full.
+func (d *dispatcher) enqueue(t termination) bool {
 	// Decide under the lock, record after it: recording writes a log line, which must not hold up
 	// Stop or other requests.
 	d.mu.RLock()
@@ -156,6 +213,7 @@ func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSessio
 	if !accepted {
 		d.recordDropped(t, reason)
 	}
+	return accepted
 }
 
 // Stop implements DispatcherInterface. A Stop before Start does nothing, so a later Start and Stop
@@ -242,42 +300,60 @@ func (d *dispatcher) work() {
 	}
 }
 
-// expand resolves each participant and launches a delivery for those with a registered URI.
+// expand reads each job's client before its first attempt, so a registration removed since the termination gets no
+// delivery, and launches the jobs that have somewhere to deliver.
 func (d *dispatcher) expand(t termination) {
-	for _, appID := range t.appIDs {
-		j := &job{traceID: t.traceID, sessionID: t.sessionID, subjectID: t.subjectID, appID: appID, attempt: 1}
+	for _, j := range t.jobs {
+		j.attempt = 1
 		if d.resolve(j) {
 			d.launch(j)
 		}
 	}
 }
 
-// resolve looks up the participant's client and reports whether there is anything to deliver. A
-// failed read is retried like a failed attempt; only an application that no longer exists is
-// terminal. One that exists but has no OAuth client, such as an app that signs in through the
-// Flow API, cannot register a URI and is skipped like one that registered none.
+// resolve reads the job's client before its first attempt, and again after a failed read, and reports whether there
+// is anything to deliver. A failed read is retried like a failed attempt; only a deleted application is terminal.
 func (d *dispatcher) resolve(j *job) bool {
-	ctx := d.workCtx(j.traceID)
-	client, svcErr := d.clients.GetOAuthClientByID(ctx, j.appID)
-	if svcErr != nil {
+	result, client, svcErr := d.lookup(d.workCtx(j.traceID), j.appID)
+	j.client = client
+	switch result {
+	case lookupFailed:
 		d.settle(j, outcome{retryable: true, reason: reasonServerError, err: readError(svcErr)}, time.Now())
 		return false
+	case lookupMissing:
+		d.record(j, reasonClientNotFound, 0, 0, nil)
+		return false
+	case lookupNoURI:
+		return false
+	default:
+		return true
+	}
+}
+
+// lookup reads the participant's client and returns it with what it found, and the error of a failed read. An
+// application that exists but has no OAuth client, such as one that signs in through the Flow API, cannot
+// register a URI and is found without one, like an application that registered none.
+func (d *dispatcher) lookup(ctx context.Context, appID string) (lookupResult, *providers.OAuthClient,
+	*tidcommon.ServiceError) {
+	client, svcErr := d.clients.GetOAuthClientByID(ctx, appID)
+	if svcErr != nil {
+		return lookupFailed, nil, svcErr
 	}
 	if client == nil {
-		inbound, inboundErr := d.clients.GetInboundClientByID(ctx, j.appID)
+		inbound, inboundErr := d.clients.GetInboundClientByID(ctx, appID)
 		switch {
 		case inboundErr != nil && inboundErr.Type == tidcommon.ServerErrorType:
-			d.settle(j, outcome{retryable: true, reason: reasonServerError, err: readError(inboundErr)}, time.Now())
+			return lookupFailed, nil, inboundErr
 		case inboundErr != nil || inbound == nil:
-			d.record(j, reasonClientNotFound, 0, 0, nil)
+			return lookupMissing, nil, nil
+		default:
+			return lookupNoURI, nil, nil
 		}
-		return false
 	}
 	if client.BackchannelLogoutURI == "" {
-		return false
+		return lookupNoURI, nil, nil
 	}
-	j.client = client
-	return true
+	return lookupFound, client, nil
 }
 
 // readError carries a failed lookup's code into the log line; the actor provider logs the detail.
@@ -317,7 +393,7 @@ func (d *dispatcher) launch(j *job) {
 
 // attempt builds a fresh token, POSTs it, and settles the job or schedules the next attempt.
 func (d *dispatcher) attempt(j *job) {
-	// A job whose client lookup failed comes back without a client; look it up again first.
+	// A job whose client read failed comes back without a client; read it again first.
 	if j.client == nil && !d.resolve(j) {
 		return
 	}
@@ -501,15 +577,14 @@ func (d *dispatcher) recordCtx(traceID string) context.Context {
 	return syscontext.WithTraceID(context.Background(), traceID)
 }
 
-// recordDropped records a whole termination that will not be delivered: one event per participant,
-// which the event stream needs, but a single warning for the termination, since a full queue means
-// the system is overloaded and this runs on the terminating request.
+// recordDropped records a whole termination that will not be delivered: one event per job, which the
+// event stream needs, but a single warning for the termination, since a full queue means the system
+// is overloaded and this runs on the terminating request.
 func (d *dispatcher) recordDropped(t termination, reason failureReason) {
 	ctx := d.recordCtx(t.traceID)
 	d.logger.Warn(ctx, "Back-channel logout notifications dropped", log.String("sessionID", t.sessionID),
-		log.Int("participants", len(t.appIDs)), log.String("reason", string(reason)))
-	for _, appID := range t.appIDs {
-		j := &job{traceID: t.traceID, sessionID: t.sessionID, subjectID: t.subjectID, appID: appID}
+		log.Int("participants", len(t.jobs)), log.String("reason", string(reason)))
+	for _, j := range t.jobs {
 		d.publish(ctx, event.EventTypeBackchannelLogoutFailed, providers.StatusFailure, j, reason, 0, 0)
 	}
 }

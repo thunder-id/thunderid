@@ -111,7 +111,7 @@ components:
             caller may perform it. Of the resources answered from their routes, `import` reports
             `create` and `delete`, `export` reports `create`, `variable`, `secret`,
             `gatewayvariable` and `gatewaysecret` report `view`, `create`, `update` and `delete`, and
-            `session` reports `view`.
+            `session` reports `view` and `delete`.
           additionalProperties:
             type: object
             additionalProperties:

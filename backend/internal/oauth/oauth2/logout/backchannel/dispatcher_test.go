@@ -31,6 +31,7 @@ import (
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/httpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
 	"github.com/thunder-id/thunderid/tests/mocks/observabilityprovidermock"
@@ -405,6 +406,7 @@ func (s *DispatcherTestSuite) TestNotifiesAnApplicationOnceForAllItsOrganization
 	assert.Equal(s.T(), map[string]int{"app-1": 1, "app-2": 1}, delivered)
 }
 
+// On sign-out the worker reads the client, and a failed read is retried like a failed attempt.
 func (s *DispatcherTestSuite) TestClientReadFailureIsRetried() {
 	srv, calls := s.statusServer(http.StatusOK)
 	s.build(testConfig())
@@ -418,6 +420,29 @@ func (s *DispatcherTestSuite) TestClientReadFailureIsRetried() {
 
 	assert.Equal(s.T(), string(event.EventTypeBackchannelLogoutDelivered), evt.Type)
 	assert.Equal(s.T(), 2, evt.Data[event.DataKey.AttemptNumber])
+	assert.Equal(s.T(), int32(1), calls.Load())
+}
+
+// A revocation reads the client when the session ends. A failed read still queues the delivery, and the worker
+// reads the client again before its first attempt.
+func (s *DispatcherTestSuite) TestRevocationClientReadFailureIsReadAgainBeforeTheFirstAttempt() {
+	srv, calls := s.statusServer(http.StatusOK)
+	s.build(testConfig())
+	client := &providers.OAuthClient{ID: "app-1", ClientID: "client-app-1", BackchannelLogoutURI: srv.URL}
+	s.clients.On("GetOAuthClientByID", mock.Anything, "app-1").Return(nil, &tidcommon.InternalServerError).Once()
+	s.clients.On("GetOAuthClientByID", mock.Anything, "app-1").Return(client, nil).Once()
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	recorder.EXPECT().Record("app-1", session.NotificationStatusRequested,
+		session.NotificationChannelBackchannelLogout).Once()
+	s.start()
+
+	ended := terminated("app-1")
+	ended.Notifications = recorder
+	s.d.OnEvent(context.Background(), ended)
+	evt := s.waitFor(1)[0]
+
+	assert.Equal(s.T(), string(event.EventTypeBackchannelLogoutDelivered), evt.Type)
+	assert.Equal(s.T(), 1, evt.Data[event.DataKey.AttemptNumber])
 	assert.Equal(s.T(), int32(1), calls.Load())
 }
 
@@ -484,6 +509,151 @@ func (s *DispatcherTestSuite) TestRecoversPanicInAttempt() {
 	evt := s.waitFor(1)[0]
 
 	assert.Equal(s.T(), string(reasonServerError), evt.Data[event.DataKey.Error])
+}
+
+// Before OnEvent returns, the dispatcher records how it asked each participating application: a request queued
+// for one with a URI or whose client read failed, none for one that registered no URI or has no OAuth client, and
+// a failure for one that no longer exists. Only the applications to deliver to are queued.
+func (s *DispatcherTestSuite) TestRecordsHowEachParticipantWasAsked() {
+	s.build(testConfig())
+	// Mark the dispatcher started without workers, so the queue keeps what OnEvent put on it.
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	s.withClient("app-1", "https://rp.example.com/bcl")
+	s.withClient("no-uri", "")
+	s.clients.On("GetOAuthClientByID", mock.Anything, "no-oauth").
+		Return((*providers.OAuthClient)(nil), (*tidcommon.ServiceError)(nil))
+	s.clients.On("GetInboundClientByID", mock.Anything, "no-oauth").
+		Return(&providers.InboundClient{ID: "no-oauth"}, (*tidcommon.ServiceError)(nil))
+	s.clients.On("GetOAuthClientByID", mock.Anything, "gone").
+		Return((*providers.OAuthClient)(nil), (*tidcommon.ServiceError)(nil))
+	notFound := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "ACP-1001"}
+	s.clients.On("GetInboundClientByID", mock.Anything, "gone").Return((*providers.InboundClient)(nil), notFound)
+	s.clients.On("GetOAuthClientByID", mock.Anything, "read-fails").Return(nil, &tidcommon.InternalServerError)
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	bcl := session.NotificationChannelBackchannelLogout
+	recorder.EXPECT().Record("app-1", session.NotificationStatusRequested, bcl).Once()
+	recorder.EXPECT().Record("read-fails", session.NotificationStatusRequested, bcl).Once()
+	recorder.EXPECT().Record("no-uri", session.NotificationStatusNotSupported, session.NotificationChannel("")).Once()
+	recorder.EXPECT().Record("no-oauth", session.NotificationStatusNotSupported, session.NotificationChannel("")).Once()
+	recorder.EXPECT().Record("gone", session.NotificationStatusFailed, bcl).Once()
+
+	ended := terminated("app-1", "no-uri", "no-oauth", "gone", "read-fails")
+	ended.Notifications = recorder
+	s.d.OnEvent(context.Background(), ended)
+
+	s.Require().Len(s.d.intake, 1)
+	queued := <-s.d.intake
+	appIDs := make([]string, 0, len(queued.jobs))
+	for _, j := range queued.jobs {
+		appIDs = append(appIDs, j.appID)
+	}
+	assert.ElementsMatch(s.T(), []string{"app-1", "read-fails"}, appIDs)
+}
+
+// A revocation's client reads share one request_timeout. A read that blocks ends when it runs out, and its
+// application is still queued, as for any failed read.
+func (s *DispatcherTestSuite) TestRevocationClientReadsStopAtTheRequestTimeout() {
+	s.build(testConfig())
+	s.d.lookupTimeout = 20 * time.Millisecond
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	var deadlines []time.Time
+	s.clients.EXPECT().GetOAuthClientByID(mock.Anything, mock.Anything).
+		RunAndReturn(func(ctx context.Context, _ string) (*providers.OAuthClient, *tidcommon.ServiceError) {
+			deadline, ok := ctx.Deadline()
+			s.True(ok, "the read has a deadline")
+			deadlines = append(deadlines, deadline)
+			<-ctx.Done()
+			return nil, &tidcommon.InternalServerError
+		}).Times(2)
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	bcl := session.NotificationChannelBackchannelLogout
+	recorder.EXPECT().Record("app-1", session.NotificationStatusRequested, bcl).Once()
+	recorder.EXPECT().Record("app-2", session.NotificationStatusRequested, bcl).Once()
+
+	ended := terminated("app-1", "app-2")
+	ended.Notifications = recorder
+	done := make(chan struct{})
+	go func() {
+		s.d.OnEvent(context.Background(), ended)
+		close(done)
+	}()
+	s.Require().Eventually(func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, 5*time.Second, 5*time.Millisecond, "OnEvent returns once request_timeout runs out")
+
+	s.Require().Len(deadlines, 2)
+	s.Equal(deadlines[0], deadlines[1], "both reads share one deadline")
+	s.Require().Len(s.d.intake, 1)
+	s.Len((<-s.d.intake).jobs, 2)
+}
+
+// A termination that can't be queued records a failure for each application it would have delivered to, and
+// leaves one that takes no request as not supported.
+func (s *DispatcherTestSuite) TestRecordsAFailureWhenTheTerminationCannotBeQueued() {
+	s.build(testConfig())
+	s.withClient("app-1", "https://rp.example.com/bcl")
+	s.withClient("no-uri", "")
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	recorder.EXPECT().Record("app-1", session.NotificationStatusFailed,
+		session.NotificationChannelBackchannelLogout).Once()
+	recorder.EXPECT().Record("no-uri", session.NotificationStatusNotSupported, session.NotificationChannel("")).Once()
+
+	ended := terminated("app-1", "no-uri")
+	ended.Notifications = recorder
+	s.d.OnEvent(context.Background(), ended)
+
+	events := s.waitFor(1)
+	s.Require().Len(events, 1, "only the application it would have delivered to is recorded")
+	assert.Equal(s.T(), "app-1", events[0].Data[event.DataKey.EntityID])
+	assert.Equal(s.T(), string(reasonShutdown), events[0].Data[event.DataKey.Error])
+}
+
+// A revocation with no application to deliver to takes no place on the queue and records no failure.
+func (s *DispatcherTestSuite) TestQueuesNothingWithoutAnApplicationToDeliverTo() {
+	s.build(testConfig())
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	s.withClient("no-uri", "")
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	recorder.EXPECT().Record("no-uri", session.NotificationStatusNotSupported, session.NotificationChannel("")).Once()
+
+	ended := terminated("no-uri")
+	ended.Notifications = recorder
+	s.d.OnEvent(context.Background(), ended)
+
+	assert.Empty(s.T(), s.d.intake)
+	assert.Empty(s.T(), s.snapshot())
+}
+
+// A termination that reports nothing, such as a sign-out, queues every application and reads no client on the
+// terminating request: the worker reads each one.
+func (s *DispatcherTestSuite) TestSignOutQueuesEveryApplicationWithoutReadingItsClient() {
+	s.build(testConfig())
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+
+	s.d.OnEvent(context.Background(), terminated("app-1", "no-uri"))
+
+	s.Require().Len(s.d.intake, 1)
+	queued := <-s.d.intake
+	appIDs := make([]string, 0, len(queued.jobs))
+	for _, j := range queued.jobs {
+		appIDs = append(appIDs, j.appID)
+		s.Nil(j.client, "the worker reads the client")
+	}
+	assert.ElementsMatch(s.T(), []string{"app-1", "no-uri"}, appIDs)
+	s.clients.AssertNotCalled(s.T(), "GetOAuthClientByID", mock.Anything, mock.Anything)
 }
 
 func (s *DispatcherTestSuite) TestQueueFullDropsWithoutBlocking() {
@@ -859,7 +1029,7 @@ func (s *DispatcherTestSuite) TestAbandonQueuedRecordsBothQueues() {
 	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
 	s.d.cancel()
 	s.d.outstanding.Add(2)
-	s.d.intake <- termination{sessionID: "session-1", appIDs: []string{"app-1"}}
+	s.d.intake <- termination{sessionID: "session-1", jobs: []*job{{sessionID: "session-1", appID: "app-1"}}}
 	s.d.retries <- &job{sessionID: "session-1", appID: "app-2", attempt: 2}
 
 	s.d.abandonQueued()

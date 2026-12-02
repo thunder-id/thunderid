@@ -64,6 +64,92 @@ func (h *sessionMgtHandler) HandleSelfSessionListRequest(w http.ResponseWriter, 
 	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK, resp)
 }
 
+// HandleSessionRevokeRequest handles DELETE /sessions/{id}. It responds with the session it revoked, or with 204
+// when the session is already gone or out of the caller's reach, as a DELETE of a missing resource does.
+func (h *sessionMgtHandler) HandleSessionRevokeRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	resp, svcErr := h.svc.RevokeSession(ctx, r.PathValue("id"))
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	writeRevocation(ctx, w, resp)
+}
+
+// HandleUserSessionsRevokeRequest handles DELETE /sessions?userId=. It responds with the sessions it revoked, or
+// with 204 when it revoked none.
+func (h *sessionMgtHandler) HandleUserSessionsRevokeRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	resp, svcErr := h.svc.RevokeUserSessions(ctx, r.URL.Query().Get("userId"))
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	writeRevocation(ctx, w, resp)
+}
+
+// HandleSelfSessionRevokeRequest handles DELETE /users/me/sessions/{id}. It responds with the session it revoked,
+// or with 204 when the caller has no such session.
+func (h *sessionMgtHandler) HandleSelfSessionRevokeRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !selfServiceCaller(ctx, w) {
+		return
+	}
+	resp, svcErr := h.svc.RevokeOwnSession(ctx, r.PathValue("id"))
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	writeRevocation(ctx, w, resp)
+}
+
+// writeRevocation writes the sessions a revocation ended, or 204 when it ended none, as a DELETE of a missing
+// resource does.
+func writeRevocation(ctx context.Context, w http.ResponseWriter, resp *sessionRevocationResponse) {
+	if len(resp.Sessions) == 0 {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK, resp)
+}
+
+// HandleSelfSessionsRevokeRequest handles DELETE /users/me/sessions, optionally with excludeCurrent=true to keep
+// the session the caller's access token was issued in. It responds with the sessions it revoked, or with 204 when
+// it revoked none.
+func (h *sessionMgtHandler) HandleSelfSessionsRevokeRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if !selfServiceCaller(ctx, w) {
+		return
+	}
+	query := r.URL.Query()
+	v := query.Get("excludeCurrent")
+	if query.Has("excludeCurrent") && v != "true" && v != "false" {
+		handleError(ctx, w, &ErrorInvalidExcludeCurrent)
+		return
+	}
+	resp, svcErr := h.svc.RevokeOwnSessions(ctx, v == "true")
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	writeRevocation(ctx, w, resp)
+}
+
+// selfServiceCaller reports whether the caller may revoke its own sessions, writing the error response when it
+// may not: the token must name a subject, and a delegated token, issued to a client acting for the user, is
+// refused.
+func selfServiceCaller(ctx context.Context, w http.ResponseWriter) bool {
+	if strings.TrimSpace(security.GetSubject(ctx)) == "" {
+		sysutils.WriteErrorResponse(ctx, w, http.StatusUnauthorized, apierror.ErrUnauthorized)
+		return false
+	}
+	if security.IsDelegated(ctx) {
+		handleError(ctx, w, &ErrorDelegatedTokenNotAllowed)
+		return false
+	}
+	return true
+}
+
 // parsePaginationParams parses limit and offset. An omitted limit is the default page size; a limit outside 1 to
 // the maximum page size, or a negative offset, is rejected.
 func parsePaginationParams(r *http.Request) (int, int, *tidcommon.ServiceError) {
@@ -91,7 +177,7 @@ func parsePaginationParams(r *http.Request) (int, int, *tidcommon.ServiceError) 
 func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.ServiceError) {
 	statusCode := http.StatusInternalServerError
 	switch {
-	case svcErr.Code == tidcommon.ErrorUnauthorized.Code:
+	case svcErr.Code == tidcommon.ErrorUnauthorized.Code, svcErr.Code == ErrorDelegatedTokenNotAllowed.Code:
 		statusCode = http.StatusForbidden
 	case svcErr.Type == tidcommon.ClientErrorType:
 		statusCode = http.StatusBadRequest

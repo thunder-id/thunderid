@@ -73,3 +73,18 @@ func (s *InitTestSuite) TestInitializeTransactionerError() {
 
 	s.ErrorContains(err, "failed to get runtime persistent DB transactioner")
 }
+
+// A revocation reports its families as revoked only while the config has token revocation on.
+func (s *InitTestSuite) TestInitializeTakesTokenRevocationFromTheConfig() {
+	for _, enabled := range []bool{true, false} {
+		dbProvider := providermock.NewDBProviderInterfaceMock(s.T())
+		dbProvider.EXPECT().GetRuntimePersistentDBTransactioner().
+			Return(transactionmock.NewTransactionerMock(s.T()), nil)
+
+		svc, _, err := Initialize(http.NewServeMux(), dbProvider, testDeploymentID, nil,
+			flowconfig.Config{TokenRevocation: enabled}, nil, nil, nil, nil)
+
+		s.Require().NoError(err)
+		s.Equal(enabled, svc.(*service).familiesEnforced)
+	}
+}

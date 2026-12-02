@@ -21,10 +21,18 @@ type SessionView struct {
 	LastActiveIP    string `json:"lastActiveIp"`
 	IsCurrent       *bool  `json:"isCurrent"`
 	Participants    []struct {
-		AppID   string `json:"appId"`
-		OUID    string `json:"ouId"`
-		AppName string `json:"appName"`
+		AppID        string `json:"appId"`
+		OUID         string `json:"ouId"`
+		AppName      string `json:"appName"`
+		Credentials  string `json:"credentials"`
+		Notification string `json:"notification"`
+		Channel      string `json:"channel"`
 	} `json:"participants"`
+}
+
+// SessionRevocationView is the body of a DELETE to the session management API: the sessions it revoked.
+type SessionRevocationView struct {
+	Sessions []SessionView `json:"sessions"`
 }
 
 // SessionListView is a page of sessions from GET /sessions or GET /users/me/sessions.
@@ -74,6 +82,26 @@ func GetSessions(client *http.Client, path string, out interface{}) (int, string
 		if err := json.Unmarshal(body, out); err != nil {
 			return 0, "", fmt.Errorf("failed to decode the session API response %s: %w", body, err)
 		}
+	}
+	return resp.StatusCode, string(body), nil
+}
+
+// DeleteSessions sends a DELETE for path to the session management API with client, and returns the status code
+// and the raw body.
+func DeleteSessions(client *http.Client, path string) (int, string, error) {
+	req, err := http.NewRequest(http.MethodDelete, TestServerURL+path, nil)
+	if err != nil {
+		return 0, "", fmt.Errorf("failed to build the session API request: %w", err)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, "", fmt.Errorf("session API request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return 0, "", fmt.Errorf("failed to read the session API response: %w", err)
 	}
 	return resp.StatusCode, string(body), nil
 }
