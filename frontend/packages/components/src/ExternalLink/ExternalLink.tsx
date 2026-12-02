@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useConfig} from '@thunderid/contexts';
+import {useThunderID} from '@thunderid/react';
 import {Link} from '@wso2/oxygen-ui';
 import {ArrowUpRight} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
@@ -33,6 +34,10 @@ export interface ExternalLinkProps {
  * Clicking the link prompts the user with an {@link ExternalLinkConfirmDialog} before navigating
  * away, unless `confirmBeforeNavigate` is set to `false`.
  *
+ * Opening the link is reported to usage telemetry as `docs.open` with the `doc` key, never the URL.
+ * It is a button that calls `window.open`, which the SDK does not see as a link, so it reports it
+ * itself; nothing is sent while telemetry is off.
+ *
  * @public
  */
 export default function ExternalLink({
@@ -42,7 +47,14 @@ export default function ExternalLink({
 }: ExternalLinkProps): JSX.Element | null {
   const {t} = useTranslation();
   const {getDocumentationLink} = useConfig();
-  const {isOpen, pendingUrl, requestNavigation, confirm, cancel} = useExternalLinkConfirmation();
+  const {telemetry} = useThunderID();
+  // Reported only when the page actually opens, so a link the user stays away from is not counted.
+  const reportOpened = (): void => {
+    telemetry?.track('docs.open', {doc: docKey});
+  };
+  const {isOpen, pendingUrl, requestNavigation, confirm, cancel} = useExternalLinkConfirmation({
+    onOpen: reportOpened,
+  });
 
   const href = getDocumentationLink(docKey);
 
@@ -54,6 +66,7 @@ export default function ExternalLink({
     if (confirmBeforeNavigate) {
       requestNavigation(href);
     } else {
+      reportOpened();
       window.open(href, '_blank', 'noopener,noreferrer');
     }
   };

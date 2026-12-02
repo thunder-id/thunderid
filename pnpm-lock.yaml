@@ -245,11 +245,11 @@ catalogs:
       specifier: 14.6.1
       version: 14.6.1
     '@thunderid/react':
-      specifier: 1.26.0
-      version: 1.26.0
+      specifier: 1.30.0
+      version: 1.30.0
     '@thunderid/react-router':
-      specifier: 1.18.1
-      version: 1.18.1
+      specifier: 1.25.0
+      version: 1.25.0
     '@types/lodash-es':
       specifier: 4.17.12
       version: 4.17.12
@@ -522,7 +522,7 @@ importers:
         version: link:../frontend/packages/prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../frontend/packages/utils
@@ -667,10 +667,10 @@ importers:
         version: link:../../packages/logger
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.25.0(@thunderid/browser@1.28.0)(@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -917,10 +917,10 @@ importers:
         version: link:../../packages/logger
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.25.0(@thunderid/browser@1.28.0)(@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -1209,10 +1209,10 @@ importers:
         version: link:../../packages/logger
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.25.0(@thunderid/browser@1.28.0)(@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -1390,10 +1390,10 @@ importers:
         version: link:../../packages/logger
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/react-router':
         specifier: 'catalog:'
-        version: 1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
+        version: 1.25.0(@thunderid/browser@1.28.0)(@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../../packages/utils
@@ -1538,7 +1538,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -1644,7 +1644,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -1804,7 +1804,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -1942,7 +1942,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2026,7 +2026,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -2180,7 +2180,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2345,7 +2345,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2486,7 +2486,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2594,7 +2594,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2696,7 +2696,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2768,7 +2768,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -2907,7 +2907,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -2979,7 +2979,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -3124,7 +3124,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -3202,7 +3202,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -3323,7 +3323,7 @@ importers:
     dependencies:
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -3462,7 +3462,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -3555,7 +3555,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -3648,7 +3648,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -3720,7 +3720,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -3823,7 +3823,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -3941,7 +3941,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -4095,7 +4095,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -4286,7 +4286,7 @@ importers:
         version: link:../logger
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/utils':
         specifier: workspace:^
         version: link:../utils
@@ -4499,7 +4499,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -4556,7 +4556,7 @@ importers:
         version: 5.90.5(react@19.2.9)
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       i18next:
         specifier: 25.6.0
         version: 25.6.0(typescript@5.9.3)
@@ -4675,7 +4675,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -4759,7 +4759,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -4843,7 +4843,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -4924,7 +4924,7 @@ importers:
         version: link:../prettier-config
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@thunderid/test-utils':
         specifier: workspace:^
         version: link:../test-utils
@@ -5221,7 +5221,7 @@ importers:
     dependencies:
       '@thunderid/react':
         specifier: 'catalog:'
-        version: 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
         version: 0.23.1(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.23.1(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
@@ -9172,8 +9172,8 @@ packages:
   '@thunderid/browser@0.13.0':
     resolution: {integrity: sha512-C4dICYO+/LtW8FuqTyXhFqSOCmLG+7zSoYk077JJ9eZtukyiQja44q4rhMLx17oZbwtOqr+aBMLZbBrg7dPTWQ==}
 
-  '@thunderid/browser@1.24.0':
-    resolution: {integrity: sha512-CP4HDgS9tjUfVK+92Ryn8RK138lbbuRSbQz4HsPeCkdu/cOPtBPa+xTXAOpoShhUDbTwjZ4+mr/54AaWEqX8bw==}
+  '@thunderid/browser@1.28.0':
+    resolution: {integrity: sha512-dv/iSZqRqDbWGMOFWwuVpkVUD3pljGl/iAX37rZr6X+SP4wqSmffXKW1xZCEa+5ofG2LTfD+BV6e+W7BlWYF6A==}
 
   '@thunderid/javascript@0.0.5':
     resolution: {integrity: sha512-lMjbHCsNgYWclUiPlN3CA6vjKSyjIBIxVGSnuJwiC9eVakVsWmRuxkO8KX6AWlA4SRHgpGLMnD4ZE5lpM+gi9g==}
@@ -9181,11 +9181,11 @@ packages:
   '@thunderid/javascript@0.13.0':
     resolution: {integrity: sha512-ZLDf9CnjP0HHxtB8urwyZRdzl3hINTDGJW9dtUnbNY+cHhikMLPR71Evv3x2OrATl3WEx0aHjAs1msmPxgFfXg==}
 
-  '@thunderid/javascript@1.25.0':
-    resolution: {integrity: sha512-zavbh/uh9P1QA7Ob+sf1qo5VyGW69ey/9EqR3tYeVvGyuMxlxZ8k0KjBVL8myncG3moDtBwtZ95H3sADCsrrxw==}
+  '@thunderid/javascript@1.29.0':
+    resolution: {integrity: sha512-WrmB6gzjnbwQ8QLaSZJMb4L9/3/03eSzUipqtrFp8VzkjN62ufStdl/1CMdGobdL2IVE10U95Bvu/4kWqAMzyg==}
 
-  '@thunderid/react-router@1.18.1':
-    resolution: {integrity: sha512-PywzR5cgzDzRaxNpa2PMwdNHf2eyQWKQAI58YvVAsyGvwl/dykP3F49mn37Sgly4kQVDDIU4ht6CU0oAfLIkrg==}
+  '@thunderid/react-router@1.25.0':
+    resolution: {integrity: sha512-7AqL4XCPNf5EISH2TCicpalV7L33GDkYqeQKmJVUnQE526iRm0u76Kfpv7SWx6taHO9hZFN9Yg3VzbWRfKDbHw==}
     peerDependencies:
       '@thunderid/browser': '>=0.1.0'
       '@thunderid/react': '>=0.1.0'
@@ -9199,8 +9199,8 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  '@thunderid/react@1.26.0':
-    resolution: {integrity: sha512-kNV1YD/LBZ9/wgNxA+BPq0rrPp8z693LfGfra0hpqvDypC6YKyrvT3n8jfI5DubonU3OkMHj+YIQHOjgSRnPaQ==}
+  '@thunderid/react@1.30.0':
+    resolution: {integrity: sha512-Z1u1cif1zLOaJWaVIC/wVfCUh5HUBeMBkz85khev62n9AZYX/gWat6qTS01ecQ4pqR6PbZ6Pbi3oZKFST+fnsA==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -15820,7 +15820,7 @@ packages:
       '@vitest/ui': 4.1.12
       happy-dom: '*'
       jsdom: '*'
-      vite: '>=8.0.16'
+      vite: 8.1.6
     peerDependenciesMeta:
       '@edge-runtime/vm':
         optional: true
@@ -21262,9 +21262,9 @@ snapshots:
       stream-browserify: 3.0.0
       tslib: 2.8.1
 
-  '@thunderid/browser@1.24.0':
+  '@thunderid/browser@1.28.0':
     dependencies:
-      '@thunderid/javascript': 1.25.0
+      '@thunderid/javascript': 1.29.0
       base64url: 3.0.1
       buffer: 6.0.3
       core-js: 3.42.0
@@ -21285,15 +21285,15 @@ snapshots:
       jose: 6.2.3
       tslib: 2.8.1
 
-  '@thunderid/javascript@1.25.0':
+  '@thunderid/javascript@1.29.0':
     dependencies:
       jose: 6.2.3
       tslib: 2.8.1
 
-  '@thunderid/react-router@1.18.1(@thunderid/browser@1.24.0)(@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)':
+  '@thunderid/react-router@1.25.0(@thunderid/browser@1.28.0)(@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2))(react-router@8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(react@19.2.9)':
     dependencies:
-      '@thunderid/browser': 1.24.0
-      '@thunderid/react': 1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+      '@thunderid/browser': 1.28.0
+      '@thunderid/react': 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react: 19.2.9
       react-router: 8.5.3(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       tslib: 2.8.1
@@ -21311,11 +21311,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@thunderid/react@1.26.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
+  '@thunderid/react@1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
     dependencies:
       '@emotion/css': 11.13.5(supports-color@10.2.2)
       '@floating-ui/react': 0.27.12(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@thunderid/browser': 1.24.0
+      '@thunderid/browser': 1.28.0
       '@types/react': 19.2.14
       dompurify: 3.4.17
       react: 19.2.9

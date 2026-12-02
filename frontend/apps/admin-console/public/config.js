@@ -30,4 +30,14 @@ window.__THUNDERID_RUNTIME_CONFIG__ = {
   // gate_client: {
   //   public_url: 'https://gate.example.com',   // or hostname/port/scheme
   // },
+
+  // Optional: usage telemetry. Off until an endpoint is set. The console adds how the ThunderID API's
+  // calls are named, so only where events go is needed. Only codes are sent: route patterns, ids and
+  // error codes, never a URL with its query or anything a user typed.
+  // sdk: {
+  //   telemetry: {
+  //     endpoint: '/telemetry/v1/logs',   // a path on this origin or a full https URL
+  //     prefix: 'thunderid',
+  //   },
+  // },
 };

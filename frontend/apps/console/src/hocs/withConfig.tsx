@@ -7,6 +7,8 @@ import {ThunderIDProvider} from '@thunderid/react';
 import type {ThunderIDProviderProps} from '@thunderid/react';
 import {merge} from '@thunderid/utils';
 import type {JSX, ComponentType} from 'react';
+import withAppTelemetry from './withAppTelemetry';
+import type {AppTelemetryConfig} from './withAppTelemetry';
 
 export default function withConfig<P extends object>(WrappedComponent: ComponentType<P>) {
   return function WithConfig(props: P): JSX.Element {
@@ -84,6 +86,17 @@ export default function withConfig<P extends object>(WrappedComponent: Component
     };
 
     const sdkProps = merge({}, sdkDefaults, config.sdk ?? {}) as Partial<ThunderIDProviderProps>;
+
+    // Telemetry is off until config.js sets `sdk.telemetry.endpoint`. The ThunderID API's naming rules
+    // are added to it, and, when sign-in goes through a trusted issuer, the console's own API, which
+    // the SDK would not watch otherwise because its base URL is the issuer.
+    const telemetry: AppTelemetryConfig | undefined = withAppTelemetry(
+      config.sdk?.telemetry as AppTelemetryConfig | undefined,
+      resourceServerUrl ? [resourceServerUrl] : [],
+    );
+    if (telemetry) {
+      Object.assign(sdkProps, {telemetry});
+    }
 
     return (
       <ThunderIDProvider
