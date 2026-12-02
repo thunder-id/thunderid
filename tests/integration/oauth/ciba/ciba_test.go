@@ -250,7 +250,7 @@ func (ts *CIBATestSuite) TearDownSuite() {
 		_ = testutils.DeleteRole(ts.roleID)
 	}
 	if ts.resourceServerID != "" {
-		_ = testutils.DeleteResourceServer(ts.resourceServerID)
+		_ = testutils.DeleteResourceServerWithChildren(ts.resourceServerID)
 	}
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)

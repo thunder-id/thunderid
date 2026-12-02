@@ -259,6 +259,7 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_Establishes() {
 	suite.NotEmpty(res.Handle)
 	suite.Require().NotNil(created)
 	suite.Equal(created.AbsoluteExpiresAt, res.AbsoluteExpiresAt, "the result says when the new session ends")
+	suite.True(res.AuthenticatedAtRefreshed, "a new session's authentication time is this sign-in's")
 	suite.Equal(TypeSSO, created.Type)
 	suite.Equal("user-1", created.SubjectID)
 	suite.Equal("flow-1", created.FlowID)
@@ -308,6 +309,8 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_AttachesToExisting() {
 	suite.Equal("sess-1", savedCtx.SessionID)
 	suite.Equal("step_up", savedCtx.CheckpointID)
 	suite.False(touchedAt.IsZero(), "the re-authentication must refresh the session's auth time")
+	suite.Equal(touchedAt, res.AuthenticatedAt, "the result reports the refreshed auth time")
+	suite.True(res.AuthenticatedAtRefreshed, "the result says the auth time is this sign-in's")
 	suite.True(touchedIdle.After(touchedAt), "the idle deadline must slide past the new auth time")
 	suite.Equal("203.0.113.10", touched.LastActiveIP, "the re-authentication records the client's IP as last active")
 	suite.Equal("Mozilla/5.0 (Macintosh) Chrome/140.0", touched.UserAgent,
@@ -418,7 +421,9 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_SnapshotDropsTheOrganizationUn
 // authentication time must not cost the user their login, since the checkpoint itself is still valid.
 func (suite *ServiceTestSuite) TestSaveCheckpoint_ReauthRefreshFailureStillSaves() {
 	svc, m := suite.newService()
-	m.store.EXPECT().GetByHandle(mock.Anything, "handle-abc").Return(liveStoreSession(), nil)
+	existing := liveStoreSession()
+	existing.AuthenticatedAt = time.Unix(1700000000, 0).UTC()
+	m.store.EXPECT().GetByHandle(mock.Anything, "handle-abc").Return(existing, nil)
 	runTx(m)
 	m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
 	m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
@@ -432,6 +437,8 @@ func (suite *ServiceTestSuite) TestSaveCheckpoint_ReauthRefreshFailureStillSaves
 	suite.Require().NoError(err, "a refresh failure must not fail the login")
 	suite.False(res.Skipped, "the checkpoint should still be saved")
 	suite.Equal("handle-abc", res.Handle)
+	suite.Equal(existing.AuthenticatedAt, res.AuthenticatedAt, "the session keeps its earlier auth time")
+	suite.False(res.AuthenticatedAtRefreshed, "the result must not present the earlier auth time as this sign-in's")
 }
 
 // TestSaveCheckpoint_NewSessionDoesNotTouch verifies the refresh is scoped to re-authentication: a

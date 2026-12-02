@@ -173,6 +173,10 @@ type SaveCheckpointResult struct {
 	// it. The caller publishes it so auth_time is read from the session on the fresh-login path
 	// too, rather than being re-derived from the clock when the assertion is built.
 	AuthenticatedAt time.Time
+	// AuthenticatedAtRefreshed reports whether AuthenticatedAt is this sign-in's: the session was created
+	// by it, or its authentication time was moved forward to it. It is false when that move failed, so
+	// AuthenticatedAt still names an earlier authentication.
+	AuthenticatedAtRefreshed bool
 	// AbsoluteExpiresAt is when the session ends, as the session records it. A joined session keeps the
 	// end it was created with.
 	AbsoluteExpiresAt time.Time
@@ -272,6 +276,7 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 	// longer satisfied), so the session's authentication time has to move forward with it. Leaving it
 	// stale would make the session claim an older authentication than actually took place, which
 	// under-reports auth_time and makes a later max_age check reject a request it should allow.
+	refreshed := created
 	if !created {
 		now := time.Now().UTC()
 		properties := target.Properties
@@ -282,6 +287,7 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 			s.logger.Error(ctx, "Failed to refresh session authentication time", log.Error(err))
 		} else {
 			target.AuthenticatedAt = now
+			refreshed = true
 			target.Properties = properties
 		}
 	}
@@ -324,11 +330,12 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 
 	s.logger.Debug(ctx, "Saved SSO checkpoint", log.String("checkpoint", in.Checkpoint))
 	return SaveCheckpointResult{
-		Handle:            target.HandleID,
-		SessionID:         target.SessionID,
-		AuthenticatedAt:   target.AuthenticatedAt,
-		AbsoluteExpiresAt: target.AbsoluteExpiresAt,
-		TokenFamilyID:     s.settleTokenFamily(ctx, participant, held),
+		Handle:                   target.HandleID,
+		SessionID:                target.SessionID,
+		AuthenticatedAt:          target.AuthenticatedAt,
+		AuthenticatedAtRefreshed: refreshed,
+		AbsoluteExpiresAt:        target.AbsoluteExpiresAt,
+		TokenFamilyID:            s.settleTokenFamily(ctx, participant, held),
 	}, nil
 }
 
