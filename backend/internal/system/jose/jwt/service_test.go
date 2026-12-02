@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package jwt
@@ -2575,4 +2575,38 @@ func (suite *JWTServiceTestSuite) TestVerifyJWTWithZeroLeeway() {
 	svcErr := suite.jwtService.VerifyJWT(context.Background(), token, testAudience, testIssuer)
 	assert.NotNil(suite.T(), svcErr)
 	assert.Equal(suite.T(), ErrorTokenExpired, *svcErr)
+}
+
+// A Security Event Token states that an event happened, so it carries no "exp" or "nbf" (RFC 8417 section 2.2),
+// and its type header marks it as an event rather than an access token.
+func (suite *JWTServiceTestSuite) TestGenerateSecurityEventTokenHasNoExpiry() {
+	events := map[string]interface{}{"https://issuer.example.com/events/test": map[string]interface{}{}}
+
+	token, svcErr := suite.jwtService.GenerateSecurityEventToken(context.Background(),
+		map[string]interface{}{"aud": testAudience, "events": events})
+
+	require.Nil(suite.T(), svcErr)
+	header, payload, err := DecodeJWT(token)
+	require.NoError(suite.T(), err)
+	assert.Equal(suite.T(), TokenTypeSecurityEvent, header["typ"])
+	assert.Equal(suite.T(), suite.jwtService.cfg.Issuer, payload["iss"])
+	assert.Equal(suite.T(), testAudience, payload["aud"])
+	assert.NotEmpty(suite.T(), payload["jti"])
+	assert.NotZero(suite.T(), payload["iat"])
+	assert.NotContains(suite.T(), payload, "exp")
+	assert.NotContains(suite.T(), payload, "nbf")
+	assert.Contains(suite.T(), payload, "events")
+	assert.Nil(suite.T(), suite.jwtService.VerifyJWTSignature(context.Background(), token))
+	// Without "exp" it is no bearer token: every claim check refuses it.
+	svcErr = suite.jwtService.VerifyJWT(context.Background(), token, testAudience, suite.jwtService.cfg.Issuer)
+	require.NotNil(suite.T(), svcErr)
+	assert.Equal(suite.T(), ErrorInvalidJWTFormat, *svcErr)
+}
+
+func (suite *JWTServiceTestSuite) TestGenerateSecurityEventTokenNeedsAudience() {
+	_, svcErr := suite.jwtService.GenerateSecurityEventToken(context.Background(),
+		map[string]interface{}{"events": map[string]interface{}{}})
+
+	require.NotNil(suite.T(), svcErr)
+	assert.Equal(suite.T(), tidcommon.InternalServerError.Code, svcErr.Code)
 }

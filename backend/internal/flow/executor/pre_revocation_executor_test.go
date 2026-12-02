@@ -253,6 +253,14 @@ func (s *PreRevocationExecutorTestSuite) TestAnUnshareRevokesTheEntityAndItsClie
 		{Type: revocation.CriterionTypeApplicationKeyOU,
 			Value: revocation.ApplicationKeyOUCriterionValue("client-1", "ou-b")},
 	}, plan.Criteria)
+	s.Equal(map[string]revocation.CriterionClaims{
+		revocation.SubjectOUCriterionValue(testPlannedEntityID, "ou-a"): {Subject: testPlannedEntityID,
+			OUID: "ou-a"},
+		revocation.ApplicationKeyOUCriterionValue("client-1", "ou-a"): {ClientID: "client-1", OUID: "ou-a"},
+		revocation.SubjectOUCriterionValue(testPlannedEntityID, "ou-b"): {Subject: testPlannedEntityID,
+			OUID: "ou-b"},
+		revocation.ApplicationKeyOUCriterionValue("client-1", "ou-b"): {ClientID: "client-1", OUID: "ou-b"},
+	}, plan.Claims, "the clear parts behind each digest, so the revocation can be published")
 	s.Equal(int64(time.Hour/time.Second), plan.TTLSeconds)
 }
 

@@ -99,6 +99,10 @@ type revocationPlan struct {
 	// OUID is the organization unit the plan revokes within, when it is confined to one, so the holders a post flow
 	// adds are confined to it too.
 	OUID string `json:"ouId,omitempty"`
+	// Claims are the claim values behind each scope or organization unit criterion's digest, keyed by the
+	// criterion value, so the revocation can be published in claim terms. A criterion without an entry is
+	// still written.
+	Claims map[string]revocation.CriterionClaims `json:"claims,omitempty"`
 	// NothingToRevoke records that the preparatory node established there is no artifact to revoke, which
 	// is how an empty criteria list is distinguished from a missing one. Only a node that verified the
 	// absence sets it; without it an empty list stays an error, so a plan can never be silently skipped.
@@ -736,6 +740,13 @@ func entityScopeOUCriterion(entityID string, scope revocation.AudienceScope, ouI
 	}
 	return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeOU,
 		Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}
+}
+
+// entityScopeClaims are the claim values behind the digest of entityScopeCriterion, or of
+// entityScopeOUCriterion when ouID is set.
+func entityScopeClaims(entityID string, scope revocation.AudienceScope, ouID string) revocation.CriterionClaims {
+	return revocation.CriterionClaims{Subject: entityID, Audience: scope.Audience, Scope: scope.Scope,
+		Delimiter: scope.SubtreeDelimiter, OUID: ouID}
 }
 
 // isClientDeletionPlan reports whether the plan removes a client, the only case that detaches session

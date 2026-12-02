@@ -98,6 +98,8 @@ import (
 	dbprovider "github.com/thunder-id/thunderid/internal/system/database/provider"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/dispatch"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/dispatch/set"
 	"github.com/thunder-id/thunderid/internal/system/export"
 	healthcheckservice "github.com/thunder-id/thunderid/internal/system/healthcheck/service"
 	httpservice "github.com/thunder-id/thunderid/internal/system/http"
@@ -136,7 +138,7 @@ var observabilitySvc observability.ObservabilityServiceInterface
 // to the number of services. Eventhough it has many branching statements, almost all are early exits so cognitive
 // complexity is low.
 func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterface,
-	auditBus eventbus.EventBusInterface) (
+	auditBus eventbus.EventBusInterface, busRegistry eventbus.RegistryInterface) (
 	jwt.JWTServiceInterface, kmprovider.RuntimeCryptoProvider, importer.ImportServiceInterface, *mcpsdk.Server,
 	backchannel.DispatcherInterface, identitygovernance.LockNotifierInterface, gateway.StopperInterface) {
 	logger := log.GetLogger()
@@ -461,8 +463,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	attributeCacheService := attributecache.Initialize(runtimeStoreProvider, runtimeCryptoSvc,
 		runtime.Config.AttributeCache.Encryption.Enabled)
 
-	revocationEnforcer, revocationSvc, err := revocation.Initialize(oauthCfg, jwtService, observabilitySvc)
+	revocationEnforcer, revocationSvc, err := revocation.Initialize(oauthCfg, jwtService, observabilitySvc, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize revocation service")
+	// Event dispatch sends the revocation service's token.revocation events, and any other selected event,
+	// to the configured receivers. Only this data plane server dispatches; it issues and revokes tokens.
+	// Dispatcher URLs are deployment configuration and receivers usually sit on private networks, so their
+	// clients may reach private addresses.
+	err = dispatch.Initialize(runtime.Config.EventDispatch, busRegistry, httpservice.Initialize(true),
+		set.Initialize(jwtService, runtime.Config.EventDispatch.TokenRevocationEventType,
+			runtime.Config.JWT.Issuer))
+	fatalOnError(ctx, logger, err, "Failed to initialize event dispatch")
 	sessionRevoker := sessionCriteriaRevoker{revoker: revocationSvc}
 	// The termination hook is kept for the back-channel logout dispatcher, which OAuth builds and which
 	// is added to the hook once OAuth is initialized.

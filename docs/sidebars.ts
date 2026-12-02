@@ -1117,6 +1117,11 @@ const sidebars: SidebarsConfig = {
                       id: 'guides/protocols/oauth-oidc/token-revocation',
                       label: 'Token Revocation',
                     },
+                    {
+                      type: 'doc',
+                      id: 'guides/integrations/apim-gateways/receive-token-revocations',
+                      label: 'Receive Token Revocations',
+                    },
                   ],
                 },
                 {

@@ -324,6 +324,41 @@ func (s *CriteriaRevocationExecutorTestSuite) TestAdvanceCutoff_ALateHolderOfAnU
 	s.Equal([]revocation.Criterion{inUnit(testAssigneeID), inUnit(testMemberID)}, *recorded)
 }
 
+// A holder an unshare's plan did not see is written with the claims behind its digest, the unit included, so it
+// is published limited to that unit.
+func (s *CriteriaRevocationExecutorTestSuite) TestAdvanceCutoff_WritesTheUnitClaimsOfALateHolderOfAnUnshare() {
+	revoker := revocationmock.NewCriteriaRevokerInterfaceMock(s.T())
+	var written []revocation.CriteriaRevocation
+	revoker.On("RevokeCriteriaBatch", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			written = args.Get(1).([]revocation.CriteriaRevocation)
+		}).Return(nil).Once()
+	plan := roleDeletionPlan()
+	plan.Reason = revocation.ReasonResourceUnshared
+	inUnit := func(entityID string) revocation.Criterion {
+		return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeOU,
+			Value: revocation.EntityScopeOUCriterionValue(entityID, testCaliforniaAud, testLicenceScope,
+				testUnsharedOUID)}
+	}
+	plan.Criteria = []revocation.Criterion{inUnit(testAssigneeID)}
+	plan.HolderScopes = []revocation.AudienceScope{{Audience: testCaliforniaAud, Scope: testLicenceScope}}
+	plan.OUID = testUnsharedOUID
+
+	_, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(roleDeletionPostContext(s.T(),
+		plan, `["`+testMemberID+`"]`))
+
+	s.Require().NoError(err)
+	var added *revocation.CriteriaRevocation
+	for i := range written {
+		if written[i].Criterion == inUnit(testMemberID) {
+			added = &written[i]
+		}
+	}
+	s.Require().NotNil(added)
+	s.Equal(revocation.CriterionClaims{Subject: testMemberID, Audience: testCaliforniaAud,
+		Scope: testLicenceScope, OUID: testUnsharedOUID}, added.Claims)
+}
+
 // A plan that records no holder scopes, such as one made before they were recorded, takes no removed
 // holders from the input: it writes its own criteria and nothing more.
 func (s *CriteriaRevocationExecutorTestSuite) TestAdvanceCutoff_APlanWithoutHolderScopesIgnoresRemovedHolders() {
@@ -336,4 +371,28 @@ func (s *CriteriaRevocationExecutorTestSuite) TestAdvanceCutoff_APlanWithoutHold
 	s.Require().NoError(err)
 	s.Equal(providers.ExecComplete, resp.Status)
 	s.Equal([]revocation.Criterion{holderCriterion(testAssigneeID)}, *recorded)
+}
+
+// A holder the plan did not see is written with the claims behind its digest, so it is published too.
+func (s *CriteriaRevocationExecutorTestSuite) TestAdvanceCutoff_WritesTheClaimsOfAnAddedHolder() {
+	revoker := revocationmock.NewCriteriaRevokerInterfaceMock(s.T())
+	var written []revocation.CriteriaRevocation
+	revoker.On("RevokeCriteriaBatch", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			written = args.Get(1).([]revocation.CriteriaRevocation)
+		}).Return(nil).Once()
+
+	_, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(roleDeletionPostContext(s.T(),
+		roleDeletionPlanWithHolderScopes(), `["`+testMemberID+`"]`))
+
+	s.Require().NoError(err)
+	var added *revocation.CriteriaRevocation
+	for i := range written {
+		if written[i].Criterion == holderCriterion(testMemberID) {
+			added = &written[i]
+		}
+	}
+	s.Require().NotNil(added)
+	s.Equal(revocation.CriterionClaims{Subject: testMemberID, Audience: testCaliforniaAud,
+		Scope: testLicenceScope}, added.Claims)
 }

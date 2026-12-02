@@ -78,7 +78,7 @@ func main() {
 
 	// Build the event bus and its subscribers before any service, so nothing that publishes can start
 	// without them.
-	eventBus, busStopper := initEventBus(ctx, logger, cfg)
+	eventBus, busRegistry, busStopper := initEventBus(ctx, logger, cfg)
 
 	// Initialize the cache manager.
 	cacheManager := cache.Initialize(cfg.Cache, cfg.Server.Identifier)
@@ -94,7 +94,7 @@ func main() {
 
 	// Register the services.
 	jwtService, runtimeCryptoSvc, importService, mcpServer, backchannelDispatcher, lockNotifier, gatewayStopper :=
-		registerServices(mux, cacheManager, eventBus)
+		registerServices(mux, cacheManager, eventBus, busRegistry)
 
 	// When invoked as the bootstrap one-shot (`thunderid bootstrap`), create the
 	// default resources in-process and exit without starting the HTTP server.
@@ -175,18 +175,18 @@ func initSystemPermissions(cfg *config.Config) {
 	security.InitDataPlanePermissions(cfg.Server.SecurityConfig.SystemPermissionPrefix)
 }
 
-// initEventBus builds the event bus and subscribes the default audit sink to it. The registry stays
-// here, so only this composition root decides who receives events. A failure stops startup, so the
+// initEventBus builds the event bus and subscribes the default audit sink to it. It returns the registry
+// to this composition root only, so only it decides who receives events. A failure stops startup, so the
 // server never runs with audit silently missing.
 func initEventBus(ctx context.Context, logger *log.Logger,
-	cfg *config.Config) (eventbus.EventBusInterface, eventbus.StopperInterface) {
+	cfg *config.Config) (eventbus.EventBusInterface, eventbus.RegistryInterface, eventbus.StopperInterface) {
 	bus, registry, stopper := eventbus.Initialize()
 	if err := defaultaudit.Initialize(cfg.Audit, registry); err != nil {
 		stopper.Stop()
 		logger.Fatal(ctx, "Failed to initialize audit", log.Error(err))
 	}
 	logger.Info(ctx, "Audit events", log.Bool("enabled", cfg.Audit.IsEnabled()))
-	return bus, stopper
+	return bus, registry, stopper
 }
 
 // initRevocationCache builds the Resource Server token-revocation enforcer and its background syncer

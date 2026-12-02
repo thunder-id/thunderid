@@ -24,11 +24,13 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// Initialize constructs the shared revocation read and write services from the OAuth config.
+// Initialize constructs the shared revocation read and write services from the OAuth config. The write
+// service publishes a token.revocation event on bus for each call, once its writes have taken effect.
 func Initialize(
 	cfg oauthconfig.Config,
 	jwtService jwt.JWTServiceInterface,
 	observabilitySvc providers.ObservabilityProvider,
+	bus eventbus.EventBusInterface,
 ) (EnforcementServiceInterface, RevocationServiceInterface, error) {
 	revocationCfg := cfg.OAuth.Revocation
 	maxEntriesPerChange := revocationCfg.Criteria.MaxEntriesPerChange
@@ -42,7 +44,7 @@ func Initialize(
 	return newEnforcementService(observabilitySvc, store), newRevocationService(
 		jwtService, store, tokenFamilyRevocationTTL, validationLeeway,
 		revocationCfg.TokenFamily.OnExplicitRevokeEnabled(), cfg.OAuth.TokenRevocation.IsEnabled(), observabilitySvc,
-		maxEntriesPerChange), nil
+		maxEntriesPerChange, bus), nil
 }
 
 // RegisterRoutes registers the RFC 7009 revocation endpoint using the shared revocation service. Every

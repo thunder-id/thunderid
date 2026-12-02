@@ -48,20 +48,29 @@ func (_m *revocationStoreInterfaceMock) EXPECT() *revocationStoreInterfaceMock_E
 }
 
 // InsertRevokedToken provides a mock function for the type revocationStoreInterfaceMock
-func (_mock *revocationStoreInterfaceMock) InsertRevokedToken(ctx context.Context, token RevokedToken) error {
+func (_mock *revocationStoreInterfaceMock) InsertRevokedToken(ctx context.Context, token RevokedToken) (bool, error) {
 	ret := _mock.Called(ctx, token)
 
 	if len(ret) == 0 {
 		panic("no return value specified for InsertRevokedToken")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) error); ok {
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) (bool, error)); ok {
+		return returnFunc(ctx, token)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, RevokedToken) bool); ok {
 		r0 = returnFunc(ctx, token)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, RevokedToken) error); ok {
+		r1 = returnFunc(ctx, token)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // revocationStoreInterfaceMock_InsertRevokedToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'InsertRevokedToken'
@@ -94,12 +103,12 @@ func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Run(run func(ctx
 	return _c
 }
 
-func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Return(err error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
-	_c.Call.Return(err)
+func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) Return(b bool, err error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
+	_c.Call.Return(b, err)
 	return _c
 }
 
-func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) RunAndReturn(run func(ctx context.Context, token RevokedToken) error) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
+func (_c *revocationStoreInterfaceMock_InsertRevokedToken_Call) RunAndReturn(run func(ctx context.Context, token RevokedToken) (bool, error)) *revocationStoreInterfaceMock_InsertRevokedToken_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -352,6 +361,63 @@ func (_c *revocationStoreInterfaceMock_insertCriterion_Call) Return(err error) *
 }
 
 func (_c *revocationStoreInterfaceMock_insertCriterion_Call) RunAndReturn(run func(ctx context.Context, criterion revocationCriterion) error) *revocationStoreInterfaceMock_insertCriterion_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// onCommit provides a mock function for the type revocationStoreInterfaceMock
+func (_mock *revocationStoreInterfaceMock) onCommit(ctx context.Context, fn func()) error {
+	ret := _mock.Called(ctx, fn)
+
+	if len(ret) == 0 {
+		panic("no return value specified for onCommit")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, func()) error); ok {
+		r0 = returnFunc(ctx, fn)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// revocationStoreInterfaceMock_onCommit_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'onCommit'
+type revocationStoreInterfaceMock_onCommit_Call struct {
+	*mock.Call
+}
+
+// onCommit is a helper method to define mock.On call
+//   - ctx context.Context
+//   - fn func()
+func (_e *revocationStoreInterfaceMock_Expecter) onCommit(ctx any, fn any) *revocationStoreInterfaceMock_onCommit_Call {
+	return &revocationStoreInterfaceMock_onCommit_Call{Call: _e.mock.On("onCommit", ctx, fn)}
+}
+
+func (_c *revocationStoreInterfaceMock_onCommit_Call) Run(run func(ctx context.Context, fn func())) *revocationStoreInterfaceMock_onCommit_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 func()
+		if args[1] != nil {
+			arg1 = args[1].(func())
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *revocationStoreInterfaceMock_onCommit_Call) Return(err error) *revocationStoreInterfaceMock_onCommit_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *revocationStoreInterfaceMock_onCommit_Call) RunAndReturn(run func(ctx context.Context, fn func()) error) *revocationStoreInterfaceMock_onCommit_Call {
 	_c.Call.Return(run)
 	return _c
 }

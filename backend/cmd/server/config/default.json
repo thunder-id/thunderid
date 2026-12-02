@@ -297,6 +297,12 @@
   "audit": {
     "enabled": true
   },
+  "event_dispatch": {
+    "enabled": false,
+    "request_timeout": 10,
+    "token_revocation_event_type": "urn:thunderid:secevent:token-revocation:v1",
+    "dispatchers": []
+  },
   "observability": {
     "enabled": false,
     "output": {

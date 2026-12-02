@@ -165,12 +165,17 @@ func (e *preRevocationExecutor) planInOUs(ctx *providers.NodeContext, entityID s
 	}
 	hasClient := client != nil && client.ClientID != ""
 	plan.Criteria = make([]revocation.Criterion, 0, 2*len(ouIDs))
+	plan.Claims = make(map[string]revocation.CriterionClaims, 2*len(ouIDs))
 	for _, ouID := range ouIDs {
-		plan.Criteria = append(plan.Criteria, revocation.Criterion{Type: revocation.CriterionTypeSubjectOU,
-			Value: revocation.SubjectOUCriterionValue(entityID, ouID)})
+		subject := revocation.Criterion{Type: revocation.CriterionTypeSubjectOU,
+			Value: revocation.SubjectOUCriterionValue(entityID, ouID)}
+		plan.Criteria = append(plan.Criteria, subject)
+		plan.Claims[subject.Value] = revocation.CriterionClaims{Subject: entityID, OUID: ouID}
 		if hasClient {
-			plan.Criteria = append(plan.Criteria, revocation.Criterion{Type: revocation.CriterionTypeApplicationKeyOU,
-				Value: revocation.ApplicationKeyOUCriterionValue(client.ClientID, ouID)})
+			appKey := revocation.Criterion{Type: revocation.CriterionTypeApplicationKeyOU,
+				Value: revocation.ApplicationKeyOUCriterionValue(client.ClientID, ouID)}
+			plan.Criteria = append(plan.Criteria, appKey)
+			plan.Claims[appKey.Value] = revocation.CriterionClaims{ClientID: client.ClientID, OUID: ouID}
 		}
 	}
 	if hasClient && e.artifactLifetime != nil {

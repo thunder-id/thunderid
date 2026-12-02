@@ -32,7 +32,7 @@ If revoking tokens or ending sessions fails, the flow stops before placing the s
 :::warning
 A suspension rejects the account's existing tokens only while token revocation is enabled, which is the default. If `oauth.token_revocation.enabled` is off, introspection and token exchange keep accepting those tokens until they expire. If `server.security.token_revocation.enabled` is off, <ProductName />'s own APIs keep accepting them. The suspension still refuses new sign-ins and token refresh. See [Token Revocation configuration](../../protocols/oauth-oidc/token-revocation#configuration).
 
-A resource server that validates access tokens offline, by signature and expiry alone, keeps accepting revoked tokens until they expire. See [Where Revocation Is Enforced](../../protocols/oauth-oidc/token-revocation#where-revocation-is-enforced).
+A resource server that validates access tokens offline, by signature and expiry alone, keeps accepting revoked tokens until they expire, unless it receives the revocations that event dispatch pushes. See [Where Revocation Is Enforced](../../protocols/oauth-oidc/token-revocation#where-revocation-is-enforced) and [Receive Token Revocations in a Gateway](../../integrations/apim-gateways/receive-token-revocations).
 :::
 
 The Console offers no actions on your own user account or on the Console application itself. Accounts defined in declarative resources can be suspended like any other.
