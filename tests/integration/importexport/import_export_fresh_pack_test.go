@@ -500,15 +500,13 @@ func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedAuthor
 	wallet, err := testutils.NewVPWallet()
 	suite.Require().NoError(err)
 	handle := "import_vp_trust_" + suffix
-	enforce := true
 	id, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
-		Handle:               handle,
-		OUID:                 ouID,
-		VCT:                  "https://credentials.thunderid.local/ImportTrustedPresentation",
-		Format:               "dc+sd-jwt",
-		RequestedClaims:      []string{"given_name", "family_name"},
-		MandatoryClaims:      []string{"given_name"},
-		EnforceTrustedIssuer: &enforce,
+		Handle:          handle,
+		OUID:            ouID,
+		VCT:             "https://credentials.thunderid.local/ImportTrustedPresentation",
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"given_name"},
 		TrustedAuthorities: []testutils.TrustedAuthority{
 			{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()},
 		},
@@ -570,7 +568,7 @@ id: %s
 handle: import-vp-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + testutils.TrustedAuthoritiesYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: validContent,
@@ -606,7 +604,7 @@ id: %s
 handle: import-vp-taken-id-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + testutils.TrustedAuthoritiesYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: takenIDContent,
 		Options: testutils.ImportOptions{Upsert: false, ContinueOnError: true, Target: "runtime"},
@@ -634,7 +632,7 @@ id: decl-presentation-def-1
 handle: import-vp-declared-id-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, suffix, ouID, suffix, ouID)
+`, suffix, ouID, suffix, ouID) + testutils.TrustedAuthoritiesYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: declaredIDContent,
 		Options: testutils.ImportOptions{Upsert: false, ContinueOnError: true, Target: "runtime"},
@@ -662,7 +660,7 @@ handle: import-vp-%s
 ouId: %s
 name: Updated imported presentation
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + testutils.TrustedAuthoritiesYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: updatedContent,
 		Options: testutils.ImportOptions{Upsert: true, ContinueOnError: true, Target: "runtime"},
@@ -686,7 +684,7 @@ id: %s
 handle: import-vp-with-handle-%s
 ouHandle: import-vc-ou-%s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, suffix, presentationID, suffix, suffix)
+`, credentialID, suffix, suffix, presentationID, suffix, suffix) + testutils.TrustedAuthoritiesYAML
 
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: handleContent,
@@ -715,7 +713,7 @@ id: vp-invalid-ou-%s
 handle: import_vp_invalid_ou_%s
 ouHandle: missing-import-ou-%s
 vct: urn:import:invalid-ou
-`, suffix, suffix, suffix, suffix, suffix, suffix)
+`, suffix, suffix, suffix, suffix, suffix, suffix) + testutils.TrustedAuthoritiesYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: content,
@@ -729,6 +727,40 @@ vct: urn:import:invalid-ou
 		suite.Equal("failed", result.Status)
 		suite.NotEmpty(result.Code)
 	}
+}
+
+// TestImportPresentationDefinitionWithoutTrustedAuthorities verifies an imported presentation definition
+// that trusts no issuer certificate is refused with VP-2016, like one created through the API.
+func (suite *ImportExportFreshPackSuite) TestImportPresentationDefinitionWithoutTrustedAuthorities() {
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "import-vp-untrusted-ou-" + suffix,
+		Name:   "Import VP Untrusted OU " + suffix,
+	})
+	suite.Require().NoError(err)
+	defer func() {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			suite.T().Logf("failed to delete VP import OU %s: %v", ouID, err)
+		}
+	}()
+
+	presentationID := "import-vp-untrusted-" + suffix
+	response, err := suite.importResources(testutils.ImportRequest{
+		Content: fmt.Sprintf(`resource_type: presentation_definition
+id: %s
+handle: import-vp-untrusted-%s
+ouId: %s
+vct: https://credentials.thunderid.local/ImportPresentation
+`, presentationID, suffix, ouID),
+		Options: testutils.ImportOptions{ContinueOnError: true, Target: "runtime"},
+	})
+	suite.Require().NoError(err)
+	suite.Equal(0, response.Summary.Imported)
+	suite.Equal(1, response.Summary.Failed)
+	suite.Require().Len(response.Results, 1)
+	suite.Equal("failed", response.Results[0].Status)
+	suite.Equal("VP-2016", response.Results[0].Code)
+	suite.assertNotFound("/openid4vp/presentation-definitions/" + presentationID)
 }
 
 func (suite *ImportExportFreshPackSuite) exportResources(reqBody exportRequest) (string, error) {
@@ -972,7 +1004,7 @@ format: dc+sd-jwt
 vct: urn:import:prefer-id
 requestedClaims:
   - email
-`, credentialID, suffix, firstOU, suffix, presentationID, suffix, firstOU, suffix)
+`, credentialID, suffix, firstOU, suffix, presentationID, suffix, firstOU, suffix) + testutils.TrustedAuthoritiesYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: content,
