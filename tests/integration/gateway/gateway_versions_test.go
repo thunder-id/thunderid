@@ -662,6 +662,17 @@ func (ts *GatewayVersionsTestSuite) unitStatus(id string) int {
 // call sends a request and decodes a successful answer into out.
 func (ts *GatewayVersionsTestSuite) call(method, path string, body any, out any) int {
 	ts.T().Helper()
+	return ts.send(method, path, body, out, false)
+}
+
+// callForError sends a request and decodes the answer into out whatever its status, to read an error.
+func (ts *GatewayVersionsTestSuite) callForError(method, path string, body any, out any) int {
+	ts.T().Helper()
+	return ts.send(method, path, body, out, true)
+}
+
+func (ts *GatewayVersionsTestSuite) send(method, path string, body any, out any, decodeErrors bool) int {
+	ts.T().Helper()
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -676,7 +687,7 @@ func (ts *GatewayVersionsTestSuite) call(method, path string, body any, out any)
 	resp, err := testutils.GetHTTPClient().Do(req)
 	ts.Require().NoError(err)
 	defer func() { _ = resp.Body.Close() }()
-	if out != nil && resp.StatusCode < http.StatusBadRequest {
+	if out != nil && (decodeErrors || resp.StatusCode < http.StatusBadRequest) {
 		ts.Require().NoError(json.NewDecoder(resp.Body).Decode(out))
 	}
 	return resp.StatusCode
