@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -579,12 +580,13 @@ func (a AuthUser) StateFor(name string) (AuthState, bool) {
 	return s, ok
 }
 
-// SetStateFor records (or replaces) the authentication state for the named provider.
+// SetStateFor records (or replaces) the authentication state for the named provider. It writes to a copy of
+// the state, so a copy of this AuthUser taken earlier, such as the flow's own user, keeps the state it had.
 func (a *AuthUser) SetStateFor(name string, s AuthState) {
-	if a.state == nil {
-		a.state = make(map[string]AuthState)
-	}
-	a.state[name] = s
+	state := make(map[string]AuthState, len(a.state)+1)
+	maps.Copy(state, a.state)
+	state[name] = s
+	a.state = state
 }
 
 // MarshalJSON implements json.Marshaler. AuthUser is serialized as a per-provider

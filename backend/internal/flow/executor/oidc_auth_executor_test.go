@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
@@ -476,8 +477,9 @@ func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_EmailMismatc
 	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{
-			"sub":   "user-sub-123",
-			"email": "authenticated@example.com",
+			"sub":                              "user-sub-123",
+			"email":                            "authenticated@example.com",
+			authnprovidercm.ClaimSessionValues: &authnprovidercm.SessionValues{RoleIDs: []string{"role-1"}},
 		}, (*tidcommon.ServiceError)(nil))
 
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, "idp-123").Return(&providers.IDPDTO{
@@ -492,6 +494,7 @@ func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_EmailMismatc
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecFailure, execResp.Status)
 	assert.Equal(suite.T(), ErrInvalidFederatedUser.Error.DefaultValue, execResp.Error.Error.DefaultValue)
+	assert.NotContains(suite.T(), execResp.RuntimeData, common.RuntimeKeySessionRoleIDs)
 	suite.mockAuthnProvider.AssertExpectations(suite.T())
 }
 
@@ -576,6 +579,22 @@ func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_SubMismatch_
 func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_IDPRetrievalFails_FailsClosed() {
 	assertIDPRetrievalFailsClosed(suite.T(), suite.mockAuthnProvider, suite.mockIDPService,
 		suite.executor.ProcessAuthFlowResponse)
+}
+
+func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_AttributeReadClientError_FailsStep() {
+	execResp, err := runWithUnreadableSignedInUser(suite.T(), suite.mockAuthnProvider,
+		suite.executor.ProcessAuthFlowResponse, &authnprovidermgr.ErrorGetAttributesClientError)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, execResp.Status)
+	suite.Equal(&ErrAttributeRetrievalFailed, execResp.Error)
+}
+
+func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_AttributeReadServerError_ReturnsError() {
+	_, err := runWithUnreadableSignedInUser(suite.T(), suite.mockAuthnProvider,
+		suite.executor.ProcessAuthFlowResponse, &tidcommon.InternalServerError)
+
+	suite.EqualError(err, "failed to read the signed-in user's attributes: "+tidcommon.InternalServerError.Code)
 }
 
 func (suite *OIDCAuthExecutorTestSuite) TestProcessAuthFlowResponse_ProviderClientError() { //nolint:dupl
