@@ -5,6 +5,7 @@ package executor
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -301,6 +302,40 @@ func TestOpenID4VPExecutorPollCompletedPassesCredential(t *testing.T) {
 	resp, err := exec.Execute(openid4vpNodeContext(runtime, map[string]interface{}{
 		common.NodePropertyAllowAuthenticationWithoutLocalUser: true,
 	}))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecComplete, resp.Status)
+	mockAuthnProvider.AssertExpectations(t)
+}
+
+// The authn provider gets the same provider metadata as the credentials executor gives it (runtime
+// provider_ext_* keys and initiator request data), not nil: providers resolve the requesting
+// application from it.
+func TestOpenID4VPExecutorPollCompletedPassesProviderMetadata(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{
+				Status:      openid4vp.StatusCompleted,
+				ValidatedVP: "vp-token",
+				Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
+			}, nil
+		},
+	}
+
+	mockAuthnProvider := managermock.NewAuthnProviderManagerMock(t)
+	mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.MatchedBy(func(metadata *providers.AuthnMetadata) bool {
+			return metadata != nil &&
+				slices.Equal(metadata.RuntimeMetadata["provider_ext_client"], []string{"client-1"})
+		}), mock.Anything).
+		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "sub-1"}, nil)
+
+	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)
+
+	runtime := map[string]string{
+		common.RuntimeKeyOpenID4VPState: "state-123",
+		"provider_ext_client":           "client-1",
+	}
+	resp, err := exec.Execute(openid4vpNodeContext(runtime, nil))
 	require.NoError(t, err)
 	assert.Equal(t, providers.ExecComplete, resp.Status)
 	mockAuthnProvider.AssertExpectations(t)

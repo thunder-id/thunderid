@@ -258,7 +258,7 @@ func (e *openid4vpVerifier) authenticate(
 	}
 
 	authUser, authenticatedClaims, svcErr := e.authnProvider.AuthenticateUser(
-		ctx.Context, identifiers, credentials, nil, nil, execResp.AuthUser)
+		ctx.Context, identifiers, credentials, nil, core.BuildProviderMetadata(ctx), execResp.AuthUser)
 	execResp.AuthUser = authUser
 	if svcErr != nil {
 		logger.Debug(ctx.Context, "OpenID4VP authentication through provider failed",
