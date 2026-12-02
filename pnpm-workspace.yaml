@@ -87,10 +87,18 @@ overrides:
   # in a token after a `{ comment }` token, fixed in 1.11.0). Transitive via docusaurus dev server
   # (launch-editor), so overridden globally.
   shell-quote: '>=1.11.0'
-  # JUSTIFICATION: The `ws` package is a transitive dependency of `docusaurus/core -> webpack-bundle-analyzer` and it requires a major version bump.
-  ws: '>=8.21.0'
-  # JUSTIFICATION: Fixes GHSA-xv26-6w52-cph6 — websocket-driver message corruption via protocol length headers, transitive via Docusaurus dev server sockjs/faye-websocket.
-  websocket-driver: '>=0.7.5'
+  # JUSTIFICATION: Fixes GHSA-37g9-w4hg-h9qr, memory exhaustion through unbounded automatic pong responses,
+  # fixed in 8.23.0. Transitive via docs -> @docusaurus/core -> webpack-dev-server (^8.18.0) and
+  # webpack-bundle-analyzer (^7.3.1, lifted to the 8.x line), via jsdom and @vitest/browser in the tests, and
+  # via the optional peer of langsmith (@langchain/core) in the wayfinder sample's ai-agent.
+  # Added 2026-05-20, narrowed and raised 2026-12-02. Remove once those packages require ws >=8.23.0.
+  ws@<8.23.0: '^8.23.0'
+  # JUSTIFICATION: Fixes GHSA-xv26-6w52-cph6 and GHSA-v36f-rjg3-3v46 (message corruption), GHSA-c4gv-fww2-jp3r and
+  # GHSA-9g4r-f5gq-qjrr (denial of service), and GHSA-7487-9gcw-9w8w and GHSA-v674-7268-hvqh (memory exhaustion),
+  # all fixed by 0.8.1. Transitive via docs -> @docusaurus/core -> webpack-dev-server -> sockjs, whose latest
+  # release (0.3.24) still declares ^0.7.4. Added 2026-07-16, narrowed and raised 2026-12-02.
+  # Remove once webpack-dev-server drops sockjs (6.x does) and Docusaurus moves to it.
+  websocket-driver@<0.8.1: '^0.8.1'
   # JUSTIFICATION: Packed through next@15.5.18. Could be resolved once next is updated to 16 versions.
   # Bumped to 8.5.23 to fix GHSA-fxqj-rqcc-2cmp — arbitrary .map file read via sourceMappingURL.
   postcss: 8.5.23
@@ -167,8 +175,12 @@ overrides:
   # GHSA-5p4m-2wfm-xmqj (CVE-2026-59870) — quadratic CPU consumption in !!omap resolution, and
   # GHSA-2883-xcg3-v3hh — maxTotalMergeKeys does not limit CPU use for empty merge sources.
   js-yaml@<3.15.2: 3.15.2
-  # JUSTIFICATION: Fixes GHSA-64mm-vxmg-q3vj — http-proxy-middleware router host+path substring match bypass.
-  http-proxy-middleware: 2.0.10
+  # JUSTIFICATION: Fixes GHSA-64mm-vxmg-q3vj (router host+path substring match bypass) and GHSA-hvp5-3mrg-q5hg
+  # (remote crash through an `Upgrade` request outside `pathFilter`), fixed in 2.0.12. Transitive via docs ->
+  # @docusaurus/core -> webpack-dev-server, which declares ^2.0.9, so this only keeps affected versions out.
+  # Added 2026-07-01, narrowed and raised 2026-12-02.
+  # Remove once webpack-dev-server requires http-proxy-middleware >=2.0.12 on 2.x, or >=4.2.2 on 4.x.
+  http-proxy-middleware@<2.0.12: '^2.0.12'
   # TODO: Remove once `nuxt` bumps `devalue` to 5.8.1 or later.
   devalue: 5.8.1
   # JUSTIFICATION: Fixes CVE-2026-44705 (GHSA-ph9p-34f9-6g65) — Path Traversal via unsanitized prefix/postfix in tmp,
