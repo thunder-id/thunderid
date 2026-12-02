@@ -550,6 +550,47 @@ audit:
   enabled: {{ $audit.enabled }}
 {{- end }}
 
+{{- with .Values.configuration.eventDispatch }}
+
+event_dispatch:
+  {{- if hasKey . "enabled" }}
+  enabled: {{ .enabled }}
+  {{- end }}
+  {{- if hasKey . "requestTimeout" }}
+  request_timeout: {{ .requestTimeout }}
+  {{- end }}
+  {{- with .dispatchers }}
+  dispatchers:
+    {{- range . }}
+    {{- $id := .id }}
+    - id: {{ .id | quote }}
+      event: {{ .event | quote }}
+      adapter: {{ .adapter | quote }}
+      url: {{ .url | quote }}
+      {{- with .authentication }}
+      authentication:
+        type: {{ .type | quote }}
+        {{- with .properties }}
+        properties:
+          {{- range $name, $value := . }}
+          {{ $name | quote }}: {{ $value | quote }}
+          {{- end }}
+        {{- end }}
+      {{- end }}
+      {{- with (dig "tls" "caSecretName" "" .) }}
+      tls:
+        ca_file: {{ printf "config/event-dispatch-tls/%s/ca.crt" $id | quote }}
+      {{- end }}
+      {{- with .settings }}
+      settings:
+        {{- range $name, $value := . }}
+        {{ $name | snakecase }}: {{ $value | toJson }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+
 {{- $stores := default dict .Values.configuration.stores }}
 {{- $userSelfService := default dict .Values.configuration.userSelfService }}
 {{- range $section := (list "user" "group" "role" "theme" "layout" "translation" "agent" "user_type" "organization_unit" "identity_provider" "application" "server_config" "resource" "authorization_detail_type" "http_connection") }}

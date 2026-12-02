@@ -26,7 +26,8 @@ Three patterns cover most consumer scenarios:
   revoked immediately. Whether a sign-out takes effect immediately for an already-issued access token depends on how
   your APIs validate it: an API that calls the introspection endpoint sees the revocation on its next request; an API
   that verifies the token locally does not, since local verification never checks the server-side record, and the
-  token stays valid until it expires on its own.
+  token stays valid until it expires on its own, unless its gateway receives <ProductName />'s revocations (see
+  [Receive Token Revocations in a Gateway](../../../guides/integrations/apim-gateways/receive-token-revocations)).
 - **Sliding-expiry sessions:** sessions extend on each use, so returning users rarely have to sign in again, in return for longer-lived credentials.
 
 Many consumer apps combine the second and third into a long, sliding, revocable session. Whichever you pick, refresh-token rotation limits the damage if a token leaks.

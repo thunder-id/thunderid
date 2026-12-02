@@ -288,22 +288,23 @@ func (e *accessChangeValidator) buildPlan(change accessChange, inputs map[string
 		rows *= len(target.EntityIDs)
 	}
 	plan.Criteria = make([]revocation.Criterion, 0, rows)
+	plan.Claims = make(map[string]revocation.CriterionClaims, rows)
 	if change.deploymentWide {
 		for _, scope := range target.Scopes {
-			plan.Criteria = append(plan.Criteria, revocation.Criterion{
+			criterion := revocation.Criterion{
 				Type:  revocation.CriterionTypeScope,
 				Value: revocation.ScopeCriterionValue(scope.Audience, scope.Scope),
-			})
+			}
+			plan.Criteria = append(plan.Criteria, criterion)
+			plan.Claims[criterion.Value] = revocation.CriterionClaims{Audience: scope.Audience, Scope: scope.Scope}
 		}
 		return plan, nil
 	}
 	for _, entityID := range target.EntityIDs {
 		for _, scope := range target.Scopes {
-			if change.ouInput != "" {
-				plan.Criteria = append(plan.Criteria, entityScopeOUCriterion(entityID, scope, inputs[change.ouInput]))
-				continue
-			}
-			plan.Criteria = append(plan.Criteria, entityScopeCriterion(entityID, scope))
+			criterion, claims := entityScopeRevocation(entityID, scope, plan.OUID)
+			plan.Criteria = append(plan.Criteria, criterion)
+			plan.Claims[criterion.Value] = claims
 		}
 	}
 	return plan, nil

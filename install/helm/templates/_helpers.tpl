@@ -226,6 +226,35 @@ Volumes backing the Redis TLS volume mounts.
 {{- end }}
 
 {{/*
+Volume mounts for the certificate authorities of event dispatch receivers: each dispatcher that names
+tls.caSecretName gets its Secret's ca.crt at config/event-dispatch-tls/<id>/ca.crt, where deployment.yaml
+points its tls.ca_file.
+*/}}
+{{- define "thunderid.eventDispatchTLSVolumeMounts" -}}
+{{- range (dig "eventDispatch" "dispatchers" list (default dict .Values.configuration)) }}
+{{- if (dig "tls" "caSecretName" "" .) }}
+- name: event-dispatch-ca-{{ .id | replace "_" "-" }}
+  mountPath: /opt/thunderid/config/event-dispatch-tls/{{ .id }}
+  readOnly: true
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
+Volumes backing the event dispatch certificate authority mounts.
+*/}}
+{{- define "thunderid.eventDispatchTLSVolumes" -}}
+{{- range (dig "eventDispatch" "dispatchers" list (default dict .Values.configuration)) }}
+{{- $id := .id }}
+{{- with (dig "tls" "caSecretName" "" .) }}
+- name: event-dispatch-ca-{{ $id | replace "_" "-" }}
+  secret:
+    secretName: {{ . }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/*
 Validate and echo a resource store mode.
 Expected input:
   - value: the configured mode

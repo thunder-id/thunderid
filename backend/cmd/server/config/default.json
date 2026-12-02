@@ -302,6 +302,11 @@
   "audit": {
     "enabled": true
   },
+  "event_dispatch": {
+    "enabled": false,
+    "request_timeout": 10,
+    "dispatchers": []
+  },
   "observability": {
     "enabled": false,
     "output": {

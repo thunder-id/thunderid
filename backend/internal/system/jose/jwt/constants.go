@@ -35,5 +35,8 @@ const (
 	TokenTypeDeviceSecret = "sso-session+jwt" //nolint:gosec // JWT typ header value, not a credential
 )
 
+// tokenTypeSecurityEvent is the JWT type header value for a Security Event Token (RFC 8417 §2.3).
+const tokenTypeSecurityEvent = "secevent+jwt" //nolint:gosec // JWT typ header value, not a credential
+
 // jwksFetchTimeout bounds the retrieval of a JWKS.
 const jwksFetchTimeout = 10 * time.Second

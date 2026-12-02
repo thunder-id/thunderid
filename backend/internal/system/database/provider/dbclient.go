@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 // Package provider provides database client implementations for executing queries and managing transactions.
@@ -32,6 +32,9 @@ type DBClientInterface interface {
 	BeginTx() (model.TxInterface, error)
 	// GetTransactioner returns the transactioner for this client.
 	GetTransactioner() (providers.Transactioner, error)
+	// OnCommit runs fn once the transaction a write through this client with ctx joins commits, and never
+	// when it rolls back. With no such transaction the write has already taken effect, so fn runs at once.
+	OnCommit(ctx context.Context, fn func())
 }
 
 // DBClient is the implementation of DBClientInterface.
@@ -170,6 +173,11 @@ func (client *DBClient) BeginTx() (model.TxInterface, error) {
 // GetTransactioner returns the transactioner for this client.
 func (client *DBClient) GetTransactioner() (providers.Transactioner, error) {
 	return transaction.NewTransactioner(client.db.GetSQLDB(), client.dbName), nil
+}
+
+// OnCommit implements DBClientInterface.
+func (client *DBClient) OnCommit(ctx context.Context, fn func()) {
+	transaction.OnTransactionCommit(ctx, client.dbName, fn)
 }
 
 // Close closes the database connection.

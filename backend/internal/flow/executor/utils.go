@@ -99,6 +99,10 @@ type revocationPlan struct {
 	// OUID is the organization unit the plan revokes within, when it is confined to one, so the holders a post flow
 	// adds are confined to it too.
 	OUID string `json:"ouId,omitempty"`
+	// Claims are the claim values behind each scope or organization unit criterion's digest, keyed by the
+	// criterion value, so the revocation can be published in claim terms. A criterion without an entry is
+	// still written.
+	Claims map[string]revocation.CriterionClaims `json:"claims,omitempty"`
 	// NothingToRevoke records that the preparatory node established there is no artifact to revoke, which
 	// is how an empty criteria list is distinguished from a missing one. Only a node that verified the
 	// absence sets it; without it an empty list stays an error, so a plan can never be silently skipped.
@@ -726,27 +730,31 @@ func pinnedVerificationEvidence(ctx *providers.NodeContext) (*verificationEviden
 	return &proof, nil
 }
 
-// entityScopeCriterion revokes, for one entity, what a scope grants: the scope itself, or, for a scope of
-// a hierarchical resource server, the subtree of permissions below it.
-func entityScopeCriterion(entityID string, scope revocation.AudienceScope) revocation.Criterion {
-	if scope.SubtreeDelimiter != "" {
-		return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeSubtree,
-			Value: revocation.EntityScopeSubtreeCriterionValue(entityID, scope.Audience, scope.Scope,
-				scope.SubtreeDelimiter)}
-	}
-	return revocation.Criterion{Type: revocation.CriterionTypeEntityScope,
-		Value: revocation.EntityScopeCriterionValue(entityID, scope.Audience, scope.Scope)}
-}
-
-// entityScopeOUCriterion revokes what a scope grants one entity within one organization unit.
-func entityScopeOUCriterion(entityID string, scope revocation.AudienceScope, ouID string) revocation.Criterion {
-	if scope.SubtreeDelimiter != "" {
+// entityScopeRevocation revokes, for one entity, what a scope grants: the scope itself, or, for a scope of a
+// hierarchical resource server, the subtree of permissions below it; within one organization unit when ouID is
+// set. It returns the criterion with the claim values behind its digest, so a writer cannot record one
+// without the other and leave the revocation unannounced.
+func entityScopeRevocation(entityID string, scope revocation.AudienceScope, ouID string) (revocation.Criterion,
+	revocation.CriterionClaims) {
+	claims := revocation.CriterionClaims{Subject: entityID, Audience: scope.Audience, Scope: scope.Scope,
+		Delimiter: scope.SubtreeDelimiter, OUID: ouID}
+	subtree := scope.SubtreeDelimiter != ""
+	switch {
+	case ouID != "" && subtree:
 		return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeSubtreeOU,
 			Value: revocation.EntityScopeSubtreeOUCriterionValue(entityID, scope.Audience, scope.Scope,
-				scope.SubtreeDelimiter, ouID)}
+				scope.SubtreeDelimiter, ouID)}, claims
+	case ouID != "":
+		return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeOU,
+			Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}, claims
+	case subtree:
+		return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeSubtree,
+			Value: revocation.EntityScopeSubtreeCriterionValue(entityID, scope.Audience, scope.Scope,
+				scope.SubtreeDelimiter)}, claims
+	default:
+		return revocation.Criterion{Type: revocation.CriterionTypeEntityScope,
+			Value: revocation.EntityScopeCriterionValue(entityID, scope.Audience, scope.Scope)}, claims
 	}
-	return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeOU,
-		Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}
 }
 
 // decodeOUIDs reads the organization units an input lists as a JSON array, refusing an empty list or unit.

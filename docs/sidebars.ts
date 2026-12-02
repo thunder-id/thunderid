@@ -854,6 +854,11 @@ const sidebars: SidebarsConfig = {
                 {type: 'doc', id: 'guides/integrations/apim-gateways/envoy', label: 'Envoy'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/kong', label: 'Kong Konnect'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/krakend', label: 'KrakenD'},
+                {
+                  type: 'doc',
+                  id: 'guides/integrations/apim-gateways/receive-token-revocations',
+                  label: 'Receive Token Revocations',
+                },
               ],
             },
             {
