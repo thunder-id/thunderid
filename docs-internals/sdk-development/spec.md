@@ -337,7 +337,7 @@ this table already covers.
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `storage` | Storage adapter | No | Platform default | See [Security requirements](#security-requirements). |
+| `storage` | Storage adapter, or one per kind of data | No | Platform default | One adapter for everything, or an adapter for each kind of data (`session`, `sessionState`, `transient`, `persisted`). A kind left out uses the `session` adapter, and a `session` adapter left out uses the platform default. See [Storage adapters](#storage-adapters) and [Security requirements](#security-requirements). |
 | `tokenValidation` | Object | No | Validation on | Clock tolerance, and per-claim switches that MUST be rejected when they would disable a check required by [Security requirements](#security-requirements) against a non-loopback `baseUrl`. Disabling a mandatory check is a test affordance, not a deployment option. |
 | `tokenLifecycle` | Object | No | Platform default | Refresh timing and lifecycle behaviour. |
 | `allowedExternalUrls` | List | No | Empty | Origins the SDK may attach an access token to when tokens are held in isolated storage. Every entry MUST use HTTPS. See [Token attachment](#token-attachment) for how entries are matched. |
@@ -728,6 +728,56 @@ Every SDK MUST accept a caller-supplied storage adapter. That adapter is outside
 control and can be weaker than the platform default, so an SDK MUST document that the secure
 default applies only when it is the one in use.
 
+<a id="storage-adapters"></a>
+
+**Storage adapters.** An adapter has three operations: read a string by key, write a string
+under a key with an optional time to live in seconds, and remove a key. Sign-out clears session
+state by removing every key it holds, so an adapter needs no separate clear operation. A read
+returns nothing, or an empty object, for a missing key, and fails only when the read itself
+fails. The SDK MUST NOT take a failed read for a missing value: a missing logout record or a
+missing session would let a request through that should be refused. An adapter that cannot
+expire values MAY ignore the time to live. `storage` takes one
+adapter, or an adapter for each kind of data the SDK keeps:
+
+| Kind | Holds | Kept for |
+|---|---|---|
+| `session` | Sessions and their tokens, and the records back-channel logout needs | The session lifetime |
+| `sessionState` | A sign-in in progress: the PKCE verifier, `state`, and the `authId` of an embedded flow | The sign-in, at most 15 minutes, and cleared when the code is exchanged |
+| `transient` | Short-lived data tied to a session | The session lifetime |
+| `persisted` | Data kept across sign-outs, such as the application id | Until removed |
+
+A kind left out uses the `session` adapter, so one adapter is enough for every deployment and a
+sign-in that starts on one instance can finish on another. With no `session` adapter, the SDK
+uses its platform default for every kind. An SDK MAY keep a kind in a place the
+platform requires, such as a browser keeping a sign-in in progress where every tab can read it.
+
+The client configuration, which holds the client secret, the provider metadata, and client-wide
+state that describes them (such as whether the metadata was loaded) MUST stay in the SDK's own
+process and MUST NOT be written to a caller-supplied adapter. They are rebuilt from configuration
+on every instance, and shared they would put a secret in a store the SDK does not control.
+
+Keys are `<vendor>:<instance>:<client id>:<kind>[:<id>]`, such as
+`thunderid:0:CONSOLE:session:<session id>`. The vendor is the configured `vendor` and the instance
+is the `instanceId`. An application without a client id, such as one that only runs embedded
+flows, is told apart by its application id in that segment, and one with neither gets `_`, so
+every key has the same segments and two contexts or two applications sharing an adapter never
+read each other's data. The client id and the id MUST be URI-encoded, so a `:` in one cannot
+shift the segments. Segments are separated by `:`, the namespace separator of Redis and similar
+stores, and named in kebab case like the session cookies (`<vendor>-session`,
+`<vendor>-session-state`). Keys do not name the server, so applications of different servers
+that share an adapter with the same client id MUST be told apart by `vendor` or by a prefix the
+adapter adds.
+
+Where an SDK keeps its session in a cookie (a BFF), a `session` adapter moves the session to the
+server: the cookie MUST then carry only a sealed reference to the session. The session MUST be a
+single record, the one the SDK keeps the session's tokens in, with the claims the cookie would
+have carried beside them, so a token refresh, sign-out, and back-channel logout all act on one
+record. It MUST expire with the session cookie, and a reference whose record is gone MUST be
+treated as signed out, so removing the record ends the session on every instance. A cookie that
+carries its whole session, issued before the adapter was configured, MUST still be read until it
+expires. The SDK records back-channel logouts in the `session` adapter unless the application
+gives a store of its own for them.
+
 <a id="token-attachment"></a>
 
 **Isolated storage and token attachment.** Where tokens are held in isolated storage and the
@@ -747,7 +797,10 @@ it to an origin that does not match.
 **PKCE.** Mandatory in redirect mode, regardless of server configuration. The verifier is
 cryptographically random, 43 to 128 characters drawn from the RFC 7636 unreserved set
 (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`), held only in memory, and cleared as soon as the
-exchange completes. The challenge method is S256; `plain` MUST NOT be used.
+exchange completes. A server SDK given a `sessionState` adapter, so that a sign-in can finish on
+another instance, MAY keep the verifier there instead, on the server and never in the browser,
+for no longer than the sign-in may take (at most 15 minutes), and MUST still remove it as soon as
+the exchange completes. The challenge method is S256; `plain` MUST NOT be used.
 
 **State.** A cryptographically random `state` on every authorization request, validated on
 callback. A mismatch fails authentication.
