@@ -299,6 +299,16 @@ var (
 		Query: `UPDATE "SESSION_PARTICIPANT" SET TFID = CASE WHEN TFID = $1 THEN $2 ELSE TFID END ` +
 			`WHERE SESSION_ID = $3 AND APP_ID = $4 AND OU_ID = $5 AND DEPLOYMENT_ID = $6 RETURNING TFID`,
 	}
+
+	// queryGetSessionByID fetches a session, SSO or direct, by its id, the sid its tokens carry. Liveness
+	// checks (state, deadlines) are applied by the caller, not here.
+	queryGetSessionByID = model.DBQuery{
+		ID: "SEQ-SESS-29",
+		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION ` +
+			`FROM "SESSION" WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2`,
+	}
 )
 
 // participantsBySessionIDsChunkSize caps the session ids per query, keeping it under the
