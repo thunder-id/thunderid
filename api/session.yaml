@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Session Management API
   version: "1.0"
-  description: List and revoke live sessions. Administrators list the sessions of a user or of an application and revoke a user's sessions, and signed-in users list and revoke their own. A sign-in through a flow with SSO records an SSO session, which later sign-ins can reuse, and a sign-in through a flow without SSO records a direct session of its own, unless the deployment turns session tracking off. Both are listed and revoked, each listed with its `type`, and only live sessions are returned.
+  description: List and revoke live sessions. Administrators list the sessions of a user, of an agent or of an application and revoke a user's or an agent's sessions, and signed-in users list and revoke their own. A sign-in through a flow with SSO records an SSO session, which later sign-ins can reuse, and a sign-in through a flow without SSO records a direct session of its own, unless the deployment turns session tracking off. Both are listed and revoked, each listed with its `type`, and only live sessions are returned.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -17,7 +17,7 @@ servers:
 
 tags:
   - name: Sessions
-    description: List the sessions of users and applications, and revoke one session or all of a user's sessions.
+    description: List the sessions of users, agents and applications, and revoke one session or all of a user's or an agent's sessions.
   - name: Self
     description: Self-service operations that the authenticated user performs on their own profile.
 
@@ -31,8 +31,9 @@ paths:
         - Sessions
       summary: List sessions
       description: |
-        Lists the live sessions of one user or one application, most recently active first. Exactly one
-        of `userId` and `appId` is required. Requires the `org:session:view` permission, which lists only
+        Lists the live sessions of one user, one agent or one application, most recently active first. Exactly
+        one of `userId`, `agentId` and `appId` is required. An agent's own sessions are those it signed in to as
+        itself. Requires the `org:session:view` permission, which lists only
         the sessions with a participant signed in under the organization unit the token names, with only
         those participants. The `system` permission lists every session in the deployment. The session's own
         fields, such as `lastActiveAt`, `lastActiveIp` and `userAgent`, describe the whole session, so they
@@ -41,7 +42,13 @@ paths:
         - in: query
           name: userId
           required: false
-          description: Lists the sessions of this user.
+          description: Lists the sessions of this user. An ID that names an agent lists none.
+          schema:
+            type: string
+        - in: query
+          name: agentId
+          required: false
+          description: Lists the sessions this agent signed in to as itself. An ID that names a user lists none.
           schema:
             type: string
         - in: query
@@ -66,6 +73,7 @@ paths:
                 sessions:
                   - id: "019a1b2c-3d4e-7f60-8a9b-0c1d2e3f4a5b"
                     type: "SSO"
+                    subjectType: "user"
                     subjectId: "019a1b2c-0000-7000-8000-000000000001"
                     subjectDisplayName: "alice"
                     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
@@ -104,7 +112,7 @@ paths:
                       defaultValue: "Invalid session filter"
                     description:
                       key: "error.sessionmgt.invalid_filter_description"
-                      defaultValue: "Exactly one of the userId or appId query parameters is required"
+                      defaultValue: "Exactly one of the userId, agentId or appId query parameters is required"
                 invalid-limit:
                   summary: Invalid limit
                   value:
@@ -135,23 +143,30 @@ paths:
     delete:
       tags:
         - Sessions
-      summary: Revoke a user's sessions
+      summary: Revoke a user's or an agent's sessions
       description: |
-        Revokes every live session of the user. Revoking a session signs it out: the token families of
+        Revokes every live session of the user or the agent. Exactly one of `userId` and `agentId` is
+        required. Revoking a session signs it out: the token families of
         its applications are revoked and the session is deleted, so the next sign-in to those
         applications asks for credentials again. Only each application's latest grant in the session is
         revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Tokens that were not issued
         through a session are not affected. Requires the `org:session:delete` permission, which revokes only
-        the user's sessions with a participant signed in under the organization unit the token names. Each
-        such session ends whole, signing the user out of its applications and agents in other units too, though the
-        response lists only the applications under that unit. The `system` permission revokes every session of
-        the user. The response lists the sessions revoked, with what revoking each did for its applications.
-        When no session is revoked, it answers `204`.
+        the sessions with a participant signed in under the organization unit the token names. Each
+        such session ends whole, signing the user or agent out of its applications and agents in other units
+        too, though the response lists only the applications under that unit. The `system` permission revokes
+        every session of the user or agent. The response lists the sessions revoked, with what revoking each did
+        for its applications. When no session is revoked, it answers `204`.
       parameters:
         - in: query
           name: userId
-          required: true
-          description: The user whose sessions are revoked.
+          required: false
+          description: The user whose sessions are revoked. An ID that names an agent revokes none.
+          schema:
+            type: string
+        - in: query
+          name: agentId
+          required: false
+          description: The agent whose sessions are revoked. An ID that names a user revokes none.
           schema:
             type: string
       responses:
@@ -162,9 +177,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/SessionRevocationResponse'
         "204":
-          description: "No session was revoked: the user has no live session in reach"
+          description: "No session was revoked: the user or agent has no live session in reach"
         "400":
-          description: The userId query parameter is missing
+          description: Neither or both of the userId and agentId query parameters are given
           content:
             application/json:
               schema:
@@ -172,11 +187,11 @@ paths:
               example:
                 code: "SSM-1004"
                 message:
-                  key: "error.sessionmgt.missing_user_id"
-                  defaultValue: "Missing user ID"
+                  key: "error.sessionmgt.invalid_revoke_filter"
+                  defaultValue: "Invalid session filter"
                 description:
-                  key: "error.sessionmgt.missing_user_id_description"
-                  defaultValue: "The userId query parameter is required"
+                  key: "error.sessionmgt.invalid_revoke_filter_description"
+                  defaultValue: "Exactly one of the userId or agentId query parameters is required"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -212,6 +227,7 @@ paths:
                 sessions:
                   - id: "019a1b2c-0000-7000-8000-0000000000aa"
                     type: SSO
+                    subjectType: user
                     subjectId: "019a1b2c-0000-7000-8000-000000000001"
                     subjectDisplayName: "Alice"
                     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0"
@@ -485,9 +501,13 @@ components:
           type: string
           enum: [SSO, DIRECT]
           description: The kind of session. `SSO` is recorded by a sign-in through a flow with SSO, and later sign-ins through the flow can reuse it. `DIRECT` is recorded by a sign-in through a flow without SSO, for that sign-in alone, and has one participant.
+        subjectType:
+          type: string
+          enum: [user, agent]
+          description: Whom the session belongs to, a user or an agent that signed in as itself. Left out when the user or agent can't be found, such as one deleted since.
         subjectId:
           type: string
-          description: The ID of the user or agent the session belongs to.
+          description: The ID of the user or agent the session belongs to. `subjectType` says which.
         subjectDisplayName:
           type: string
           description: The value of the user's or agent's display attribute, or its ID when its type has no display attribute. Left out when the user or agent can't be found, and on `/users/me/sessions`.
@@ -503,7 +523,7 @@ components:
         authenticatedAt:
           type: string
           format: date-time
-          description: When the user last authenticated in this session.
+          description: When the user or agent last authenticated in this session.
         createdAt:
           type: string
           format: date-time
@@ -573,7 +593,7 @@ components:
           type: string
           enum: [requested, not_supported, failed]
           description: >-
-            Only in a revocation response. How the application was asked to sign the user out. `requested` when a
+            Only in a revocation response. How the application was asked to sign the user or agent out. `requested` when a
             sign-out request was queued for it. Its delivery doesn't wait for the response, so it doesn't say the
             application received it or acted on it. `not_supported` when the application takes no sign-out
             request, such as one that registered no back-channel logout URI, or when back-channel logout is
