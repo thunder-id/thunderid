@@ -305,6 +305,263 @@ describe('ApplyPanel', () => {
     expect(request.project).toBe('p-shop');
   });
 
+  it("offers a project's changes when the check refuses its defaults, and deploys what they need", async () => {
+    const sent: unknown[] = [];
+    const predictedFor: string[][] = [];
+    http = fakeHttp({
+      'POST /gateways/gw-dev/apply': (call: Call) => {
+        const data = call.data as {dryRun?: boolean; selection?: string[]};
+        if (!data.dryRun) {
+          sent.push(call.data);
+          return {gatewayId: 'gw-dev', dryRun: false};
+        }
+        if (data.selection) {
+          if (data.selection.length > 0) predictedFor.push(data.selection);
+          return {
+            // A dry run imports only what it sends, so only a selection says what would be refused.
+            ...(data.selection.length > 0 && {
+              import: {
+                results: [
+                  {
+                    resourceType: 'application',
+                    resourceId: 'app-1',
+                    status: 'failed',
+                    message: 'Redirect URI is invalid',
+                  },
+                ],
+              },
+            }),
+            gatewayId: 'gw-dev',
+            dryRun: true,
+            diff: {
+              toVersion: version.version,
+              changes: [
+                {
+                  key: 'application/app-1',
+                  resourceType: 'application',
+                  id: 'app-1',
+                  name: 'Orders',
+                  change: 'added',
+                  section: 'project',
+                  needs: ['flow/f-1'],
+                },
+                {
+                  key: 'flow/f-1',
+                  resourceType: 'flow',
+                  id: 'f-1',
+                  name: 'Login',
+                  change: 'added',
+                  section: 'project',
+                  heldBack: true,
+                },
+              ],
+            },
+          };
+        }
+        return Object.assign(new Error('Request failed'), {
+          response: {
+            status: 400,
+            data: {
+              code: 'GTW-1040',
+              description: {
+                key: 'error.gatewayservice.project_needs_left_out.description',
+                defaultValue: 'raw server words',
+                params: {missing: 'flow/f-1'},
+              },
+            },
+          },
+        });
+      },
+    });
+    render(
+      <ProjectScopeProvider project={{id: 'p-shop'}}>
+        <ApplyPanel
+          version={version}
+          label="v2"
+          gateways={[gateway]}
+          gatewayId="gw-dev"
+          onClose={vi.fn()}
+          onDeployed={vi.fn()}
+        />
+      </ProjectScopeProvider>,
+    );
+
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    const login = await within(panel).findByRole('checkbox', {name: /Login/});
+    expect(login).toBeChecked();
+    expect(within(panel).queryByText(/flow\/f-1|raw server words|does not hold/)).not.toBeInTheDocument();
+    expect(await within(panel).findByTestId('refused-fix-predicted')).toBeInTheDocument();
+    expect([...predictedFor[0]].sort()).toEqual(['application/app-1', 'flow/f-1']);
+    await userEvent.click(login);
+    expect(login).toBeChecked();
+    expect(login).toBeDisabled();
+    await userEvent.click(within(panel).getByRole('button', {name: /^Deploy/}));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const request = sent[0] as {selection: string[]; project?: string};
+    expect([...request.selection].sort()).toEqual(['application/app-1', 'flow/f-1']);
+    expect(request.project).toBe('p-shop');
+  });
+
+  it('shows a refused dry run of what is ticked and blocks the deploy', async () => {
+    const refusal = (code: string, missing: string): Error =>
+      Object.assign(new Error('Request failed'), {
+        response: {status: 400, data: {code, description: {key: 'k', defaultValue: 'raw', params: {missing}}}},
+      });
+    http = fakeHttp({
+      'POST /gateways/gw-dev/apply': (call: Call) => {
+        const data = call.data as {selection?: string[]};
+        if (!data.selection) return refusal('GTW-1040', 'flow/f-1');
+        if (data.selection.length > 0) return refusal('GTW-1039', 'flow/f-9');
+        return {
+          gatewayId: 'gw-dev',
+          dryRun: true,
+          diff: {
+            toVersion: version.version,
+            changes: [
+              {
+                key: 'application/app-1',
+                resourceType: 'application',
+                id: 'app-1',
+                name: 'Orders',
+                change: 'added',
+                section: 'project',
+              },
+            ],
+          },
+        };
+      },
+    });
+    render(
+      <ProjectScopeProvider project={{id: 'p-shop'}}>
+        <ApplyPanel
+          version={version}
+          label="v2"
+          gateways={[gateway]}
+          gatewayId="gw-dev"
+          onClose={vi.fn()}
+          onDeployed={vi.fn()}
+        />
+      </ProjectScopeProvider>,
+    );
+
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    expect(await within(panel).findByText(/Deploy those projects first/)).toBeInTheDocument();
+    expect(within(panel).getByRole('checkbox', {name: /Orders/})).toBeChecked();
+    expect(within(panel).getByRole('button', {name: /^Deploy/})).toBeDisabled();
+    expect(within(panel).queryByRole('button', {name: /Refresh/})).not.toBeInTheDocument();
+  });
+
+  it("shows a failed listing's own error and retries the listing", async () => {
+    let listings = 0;
+    http = fakeHttp({
+      'POST /gateways/gw-dev/apply': (call: Call) => {
+        const data = call.data as {selection?: string[]};
+        if (!data.selection || (data.selection.length === 0 && ++listings === 1)) {
+          return Object.assign(new Error('Request failed'), {
+            response: data.selection
+              ? {status: 500, data: {}}
+              : {status: 400, data: {code: 'GTW-1040', description: {key: 'k', defaultValue: 'raw'}}},
+          });
+        }
+        return {
+          gatewayId: 'gw-dev',
+          dryRun: true,
+          diff: {
+            toVersion: version.version,
+            changes: [
+              {
+                key: 'application/app-1',
+                resourceType: 'application',
+                id: 'app-1',
+                name: 'Orders',
+                change: 'added',
+                section: 'project',
+              },
+            ],
+          },
+        };
+      },
+    });
+    render(
+      <ProjectScopeProvider project={{id: 'p-shop'}}>
+        <ApplyPanel
+          version={version}
+          label="v2"
+          gateways={[gateway]}
+          gatewayId="gw-dev"
+          onClose={vi.fn()}
+          onDeployed={vi.fn()}
+        />
+      </ProjectScopeProvider>,
+    );
+
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    expect(await within(panel).findByText(/could not be read/)).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole('button', {name: /Refresh/}));
+    expect(await within(panel).findByRole('checkbox', {name: /Orders/})).toBeChecked();
+  });
+
+  it("brings along what a ticked change needs that the target lacks, in the project's own and shared sections", async () => {
+    const sent: unknown[] = [];
+    projectCheck(sent, [
+      {
+        key: 'application/app-3',
+        resourceType: 'application',
+        id: 'app-3',
+        name: 'Console',
+        change: 'added',
+        section: 'project',
+        needs: ['flow/f-2'],
+      },
+      {key: 'flow/f-2', resourceType: 'flow', id: 'f-2', name: 'Sign Out', change: 'added', section: 'project'},
+      {
+        key: 'user/u-1',
+        resourceType: 'user',
+        id: 'u-1',
+        name: 'Sam',
+        change: 'updated',
+        section: 'shared',
+        needs: ['organization_unit/ou-x'],
+      },
+      {
+        key: 'organization_unit/ou-x',
+        resourceType: 'organization_unit',
+        id: 'ou-x',
+        name: 'Sales',
+        change: 'added',
+        section: 'shared',
+        heldBack: true,
+      },
+    ]);
+    render(
+      <ProjectScopeProvider project={{id: 'p-shop'}}>
+        <ApplyPanel
+          version={version}
+          label="v2"
+          gateways={[gateway]}
+          gatewayId="gw-dev"
+          onClose={vi.fn()}
+          onDeployed={vi.fn()}
+        />
+      </ProjectScopeProvider>,
+    );
+
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    const signOut = await within(panel).findByRole('checkbox', {name: /Sign Out/});
+    await userEvent.click(signOut);
+    expect(signOut).toBeChecked();
+    expect(signOut).toBeDisabled();
+    expect(within(panel).getByRole('checkbox', {name: /Sales/})).not.toBeChecked();
+    await userEvent.click(within(panel).getByRole('checkbox', {name: /Sam/}));
+    expect(within(panel).getByRole('checkbox', {name: /Sales/})).toBeChecked();
+    await userEvent.click(await within(panel).findByRole('button', {name: /^Deploy|anyway/}));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const request = sent[0] as {selection: string[]};
+    expect(request.selection).toEqual(expect.arrayContaining(['flow/f-2', 'user/u-1', 'organization_unit/ou-x']));
+  });
+
   it('ticks the allowed origins and a translation a project relies on, but not one held back or other shared updates', async () => {
     const sent: unknown[] = [];
     projectCheck(sent, [

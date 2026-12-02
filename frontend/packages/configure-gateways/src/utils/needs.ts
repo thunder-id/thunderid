@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {projectNeeds, targetLacks} from './changeSummary';
 import type {Change} from '../models/deploy';
 
 /** A change is sent when it writes its resource: a removal or an unchanged resource needs nothing sent. */
@@ -30,6 +31,47 @@ export function withNeeded(selected: ReadonlySet<string>, changes: Change[]): Ma
     }
   }
   return required;
+}
+
+/**
+ * The changes a project's deploy brings along, each with the selected change that first needed it.
+ * Only changes that go are followed, so an unticked change brings nothing.
+ */
+export function withProjectNeeds(selected: ReadonlySet<string>, changes: Change[]): Map<string, string> {
+  const byKey = new Map(changes.map((change: Change): [string, Change] => [change.key, change]));
+  const brought = new Map<string, string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    const going = new Set([...selected, ...brought.keys()]);
+    const bring = (key: string, by: string): void => {
+      if (going.has(key) || brought.has(key)) return;
+      brought.set(key, brought.get(by) ?? by);
+      grew = true;
+    };
+    const queue = [...going].filter((key: string) => byKey.get(key)?.section === 'project');
+    const reached = new Map(queue.map((key: string): [string, string] => [key, key]));
+    while (queue.length > 0) {
+      const key = queue.shift()!;
+      const origin = reached.get(key) ?? key;
+      (byKey.get(key)?.needs ?? []).forEach((needed: string) => {
+        const change = byKey.get(needed);
+        if (change?.section !== 'needed' || reached.has(needed)) return;
+        reached.set(needed, origin);
+        queue.push(needed);
+        if (projectNeeds(change)) bring(needed, origin);
+      });
+    }
+    going.forEach((key: string) => {
+      const from = byKey.get(key);
+      if (!from || !sends(from)) return;
+      (from.needs ?? []).forEach((needed: string) => {
+        const change = byKey.get(needed);
+        if (change && targetLacks(change)) bring(needed, key);
+      });
+    });
+  }
+  return brought;
 }
 
 /**

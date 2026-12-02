@@ -23,6 +23,12 @@ export const SETTINGS_DECLARATIVE = 'SCF-1007';
 /** The apply would remove more resources than the deployment's threshold and was not confirmed. */
 export const REMOVALS_NEED_CONFIRMATION = 'GTW-1030';
 
+/** A project's selection names, or needs, resources of other projects. */
+export const SELECTION_OF_OTHER_PROJECT = 'GTW-1039';
+
+/** A project's selection leaves out a change the gateway lacks that a selected change needs. */
+export const PROJECT_NEEDS_LEFT_OUT = 'GTW-1040';
+
 /** A refusal's interpolation params, each resource key in them named as the caller names that resource. */
 function namedParams(error: Error, nameOf?: (key: string) => string | undefined): Record<string, string> {
   const data = (error as {response?: {data?: {description?: unknown; message?: unknown}}}).response?.data;

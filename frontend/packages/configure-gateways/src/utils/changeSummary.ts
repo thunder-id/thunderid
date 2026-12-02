@@ -51,3 +51,7 @@ export const sharedByDefault = (change: Change): boolean =>
 
 /** Whether a change is something a project's resources need that the target lacks or refused. */
 export const projectNeeds = (change: Change): boolean => change.section === 'needed' && change.required === true;
+
+/** Whether the target does not hold a change's resource, or holds it refused, outside another project. */
+export const targetLacks = (change: Change): boolean =>
+  change.section !== 'other' && (change.change === 'added' || (change.change === 'updated' && change.failed === true));
