@@ -41,6 +41,7 @@ Secret values should be provided through environment variables rather than hardc
 | `NUXT_PUBLIC_THUNDERID_CLIENT_ID` | `clientId` |
 | `NUXT_THUNDERID_CLIENT_SECRET` | `clientSecret` |
 | `NUXT_THUNDERID_SESSION_SECRET` | `sessionSecret` |
+| `NUXT_THUNDERID_STORAGE` | `storage` (a single mount name) |
 
 :::note
 `clientSecret` and `sessionSecret` are placed in the Nuxt private runtime config and are never exposed to the browser.
@@ -64,6 +65,7 @@ Secret values should be provided through environment variables rather than hardc
 | `tokenRequest` | `object` | ❌ | Token endpoint request configuration |
 | `preferences` | `object` | ❌ | UI and behavior preferences |
 | `backchannelLogout` | `object` | ❌ | Receive back-channel logout notifications from <ProductName />. See [`backchannelLogout`](#backchannellogout) |
+| `storage` | `string \| object` | ❌ | Nitro storage mount point to keep sessions in, such as Redis, or one for each kind of data. See [`storage`](#storage) |
 
 ### `tokenRequest`
 
@@ -138,6 +140,51 @@ export default defineNuxtConfig({
 :::note
 The logout token is addressed to the client id, so back-channel logout works with the redirect-based flow (`clientId` set). An access token already handed to the browser or to another API stays valid until it expires. An encrypted logout token, sent to a client configured for ID token encryption, is not supported.
 :::
+
+### `storage`
+
+By default the module encrypts the whole session, tokens included, into the session cookie. Name a [Nitro storage](https://nitro.build/guide/storage) mount point in `storage` to keep sessions there instead. The cookie then carries only an encrypted reference to the session instead of the access and refresh tokens, and every instance that shares the mount shares the sessions. The `/api/auth/token` route still returns the access token to a signed-in browser.
+
+```ts title="nuxt.config.ts" showLineNumbers
+export default defineNuxtConfig({
+  modules: ['@thunderid/nuxt'],
+  thunderid: {
+    storage: 'sessions',
+    backchannelLogout: { enabled: true },
+  },
+  nitro: {
+    storage: { sessions: { driver: 'redis', url: process.env.REDIS_URL } },
+  },
+})
+```
+
+| Behavior | With `storage` |
+| :--- | :--- |
+| Session cookie | A few hundred bytes, holding only a reference |
+| Stored session | One record per session under `thunderid:0:<client id>:session:<session id>`, expiring with the session cookie |
+| Sign-in in progress | Kept in the mount too, so the callback can land on any instance |
+| Token refresh | [`getValidAccessToken()`](../../server/get-valid-access-token) writes the new tokens to the mount. When another instance refreshed the session first and the refresh token rotated, it reads the tokens that instance stored |
+| Sign-out | Removes the session from the mount, so a copy of a reference cookie stops working. A token refresh that read the session just before can still write it back, for one storage round trip, see [`Storage`](../../../../node/apis/utilities/storage#serversessioncookie). When that fails, the cookies are kept and sign-out reports an error, so it can be tried again. A cookie issued before `storage` was set carries its own session and stays valid until it expires |
+| Back-channel logout | Removes the session from the mount, and records the logout there unless `backchannelLogout.store` names another mount |
+| End a session from the server | Remove its key from the mount. The next request with that cookie is signed out, unless a token refresh in flight writes the session back within that one storage round trip |
+| Existing session cookies | Still read until they expire. New sign-ins get a reference cookie |
+
+`storage` also takes a mount for each kind of data. A kind left out goes to `session`. Without `session`, sessions stay in the cookie and the kinds left out stay in the memory of the process, so include `session` to share sessions between instances:
+
+```ts title="nuxt.config.ts" showLineNumbers
+thunderid: {
+  storage: { session: 'sessions', sessionState: 'sign-ins' },
+}
+```
+
+| Kind | Holds |
+| :--- | :--- |
+| `session` | Sessions and their tokens, and the back-channel logout records |
+| `sessionState` | A sign-in in progress: the PKCE verifier, `state`, and the `authId` of an embedded flow |
+| `transient` | Short-lived data tied to a session |
+| `persisted` | Data kept across sign-outs |
+
+Removing `storage` later signs out the sessions that hold a reference cookie. For a walkthrough, see [Keeping sessions in Redis](/sdks-and-tools/nuxt/guides/redis-sessions). See [`Storage`](../../../../node/apis/utilities/storage) for the keys.
 
 ## Advanced Configuration
 

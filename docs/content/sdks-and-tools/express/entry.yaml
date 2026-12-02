@@ -349,6 +349,99 @@ guides:
         description: '- [`thunderID()`](../../apis/middleware/thunderid) - [`handleSignIn()`](../../apis/middleware/handle-sign-in)
           - [`handleSignOut()`](../../apis/middleware/handle-sign-out) - [`protect()`](../../apis/middleware/protect)'
 
+  - id: redis-sessions
+    title: Keeping sessions in Redis
+    icon: server
+    description: Keep sessions in Redis instead of the memory of one process, so they survive restarts and every instance
+      of the app shares them.
+    intro: The Express session cookie carries only a session id. The tokens behind it live in the client's storage, which
+      by default is the memory of the Node.js process, so a restart signs everyone out and each instance sees only its own
+      sessions. Give the SDK a `storage` to keep them in Redis, or any other key-value store, instead.
+    sections:
+    - type: steps
+      id: keep-sessions-in-redis
+      title: Keep sessions in Redis
+      steps:
+      - title: Install a Redis client
+        description: The SDK does not depend on a Redis client, so install the one the application uses. Both `ioredis`
+          and `redis` (node-redis) work.
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install ioredis
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add ioredis
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add ioredis
+        - label: Bun
+          code:
+            lang: bash
+            content: bun add ioredis
+      - title: Pass the storage to the middleware
+        description: '`createRedisStorage()` turns a Redis client into a storage. Pass `{ prefix: ''my-app:'' }` as its
+          second argument when several applications share one Redis database.'
+        code:
+          file: src/server.ts
+          lang: ts
+          content: |-
+            import Redis from 'ioredis'
+            import { createRedisStorage, thunderID } from '@thunderid/express'
+
+            app.use(
+              thunderID({
+                baseUrl: process.env.THUNDERID_BASE_URL,
+                clientId: process.env.THUNDERID_CLIENT_ID,
+                clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                storage: createRedisStorage(new Redis(process.env.REDIS_URL)),
+              }),
+            )
+      - title: Check it works
+        description: Sign in, restart the server, and reload. You stay signed in. Each session is kept under
+          `<vendor>:0:<client id>:session:<session id>`, where `<vendor>` is the configured `vendor`, `thunderid` by
+          default.
+        code:
+          lang: bash
+          content: redis-cli -u "$REDIS_URL" --scan --pattern 'thunderid:*:*:session:*'
+
+    - type: table
+      id: what-is-kept
+      title: What is kept in Redis
+      columns:
+      - style: text
+      - style: muted
+      rows:
+      - cells:
+        - Tokens
+        - Kept in the storage. The cookie is unchanged
+      - cells:
+        - Sign-in in progress
+        - Kept in the storage for 15 minutes, as long as the sign-in cookie, so the callback can land on any instance
+      - cells:
+        - Embedded flow sessions and the back-channel logout index
+        - Kept in the storage, so `handleFlow()` and `handleBackchannelLogout()` work across instances
+      - cells:
+        - Lifetime
+        - A session expires `sessionCookie.expiryTime` seconds after it was last written
+      - cells:
+        - Client configuration
+        - Stays in process memory. The client secret is never written to the storage
+
+    - type: linkGrid
+      id: beyond-this-guide
+      title: Beyond this guide
+      items:
+      - label: Client configuration
+        href: /docs/next/sdks-and-tools/express/apis/configuration/express-client-config
+      - label: Storage reference
+        href: /docs/next/sdks-and-tools/node/apis/utilities/storage
+      - label: Next.js sessions in Redis
+        href: /sdks-and-tools/nextjs/guides/redis-sessions
+
 rail:
   statsTitle: Package
   stats:

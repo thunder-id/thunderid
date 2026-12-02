@@ -543,3 +543,118 @@ sections:
     path: Getting started / Connect your application / Nuxt
     outro: The quickstart is maintained alongside the rest of the getting-started guides so it stays in step with the
       platform. This page covers the package itself.
+
+  - type: guides
+    id: guides
+    title: Guides
+    intro: Task-focused walkthroughs maintained alongside the SDK.
+
+guides:
+  - id: redis-sessions
+    title: Keeping sessions in Redis
+    icon: server
+    description: Keep sessions in a Nitro storage mount backed by Redis, so the tokens stay on the server, every instance
+      shares the sessions, and a session can be ended from the server.
+    intro: By default the module encrypts the whole session, tokens included, into the session cookie. Name a Nitro
+      storage mount in `thunderid.storage` to keep sessions there instead. The cookie then carries only a sealed reference
+      to the session, and every instance that shares the mount shares the sessions. The `/api/auth/token` route still
+      returns the access token to a signed-in browser.
+    sections:
+    - type: steps
+      id: keep-sessions-in-redis
+      title: Keep sessions in Redis
+      steps:
+      - title: Point a Nitro storage mount at Redis
+        description: The mount uses unstorage's Redis driver, so the module needs no Redis client of its own. Any other
+          unstorage driver works the same way.
+        code:
+          file: nuxt.config.ts
+          lang: ts
+          content: |-
+            export default defineNuxtConfig({
+              modules: ['@thunderid/nuxt'],
+              nitro: {
+                storage: {
+                  sessions: { driver: 'redis', url: process.env.REDIS_URL },
+                },
+              },
+              thunderid: {
+                storage: 'sessions',
+              },
+            })
+      - title: Enable back-channel logout, if you use it
+        description: Logouts are recorded in the same mount, so they reach every instance. Name another mount in
+          `backchannelLogout.store` only to record them somewhere else.
+        code:
+          file: nuxt.config.ts
+          lang: ts
+          content: |-
+            thunderid: {
+              storage: 'sessions',
+              backchannelLogout: { enabled: true },
+            }
+      - title: Check it works
+        description: Sign in, then list the sessions. One key appears per signed-in session, named
+          `thunderid:0:<client id>:session:<session id>`. Deleting it signs that session out on every instance.
+        code:
+          lang: bash
+          content: |-
+            redis-cli -u "$REDIS_URL" --scan --pattern 'thunderid:*:*:session:*'
+            redis-cli -u "$REDIS_URL" DEL <key>
+
+    - type: table
+      id: how-sessions-behave
+      title: How sessions behave with storage
+      columns:
+      - style: text
+      - style: muted
+      rows:
+      - cells:
+        - Sign-in
+        - Writes the session to the mount and sets the reference cookie. The sign-in in progress is kept there for 15
+          minutes, so the callback can land on any instance
+      - cells:
+        - Token refresh
+        - '`getValidAccessToken()` writes the new tokens to the mount. When another instance refreshed first and the
+          refresh token rotated, it uses the tokens that instance stored'
+      - cells:
+        - Sign-out
+        - Removes the session from the mount. When that fails, the cookies are kept and sign-out reports an error, so it
+          can be tried again
+      - cells:
+        - Existing sessions
+        - A cookie issued before `storage` was set carries its own session and is still read until it expires
+      - cells:
+        - Refresh during sign-out
+        - A refresh that read the session just before sign-out removed it can write it back, within one storage round
+          trip
+
+    - type: table
+      id: kinds-of-data
+      title: Split the storage by kind of data
+      intro: '`storage` also takes a mount for each kind of data, such as `{ session: ''sessions'', sessionState:
+        ''sign-ins'' }`. A kind left out goes to `session`. Without `session`, sessions stay in the cookie and the
+        kinds left out stay in the memory of the process, so include `session` to share sessions between instances.'
+      showHeader: true
+      columns:
+      - label: Kind
+        style: code
+      - label: Holds
+        style: text
+      rows:
+      - cells: [session, 'Sessions and their tokens, and the back-channel logout records']
+      - cells: [sessionState, 'A sign-in in progress: the PKCE verifier, `state`, and the `authId` of an embedded flow']
+      - cells: [transient, Short-lived data tied to a session]
+      - cells: [persisted, Data kept across sign-outs]
+
+    - type: linkGrid
+      id: beyond-this-guide
+      title: Beyond this guide
+      items:
+      - label: Module configuration
+        href: /docs/next/sdks-and-tools/nuxt/apis/configuration/module-configuration
+      - label: Storage reference
+        href: /docs/next/sdks-and-tools/node/apis/utilities/storage
+      - label: Nitro storage
+        href: https://nitro.build/guide/storage
+        external: true
