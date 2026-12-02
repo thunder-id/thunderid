@@ -227,7 +227,7 @@ function mergeOpenAPISpecs() {
   }
 
   // Write the combined spec
-  writeFileSync(OUTPUT_FILE, stringify(combined), 'utf8');
+  writeFileSync(OUTPUT_FILE, stringify(combined, {aliasDuplicateObjects: false}), 'utf8');
   logger.info(`✅ Combined API spec written to ${OUTPUT_FILE}`);
   logger.info(`📊 Stats: ${combined.tags.length} tags, ${Object.keys(combined.paths).length} paths`);
 }
