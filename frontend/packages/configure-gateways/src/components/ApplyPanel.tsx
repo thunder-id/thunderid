@@ -48,7 +48,7 @@ import {carriedWithProject, projectNeeds, sharedByDefault, sharedMissing} from '
 import {humanize} from '../utils/groupByResource';
 import {fromListText, toListText} from '../utils/listValue';
 import {fieldKey, missingFields, type MissingField, type RefusedFix} from '../utils/missingValues';
-import {withNeeded, withReplaced} from '../utils/needs';
+import {withNeeded, withProjectNeeds, withReplaced} from '../utils/needs';
 
 export interface ApplyPanelProps {
   version: Version;
@@ -225,17 +225,13 @@ export default function ApplyPanel({
   // marked, not chosen by hand.
   const brought = useMemo(() => {
     if (scoped) {
-      // What the ticked resources need that the target lacks goes with them, locked. A check that names no
-      // needs says only that the project needs it, so it goes whatever is ticked.
+      // What the ticked resources need that the target lacks goes with them, locked, whichever section it
+      // is in, as the control plane refuses a selection without it. A check that names no needs says only
+      // that the project needs it, so it goes whatever is ticked.
       const named = active.some((change: Change) => (change.needs ?? []).length > 0);
       const needed = active.filter(projectNeeds);
       if (!named) return new Map(needed.map((change: Change) => [change.key, change.requiredBy ?? '']));
-      const reached = withNeeded(ticked, changes);
-      return new Map(
-        needed
-          .filter((change: Change) => reached.has(change.key))
-          .map((change: Change) => [change.key, reached.get(change.key) ?? '']),
-      );
+      return withProjectNeeds(ticked, changes);
     }
     return includeNeeded ? withNeeded(ticked, changes) : new Map<string, string>();
   }, [active, includeNeeded, scoped, ticked, changes]);

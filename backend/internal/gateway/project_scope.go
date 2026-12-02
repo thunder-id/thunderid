@@ -5,6 +5,8 @@ package gateway
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -66,6 +68,9 @@ type projectScope struct {
 	needs  map[string][]string
 	// lacking is the changes that write what the gateway does not hold, or holds refused.
 	lacking map[string]bool
+	// mustSend is the changes a selected change needing them cannot be sent without: those that write
+	// what the gateway does not hold, or holds refused.
+	mustSend map[string]bool
 }
 
 // ownersOf maps each resource that belongs to a project to that project, by key: a project's own
@@ -152,11 +157,15 @@ func soleNeeders(resources []bundleResource) map[string]string {
 // it is only added, and one the gateway holds stays that project's to deploy.
 func scopeToProject(projectID string, owners map[string]string, diff *Diff) projectScope {
 	scope := projectScope{projectID: projectID, required: map[string]bool{}, others: map[string]bool{},
-		owners: owners, needs: map[string][]string{}, lacking: map[string]bool{}}
+		owners: owners, needs: map[string][]string{}, lacking: map[string]bool{},
+		mustSend: map[string]bool{}}
 	for _, change := range diff.Changes {
 		scope.needs[change.Key] = change.Needs
 		if change.Change == ChangeAdded || change.Failed {
 			scope.lacking[change.Key] = true
+		}
+		if lacks(change) {
+			scope.mustSend[change.Key] = true
 		}
 	}
 	var own []string
@@ -226,9 +235,13 @@ func (s projectScope) reach(from []string) map[string]bool {
 	return reached
 }
 
-// check refuses a selection that names another project's own resource, or that leaves out a required
-// change a selected resource of the project needs.
-func (s projectScope) check(selection []string) *tidcommon.ServiceError {
+// check refuses a selection that names another project's own resource, that leaves out a required change
+// a selected resource of the project needs, or that leaves out a change the gateway lacks or refused that
+// a selected change of any section needs, as the apply would otherwise refuse once it sends. Such a change
+// of another project cannot be selected, so it is named as that project's to deploy first. A promotion
+// sends only what the source runs, so a change it leaves out that way that is not required is refused in
+// a promotion's terms once it plans, naming the source to deploy to first.
+func (s projectScope) check(selection []string, promoting bool) *tidcommon.ServiceError {
 	selected := toSet(selection)
 	var others, own []string
 	for _, key := range selection {
@@ -249,21 +262,41 @@ func (s projectScope) check(selection []string) *tidcommon.ServiceError {
 				strings.Join(others, ", ")+" belong to other projects, which deploy them themselves. "+
 					"Leave them out of the selection.")})
 	}
-	var missing []string
+	leftOut := map[string]bool{}
 	for key := range s.reach(own) {
 		if s.required[key] && !selected[key] {
-			missing = append(missing, key)
+			leftOut[key] = true
 		}
 	}
-	if len(missing) == 0 {
+	elsewhere := map[string]bool{}
+	for _, key := range selection {
+		for _, need := range s.needs[key] {
+			if promoting || !s.mustSend[need] || selected[need] {
+				continue
+			}
+			if s.others[need] {
+				elsewhere[need] = true
+			} else {
+				leftOut[need] = true
+			}
+		}
+	}
+	if len(elsewhere) > 0 {
+		return tidcommon.CustomServiceError(ErrorSelectionOfOtherProject, tidcommon.I18nMessage{
+			Key: "error.gatewayservice.selection_needs_other_project.description",
+			DefaultValue: "The selected resources need resources of other projects that the gateway does not " +
+				"hold, or holds refused: {{param(missing)}}. Deploy those projects first, or leave out what " +
+				"needs them.",
+			Params: map[string]string{"missing": strings.Join(slices.Sorted(maps.Keys(elsewhere)), "; ")}})
+	}
+	if len(leftOut) == 0 {
 		return nil
 	}
-	sort.Strings(missing)
 	return tidcommon.CustomServiceError(ErrorProjectNeedsLeftOut, tidcommon.I18nMessage{
-		Key: ErrorProjectNeedsLeftOut.ErrorDescription.Key,
-		DefaultValue: "The project's resources need " + strings.Join(missing, ", ") + byCount(len(missing),
-			", which the gateway does not hold. Select it as well.",
-			", which the gateway does not hold. Select them as well.")})
+		Key: "error.gatewayservice.project_needs_left_out_missing.description",
+		DefaultValue: "The selected resources need what the gateway does not hold, or holds refused: " +
+			"{{param(missing)}}. Select that as well, or leave out what needs it.",
+		Params: map[string]string{"missing": strings.Join(slices.Sorted(maps.Keys(leftOut)), "; ")}})
 }
 
 // byCount is the message for one, or the one for several.
@@ -352,7 +385,7 @@ func scopedSelection(scope projectScope, requested *[]string, promotable *[]stri
 	if wanted == nil {
 		wanted = []string{}
 	}
-	if svcErr := scope.check(wanted); svcErr != nil {
+	if svcErr := scope.check(wanted, promotable != nil); svcErr != nil {
 		return nil, svcErr
 	}
 	return wanted, nil

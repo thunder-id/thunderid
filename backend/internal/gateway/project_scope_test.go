@@ -202,13 +202,63 @@ func (s *ProjectScopeTestSuite) TestAProjectSelectionIsChecked() {
 	_, svcErr = s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop", Selection: &own})
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorProjectNeedsLeftOut.Code, svcErr.Code)
-	s.Contains(svcErr.ErrorDescription.DefaultValue, "flow/flow-1")
+	s.Contains(svcErr.ErrorDescription.Params["missing"], "flow/flow-1")
 	s.Empty(s.f.client.sent)
 
 	_, svcErr = s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop",
 		Selection: &[]string{own[0], own[1], own[2], "flow/flow-1", "translation/en-US"}})
 	s.Require().Nil(svcErr)
 	s.Contains(s.f.client.last().Content, "en-US")
+}
+
+// A selected change that needs a change the gateway lacks is refused up front when the selection leaves that
+// out, whether the two are the project's own, the one needing it is shared, or the gateway holds it back, so
+// a project's deploy is never refused for it once it sends.
+func (s *ProjectScopeTestSuite) TestAProjectSelectionLeavingOutWhatAChangeNeedsIsRefused() {
+	s.captureDocs(unit("ou-shop"), unit("ou-x"), "resource_type: flow\nid: flow-1\nname: login\nprojectId: shop",
+		projectApp("app-shop", "shop", "ou-shop", "flow-1"),
+		"resource_type: user\nid: usr-1\nouId: ou-x\nattributes:\n  username: sam")
+	own := []string{"application/app-shop", "organization_unit/ou-shop"}
+
+	for selection, missing := range map[string][]string{"flow/flow-1": own,
+		"organization_unit/ou-x": {own[0], own[1], "flow/flow-1", "user/usr-1"}} {
+		_, svcErr := s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop", Selection: &missing})
+		s.Require().NotNil(svcErr, "%v", missing)
+		s.Equal(ErrorProjectNeedsLeftOut.Code, svcErr.Code)
+		s.Equal(selection, svcErr.ErrorDescription.Params["missing"])
+	}
+	s.Empty(s.f.client.sent)
+
+	_, svcErr := s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Selection: &[]string{own[1]},
+		LeaveOut: []string{"flow/flow-1"}})
+	s.Require().Nil(svcErr)
+	_, svcErr = s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop"})
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorProjectNeedsLeftOut.Code, svcErr.Code)
+	s.Equal("flow/flow-1", svcErr.ErrorDescription.Params["missing"])
+
+	_, svcErr = s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop",
+		Selection: &[]string{own[0], "flow/flow-1"}})
+	s.Require().Nil(svcErr, "%v", svcErr)
+	s.Contains(s.f.client.last().Content, "id: flow-1")
+}
+
+// A shared change that needs another project's resource the gateway lacks, which no resource of the project
+// reaches, cannot bring it along: it is that project's to deploy, so the refusal names it as such.
+func (s *ProjectScopeTestSuite) TestAProjectSelectionNeedingAnotherProjectsResourceNamesItsProject() {
+	s.captureDocs(unit("ou-shop"), unit("ou-bill")+"\nprojectId: billing", flow("flow-1"),
+		projectApp("app-shop", "shop", "ou-shop", "flow-1"),
+		"resource_type: user\nid: usr-1\nouId: ou-bill\nattributes:\n  username: sam")
+	selection := []string{"application/app-shop", "organization_unit/ou-shop", "flow/flow-1", "user/usr-1"}
+
+	diff, svcErr := s.f.svc.Diff(context.Background(), "gw-1", "", "shop")
+	s.Require().Nil(svcErr)
+	s.Equal(sectionOther, sectionsOf(diff)["organization_unit/ou-bill"])
+	_, svcErr = s.f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Project: "shop", Selection: &selection})
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorSelectionOfOtherProject.Code, svcErr.Code)
+	s.Equal("organization_unit/ou-bill", svcErr.ErrorDescription.Params["missing"])
+	s.Empty(s.f.client.sent)
 }
 
 // No application names the allowed origins or a translation, yet a project's applications rely on them,
@@ -320,6 +370,47 @@ func (s *ProjectScopeTestSuite) TestAPromotionScopedToAProjectSendsWhatTheSource
 	s.Equal(enUS, s.f.client.last().Content)
 }
 
+// A project's promotion of an application whose own flow the source does not run is refused in a
+// promotion's terms, naming the source, whether or not the flow is selected: the promotion sends only what
+// the source runs, so selecting the flow cannot send it.
+func (s *ProjectScopeTestSuite) TestAProjectPromotionOfAnApplicationWithoutItsOwnFlowNamesTheSource() {
+	s.f.captureAndApply(s.T(), []importOutcome{outcomeOf("flow", "flow-1", outcomeFailed),
+		outcomeOf("application", "app-shop", outcomeSuccess), outcomeOf("organization_unit", "ou-shop",
+			outcomeSuccess)},
+		unit("ou-shop"), "resource_type: flow\nid: flow-1\nname: login\nprojectId: shop",
+		projectApp("app-shop", "shop", "ou-shop", "flow-1"))
+	sent := len(s.f.client.sent)
+
+	for _, selection := range []*[]string{nil,
+		{"application/app-shop", "organization_unit/ou-shop", "flow/flow-1"}} {
+		_, svcErr := s.f.svc.Promote(context.Background(), PromoteRequest{SourceGatewayID: "gw-1",
+			TargetGatewayID: scopeTarget, Project: "shop", Selection: selection})
+
+		s.Require().NotNil(svcErr)
+		s.Equal(ErrorPromotionIncomplete.Code, svcErr.Code)
+		s.Contains(svcErr.ErrorDescription.Params["missing"], "flow/flow-1")
+	}
+	s.Len(s.f.client.sent, sent, "a refused promotion reached the gateway")
+}
+
+// A project's promotion of an application whose required flow the source does not run is refused as the
+// project's deploy is, before it plans: the flow belongs to no project, so the application needs it.
+func (s *ProjectScopeTestSuite) TestAProjectPromotionLeavingOutARequiredChangeIsRefusedUpFront() {
+	s.f.captureAndApply(s.T(), []importOutcome{outcomeOf("flow", "flow-1", outcomeFailed),
+		outcomeOf("application", "app-shop", outcomeSuccess), outcomeOf("organization_unit", "ou-shop",
+			outcomeSuccess)},
+		unit("ou-shop"), flow("flow-1"), projectApp("app-shop", "shop", "ou-shop", "flow-1"))
+	sent := len(s.f.client.sent)
+
+	_, svcErr := s.f.svc.Promote(context.Background(), PromoteRequest{SourceGatewayID: "gw-1",
+		TargetGatewayID: scopeTarget, Project: "shop"})
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorProjectNeedsLeftOut.Code, svcErr.Code)
+	s.Equal("flow/flow-1", svcErr.ErrorDescription.Params["missing"])
+	s.Len(s.f.client.sent, sent, "a refused promotion reached the gateway")
+}
+
 // A project's promotion leaves out what the target holds back unless the caller names it: a change named
 // in the selection is sent and no longer held back.
 func (s *ProjectScopeTestSuite) TestAPromotionSendsAHeldBackChangeItIsGiven() {
@@ -398,13 +489,13 @@ func TestRefusalsAgreeWithTheirCount(t *testing.T) {
 		required: map[string]bool{"flow/f": true}, owners: map[string]string{"application/s": "shop"},
 		needs: map[string][]string{"application/s": {"flow/f"}}}
 
-	one := scope.check([]string{"application/a"})
-	several := scope.check([]string{"application/a", "application/b"})
-	missing := scope.check([]string{"application/s"})
+	one := scope.check([]string{"application/a"}, false)
+	several := scope.check([]string{"application/a", "application/b"}, false)
+	missing := scope.check([]string{"application/s"}, false)
 
 	assert.Contains(t, one.ErrorDescription.DefaultValue, "application/a belongs to another project, which deploys it")
 	assert.Contains(t, several.ErrorDescription.DefaultValue, "belong to other projects, which deploy them")
-	assert.Contains(t, missing.ErrorDescription.DefaultValue, "flow/f, which the gateway does not hold. Select it")
+	assert.Equal(t, "flow/f", missing.ErrorDescription.Params["missing"])
 }
 
 // What another project owns and the gateway holds is that project's, even when the project's resources name
@@ -442,7 +533,7 @@ func TestAnotherProjectsResourceTheGatewayLacksIsBroughtAlong(t *testing.T) {
 		"flow/bill-only": sectionNeeded}, sectionsOf(diff))
 	assert.True(t, changeNamed(diff, "flow/login").Required)
 	assert.ElementsMatch(t, []string{"application/shop", "flow/login", "flow/bill-only"}, scope.defaults)
-	assert.Nil(t, scope.check(scope.defaults))
+	assert.Nil(t, scope.check(scope.defaults, false))
 }
 
 // A needed change the gateway holds back stays required but is not sent by default: only selecting it
@@ -457,7 +548,8 @@ func TestAHeldBackRequiredChangeIsNotADefault(t *testing.T) {
 
 	assert.True(t, changeNamed(diff, "flow/f").Required)
 	assert.Equal(t, []string{"application/shop"}, scope.defaults)
-	assert.NotNil(t, scope.check(scope.defaults), "a default apply left out a held-back required change silently")
+	assert.NotNil(t, scope.check(scope.defaults, false),
+		"a default apply left out a held-back required change silently")
 }
 
 // A project deploys to a gateway the default project has not been deployed to: the organization's unit and

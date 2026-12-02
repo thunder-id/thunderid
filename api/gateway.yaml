@@ -531,8 +531,9 @@ paths:
           description: |
             The request was malformed, the selection names a resource the diff does not report, or the
             origin is too long. With a `project`, also when the selection names another project's own
-            resources (`GTW-1039`) or leaves out a change the project's selected resources need that the
-            gateway lacks or refused (`GTW-1040`).
+            resources, or needs one the gateway lacks or refused (`GTW-1039`), or leaves out a change the
+            gateway lacks or refused that a selected change needs, or that the project's selected
+            resources need through what they name (`GTW-1040`).
           content:
             application/json:
               schema:
@@ -585,7 +586,8 @@ paths:
             waited as long as an import may take (`GTW-1029`); a capture removed the version before
             the apply could record it (`GTW-1018`); another apply finished first (`GTW-1019`); a
             selected resource needs one the gateway lacks and does not get it, because
-            `withDependencies` is off or the gateway holds it back (`GTW-1032`); or a resource to
+            `withDependencies` is off or the gateway holds it back (`GTW-1032`, only without a
+            `project`, which refuses that case with `400` `GTW-1040` instead); or a resource to
             remove is still named by one the gateway keeps (`GTW-1033`).
           content:
             application/json:
@@ -1382,9 +1384,13 @@ components:
             read from the version through `needs`; what names no project, such as organization units,
             users and groups, is shared. Without a selection, the apply sends the project's own changes, less
             those held back, and the needed changes the gateway lacks or refused. A selection may add
-            needed and shared changes, is refused with `400` when it names another project's own
-            resources (`GTW-1039`) or leaves out a required change (`GTW-1040`), and is not widened. An
-            unknown project is refused with `404` (`GTW-1038`).
+            needed and shared changes, and is not widened with what they need. The selection, or the
+            defaults without one, is refused with `400` when it names another project's own resources
+            (`GTW-1039`), or needs one the gateway lacks or refused, which that project deploys first
+            (`GTW-1039`, naming them in `description.params.missing`). It is refused with `400` too when
+            it leaves out a required change, or any other change the gateway lacks or refused that a
+            selected change needs, such as one the gateway holds back (`GTW-1040`, naming them in
+            `description.params.missing`). An unknown project is refused with `404` (`GTW-1038`).
     ProjectStatus:
       type: object
       properties:
