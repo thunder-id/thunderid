@@ -71,6 +71,29 @@ export function useApplyCheck(
   return useQuery<ApplyResult>(applyCheckQuery(source, gatewayId, version, project, enabled));
 }
 
+/** A project's dry run of the given selection. An empty selection lists every change. */
+export function useApplyCheckOf(
+  gatewayId: string,
+  version: string | undefined,
+  selection: string[],
+  enabled = true,
+): UseQueryResult<ApplyResult> {
+  const source = useDeploySource();
+  const project = useProjectScope();
+  const sorted = [...selection].sort();
+  return useQuery<ApplyResult>({
+    queryKey: [DeployQueryKeys.APPLY_CHECK, gatewayId, version, project, 'selection', sorted],
+    queryFn: (): Promise<ApplyResult> =>
+      source.apply(gatewayId, {version: version ?? '', dryRun: true, project, selection: sorted}),
+    enabled: enabled && Boolean(project) && Boolean(gatewayId) && Boolean(version),
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === gatewayId && previousQuery?.queryKey[2] === version ? previousData : undefined,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
 export interface ApplyInput {
   gatewayId: string;
   data: ApplyRequest;
