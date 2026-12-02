@@ -185,36 +185,34 @@ func (suite *CredentialSetterTestSuite) TestExecute_EmptyPassword() {
 	assert.Equal(suite.T(), ErrCredentialValueEmpty.Code, resp.Error.Code)
 }
 
-func (suite *CredentialSetterTestSuite) TestExecute_ServiceError() {
-	userID := testUserID
-	password := "password"
-	ctx := &providers.NodeContext{
-		ExecutionID: "test-flow",
-		UserInputs: map[string]string{
-			userAttributePassword: password,
+// A refusal from the user service fails the step: one for a user whose credentials can't change on this server,
+// declared in a file or deployed from a control plane, with the read-only error, and any other with the generic one.
+func (suite *CredentialSetterTestSuite) TestExecute_UserServiceRefusal() {
+	for name, test := range map[string]struct {
+		svcErr   *tidcommon.ServiceError
+		wantCode string
+	}{
+		"a server error": {svcErr: &tidcommon.InternalServerError, wantCode: ErrCredentialSetFailed.Code},
+		"a declarative user": {
+			svcErr: &user.ErrorCannotModifyDeclarativeResource, wantCode: ErrCredentialReadOnly.Code,
 		},
+		"a deployed user": {svcErr: &user.ErrorManagedUser, wantCode: ErrCredentialReadOnly.Code},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			ctx := suite.nodeContext()
+			suite.expectEntity(providers.EntityCategoryUser)
+			suite.mockUserMgtProvider.On("UpdateUserCredentials", mock.Anything, testUserID, mock.Anything).
+				Return(test.svcErr)
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.NoError(err)
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(test.wantCode, resp.Error.Code)
+			suite.Empty(resp.SharedRuntimeData)
+		})
 	}
-
-	suite.mockBaseExecutor.On("HasRequiredInputs", ctx, mock.Anything).Return(true)
-	suite.mockBaseExecutor.On("ValidatePrerequisites", ctx, mock.Anything, mock.Anything).Return(true)
-	suite.mockBaseExecutor.On("GetUserIDFromContext", ctx, mock.Anything, mock.Anything).Return(userID)
-	suite.mockBaseExecutor.On("GetRequiredInputs", ctx).Return([]providers.Input{
-		{
-			Identifier: userAttributePassword,
-			Type:       providers.InputTypePassword,
-			Required:   true,
-		},
-	})
-
-	suite.expectEntity(providers.EntityCategoryUser)
-	suite.mockUserMgtProvider.On("UpdateUserCredentials", mock.Anything, userID, mock.Anything).
-		Return(&tidcommon.InternalServerError)
-
-	resp, err := suite.executor.Execute(ctx)
-
-	assert.NoError(suite.T(), err)
-	assert.Equal(suite.T(), providers.ExecFailure, resp.Status)
-	assert.Equal(suite.T(), ErrCredentialSetFailed.Code, resp.Error.Code)
 }
 
 func (suite *CredentialSetterTestSuite) TestExecute_SchemaValidationFailureRequestsInputAgain() {

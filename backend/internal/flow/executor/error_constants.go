@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"errors"
 	"fmt"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -1831,6 +1832,23 @@ var (
 			DefaultValue: "The role no longer exists",
 		},
 	}
+	// ErrCredentialReadOnly is returned when the user's credentials can't be set on this server, as for a
+	// user declared in a resource file or deployed from a control plane.
+	ErrCredentialReadOnly = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1142",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only",
+			DefaultValue: "This account's credentials can't be changed here. Contact your administrator.",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only_description",
+			DefaultValue: "The user is managed outside this server, so its credentials can't be set in a flow",
+		},
+	}
+
+	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
+	errCredentialReadOnly = errors.New("credentials are read-only")
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are
