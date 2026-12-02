@@ -64,6 +64,8 @@ func (e *deviceCodeExecutor) Execute(ctx *providers.NodeContext) (*providers.Exe
 		flowcommon.RuntimeKeyRequestedPermissions:       verified.RequestedPermissions,
 		flowcommon.RuntimeKeyResourceServerIdentifier:   verified.ResourceServerIdentifier,
 		flowcommon.RuntimeKeyRequiredOptionalAttributes: verified.RequiredOptionalAttributes,
+		flowcommon.RuntimeKeyInitiatorClientIP:          verified.ClientIP,
+		flowcommon.RuntimeKeyInitiatorUserAgent:         verified.ClientUserAgent,
 	}
 	if verified.UserAttributesCacheTTLSeconds > 0 {
 		sharedRuntimeData[flowcommon.RuntimeKeyUserAttributesCacheTTLSeconds] = strconv.FormatInt(

@@ -260,7 +260,10 @@ export default function SessionItem({session, expanded, onToggle, showUser}: Ses
                   ))}
                 </Stack>
               ) : (
-                plain(undefined)
+                // A client that is not a recognized browser or SDK, such as a CLI, is shown by its User-Agent.
+                <Typography variant="body2" sx={{wordBreak: 'break-word'}}>
+                  {session.userAgent ?? notRecorded}
+                </Typography>
               )}
             </DetailField>
             <DetailField label={t('details.lastActive', 'Last active')}>{dateTime(session.lastActiveAt)}</DetailField>

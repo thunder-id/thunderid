@@ -396,6 +396,8 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_SanitizesSnapshot() {
 	ctx.RuntimeData[common.RuntimeKeyRequestedAuthorizationDetails] = `[{"type":"payment"}]`
 	ctx.RuntimeData[common.RuntimeKeyConsentedAuthorizationDetails] = `[{"type":"payment"}]`
 	ctx.RuntimeData[common.RuntimeKeyConsentSessionToken] = "consent.session.token"
+	ctx.RuntimeData[common.RuntimeKeyInitiatorClientIP] = "203.0.113.30"
+	ctx.RuntimeData[common.RuntimeKeyInitiatorUserAgent] = "curl/8.7.1"
 
 	_, err := exec.Execute(ctx)
 	suite.Require().NoError(err)
@@ -423,6 +425,8 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_SanitizesSnapshot() {
 	suite.NotContains(rd, common.RuntimeKeyRequestedAuthorizationDetails)
 	suite.NotContains(rd, common.RuntimeKeyConsentedAuthorizationDetails)
 	suite.NotContains(rd, common.RuntimeKeyConsentSessionToken)
+	suite.NotContains(rd, common.RuntimeKeyInitiatorClientIP)
+	suite.NotContains(rd, common.RuntimeKeyInitiatorUserAgent)
 }
 
 func ssoLoadCtx() *providers.NodeContext {
@@ -455,6 +459,43 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_PassesClientInfo() {
 	suite.Require().NoError(err)
 
 	suite.Equal(client, in.ClientInfo)
+}
+
+// TestFreshSave_PrefersInitiatingClient verifies a decoupled sign-in (CIBA, Device Grant) records the
+// client that started it, not the device that approved it.
+func (suite *SessionExecutorTestSuite) TestFreshSave_PrefersInitiatingClient() {
+	cases := []struct {
+		name  string
+		setup func(ctx *providers.NodeContext)
+	}{
+		{"RuntimeData", func(ctx *providers.NodeContext) {
+			ctx.RuntimeData[common.RuntimeKeyInitiatorClientIP] = "203.0.113.30"
+			ctx.RuntimeData[common.RuntimeKeyInitiatorUserAgent] = "curl/8.7.1"
+		}},
+		{"SharedRuntimeData", func(ctx *providers.NodeContext) {
+			ctx.SharedRuntimeData = map[string]string{
+				common.RuntimeKeyInitiatorClientIP:  "203.0.113.30",
+				common.RuntimeKeyInitiatorUserAgent: "curl/8.7.1",
+			}
+		}},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			sso := sessionmock.NewServiceMock(suite.T())
+			var in session.SaveCheckpointInput
+			captureSave(sso, &in, session.SaveCheckpointResult{Handle: "handle-xyz"})
+			exec := suite.newExecutor(sso, suite.saveAuthnMock())
+			ctx := freshCtx()
+			ctx.Context = sysContext.WithRequestMetadata(ctx.Context,
+				sysContext.RequestMetadata{ClientIP: "198.51.100.7", UserAgent: "Mozilla/5.0 (iPhone) Safari/17.0"})
+			tc.setup(ctx)
+
+			_, err := exec.Execute(ctx)
+			suite.Require().NoError(err)
+
+			suite.Equal(session.ClientInfo{IP: "203.0.113.30", UserAgent: "curl/8.7.1"}, in.ClientInfo)
+		})
+	}
 }
 
 // TestSSOLoad_PassesClientInfo verifies the load path hands the request's client metadata to the

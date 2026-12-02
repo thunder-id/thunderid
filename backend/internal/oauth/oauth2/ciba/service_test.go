@@ -29,6 +29,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/flowexec"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/system/config"
+	sysContext "github.com/thunder-id/thunderid/internal/system/context"
 	httpservice "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
@@ -288,6 +289,25 @@ func (suite *CIBAServiceTestSuite) TestInitiate_ForceConsentRepromptAlwaysSet() 
 	suite.expectStoreAddSuccess()
 
 	resp, cibaErr := suite.service.InitiateBackchannelAuth(context.Background(), &BackchannelAuthRequest{
+		LoginHint: "alice",
+		Scope:     "openid",
+	}, suite.oauthApp)
+
+	suite.Nil(cibaErr)
+	suite.NotNil(resp)
+}
+
+func (suite *CIBAServiceTestSuite) TestInitiate_RecordsInitiatingClient() {
+	suite.mockFlowExec.EXPECT().InitiateAndExecute(mock.Anything, mock.MatchedBy(
+		func(initCtx *flowexec.FlowInitContext) bool {
+			return initCtx.RuntimeData[flowcm.RuntimeKeyInitiatorClientIP] == "203.0.113.30" &&
+				initCtx.RuntimeData[flowcm.RuntimeKeyInitiatorUserAgent] == "smart-tv/1.0"
+		})).Return(&flowexec.FlowStep{ExecutionID: "exec-1", Status: providers.FlowStatusIncomplete}, nil)
+	suite.expectStoreAddSuccess()
+	ctx := sysContext.WithRequestMetadata(context.Background(),
+		sysContext.RequestMetadata{ClientIP: "203.0.113.30", UserAgent: "smart-tv/1.0"})
+
+	resp, cibaErr := suite.service.InitiateBackchannelAuth(ctx, &BackchannelAuthRequest{
 		LoginHint: "alice",
 		Scope:     "openid",
 	}, suite.oauthApp)

@@ -277,6 +277,15 @@ describe('SessionsPanel', () => {
     expect(screen.getByText('None')).toBeInTheDocument();
   });
 
+  it('shows a User-Agent it does not recognize as it is', () => {
+    withSessions([{...session, userAgent: 'curl/8.7.1'}]);
+
+    render(<SessionsPanel filter={{userId: 'user-1'}} />);
+    fireEvent.click(screen.getByRole('button', {name: /^Console/}));
+
+    expect(screen.getByText('curl/8.7.1')).toBeInTheDocument();
+  });
+
   it('names a user by their id when their name is unknown', () => {
     withSessions([{...session, userDisplayName: undefined}]);
 

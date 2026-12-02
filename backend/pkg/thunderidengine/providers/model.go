@@ -34,6 +34,9 @@ type DeviceVerificationResult struct {
 	ResourceServerIdentifier      string
 	RequiredOptionalAttributes    string
 	UserAttributesCacheTTLSeconds int64
+	// ClientIP and ClientUserAgent name the client that requested the device code.
+	ClientIP        string
+	ClientUserAgent string
 }
 
 // LanguageTranslationsResponse represents all translations for a language, organized by namespace.

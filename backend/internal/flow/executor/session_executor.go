@@ -205,7 +205,7 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 		CompletedSteps: buildCompletedSteps(ctx.ExecutionHistory),
 		AppID:          ctx.Application.ID,
 		TokenFamilyID:  tokenFamilyID,
-		ClientInfo:     session.ClientInfoFrom(ctx.Context),
+		ClientInfo:     sessionClientInfo(ctx),
 	})
 	if err != nil {
 		return err
@@ -285,6 +285,25 @@ func formatSessionExpiry(expiresAt time.Time) string {
 	return strconv.FormatInt(expiresAt.Unix(), 10)
 }
 
+// sessionClientInfo returns the client to record on the session: the one that started the sign-in when
+// the flow names it (CIBA and the Device Grant), otherwise the client of the current request.
+func sessionClientInfo(ctx *providers.NodeContext) session.ClientInfo {
+	if userAgent, ok := runtimeDataOrSharedValue(ctx, common.RuntimeKeyInitiatorUserAgent); ok {
+		ip, _ := runtimeDataOrSharedValue(ctx, common.RuntimeKeyInitiatorClientIP)
+		return session.ClientInfo{IP: ip, UserAgent: userAgent}
+	}
+	return session.ClientInfoFrom(ctx.Context)
+}
+
+// runtimeDataOrSharedValue reads key from RuntimeData, then SharedRuntimeData, and reports whether it was set.
+func runtimeDataOrSharedValue(ctx *providers.NodeContext, key string) (string, bool) {
+	if value, ok := ctx.RuntimeData[key]; ok {
+		return value, true
+	}
+	value, ok := ctx.SharedRuntimeData[key]
+	return value, ok
+}
+
 // readForwardedSSOData returns the session and checkpoint context the paired SSO-Check node read and
 // forwarded, or nils when this node was not reached directly from it. The service re-reads whatever it
 // is not given, so a missing or partial handover costs a query rather than correctness.
@@ -317,7 +336,7 @@ func (e *sessionExecutor) loadCheckpoint(ctx *providers.NodeContext, execResp *p
 		TokenFamilyID: tokenFamilyID,
 		Session:       forwardedSession,
 		Context:       forwardedContext,
-		ClientInfo:    session.ClientInfoFrom(ctx.Context),
+		ClientInfo:    sessionClientInfo(ctx),
 	})
 	if err != nil {
 		return err
@@ -389,6 +408,9 @@ var requestScopedSnapshotDenyList = map[string]struct{}{
 	common.RuntimeKeySSOSessionID: {},
 	// Same for the session's end, which comes from the session now in force.
 	common.RuntimeKeySSOSessionExpiresAt: {},
+	// The initiating client is a fact of this sign-in only; a later join comes from its own client.
+	common.RuntimeKeyInitiatorClientIP:  {},
+	common.RuntimeKeyInitiatorUserAgent: {},
 	// force_reauth and max_age state what the establishing app's authorization request demanded of
 	// this authentication. Replaying either onto a later join would impose that demand on an app that
 	// never asked: a stale force_reauth re-prompts every reuse, and a stale max_age fails the

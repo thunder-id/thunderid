@@ -1,7 +1,7 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.6
+- **Version:** 0.7
 - **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
 
 ## Summary
@@ -86,6 +86,8 @@ The session reads the IP only from the request metadata, never from `RemoteAddr`
 ### Session metadata
 
 The session step builds a `ClientInfo` from the request metadata, so every path that reaches it records the same values, the flow execution endpoint and a `prompt=none` authorization request alike. Invalid UTF-8 is dropped from the User-Agent, and it is cut to its first 512 characters. A direct session reads the same request metadata when it is recorded, so it carries the same properties.
+
+In CIBA and the device grant, the client that starts the sign-in is not the device that approves it. `/oauth2/bc-authorize` and `/oauth2/device-authorize` record that client's IP and User-Agent in the flow's runtime data (`initiatorClientIp` and `initiatorUserAgent`), and the session step and a direct session use those values in place of the approving request's. They are left out of the checkpoint snapshot, so a later sign-in that reuses the session records its own client.
 
 | Property | Written |
 |---|---|
@@ -210,7 +212,7 @@ The `configure-sessions` package provides a Sessions panel, shown as a tab on th
 
 - The edit pages show the tab only when the host app passes the panel, so it appears only where sessions exist. The Console of a standalone server shows it on both pages, and the Admin Console on the user page, since it has no application pages. The Control Plane console shows no Sessions tab.
 - The application page shows the tab whatever its grant types. An application users don't sign in to has no sessions, so its tab says there are none, and editing the grant types doesn't hide it before they are saved.
-- Each session shows the browser, operating system and device described from its User-Agent, its last-active IP, when it was last active, and its applications. The User-Agent the mobile SDKs send is recognized as a native app.
+- Each session shows the browser, operating system and device described from its User-Agent, its last-active IP, when it was last active, and its applications. The User-Agent the mobile SDKs send is recognized as a native app. A User-Agent that names no recognized browser, operating system or device, such as a command-line client's, is shown as it is.
 - The creation IP is shown as well when it differs from the last-active IP. On an application's panel, a user whose name can't be resolved is shown by their user id.
 - The list is re-read every 30 seconds, because use moves a session's last activity. It stops after a `403`, which a retry won't change.
 - A revocation asks for confirmation first, and the list refreshes after it.
@@ -243,6 +245,7 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 - **AC1.1:** Given a client with a User-Agent, when a login flow creates an SSO session, then `PROPERTIES` holds that `userAgent`, and `creationIp` and `lastActiveIp` equal the resolved client IP.
 - **AC1.2:** Given a User-Agent longer than 512 characters, when a session is created, then the recorded value is its first 512 characters and is valid UTF-8.
 - **AC1.3:** Given a request with no User-Agent and no client IP, when a session is created, then `PROPERTIES` is `NULL`.
+- **AC1.4:** Given a CIBA or device grant sign-in, when the user approves it on another device, then the session's `userAgent`, `creationIp` and `lastActiveIp` are those of the client that started the sign-in.
 
 ### R2. Keep the last-active IP on the user's own sign-ins
 
@@ -365,7 +368,7 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 
 ## Open questions
 
-- **App-native flows run from a backend.** When an application's server calls `/flow/execute` with a Flow-Secret, the connecting address and User-Agent are the application server's. Options are to record nothing for such requests, or to let the operator list the application server as a trusted proxy so it can forward the user's IP. Raised in [#4130](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-19390574).
+- **App-native flows run from a backend.** When an application's server calls `/flow/execute` with a Flow-Secret, the connecting address and User-Agent are the application server's. Options are to record nothing for such requests, or to let the operator list the application server as a trusted proxy so it can forward the user's IP. Raised in [#4130](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-19390574). The same applies to a CIBA client that calls `/oauth2/bc-authorize` from its backend: the session records that backend's address and User-Agent.
 
 ## Change log
 
@@ -377,3 +380,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.4 | 2026-11-26 | The application page shows the Sessions tab whatever its grant types, and the Console re-reads the list every 30 seconds until a `403`. |
 | 0.5 | 2026-11-26 | Direct sessions are listed with SSO sessions, each with its `type`, a token from a direct session's sign-in finds its own session, except a CIBA or device grant token until #7072, and a direct session is revoked the same way. |
 | 0.6 | 2026-11-27 | A CIBA or device grant token finds its own session too, since it carries the session's token family. |
+| 0.7 | 2026-12-01 | A CIBA or device grant session records the client that started the sign-in, not the approving device, the Console shows an unrecognized User-Agent as it is, and a CIBA request from the client's backend joins the app-native open question. |

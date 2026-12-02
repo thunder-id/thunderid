@@ -815,7 +815,7 @@ Authenticates users via GitHub OAuth 2.0. After the redirect, <ProductName /> ex
 <details>
 <summary>Device Code</summary>
 
-Verifies a user code entered in the browser against a pending Device Authorization request and makes the verified request context available to the rest of the flow.
+Verifies a user code entered in the browser against a pending Device Authorization request and makes the verified request context available to the rest of the flow. That context includes the IP address and User-Agent of the device that requested the code, which a session recorded later in the flow uses in place of the browser's.
 
 **When to use:** Verify a code entered in the browser before continuing to the Authentication flow assigned to the application.
 

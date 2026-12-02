@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
@@ -156,6 +157,8 @@ func (s *deviceAuthService) InitiateDeviceAuthorization(
 	if err != nil {
 		return nil, err
 	}
+	// The user approves on another device, so the session records this client rather than that one.
+	client := session.ClientInfoFrom(ctx)
 	var record *DeviceAuthRequest
 	for attempts := 0; attempts < 5; attempts++ {
 		userCode, err := randomUserCode()
@@ -175,6 +178,8 @@ func (s *deviceAuthService) InitiateDeviceAuthorization(
 			Resources:                     effectiveResources,
 			State:                         DeviceStatePending,
 			PollInterval:                  interval,
+			ClientIP:                      client.IP,
+			ClientUserAgent:               client.UserAgent,
 			ExpiryTime:                    time.Now().Add(time.Duration(expiresIn) * time.Second),
 		}
 		if err = s.store.Add(ctx, record); err == nil {
@@ -237,6 +242,8 @@ func verifyUserCode(ctx context.Context, store DeviceAuthRequestStoreInterface,
 		ResourceServerIdentifier:      resourceServerIdentifier,
 		RequiredOptionalAttributes:    record.RequiredOptionalAttributes,
 		UserAttributesCacheTTLSeconds: record.UserAttributesCacheTTLSeconds,
+		ClientIP:                      record.ClientIP,
+		ClientUserAgent:               record.ClientUserAgent,
 	}, nil
 }
 

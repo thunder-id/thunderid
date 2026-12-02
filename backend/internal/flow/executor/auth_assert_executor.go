@@ -409,7 +409,7 @@ func (a *authAssertExecutor) recordDirectSession(ctx *providers.NodeContext, ent
 		FlowVersion:   flowIn.FlowVersion,
 		AppID:         ctx.Application.ID,
 		TokenFamilyID: binding.tokenFamilyID,
-		ClientInfo:    session.ClientInfoFrom(ctx.Context),
+		ClientInfo:    sessionClientInfo(ctx),
 	})
 }
 

@@ -21,6 +21,7 @@ import (
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
+	sysContext "github.com/thunder-id/thunderid/internal/system/context"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
@@ -71,7 +72,9 @@ func (s *DeviceAuthTestSuite) TestCreateGeneratesCodesAndPersistsRequest() {
 			UserAttributes: []string{"name"}}}}
 	service := newDeviceAuthServiceForApplication(s.T(), store, nil, cfg, client.ID)
 
-	result, err := service.InitiateDeviceAuthorization(context.Background(),
+	ctx := sysContext.WithRequestMetadata(context.Background(),
+		sysContext.RequestMetadata{ClientIP: "203.0.113.20", UserAgent: "curl/8.7.1"})
+	result, err := service.InitiateDeviceAuthorization(ctx,
 		&DeviceAuthorizationRequest{Scope: "openid profile"}, client)
 
 	s.Require().NoError(err)
@@ -96,6 +99,8 @@ func (s *DeviceAuthTestSuite) TestCreateGeneratesCodesAndPersistsRequest() {
 	s.Require().Empty(record.Resources)
 	s.Require().Equal(DeviceStatePending, record.State)
 	s.Require().Equal(int64(5), record.PollInterval)
+	s.Equal("203.0.113.20", record.ClientIP)
+	s.Equal("curl/8.7.1", record.ClientUserAgent)
 	s.Require().Zero(record.UserID)
 	s.Require().Zero(record.AuthorizedScopes)
 }
@@ -168,6 +173,7 @@ func (s *DeviceAuthTestSuite) TestVerifyUserCodeUsesStoredApplication() {
 		State: DeviceStatePending, ExpiryTime: time.Now().Add(2 * time.Minute),
 		RequestedPermissions: "booking:read", Resources: []string{"https://api.example.com"},
 		RequiredOptionalAttributes: "email", UserAttributesCacheTTLSeconds: 4200,
+		ClientIP: "203.0.113.20", ClientUserAgent: "curl/8.7.1",
 	}
 	s.Require().NoError(store.Add(context.Background(), record))
 	verifier := NewUserCodeVerifier(runtimeStore)
@@ -180,6 +186,8 @@ func (s *DeviceAuthTestSuite) TestVerifyUserCodeUsesStoredApplication() {
 	s.Require().Equal("https://api.example.com", result.ResourceServerIdentifier)
 	s.Require().Equal("email", result.RequiredOptionalAttributes)
 	s.Equal(int64(4200), result.UserAttributesCacheTTLSeconds)
+	s.Equal("203.0.113.20", result.ClientIP)
+	s.Equal("curl/8.7.1", result.ClientUserAgent)
 	stored, err := store.GetByRequestID(context.Background(), record.RequestID)
 	s.Require().NoError(err)
 	s.Require().Equal(DeviceStateRedeeming, stored.State)

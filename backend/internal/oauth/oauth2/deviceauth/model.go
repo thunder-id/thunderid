@@ -54,6 +54,9 @@ type DeviceAuthRequest struct {
 	LastPolledAt                  time.Time
 	PollInterval                  int64
 	ExpiryTime                    time.Time
+	// ClientIP and ClientUserAgent name the client that requested the device code.
+	ClientIP        string
+	ClientUserAgent string
 }
 
 // DeviceApproval is what an approving flow assertion records on its Device Grant request. SubjectID is the
