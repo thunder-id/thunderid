@@ -53,6 +53,8 @@ type revocationStoreInterface interface {
 // revocationStore implements revocationStoreInterface against the runtime persistent database.
 type revocationStore struct {
 	dbProvider provider.DBProviderInterface
+	// refreshReuseGracePeriod keeps a refresh token revoked by rotation acceptable for this long.
+	refreshReuseGracePeriod time.Duration
 }
 
 // scope returns the deployment id this request acts for. The id is put on the context at the
@@ -65,9 +67,10 @@ func (s *revocationStore) scope(ctx context.Context) string {
 // newRevocationStore creates a new revocationStore. It is intentionally unexported so the deny-list
 // write paths cannot be reached from outside the package, bypassing the revocation service's and
 // family revoker's validation and ownership checks.
-func newRevocationStore() revocationStoreInterface {
+func newRevocationStore(refreshReuseGracePeriod time.Duration) revocationStoreInterface {
 	return &revocationStore{
-		dbProvider: provider.GetDBProvider(),
+		dbProvider:              provider.GetDBProvider(),
+		refreshReuseGracePeriod: refreshReuseGracePeriod,
 	}
 }
 
@@ -103,7 +106,9 @@ func (s *revocationStore) IsTokenRevoked(ctx context.Context, jti string) (bool,
 		return false, fmt.Errorf("failed to get runtime persistent database client: %w", err)
 	}
 
-	results, err := dbClient.QueryContext(ctx, queryIsTokenRevoked, jti, time.Now().UTC(), s.scope(ctx))
+	now := time.Now().UTC()
+	results, err := dbClient.QueryContext(ctx, queryIsTokenRevoked, jti, now, s.scope(ctx),
+		now.Add(-s.refreshReuseGracePeriod))
 	if err != nil {
 		return false, fmt.Errorf("error checking token revocation: %w", err)
 	}
