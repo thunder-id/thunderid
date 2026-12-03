@@ -46,7 +46,8 @@ func mapSCIMError(svcErr *tidcommon.ServiceError) (httpStatus int, scimType Scim
 		ErrorSortNotSupported.Code,
 		ErrorConflictingAttributeValue.Code,
 		ErrorUnsupportedMemberType.Code,
-		ErrorMissingOUClaim.Code:
+		ErrorMissingOUClaim.Code,
+		ErrorMultiplePrimaryValues.Code:
 		return http.StatusBadRequest, ScimErrorTypeInvalidValue
 
 		// 400 invalidPath — PATCH "path", or an "attributes"/"excludedAttributes" entry,

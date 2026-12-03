@@ -68,6 +68,10 @@ func parseAndValidateSCIMUserRequest(body []byte, urnPrefix string) (*SCIMUserPa
 		return nil, svcErr
 	}
 
+	if svcErr := validateSinglePrimary(coreAttrs); svcErr != nil {
+		return nil, svcErr
+	}
+
 	return &SCIMUserPayload{
 		ExtensionURN:        extensionURN,
 		UserTypeHandle:      userTypeHandle,
@@ -225,6 +229,30 @@ func validateCoreUserSchemaDeclared(schemas []string, coreAttrs map[string]json.
 		}
 	}
 	return &scim.ErrorMissingCoreUserSchema
+}
+
+// validateSinglePrimary refuses a multi-valued core attribute with more than one value marked primary.
+func validateSinglePrimary(coreAttrs map[string]json.RawMessage) *tidcommon.ServiceError {
+	for _, rule := range scim.CoreAttrRules {
+		if rule.Kind != scim.KindMultiComplex {
+			continue
+		}
+		raw, _ := findCoreAttrValue(coreAttrs, rule.SCIMField)
+		var entries []map[string]any
+		if raw == nil || json.Unmarshal(raw, &entries) != nil {
+			continue
+		}
+		primaries := 0
+		for _, entry := range entries {
+			if isPrimary(canonicalMetaKeys(entry, rule.ValueKey)) {
+				primaries++
+			}
+		}
+		if primaries > 1 {
+			return scim.NewMultiplePrimaryValuesError(string(rule.SCIMField))
+		}
+	}
+	return nil
 }
 
 // parseSchemaRawProps unmarshals a user-type JSON schema into a property definition map.

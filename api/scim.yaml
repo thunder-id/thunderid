@@ -597,6 +597,8 @@ paths:
         If exactly one user type is configured on the server, the extension URN and its object may be omitted and only core attributes supplied; the sole configured user type is used by default.
 
         Attributes are read from two places: SCIM core fields at the top level (`userName`, `name.givenName`, `name.familyName`, `emails[].value`, `phoneNumbers[].value`, etc., mapped to their ThunderID attribute equivalents) and the object keyed by the extension URN (mapped 1:1 to ThunderID attribute names). Supplying the same core-mapped attribute with different values in both places is rejected with `400 invalidValue`.
+
+        When a multi-valued core attribute (`emails`, `phoneNumbers`, `photos`, `addresses`) maps to an attribute that holds one value, the value marked `primary: true` is stored, or the first value when none is. At most one value of each attribute may be marked primary; more than one is rejected with `400 invalidValue` (RFC 7643 §2.4).
       requestBody:
         required: true
         content:
@@ -685,6 +687,13 @@ paths:
                     status: "400"
                     scimType: "invalidValue"
                     detail: 'User type "employee" requires the following attribute(s), which were not provided: username'
+                multiple-primary-values:
+                  summary: More than one value marked primary
+                  value:
+                    schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"]
+                    status: "400"
+                    scimType: "invalidValue"
+                    detail: 'At most one value of "emails" can be marked primary'
         '401':
           description: Unauthorized
           content:
@@ -820,6 +829,8 @@ paths:
       description: |
         Fully replaces a user resource (RFC 7644 §3.5.1). The user type (extension URN) cannot be changed via PUT; it must match the existing resource's type, or the request is rejected with `400 mutability`.
 
+        When a multi-valued core attribute (`emails`, `phoneNumbers`, `photos`, `addresses`) maps to an attribute that holds one value, the value marked `primary: true` is stored, or the first value when none is. At most one value of each attribute may be marked primary; more than one is rejected with `400 invalidValue` (RFC 7643 §2.4).
+
         Supports `attributes`/`excludedAttributes` for attribute projection (RFC 7644 §3.9); the two are mutually exclusive.
       parameters:
         - name: id
@@ -901,6 +912,13 @@ paths:
                     status: "400"
                     scimType: "invalidValue"
                     detail: 'User type "employee" requires the following attribute(s), which were not provided: username'
+                multiple-primary-values:
+                  summary: More than one value marked primary
+                  value:
+                    schemas: ["urn:ietf:params:scim:api:messages:2.0:Error"]
+                    status: "400"
+                    scimType: "invalidValue"
+                    detail: 'At most one value of "emails" can be marked primary'
         '401':
           description: Unauthorized
           content:
@@ -1205,7 +1223,7 @@ paths:
       tags:
         - SCIM Me
       summary: Replace Authenticated User
-      description: Fully replaces the user resource corresponding to the authenticated bearer token subject (RFC 7644 §3.11). Supports `attributes`/`excludedAttributes` for attribute projection (RFC 7644 §3.9).
+      description: Fully replaces the user resource corresponding to the authenticated bearer token subject (RFC 7644 §3.11). Multi-valued core attributes follow the same primary value rules as `PUT /scim/v2/Users/{id}`. Supports `attributes`/`excludedAttributes` for attribute projection (RFC 7644 §3.9).
       parameters:
         - name: attributes
           in: query

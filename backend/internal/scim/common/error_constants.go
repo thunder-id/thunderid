@@ -639,6 +639,21 @@ var (
 			DefaultValue: "The access token is missing the required \"ouId\" claim",
 		},
 	}
+
+	// ErrorMultiplePrimaryValues is returned when more than one value of a multi-valued
+	// attribute is marked primary (RFC 7643 §2.4).
+	ErrorMultiplePrimaryValues = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "SCIM-1043",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.scim.multiple_primary_values",
+			DefaultValue: "Multiple primary values",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.scim.multiple_primary_values_description",
+			DefaultValue: "At most one value of a multi-valued attribute, such as emails, can be marked primary",
+		},
+	}
 )
 
 // NewMissingRequiredAttributesError builds a SCIM-1017 (schema validation failed)
@@ -668,6 +683,17 @@ func NewConflictingAttributeValueError(attrName string) *tidcommon.ServiceError 
 			"Attribute %q was supplied with different values in the core SCIM fields and the custom schema object",
 			attrName,
 		),
+	}
+	return &svcErr
+}
+
+// NewMultiplePrimaryValuesError builds a SCIM-1043 error whose detail names the attribute
+// with more than one value marked primary.
+func NewMultiplePrimaryValuesError(attrName string) *tidcommon.ServiceError {
+	svcErr := ErrorMultiplePrimaryValues
+	svcErr.ErrorDescription = tidcommon.I18nMessage{
+		Key:          ErrorMultiplePrimaryValues.ErrorDescription.Key,
+		DefaultValue: fmt.Sprintf("At most one value of %q can be marked primary", attrName),
 	}
 	return &svcErr
 }

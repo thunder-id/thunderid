@@ -308,3 +308,55 @@ func (suite *ValidatorTestSuite) TestParseAndValidateSCIMUserRequest_IgnoresRead
 	require.Empty(t, payload.CoreAttrs)
 	require.Contains(t, payload.ExtensionAttrs, "department")
 }
+
+func (suite *ValidatorTestSuite) TestParseAndValidateSCIMUserRequest_PrimaryValues() {
+	cases := []struct {
+		name        string
+		attrs       string
+		wantErrAttr string
+	}{
+		{
+			name: "two primary emails",
+			attrs: `"emails":[{"value":"a@example.com","primary":true},` +
+				`{"value":"b@example.com","primary":true}]`,
+			wantErrAttr: "emails",
+		},
+		{
+			name: "two primary phone numbers, key in another case",
+			attrs: `"PhoneNumbers":[{"value":"+94771234567","primary":true},` +
+				`{"value":"+94112345678","primary":true}]`,
+			wantErrAttr: "phoneNumbers",
+		},
+		{
+			name: "two primary emails, primary key in another case",
+			attrs: `"emails":[{"value":"a@example.com","Primary":true},` +
+				`{"value":"b@example.com","primary":true}]`,
+			wantErrAttr: "emails",
+		},
+		{
+			name: "one primary email",
+			attrs: `"emails":[{"value":"a@example.com","primary":true},` +
+				`{"value":"b@example.com","primary":false}]`,
+		},
+		{
+			name:  "no primary email",
+			attrs: `"emails":[{"value":"a@example.com"},{"value":"b@example.com"}]`,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			t := suite.T()
+			body := []byte(`{"schemas":["` + scim.SCIMCoreUserSchemaURN + `"],"userName":"alice",` + tc.attrs + `}`)
+			payload, svcErr := parseAndValidateSCIMUserRequest(body, testURNPrefix)
+			if tc.wantErrAttr != "" {
+				require.NotNil(t, svcErr)
+				require.Equal(t, scim.ErrorMultiplePrimaryValues.Code, svcErr.Code)
+				require.Contains(t, svcErr.ErrorDescription.DefaultValue, `"`+tc.wantErrAttr+`"`)
+				require.Nil(t, payload)
+				return
+			}
+			require.Nil(t, svcErr)
+			require.NotNil(t, payload)
+		})
+	}
+}
