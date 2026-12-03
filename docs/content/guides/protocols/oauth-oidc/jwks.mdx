@@ -94,4 +94,5 @@ const { payload } = await jwtVerify(token, JWKS, {
 - [Server Metadata](../server-metadata), advertises `jwks_uri`
 - [Token Introspection](../token-introspection), the alternative to local JWT validation
 - [Token Formats](../token-formats), signed and encrypted ID token / UserInfo formats
+- [Post-Quantum Cryptography](../../../key-concepts/post-quantum-cryptography.mdx), ML-DSA signing keys and the `AKP` key type
 - [Client Authentication Methods](../client-authentication-methods), `private_key_jwt` clients publish their *own* JWKS, separate from this endpoint
