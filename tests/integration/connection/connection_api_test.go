@@ -199,6 +199,26 @@ type smtpConnectionRequest struct {
 	Authentication *outboundAuthentication `json:"authentication,omitempty"`
 }
 
+// authenticationEndpointRequest is the create/update payload for an authentication endpoint connection.
+type authenticationEndpointRequest struct {
+	Name           string                  `json:"name"`
+	OUID           string                  `json:"ouId,omitempty"`
+	URL            string                  `json:"url"`
+	TimeoutMS      int                     `json:"timeoutMs,omitempty"`
+	Authentication *outboundAuthentication `json:"authentication,omitempty"`
+}
+
+// customIdentityProviderRequest is the create/update payload for an Identity Provider (Custom) connection.
+type customIdentityProviderRequest struct {
+	Name           string                  `json:"name"`
+	Description    string                  `json:"description,omitempty"`
+	OUID           string                  `json:"ouId,omitempty"`
+	InitiateURL    string                  `json:"initiateUrl"`
+	URL            string                  `json:"url"`
+	TimeoutMS      int                     `json:"timeoutMs,omitempty"`
+	Authentication *outboundAuthentication `json:"authentication,omitempty"`
+}
+
 // outboundAuthentication is the discriminated authentication block shared by every connection
 // vendor that dials out with credentials.
 type outboundAuthentication struct {
@@ -231,6 +251,8 @@ type connectionResponse struct {
 	APISecret    string `json:"apiSecret,omitempty"`
 	SenderID     string `json:"senderId,omitempty"`
 	URL          string `json:"url,omitempty"`
+	InitiateURL  string `json:"initiateUrl,omitempty"`
+	TimeoutMS    int    `json:"timeoutMs,omitempty"`
 	HTTPHeaders  string `json:"httpHeaders,omitempty"`
 
 	Host        string `json:"host,omitempty"`
@@ -2400,6 +2422,17 @@ func (s *ConnectionAPITestSuite) TestConnectionMetaVendorsWithoutConfigurableAut
 	s.Equal("api_key", methods[3].Type)
 }
 
+// The authentication endpoint and the Identity Provider (Custom) connection offer the same methods as an SMTP
+// connection: none and username and password.
+func (s *ConnectionAPITestSuite) TestConnectionMetaExtensionConnectionsSupportNoneAndBasic() {
+	for _, vendor := range []string{"authentication-endpoint", "custom-identity-provider"} {
+		methods := s.describeVendor(vendor).Authentication.Methods
+		s.Require().Len(methods, 2, vendor)
+		s.Equal("none", methods[0].Type, vendor)
+		s.Equal("basic", methods[1].Type, vendor)
+	}
+}
+
 // Without a vendor filter, every registered vendor is described in a stable order.
 func (s *ConnectionAPITestSuite) TestConnectionMetaWithoutVendorDescribesEveryVendor() {
 	meta := s.getConnectionMeta("")
@@ -2411,12 +2444,350 @@ func (s *ConnectionAPITestSuite) TestConnectionMetaWithoutVendorDescribesEveryVe
 			s.Len(vendor.Authentication.Methods, 2)
 		}
 	}
-	s.Equal([]string{"google", "github", "oidc", "oauth", "vc-issuer", "twilio", "vonage", "sms-gateway",
-		"email-smtp", "authzen-pdp", "http"}, names)
+	s.Equal([]string{"google", "github", "oidc", "oauth", "vc-issuer", "authentication-endpoint",
+		"custom-identity-provider", "twilio", "vonage", "sms-gateway", "email-smtp", "authzen-pdp", "http"}, names)
 }
 
 func (s *ConnectionAPITestSuite) TestConnectionMetaRejectsUnknownVendor() {
 	res, err := doRequest(http.MethodGet, "/connections/meta?vendor=nope", nil)
 	s.Require().NoError(err)
 	s.Equal(http.StatusBadRequest, res.status)
+}
+
+func (s *ConnectionAPITestSuite) TestAuthenticationEndpointCRUDRoundTripWithSecretMasking() {
+	created := s.createConnection("authentication-endpoint", authenticationEndpointRequest{
+		Name: "Test Authentication Endpoint", URL: "https://auth.example.com/verify", TimeoutMS: 5000,
+		Authentication: basicAuth("svc", "s3cret"),
+	})
+	defer s.deleteConnection("authentication-endpoint", created.ID)
+
+	s.Equal("authentication-endpoint", created.Type)
+	s.Equal("https://auth.example.com/verify", created.URL)
+	s.Require().NotNil(created.Authentication)
+	s.Equal("basic", created.Authentication.Type)
+	s.Equal("svc", created.Authentication.Properties["username"])
+	s.Equal(maskedSecretValue, created.Authentication.Properties["password"])
+
+	// Omitting the password on update keeps the stored one while the origin is unchanged.
+	res, err := doRequest(http.MethodPut, "/connections/authentication-endpoint/"+created.ID,
+		authenticationEndpointRequest{
+			Name: "Test Authentication Endpoint", URL: "https://auth.example.com/other", TimeoutMS: 5000,
+			Authentication: basicAuth("svc", ""),
+		})
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	var updated connectionResponse
+	s.Require().NoError(res.decode(&updated))
+	s.Equal("https://auth.example.com/other", updated.URL)
+	s.Require().NotNil(updated.Authentication)
+	s.Equal(maskedSecretValue, updated.Authentication.Properties["password"])
+}
+
+func (s *ConnectionAPITestSuite) TestAuthenticationEndpointUpdateRequiresFreshPasswordForNewOrigin() {
+	created := s.createConnection("authentication-endpoint", authenticationEndpointRequest{
+		Name: "Test Authentication Endpoint Origin", URL: "https://auth.example.com/verify",
+		Authentication: basicAuth("svc", "original"),
+	})
+	defer s.deleteConnection("authentication-endpoint", created.ID)
+	path := "/connections/authentication-endpoint/" + created.ID
+
+	rejected, err := doRequest(http.MethodPut, path, authenticationEndpointRequest{
+		Name: "Test Authentication Endpoint Origin", URL: "https://other.example.com/verify",
+		Authentication: basicAuth("svc", ""),
+	})
+	s.Require().NoError(err)
+	s.Equal(http.StatusBadRequest, rejected.status, string(rejected.body))
+
+	updated, err := doRequest(http.MethodPut, path, authenticationEndpointRequest{
+		Name: "Test Authentication Endpoint Origin", URL: "https://other.example.com/verify",
+		Authentication: basicAuth("svc", "replacement"),
+	})
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, updated.status, string(updated.body))
+}
+
+func (s *ConnectionAPITestSuite) TestAuthenticationEndpointRefusesACredentialOverPlainHTTP() {
+	res, err := doRequest(http.MethodPost, "/connections/authentication-endpoint",
+		ownedBy(s.T(), s.ouID, authenticationEndpointRequest{
+			Name: "Test Authentication Endpoint Plain", URL: "http://auth.example.com/verify",
+			Authentication: basicAuth("svc", "s3cret"),
+		}))
+	s.Require().NoError(err)
+	s.Equal(http.StatusBadRequest, res.status, string(res.body))
+}
+
+func (s *ConnectionAPITestSuite) TestAuthenticationEndpointRefusesAMethodItDoesNotSupport() {
+	for _, authType := range []string{"kerberos", "bearer", "api_key"} {
+		res, err := doRequest(http.MethodPost, "/connections/authentication-endpoint",
+			ownedBy(s.T(), s.ouID, authenticationEndpointRequest{
+				Name: "Test Authentication Endpoint Method", URL: "https://auth.example.com/verify",
+				Authentication: &outboundAuthentication{Type: authType},
+			}))
+		s.Require().NoError(err)
+		s.Equal(http.StatusBadRequest, res.status, authType+": "+string(res.body))
+	}
+}
+
+// An omitted authentication block means none, so the stored credential is discarded rather than sent anywhere.
+func (s *ConnectionAPITestSuite) TestAuthenticationEndpointOmittedAuthenticationDiscardsTheCredential() {
+	created := s.createConnection("authentication-endpoint", authenticationEndpointRequest{
+		Name: "Test Authentication Endpoint Omitted", URL: "https://auth.example.com/verify",
+		Authentication: basicAuth("svc", "s3cret"),
+	})
+	defer s.deleteConnection("authentication-endpoint", created.ID)
+
+	res, err := doRequest(http.MethodPut, "/connections/authentication-endpoint/"+created.ID,
+		authenticationEndpointRequest{Name: "Test Authentication Endpoint Omitted", URL: "https://auth.example.com/verify"})
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	var updated connectionResponse
+	s.Require().NoError(res.decode(&updated))
+	s.Require().NotNil(updated.Authentication)
+	s.Equal("none", updated.Authentication.Type)
+}
+
+const (
+	customIdPInitiateURL = "https://idp.example.com/sign-in/start"
+	customIdPURL         = "https://idp.example.com/sign-in/confirm"
+	customIdPPath        = "/connections/custom-identity-provider"
+	// errCodeInvalidIDPProperty is the refusal of a connection property the identity-provider service rejects.
+	errCodeInvalidIDPProperty = "IDP-1006"
+	// errCodeInvalidAuthenticationType is the refusal of an authentication method the connection does not offer.
+	errCodeInvalidAuthenticationType = "CON-1012"
+)
+
+// customIdP returns an Identity Provider (Custom) request on the suite's fixed URLs with authentication.
+func customIdP(name string, authentication *outboundAuthentication) customIdentityProviderRequest {
+	return customIdentityProviderRequest{
+		Name: name, InitiateURL: customIdPInitiateURL, URL: customIdPURL, TimeoutMS: 5000,
+		Authentication: authentication,
+	}
+}
+
+// putCustomIdP updates the Identity Provider (Custom) connection id with body.
+func (s *ConnectionAPITestSuite) putCustomIdP(id string, body customIdentityProviderRequest) httpResult {
+	s.T().Helper()
+	res, err := doRequest(http.MethodPut, customIdPPath+"/"+id, body)
+	s.Require().NoError(err)
+	return res
+}
+
+// getCustomIdP reads the Identity Provider (Custom) connection id.
+func (s *ConnectionAPITestSuite) getCustomIdP(id string) connectionResponse {
+	s.T().Helper()
+	res, err := doRequest(http.MethodGet, customIdPPath+"/"+id, nil)
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	var fetched connectionResponse
+	s.Require().NoError(res.decode(&fetched))
+	return fetched
+}
+
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderCRUDRoundTripWithSecretMasking() {
+	created := s.createConnection("custom-identity-provider", customIdP("Test Custom IdP", basicAuth("svc", "s3cret")))
+	deleted := false
+	defer func() {
+		if !deleted {
+			s.deleteConnection("custom-identity-provider", created.ID)
+		}
+	}()
+
+	s.Equal("custom-identity-provider", created.Type)
+	s.Equal(customIdPInitiateURL, created.InitiateURL, "the initiate URL should be stored")
+	s.Equal(customIdPURL, created.URL, "the URL should be stored")
+	s.Equal(5000, created.TimeoutMS, "the timeout should be stored")
+	s.Require().NotNil(created.Authentication)
+	s.Equal("basic", created.Authentication.Type)
+	s.Equal("svc", created.Authentication.Properties["username"])
+	s.Equal(maskedSecretValue, created.Authentication.Properties["password"], "the secret must be masked on create")
+	s.NotContains(string(mustMarshal(s.T(), created)), "s3cret", "the secret must never be returned")
+
+	fetched := s.getCustomIdP(created.ID)
+	s.Equal("Test Custom IdP", fetched.Name)
+	s.Equal(customIdPInitiateURL, fetched.InitiateURL)
+	s.Equal(customIdPURL, fetched.URL)
+	s.Require().NotNil(fetched.Authentication)
+	s.Equal(maskedSecretValue, fetched.Authentication.Properties["password"], "the secret must be masked on read")
+
+	// The vendor list and the flat list both show the connection under its own type.
+	res, err := doRequest(http.MethodGet, customIdPPath, nil)
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	var vendorList []connectionInstance
+	s.Require().NoError(res.decode(&vendorList))
+	s.True(containsID(vendorList, created.ID), "the vendor list should include the connection")
+	res, err = doRequest(http.MethodGet, "/connections?category=identity-provider&limit=100", nil)
+	s.Require().NoError(err)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	var flat connectionListResponse
+	s.Require().NoError(res.decode(&flat))
+	found := false
+	for _, instance := range flat.Connections {
+		if instance.ID == created.ID {
+			found = true
+			s.Equal("custom-identity-provider", instance.Type, "the flat list should name the vendor")
+		}
+	}
+	s.True(found, "the flat identity-provider list should include the connection")
+
+	// Another vendor's path does not reach it.
+	res, err = doRequest(http.MethodGet, "/connections/authentication-endpoint/"+created.ID, nil)
+	s.Require().NoError(err)
+	s.Equal(http.StatusNotFound, res.status, "an authentication endpoint path must not reach the connection")
+
+	// Omitting the password keeps the stored one while both origins are unchanged.
+	update := customIdP("Test Custom IdP Renamed", basicAuth("svc", ""))
+	update.InitiateURL = "https://idp.example.com/other/start"
+	update.URL = "https://idp.example.com/other/confirm"
+	res = s.putCustomIdP(created.ID, update)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	updated := s.getCustomIdP(created.ID)
+	s.Equal("Test Custom IdP Renamed", updated.Name)
+	s.Equal("https://idp.example.com/other/start", updated.InitiateURL)
+	s.Equal("https://idp.example.com/other/confirm", updated.URL)
+	s.Require().NotNil(updated.Authentication)
+	s.Equal("basic", updated.Authentication.Type)
+	s.Equal(maskedSecretValue, updated.Authentication.Properties["password"], "the stored secret should be kept")
+
+	s.deleteConnection("custom-identity-provider", created.ID)
+	deleted = true
+	res, err = doRequest(http.MethodGet, customIdPPath+"/"+created.ID, nil)
+	s.Require().NoError(err)
+	s.Equal(http.StatusNotFound, res.status, "a deleted connection must not be readable")
+}
+
+// The credential is bound to the origin it was given for. Moving the URLs to another origin, or changing the
+// user name, without the password again is refused and leaves the stored connection unchanged; with the
+// password it is accepted. The URLs must share one origin, so neither can move alone.
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderNewTargetRequiresTheSecretAgain() {
+	created := s.createConnection("custom-identity-provider",
+		customIdP("Test Custom IdP Origin", basicAuth("svc", "original")))
+	defer s.deleteConnection("custom-identity-provider", created.ID)
+
+	cases := map[string]func(*customIdentityProviderRequest){
+		"Origin": func(r *customIdentityProviderRequest) {
+			r.InitiateURL = "https://other.example.com/sign-in/start"
+			r.URL = "https://other.example.com/sign-in/confirm"
+		},
+		"Username": func(r *customIdentityProviderRequest) {
+			r.Authentication = basicAuth("someone-else", "")
+		},
+	}
+	for name, change := range cases {
+		s.Run(name, func() {
+			rejected := customIdP("Test Custom IdP Origin", basicAuth("svc", ""))
+			change(&rejected)
+			res := s.putCustomIdP(created.ID, rejected)
+			s.Equal(http.StatusBadRequest, res.status, string(res.body))
+			s.Equal(errCodeInvalidIDPProperty, res.errorCode(), string(res.body))
+			stored := s.getCustomIdP(created.ID)
+			s.Equal(customIdPInitiateURL, stored.InitiateURL, "a refused update must leave the initiate URL")
+			s.Equal(customIdPURL, stored.URL, "a refused update must leave the URL")
+			s.Require().NotNil(stored.Authentication)
+			s.Equal("svc", stored.Authentication.Properties["username"], "a refused update must leave the user name")
+		})
+	}
+
+	accepted := customIdP("Test Custom IdP Origin", basicAuth("svc2", "replacement"))
+	accepted.InitiateURL = "https://other.example.com/sign-in/start"
+	accepted.URL = "https://other.example.com/sign-in/confirm"
+	res := s.putCustomIdP(created.ID, accepted)
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	stored := s.getCustomIdP(created.ID)
+	s.Equal("https://other.example.com/sign-in/start", stored.InitiateURL)
+	s.Equal("https://other.example.com/sign-in/confirm", stored.URL)
+	s.Equal("svc2", stored.Authentication.Properties["username"])
+}
+
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderRefusesURLsOnDifferentOrigins() {
+	for name, urls := range map[string][2]string{
+		"Host":   {"https://idp.example.com/start", "https://other.example.com/confirm"},
+		"Port":   {"https://idp.example.com/start", "https://idp.example.com:8443/confirm"},
+		"Scheme": {"http://idp.example.com/start", "https://idp.example.com/confirm"},
+	} {
+		s.Run(name, func() {
+			res, err := doRequest(http.MethodPost, customIdPPath, ownedBy(s.T(), s.ouID, customIdentityProviderRequest{
+				Name: "Test Custom IdP Origins " + name, InitiateURL: urls[0], URL: urls[1],
+			}))
+			s.Require().NoError(err)
+			s.Equal(http.StatusBadRequest, res.status, string(res.body))
+			s.Equal(errCodeInvalidIDPProperty, res.errorCode(), string(res.body))
+		})
+	}
+}
+
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderRefusesInvalidURLs() {
+	for name, urls := range map[string][2]string{
+		"InitiateURLNotHTTP":  {"ftp://idp.example.com/start", customIdPURL},
+		"URLNotHTTP":          {customIdPInitiateURL, "javascript:alert(1)"},
+		"InitiateURLWithUser": {"https://user:pass@idp.example.com/start", customIdPURL},
+		"URLWithUser":         {customIdPInitiateURL, "https://user@idp.example.com/confirm"},
+		"URLRelative":         {customIdPInitiateURL, "/sign-in/confirm"},
+		"InitiateURLMissing":  {"", customIdPURL},
+		"URLMissing":          {customIdPInitiateURL, ""},
+	} {
+		s.Run(name, func() {
+			res, err := doRequest(http.MethodPost, customIdPPath, ownedBy(s.T(), s.ouID, customIdentityProviderRequest{
+				Name: "Test Custom IdP URL " + name, InitiateURL: urls[0], URL: urls[1],
+			}))
+			s.Require().NoError(err)
+			s.Equal(http.StatusBadRequest, res.status, string(res.body))
+			s.Equal(errCodeInvalidIDPProperty, res.errorCode(), string(res.body))
+		})
+	}
+}
+
+// A credential is only sent over https. Without one, plain http is accepted, which is the boundary control.
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderRefusesACredentialOverPlainHTTP() {
+	plain := customIdentityProviderRequest{
+		Name: "Test Custom IdP Plain", InitiateURL: "http://idp.example.com/start", URL: "http://idp.example.com/confirm",
+		Authentication: basicAuth("svc", "s3cret"),
+	}
+	res, err := doRequest(http.MethodPost, customIdPPath, ownedBy(s.T(), s.ouID, plain))
+	s.Require().NoError(err)
+	s.Equal(http.StatusBadRequest, res.status, string(res.body))
+	s.Equal(errCodeInvalidIDPProperty, res.errorCode(), string(res.body))
+
+	plain.Authentication = nil
+	created := s.createConnection("custom-identity-provider", plain)
+	defer s.deleteConnection("custom-identity-provider", created.ID)
+	s.Require().NotNil(created.Authentication)
+	s.Equal("none", created.Authentication.Type, "plain http without a credential should be accepted")
+}
+
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderRefusesAMethodItDoesNotSupport() {
+	for _, authType := range []string{"kerberos", "bearer", "api_key"} {
+		res, err := doRequest(http.MethodPost, customIdPPath, ownedBy(s.T(), s.ouID,
+			customIdP("Test Custom IdP Method", &outboundAuthentication{Type: authType})))
+		s.Require().NoError(err)
+		s.Equal(http.StatusBadRequest, res.status, authType+": "+string(res.body))
+		s.Equal(errCodeInvalidAuthenticationType, res.errorCode(), authType+": "+string(res.body))
+	}
+}
+
+// An omitted authentication block means none, both on create and on an update, which discards a stored
+// credential rather than keeping it.
+func (s *ConnectionAPITestSuite) TestCustomIdentityProviderOmittedAuthenticationIsNone() {
+	created := s.createConnection("custom-identity-provider", customIdP("Test Custom IdP Omitted", nil))
+	defer s.deleteConnection("custom-identity-provider", created.ID)
+	s.Require().NotNil(created.Authentication, "the response should always carry an authentication block")
+	s.Equal("none", created.Authentication.Type, "an omitted authentication should be none")
+
+	res := s.putCustomIdP(created.ID, customIdP("Test Custom IdP Omitted", basicAuth("svc", "s3cret")))
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	s.Equal("basic", s.getCustomIdP(created.ID).Authentication.Type)
+
+	res = s.putCustomIdP(created.ID, customIdP("Test Custom IdP Omitted", nil))
+	s.Require().Equal(http.StatusOK, res.status, string(res.body))
+	stored := s.getCustomIdP(created.ID)
+	s.Require().NotNil(stored.Authentication)
+	s.Equal("none", stored.Authentication.Type, "omitting authentication on update should discard the credential")
+	s.Empty(stored.Authentication.Properties, "no credential property should remain")
+}
+
+func mustMarshal(t *testing.T, v interface{}) []byte {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	require.NoError(t, err)
+	return raw
 }

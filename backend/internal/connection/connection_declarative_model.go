@@ -85,6 +85,10 @@ type connectionExportModel struct {
 	// of those names.
 	Headers []httpconnection.Header `yaml:"headers,omitempty" json:"headers,omitempty"`
 
+	// Identity Provider (Custom) connection fields. The URL, timeout and authentication are the shared fields of
+	// those names.
+	InitiateURL string `yaml:"initiateUrl,omitempty" json:"initiateUrl,omitempty"`
+
 	// Outbound authentication, shared by every vendor that dials out with credentials.
 	Authentication *outboundauth.Authentication `yaml:"authentication,omitempty" json:"authentication,omitempty"`
 

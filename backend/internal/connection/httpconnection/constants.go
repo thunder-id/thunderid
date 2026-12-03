@@ -15,11 +15,6 @@ const (
 	maxNameLength        = 255
 	maxDescriptionLength = 500
 
-	urlSchemeHTTP    = "http"
-	urlSchemeHTTPS   = "https"
-	defaultPortHTTP  = "80"
-	defaultPortHTTPS = "443"
-
 	loggerComponentName = "HTTPConnectionService"
 )
 

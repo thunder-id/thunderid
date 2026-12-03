@@ -281,7 +281,8 @@ func (e *connectionExporter) GetResourceRulesForResource(
 		return e.GetResourceRules()
 	}
 
-	if isIDPBackedVendorName(model.Type) {
+	if isIDPBackedVendorName(model.Type) && model.Type != authenticationEndpointVendorName &&
+		model.Type != customIdentityProviderVendorName {
 		if model.ClientSecret == "" {
 			return &declarativeresource.ResourceRules{}
 		}
@@ -289,6 +290,8 @@ func (e *connectionExporter) GetResourceRulesForResource(
 	}
 
 	switch model.Type {
+	case authenticationEndpointVendorName, customIdentityProviderVendorName:
+		return authenticationResourceRules(model.Authentication)
 	case "twilio":
 		return &declarativeresource.ResourceRules{SecretVariables: []string{"AuthToken"}}
 	case "vonage":
@@ -406,6 +409,13 @@ func connectionModelFromIDPDTO(dto providers.IDPDTO) (connectionExportModel, err
 	}
 	if model.TrustedCertificates, err = idp.TrustedCertificates(&dto); err != nil {
 		return connectionExportModel{}, err
+	}
+	if dto.Type == providers.IDPTypeExtensionAuthentication || dto.Type == providers.IDPTypeExtensionFederation {
+		model.URL = values[idp.PropEndpointURL]
+		model.InitiateURL = values[idp.PropInitiateURL]
+		model.TimeoutMS, _ = strconv.Atoi(values[idp.PropTimeoutMS])
+		auth := outboundauth.AuthenticationFromValues(values)
+		model.Authentication = &auth
 	}
 	if raw, ok := values[idp.PropTokenExchangeEnabled]; ok {
 		if enabled, parseErr := strconv.ParseBool(raw); parseErr == nil {
@@ -584,6 +594,30 @@ func connectionModelToDTO(model connectionExportModel) (*providers.IDPDTO, *ncom
 			Name: model.Name, Description: model.Description, OUID: model.OUID,
 			CredentialIssuer: model.CredentialIssuer, TrustedCertificates: model.TrustedCertificates,
 			SubjectClaim: model.SubjectClaim, AttributeConfiguration: model.AttributeConfiguration,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return dto, nil, nil
+	case authenticationEndpointVendorName:
+		dto, err := extensionAuthenticationToIDPDTO(extensionAuthenticationConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
+			TimeoutMS: model.TimeoutMS, Authentication: model.Authentication,
+			AttributeConfiguration: model.AttributeConfiguration,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return dto, nil, nil
+	case customIdentityProviderVendorName:
+		dto, err := extensionFederationToIDPDTO(extensionFederationConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID, InitiateURL: model.InitiateURL,
+			URL: model.URL, TimeoutMS: model.TimeoutMS, Authentication: model.Authentication,
+			AttributeConfiguration: model.AttributeConfiguration,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -953,6 +987,10 @@ func viewIDPConnection(dto providers.IDPDTO) (interface{}, error) {
 		return oauthFromIDPDTO(dto)
 	case providers.IDPTypeVCIssuer:
 		return vcIssuerFromIDPDTO(dto)
+	case providers.IDPTypeExtensionAuthentication:
+		return extensionAuthenticationFromIDPDTO(dto)
+	case providers.IDPTypeExtensionFederation:
+		return extensionFederationFromIDPDTO(dto)
 	default:
 		return nil, fmt.Errorf("unsupported identity provider type for connection view: %s", dto.Type)
 	}

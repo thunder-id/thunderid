@@ -25,10 +25,11 @@ const (
 	extensionExecutorName = "ExtensionExecutor"
 
 	// Error codes the extension executor returns.
-	errCodeExtensionCallFailed       = "FET-1115"
-	errCodeExtensionActionFailed     = "FET-1116"
-	errCodeExtensionInputRequired    = "FET-1117"
-	errCodeExtensionAttemptsExceeded = "FET-1118"
+	errCodeExtensionCallFailed        = "FET-1115"
+	errCodeExtensionActionFailed      = "FET-1116"
+	errCodeExtensionInputRequired     = "FET-1117"
+	errCodeExtensionAttemptsExceeded  = "FET-1118"
+	errCodeExtensionReturnNotVerified = "FET-1126"
 
 	// Messages the spec fixes for each error.
 	msgExtensionCallFailed       = "Extension call failed"
@@ -62,6 +63,13 @@ const (
 	bareProbePath = "/probe-bare"
 
 	successBody = `{"actionStatus":"SUCCESS"}`
+
+	// extensionContractVersion is the version every request to a service carries.
+	extensionContractVersion = "1"
+
+	// The flow save error of a property the executor does not support.
+	errCodeInvalidExecutorConfig   = "FLM-1023"
+	keyUnsupportedExecutorProperty = "error.flowmgtservice.unsupported_executor_property_description"
 )
 
 var testServerURL = testutils.TestServerURL
@@ -279,6 +287,8 @@ type serviceCall struct {
 	Body    extensionRequestBody
 	// Fields holds the top-level fields of the body as sent.
 	Fields map[string]json.RawMessage
+	// Endpoint is the path segment after servicePath of a call to endpointURL, and "" for a call to servicePath.
+	Endpoint string
 }
 
 // serviceAnswer is what the mock service answers to one extension step.
@@ -301,8 +311,9 @@ type seedValues struct {
 }
 
 // mockService stands in for an organization's service. It records every request, answers each
-// extension step by the currentNodeId the request names (SUCCESS unless a test sets otherwise), and
-// owns a second server that counts hits, as the target of a 3xx answer that must never be followed.
+// extension step by the currentNodeId the request names, or a call to endpointURL by its endpoint, since
+// those requests name no node (SUCCESS unless a test sets otherwise), and owns a second server that counts
+// hits, as the target of a 3xx answer that must never be followed.
 type mockService struct {
 	server     *httptest.Server
 	target     *httptest.Server
@@ -310,6 +321,7 @@ type mockService struct {
 	mu         sync.Mutex
 	calls      []serviceCall
 	answers    map[string]serviceAnswer
+	queued     map[string][]serviceAnswer
 	targetHits int
 }
 
@@ -320,7 +332,7 @@ func newMockService(seed seedValues) *mockService {
 // newMockServiceOn is newMockService with the service answering on listener, or on loopback when
 // listener is nil.
 func newMockServiceOn(seed seedValues, listener net.Listener) *mockService {
-	m := &mockService{seed: seed, answers: map[string]serviceAnswer{}}
+	m := &mockService{seed: seed, answers: map[string]serviceAnswer{}, queued: map[string][]serviceAnswer{}}
 	m.server = httptest.NewUnstartedServer(http.HandlerFunc(m.handle))
 	if listener != nil {
 		_ = m.server.Listener.Close()
@@ -348,10 +360,19 @@ func (m *mockService) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = json.Unmarshal(raw, &call.Body)
 	_ = json.Unmarshal(raw, &call.Fields)
+	endpoint, isEndpoint := strings.CutPrefix(r.URL.Path, servicePath+"/")
+	key := call.Body.CurrentNodeID
+	if isEndpoint {
+		call.Endpoint, key = endpoint, endpoint
+	}
 
 	m.mu.Lock()
 	m.calls = append(m.calls, call)
-	answer, ok := m.answers[call.Body.CurrentNodeID]
+	answer, ok := m.answers[key]
+	if queue := m.queued[key]; len(queue) > 0 && (r.URL.Path == servicePath || isEndpoint) {
+		answer, ok = queue[0], true
+		m.queued[key] = queue[1:]
+	}
 	m.mu.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
@@ -367,8 +388,10 @@ func (m *mockService) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	case servicePath:
 	default:
-		w.WriteHeader(http.StatusNotFound)
-		return
+		if !isEndpoint {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 	}
 
 	if !ok {
@@ -395,11 +418,20 @@ func (m *mockService) answer(nodeID string, a serviceAnswer) {
 	m.answers[nodeID] = a
 }
 
+// answerInTurn sets what the service answers to the next calls of the extension step nodeID, one
+// answer per call, before falling back to answer.
+func (m *mockService) answerInTurn(nodeID string, answers ...serviceAnswer) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.queued[nodeID] = append(m.queued[nodeID], answers...)
+}
+
 func (m *mockService) reset() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls = nil
 	m.answers = map[string]serviceAnswer{}
+	m.queued = map[string][]serviceAnswer{}
 	m.targetHits = 0
 }
 
@@ -430,6 +462,33 @@ func (m *mockService) callsFrom(nodeID string) []serviceCall {
 		}
 	}
 	return out
+}
+
+// callsTo returns the calls made to endpointURL(endpoint), in order.
+func (m *mockService) callsTo(endpoint string) []serviceCall {
+	var out []serviceCall
+	for _, c := range m.allCalls() {
+		if c.Endpoint == endpoint {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// endpointURL is a URL on the service that is answered by its endpoint name rather than by a node ID, for the
+// executors whose request names no node.
+func (m *mockService) endpointURL(endpoint string) string {
+	return m.server.URL + servicePath + "/" + endpoint + "?" + serviceQuery
+}
+
+// assertExactBody checks that call's body decodes to exactly expected, so a field the contract leaves out fails
+// the test as surely as a wrong value.
+func assertExactBody(s *suite.Suite, call serviceCall, expected map[string]interface{}, context string) {
+	s.T().Helper()
+	var body map[string]interface{}
+	s.Require().NoError(json.Unmarshal([]byte(call.RawBody), &body), "%s: the body should be JSON: %s", context,
+		call.RawBody)
+	s.Equal(expected, body, "%s: the body should hold exactly the contract's fields", context)
 }
 
 func (m *mockService) redirectTargetHits() int {
@@ -577,6 +636,70 @@ func submit(s *suite.Suite, step *common.FlowStep, inputs map[string]string,
 	next, raw, err := common.CompleteFlowWithRawResponse(step.ExecutionID, inputs, action, step.ChallengeToken)
 	s.Require().NoError(err, "Flow step should return 200 with a flow step: %s", raw)
 	return next, raw
+}
+
+// initiate starts the application's authentication flow and returns the first step with the raw response, for
+// the checks on what a response must not carry.
+func initiate(s *suite.Suite, appID string) (*common.FlowStep, string) {
+	s.T().Helper()
+	payload, err := json.Marshal(map[string]interface{}{"applicationId": appID, "flowType": "AUTHENTICATION"})
+	s.Require().NoError(err, "Failed to marshal the flow request")
+	req, err := http.NewRequest(http.MethodPost, testServerURL+"/flow/execute", bytes.NewReader(payload))
+	s.Require().NoError(err, "Failed to build the flow request")
+	req.Header.Set("Content-Type", "application/json")
+	if flowSecret := testutils.GetFlowSecret(appID); flowSecret != "" {
+		req.Header.Set(testutils.FlowSecretHeaderName, flowSecret)
+	}
+	resp, err := testutils.GetHTTPClient().Do(req)
+	s.Require().NoError(err, "Failed to send the flow request")
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	s.Require().NoError(err, "Failed to read the flow response")
+	s.Require().Equal(http.StatusOK, resp.StatusCode, "The flow should start: %s", string(body))
+	var step common.FlowStep
+	s.Require().NoError(json.Unmarshal(body, &step), "The first step should decode: %s", string(body))
+	return &step, string(body)
+}
+
+// assertRefusedAsUnsupportedProperty saves flow and checks it is refused because the executor of nodeID does not
+// support property. A flow saved by mistake is deleted.
+func assertRefusedAsUnsupportedProperty(s *suite.Suite, flow testutils.Flow, nodeID, executorName,
+	property string) {
+	s.T().Helper()
+	ouID, err := testutils.DefaultOUID()
+	s.Require().NoError(err, "Failed to resolve the default organization unit")
+	flow.OUID = ouID
+
+	status, body := apiRequest(s, http.MethodPost, "/flows", flow)
+	if status == http.StatusCreated {
+		var created struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(body, &created) == nil && created.ID != "" {
+			if err := testutils.DeleteFlow(created.ID); err != nil {
+				s.T().Logf("Failed to delete flow %s: %v", created.ID, err)
+			}
+		}
+	}
+
+	s.Require().Equal(http.StatusBadRequest, status, "%s should be refused at save: %s", property, string(body))
+	var refusal common.ErrorResponse
+	s.Require().NoError(json.Unmarshal(body, &refusal), "The error should decode: %s", string(body))
+	s.Equal(errCodeInvalidExecutorConfig, refusal.Code, "The error should be the executor config error")
+	s.Equal(keyUnsupportedExecutorProperty, refusal.Description.Key, "The error should be the unsupported property")
+	s.Equal(map[string]string{"nodeID": nodeID, "executorName": executorName, "propertyKey": property},
+		refusal.Description.Params, "The error should name the node, executor and property")
+}
+
+// deleteUserOnCleanup deletes the user with username, if one exists, when the test ends.
+func deleteUserOnCleanup(s *suite.Suite, username string) {
+	s.T().Cleanup(func() {
+		if user, err := testutils.FindUserByAttribute("username", username); err == nil && user != nil {
+			if err := testutils.CleanupUsers([]string{user.ID}); err != nil {
+				s.T().Logf("Failed to delete user %s: %v", username, err)
+			}
+		}
+	})
 }
 
 // submitExpectingInternalError posts inputs for an action on the step and checks the server refused

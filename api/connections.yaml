@@ -1213,6 +1213,237 @@ paths:
         "403": { $ref: '#/components/responses/Forbidden' }
         "500": { $ref: '#/components/responses/InternalServerError' }
 
+  /connections/authentication-endpoint:
+    get:
+      tags: [Connections]
+      summary: List configured Authentication endpoint (Custom) connections
+      responses:
+        "200": { $ref: '#/components/responses/InstanceList' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Connections]
+      summary: Create an Authentication endpoint (Custom) connection
+      description: >-
+        Creates a connection to the organization's own service, which authenticates the user for local and MFA flows. The connection holds where the service answers and how ThunderID authenticates to it. It is a single payload for both uses.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthenticationEndpointConnectionCreateRequest' }
+            example:
+              name: "Partner PIN service"
+              ouId: "01900000-0000-7000-8000-000000000001"
+              url: "https://pin.example.com/verify"
+              timeoutMs: 5000
+              authentication:
+                type: "basic"
+                properties:
+                  username: "thunderid"
+                  password: "<service_password>"
+      responses:
+        "201":
+          description: Connection created (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticationEndpointConnectionResponse' }
+        "400": { $ref: '#/components/responses/ExtensionConnectionBadRequest' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/authentication-endpoint/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get an Authentication endpoint (Custom) connection
+      description: Returns the connection with every secret masked as `******`.
+      responses:
+        "200":
+          description: Connection details (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticationEndpointConnectionResponse' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connections]
+      summary: Update an Authentication endpoint (Custom) connection
+      description: |
+        Replaces the connection. An omitted `password` keeps its stored value only while the credential target is unchanged: the origin (scheme, host and port) of the `url`, the authentication method and the username. Otherwise the update fails with `IDP-1006` and the stored connection is unchanged, so the password must be supplied again. This stops a connection being pointed at another server with its stored password. An omitted `authentication` means `none`, which discards the stored credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuthenticationEndpointConnectionUpdateRequest' }
+      responses:
+        "200":
+          description: Connection updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthenticationEndpointConnectionResponse' }
+        "400": { $ref: '#/components/responses/ExtensionConnectionBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connections]
+      summary: Delete an Authentication endpoint (Custom) connection
+      responses:
+        "204": { description: Connection deleted }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/authentication-endpoint/{id}/usages:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get Authentication endpoint (Custom) connection usages
+      description: |
+        Returns the resources that reference this connection, aggregated across all resource
+        types (for example, flows that use it). Informational only: it drives the pre-delete
+        confirmation dialog in the UI and does not gate deletion on the server.
+
+        Each usage entry includes a `behaviorOnDelete` field describing what happens to the
+        referencing resource if the connection is deleted:
+        - `fallback`: the reference is kept as-is.
+        - `cascade`: the resource is permanently deleted along with the connection.
+        - `restrict`: the resource blocks deletion of the connection.
+
+        When usage data is unavailable (e.g. the server has not fully initialised),
+        `totalResults` and `summary` are `null` rather than `0`/empty. Consumers must treat
+        `null` as "unknown" and `0` as "confirmed empty".
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionUsages' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /connections/custom-identity-provider:
+    get:
+      tags: [Connections]
+      summary: List configured Identity Provider (Custom) connections
+      responses:
+        "200": { $ref: '#/components/responses/InstanceList' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Connections]
+      summary: Create an Identity Provider (Custom) connection
+      description: >-
+        Creates a connection to the organization's own service, which signs the user in on its own page for identity federation. `initiateUrl` and `url` must share one origin (scheme, host and port), so one credential covers both.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomIdentityProviderConnectionCreateRequest' }
+            example:
+              name: "Partner directory"
+              ouId: "01900000-0000-7000-8000-000000000001"
+              initiateUrl: "https://directory.example.com/start"
+              url: "https://directory.example.com/authenticate"
+              timeoutMs: 5000
+              authentication:
+                type: "basic"
+                properties:
+                  username: "thunderid"
+                  password: "<service_password>"
+      responses:
+        "201":
+          description: Connection created (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomIdentityProviderConnectionResponse' }
+        "400": { $ref: '#/components/responses/ExtensionConnectionBadRequest' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/custom-identity-provider/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get an Identity Provider (Custom) connection
+      description: Returns the connection with every secret masked as `******`.
+      responses:
+        "200":
+          description: Connection details (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomIdentityProviderConnectionResponse' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connections]
+      summary: Update an Identity Provider (Custom) connection
+      description: |
+        Replaces the connection. An omitted `password` keeps its stored value only while the credential target is unchanged: the origin (scheme, host and port) of both the `initiateUrl` and the `url`, the authentication method and the username. Otherwise the update fails with `IDP-1006` and the stored connection is unchanged, so the password must be supplied again. This stops a connection being pointed at another server with its stored password. An omitted `authentication` means `none`, which discards the stored credential.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CustomIdentityProviderConnectionUpdateRequest' }
+      responses:
+        "200":
+          description: Connection updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomIdentityProviderConnectionResponse' }
+        "400": { $ref: '#/components/responses/ExtensionConnectionBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connections]
+      summary: Delete an Identity Provider (Custom) connection
+      responses:
+        "204": { description: Connection deleted }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/custom-identity-provider/{id}/usages:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get Identity Provider (Custom) connection usages
+      description: |
+        Returns the resources that reference this connection, aggregated across all resource
+        types (for example, flows that use it). Informational only: it drives the pre-delete
+        confirmation dialog in the UI and does not gate deletion on the server.
+
+        Each usage entry includes a `behaviorOnDelete` field describing what happens to the
+        referencing resource if the connection is deleted:
+        - `fallback`: the reference is kept as-is.
+        - `cascade`: the resource is permanently deleted along with the connection.
+        - `restrict`: the resource blocks deletion of the connection.
+
+        When usage data is unavailable (e.g. the server has not fully initialised),
+        `totalResults` and `summary` are `null` rather than `0`/empty. Consumers must treat
+        `null` as "unknown" and `0` as "confirmed empty".
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionUsages' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
   /connections/meta:
     get:
       tags: [Connection Metadata]
@@ -1223,7 +1454,8 @@ paths:
         filter every registered vendor is described; with one, the list holds that vendor alone.
         Only authentication is described today: which methods a vendor supports and which fields
         each one takes. A vendor whose credentials are a fixed contract, such as Twilio, reports
-        no methods.
+        no methods. The authentication endpoint and Identity Provider (Custom) vendors report the methods `none`
+        and `basic`.
       parameters:
         - name: vendor
           in: query
@@ -1233,7 +1465,7 @@ paths:
             path. An unregistered vendor is rejected.
           schema:
             type: string
-            enum: [google, github, oidc, oauth, vc-issuer, twilio, vonage, sms-gateway, email-smtp, authzen-pdp, http]
+            enum: [google, github, oidc, oauth, vc-issuer, authentication-endpoint, custom-identity-provider, twilio, vonage, sms-gateway, email-smtp, authzen-pdp, http]
           example: "email-smtp"
       responses:
         "200":
@@ -2279,6 +2511,190 @@ paths:
         "403": { $ref: '#/components/responses/Forbidden' }
         "500": { $ref: '#/components/responses/InternalServerError' }
 
+  /connections/authentication-endpoint/{id}/sharing-policies:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    post:
+      tags: [Connection Sharing]
+      summary: Create a sharing policy for an Authentication endpoint (Custom) connection
+      description: Records one organization unit's decision about which other organization units may use this connection.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyCreate'
+      responses:
+        "201": { $ref: '#/components/responses/ConnectionSharingPolicyCreated' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyCreateBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    get:
+      tags: [Connection Sharing]
+      summary: List sharing policies of an Authentication endpoint (Custom) connection
+      description: Returns the connection's sharing policies, declared ones included.
+      parameters:
+        - { $ref: '#/components/parameters/limitQueryParam' }
+        - { $ref: '#/components/parameters/offsetQueryParam' }
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyList' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyListBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/authentication-endpoint/{id}/sharing-policies/{policyId}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+      - { $ref: '#/components/parameters/connectionSharingPolicyIdPathParam' }
+    get:
+      tags: [Connection Sharing]
+      summary: Get a sharing policy of an Authentication endpoint (Custom) connection
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connection Sharing]
+      summary: Replace a sharing policy of an Authentication endpoint (Custom) connection
+      description: Replaces the policy's sections.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyUpdate'
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyUpdateBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connection Sharing]
+      summary: Delete a sharing policy of an Authentication endpoint (Custom) connection
+      description: Removes the policy and the policies its sharees issued.
+      responses:
+        "204": { description: 'Sharing policy deleted, or the connection holds no policy under that id' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyDeleteBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/authentication-endpoint/{id}/overlay-rules:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connection Sharing]
+      summary: Overlay rules of an Authentication endpoint (Custom) connection for an organization unit
+      description: Resolves what one organization unit may do with the connection.
+      parameters:
+        - in: query
+          name: ouId
+          required: true
+          description: The organization unit to resolve for.
+          schema:
+            type: string
+          example: "acme-customer-a"
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionOverlayRules' }
+        "400": { $ref: '#/components/responses/ConnectionOverlayRulesBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionOverlayNotResolvable' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /connections/custom-identity-provider/{id}/sharing-policies:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    post:
+      tags: [Connection Sharing]
+      summary: Create a sharing policy for an Identity Provider (Custom) connection
+      description: Records one organization unit's decision about which other organization units may use this connection.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyCreate'
+      responses:
+        "201": { $ref: '#/components/responses/ConnectionSharingPolicyCreated' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyCreateBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    get:
+      tags: [Connection Sharing]
+      summary: List sharing policies of an Identity Provider (Custom) connection
+      description: Returns the connection's sharing policies, declared ones included.
+      parameters:
+        - { $ref: '#/components/parameters/limitQueryParam' }
+        - { $ref: '#/components/parameters/offsetQueryParam' }
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyList' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyListBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/custom-identity-provider/{id}/sharing-policies/{policyId}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+      - { $ref: '#/components/parameters/connectionSharingPolicyIdPathParam' }
+    get:
+      tags: [Connection Sharing]
+      summary: Get a sharing policy of an Identity Provider (Custom) connection
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connection Sharing]
+      summary: Replace a sharing policy of an Identity Provider (Custom) connection
+      description: Replaces the policy's sections.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyUpdate'
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyUpdateBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connection Sharing]
+      summary: Delete a sharing policy of an Identity Provider (Custom) connection
+      description: Removes the policy and the policies its sharees issued.
+      responses:
+        "204": { description: 'Sharing policy deleted, or the connection holds no policy under that id' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyDeleteBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/custom-identity-provider/{id}/overlay-rules:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connection Sharing]
+      summary: Overlay rules of an Identity Provider (Custom) connection for an organization unit
+      description: Resolves what one organization unit may do with the connection.
+      parameters:
+        - in: query
+          name: ouId
+          required: true
+          description: The organization unit to resolve for.
+          schema:
+            type: string
+          example: "acme-customer-a"
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionOverlayRules' }
+        "400": { $ref: '#/components/responses/ConnectionOverlayRulesBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionOverlayNotResolvable' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
 components:
   securitySchemes:
     OAuth2:
@@ -3093,6 +3509,58 @@ components:
                 description:
                   key: "error.connectionservice.connection_ou_required_description"
                   defaultValue: "A connection needs an organization unit. Give its ouId in the request"
+    ExtensionConnectionBadRequest:
+      description: Invalid Authentication endpoint (Custom) or Identity Provider (Custom) connection request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          examples:
+            invalid-property:
+              summary: A URL or the authentication is refused
+              description: >-
+                `IDP-1006` covers a URL that is not an absolute `http` or `https` URL without a user name or password,
+                an `initiateUrl` and `url` that do not share one origin, a `timeoutMs` outside 1 to 20000, a username
+                that contains a colon, and a credential on a connection whose URLs are not `https`. On update it also
+                covers a password that has to be supplied again because the credential target changed. Each reason
+                has its own description key.
+              value:
+                code: "IDP-1006"
+                message:
+                  key: "error.idpservice.invalid_idp_property"
+                  defaultValue: "Invalid identity provider property"
+                description:
+                  key: "error.idpservice.extension_credential_in_clear_description"
+                  defaultValue: "the endpoint must use https when it carries a credential"
+            missing-ou:
+              summary: No organization unit
+              value:
+                code: "IDP-1016"
+                message:
+                  key: "error.idpservice.idp_ou_required"
+                  defaultValue: "Organization unit required"
+                description:
+                  key: "error.idpservice.idp_ou_required_description"
+                  defaultValue: "An identity provider needs an organization unit. Give its ouId in the request"
+            invalid-authentication-type:
+              summary: An authentication method the connection does not support
+              value:
+                code: "CON-1012"
+                message:
+                  key: "error.connectionservice.invalid_authentication_type"
+                  defaultValue: "Invalid authentication type"
+                description:
+                  key: "error.connectionservice.invalid_authentication_type_description"
+                  defaultValue: "The authentication type must name a method this deployment supports"
+            invalid-request-format:
+              summary: Invalid request format
+              value:
+                code: "IDP-1001"
+                message:
+                  key: "error.idpservice.invalid_request_format"
+                  defaultValue: "Invalid request format"
+                description:
+                  key: "error.idpservice.invalid_request_format_description"
+                  defaultValue: "The request body is malformed or contains invalid data"
     NotFound:
       description: Connection not found
       content:
@@ -3225,8 +3693,10 @@ components:
         type:
           type: string
           description: >-
-            Lowercase vendor identifier. `sms-gateway` denotes a generic HTTP webhook SMS sender.
-          enum: [google, github, oidc, oauth, vc-issuer, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, http]
+            Lowercase vendor identifier. `sms-gateway` denotes a generic HTTP webhook SMS sender. `authentication-endpoint` and
+            `custom-identity-provider` denote an organization's own authentication service, and are listed under the
+            `identity-provider` category.
+          enum: [google, github, oidc, oauth, vc-issuer, authentication-endpoint, custom-identity-provider, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, http]
           example: "google"
         categories:
           type: array
@@ -4035,6 +4505,186 @@ components:
         tls: { type: string, enum: [none, starttls, implicit] }
         authentication: { $ref: '#/components/schemas/OutboundAuthentication' }
         isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
+
+    AuthenticationEndpointConnectionUpdateRequest:
+      type: object
+      required: [name, url]
+      properties:
+        name:
+          type: string
+          description: Unique per deployment.
+          example: "Partner PIN service"
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection. Required when the connection is created, and the
+            organization unit has to exist. It cannot be changed afterwards: on an update, leave it out to keep the
+            owner, or give the one the connection has.
+          example: "01900000-0000-7000-8000-000000000001"
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+          description: >-
+            Absolute `http` or `https` URL of the service, with no user name or password. Must be `https` when
+            `authentication.type` is not `none`, so a stored credential never crosses the network in clear.
+          example: "https://pin.example.com/verify"
+        timeoutMs:
+          type: integer
+          minimum: 0
+          maximum: 20000
+          description: Timeout of each call to the service in milliseconds, from 1 to 20000. `0` or omitted means the default of 10000.
+          example: 5000
+        authentication:
+          allOf:
+            - $ref: '#/components/schemas/OutboundAuthentication'
+          description: |
+            How ThunderID authenticates to the service: `none` or `basic` (`username`, `password`). Omit it to send no credentials, on update as much as on create, so an update that omits it discards the stored credential. Call `GET /connections/meta?vendor={vendor}` for the methods this deployment supports and the fields each one takes. Any other method is refused with `CON-1012`.
+
+            The password is stored encrypted and returned as `"******"`. A credential is only accepted when the `url` uses `https`, and the username must not contain a colon; otherwise the request fails with `IDP-1006`. On update, an omitted password keeps the stored one only while the authentication method, the username and the origin (scheme, host and port) of the `url` are unchanged; otherwise the update fails with `IDP-1006` and the password must be supplied again.
+          example:
+            type: "basic"
+            properties:
+              username: "thunderid"
+              password: "<service_password>"
+        attributeConfiguration:
+          allOf:
+            - $ref: '#/components/schemas/AttributeConfiguration'
+          description: >-
+            How an identity the service verifies maps to a local user and links with an existing one, as for the other
+            identity-provider connections.
+    AuthenticationEndpointConnectionCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/AuthenticationEndpointConnectionUpdateRequest'
+        - type: object
+          required: [ouId]
+    AuthenticationEndpointConnectionResponse:
+      type: object
+      required: [ouId, id, name, type, url, authentication]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: "Partner PIN service" }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection.
+          example: "01900000-0000-7000-8000-000000000001"
+        type: { type: string, enum: [authentication-endpoint] }
+        url: { type: string, example: "https://pin.example.com/verify" }
+        timeoutMs: { type: integer, description: "Omitted when no timeout is stored, which means the default of 10000.", example: 5000 }
+        authentication: { $ref: '#/components/schemas/OutboundAuthentication' }
+        attributeConfiguration: { $ref: '#/components/schemas/AttributeConfiguration' }
+        isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
+      example:
+        id: "0199d1f4-6a1e-7c3b-9f2a-1b2c3d4e5f60"
+        name: "Partner PIN service"
+        ouId: "01900000-0000-7000-8000-000000000001"
+        type: "authentication-endpoint"
+        url: "https://pin.example.com/verify"
+        timeoutMs: 5000
+        authentication:
+          type: "basic"
+          properties:
+            username: "thunderid"
+            password: "******"
+
+    CustomIdentityProviderConnectionUpdateRequest:
+      type: object
+      required: [name, initiateUrl, url]
+      properties:
+        name:
+          type: string
+          description: Unique per deployment.
+          example: "Partner directory"
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection. Required when the connection is created, and the
+            organization unit has to exist. It cannot be changed afterwards: on an update, leave it out to keep the
+            owner, or give the one the connection has.
+          example: "01900000-0000-7000-8000-000000000001"
+        initiateUrl:
+          type: string
+          format: uri
+          pattern: '^https?://'
+          description: >-
+            Absolute `http` or `https` URL of the call that starts the sign-in, with no user name or password. It must
+            share its origin (scheme, host and port) with `url`, so one credential covers both. Must be `https` when
+            `authentication.type` is not `none`.
+          example: "https://directory.example.com/start"
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+          description: >-
+            Absolute `http` or `https` URL of the call that verifies the sign-in result, with no user name or
+            password. It must share its origin with `initiateUrl`. Must be `https` when `authentication.type` is not
+            `none`.
+          example: "https://directory.example.com/authenticate"
+        timeoutMs:
+          type: integer
+          minimum: 0
+          maximum: 20000
+          description: Timeout of each call to the service in milliseconds, from 1 to 20000. `0` or omitted means the default of 10000.
+          example: 5000
+        authentication:
+          allOf:
+            - $ref: '#/components/schemas/OutboundAuthentication'
+          description: |
+            How ThunderID authenticates to the service: `none` or `basic` (`username`, `password`). Omit it to send no credentials, on update as much as on create, so an update that omits it discards the stored credential. Call `GET /connections/meta?vendor={vendor}` for the methods this deployment supports and the fields each one takes. Any other method is refused with `CON-1012`.
+
+            The password is stored encrypted and returned as `"******"`. A credential is only accepted when both URLs use `https`, and the username must not contain a colon; otherwise the request fails with `IDP-1006`. On update, an omitted password keeps the stored one only while the authentication method, the username and the origin (scheme, host and port) of both URLs are unchanged; otherwise the update fails with `IDP-1006` and the password must be supplied again.
+          example:
+            type: "basic"
+            properties:
+              username: "thunderid"
+              password: "<service_password>"
+        attributeConfiguration:
+          allOf:
+            - $ref: '#/components/schemas/AttributeConfiguration'
+          description: >-
+            How an identity the service verifies maps to a local user and links with an existing one, as for the other
+            identity-provider connections.
+    CustomIdentityProviderConnectionCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/CustomIdentityProviderConnectionUpdateRequest'
+        - type: object
+          required: [ouId]
+    CustomIdentityProviderConnectionResponse:
+      type: object
+      required: [ouId, id, name, type, initiateUrl, url, authentication]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: "Partner directory" }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection.
+          example: "01900000-0000-7000-8000-000000000001"
+        type: { type: string, enum: [custom-identity-provider] }
+        initiateUrl: { type: string, example: "https://directory.example.com/start" }
+        url: { type: string, example: "https://directory.example.com/authenticate" }
+        timeoutMs: { type: integer, description: "Omitted when no timeout is stored, which means the default of 10000.", example: 5000 }
+        authentication: { $ref: '#/components/schemas/OutboundAuthentication' }
+        attributeConfiguration: { $ref: '#/components/schemas/AttributeConfiguration' }
+        isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
+      example:
+        id: "0199d1f4-6a1e-7c3b-9f2a-1b2c3d4e5f61"
+        name: "Partner directory"
+        ouId: "01900000-0000-7000-8000-000000000001"
+        type: "custom-identity-provider"
+        initiateUrl: "https://directory.example.com/start"
+        url: "https://directory.example.com/authenticate"
+        timeoutMs: 5000
+        authentication:
+          type: "basic"
+          properties:
+            username: "thunderid"
+            password: "******"
 
     OutboundAuthentication:
       type: object

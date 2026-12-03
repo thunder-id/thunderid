@@ -6,8 +6,10 @@ package httpauth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
@@ -45,6 +47,33 @@ func SupportedTypes() []outboundauth.Type { return bindings.SupportedTypes() }
 // Canonicalize validates cfg and normalizes API-key header names.
 func Canonicalize(cfg outboundauth.Config) (outboundauth.Config, error) {
 	return canonicalize(cfg, false)
+}
+
+var (
+	// ErrBasicUsernameColon reports a HTTP Basic user name that contains a colon.
+	ErrBasicUsernameColon = errors.New("basic user name contains a colon")
+	// ErrCredentialInClear reports a credential configured for an endpoint that is not https.
+	ErrCredentialInClear = errors.New("credential configured for a non-https endpoint")
+)
+
+// CheckEndpointAuthentication canonicalizes the authentication of an endpoint and returns it. It refuses
+// authentication that is invalid for its method, a Basic user name with a colon, and a credential on an
+// endpoint that is not https.
+func CheckEndpointAuthentication(cfg outboundauth.Config, endpoint *url.URL) (outboundauth.Config, error) {
+	canonical, err := Canonicalize(cfg)
+	if err != nil {
+		return outboundauth.Config{}, err
+	}
+	// HTTP Basic joins user-id and password with a colon (RFC 7617), so a colon in the user-id would
+	// shift part of it into the password on the receiving side.
+	if cfg.Type == outboundauth.TypeBasic && strings.Contains(cfg.Get(outboundauth.FieldBasicUsername), ":") {
+		return outboundauth.Config{}, ErrBasicUsernameColon
+	}
+	// A stored credential must never cross the network in clear.
+	if cfg.Enabled() && endpoint.Scheme != urlSchemeHTTPS {
+		return outboundauth.Config{}, ErrCredentialInClear
+	}
+	return canonical, nil
 }
 
 // CanonicalizeForUpdate permits masked API-key values that will be replaced with stored values.

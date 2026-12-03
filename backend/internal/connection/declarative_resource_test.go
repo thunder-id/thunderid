@@ -342,6 +342,164 @@ tokenExchangeEnabled: true
 	s.Equal("true", values[idp.PropTokenExchangeEnabled])
 }
 
+func (s *DeclarativeResourceTestSuite) TestAuthenticationEndpointRoundTripsThroughExport() {
+	authProps, err := outboundauth.ToProperties(outboundauth.Config{Type: outboundauth.TypeBasic,
+		Properties: map[string]string{
+			outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "s3cret"}})
+	s.Require().NoError(err)
+	dto := providers.IDPDTO{
+		ID: "auth-endpoint-1", Name: "Authentication connection", Type: providers.IDPTypeExtensionAuthentication,
+		OUID: "ou-1",
+		Properties: append([]cmodels.Property{
+			mustProperty(s.T(), idp.PropEndpointURL, "https://auth.example.com/verify", false),
+			mustProperty(s.T(), idp.PropTimeoutMS, "5000", false),
+		}, authProps...),
+		AttributeConfiguration: &providers.AttributeConfiguration{
+			AccountLinking: &providers.AccountLinking{Attributes: []string{"username"}},
+		},
+	}
+	model, err := connectionModelFromIDPDTO(dto)
+	s.Require().NoError(err)
+	s.Equal(authenticationEndpointVendorName, model.Type)
+	s.Equal("https://auth.example.com/verify", model.URL)
+	s.Equal(5000, model.TimeoutMS)
+	s.Require().NotNil(model.Authentication)
+	s.Equal(string(outboundauth.TypeBasic), model.Authentication.Type)
+	s.Equal("svc", model.Authentication.Properties[outboundauth.FieldBasicUsername])
+	s.Equal("s3cret", model.Authentication.Properties[outboundauth.FieldBasicPassword],
+		"export model must carry the plaintext secret, not the mask")
+
+	doc, err := yaml.Marshal(model)
+	s.Require().NoError(err)
+	var node yaml.Node
+	s.Require().NoError(yaml.Unmarshal(doc, &node))
+	resource, err := ParseConnectionFromNode(node.Content[0])
+	s.Require().NoError(err)
+	imported, ok := resource.(*providers.IDPDTO)
+	s.Require().True(ok)
+	s.Require().NoError(idp.ValidateIDP(imported), "the data plane must accept what the control plane exports")
+	s.Equal(providers.IDPTypeExtensionAuthentication, imported.Type)
+	values, err := propertyValues(imported.Properties)
+	s.Require().NoError(err)
+	s.Equal("https://auth.example.com/verify", values[idp.PropEndpointURL])
+	s.Equal("5000", values[idp.PropTimeoutMS])
+	authentication := outboundauth.FromValues(values)
+	s.Equal(outboundauth.TypeBasic, authentication.Type)
+	s.Equal("svc", authentication.Get(outboundauth.FieldBasicUsername))
+	s.Equal([]string{"username"}, imported.AttributeConfiguration.AccountLinking.Attributes)
+}
+
+func (s *DeclarativeResourceTestSuite) TestCustomIdentityProviderRoundTripsThroughExport() {
+	authProps, err := outboundauth.ToProperties(outboundauth.Config{Type: outboundauth.TypeBasic,
+		Properties: map[string]string{
+			outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "s3cret"}})
+	s.Require().NoError(err)
+	dto := providers.IDPDTO{
+		ID: "custom-idp-1", Name: "Partner directory", Type: providers.IDPTypeExtensionFederation, OUID: "ou-1",
+		Properties: append([]cmodels.Property{
+			mustProperty(s.T(), idp.PropInitiateURL, "https://directory.example.com/start", false),
+			mustProperty(s.T(), idp.PropEndpointURL, "https://directory.example.com/authenticate", false),
+			mustProperty(s.T(), idp.PropTimeoutMS, "5000", false),
+		}, authProps...),
+		AttributeConfiguration: &providers.AttributeConfiguration{
+			AccountLinking: &providers.AccountLinking{Attributes: []string{"username"}},
+		},
+	}
+	model, err := connectionModelFromIDPDTO(dto)
+	s.Require().NoError(err)
+	s.Equal(customIdentityProviderVendorName, model.Type)
+	s.Equal("https://directory.example.com/start", model.InitiateURL)
+	s.Equal("https://directory.example.com/authenticate", model.URL)
+	s.Equal(5000, model.TimeoutMS)
+	s.Require().NotNil(model.Authentication)
+	s.Equal("s3cret", model.Authentication.Properties[outboundauth.FieldBasicPassword],
+		"export model must carry the plaintext secret, not the mask")
+
+	doc, err := yaml.Marshal(model)
+	s.Require().NoError(err)
+	s.Contains(string(doc), "initiateUrl: https://directory.example.com/start")
+	var node yaml.Node
+	s.Require().NoError(yaml.Unmarshal(doc, &node))
+	resource, err := ParseConnectionFromNode(node.Content[0])
+	s.Require().NoError(err)
+	imported, ok := resource.(*providers.IDPDTO)
+	s.Require().True(ok)
+	s.Require().NoError(idp.ValidateIDP(imported), "the data plane must accept what the control plane exports")
+	s.Equal(providers.IDPTypeExtensionFederation, imported.Type)
+	values, err := propertyValues(imported.Properties)
+	s.Require().NoError(err)
+	s.Equal("https://directory.example.com/start", values[idp.PropInitiateURL])
+	s.Equal("https://directory.example.com/authenticate", values[idp.PropEndpointURL])
+	s.Equal("5000", values[idp.PropTimeoutMS])
+	authentication := outboundauth.FromValues(values)
+	s.Equal(outboundauth.TypeBasic, authentication.Type)
+	s.Equal("svc", authentication.Get(outboundauth.FieldBasicUsername))
+	s.Equal([]string{"username"}, imported.AttributeConfiguration.AccountLinking.Attributes)
+
+	view, err := viewIDPConnection(*imported)
+	s.Require().NoError(err)
+	response, ok := view.(extensionFederationConnectionResponse)
+	s.Require().True(ok)
+	s.Equal(customIdentityProviderVendorName, response.Type)
+	s.Equal("https://directory.example.com/start", response.InitiateURL)
+}
+
+func (s *DeclarativeResourceTestSuite) TestCustomIdentityProviderWithoutBothURLsIsRefusedOnImport() {
+	cases := map[string]struct {
+		model connectionExportModel
+		err   string
+	}{
+		"NoInitiateURL": {connectionExportModel{ID: "custom-idp-2", Name: "No initiate",
+			Type: customIdentityProviderVendorName, URL: "https://directory.example.com/authenticate"},
+			"Invalid identity provider property: required property 'initiate_url' is missing for IDP type " +
+				"'EXTENSION_FEDERATION'"},
+		"NoURL": {connectionExportModel{ID: "custom-idp-3", Name: "No URL", Type: customIdentityProviderVendorName,
+			InitiateURL: "https://directory.example.com/start"},
+			"Invalid identity provider property: required property 'endpoint_url' is missing for IDP type " +
+				"'EXTENSION_FEDERATION'"},
+		"OtherOrigin": {connectionExportModel{ID: "custom-idp-4", Name: "Other origin",
+			Type: customIdentityProviderVendorName, InitiateURL: "https://directory.example.com/start",
+			URL: "https://other.example.com/authenticate"},
+			"Invalid identity provider property: the authenticate URL must share " +
+				"the origin of the initiate URL"},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			doc, err := yaml.Marshal(tc.model)
+			s.Require().NoError(err)
+			var node yaml.Node
+			s.Require().NoError(yaml.Unmarshal(doc, &node))
+			resource, err := ParseConnectionFromNode(node.Content[0])
+			if err == nil {
+				imported, ok := resource.(*providers.IDPDTO)
+				s.Require().True(ok)
+				err = idp.ValidateIDP(imported)
+			}
+
+			s.EqualError(err, tc.err)
+		})
+	}
+}
+
+func (s *DeclarativeResourceTestSuite) TestAuthenticationEndpointWithoutAURLIsRefusedOnImport() {
+	dto := providers.IDPDTO{ID: "auth-endpoint-2", Name: "No URL", Type: providers.IDPTypeExtensionAuthentication}
+	model, err := connectionModelFromIDPDTO(dto)
+	s.Require().NoError(err)
+
+	doc, err := yaml.Marshal(model)
+	s.Require().NoError(err)
+	var node yaml.Node
+	s.Require().NoError(yaml.Unmarshal(doc, &node))
+	resource, err := ParseConnectionFromNode(node.Content[0])
+	if err == nil {
+		imported, ok := resource.(*providers.IDPDTO)
+		s.Require().True(ok)
+		err = idp.ValidateIDP(imported)
+	}
+
+	s.Error(err)
+}
+
 func (s *DeclarativeResourceTestSuite) TestTrustedIssuerIDJagEnabledRoundTripsThroughExport() {
 	dto := providers.IDPDTO{
 		ID: "trusted-1", Name: "IDJAG", Type: providers.IDPTypeOIDC, OUID: "ou-1",
@@ -517,6 +675,16 @@ func (s *DeclarativeResourceTestSuite) TestGetResourceRulesForResourceSecretSele
 	}{
 		{connectionExportModel{Type: "google", ClientSecret: "s"}, []string{"ClientSecret"}},
 		{connectionExportModel{Type: "google"}, nil}, // no secret set -> nothing to externalize
+		{connectionExportModel{Type: authenticationEndpointVendorName}, nil},
+		{connectionExportModel{Type: authenticationEndpointVendorName, Authentication: &outboundauth.Authentication{
+			Type: string(outboundauth.TypeBasic), Properties: map[string]string{
+				outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "s"}}},
+			[]string{"Authentication.Properties.password"}},
+		{connectionExportModel{Type: customIdentityProviderVendorName}, nil},
+		{connectionExportModel{Type: customIdentityProviderVendorName, Authentication: &outboundauth.Authentication{
+			Type: string(outboundauth.TypeBasic), Properties: map[string]string{
+				outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "s"}}},
+			[]string{"Authentication.Properties.password"}},
 		{connectionExportModel{Type: "twilio"}, []string{"AuthToken"}},
 		{connectionExportModel{Type: "vonage"}, []string{"APISecret"}},
 		{connectionExportModel{Type: "authzen-pdp"}, nil},
@@ -897,6 +1065,7 @@ func (s *DeclarativeResourceTestSuite) TestSecretFieldsCoverEveryVendorsSecrets(
 	s.False(secretAllowedAt(fields, "authentication.properties."+outboundauth.FieldBasicUsername),
 		"a secret in a field shown in clear is refused")
 	s.False(secretAllowedAt(fields, "name"), "a secret outside a credential field is refused")
+	s.False(secretAllowedAt(fields, "password"), "only a credential field of the authentication holds a password")
 
 	for _, model := range []*connectionExportModel{
 		{Type: "google", ClientSecret: "s"},
@@ -910,6 +1079,18 @@ func (s *DeclarativeResourceTestSuite) TestSecretFieldsCoverEveryVendorsSecrets(
 			Type: string(outboundauth.TypeBasic),
 			Properties: map[string]string{
 				outboundauth.FieldBasicUsername: "mailer", outboundauth.FieldBasicPassword: "p",
+			},
+		}},
+		{Type: authenticationEndpointVendorName, Authentication: &outboundauth.Authentication{
+			Type: string(outboundauth.TypeBasic),
+			Properties: map[string]string{
+				outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "p",
+			},
+		}},
+		{Type: customIdentityProviderVendorName, Authentication: &outboundauth.Authentication{
+			Type: string(outboundauth.TypeBasic),
+			Properties: map[string]string{
+				outboundauth.FieldBasicUsername: "svc", outboundauth.FieldBasicPassword: "p",
 			},
 		}},
 	} {

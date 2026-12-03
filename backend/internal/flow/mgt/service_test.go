@@ -5607,6 +5607,33 @@ func (s *FlowMgtServiceTestSuite) TestListFlowsByProject_StoreError() {
 	s.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
 
+func (s *FlowMgtServiceTestSuite) TestIdentityProviderUsagesCountsTheStepsOfBothCustomConnectionKinds() {
+	node := func(executorName, connectionID string) providers.NodeDefinition {
+		return providers.NodeDefinition{ID: "task", Type: "TASK_EXECUTION",
+			Executor:   &providers.ExecutorDefinition{Name: executorName},
+			Properties: map[string]interface{}{common.NodePropertyConnectionID: connectionID}}
+	}
+	s.mockStore.EXPECT().ListActiveFlowsWithNodes(mock.Anything).Return([]*providers.CompleteFlowDefinition{
+		{ID: "federated", Name: "Federated", Nodes: []providers.NodeDefinition{
+			node(executor.ExecutorNameExtensionFederation, "conn-1")}},
+		{ID: "endpoint", Name: "Endpoint", Nodes: []providers.NodeDefinition{
+			node(executor.ExecutorNameExtensionAuthentication, "conn-1")}},
+		{ID: "other", Name: "Other", Nodes: []providers.NodeDefinition{
+			node(executor.ExecutorNameExtensionFederation, "conn-2")}},
+		{ID: "plain", Name: "Plain", Nodes: []providers.NodeDefinition{
+			node(executor.ExecutorNameExtension, "conn-1")}},
+	}, nil)
+
+	usages, err := (&flowMgtService{store: s.mockStore}).identityProviderUsages(context.Background(), "conn-1")
+
+	s.Require().NoError(err)
+	ids := make([]string, 0, len(usages))
+	for _, usage := range usages {
+		ids = append(ids, usage.ID)
+	}
+	s.Equal([]string{"federated", "endpoint"}, ids)
+}
+
 // allowAllAuthz returns an authorization mock that allows every action and every list, so tests not
 // about authorization reach the logic they cover.
 func allowAllAuthz(t interface {

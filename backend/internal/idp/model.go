@@ -47,3 +47,10 @@ type TrustedCertificate struct {
 	Name        string `json:"name" yaml:"name"`
 	Certificate string `json:"certificate" yaml:"certificate"`
 }
+
+// extensionURL names a URL property of an authentication endpoint or Identity Provider (Custom) connection
+// and the message that refuses a value it cannot take.
+type extensionURL struct {
+	property string
+	invalid  tidcommon.I18nMessage
+}

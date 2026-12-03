@@ -24,6 +24,9 @@ const (
 	PropCredentialIssuer      = "credential_issuer" //nolint:gosec // a property name, not a credential
 	PropTrustedCertificates   = "trusted_certificates"
 	PropSubjectClaim          = "subject_claim"
+	PropEndpointURL           = "endpoint_url"
+	PropInitiateURL           = "initiate_url"
+	PropTimeoutMS             = "timeout_ms"
 )
 
 // Claims and scopes shared by the OIDC-style providers. A claim is what the provider emits; a scope
@@ -62,6 +65,10 @@ const (
 	gitHubUserEmailScope = "user:email"
 	defaultGitHubScopes  = gitHubUserEmailScope
 )
+
+// maxExtensionAuthenticationTimeoutMS bounds the timeout of an authentication endpoint or Identity Provider
+// (Custom) connection, matching the bound of an HTTP endpoint connection.
+const maxExtensionAuthenticationTimeoutMS = 20000
 
 // idpPropertyConfig defines the required and optional properties for an IDP type,
 // along with any default values.
@@ -157,6 +164,25 @@ var idpPropertyConfigs = map[providers.IDPType]idpPropertyConfig{
 			PropCredentialIssuer,
 			PropTrustedCertificates,
 			PropSubjectClaim,
+		},
+		Defaults: map[string]string{},
+	},
+	providers.IDPTypeExtensionAuthentication: {
+		Required: []string{
+			PropEndpointURL,
+		},
+		Optional: []string{
+			PropTimeoutMS,
+		},
+		Defaults: map[string]string{},
+	},
+	providers.IDPTypeExtensionFederation: {
+		Required: []string{
+			PropEndpointURL,
+			PropInitiateURL,
+		},
+		Optional: []string{
+			PropTimeoutMS,
 		},
 		Defaults: map[string]string{},
 	},
