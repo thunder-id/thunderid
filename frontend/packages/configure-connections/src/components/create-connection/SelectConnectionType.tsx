@@ -2,7 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {Box, Stack, Typography} from '@wso2/oxygen-ui';
-import {BadgeCheck, KeyRound, Mail, MessagesSquare, ServerCog, ShieldCheck, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {
+  BadgeCheck,
+  Fingerprint,
+  KeyRound,
+  Mail,
+  MessagesSquare,
+  ServerCog,
+  ShieldCheck,
+  UserRoundCheck,
+  Webhook,
+} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import SelectableConnectionCard from './SelectableConnectionCard';
@@ -107,7 +117,7 @@ export default function SelectConnectionType({selectedType, onSelect}: SelectCon
     {
       type: ConnectionTypes.HTTP,
       labelKey: 'wizard.type.http.label',
-      labelDefault: 'Service endpoint',
+      labelDefault: 'General service endpoint',
       descriptionKey: 'wizard.type.http.description',
       descriptionDefault: 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
       tagKey: 'wizard.type.http.tag',
@@ -124,6 +134,29 @@ export default function SelectConnectionType({selectedType, onSelect}: SelectCon
       tagKey: 'wizard.type.vcIssuer.tag',
       tagDefault: 'Verifiable credentials · Wallet',
       icon: <BadgeCheck size={28} />,
+      comingSoon: false,
+    },
+    {
+      type: ConnectionTypes.AUTHENTICATION_ENDPOINT,
+      labelKey: 'wizard.type.authenticationEndpoint.label',
+      labelDefault: 'Authentication endpoint (Custom)',
+      descriptionKey: 'wizard.type.authenticationEndpoint.description',
+      descriptionDefault: 'Let your own service authenticate users in a flow, with mapping and account linking.',
+      tagKey: 'wizard.type.authenticationEndpoint.tag',
+      tagDefault: 'Login provider · Extension',
+      icon: <Fingerprint size={28} />,
+      comingSoon: false,
+    },
+    {
+      type: ConnectionTypes.CUSTOM_IDENTITY_PROVIDER,
+      labelKey: 'wizard.type.customIdentityProvider.label',
+      labelDefault: 'Identity Provider (Custom)',
+      descriptionKey: 'wizard.type.customIdentityProvider.description',
+      descriptionDefault:
+        'Send users to your own identity provider to sign in, with attribute mapping and account linking.',
+      tagKey: 'wizard.type.customIdentityProvider.tag',
+      tagDefault: 'Login provider · Extension',
+      icon: <UserRoundCheck size={28} />,
       comingSoon: false,
     },
   ];

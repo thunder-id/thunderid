@@ -80,7 +80,7 @@ describe('VENDOR_META_BY_TYPE', () => {
   it('presents the HTTP endpoint as a custom connection that re-enters credentials on an origin change and lists its usages', () => {
     expect(VENDOR_META_BY_TYPE[ConnectionTypes.HTTP]).toMatchObject({
       key: 'http',
-      displayName: 'Service endpoint',
+      displayName: 'General service endpoint',
       descriptionKey: 'connections:vendor.http.description',
       categories: ['custom'],
       presentation: 'custom',
@@ -100,6 +100,64 @@ describe('VENDOR_META_BY_TYPE', () => {
 
     expect(cards.find((card) => card.id === 'http:h1')).toMatchObject({
       displayName: 'Risk Engine',
+      categories: ['custom'],
+      status: 'configured',
+    });
+  });
+
+  it('presents the authentication endpoint as an IdP-backed custom connection with mapping and usages', () => {
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.AUTHENTICATION_ENDPOINT]).toMatchObject({
+      key: 'authentication-endpoint',
+      displayName: 'Authentication endpoint (Custom)',
+      descriptionKey: 'connections:vendor.authentication-endpoint.description',
+      categories: ['custom'],
+      presentation: 'custom',
+      supportsAttributeMapping: true,
+      reentersCredentialsOnOriginChange: true,
+      showsUsages: true,
+      generalSettingsCardCopy: 'configuration',
+      deleteDescriptionKey: 'connections:detail.dangerZone.delete.authenticationEndpointDescription',
+    });
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.AUTHENTICATION_ENDPOINT]?.supportsAuthentication).toBeUndefined();
+  });
+
+  it('presents the Identity Provider (Custom) as an IdP-backed custom connection with mapping and usages', () => {
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.CUSTOM_IDENTITY_PROVIDER]).toMatchObject({
+      key: 'custom-identity-provider',
+      displayName: 'Identity Provider (Custom)',
+      descriptionKey: 'connections:vendor.custom-identity-provider.description',
+      categories: ['custom'],
+      presentation: 'custom',
+      supportsAttributeMapping: true,
+      reentersCredentialsOnOriginChange: true,
+      showsUsages: true,
+      generalSettingsCardCopy: 'configuration',
+      deleteDescriptionKey: 'connections:detail.dangerZone.delete.customIdentityProviderDescription',
+    });
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.CUSTOM_IDENTITY_PROVIDER]?.supportsAuthentication).toBeUndefined();
+  });
+
+  it('renders each Identity Provider (Custom) instance as its own custom card', () => {
+    const cards = buildConnectionCards(
+      [{id: 'c1', name: 'Partner IdP', type: 'custom-identity-provider', categories: ['identity-provider']}],
+      CONNECTION_VENDOR_META,
+    );
+
+    expect(cards.find((card) => card.id === 'custom-identity-provider:c1')).toMatchObject({
+      displayName: 'Partner IdP',
+      categories: ['custom'],
+      status: 'configured',
+    });
+  });
+
+  it('renders each authentication endpoint instance as its own custom card', () => {
+    const cards = buildConnectionCards(
+      [{id: 'a1', name: 'Partner login', type: 'authentication-endpoint', categories: ['identity-provider']}],
+      CONNECTION_VENDOR_META,
+    );
+
+    expect(cards.find((card) => card.id === 'authentication-endpoint:a1')).toMatchObject({
+      displayName: 'Partner login',
       categories: ['custom'],
       status: 'configured',
     });

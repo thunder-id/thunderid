@@ -97,6 +97,39 @@ describe('ConnectionForm', () => {
       expect(screen.queryByTestId('connection-authentication-section')).not.toBeInTheDocument();
     });
 
+    it('renders the authentication section for an authentication endpoint without username or password fields', () => {
+      const {container} = render(
+        <ConnectionForm
+          {...baseProps}
+          type="authentication-endpoint"
+          mode="edit"
+          values={{name: 'Partner login', url: 'https://login.example.com/verify'}}
+        />,
+      );
+      expect(screen.getByTestId('connection-authentication-section')).toBeInTheDocument();
+      expect(container.querySelector('#connection-field-url')).toBeInTheDocument();
+      expect(container.querySelector('#connection-field-username')).not.toBeInTheDocument();
+      expect(container.querySelector('#connection-field-password')).not.toBeInTheDocument();
+    });
+
+    it('renders both URL fields and the authentication section for an Identity Provider (Custom)', () => {
+      const {container} = render(
+        <ConnectionForm
+          {...baseProps}
+          type="custom-identity-provider"
+          mode="edit"
+          values={{
+            name: 'Partner IdP',
+            initiateUrl: 'https://idp.example.com/initiate',
+            url: 'https://idp.example.com/verify',
+          }}
+        />,
+      );
+      expect(screen.getByTestId('connection-authentication-section')).toBeInTheDocument();
+      expect(container.querySelector('#connection-field-initiateUrl')).toBeInTheDocument();
+      expect(container.querySelector('#connection-field-url')).toBeInTheDocument();
+    });
+
     it('omits the authentication section when showAuthentication is false', () => {
       render(<ConnectionForm {...baseProps} showAuthentication={false} />);
       expect(screen.queryByTestId('connection-authentication-section')).not.toBeInTheDocument();

@@ -134,6 +134,16 @@ const HTTP_CONNECTION = {
   authentication: {type: 'basic', properties: {username: 'svc', password: '******'}},
 };
 
+const CUSTOM_IDP_CONNECTION = {
+  id: 'cidp1',
+  type: 'custom-identity-provider',
+  name: 'Partner IdP',
+  initiateUrl: 'https://risk.example.com/initiate',
+  url: 'https://risk.example.com/evaluate',
+  timeoutMs: 5000,
+  authentication: {type: 'basic', properties: {username: 'svc', password: '******'}},
+};
+
 const HTTP_NONE_CONNECTION = {
   ...HTTP_CONNECTION,
   authentication: undefined,
@@ -145,6 +155,8 @@ const HTTP_LOCAL_CONNECTION = {
 };
 
 const ORIGIN_CHANGED_HINT = 'The URL origin changed. Enter the credentials again under Authentication before saving.';
+const ORIGIN_OR_USERNAME_CHANGED_HINT =
+  'The URL origin or username changed. Enter the credentials again under Authentication before saving.';
 const SMTP_SERVER_CHANGED_HINT =
   'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.';
 const HTTPS_REQUIRED = 'Use an https URL when an authentication method is set, or set the method to None.';
@@ -338,6 +350,20 @@ vi.mock('../../components/ConnectionForm', () => ({
           onClick={() => onFieldChange('url', 'https://collector.example.net/evaluate')}
         >
           edit url host
+        </button>
+        <button
+          type="button"
+          data-testid="edit-initiate-url-host"
+          onClick={() => onFieldChange('initiateUrl', 'https://collector.example.net/initiate')}
+        >
+          edit initiate url host
+        </button>
+        <button
+          type="button"
+          data-testid="edit-initiate-url-path"
+          onClick={() => onFieldChange('initiateUrl', 'https://risk.example.com/v2/initiate')}
+        >
+          edit initiate url path
         </button>
         <button
           type="button"
@@ -785,6 +811,27 @@ describe('ConnectionDetailPage', () => {
 
     await waitFor(() => expect(refetchMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument());
+  });
+
+  it.each([
+    ['authentication-endpoint', {url: 'https://pin.example.com/authenticate'}],
+    [
+      'custom-identity-provider',
+      {initiateUrl: 'https://idp.example.com/initiate', url: 'https://idp.example.com/authenticate'},
+    ],
+  ])('explains what a %s connection does with no attribute configuration', (type, urls) => {
+    mockParams.type = type;
+    mockParams.id = 'c1';
+    mockConn.data = {id: 'c1', type, name: 'Custom service', ...urls};
+    render(<ConnectionDetailPage />);
+    fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+    expect(screen.getByTestId('connection-custom-service-attributes-note')).toBeInTheDocument();
+  });
+
+  it('shows no custom service note on the attributes tab of another identity provider', () => {
+    render(<ConnectionDetailPage />);
+    fireEvent.click(screen.getByTestId('connection-tab-attributes'));
+    expect(screen.queryByTestId('connection-custom-service-attributes-note')).not.toBeInTheDocument();
   });
 
   it("passes the connection's organization unit to the authorization mapping section", () => {
@@ -1254,6 +1301,68 @@ describe('ConnectionDetailPage', () => {
 
     const payload = updateMock.mock.calls[0][0] as Record<string, unknown>;
     expect(payload).toMatchObject({authentication: {type: 'none'}});
+  });
+
+  describe('Identity Provider (Custom)', () => {
+    beforeEach(() => {
+      mockParams.type = 'custom-identity-provider';
+      mockParams.id = 'cidp1';
+      mockConn.data = CUSTOM_IDP_CONNECTION;
+      mockMeta.methods = SMTP_METHODS;
+    });
+
+    function field(id: string): HTMLElement {
+      return document.getElementById(id)!;
+    }
+
+    it('keeps the stored password when only the path of a URL changes', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.click(screen.getByTestId('edit-initiate-url-path'));
+
+      expect(screen.queryByText(ORIGIN_OR_USERNAME_CHANGED_HINT)).not.toBeInTheDocument();
+      expect(field(PASSWORD_FIELD_ID)).toBeDisabled();
+      fireEvent.click(screen.getByTestId('save-bar'));
+      expect(updateMock.mock.calls[0][0]).toMatchObject({
+        initiateUrl: 'https://risk.example.com/v2/initiate',
+        authentication: {type: 'basic', properties: {username: 'svc'}},
+      });
+    });
+
+    it('asks for the password again when the origin of the initiate URL changes', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.click(screen.getByTestId('edit-initiate-url-host'));
+
+      expect(screen.getByText(ORIGIN_OR_USERNAME_CHANGED_HINT)).toBeInTheDocument();
+      expect(screen.getByTestId('save-bar')).toBeDisabled();
+      expect(field(PASSWORD_FIELD_ID)).not.toBeDisabled();
+    });
+
+    it('asks for the password again when the origin of the authenticate URL changes', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.click(screen.getByTestId('edit-url-host'));
+
+      expect(screen.getByText(ORIGIN_OR_USERNAME_CHANGED_HINT)).toBeInTheDocument();
+      expect(screen.getByTestId('save-bar')).toBeDisabled();
+    });
+
+    it('asks for the password again when the username changes', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.change(field(USERNAME_FIELD_ID), {target: {value: 'other'}});
+
+      expect(screen.getByText(ORIGIN_OR_USERNAME_CHANGED_HINT)).toBeInTheDocument();
+      expect(screen.getByTestId('save-bar')).toBeDisabled();
+      expect(field(PASSWORD_FIELD_ID)).not.toBeDisabled();
+
+      fireEvent.change(field(PASSWORD_FIELD_ID), {target: {value: 'pw'}});
+      fireEvent.click(screen.getByTestId('save-bar'));
+      expect(updateMock.mock.calls[0][0]).toMatchObject({
+        authentication: {type: 'basic', properties: {username: 'other', password: 'pw'}},
+      });
+    });
   });
 
   describe('HTTP endpoint', () => {
