@@ -3,7 +3,7 @@ title: Sessions
 docType: guide
 sidebar_position: 6
 persona: iam
-description: View the active sessions of a user or an application from the Console or the API, and revoke one session or all of a user's sessions through the API, with or without Single Sign-On (SSO). Users can also manage their own sessions.
+description: View and revoke the active sessions of a user or an application from the Console or the API, with or without Single Sign-On (SSO). Users can also manage their own sessions.
 ---
 
 import Tabs from '@theme/Tabs';
@@ -51,7 +51,31 @@ Each session lists the applications and agents that joined it as `participants`,
 
 Revoke a session to end it and revoke its applications' grants. <ProductName /> revokes each application's latest grant in the session. When token revocation is on (`oauth.token_revocation.enabled`, the default), it then refuses the refresh and access tokens from that grant; with it off, they stay valid until they expire or you turn it back on. The next sign-in to those applications asks for credentials again, and <ProductName /> sends a logout token in the background to each application that registered a back-channel logout URI. Delivery can fail, and the response says only whether it was queued. See [Back-Channel Logout](../../protocols/oauth-oidc/backchannel-logout).
 
+<Tabs groupId="session-config">
+<TabItem value="console" label="Console" default>
+
+1. Open the **Sessions** tab of the user or the application, as in [View Sessions](#view-sessions).
+2. Click the session to expand it.
+3. Click **Revoke session**.
+4. Click **Revoke** to confirm.
+
+To revoke every session of a user, click **Revoke all** at the top of the user's **Sessions** tab, then confirm. The **Sessions** tab of an application has no **Revoke all**. On your own user page, the confirmation warns you that the session you're using the Console with may be among those revoked.
+
+Once the revocation completes, the Console states for how many participants access was revoked. Participants are the applications and agents in the session, and an agent's name ends with (agent). A participant marked **Access not revoked** held no grant in the session, or token revocation is turned off. The Console then shows how each participant was asked to sign the user out:
+
+- **Sign-out request sent**: a logout token was queued for the participant. Each participant decides how to act on it.
+- **Not supported**: the participant registered no back-channel logout URI, so it may keep the user signed in until its own session ends. With back-channel logout turned off, every participant shows **Not supported**. See [Configuration](../../protocols/oauth-oidc/backchannel-logout#configuration).
+- **Sign-out request failed**: the logout token could not be queued, so the participant may keep the user signed in until its own session ends.
+
+Hover over **Not supported** or **Sign-out request failed**, or move focus to it, to see this explanation in the Console. After **Revoke all**, each participant appears once, with the number of sessions it was in. Without the `org:session:delete` or `system` permission, the **Sessions** tab offers no revoke action.
+
+</TabItem>
+<TabItem value="api" label="API">
+
 Call `DELETE /sessions/<session-id>` to revoke one session, or `DELETE /sessions?userId=<user-id>` to revoke every session of a user. Both return `200` with the revoked sessions, or `204` when they revoke none. For each application in them, the response reports whether its tokens are now refused (`credentials`) and whether it was asked to sign the user out (`notification` and `channel`). Revoking one session that is already gone or expired, or that has no application or agent signed in under your organization unit, revokes nothing. Revoking a user's sessions leaves such sessions out of the response. See the [Sessions API Reference](../../../apis#tag/sessions) for the values.
+
+</TabItem>
+</Tabs>
 
 ## Organization Units
 

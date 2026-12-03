@@ -1,7 +1,7 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.10
+- **Version:** 0.12
 - **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
 
 ## Summary
@@ -228,8 +228,18 @@ The `configure-sessions` package provides a Sessions panel, shown as a tab on th
 - A session's applications and agents are shown together under Participants, each by its logo. Its tooltip and accessible name give its name with `(application)` or `(agent)`, as its `type` says, so an agent with a logo is told apart from an application. One with no logo is shown by the application icon, or by the agent icon when its `type` is `agent`.
 - The creation IP is shown as well when it differs from the last-active IP. On an application's panel, a user whose name can't be resolved is shown by their user id.
 - The list is re-read every 30 seconds, because use moves a session's last activity. It stops after a `403`, which a retry won't change.
-- A revocation asks for confirmation first, and the list refreshes after it.
+- Revoking is offered only to an administrator whose `session.delete` capability is true: **Revoke session** in each session's details, and **Revoke all** in the panel's header on the user page while the user has sessions. A revocation asks for confirmation first, and the list refreshes after it.
+- The confirmation says the session ends and its participants lose their access, naming the session's device, and its user on an application's panel. On the administrator's own user page, it also warns that the Console loses its access if the session it runs on is among those revoked.
+- Once revoked, the dialog reports the response. One line says for how many participants access was revoked, or that it was revoked for none, and a participant whose access wasn't revoked is marked so. Then each participant is listed once, an agent with `(agent)` after its name and by the agent icon when it has no logo, with how it was asked to sign the user out: **Sign-out request sent**, **Not supported** or **Sign-out request failed**. The last two carry a hint, shown on hover or keyboard focus. **Revoke all** groups the participants across the sessions, with how many sessions each was in. The dialog never says "signed out", since each participant decides how to act on a sign-out request. A session that had already ended is answered as nothing to revoke.
 - An administrator without `org:session:view` sees a message that they don't have permission to view the sessions, with no retry. A revocation refused for want of `org:session:delete` shows the same kind of message in the confirmation dialog.
+
+![Confirming the revocation of a session from an application's Sessions tab](assets/sessions-revoke-confirm.png)
+
+![Confirming Revoke all on the administrator's own user page](assets/sessions-revoke-all-confirm-own.png)
+
+![The result of revoking a session, with the hint for Not supported](assets/sessions-revoke-result.png)
+
+![The result of Revoke all, grouped by participant](assets/sessions-revoke-all-result.png)
 
 ### Configuration
 
@@ -385,6 +395,12 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 - **AC11.3:** Given an application with no grant type that lets users sign in, when an administrator opens its Sessions tab, then it shows no sessions.
 - **AC11.5:** Given a session a delegated agent with no logo has joined, when an administrator opens it on the user's Sessions tab, then the agent is shown with the agent icon under Participants, and its tooltip names it as an agent.
 - **AC11.6:** Given a session a delegated agent with a logo has joined, when an administrator opens it on the user's Sessions tab, then the agent is shown with its logo under Participants, and its tooltip names it as an agent.
+- **AC11.7:** Given an administrator whose token can't revoke sessions, when they open a Sessions tab, then it offers no revoke action.
+- **AC11.8:** Given a session with an application that registered a back-channel logout endpoint and one that didn't, when an administrator revokes it from the Sessions tab, then the dialog reports the access of both as revoked, the first as sign-out request sent and the second as not supported with its hint, and neither as signed out.
+- **AC11.9:** Given a user with several sessions, when an administrator revokes all of them, then the dialog lists each participant once, with how many of the sessions it was in.
+- **AC11.10:** Given an administrator on their own user page, when they choose to revoke a session or all of them, then the confirmation warns that the Console loses its access if the session it runs on is revoked.
+- **AC11.11:** Given an administrator whose revocation the server refuses with `403`, when they confirm it, then the dialog says they don't have permission to revoke the sessions.
+- **AC11.12:** Given a session a delegated agent with no logo has joined, when an administrator revokes it, then the dialog lists the agent by the agent icon, with `(agent)` after its name.
 
 ## Known limitations
 
@@ -412,3 +428,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.8 | 2026-12-02 | Sign-out and revocation delete first and revoke the token families of the participants their delete returns, so one that joins after the session was read is revoked too. Only the call that removes the session row notifies them. |
 | 0.9 | 2026-12-02 | Session revocation ported onto the session service: the revocation routes confined as the listings are, the self-service revocations reaching only the sessions the caller's own listing shows, the sessions within their stored deadlines revoked, as the listing shows them, a delegated token refused with `SSM-1007`, and the `session.delete` capability. The revocation routes answer `200` with the sessions revoked, or `204` when they end none, each participant reporting `credentials`, `notification` and `channel`, and back-channel logout reports whether it queued a sign-out request for each application. |
 | 0.10 | 2026-12-03 | A participant can be an agent that signed the user in with its own OAuth client. The listings name it by its agent type's display attribute, show its logo, and say with `type` whether a participant is an application or an agent. The Console shows a session's applications and agents together under Participants, names each in its tooltip as an application or an agent, and shows an agent with no logo by the agent icon. |
+| 0.12 | 2026-12-03 | The Console offers revoking a session, and all of a user's sessions, only with the `session.delete` capability, warns an administrator revoking their own, and reports the response per participant, naming an agent as one: access revoked once, then sign-out request sent, not supported or sign-out request failed, with hints on hover or focus. |
