@@ -479,6 +479,12 @@ configuration:
     leewaySeconds: 30
     keyBindingMaxAgeSeconds: 300
     resultTokenValiditySeconds: 300
+    # Polling intervals reported to clients waiting on a wallet presentation.
+    polling:
+      # Applies until the wallet fetches the request.
+      pendingIntervalSeconds: 5
+      # Applies after the wallet fetches the request.
+      activeIntervalSeconds: 2
     # Enforce holder key binding on presentations.
     enforceKeyBinding: true
     # Optional verifier registration certificate (EUDI) file path. Empty to disable.

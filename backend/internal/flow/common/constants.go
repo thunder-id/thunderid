@@ -92,6 +92,12 @@ const (
 	// DataOpenID4VPUserCodeRequired reports that the presentation is verified and the user code shown
 	// on the wallet device must be entered.
 	DataOpenID4VPUserCodeRequired = "openid4vpUserCodeRequired"
+	// DataOpenID4VPPollIntervalSeconds reports the interval in seconds at which the UI should poll for
+	// state updates. "0" means the UI should stop polling.
+	DataOpenID4VPPollIntervalSeconds = "openid4vpPollIntervalSeconds"
+	// DataOpenID4VPRequestURIExpiresAt is the expiry timestamp of the request URI,
+	// so the UI can show a countdown.
+	DataOpenID4VPRequestURIExpiresAt = "openid4vpRequestUriExpiresAt"
 	// DataOTPLength is the character length of the OTP minted by the OTP executor in generate mode,
 	// surfaced so the client renders the matching number of input boxes.
 	DataOTPLength = "otpLength"

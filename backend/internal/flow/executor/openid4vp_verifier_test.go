@@ -7,6 +7,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -56,6 +57,17 @@ func (f *fakeOpenID4VPService) Authenticate(
 	return nil, nil
 }
 
+func (f *fakeOpenID4VPService) PollInterval(status openid4vp.Status) time.Duration {
+	switch status {
+	case openid4vp.StatusPending:
+		return 5 * time.Second
+	case openid4vp.StatusUserCodeIssued:
+		return 0
+	default:
+		return 2 * time.Second
+	}
+}
+
 func newTestOpenID4VPExecutor(t *testing.T, service openid4vp.OpenID4VPServiceInterface) providers.Executor {
 	t.Helper()
 	return newTestOpenID4VPExecutorWithProvider(t, service, nil)
@@ -93,6 +105,7 @@ func openid4vpNodeContext(runtime map[string]string, properties map[string]inter
 
 func TestOpenID4VPExecutorInitiates(t *testing.T) {
 	var seenDefID string
+	expiresAt := time.Date(2026, 1, 2, 8, 34, 5, 0, time.FixedZone("IST", 19800))
 	svc := &fakeOpenID4VPService{
 		initiate: func(_ context.Context, defID string) (*openid4vp.Initiation, *tidcommon.ServiceError) {
 			seenDefID = defID
@@ -100,6 +113,7 @@ func TestOpenID4VPExecutorInitiates(t *testing.T) {
 				State:      "state-123",
 				ClientID:   "x509_hash:abc",
 				RequestURI: "https://verifier.example/openid4vp/request?state=state-123",
+				ExpiresAt:  expiresAt,
 				WalletURI: "openid4vp://authorize?client_id=x509_hash%3Aabc" +
 					"&request_uri=https%3A%2F%2Fverifier.example%2Fopenid4vp%2Frequest%3Fstate%3Dstate-123",
 			}, nil
@@ -117,6 +131,37 @@ func TestOpenID4VPExecutorInitiates(t *testing.T) {
 	assert.Contains(t, resp.AdditionalData[common.DataOpenID4VPRequestURI], "state-123")
 	assert.Contains(t, resp.AdditionalData[common.DataOpenID4VPWalletURI], "openid4vp://")
 	assert.NotContains(t, resp.AdditionalData, common.DataOpenID4VPBinding)
+	assert.Equal(t, "2026-01-02T03:04:05Z", resp.AdditionalData[common.DataOpenID4VPRequestURIExpiresAt])
+	assert.Equal(t, "5", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
+}
+
+// Each poll reports the request expiry and the interval for the current request status.
+func TestOpenID4VPExecutorPollReportsIntervalAndExpiry(t *testing.T) {
+	expiresAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	tests := []struct {
+		status   openid4vp.Status
+		interval string
+	}{
+		{status: openid4vp.StatusPending, interval: "5"},
+		{status: openid4vp.StatusStarted, interval: "2"},
+	}
+	for _, tc := range tests {
+		t.Run(string(tc.status), func(t *testing.T) {
+			svc := &fakeOpenID4VPService{
+				getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+					return &openid4vp.RequestState{Status: tc.status, ExpiresAt: expiresAt}, nil
+				},
+			}
+			exec := newTestOpenID4VPExecutor(t, svc)
+
+			resp, err := exec.Execute(openid4vpNodeContext(
+				map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}, nil))
+			require.NoError(t, err)
+			assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
+			assert.Equal(t, tc.interval, resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
+			assert.Equal(t, "2026-01-02T03:04:05Z", resp.AdditionalData[common.DataOpenID4VPRequestURIExpiresAt])
+		})
+	}
 }
 
 // The binding secret is handed to the browser that started the request.
@@ -393,6 +438,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedRequestsUserCode(t *testing.T) {
 	assert.Nil(t, resp.Error)
 	assert.Equal(t, []providers.Input{testUserCodeInput}, resp.Inputs)
 	assert.Equal(t, dataValueTrue, resp.AdditionalData[common.DataOpenID4VPUserCodeRequired])
+	assert.Equal(t, "0", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
 	assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
 }
 
@@ -467,6 +513,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedErrors(t *testing.T) {
 			assert.Equal(t, tc.expectedError, resp.Error.Code)
 			if tc.expectedStatus == providers.ExecUserInputRequired {
 				assert.Equal(t, []providers.Input{testUserCodeInput}, resp.Inputs)
+				assert.Equal(t, "0", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
 				assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
 			}
 		})
@@ -503,4 +550,82 @@ func TestOpenID4VPExecutorPollExpired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, providers.ExecFailure, resp.Status)
 	assert.Equal(t, ErrOpenID4VPExpired.Code, resp.Error.Code)
+}
+
+// A request reported as expired fails the node.
+func TestOpenID4VPExecutorPollExpiredStatus(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{Status: openid4vp.StatusExpired}, nil
+		},
+	}
+	exec := newTestOpenID4VPExecutor(t, svc)
+
+	resp, err := exec.Execute(openid4vpNodeContext(
+		map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}, nil))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, ErrOpenID4VPExpired.Code, resp.Error.Code)
+	assert.NotContains(t, resp.AdditionalData, common.DataOpenID4VPPollIntervalSeconds)
+}
+
+// A completed request without a result fails the node without calling the authn provider.
+func TestOpenID4VPExecutorPollCompletedWithoutResult(t *testing.T) {
+	svc := &fakeOpenID4VPService{
+		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+			return &openid4vp.RequestState{Status: openid4vp.StatusCompleted}, nil
+		},
+	}
+	exec := newTestOpenID4VPExecutorWithProvider(t, svc, managermock.NewAuthnProviderManagerMock(t))
+
+	resp, err := exec.Execute(openid4vpNodeContext(
+		map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}, nil))
+	require.NoError(t, err)
+	assert.Equal(t, providers.ExecFailure, resp.Status)
+	require.NotNil(t, resp.Error)
+	assert.Equal(t, ErrOpenID4VPVerificationFailed.Code, resp.Error.Code)
+}
+
+// A holder rejected by the authn provider fails the node, with or without user code confirmation.
+func TestOpenID4VPExecutorAuthnProviderFailure(t *testing.T) {
+	completed := func() (*openid4vp.RequestState, *tidcommon.ServiceError) {
+		return &openid4vp.RequestState{
+			Status: openid4vp.StatusCompleted,
+			Result: &openid4vp.VerifiedPresentation{Subject: "sub-1"},
+		}, nil
+	}
+	tests := []struct {
+		name string
+		svc  *fakeOpenID4VPService
+	}{
+		{"completed request", &fakeOpenID4VPService{
+			getResult: func(context.Context, string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+				return completed()
+			},
+		}},
+		{"confirmed user code", &fakeOpenID4VPService{
+			getResult: userCodeIssuedResult,
+			confirm: func(context.Context, string, string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
+				return completed()
+			},
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			authnProvider := managermock.NewAuthnProviderManagerMock(t)
+			authnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything).
+				Return(providers.AuthUser{}, nil, &tidcommon.InternalServerError).Once()
+			exec := newTestOpenID4VPExecutorWithProvider(t, tc.svc, authnProvider)
+
+			ctx := openid4vpNodeContext(map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}, nil)
+			ctx.UserInputs = map[string]string{userInputUserCode: "123456"}
+			resp, err := exec.Execute(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, providers.ExecFailure, resp.Status)
+			require.NotNil(t, resp.Error)
+			assert.Equal(t, ErrOpenID4VPVerificationFailed.Code, resp.Error.Code)
+		})
+	}
 }

@@ -2032,9 +2032,11 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
    - `openid4vpWalletUri`: the `openid4vp://` authorization URI for the wallet (QR code target or deep link)
    - `openid4vpClientId`: the verifier's `client_id`
    - `openid4vpRequestUri`: the signed request object URI
+   - `openid4vpRequestUriExpiresAt`: the time the request expires, as an RFC 3339 UTC timestamp (for example, `2026-01-02T03:04:05Z`)
+   - `openid4vpPollIntervalSeconds`: the number of seconds to wait before the next poll. A value of `0` means stop polling.
    Returns `INCOMPLETE` so the flow pauses at the View node.
 
-2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires.
+2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data, the expiry time, and the current polling interval) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires. The polling interval changes after the wallet fetches the request, so read it from each response. When the response contains `openid4vpUserCodeRequired`, the interval is `0`: stop polling and submit the user code shown on the wallet device. To configure the intervals, see [Server Configurations](../../protocols/openid4vc/openid4vp#server-configurations).
 
 3. On **completion**: sets `AuthenticatedUser` with the verified holder's `subject` and all selectively disclosed credential claims. If an existing local account matches the disclosed attributes, `AuthenticatedUser.UserID` is populated automatically. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account.
 

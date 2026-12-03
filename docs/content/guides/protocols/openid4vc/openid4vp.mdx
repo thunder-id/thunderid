@@ -80,6 +80,8 @@ Configure the verifier engine under the `openid4vp:` key in `deployment.yaml`. A
 | `leeway_seconds` | `30` | Clock-skew tolerance when validating credential timestamps. |
 | `key_binding_max_age_seconds` | `300` | Maximum age of the key-binding JWT `iat`. |
 | `result_token_validity_seconds` | `300` | Lifetime of the signed result token. |
+| `polling.pending_interval_seconds` | `5` | Polling interval (seconds) that the **OpenID4VP Verify** executor reports to the client until the wallet fetches the request. |
+| `polling.active_interval_seconds` | `2` | Polling interval (seconds) that the **OpenID4VP Verify** executor reports to the client after the wallet fetches the request. |
 
 `trusted_anchors` is a list of objects:
 

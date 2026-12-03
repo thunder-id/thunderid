@@ -113,8 +113,8 @@ func loadSigningKey(cryptoProvider providers.RuntimeCryptoProvider, signingKeyID
 	return signingKey.Algorithm, x5c, nil
 }
 
-// applyDefaults fills unset TTL and attempt limits, so a configuration that omits them does not
-// expire every request at once or reject the first wrong user code.
+// applyDefaults fills unset TTLs, attempt limits and polling intervals, so a configuration that omits
+// them does not expire every request at once, reject the first wrong user code or stop clients polling.
 func applyDefaults(cfg engineconfig.OpenID4VPConfig) engineconfig.OpenID4VPConfig {
 	if cfg.StateTTLSeconds <= 0 {
 		cfg.StateTTLSeconds = defaultStateTTLSeconds
@@ -127,6 +127,12 @@ func applyDefaults(cfg engineconfig.OpenID4VPConfig) engineconfig.OpenID4VPConfi
 	}
 	if cfg.UserCodeMaxAttempts <= 0 {
 		cfg.UserCodeMaxAttempts = defaultUserCodeMaxAttempts
+	}
+	if cfg.Polling.PendingIntervalSeconds <= 0 {
+		cfg.Polling.PendingIntervalSeconds = defaultPendingIntervalSeconds
+	}
+	if cfg.Polling.ActiveIntervalSeconds <= 0 {
+		cfg.Polling.ActiveIntervalSeconds = defaultActiveIntervalSeconds
 	}
 	return cfg
 }
