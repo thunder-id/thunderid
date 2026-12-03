@@ -4,6 +4,7 @@
 package connection
 
 import (
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -50,6 +51,9 @@ func authTypesForVendor(vendor string) ([]outboundauth.Type, bool) {
 			}
 			return nil, true
 		}
+	}
+	if isExtensionVendorName(vendor) {
+		return idp.ExtensionAuthenticationTypes(), true
 	}
 	if isIDPBackedVendorName(vendor) {
 		return nil, true

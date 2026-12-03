@@ -4,6 +4,7 @@
 package importexport
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,7 +40,8 @@ type ownedConnectionKind struct {
 }
 
 // ownedConnectionKinds returns an identity provider, a notification sender, an AuthZEN PDP connection and an HTTP
-// connection, one for each service that holds connections and that import and export carry.
+// connection, one for each service that holds connections and that import and export carry, and the Authentication
+// endpoint (Custom) and Identity Provider (Custom) connections, which carry their own fields.
 func ownedConnectionKinds() []ownedConnectionKind {
 	return []ownedConnectionKind{
 		{
@@ -132,6 +134,104 @@ name: %s
 			requiredCode: "CON-1030",
 			unknownCode:  "CON-1028",
 		},
+		{
+			vendor: "authentication-endpoint",
+			create: func(name, ouID string) (string, error) {
+				return createCustomConnection("authentication-endpoint", map[string]interface{}{
+					"name": name, "ouId": ouID, "url": "https://auth.example.com/verify", "timeoutMs": 5000,
+					"authentication": map[string]interface{}{"type": "basic",
+						"properties": map[string]string{"username": "svc", "password": "ou-roundtrip-secret"}},
+				})
+			},
+			delete: deleteCustomConnection("authentication-endpoint"),
+			document: func(id, name, owner string) string {
+				return fmt.Sprintf(`resource_type: connection
+id: %s
+type: authentication-endpoint
+name: %s
+%surl: https://auth.example.com/verify
+timeoutMs: 5000
+authentication:
+  type: none
+`, id, name, owner)
+			},
+			requiredCode: "IDP-1016",
+			unknownCode:  "IDP-1014",
+		},
+		{
+			vendor: "custom-identity-provider",
+			create: func(name, ouID string) (string, error) {
+				return createCustomConnection("custom-identity-provider", map[string]interface{}{
+					"name": name, "ouId": ouID, "initiateUrl": "https://idp.example.com/start",
+					"url": "https://idp.example.com/authenticate",
+					"authentication": map[string]interface{}{"type": "basic",
+						"properties": map[string]string{"username": "svc", "password": "ou-roundtrip-secret"}},
+				})
+			},
+			delete: deleteCustomConnection("custom-identity-provider"),
+			document: func(id, name, owner string) string {
+				return fmt.Sprintf(`resource_type: connection
+id: %s
+type: custom-identity-provider
+name: %s
+%sinitiateUrl: https://idp.example.com/start
+url: https://idp.example.com/authenticate
+authentication:
+  type: none
+`, id, name, owner)
+			},
+			requiredCode: "IDP-1016",
+			unknownCode:  "IDP-1014",
+		},
+	}
+}
+
+// createCustomConnection creates an Authentication endpoint (Custom) or Identity Provider (Custom) connection
+// through its vendor route and returns its id.
+func createCustomConnection(vendor string, body map[string]interface{}) (string, error) {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+	resp, err := testutils.GetHTTPClient().Post(fmt.Sprintf("%s/connections/%s", testutils.TestServerURL, vendor),
+		"application/json", bytes.NewReader(payload))
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode != http.StatusCreated {
+		return "", fmt.Errorf("create %s connection: status %d: %s", vendor, resp.StatusCode, string(raw))
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil {
+		return "", err
+	}
+	return created.ID, nil
+}
+
+// deleteCustomConnection returns a delete for connections of the vendor that createCustomConnection created.
+func deleteCustomConnection(vendor string) func(id string) error {
+	return func(id string) error {
+		req, err := http.NewRequest(http.MethodDelete,
+			fmt.Sprintf("%s/connections/%s/%s", testutils.TestServerURL, vendor, id), nil)
+		if err != nil {
+			return err
+		}
+		resp, err := testutils.GetHTTPClient().Do(req)
+		if err != nil {
+			return err
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNoContent {
+			return fmt.Errorf("delete %s connection %s: status %d", vendor, id, resp.StatusCode)
+		}
+		return nil
 	}
 }
 

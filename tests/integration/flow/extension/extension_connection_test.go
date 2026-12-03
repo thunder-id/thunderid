@@ -260,19 +260,12 @@ func (ts *ExtensionConnectionTestSuite) TestStoredConnectionEditIsUsedOnTheNextC
 
 func (ts *ExtensionConnectionTestSuite) TestDamagedStoredConnectionFailsClosed() {
 	ts.requireSQLite()
-	// Every case but the deleted row first points the row at the plain-HTTP loopback URL the control
-	// test proves is called, so only the damage stops the call. The deleted row is a connection that no
-	// longer exists at run time, which the API's delete refusal otherwise prevents.
+	// Every case first points the row at the plain-HTTP loopback URL the control test proves is called,
+	// so only the damage stops the call.
 	cases := []struct {
 		name   string
 		damage func(connectionID string)
 	}{
-		{
-			name: "RowDeleted",
-			damage: func(connectionID string) {
-				ts.editStoredRow(connectionID, `DELETE FROM "HTTP_CONNECTION" WHERE ID = $ID`)
-			},
-		},
 		{
 			name: "URLUnparseable",
 			damage: func(connectionID string) {
@@ -303,6 +296,54 @@ func (ts *ExtensionConnectionTestSuite) TestDamagedStoredConnectionFailsClosed()
 			ts.assertFailedClosed(ts.service)
 		})
 	}
+}
+
+// A connection deleted from under a saved flow, which the API's delete refusal otherwise prevents, is the flow's
+// configuration problem: the flow ends with the configuration error and nothing is sent.
+func (ts *ExtensionConnectionTestSuite) TestDeletedStoredConnectionIsAConfigurationError() {
+	ts.requireSQLite()
+	ts.service.reset()
+	connectionID := ts.basicAuthConnectionFlow("ext-conn-stored-rowdeleted", ts.service.connectionURL())
+	ts.editStoredRow(connectionID, `DELETE FROM "HTTP_CONNECTION" WHERE ID = $ID`)
+
+	result, raw := submit(&ts.Suite, ts.fixtures.startLogin(&ts.Suite),
+		map[string]string{"username": ts.fixtures.username, "password": ts.fixtures.password}, credentialsAction)
+
+	ts.Empty(result.Assertion, "A step without its connection must not lead to an assertion")
+	ts.Require().NotNil(result.Error, "The flow should report the configuration error: %s", raw)
+	ts.Equal(errCodeExtensionConfigInvalid, result.Error.Code)
+	ts.Equal(msgExtensionConfigInvalid, result.Error.Message.DefaultValue)
+	ts.NotContains(raw, extConnBasicPassword, "The stored password must not reach the client")
+	ts.Empty(ts.service.allCalls(), "The service must receive no request")
+}
+
+// A configuration error fails the step like any other failure, so a step with onFailure follows that route, here
+// back to the credentials prompt, rather than ending the flow.
+func (ts *ExtensionConnectionTestSuite) TestConfigurationErrorFollowsOnFailure() {
+	requireSQLiteConfigDB(&ts.Suite)
+	ts.service.reset()
+	connectionID, err := testutils.CreateHTTPConnection(testutils.HTTPConnection{
+		Name: "ext-conn-stored-onfailure", OUID: ts.fixtures.ouID, URL: ts.service.connectionURL(), TimeoutMS: 5000,
+	})
+	ts.Require().NoError(err, "Failed to create the HTTP connection")
+	ts.T().Cleanup(func() { _ = testutils.DeleteHTTPConnection(connectionID) })
+	flow := testutils.ExtensionAuthFlow("Extension Config Error On Failure Flow", "ext_conn_config_onfailure_flow",
+		map[string]interface{}{"connectionId": connectionID})
+	nodes, _ := flow.Nodes.([]map[string]interface{})
+	for _, node := range nodes {
+		if node["id"] == "ext_step" {
+			node["onFailure"] = "prompt_credentials"
+		}
+	}
+	ts.fixtures.bindFlow(&ts.Suite, createTestFlow(&ts.Suite, flow))
+	ts.editStoredRow(connectionID, `DELETE FROM "HTTP_CONNECTION" WHERE ID = $ID`)
+
+	result, raw := submit(&ts.Suite, ts.fixtures.startLogin(&ts.Suite),
+		map[string]string{"username": ts.fixtures.username, "password": ts.fixtures.password}, credentialsAction)
+
+	ts.Equal("INCOMPLETE", result.FlowStatus, "The onFailure route should show the prompt again: %s", raw)
+	ts.Empty(result.Assertion, "No one is signed in on the onFailure route: %s", raw)
+	ts.Empty(ts.service.allCalls(), "The service must receive no request")
 }
 
 func (ts *ExtensionConnectionTestSuite) TestCredentialIsNotSentInClearToARemoteHost() {

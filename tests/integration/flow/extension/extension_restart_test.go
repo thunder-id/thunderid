@@ -6,6 +6,7 @@ package extension
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -35,6 +36,53 @@ var extRestartOlderSteps = map[string]func(properties map[string]interface{}){
 	"MaxAttemptsZero":       func(p map[string]interface{}) { p["maxAttempts"] = 0 },
 	// A key the runtimeDataKeys allow list refuses, saved before the allow list existed.
 	"RuntimeDataKeysNotAllowed": func(p map[string]interface{}) { p["runtimeDataKeys"] = []string{"clientId"} },
+}
+
+// extRestartDamagedConnection is a custom connection whose stored row is damaged before the restart, so the server
+// loads the damage rather than the cached connection.
+type extRestartDamagedConnection struct {
+	// federation is true for an Identity Provider (Custom) connection, false for an authentication endpoint.
+	federation bool
+	// statement damages the row; $ID stands for the connection's id.
+	statement string
+	// configError is true when the damage is the flow author's to fix, which ends the flow with the configuration
+	// error. Otherwise the stored connection cannot be used as saved, which is a server error.
+	configError bool
+	// deletePath deletes the connection after the damage, or is empty when the row is gone.
+	deletePath string
+}
+
+var extRestartDamagedConnections = map[string]extRestartDamagedConnection{
+	"AuthenticationRowDeleted": {
+		statement: `DELETE FROM "IDP" WHERE ID=$ID`, configError: true,
+	},
+	"AuthenticationOtherType": {
+		statement: `UPDATE "IDP" SET TYPE='EXTENSION_FEDERATION' WHERE ID=$ID`, configError: true,
+		deletePath: customIdentityProviderPath,
+	},
+	"AuthenticationURLMissing": {
+		statement:  `UPDATE "IDP" SET PROPERTIES=json_remove(PROPERTIES, '$.endpoint_url') WHERE ID=$ID`,
+		deletePath: authenticationEndpointPath,
+	},
+	"AuthenticationTimeoutUnusable": {
+		statement:  `UPDATE "IDP" SET PROPERTIES=json_set(PROPERTIES, '$.timeout_ms.value', 'soon') WHERE ID=$ID`,
+		deletePath: authenticationEndpointPath,
+	},
+	"AuthenticationMethodUnusable": {
+		statement: `UPDATE "IDP" SET PROPERTIES=json_set(PROPERTIES, '$.authentication_type',` +
+			` json_object('value', 'unknown', 'isSecret', json('false'))) WHERE ID=$ID`,
+		deletePath: authenticationEndpointPath,
+	},
+	"FederationOtherType": {
+		federation: true, configError: true,
+		statement:  `UPDATE "IDP" SET TYPE='EXTENSION_AUTHENTICATION' WHERE ID=$ID`,
+		deletePath: authenticationEndpointPath,
+	},
+	"FederationInitiateURLMissing": {
+		federation: true,
+		statement:  `UPDATE "IDP" SET PROPERTIES=json_remove(PROPERTIES, '$.initiate_url') WHERE ID=$ID`,
+		deletePath: customIdentityProviderPath,
+	},
 }
 
 var (
@@ -73,8 +121,9 @@ var (
 )
 
 // ExtensionRestartTestSuite covers what needs a server restart: a stored step that predates save
-// validation fails before any call (AC1.6), which needs the server to load the rewritten flow, and
-// the attempt-limit audit event (AC8.4), which needs observability enabled. Both share one restart.
+// validation fails before any call (AC1.6), and so does a custom connection damaged in storage, which
+// need the server to load the rewritten rows, and the attempt-limit audit event (AC8.4), which needs
+// observability enabled. They share one restart.
 type ExtensionRestartTestSuite struct {
 	suite.Suite
 	config       *common.TestSuiteConfig
@@ -82,7 +131,10 @@ type ExtensionRestartTestSuite struct {
 	fixtures     *identityFixtures
 	connectionID string
 	olderFlowIDs map[string]string
-	events       *testutils.EventLogReader
+	// damagedFlowIDs and damagedConnectionIDs are keyed by the names in extRestartDamagedConnections.
+	damagedFlowIDs       map[string]string
+	damagedConnectionIDs map[string]string
+	events               *testutils.EventLogReader
 }
 
 func TestExtensionRestartTestSuite(t *testing.T) {
@@ -125,6 +177,14 @@ func (ts *ExtensionRestartTestSuite) SetupSuite() {
 		}
 	}
 
+	ts.damagedFlowIDs = map[string]string{}
+	ts.damagedConnectionIDs = map[string]string{}
+	if testutils.GetDBType() == "sqlite" {
+		for name, damaged := range extRestartDamagedConnections {
+			ts.createDamagedConnection(name, damaged)
+		}
+	}
+
 	logPath := testutils.EventLogPath(extRestartEventLog)
 	ts.Require().NoError(testutils.PatchDeploymentConfig(testutils.ObservabilityFileSinkPatch(logPath, true)),
 		"Failed to enable observability")
@@ -138,6 +198,16 @@ func (ts *ExtensionRestartTestSuite) TearDownSuite() {
 	for i := len(ts.config.CreatedFlowIDs) - 1; i >= 0; i-- {
 		if err := testutils.DeleteFlow(ts.config.CreatedFlowIDs[i]); err != nil {
 			ts.T().Logf("Failed to delete test flow %s during teardown: %v", ts.config.CreatedFlowIDs[i], err)
+		}
+	}
+	for name, connectionID := range ts.damagedConnectionIDs {
+		path := extRestartDamagedConnections[name].deletePath
+		if path == "" {
+			continue
+		}
+		if status, body := apiRequest(&ts.Suite, http.MethodDelete, path+"/"+connectionID,
+			nil); status != http.StatusNoContent {
+			ts.T().Logf("Failed to delete the damaged connection %s: %d %s", name, status, string(body))
 		}
 	}
 	if ts.connectionID != "" {
@@ -210,6 +280,53 @@ func (ts *ExtensionRestartTestSuite) rewriteStoredStep(flowID string, rewrite fu
 	ts.Require().Equal("1", changed, "Exactly one stored version of flow %s should be rewritten", flowID)
 }
 
+// createDamagedConnection creates a custom connection to the mock service and a flow whose first step calls it,
+// then damages the connection's stored row.
+func (ts *ExtensionRestartTestSuite) createDamagedConnection(name string, damaged extRestartDamagedConnection) {
+	ts.T().Helper()
+	path, nodeID, executorName := authenticationEndpointPath, authNode, extensionAuthenticationExecutorName
+	request := map[string]interface{}{"url": ts.service.endpointURL(authEndpoint)}
+	if damaged.federation {
+		path, nodeID, executorName = customIdentityProviderPath, fedNode, extensionFederationExecutorName
+		request = map[string]interface{}{
+			"initiateUrl": ts.service.endpointURL(fedStartEndpoint),
+			"url":         ts.service.endpointURL(fedConfirmEndpoint),
+		}
+	}
+	request["name"] = "ext-restart-damaged-" + strings.ToLower(name)
+	request["ouId"] = ts.fixtures.ouID
+	request["timeoutMs"] = 5000
+	request["attributeConfiguration"] = testutils.AttributeConfiguration{
+		UserTypeResolution: &testutils.UserTypeResolution{Default: extRestartUserType.Handle},
+		UserTypeAttributeMappings: []testutils.UserTypeAttributeMapping{{
+			UserType:   extRestartUserType.Handle,
+			Attributes: []testutils.AttributeMapping{{ExternalAttribute: "username", LocalAttribute: "username"}},
+		}},
+	}
+	status, body := apiRequest(&ts.Suite, http.MethodPost, path, request)
+	ts.Require().Equal(http.StatusCreated, status, "Failed to create the connection %s: %s", name, string(body))
+	var created map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(body, &created), "Failed to decode the connection %s", name)
+	connectionID, _ := created["id"].(string)
+	ts.Require().NotEmpty(connectionID, "The connection %s should have an ID", name)
+	ts.damagedConnectionIDs[name] = connectionID
+
+	step := extensionNode(nodeID, map[string]interface{}{"connectionId": connectionID},
+		map[string]string{"onSuccess": "auth_assert"})
+	step["executor"] = map[string]interface{}{"name": executorName}
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name:     "Extension Restart Damaged " + name + " Flow",
+		FlowType: "AUTHENTICATION",
+		Handle:   "ext_restart_damaged_" + strings.ToLower(name) + "_flow",
+		Nodes:    []map[string]interface{}{startNode(nodeID), step, authAssertNode(), endNode()},
+	})
+	ts.Require().NoError(err, "Failed to create the flow for the connection %s", name)
+	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
+	ts.damagedFlowIDs[name] = flowID
+
+	editStoredIDP(&ts.Suite, connectionID, damaged.statement)
+}
+
 // awaitCallEvent waits for the EXTENSION_CALL event of executionID with outcome.
 func (ts *ExtensionRestartTestSuite) awaitCallEvent(executionID, outcome string) testutils.ObservabilityEvent {
 	ts.T().Helper()
@@ -271,15 +388,47 @@ func (ts *ExtensionRestartTestSuite) TestStoredMalformedStepFailsBeforeAnyCall()
 			ts.service.answer("ext_step", okAnswer(`{"actionStatus":"SUCCESS","riskScore":"7"}`))
 			ts.fixtures.bindFlow(&ts.Suite, ts.olderFlowIDs[name])
 
-			// A step ThunderID cannot use is a failure inside ThunderID, not the service's, so the request
-			// fails with the generic internal error rather than following a route.
+			// A step that cannot run as saved is the flow author's to fix, so the flow ends with the
+			// configuration error and no call is made.
 			step := ts.fixtures.startLogin(&ts.Suite)
-			submitExpectingInternalError(&ts.Suite, step,
+			result, raw := submit(&ts.Suite, step,
 				map[string]string{"username": ts.fixtures.username, "password": ts.fixtures.password},
 				credentialsAction)
+			ts.Empty(result.Assertion, "An unusable step must not lead to an assertion")
+			ts.Require().NotNil(result.Error, "The flow should report the configuration error: %s", raw)
+			ts.Equal(errCodeExtensionConfigInvalid, result.Error.Code)
+			ts.Equal(msgExtensionConfigInvalid, result.Error.Message.DefaultValue)
 			evt := ts.awaitCallEvent(step.ExecutionID, outcomeConfigError)
 			ts.Equal("ext_step", evt.Str("node_id"), "The event should name the step")
 			ts.Empty(ts.service.allCalls(), "No request may be sent for an unusable step")
+		})
+	}
+}
+
+// A custom connection damaged in storage is never called. One that is gone or of the other custom type is the flow
+// author's to fix, so the flow ends with the configuration error. One whose stored values cannot be used is a server
+// error.
+func (ts *ExtensionRestartTestSuite) TestDamagedStoredConnectionIsNeverCalled() {
+	requireSQLiteConfigDB(&ts.Suite)
+	for name, damaged := range extRestartDamagedConnections {
+		ts.Run(name, func() {
+			ts.service.reset()
+			ts.fixtures.bindFlow(&ts.Suite, ts.damagedFlowIDs[name])
+
+			status, raw := initiateRaw(&ts.Suite, ts.fixtures.appID)
+			if damaged.configError {
+				ts.Require().Equal(http.StatusOK, status, "The flow should report the configuration error: %s", raw)
+				var result common.FlowStep
+				ts.Require().NoError(json.Unmarshal([]byte(raw), &result), "The flow step should decode: %s", raw)
+				ts.Empty(result.Assertion, "A damaged connection must not lead to an assertion")
+				ts.Require().NotNil(result.Error, "The flow should report the configuration error: %s", raw)
+				ts.Equal(errCodeExtensionConfigInvalid, result.Error.Code)
+				ts.Equal(msgExtensionConfigInvalid, result.Error.Message.DefaultValue)
+			} else {
+				ts.Equal(http.StatusInternalServerError, status, "An unusable stored connection is a server error: %s",
+					raw)
+			}
+			ts.Empty(ts.service.allCalls(), "No request may be sent through a damaged connection")
 		})
 	}
 }

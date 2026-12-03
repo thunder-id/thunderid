@@ -68,3 +68,27 @@ func (s *UtilsTestSuite) TestIsFederatedCredential() {
 		})
 	}
 }
+
+func (s *UtilsTestSuite) TestAccountLinkingFilters() {
+	filter := map[string]interface{}{"email": "alice@example.com"}
+	cases := []struct {
+		name  string
+		token map[string]interface{}
+		want  []map[string]interface{}
+	}{
+		{name: "no token"},
+		{name: "no filters", token: map[string]interface{}{ClaimSub: "ext-42"}},
+		{name: "typed list", token: map[string]interface{}{AccountLinkingFiltersKey: []map[string]interface{}{filter}},
+			want: []map[string]interface{}{filter}},
+		{name: "decoded list skips empty and malformed entries",
+			token: map[string]interface{}{AccountLinkingFiltersKey: []interface{}{
+				filter, map[string]interface{}{}, "username"}},
+			want: []map[string]interface{}{filter}},
+		{name: "unexpected type", token: map[string]interface{}{AccountLinkingFiltersKey: "email"}},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.Equal(tc.want, AccountLinkingFilters(tc.token))
+		})
+	}
+}

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/flow/common"
@@ -1593,6 +1594,8 @@ func (v *flowValidator) validateExecutorSpecificConstraints(
 		return validateRoleExecutor(node, flowType)
 	case executormeta.ExecutorNameAttributeVerification:
 		return validateAttributeVerificationExecutor(node, flowType)
+	case executormeta.ExecutorNameCredentialsAuth:
+		return v.validateCredentialInputs(node)
 	}
 	return nil
 }
@@ -1979,12 +1982,75 @@ func (v *flowValidator) validateExtensionSteps(
 	ctx context.Context, nodes []providers.NodeDefinition,
 ) *tidcommon.ServiceError {
 	for i := range nodes {
-		if nodes[i].Executor == nil || nodes[i].Executor.Name != executormeta.ExecutorNameExtension {
+		if nodes[i].Executor == nil {
 			continue
 		}
-		if err := v.validateExtensionExecutor(ctx, &nodes[i]); err != nil {
+		var err *tidcommon.ServiceError
+		switch nodes[i].Executor.Name {
+		case executormeta.ExecutorNameExtension:
+			err = v.validateExtensionExecutor(ctx, &nodes[i])
+		case executormeta.ExecutorNameExtensionAuthentication:
+			err = v.validateExtensionAuthenticationExecutor(ctx, &nodes[i])
+		case executormeta.ExecutorNameExtensionFederation:
+			err = v.validateExtensionFederationExecutor(ctx, &nodes[i])
+		}
+		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateExtensionAuthenticationExecutor applies the extension step's property rule to an extension
+// authentication step and checks that its authentication endpoint connection exists.
+func (v *flowValidator) validateExtensionAuthenticationExecutor(
+	ctx context.Context, node *providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	return v.validateExtensionConnectionStep(ctx, node, providers.IDPTypeExtensionAuthentication,
+		tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.extension_authentication_connection_not_found_description",
+			DefaultValue: "Node '{{param(nodeID)}}': authentication endpoint connection " +
+				"'{{param(connectionID)}}' does not exist",
+		})
+}
+
+// validateExtensionFederationExecutor applies the extension step's property rule to an extension federation
+// step and checks that its Identity Provider (Custom) connection exists.
+func (v *flowValidator) validateExtensionFederationExecutor(
+	ctx context.Context, node *providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	return v.validateExtensionConnectionStep(ctx, node, providers.IDPTypeExtensionFederation,
+		tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.extension_federation_connection_not_found_description",
+			DefaultValue: "Node '{{param(nodeID)}}': Identity Provider (Custom) connection " +
+				"'{{param(connectionID)}}' does not exist",
+		})
+}
+
+// validateExtensionConnectionStep applies the extension step's property rule to a step that calls an
+// identity-provider-backed connection, and checks that the connection exists and is of the given type. missing
+// is the error of one that does not.
+func (v *flowValidator) validateExtensionConnectionStep(
+	ctx context.Context, node *providers.NodeDefinition, idpType providers.IDPType, missing tidcommon.I18nMessage,
+) *tidcommon.ServiceError {
+	props, invalidProperty := common.ParseExtensionProperties(node.Properties)
+	if invalidProperty != "" {
+		return v.invalidExecutorPropertyError(node, invalidProperty)
+	}
+	if v.idpProvider == nil {
+		return nil
+	}
+	connection, svcErr := v.idpProvider.GetIdentityProvider(security.WithRuntimeContext(ctx), props.ConnectionID)
+	if svcErr != nil && svcErr.Type == tidcommon.ServerErrorType {
+		return &tidcommon.InternalServerError
+	}
+	if svcErr != nil || connection == nil || connection.Type != idpType {
+		missing.Params = map[string]string{
+			"nodeID":       node.ID,
+			"connectionID": props.ConnectionID,
+			"propertyKey":  common.NodePropertyConnectionID,
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, missing)
 	}
 	return nil
 }
@@ -1996,16 +2062,7 @@ func (v *flowValidator) validateExtensionExecutor(
 ) *tidcommon.ServiceError {
 	props, invalidProperty := common.ParseExtensionProperties(node.Properties)
 	if invalidProperty != "" {
-		return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
-			Key: "error.flowmgtservice.invalid_executor_property_value_description",
-			DefaultValue: "Node '{{param(nodeID)}}': executor '{{param(executorName)}}' " +
-				"has an invalid value for property '{{param(propertyKey)}}'",
-			Params: map[string]string{
-				"nodeID":       node.ID,
-				"executorName": node.Executor.Name,
-				"propertyKey":  invalidProperty,
-			},
-		})
+		return v.invalidExecutorPropertyError(node, invalidProperty)
 	}
 	_, svcErr := v.httpConnectionProvider.GetHTTPConnection(ctx, props.ConnectionID)
 	if svcErr == nil {
@@ -2105,6 +2162,38 @@ func (v *flowValidator) missingRoles(ctx context.Context, roleIDs []string) ([]s
 		_, found := roles[id]
 		return found
 	}), nil
+}
+
+// invalidExecutorPropertyError returns the error that refuses node for an unusable value of property.
+func (v *flowValidator) invalidExecutorPropertyError(node *providers.NodeDefinition,
+	property string) *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+		Key: "error.flowmgtservice.invalid_executor_property_value_description",
+		DefaultValue: "Node '{{param(nodeID)}}': executor '{{param(executorName)}}' " +
+			"has an invalid value for property '{{param(propertyKey)}}'",
+		Params: map[string]string{
+			"nodeID":       node.ID,
+			"executorName": node.Executor.Name,
+			"propertyKey":  property,
+		},
+	})
+}
+
+// validateCredentialInputs refuses a credentials step that declares a credential input named after a
+// credential type reserved for internal use, which would let the user select that mechanism.
+func (v *flowValidator) validateCredentialInputs(node *providers.NodeDefinition) *tidcommon.ServiceError {
+	for _, input := range node.Executor.Inputs {
+		if !input.IsSensitive() || !authnprovidercm.IsReservedCredentialType(input.Identifier) {
+			continue
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.reserved_credential_input_description",
+			DefaultValue: "Node '{{param(nodeID)}}': input '{{param(inputIdentifier)}}' names a " +
+				"credential type reserved for internal use",
+			Params: map[string]string{"nodeID": node.ID, "inputIdentifier": input.Identifier},
+		})
+	}
+	return nil
 }
 
 // validateAccountLinkingExecutor checks that a linking node has an onIncomplete prompt whose

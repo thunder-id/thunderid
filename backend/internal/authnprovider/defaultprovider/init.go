@@ -29,8 +29,9 @@ func Initialize(entitySvc entity.EntityServiceInterface,
 	openid4vpSvc openid4vp.OpenID4VPServiceInterface,
 	totpSvc totp.TOTPServiceInterface,
 	federatedAuths map[providers.IDPType]authncommon.FederatedAuthenticator,
+	extensionAuth authncommon.ExtensionVerifiedAuthenticator,
 	governance identitygovernance.IdentityGovernanceServiceInterface,
 	verification attributeverification.AttributeVerificationServiceInterface) providers.AuthnProviderInterface {
 	return newDefaultAuthnProvider(entitySvc, passkeySvc, otpSvc, magicLinkSvc, openid4vpSvc, totpSvc,
-		federatedAuths, governance, verification)
+		federatedAuths, extensionAuth, governance, verification)
 }

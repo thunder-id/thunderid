@@ -116,7 +116,7 @@ func (s *HTTPConnectionMappingTestSuite) TestMaskedPasswordOrTokenIsRefused() {
 				_, err := mapRequest(httpConnectionRequest{Name: "Risk", URL: "https://risk.example.com",
 					Authentication: auth})
 				s.Require().ErrorIs(err, errInvalidHTTPAuthentication)
-				s.Equal(httpconnection.ErrorInvalidAuthentication.Code, senderMappingServiceError(err).Code)
+				s.Equal(httpconnection.ErrorInvalidAuthentication.Code, mappingServiceError(err).Code)
 			})
 		}
 	}

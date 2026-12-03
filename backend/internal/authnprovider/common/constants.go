@@ -33,6 +33,25 @@ func IsFederatedToken(token any) bool {
 	return idpID != "" && sub != ""
 }
 
+// AccountLinkingFilters returns the account-linking filters a token carries, or nil when it carries none. A token
+// decoded from JSON holds them as []interface{}.
+func AccountLinkingFilters(token map[string]interface{}) []map[string]interface{} {
+	switch raw := token[AccountLinkingFiltersKey].(type) {
+	case []map[string]interface{}:
+		return raw
+	case []interface{}:
+		filters := make([]map[string]interface{}, 0, len(raw))
+		for _, entry := range raw {
+			if filter, ok := entry.(map[string]interface{}); ok && len(filter) > 0 {
+				filters = append(filters, filter)
+			}
+		}
+		return filters
+	default:
+		return nil
+	}
+}
+
 // IsFederatedCredential reports whether the credentials authenticate a federated identity: an external
 // provider's authorization code or a verified presentation. Both resolve through recorded links.
 func IsFederatedCredential(credentials map[string]interface{}) bool {
@@ -94,6 +113,9 @@ const (
 	CredentialTypeClientSecret = "clientSecret"
 	// CredentialTypeFlowSecret is the flow secret authenticating flow initiation.
 	CredentialTypeFlowSecret = "flowSecret"
+	// CredentialTypeExtensionVerifiedEntityID identifies an entity an extension auth resolver
+	// resolved from an external service's verified answer.
+	CredentialTypeExtensionVerifiedEntityID = "extensionVerifiedEntityID"
 )
 
 // InternalCredentialTypes are the credential types providers dispatch on by key name. Every
@@ -107,6 +129,7 @@ var InternalCredentialTypes = []string{
 	CredentialTypeFederated,
 	CredentialTypeMagicLink,
 	CredentialTypeOpenID4VP,
+	CredentialTypeExtensionVerifiedEntityID,
 }
 
 // SystemCredentialTypes are machine credentials of an application or agent. The entity layer

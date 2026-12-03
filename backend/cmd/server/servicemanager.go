@@ -25,6 +25,7 @@ import (
 	authncm "github.com/thunder-id/thunderid/internal/authn/common"
 	authnconfig "github.com/thunder-id/thunderid/internal/authn/config"
 	authnConsent "github.com/thunder-id/thunderid/internal/authn/consent"
+	"github.com/thunder-id/thunderid/internal/authn/extensionauth"
 	"github.com/thunder-id/thunderid/internal/authn/github"
 	"github.com/thunder-id/thunderid/internal/authn/google"
 	"github.com/thunder-id/thunderid/internal/authn/magiclink"
@@ -400,6 +401,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	oidcAuthnService := authnOIDC.Initialize(oauthAuthnService, jwtService)
 	googleAuthnService := google.Initialize(oidcAuthnService, jwtService)
 	githubAuthnService := github.Initialize(oauthAuthnService, outboundClients)
+	extensionAuthnService := extensionauth.Initialize(idpService)
 
 	federatedAuths := map[providers.IDPType]authncm.FederatedAuthenticator{
 		providers.IDPTypeOAuth:  oauthAuthnService,
@@ -436,8 +438,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			ouService, ouAuthzService, idpService, sharingService, runtimeStoreProvider, exporters)
 
 	defaultProvider := defaultprovider.Initialize(entityService, passkeyService,
-		otpCoreService, magicLinkService, openid4vpSvc, totpService, federatedAuths, governanceService,
-		attributeVerificationService)
+		otpCoreService, magicLinkService, openid4vpSvc, totpService, federatedAuths, extensionAuthnService,
+		governanceService, attributeVerificationService)
 
 	customProviders := map[string]providers.CustomAuthnProvider{}
 	restCfg := runtime.Config.AuthnProvider.Rest
@@ -515,6 +517,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			CriteriaRevoker:        revocationSvc,
 			ResourceMgtService:     resourceService,
 			HTTPConnectionProvider: httpConnectionService,
+			ExtensionAuthnService:  extensionAuthnService,
 			ObservabilitySvc:       observabilitySvc,
 			IdentityGovernance:     governanceProvider,
 			AttributeVerification:  attributeVerificationService,

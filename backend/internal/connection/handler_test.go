@@ -5,6 +5,7 @@ package connection
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -331,6 +332,52 @@ func (s *HandlerTestSuite) TestCreateSenderUnsupportedAuthenticationTypeIsBadReq
 	s.Contains(rr.Body.String(), ErrorInvalidAuthenticationType.Code)
 	// The request never reached the service: it was rejected while being mapped.
 	s.mockNotif.AssertNotCalled(s.T(), "CreateSender", mock.Anything, mock.Anything)
+}
+
+func (s *HandlerTestSuite) TestCreateCustomIdentityProviderReturnsTheConnectionWithItsSecretMasked() {
+	body, err := json.Marshal(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: testInitiateURL, URL: testAuthenticateURL,
+		Authentication: basicAuthRequest("svc", "s3cret")})
+	s.Require().NoError(err)
+	s.mockIDP.On("CreateIdentityProvider", mock.Anything, mock.MatchedBy(func(dto *providers.IDPDTO) bool {
+		return dto.Type == providers.IDPTypeExtensionFederation &&
+			idp.GetPropertyValue(dto.Properties, idp.PropInitiateURL) == testInitiateURL
+	})).Return(func(_ context.Context, dto *providers.IDPDTO) *providers.IDPDTO {
+		created := *dto
+		created.ID = testFederationID
+		return &created
+	}, (*tidcommon.ServiceError)(nil))
+
+	req := httptest.NewRequest(http.MethodPost, "/connections/"+customIdentityProviderVendorName,
+		bytes.NewReader(body))
+	rr := httptest.NewRecorder()
+	createHandler(s.handler, extensionFederationToIDPDTO, extensionFederationFromIDPDTO)(rr, req)
+
+	s.Equal(http.StatusCreated, rr.Code)
+	var resp extensionFederationConnectionResponse
+	s.Require().NoError(json.NewDecoder(rr.Body).Decode(&resp))
+	s.Equal(testFederationID, resp.ID)
+	s.Equal(customIdentityProviderVendorName, resp.Type)
+	s.Equal(testInitiateURL, resp.InitiateURL)
+	s.Equal(testAuthenticateURL, resp.URL)
+	s.Equal(maskedSecretValue, resp.Authentication.Properties[outboundauth.FieldBasicPassword])
+	s.NotContains(rr.Body.String(), "s3cret")
+}
+
+func (s *HandlerTestSuite) TestCreateCustomIdentityProviderUnsupportedAuthenticationTypeIsBadRequest() {
+	body, err := json.Marshal(extensionFederationConnectionRequest{
+		Name: "Partner directory", InitiateURL: testInitiateURL, URL: testAuthenticateURL,
+		Authentication: &outboundauth.Authentication{Type: "bearer"}})
+	s.Require().NoError(err)
+
+	req := httptest.NewRequest(http.MethodPost, "/connections/"+customIdentityProviderVendorName,
+		bytes.NewReader(body))
+	rr := httptest.NewRecorder()
+	createHandler(s.handler, extensionFederationToIDPDTO, extensionFederationFromIDPDTO)(rr, req)
+
+	s.Equal(http.StatusBadRequest, rr.Code)
+	s.Contains(rr.Body.String(), ErrorInvalidAuthenticationType.Code)
+	s.mockIDP.AssertNotCalled(s.T(), "CreateIdentityProvider", mock.Anything, mock.Anything)
 }
 
 func (s *HandlerTestSuite) TestUpdateSenderUnsupportedAuthenticationTypeIsBadRequest() {

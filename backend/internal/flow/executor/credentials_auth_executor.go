@@ -11,6 +11,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/entitytype"
@@ -101,6 +102,16 @@ func (b *credentialsAuthExecutor) Execute(ctx *providers.NodeContext) (*provider
 		return execResp, nil
 	}
 
+	// A flow saved before reserved credential types were refused on save fails authentication, as it did
+	// when the authentication provider refused the type.
+	if reserved := b.reservedCredentialInput(ctx); reserved != "" {
+		logger.Debug(ctx.Context, "Credentials step declares a reserved credential type as an input",
+			log.String("credentialType", reserved))
+		execResp.Status = providers.ExecFailure
+		execResp.Error = errForEntityCategory(ErrEntityAuthFailed, entitytype.TypeCategoryUser)
+		return execResp, nil
+	}
+
 	// TODO: Should handle client errors here. Service should return a ServiceError and
 	//  client errors should be appended as a failure.
 	//  For the moment handling returned error as a authentication failure.
@@ -160,6 +171,17 @@ func (b *credentialsAuthExecutor) preResolvedUserID(ctx *providers.NodeContext) 
 		return userID
 	}
 	return ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID]
+}
+
+// reservedCredentialInput returns the reserved credential type a credential input names, which would let the
+// user select that mechanism, or "" when none does.
+func (b *credentialsAuthExecutor) reservedCredentialInput(ctx *providers.NodeContext) string {
+	for _, input := range b.getCredentialInputs(ctx) {
+		if authnprovidercm.IsReservedCredentialType(input.Identifier) {
+			return input.Identifier
+		}
+	}
+	return ""
 }
 
 // authenticateUser perform authentication based on the provided identifying and
