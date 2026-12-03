@@ -293,6 +293,24 @@ func (suite *OpenID4VPServiceTestSuite) TestNewServiceValidation() {
 	suite.Equal(testResponseURL, svc.responseURL)
 }
 
+func (suite *OpenID4VPServiceTestSuite) TestPollInterval() {
+	svc := &openid4vpService{cfg: engineconfig.OpenID4VPConfig{
+		Polling: engineconfig.OpenID4VPPollingConfig{PendingIntervalSeconds: 5, ActiveIntervalSeconds: 2},
+	}}
+	for status, expected := range map[Status]time.Duration{
+		StatusPending:        5 * time.Second,
+		StatusStarted:        2 * time.Second,
+		StatusReceived:       2 * time.Second,
+		StatusVerified:       2 * time.Second,
+		StatusUserCodeIssued: 0,
+		StatusCompleted:      0,
+		StatusFailed:         0,
+		StatusExpired:        0,
+	} {
+		suite.Equal(expected, svc.PollInterval(status), string(status))
+	}
+}
+
 func (suite *OpenID4VPServiceTestSuite) TestInitiateStoresPendingState() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)

@@ -4,6 +4,9 @@
 package executor
 
 import (
+	"strconv"
+	"time"
+
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/flow/common"
@@ -105,10 +108,12 @@ func (e *openid4vpVerifier) initiate(
 	}
 
 	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = init.State
-	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI)
+	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI,
+		init.ExpiresAt, e.service.PollInterval(openid4vp.StatusPending))
 	if init.Binding != "" {
 		execResp.AdditionalData[common.DataOpenID4VPBinding] = init.Binding
 	}
+
 	execResp.Status = providers.ExecUserInputRequired
 	return execResp, nil
 }
@@ -132,10 +137,19 @@ func requireUserCodeConfirmation(ctx *providers.NodeContext) bool {
 }
 
 // setQRData populates the QR / deep-link payload for the client.
-func setQRData(execResp *providers.ExecutorResponse, clientID, requestURI, walletURI string) {
+func setQRData(execResp *providers.ExecutorResponse, clientID, requestURI, walletURI string, expiresAt time.Time,
+	pollInterval time.Duration) {
 	execResp.AdditionalData[common.DataOpenID4VPClientID] = clientID
 	execResp.AdditionalData[common.DataOpenID4VPRequestURI] = requestURI
 	execResp.AdditionalData[common.DataOpenID4VPWalletURI] = walletURI
+
+	execResp.AdditionalData[common.DataOpenID4VPRequestURIExpiresAt] = expiresAt.UTC().Format(time.RFC3339)
+	setPollInterval(execResp, pollInterval)
+}
+
+// setPollInterval tells the client how long to wait before polling again, with 0 meaning stop polling.
+func setPollInterval(execResp *providers.ExecutorResponse, pollInterval time.Duration) {
+	execResp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds] = strconv.Itoa(int(pollInterval.Seconds()))
 }
 
 // poll checks the request result, completing, failing, or continuing to wait.
@@ -179,7 +193,8 @@ func (e *openid4vpVerifier) poll(
 		// the state, re-emit the QR data so the wait view keeps rendering it across polls, and keep
 		// the client polling.
 		execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
-		setQRData(execResp, rs.ClientID, rs.RequestURI, rs.WalletURI)
+		setQRData(execResp, rs.ClientID, rs.RequestURI, rs.WalletURI,
+			rs.ExpiresAt, e.service.PollInterval(rs.Status))
 		execResp.Status = providers.ExecUserInputRequired
 	}
 	return execResp, nil
@@ -225,6 +240,7 @@ func (e *openid4vpVerifier) requestUserCode(
 ) {
 	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
 	execResp.AdditionalData[common.DataOpenID4VPUserCodeRequired] = dataValueTrue
+	setPollInterval(execResp, e.service.PollInterval(openid4vp.StatusUserCodeIssued))
 	execResp.Inputs = e.GetDefaultInputs()
 	execResp.Error = svcErr
 	execResp.Status = providers.ExecUserInputRequired
@@ -258,7 +274,7 @@ func (e *openid4vpVerifier) authenticate(
 	}
 
 	authUser, authenticatedClaims, svcErr := e.authnProvider.AuthenticateUser(
-		ctx.Context, identifiers, credentials, nil, nil, execResp.AuthUser)
+		ctx.Context, identifiers, credentials, nil, core.BuildProviderMetadata(ctx), execResp.AuthUser)
 	execResp.AuthUser = authUser
 	if svcErr != nil {
 		logger.Debug(ctx.Context, "OpenID4VP authentication through provider failed",

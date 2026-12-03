@@ -178,21 +178,26 @@ func (suite *OpenID4VPInitTestSuite) TestInitializeSuccess() {
 	}
 }
 
-// Initialize fills TTLs and attempt limits left unset, and keeps configured values.
+// Initialize fills TTLs, attempt limits and polling intervals left unset, and keeps configured values.
 func (suite *OpenID4VPInitTestSuite) TestApplyDefaults() {
 	cfg := applyDefaults(engineconfig.OpenID4VPConfig{})
 	suite.Equal(defaultStateTTLSeconds, cfg.StateTTLSeconds)
 	suite.Equal(defaultResponseCodeTTLSeconds, cfg.ResponseCodeTTLSeconds)
 	suite.Equal(defaultUserCodeTTLSeconds, cfg.UserCodeTTLSeconds)
 	suite.Equal(defaultUserCodeMaxAttempts, cfg.UserCodeMaxAttempts)
+	suite.Equal(defaultPendingIntervalSeconds, cfg.Polling.PendingIntervalSeconds)
+	suite.Equal(defaultActiveIntervalSeconds, cfg.Polling.ActiveIntervalSeconds)
 
 	cfg = applyDefaults(engineconfig.OpenID4VPConfig{
 		StateTTLSeconds: 10, ResponseCodeTTLSeconds: 11, UserCodeTTLSeconds: 12, UserCodeMaxAttempts: 5,
+		Polling: engineconfig.OpenID4VPPollingConfig{PendingIntervalSeconds: 6, ActiveIntervalSeconds: 7},
 	})
 	suite.Equal(10, cfg.StateTTLSeconds)
 	suite.Equal(11, cfg.ResponseCodeTTLSeconds)
 	suite.Equal(12, cfg.UserCodeTTLSeconds)
 	suite.Equal(5, cfg.UserCodeMaxAttempts)
+	suite.Equal(6, cfg.Polling.PendingIntervalSeconds)
+	suite.Equal(7, cfg.Polling.ActiveIntervalSeconds)
 }
 
 // The service built by Initialize uses the defaults when the configuration omits them.

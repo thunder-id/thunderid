@@ -398,6 +398,16 @@ type OpenID4VPConfig struct {
 	// pointer means "not set" and keeps the default.
 	EnforceKeyBinding *bool                `yaml:"enforce_key_binding" json:"enforce_key_binding"`
 	TrustedAnchors    []TrustedAnchorEntry `yaml:"trusted_anchors" json:"trusted_anchors"` //nolint:lll
+	// Polling holds the intervals clients are told to use while waiting on a request.
+	Polling OpenID4VPPollingConfig `yaml:"polling" json:"polling"`
+}
+
+// OpenID4VPPollingConfig holds the intervals clients are told to use while waiting on a request.
+type OpenID4VPPollingConfig struct {
+	// PendingIntervalSeconds applies until the wallet fetches the request.
+	PendingIntervalSeconds int `yaml:"pending_interval_seconds" json:"pending_interval_seconds"`
+	// ActiveIntervalSeconds applies once the wallet has engaged with the request.
+	ActiveIntervalSeconds int `yaml:"active_interval_seconds" json:"active_interval_seconds"`
 }
 
 // TrustedAnchorEntry is a trust anchor (root CA) whose PEM certificate roots the

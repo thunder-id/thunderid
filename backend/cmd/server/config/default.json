@@ -351,6 +351,10 @@
     "response_code_ttl_seconds": 30,
     "user_code_ttl_seconds": 120,
     "user_code_max_attempts": 2,
+    "polling": {
+      "pending_interval_seconds": 5,
+      "active_interval_seconds": 2
+    },
     "enforce_key_binding": true,
     "trusted_anchors": []
   },

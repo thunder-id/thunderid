@@ -41,6 +41,8 @@ type OpenID4VPServiceInterface interface {
 	Authenticate(ctx context.Context, cred *authncommon.OpenID4VPCredential) (
 		*authncommon.AuthnResult, *tidcommon.ServiceError,
 	)
+	// PollInterval returns how long a UI should wait before polling again, or 0 when it should not poll.
+	PollInterval(status Status) time.Duration
 }
 
 var _ OpenID4VPServiceInterface = (*openid4vpService)(nil)
@@ -54,11 +56,18 @@ const (
 	maxSwapRetries = 2
 	// defaultWalletURI is the wallet deep link base used when the verifier configures none.
 	defaultWalletURI = "openid4vp://"
-	// Defaults applied when the configuration leaves a TTL or attempt limit unset.
-	defaultStateTTLSeconds        = 300
+	// Defaults applied when the configuration leaves a TTL, attempt limit or polling interval unset.
+	defaultStateTTLSeconds = 300
+	// defaultResponseCodeTTLSeconds is the TTL for a response_code issued by the wallet.
 	defaultResponseCodeTTLSeconds = 30
-	defaultUserCodeTTLSeconds     = 120
-	defaultUserCodeMaxAttempts    = 2
+	// defaultUserCodeTTLSeconds is the TTL for the user code.
+	defaultUserCodeTTLSeconds = 120
+	// defaultUserCodeMaxAttempts is the maximum number of attempts for the user code.
+	defaultUserCodeMaxAttempts = 2
+	// defaultPendingIntervalSeconds is the polling interval for pending requests.
+	defaultPendingIntervalSeconds = 5
+	// defaultActiveIntervalSeconds is the polling interval for active requests.
+	defaultActiveIntervalSeconds = 2
 )
 
 // openid4vpService drives the OpenID4VP verifier: issues signed requests, verifies encrypted responses.
@@ -330,6 +339,18 @@ func (s *openid4vpService) Authenticate(_ context.Context, cred *authncommon.Ope
 		Token:               map[string]interface{}{"sub": cred.Subject},
 		AuthenticatedClaims: claims,
 	}, nil
+}
+
+// PollInterval returns how long a client should wait before polling again, or 0 when it should not poll.
+func (s *openid4vpService) PollInterval(status Status) time.Duration {
+	switch status {
+	case StatusPending:
+		return time.Duration(s.cfg.Polling.PendingIntervalSeconds) * time.Second
+	case StatusStarted, StatusReceived, StatusVerified:
+		return time.Duration(s.cfg.Polling.ActiveIntervalSeconds) * time.Second
+	default:
+		return 0
+	}
 }
 
 // resolveVerifierClientConfig fetches the verifier client configuration for verifierID and builds its
