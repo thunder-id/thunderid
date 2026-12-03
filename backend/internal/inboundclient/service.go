@@ -1109,6 +1109,10 @@ func validateTokenEndpointAuthMethod(p *providers.OAuthProfile, hasClientSecret 
 		if slices.Contains(p.GrantTypes, string(providers.GrantTypeJWTBearer)) {
 			return ErrOAuthClientJWTBearerCannotUseNoneAuth
 		}
+		// CIBA lets the client start an authentication request for a user, so it requires a confidential client.
+		if slices.Contains(p.GrantTypes, string(providers.GrantTypeCIBA)) {
+			return ErrOAuthClientCIBACannotUseNoneAuth
+		}
 		// Requesting ID-JAGs is likewise restricted to confidential clients.
 		if p.Token != nil && p.Token.IDJAG != nil && p.Token.IDJAG.Enabled {
 			return ErrOAuthClientIDJAGCannotUseNoneAuth

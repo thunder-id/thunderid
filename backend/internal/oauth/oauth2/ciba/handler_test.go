@@ -117,6 +117,25 @@ func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_UnauthorizedClientMapsTo4
 	suite.Equal(oauth2const.ErrorUnauthorizedClient, body["error"])
 }
 
+func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_InvalidClientMapsTo401() {
+	client := &clientauth.OAuthClientInfo{
+		ClientID: "client-1",
+		OAuthApp: &providers.OAuthClient{ClientID: "client-1"},
+	}
+	suite.mockService.EXPECT().InitiateBackchannelAuth(mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, &CIBAError{Code: oauth2const.ErrorInvalidClient, Message: "confidential client required"})
+
+	req := suite.newAuthRequest("login_hint=alice&scope=openid", client)
+	w := httptest.NewRecorder()
+
+	suite.handler.HandleBackchannelAuthRequest(w, req)
+
+	suite.Equal(http.StatusUnauthorized, w.Code)
+	var body map[string]string
+	suite.NoError(json.NewDecoder(w.Body).Decode(&body))
+	suite.Equal(oauth2const.ErrorInvalidClient, body["error"])
+}
+
 func (suite *CIBAHandlerTestSuite) TestBackchannelAuth_ZeroHints() {
 	client := &clientauth.OAuthClientInfo{
 		ClientID: "client-1",

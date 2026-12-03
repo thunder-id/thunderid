@@ -1105,6 +1105,28 @@ func (suite *InboundClientServiceTestSuite) TestValidateTokenEndpointAuthMethod_
 	assert.ErrorIs(suite.T(), err, ErrOAuthClientJWTBearerCannotUseNoneAuth)
 }
 
+func (suite *InboundClientServiceTestSuite) TestValidateTokenEndpointAuthMethod_NoneCIBARejected() {
+	p := &providers.OAuthProfile{
+		TokenEndpointAuthMethod: "none",
+		PublicClient:            true,
+		GrantTypes: []string{
+			string(providers.GrantTypeAuthorizationCode),
+			string(providers.GrantTypeCIBA),
+		},
+	}
+	err := validateTokenEndpointAuthMethod(p, false)
+	assert.ErrorIs(suite.T(), err, ErrOAuthClientCIBACannotUseNoneAuth)
+}
+
+func (suite *InboundClientServiceTestSuite) TestValidateTokenEndpointAuthMethod_ClientSecretCIBAAllowed() {
+	p := &providers.OAuthProfile{
+		TokenEndpointAuthMethod: "client_secret_basic",
+		GrantTypes:              []string{string(providers.GrantTypeCIBA)},
+	}
+	err := validateTokenEndpointAuthMethod(p, true)
+	assert.NoError(suite.T(), err)
+}
+
 func (suite *InboundClientServiceTestSuite) TestValidateTokenEndpointAuthMethod_NoneIDJAGConfigRejected() {
 	p := &providers.OAuthProfile{
 		TokenEndpointAuthMethod: "none",

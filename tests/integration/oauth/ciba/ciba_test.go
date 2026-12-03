@@ -54,6 +54,11 @@ const (
 	// cibaNoGrantClientID/Secret is an application without the CIBA grant type.
 	cibaNoGrantClientID     = "ciba_test_client_no_grant"
 	cibaNoGrantClientSecret = "ciba_test_secret_no_grant"
+	// cibaPublicClientID is a public application that holds the CIBA grant type.
+	cibaPublicClientID = "ciba_test_client_public"
+	// cibaUpdateClientID/Secret is a CIBA application that a test tries to update into a public client.
+	cibaUpdateClientID     = "ciba_test_client_update"
+	cibaUpdateClientSecret = "ciba_test_secret_update"
 	// cibaIDHintClientID/Secret is bound to a flow whose identify node resolves directly by user ID,
 	// so it can be driven purely via id_token_hint.
 	cibaIDHintClientID     = "ciba_test_client_idhint"
@@ -593,6 +598,70 @@ func (ts *CIBATestSuite) TestCIBAAuthReqIDNotTransferableAcrossClients() {
 	ts.Require().Equal(http.StatusBadRequest, noGrantStatus)
 	ts.Require().Equal("unauthorized_client", noGrantResp.ErrorCode,
 		"a client without the CIBA grant type must be rejected before any flow is initiated")
+}
+
+// TestCIBAPublicClientCannotBeSaved verifies that an application cannot be saved as a public client
+// that holds the CIBA grant type.
+func (ts *CIBATestSuite) TestCIBAPublicClientCannotBeSaved() {
+	appID, err := testutils.CreateApplication(testutils.Application{
+		OUID:       ts.ouID,
+		Name:       "CIBAPublicTestApp",
+		Type:       "browser",
+		AuthFlowID: ts.flowID,
+		InboundAuthConfig: []map[string]interface{}{
+			{
+				"type": "oauth2",
+				"config": map[string]interface{}{
+					"clientId":                cibaPublicClientID,
+					"redirectUris":            []string{"https://localhost:3000/callback"},
+					"grantTypes":              []string{"authorization_code", cibaGrantType},
+					"responseTypes":           []string{"code"},
+					"tokenEndpointAuthMethod": "none",
+					"publicClient":            true,
+					"pkceRequired":            true,
+				},
+			},
+		},
+	})
+	if appID != "" {
+		_ = testutils.DeleteApplication(appID)
+	}
+	ts.Require().Error(err, "a public client must not be saved with the CIBA grant type")
+	ts.Contains(err.Error(), "got 400")
+	ts.Contains(err.Error(), "requires a confidential client")
+}
+
+// TestCIBAApplicationCannotBeUpdatedToPublicClient verifies that an existing CIBA application cannot be
+// updated into a public client.
+func (ts *CIBATestSuite) TestCIBAApplicationCannotBeUpdatedToPublicClient() {
+	appID := ts.createCIBAApp("CIBAUpdateToPublicApp", cibaUpdateClientID, cibaUpdateClientSecret,
+		[]string{cibaGrantType}, ts.flowID)
+	defer func() { _ = testutils.DeleteApplication(appID) }()
+
+	err := testutils.UpdateApplication(appID, testutils.Application{
+		OUID:             ts.ouID,
+		Name:             "CIBAUpdateToPublicApp",
+		Type:             "fullstack",
+		AuthFlowID:       ts.flowID,
+		AllowedUserTypes: []string{"ciba-test-person"},
+		InboundAuthConfig: []map[string]interface{}{
+			{
+				"type": "oauth2",
+				"config": map[string]interface{}{
+					"clientId":                cibaUpdateClientID,
+					"redirectUris":            []string{"https://localhost:3000"},
+					"grantTypes":              []string{"authorization_code", cibaGrantType},
+					"responseTypes":           []string{"code"},
+					"tokenEndpointAuthMethod": "none",
+					"publicClient":            true,
+					"pkceRequired":            true,
+				},
+			},
+		},
+	})
+	ts.Require().Error(err, "an application must not be updated into a public client with the CIBA grant type")
+	ts.Contains(err.Error(), "status 400")
+	ts.Contains(err.Error(), "requires a confidential client")
 }
 
 // TestCIBABindingMessageDeliveredToUser verifies that a client-supplied binding_message reaches the

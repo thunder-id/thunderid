@@ -107,7 +107,10 @@ func (h *cibaHandler) HandleBackchannelAuthRequest(w http.ResponseWriter, r *htt
 // writeCIBAError maps a CIBAError to the appropriate HTTP status code and writes the JSON response.
 func writeCIBAError(ctx context.Context, w http.ResponseWriter, cibaErr *CIBAError) {
 	statusCode := http.StatusBadRequest
-	if cibaErr.Code == oauth2const.ErrorServerError {
+	switch cibaErr.Code {
+	case oauth2const.ErrorInvalidClient:
+		statusCode = http.StatusUnauthorized
+	case oauth2const.ErrorServerError:
 		statusCode = http.StatusInternalServerError
 	}
 	utils.WriteJSONError(ctx, w, cibaErr.Code, cibaErr.Message, statusCode, nil)
