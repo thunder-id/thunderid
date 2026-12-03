@@ -616,6 +616,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// OAuth client.
 	fatalOnError(ctx, logger, executor.SetActorProvider(execRegistry, actorProvider),
 		"Failed to inject the actor provider into the flow executors")
+	// The session management API reads the logos of the agents shown with each session through it too.
+	fatalOnError(ctx, logger, flowsession.SetActorProvider(sessionService, actorProvider),
+		"Failed to inject the actor provider into the session service")
 
 	// Initialize flow metadata service
 	_ = flowmeta.Initialize(mux, actorProvider, ouProvider, designResolveService, i18nService, serverConfigService)

@@ -23,7 +23,9 @@ type SessionView struct {
 	Participants    []struct {
 		AppID        string `json:"appId"`
 		OUID         string `json:"ouId"`
+		Type         string `json:"type"`
 		AppName      string `json:"appName"`
+		AppLogoURL   string `json:"appLogoUrl"`
 		Credentials  string `json:"credentials"`
 		Notification string `json:"notification"`
 		Channel      string `json:"channel"`

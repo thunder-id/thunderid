@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * An application that has joined an SSO session under an organization unit. An application signed in
+ * An application or an agent that has joined an SSO session under an organization unit. One signed in
  * under two organization units is two participants.
  *
  * @public
@@ -10,6 +10,7 @@
 export interface SessionParticipant {
   appId: string;
   ouId?: string;
+  type?: 'app' | 'agent';
   appName?: string;
   appLogoUrl?: string;
   firstJoinedAt: string;

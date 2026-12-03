@@ -15,14 +15,15 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // Initialize builds the SSO session Service and the hook that installs its termination listener, and
 // registers the session management routes on mux. Store construction stays inside this package: callers
 // receive only the Service and never hold a store. The session timeouts are read from the "session"
 // server-config section on every use, so a change applies without a restart. The entity and entity type
-// services resolve the display names of the users and agents shown with each session; the application
-// service, which is built later, is injected with SetApplicationProvider.
+// services resolve the display names of the users and agents shown with each session; the application service
+// and the actor provider, which are built later, are injected with SetApplicationProvider and SetActorProvider.
 func Initialize(mux *http.ServeMux, dbProvider provider.DBProviderInterface, deploymentID string,
 	serverConfig serverconfig.ServerConfigService, cfg flowconfig.Config,
 	criteriaRevoker CriteriaRevoker, ouEligibility OUEligibility,
@@ -70,6 +71,18 @@ func SetApplicationProvider(sessions Service, provider applicationProvider) erro
 		return fmt.Errorf("session service does not support application provider injection")
 	}
 	svc.apps = provider
+	return nil
+}
+
+// SetActorProvider gives the session service the actor provider, through which the session management API reads
+// the logos of the agents shown with each session. It is bound after the service, since the actor provider is built
+// later. A service that cannot take it is reported rather than left without one.
+func SetActorProvider(sessions Service, actors providers.ActorProvider) error {
+	svc, ok := sessions.(*service)
+	if !ok {
+		return fmt.Errorf("session service does not support actor provider injection")
+	}
+	svc.actors = actors
 	return nil
 }
 

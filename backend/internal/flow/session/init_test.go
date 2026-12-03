@@ -15,6 +15,7 @@ import (
 
 	flowconfig "github.com/thunder-id/thunderid/internal/flow/config"
 	"github.com/thunder-id/thunderid/internal/serverconfig"
+	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/database/providermock"
 	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
@@ -62,6 +63,21 @@ func (s *InitTestSuite) TestSetApplicationProvider_UnsupportedService() {
 	err := SetApplicationProvider(NewServiceMock(s.T()), newApplicationProviderMock(s.T()))
 
 	s.ErrorContains(err, "does not support application provider injection")
+}
+
+func (s *InitTestSuite) TestSetActorProvider() {
+	svc := &service{}
+	actors := actorprovidermock.NewActorProviderMock(s.T())
+
+	s.Require().NoError(SetActorProvider(svc, actors))
+	s.Same(actors, svc.actors)
+}
+
+// A Service that can't take the provider, such as a mock of the interface, is reported.
+func (s *InitTestSuite) TestSetActorProvider_UnsupportedService() {
+	err := SetActorProvider(NewServiceMock(s.T()), actorprovidermock.NewActorProviderMock(s.T()))
+
+	s.ErrorContains(err, "does not support actor provider injection")
 }
 
 func (s *InitTestSuite) TestInitializeTransactionerError() {

@@ -3,27 +3,25 @@
 
 import {ResourceAvatar} from '@thunderid/components';
 import {Box, IconButton, Tooltip, useTheme} from '@wso2/oxygen-ui';
-import {AppWindow, ChevronLeft, ChevronRight} from '@wso2/oxygen-ui-icons-react';
+import {AppWindow, Bot, ChevronLeft, ChevronRight} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useRef, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {SessionParticipant} from '../models/session';
 
-export interface SessionApplicationsProps {
+export interface SessionParticipantsProps {
   participants: SessionParticipant[];
   /** Icon size in pixels. */
   size: number;
 }
 
-const appLabel = (participant: SessionParticipant): string => participant.appName ?? participant.appId;
-
 // How many icons one press of a scroll arrow moves the strip by.
 const ICONS_PER_SCROLL = 3;
 
 /**
- * The applications that joined a session, as a strip of icons named by tooltips. When the
+ * The applications and agents that joined a session, as a strip of icons named by tooltips. When the
  * icons don't fit, the strip scrolls sideways, and each side that has more fades out and offers an arrow.
  */
-export default function SessionApplications({participants, size}: SessionApplicationsProps): JSX.Element | null {
+export default function SessionParticipants({participants, size}: SessionParticipantsProps): JSX.Element | null {
   const {t} = useTranslation('sessions');
   const theme = useTheme();
   const stripRef = useRef<HTMLDivElement>(null);
@@ -56,12 +54,24 @@ export default function SessionApplications({participants, size}: SessionApplica
     return null;
   }
 
+  // Says whether the participant is an application or an agent, since a logo doesn't tell them apart.
+  const participantLabel = (participant: SessionParticipant): string => {
+    const name = participant.appName ?? participant.appId;
+    if (participant.type === 'agent') {
+      return t('participants.agent', '{{name}} (agent)', {name});
+    }
+    if (participant.type === 'app') {
+      return t('participants.app', '{{name}} (application)', {name});
+    }
+    return name;
+  };
+
   const fade = theme.spacing(3);
   const arrow = (direction: 1 | -1): JSX.Element => {
     const label =
       direction < 0
-        ? t('applications.scrollLeft', 'Scroll applications left')
-        : t('applications.scrollRight', 'Scroll applications right');
+        ? t('participants.scrollLeft', 'Scroll participants left')
+        : t('participants.scrollRight', 'Scroll participants right');
     return (
       <Tooltip title={label}>
         <IconButton
@@ -93,7 +103,7 @@ export default function SessionApplications({participants, size}: SessionApplica
         ref={stripRef}
         onScroll={updateMore}
         role="region"
-        aria-label={t('details.applications', 'Active applications')}
+        aria-label={t('details.participants', 'Participants')}
         tabIndex={more.left || more.right ? 0 : undefined}
         sx={{
           display: 'flex',
@@ -110,11 +120,11 @@ export default function SessionApplications({participants, size}: SessionApplica
         }}
       >
         {participants.map((participant) => (
-          <Tooltip key={`${participant.appId}:${participant.ouId ?? ''}`} title={appLabel(participant)}>
+          <Tooltip key={`${participant.appId}:${participant.ouId ?? ''}`} title={participantLabel(participant)}>
             <Box
               role="img"
               tabIndex={0}
-              aria-label={appLabel(participant)}
+              aria-label={participantLabel(participant)}
               sx={{
                 display: 'flex',
                 flexShrink: 0,
@@ -125,7 +135,7 @@ export default function SessionApplications({participants, size}: SessionApplica
                 variant="rounded"
                 value={participant.appLogoUrl}
                 size={size}
-                fallback={<AppWindow size={size * 0.6} />}
+                fallback={participant.type === 'agent' ? <Bot size={size * 0.6} /> : <AppWindow size={size * 0.6} />}
               />
             </Box>
           </Tooltip>

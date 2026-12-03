@@ -25,6 +25,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -211,6 +212,7 @@ type service struct {
 	entities         entity.EntityServiceInterface
 	entityTypes      entitytype.EntityTypeServiceInterface
 	apps             applicationProvider
+	actors           providers.ActorProvider
 	logger           *log.Logger
 }
 
@@ -937,11 +939,11 @@ func (s *service) ListSessions(ctx context.Context, userID, appID string, limit,
 	}
 
 	displays := s.subjectDisplays(ctx, page.Sessions)
-	// A session permission doesn't let the caller read applications, so they are read as the runtime.
-	apps := s.appDisplays(security.WithRuntimeContext(ctx), page.Sessions)
+	// A session permission doesn't let the caller read participants, so they are read as the runtime.
+	participants := s.participantDisplays(security.WithRuntimeContext(ctx), page.Sessions)
 	sessions := make([]sessionResponse, 0, len(page.Sessions))
 	for _, sess := range page.Sessions {
-		sessions = append(sessions, toSessionResponse(sess, displays, apps))
+		sessions = append(sessions, toSessionResponse(sess, displays, participants))
 	}
 
 	return s.buildListResponse(sessions, page.TotalResults, "/sessions", limit, offset, extraQuery), nil
@@ -967,12 +969,11 @@ func (s *service) ListOwnSessions(ctx context.Context, limit, offset int) (
 		return nil, &tidcommon.InternalServerError
 	}
 
-	// The caller already knows who they are, so only the applications are resolved. The caller signed in to
-	// these applications but may not be allowed to read them, so they are read as the runtime.
-	apps := s.appDisplays(security.WithRuntimeContext(ctx), page.Sessions)
+	// Only the participants are resolved, as the runtime, since the caller may not be allowed to read them.
+	participants := s.participantDisplays(security.WithRuntimeContext(ctx), page.Sessions)
 	sessions := make([]sessionResponse, 0, len(page.Sessions))
 	for _, sess := range page.Sessions {
-		resp := toSessionResponse(sess, nil, apps)
+		resp := toSessionResponse(sess, nil, participants)
 		isCurrent := isCurrentSession(sess, tokenFamilyID)
 		resp.IsCurrent = &isCurrent
 		sessions = append(sessions, resp)
@@ -1172,11 +1173,11 @@ func (s *service) revocationResponse(ctx context.Context, ended []endedSession, 
 	if withDisplays {
 		displays = s.subjectDisplays(ctx, details)
 	}
-	// The caller may not be allowed to read applications, so they are read as the runtime, as in the listing.
-	apps := s.appDisplays(security.WithRuntimeContext(ctx), details)
+	// The caller may not be allowed to read participants, so they are read as the runtime, as in the listing.
+	participants := s.participantDisplays(security.WithRuntimeContext(ctx), details)
 	sessions := make([]sessionResponse, 0, len(shown))
 	for _, result := range shown {
-		sessions = append(sessions, toRevokedSessionResponse(result, displays, apps))
+		sessions = append(sessions, toRevokedSessionResponse(result, displays, participants))
 	}
 	return &sessionRevocationResponse{Sessions: sessions}
 }
@@ -1216,22 +1217,74 @@ func (s *service) subjectDisplays(ctx context.Context, sessions []sessionDetail)
 	return entitytype.ResolveEntityDisplays(ctx, subjects, s.entityTypes, s.logger)
 }
 
-// appDisplays resolves the name and logo of each distinct participating application across the sessions,
-// once per application. An application that can't be found gets neither.
-func (s *service) appDisplays(ctx context.Context, sessions []sessionDetail) map[string]appDisplay {
-	apps := make(map[string]appDisplay)
+// participantDisplays resolves each participant's category, name and logo, reading them all in one entity read.
+func (s *service) participantDisplays(ctx context.Context, sessions []sessionDetail) map[string]participantDisplay {
+	var ids []string
+	seen := make(map[string]bool)
 	for _, sess := range sessions {
 		for _, p := range sess.Participants {
-			if _, seen := apps[p.AppID]; seen {
-				continue
-			}
-			apps[p.AppID] = appDisplay{}
-			if a, svcErr := s.apps.GetApplication(ctx, p.AppID); svcErr == nil && a != nil {
-				apps[p.AppID] = appDisplay{name: a.Name, logoURL: a.LogoURL}
+			if !seen[p.AppID] {
+				seen[p.AppID] = true
+				ids = append(ids, p.AppID)
 			}
 		}
 	}
-	return apps
+	if len(ids) == 0 {
+		return nil
+	}
+	entities, err := s.entities.GetEntitiesByIDs(ctx, ids)
+	if err != nil {
+		s.logger.Warn(ctx, "Failed to read the session participants for their display names", log.Error(err))
+		return nil
+	}
+	displays := make(map[string]participantDisplay, len(entities))
+	var agents []providers.Entity
+	for _, e := range entities {
+		switch e.Category {
+		case providers.EntityCategoryApp:
+			displays[e.ID] = s.appDisplay(ctx, e.ID)
+		case providers.EntityCategoryAgent:
+			agents = append(agents, e)
+		}
+	}
+	maps.Copy(displays, s.agentDisplays(ctx, agents))
+	return displays
+}
+
+// appDisplay resolves an application's name and logo, which a failed read leaves out.
+func (s *service) appDisplay(ctx context.Context, appID string) participantDisplay {
+	a, svcErr := s.apps.GetApplication(ctx, appID)
+	if svcErr != nil || a == nil {
+		return participantDisplay{category: providers.EntityCategoryApp}
+	}
+	return participantDisplay{category: providers.EntityCategoryApp, name: a.Name, logoURL: a.LogoURL}
+}
+
+// agentDisplays names each agent by its type's display attribute, with the logo its inbound client holds.
+func (s *service) agentDisplays(ctx context.Context, agents []providers.Entity) map[string]participantDisplay {
+	if len(agents) == 0 {
+		return nil
+	}
+	names := entitytype.ResolveEntityDisplays(ctx, agents, s.entityTypes, s.logger)
+	displays := make(map[string]participantDisplay, len(agents))
+	for _, agent := range agents {
+		displays[agent.ID] = participantDisplay{
+			category: providers.EntityCategoryAgent,
+			name:     names[agent.ID],
+			logoURL:  s.agentLogoURL(ctx, agent.ID),
+		}
+	}
+	return displays
+}
+
+// agentLogoURL returns the logo the agent's inbound client holds, or "" when it holds none or can't be read.
+func (s *service) agentLogoURL(ctx context.Context, agentID string) string {
+	client, svcErr := s.actors.GetInboundClientByID(ctx, agentID)
+	if svcErr != nil || client == nil {
+		return ""
+	}
+	logoURL, _ := client.Properties[serverconst.LogoURLPropertyName].(string)
+	return logoURL
 }
 
 // isCurrentSession reports whether the session issued the caller's access token: one of its participants

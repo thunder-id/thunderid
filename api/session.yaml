@@ -33,8 +33,8 @@ paths:
       description: |
         Lists the live sessions of one user or one application, most recently active first. Exactly one
         of `userId` and `appId` is required. Requires the `org:session:view` permission, which lists only
-        the sessions with an application signed in under the organization unit the token names, with only
-        those applications. The `system` permission lists every session in the deployment. The session's own
+        the sessions with a participant signed in under the organization unit the token names, with only
+        those participants. The `system` permission lists every session in the deployment. The session's own
         fields, such as `lastActiveAt`, `lastActiveIp` and `userAgent`, describe the whole session, so they
         can come from activity under another organization unit.
       parameters:
@@ -47,7 +47,7 @@ paths:
         - in: query
           name: appId
           required: false
-          description: Lists the sessions this application has joined.
+          description: Lists the sessions this application, or this agent, has joined.
           schema:
             type: string
         - $ref: '#/components/parameters/limitQueryParam'
@@ -78,6 +78,7 @@ paths:
                     absoluteExpiresAt: "2026-09-30T16:00:00Z"
                     participants:
                       - appId: "019a1b2c-0000-7000-8000-0000000000aa"
+                        type: "app"
                         appName: "Console"
                         appLogoUrl: "https://example.com/console.png"
                         firstJoinedAt: "2026-09-30T08:00:00Z"
@@ -141,8 +142,8 @@ paths:
         applications asks for credentials again. Only each application's latest grant in the session is
         revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Tokens that were not issued
         through a session are not affected. Requires the `org:session:delete` permission, which revokes only
-        the user's sessions with an application signed in under the organization unit the token names. Each
-        such session ends whole, signing the user out of its applications in other units too, though the
+        the user's sessions with a participant signed in under the organization unit the token names. Each
+        such session ends whole, signing the user out of its applications and agents in other units too, though the
         response lists only the applications under that unit. The `system` permission revokes every session of
         the user. The response lists the sessions revoked, with what revoking each did for its applications.
         When no session is revoked, it answers `204`.
@@ -193,7 +194,7 @@ paths:
         its applications are revoked and the session is deleted, so the next sign-in to those
         applications asks for credentials again. Only each application's latest grant in the session is
         revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Requires
-        the `org:session:delete` permission, which revokes the session only when an application signed in to
+        the `org:session:delete` permission, which revokes the session only when a participant signed in to
         it under the organization unit the token names, and then ends it whole, though the response lists only
         the applications under that unit. Otherwise nothing is revoked and it answers `204`, as for
         a session that is already gone or expired. The `system` permission revokes any session. The response
@@ -248,10 +249,10 @@ paths:
       description: |
         Lists the signed-in user's live sessions, most recently active first. Any signed-in user can call
         it; the user comes from the access token. Each session has `isCurrent`, which is true for the
-        session that issued the access token. User names are not resolved. Only the sessions with an
-        application signed in under the same organization unit as the sign-in that issued the access token
-        are listed, each with only those applications. A sign-in recorded under no organization unit lists
-        the sessions with an application signed in under none. An access token that no session issued
+        session that issued the access token. User names are not resolved. Only the sessions with a
+        participant signed in under the same organization unit as the sign-in that issued the access token
+        are listed, each with only those participants. A sign-in recorded under no organization unit lists
+        the sessions with a participant signed in under none. An access token that no session issued
         lists no session.
       security:
         - OAuth2: []
@@ -285,7 +286,7 @@ paths:
         its applications are revoked and the session is deleted, so the next sign-in to those
         applications asks for credentials again. Only each application's latest grant in the session is
         revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Only the
-        sessions that `GET /users/me/sessions` lists are revoked: those with an application signed in under
+        sessions that `GET /users/me/sessions` lists are revoked: those with a participant signed in under
         the same organization unit as the sign-in that issued the access token. An access token that no
         session issued revokes nothing. A delegated token, issued to a client acting for the user, is
         refused. The response lists the sessions revoked as `GET /users/me/sessions` lists them, with what
@@ -354,7 +355,7 @@ paths:
         applications asks for credentials again. Only each application's latest grant in the session is
         revoked; tokens from an earlier grant of the same application stay valid until they expire. With token revocation turned off, the latest grants are still revoked, but their tokens stay valid until they expire or token revocation is turned back on, and each application reports `none_held`. Only a
         session that `GET /users/me/sessions` lists is revoked. Any other session, such as another user's, an
-        expired one, or one with no application signed in under the same organization unit as the sign-in
+        expired one, or one with no participant signed in under the same organization unit as the sign-in
         that issued the access token, is left as it is and it answers `204`, as for one that
         doesn't exist, so session IDs can't be probed. A delegated token, issued to a client acting for the
         user, is refused. The response lists the session revoked as `GET /users/me/sessions` lists it, with
@@ -523,27 +524,39 @@ components:
           description: Only on `/users/me/sessions`. True for the session that issued the caller's access token. A session records only the latest grant of each application, so a token from an earlier grant of the same application matches no session.
         participants:
           type: array
-          description: The applications that have used the session, first joined first.
+          description: The applications and agents that have used the session, first joined first.
           items:
             $ref: '#/components/schemas/Participant'
 
     Participant:
       type: object
+      description: >-
+        An application, or an agent that signed the user in with its own OAuth client, such as a delegated
+        agent through the authorization code or device grant.
       required: [appId, firstJoinedAt, lastActiveAt]
       properties:
         appId:
           type: string
+          description: The application's ID, or the agent's.
         ouId:
           type: string
           description: >-
-            The organization unit the application signed in under. An application signed in under two
+            The organization unit the application or the agent signed in under. One signed in under two
             organization units is two participants. Left out when the sign-in had none.
+        type:
+          type: string
+          enum: [app, agent]
+          description: Whether the participant is an application or an agent. Left out when neither can be found.
         appName:
           type: string
-          description: The application's name. Left out when the application can't be found.
+          description: >-
+            The application's name, or the value of the agent's display attribute, read from its agent
+            type, or the agent ID when the agent type has no display attribute. Left out when neither can
+            be found.
         appLogoUrl:
           type: string
-          description: The application's logo URL. Left out when the application sets none or can't be found.
+          description: >-
+            The application's or the agent's logo URL. Left out when it sets none or neither can be found.
         firstJoinedAt:
           type: string
           format: date-time

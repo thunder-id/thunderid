@@ -9,6 +9,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // State represents the lifecycle state of a session.
@@ -267,20 +268,21 @@ func (n notifications) Record(appID string, status NotificationStatus, channel N
 	n[appID] = notification{status: status, channel: channel}
 }
 
-// participantResponse is an application that has joined a session under an organization unit. OUID is
-// omitted when the sign-in had none, and AppName and AppLogoURL when they can't be resolved. Credentials,
+// participantResponse is an application or an agent that has joined a session under an organization unit. OUID
+// is omitted when the sign-in had none, and Type, AppName and AppLogoURL when they can't be resolved. Credentials,
 // Notification and Channel are set only on the sessions a revocation returns, and Channel only when a sign-out
 // request was made.
 type participantResponse struct {
-	AppID         string              `json:"appId"`
-	OUID          string              `json:"ouId,omitempty"`
-	AppName       string              `json:"appName,omitempty"`
-	AppLogoURL    string              `json:"appLogoUrl,omitempty"`
-	FirstJoinedAt string              `json:"firstJoinedAt"`
-	LastActiveAt  string              `json:"lastActiveAt"`
-	Credentials   credentialsStatus   `json:"credentials,omitempty"`
-	Notification  NotificationStatus  `json:"notification,omitempty"`
-	Channel       NotificationChannel `json:"channel,omitempty"`
+	AppID         string                   `json:"appId"`
+	OUID          string                   `json:"ouId,omitempty"`
+	Type          providers.EntityCategory `json:"type,omitempty"`
+	AppName       string                   `json:"appName,omitempty"`
+	AppLogoURL    string                   `json:"appLogoUrl,omitempty"`
+	FirstJoinedAt string                   `json:"firstJoinedAt"`
+	LastActiveAt  string                   `json:"lastActiveAt"`
+	Credentials   credentialsStatus        `json:"credentials,omitempty"`
+	Notification  NotificationStatus       `json:"notification,omitempty"`
+	Channel       NotificationChannel      `json:"channel,omitempty"`
 }
 
 // sessionResponse is the API view of a live session. It never carries the session handle, the
@@ -318,8 +320,9 @@ type sessionRevocationResponse struct {
 	Sessions []sessionResponse `json:"sessions"`
 }
 
-// appDisplay is the name and logo of a participating application, shown with the session.
-type appDisplay struct {
-	name    string
-	logoURL string
+// participantDisplay is a participant's category, name and logo, shown with the session.
+type participantDisplay struct {
+	category providers.EntityCategory
+	name     string
+	logoURL  string
 }

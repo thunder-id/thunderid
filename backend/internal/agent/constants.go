@@ -67,9 +67,6 @@ const suspensionRevocationTTL = 7 * 24 * time.Hour
 // personalAgentAuthFlowHandle is the shipped login flow for a personal agent whose registration flow fixes none.
 const personalAgentAuthFlowHandle = "default-personal-agent-auth-flow"
 
-// propLogoURL is the inbound-client PROPERTIES key holding the agent logo.
-const propLogoURL = "logo_url"
-
 // defaultGrantTypes are the grant types every agent holds.
 var defaultGrantTypes = []providers.GrantType{
 	providers.GrantTypeClientCredentials,

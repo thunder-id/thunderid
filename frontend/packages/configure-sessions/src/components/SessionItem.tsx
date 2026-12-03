@@ -8,7 +8,7 @@ import type {JSX, ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link as RouterLink} from 'react-router';
 import PlatformIcon from './PlatformIcon';
-import SessionApplications from './SessionApplications';
+import SessionParticipants from './SessionParticipants';
 import useNow from '../hooks/useNow';
 import useSessionRoutes from '../hooks/useSessionRoutes';
 import type {Session} from '../models/session';
@@ -267,11 +267,11 @@ export default function SessionItem({session, expanded, onToggle, showUser}: Ses
               )}
             </DetailField>
             <DetailField label={t('details.lastActive', 'Last active')}>{dateTime(session.lastActiveAt)}</DetailField>
-            <DetailField label={t('details.applications', 'Active applications')}>
+            <DetailField label={t('details.participants', 'Participants')}>
               {session.participants.length > 0 ? (
-                <SessionApplications participants={session.participants} size={28} />
+                <SessionParticipants participants={session.participants} size={28} />
               ) : (
-                plain(t('details.noApplications', 'None'))
+                plain(t('details.noParticipants', 'None'))
               )}
             </DetailField>
             <DetailField label={t('details.lastActiveIp', 'IP address')}>

@@ -50,6 +50,47 @@ func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID 
 	return appID
 }
 
+// createDelegatedAgent creates an agent in the suite's organization unit that signs the suite's users in with the
+// authorization code grant through the sign-in flow, with a logo, and an agent type of the suite's own for it whose
+// display attribute is the agent's name. Both are deleted when the test ends.
+func (ts *SessionAPITestSuite) createDelegatedAgent() string {
+	agentTypeID, err := testutils.CreateNewAgentType(testutils.UserType{
+		Handle:           "session-api-agent",
+		DisplayName:      "Session API Agent",
+		OUID:             testOUID,
+		SystemAttributes: &testutils.UserTypeSystemAttributes{Display: "name"},
+		Schema: map[string]any{
+			"name": map[string]any{"type": "string", "required": true},
+		},
+	})
+	ts.Require().NoError(err, "Failed to create the agent type")
+	ts.T().Cleanup(func() { ts.logCleanup("agent type", agentTypeID, testutils.DeleteAgentType) })
+
+	agentID, err := testutils.CreateAgent(testutils.Agent{
+		OUID:             testOUID,
+		Type:             "session-api-agent",
+		LogoURL:          agentLogoURL,
+		Attributes:       map[string]any{"name": agentName},
+		AuthFlowID:       ts.authFlowID,
+		AllowedUserTypes: []string{testUserType.Handle},
+		Delegated:        true,
+		InboundAuthConfig: []testutils.AgentInboundAuthConfig{{
+			Type: "oauth2",
+			Config: &testutils.AgentOAuthConfig{
+				ClientID:                agentClientID,
+				ClientSecret:            agentClientSecret,
+				GrantTypes:              []string{"authorization_code"},
+				ResponseTypes:           []string{"code"},
+				RedirectURIs:            []string{redirectURI},
+				TokenEndpointAuthMethod: "client_secret_basic",
+			},
+		}},
+	})
+	ts.Require().NoError(err, "Failed to create the delegated agent")
+	ts.T().Cleanup(func() { ts.logCleanup("agent", agentID, testutils.DeleteAgent) })
+	return agentID
+}
+
 // createUser creates a user in the suite's organization unit, deleted when the suite ends.
 func (ts *SessionAPITestSuite) createUser(username string) string {
 	userID, err := testutils.CreateUser(testutils.User{
