@@ -48,7 +48,7 @@ import getTemplateCapabilities from '../utils/getTemplateCapabilities';
 import getTemplateFieldConstraints from '../utils/getTemplateFieldConstraints';
 import getTemplateMetadata from '../utils/getTemplateMetadata';
 import isValidRedirectUriFormat from '../utils/isValidRedirectUriFormat';
-import {hasUserAccess} from '../utils/oauth2Rules';
+import {hasUserAccess, isPublicClientWithCiba} from '../utils/oauth2Rules';
 
 interface McpTabConfig {
   key: string;
@@ -271,6 +271,8 @@ export default function ApplicationEditPage() {
     !isMcpClient &&
     oauth2Config?.tokenEndpointAuthMethod === TokenEndpointAuthMethods.PRIVATE_KEY_JWT &&
     !oauth2Config?.certificate?.value;
+  // The server refuses a public client with the CIBA grant, stored earlier or set up here.
+  const hasPublicClientWithCiba = isPublicClientWithCiba(oauth2Config);
 
   // Each issue is a full, standalone sentence so the message needs no grammar assembly and stays
   // translatable; multiple issues read as consecutive sentences.
@@ -280,6 +282,11 @@ export default function ApplicationEditPage() {
   }
   if (isMissingCertificate) {
     validationIssues.push(t('applications:edit.page.validation.missingCertificate', 'A certificate is required.'));
+  }
+  if (hasPublicClientWithCiba) {
+    validationIssues.push(
+      t('applications:edit.page.validation.publicClientWithCiba', 'A public client cannot use the CIBA grant.'),
+    );
   }
 
   const unsavedChangesMessage =
@@ -731,6 +738,7 @@ export default function ApplicationEditPage() {
             credentialsSettingsInvalid ||
             isMissingRedirectUri ||
             isMissingCertificate ||
+            hasPublicClientWithCiba ||
             application.isReadOnly === true
           }
           error={
