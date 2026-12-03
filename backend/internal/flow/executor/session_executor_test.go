@@ -59,7 +59,8 @@ func (suite *SessionExecutorTestSuite) saveAuthnMock() *managermock.AuthnProvide
 	m := managermock.NewAuthnProviderManagerMock(suite.T())
 	resolved := authenticatedAuthUser()
 	m.On("GetEntityReference", mock.Anything, mock.Anything).
-		Return(resolved, &providers.EntityReference{EntityID: "user-1", OUID: "ou-1", EntityType: "person"}, nil).
+		Return(resolved, &providers.EntityReference{EntityID: "user-1", EntityCategory: "user", OUID: "ou-1",
+			EntityType: "person"}, nil).
 		Maybe()
 	return m
 }
@@ -126,6 +127,7 @@ func (suite *SessionExecutorTestSuite) TestFreshSave() {
 
 	// The executor resolved the subject and handed the service a complete save input.
 	suite.Equal("user-1", in.SubjectID)
+	suite.Equal(providers.EntityCategoryUser, in.SubjectCategory)
 	suite.Equal("flow-1", in.FlowID)
 	suite.Equal(3, in.FlowVersion)
 	suite.Equal("exec-1", in.ExecutionID)

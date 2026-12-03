@@ -186,10 +186,36 @@ func (s *ParticipantSchemaTestSuite) TestDeleteParticipantRemovesOneOU() {
 	s.record("ou-x", "tfid-x", joined)
 	s.record("ou-y", "tfid-y", joined.Add(time.Minute))
 
-	_, err := s.db.Exec(queryDeleteParticipant.Query, "sess-1", "app-1", "ou-x", testDeploymentID)
-	s.Require().NoError(err)
+	removed := s.list(queryDeleteParticipant, "sess-1", "app-1", "ou-x", testDeploymentID)
 
+	s.Require().Len(removed, 1)
+	s.Equal("tfid-x", removed[0].TokenFamilyID)
 	got := s.list(queryListParticipantsBySessionID, "sess-1", testDeploymentID)
 	s.Require().Len(got, 1)
 	s.Equal("ou-y", got[0].OUID)
+	s.Empty(s.list(queryDeleteParticipant, "sess-1", "app-1", "ou-x", testDeploymentID),
+		"a participant already removed is not returned again")
+}
+
+// An application's removal locks the session with a write and reads it in the same statement, while it exists.
+func (s *ParticipantSchemaTestSuite) TestLockSessionForDeleteReturnsTheSessionWhileItExists() {
+	now := time.Unix(1700000000, 0).UTC()
+	_, err := s.db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1",
+		"handle-1", now, now, now, now.Add(time.Hour), now.Add(time.Hour), nil, string(StateActive), 1,
+		testDeploymentID)
+	s.Require().NoError(err)
+	tx, err := s.db.Begin()
+	s.Require().NoError(err)
+	defer func() { s.NoError(tx.Rollback()) }()
+
+	for _, tc := range []struct {
+		sessionID string
+		want      bool
+	}{{"sess-1", true}, {"sess-gone", false}} {
+		rows, err := tx.Query(queryLockSessionForDelete.SQLiteQuery, tc.sessionID, testDeploymentID)
+		s.Require().NoError(err)
+		s.Equal(tc.want, rows.Next(), tc.sessionID)
+		s.NoError(rows.Err(), "a missing session is no row, not a failed read")
+		s.NoError(rows.Close())
+	}
 }
