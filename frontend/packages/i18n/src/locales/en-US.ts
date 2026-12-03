@@ -1135,6 +1135,7 @@ const translations = {
     'edit.page.validation.missingRedirectUri': 'add a redirect URI',
     'edit.page.validation.missingAllowedUserType': 'select at least one allowed user type',
     'edit.page.validation.missingCertificate': 'add a certificate',
+    'edit.page.validation.publicClientWithCiba': 'remove the CIBA grant, because a public client cannot use it',
     'edit.page.validation.tokenSettings': 'fix the token settings',
     'edit.page.reset': 'Reset',
     'edit.page.save': 'Save',
@@ -2773,6 +2774,7 @@ const translations = {
     'edit.advanced.publicClient.requiresAuthorizationCode':
       'Available only for clients using the authorization code flow.',
     'edit.advanced.publicClient.incompatibleWithClientCredentials': 'Not available for machine-to-machine clients.',
+    'edit.advanced.publicClient.incompatibleWithCiba': 'Not available when the CIBA grant is enabled.',
     'edit.advanced.responseTypes.codeRequiredHint': 'Required for the authorization code flow.',
     'edit.advanced.responseTypes.notApplicable': 'Response types apply only to the authorization code flow.',
     'edit.advanced.tokenEndpointAuthMethod.placeholder': 'Select authentication method',
@@ -2858,6 +2860,7 @@ const translations = {
     'edit.page.unsavedChanges': 'Unsaved changes',
     'edit.page.validation.missingRedirectUri': 'A redirect URI is required.',
     'edit.page.validation.missingCertificate': 'A certificate is required.',
+    'edit.page.validation.publicClientWithCiba': 'A public client cannot use the CIBA grant.',
     'edit.page.reset': 'Reset',
     'edit.page.save': 'Save',
     'edit.page.saving': 'Saving...',

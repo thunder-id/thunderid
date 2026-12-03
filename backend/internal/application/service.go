@@ -1398,6 +1398,12 @@ func translateOAuthValidationError(err error) *tidcommon.ServiceError {
 			DefaultValue: "jwt-bearer grant type requires a confidential client and cannot use 'none' " +
 				"token endpoint authentication method",
 		})
+	case errors.Is(err, inboundclient.ErrOAuthClientCIBACannotUseNoneAuth):
+		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
+			Key: "error.applicationservice.ciba_cannot_use_none_auth_description",
+			DefaultValue: "CIBA grant type requires a confidential client and cannot use 'none' " +
+				"token endpoint authentication method",
+		})
 	case errors.Is(err, inboundclient.ErrOAuthClientIDJAGCannotUseNoneAuth):
 		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
 			Key: "error.applicationservice.idjag_cannot_use_none_auth_description",

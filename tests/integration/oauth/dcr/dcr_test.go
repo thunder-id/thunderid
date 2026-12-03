@@ -993,6 +993,24 @@ func (ts *DCRTestSuite) TestDCRRegistrationPublicClientWithWrongGrant() {
 	ts.Assert().Equal(http.StatusBadRequest, statusCode)
 }
 
+// TestDCRRegistrationPublicClientWithCIBAGrant tests that a public client cannot register with the CIBA
+// grant, which requires a confidential client.
+func (ts *DCRTestSuite) TestDCRRegistrationPublicClientWithCIBAGrant() {
+	request := DCRRegistrationRequest{
+		OUID:                    "decl-ou-1",
+		RedirectURIs:            []string{"https://client.example.com/callback"},
+		GrantTypes:              []string{"authorization_code", "urn:openid:params:grant-type:ciba"},
+		ResponseTypes:           []string{"code"},
+		ClientName:              "Public Client CIBA Grant",
+		TokenEndpointAuthMethod: "none",
+	}
+
+	_, statusCode, errResp := ts.registerClientWithError(request)
+	ts.Assert().Equal(http.StatusBadRequest, statusCode)
+	ts.Require().NotNil(errResp)
+	ts.Assert().Equal("invalid_client_metadata", errResp.Error)
+}
+
 // TestDCRRegistrationWithContacts tests DCR with contact information.
 func (ts *DCRTestSuite) TestDCRRegistrationWithContacts() {
 	request := DCRRegistrationRequest{
