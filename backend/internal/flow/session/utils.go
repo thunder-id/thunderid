@@ -22,19 +22,19 @@ func toSessionResponse(sess sessionDetail, displays map[string]string,
 		})
 	}
 	return sessionResponse{
-		ID:                sess.SessionID,
-		Type:              sess.Type,
-		UserID:            sess.SubjectID,
-		UserDisplayName:   displays[sess.SubjectID],
-		UserAgent:         sess.Properties.UserAgent,
-		CreationIP:        sess.Properties.CreationIP,
-		LastActiveIP:      sess.Properties.LastActiveIP,
-		AuthenticatedAt:   sysutils.FormatRFC3339(sess.AuthenticatedAt),
-		CreatedAt:         sysutils.FormatRFC3339(sess.CreatedAt),
-		LastActiveAt:      sysutils.FormatRFC3339(sess.LastActiveAt),
-		IdleExpiresAt:     sysutils.FormatRFC3339(sess.IdleExpiresAt),
-		AbsoluteExpiresAt: sysutils.FormatRFC3339(sess.AbsoluteExpiresAt),
-		Participants:      participants,
+		ID:                 sess.SessionID,
+		Type:               sess.Type,
+		SubjectID:          sess.SubjectID,
+		SubjectDisplayName: displays[sess.SubjectID],
+		UserAgent:          sess.Properties.UserAgent,
+		CreationIP:         sess.Properties.CreationIP,
+		LastActiveIP:       sess.Properties.LastActiveIP,
+		AuthenticatedAt:    sysutils.FormatRFC3339(sess.AuthenticatedAt),
+		CreatedAt:          sysutils.FormatRFC3339(sess.CreatedAt),
+		LastActiveAt:       sysutils.FormatRFC3339(sess.LastActiveAt),
+		IdleExpiresAt:      sysutils.FormatRFC3339(sess.IdleExpiresAt),
+		AbsoluteExpiresAt:  sysutils.FormatRFC3339(sess.AbsoluteExpiresAt),
+		Participants:       participants,
 	}
 }
 

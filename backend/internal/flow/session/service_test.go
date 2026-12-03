@@ -2527,8 +2527,8 @@ func (suite *ServiceTestSuite) TestListSessions_ByUser() {
 	got := resp.Sessions[0]
 	suite.Equal("sess-1", got.ID)
 	suite.Equal(TypeSSO, got.Type)
-	suite.Equal("user-1", got.UserID)
-	suite.Equal("Alice", got.UserDisplayName)
+	suite.Equal("user-1", got.SubjectID)
+	suite.Equal("Alice", got.SubjectDisplayName)
 	suite.Equal("Mozilla/5.0", got.UserAgent)
 	suite.Equal("198.51.100.7", got.CreationIP)
 	suite.Equal("203.0.113.10", got.LastActiveIP)
@@ -2583,7 +2583,7 @@ func (suite *ServiceTestSuite) TestListSessions_ByAppResolvesEachNameOnce() {
 	suite.Equal(21, resp.StartIndex)
 	suite.Equal(2, resp.Count)
 	suite.Contains(resp.Links, sysutils.Link{Href: "/sessions?offset=40&limit=20&appId=app-a", Rel: "next"})
-	suite.Empty(resp.Sessions[0].UserDisplayName, "a failed read leaves the name out")
+	suite.Empty(resp.Sessions[0].SubjectDisplayName, "a failed read leaves the name out")
 }
 
 // An administrator holding only the org permission sees the sessions and applications of the organization
@@ -2601,7 +2601,7 @@ func (suite *ServiceTestSuite) TestListSessions_OrgAdminSeesItsOwnOU() {
 
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(resp.Sessions, 1)
-	suite.Empty(resp.Sessions[0].UserDisplayName, "a subject that can't be found gets no name")
+	suite.Empty(resp.Sessions[0].SubjectDisplayName, "a subject that can't be found gets no name")
 	suite.Equal([]participantResponse{
 		{AppID: "app-a", OUID: "ou-1", Type: providers.EntityCategoryApp, AppName: "App A"},
 	}, resp.Sessions[0].Participants)
@@ -2676,7 +2676,7 @@ func (suite *ServiceTestSuite) TestListOwnSessions_ScopedByTheTokensParticipant(
 	suite.Equal(TypeDirect, resp.Sessions[1].Type)
 	suite.Require().NotNil(resp.Sessions[1].IsCurrent)
 	suite.True(*resp.Sessions[1].IsCurrent)
-	suite.Empty(resp.Sessions[1].UserDisplayName, "own sessions don't resolve the user's name")
+	suite.Empty(resp.Sessions[1].SubjectDisplayName, "own sessions don't resolve the user's name")
 	suite.Equal("App A", resp.Sessions[1].Participants[0].AppName)
 	suite.Empty(resp.Links)
 }
@@ -3106,7 +3106,7 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_ConfinesToTheTokenOU() {
 		suite.Require().Nil(svcErr)
 		suite.Require().Len(resp.Sessions, 1)
 		suite.Equal("sess-1", resp.Sessions[0].ID)
-		suite.Equal("Alice", resp.Sessions[0].UserDisplayName)
+		suite.Equal("Alice", resp.Sessions[0].SubjectDisplayName)
 	})
 	suite.Run("org permission under a unit", func() {
 		svc, m := suite.newService()
@@ -3283,7 +3283,7 @@ func (suite *ServiceTestSuite) TestRevokeUserSessionsAPI() {
 		suite.Require().Len(resp.Sessions, 2)
 		suite.Equal("sess-1", resp.Sessions[0].ID)
 		suite.Equal("sess-2", resp.Sessions[1].ID)
-		suite.Equal("Bob", resp.Sessions[1].UserDisplayName)
+		suite.Equal("Bob", resp.Sessions[1].SubjectDisplayName)
 	})
 	suite.Run("none to revoke", func() {
 		svc, m := suite.newService()
@@ -3334,7 +3334,7 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionAPI() {
 		suite.Require().Len(resp.Sessions, 1)
 		got := resp.Sessions[0]
 		suite.Equal("sess-2", got.ID)
-		suite.Empty(got.UserDisplayName, "the caller's own sessions carry no display name")
+		suite.Empty(got.SubjectDisplayName, "the caller's own sessions carry no display name")
 		suite.Require().NotNil(got.IsCurrent)
 		suite.False(*got.IsCurrent)
 	})

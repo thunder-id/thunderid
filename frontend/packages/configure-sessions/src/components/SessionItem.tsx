@@ -127,7 +127,7 @@ function LastActive({session, showUser}: {session: Session; showUser: boolean}):
     <Typography variant="caption" color="text.secondary" component="div" noWrap>
       {showUser
         ? t('item.userLastActive', '{{user}}, last active {{time}}', {
-            user: session.userDisplayName ?? session.userId,
+            user: session.subjectDisplayName ?? session.subjectId,
             time,
           })
         : t('item.lastActive', 'Last active {{time}}', {time})}
@@ -151,7 +151,7 @@ export default function SessionItem({
   const notRecorded = t('details.notRecorded', 'Not recorded');
   const {browser, os, device: model, app} = describeUserAgent(session.userAgent);
   const device = useSessionDevice(session);
-  const userName = session.userDisplayName ?? session.userId;
+  const userName = session.subjectDisplayName ?? session.subjectId;
 
   const formatDateTime = (value: string): string =>
     new Date(value).toLocaleString(i18n.language, {dateStyle: 'medium', timeStyle: 'short'});
@@ -294,7 +294,12 @@ export default function SessionItem({
             </DetailField>
             {showUser && (
               <DetailField label={t('details.user', 'User')}>
-                <Link component={RouterLink} to={routes.users.detail(session.userId)} underline="hover" variant="body2">
+                <Link
+                  component={RouterLink}
+                  to={routes.users.detail(session.subjectId)}
+                  underline="hover"
+                  variant="body2"
+                >
                   {userName}
                 </Link>
               </DetailField>

@@ -286,23 +286,23 @@ type participantResponse struct {
 }
 
 // sessionResponse is the API view of a live session. It never carries the session handle, the
-// checkpoint contexts or the token family ids. UserDisplayName is omitted when it can't be resolved, and
+// checkpoint contexts or the token family ids. SubjectDisplayName is omitted when it can't be resolved, and
 // IsCurrent is set only on the caller's own sessions.
 type sessionResponse struct {
-	ID                string                `json:"id"`
-	Type              Type                  `json:"type"`
-	UserID            string                `json:"userId"`
-	UserDisplayName   string                `json:"userDisplayName,omitempty"`
-	UserAgent         string                `json:"userAgent,omitempty"`
-	CreationIP        string                `json:"creationIp,omitempty"`
-	LastActiveIP      string                `json:"lastActiveIp,omitempty"`
-	AuthenticatedAt   string                `json:"authenticatedAt"`
-	CreatedAt         string                `json:"createdAt"`
-	LastActiveAt      string                `json:"lastActiveAt"`
-	IdleExpiresAt     string                `json:"idleExpiresAt,omitempty"`
-	AbsoluteExpiresAt string                `json:"absoluteExpiresAt,omitempty"`
-	IsCurrent         *bool                 `json:"isCurrent,omitempty"`
-	Participants      []participantResponse `json:"participants"`
+	ID                 string                `json:"id"`
+	Type               Type                  `json:"type"`
+	SubjectID          string                `json:"subjectId"`
+	SubjectDisplayName string                `json:"subjectDisplayName,omitempty"`
+	UserAgent          string                `json:"userAgent,omitempty"`
+	CreationIP         string                `json:"creationIp,omitempty"`
+	LastActiveIP       string                `json:"lastActiveIp,omitempty"`
+	AuthenticatedAt    string                `json:"authenticatedAt"`
+	CreatedAt          string                `json:"createdAt"`
+	LastActiveAt       string                `json:"lastActiveAt"`
+	IdleExpiresAt      string                `json:"idleExpiresAt,omitempty"`
+	AbsoluteExpiresAt  string                `json:"absoluteExpiresAt,omitempty"`
+	IsCurrent          *bool                 `json:"isCurrent,omitempty"`
+	Participants       []participantResponse `json:"participants"`
 }
 
 // sessionListResponse is the paginated body of GET /sessions and GET /users/me/sessions.

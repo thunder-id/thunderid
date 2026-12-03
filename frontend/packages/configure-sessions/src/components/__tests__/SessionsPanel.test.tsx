@@ -18,8 +18,8 @@ vi.mock('../../api/useRevokeSessions', () => ({
 
 const session: Session = {
   id: 'sess-1',
-  userId: 'user-1',
-  userDisplayName: 'Alice',
+  subjectId: 'user-1',
+  subjectDisplayName: 'Alice',
   userAgent:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
   creationIp: '198.51.100.7',
@@ -349,7 +349,7 @@ describe('SessionsPanel', () => {
   });
 
   it('names a user by their id when their name is unknown', () => {
-    withSessions([{...session, userDisplayName: undefined}]);
+    withSessions([{...session, subjectDisplayName: undefined}]);
 
     render(<SessionsPanel filter={{appId: 'app-1'}} />);
     fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));
