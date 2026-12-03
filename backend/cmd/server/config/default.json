@@ -474,6 +474,11 @@
   },
   "openid4vp": {
     "client_id_scheme": "x509_san_dns",
+<<<<<<< HEAD
+=======
+    "client_id": "",
+    "request_uri_method": "get",
+>>>>>>> 545577dc8 (Add POST /openid4vp/request endpoint)
     "signing_key_id": "ecdsa-key",
     "ephemeral_key_id": "vp-enc",
     "response_enc_values": [
