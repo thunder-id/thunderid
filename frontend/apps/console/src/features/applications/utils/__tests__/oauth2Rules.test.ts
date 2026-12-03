@@ -15,6 +15,7 @@ import {
   hasUserAccess,
   isGrantItemDisabled,
   isOAuthTokenMode,
+  isPublicClientWithCiba,
 } from '../oauth2Rules';
 
 const baseConfig = (overrides: Partial<OAuth2Config> = {}): OAuth2Config => ({
@@ -52,6 +53,22 @@ describe('deriveOAuth2Flags', () => {
       }),
     );
     expect(flags.isPublicClientDisabledByGrants).toBe(true);
+  });
+
+  it('disables public client when ciba is present', () => {
+    const flags = deriveOAuth2Flags(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA],
+      }),
+    );
+    expect(flags.hasCibaGrant).toBe(true);
+    expect(flags.isPublicClientDisabledByGrants).toBe(true);
+  });
+
+  it('keeps public client available with authorization_code only', () => {
+    const flags = deriveOAuth2Flags(baseConfig({grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE]}));
+    expect(flags.hasCibaGrant).toBe(false);
+    expect(flags.isPublicClientDisabledByGrants).toBe(false);
   });
 
   it('forces PKCE when public client is true', () => {
@@ -131,6 +148,32 @@ describe('applyGrantTypesChange', () => {
     );
     expect(updates.publicClient).toBe(false);
     expect(updates.tokenEndpointAuthMethod).toBe(TokenEndpointAuthMethods.CLIENT_SECRET_BASIC);
+  });
+
+  it('turns off public client and reverts token method when ciba is added', () => {
+    const updates = applyGrantTypesChange(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE],
+        publicClient: true,
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.NONE,
+      }),
+      [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA],
+    );
+    expect(updates.publicClient).toBe(false);
+    expect(updates.tokenEndpointAuthMethod).toBe(TokenEndpointAuthMethods.CLIENT_SECRET_BASIC);
+  });
+
+  it('keeps public client when ciba is not added', () => {
+    const updates = applyGrantTypesChange(
+      baseConfig({
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE],
+        publicClient: true,
+        tokenEndpointAuthMethod: TokenEndpointAuthMethods.NONE,
+      }),
+      [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.TOKEN_EXCHANGE],
+    );
+    expect(updates.publicClient).toBeUndefined();
+    expect(updates.tokenEndpointAuthMethod).toBeUndefined();
   });
 
   it("adds 'code' response type when authorization_code is added", () => {
@@ -256,6 +299,18 @@ describe('getPublicClientCaption', () => {
     expect(key).toBe('applications:edit.advanced.publicClient.incompatibleWithClientCredentials');
   });
 
+  it('points to the ciba-incompatible key when ciba is selected', () => {
+    const config = baseConfig({grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA]});
+    const [key] = getPublicClientCaption(deriveOAuth2Flags(config), config);
+    expect(key).toBe('applications:edit.advanced.publicClient.incompatibleWithCiba');
+  });
+
+  it('points to the cc-incompatible key when both client_credentials and ciba are selected', () => {
+    const config = baseConfig({grantTypes: [OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.CIBA]});
+    const [key] = getPublicClientCaption(deriveOAuth2Flags(config), config);
+    expect(key).toBe('applications:edit.advanced.publicClient.incompatibleWithClientCredentials');
+  });
+
   it('points to the requires-authz-code key when authorization_code is absent', () => {
     const config = baseConfig({grantTypes: []});
     const [key] = getPublicClientCaption(deriveOAuth2Flags(config), config);
@@ -293,6 +348,29 @@ describe('hasClientAccess', () => {
     expect(hasClientAccess([OAuth2GrantTypes.CLIENT_CREDENTIALS])).toBe(true);
     expect(hasClientAccess([OAuth2GrantTypes.AUTHORIZATION_CODE])).toBe(false);
     expect(hasClientAccess(undefined)).toBe(false);
+  });
+});
+
+describe('isPublicClientWithCiba', () => {
+  it('is true only for a public client that holds the CIBA grant', () => {
+    expect(isPublicClientWithCiba({publicClient: true, grantTypes: [OAuth2GrantTypes.CIBA]})).toBe(true);
+    expect(
+      isPublicClientWithCiba({
+        publicClient: true,
+        grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.CIBA],
+      }),
+    ).toBe(true);
+  });
+
+  it('is false for a confidential client with the CIBA grant', () => {
+    expect(isPublicClientWithCiba({publicClient: false, grantTypes: [OAuth2GrantTypes.CIBA]})).toBe(false);
+    expect(isPublicClientWithCiba({grantTypes: [OAuth2GrantTypes.CIBA]})).toBe(false);
+  });
+
+  it('is false for a public client without the CIBA grant and for no config', () => {
+    expect(isPublicClientWithCiba({publicClient: true, grantTypes: [OAuth2GrantTypes.AUTHORIZATION_CODE]})).toBe(false);
+    expect(isPublicClientWithCiba({publicClient: true})).toBe(false);
+    expect(isPublicClientWithCiba(undefined)).toBe(false);
   });
 });
 

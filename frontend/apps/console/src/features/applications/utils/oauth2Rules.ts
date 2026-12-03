@@ -15,6 +15,7 @@ import type {OAuth2Config} from '@thunderid/configure-applications';
 export interface OAuth2Flags {
   hasAuthorizationCodeGrant: boolean;
   hasClientCredentialsGrant: boolean;
+  hasCibaGrant: boolean;
   isPublicClient: boolean;
   isPkceDisabledByGrants: boolean;
   isPkceForcedByPublicClient: boolean;
@@ -29,15 +30,17 @@ export function deriveOAuth2Flags(config: OAuth2Config): OAuth2Flags {
   const grantTypes = config.grantTypes ?? [];
   const hasAuthorizationCodeGrant = grantTypes.includes(OAuth2GrantTypes.AUTHORIZATION_CODE);
   const hasClientCredentialsGrant = grantTypes.includes(OAuth2GrantTypes.CLIENT_CREDENTIALS);
+  const hasCibaGrant = grantTypes.includes(OAuth2GrantTypes.CIBA);
   const isPublicClient = config.publicClient === true;
 
   return {
     hasAuthorizationCodeGrant,
     hasClientCredentialsGrant,
+    hasCibaGrant,
     isPublicClient,
     isPkceDisabledByGrants: !hasAuthorizationCodeGrant,
     isPkceForcedByPublicClient: isPublicClient,
-    isPublicClientDisabledByGrants: hasClientCredentialsGrant || !hasAuthorizationCodeGrant,
+    isPublicClientDisabledByGrants: hasClientCredentialsGrant || hasCibaGrant || !hasAuthorizationCodeGrant,
     // PAR is an authorization-endpoint feature, so it only applies when the authorization code grant
     // is present (e.g. it has no effect on the token exchange or client credentials grants).
     isParDisabledByGrants: !hasAuthorizationCodeGrant,
@@ -69,6 +72,16 @@ export function hasClientAccess(grantTypes: string[] | undefined): boolean {
 }
 
 /**
+ * Returns whether the configuration is a public client that holds the CIBA grant, a combination the
+ * server refuses.
+ */
+export function isPublicClientWithCiba(
+  config: Partial<Pick<OAuth2Config, 'publicClient' | 'grantTypes'>> | undefined,
+): boolean {
+  return config?.publicClient === true && (config.grantTypes ?? []).includes(OAuth2GrantTypes.CIBA);
+}
+
+/**
  * Returns whether the application's tokens are governed by its OAuth2 token config rather than by
  * its assertion config. An application with no OAuth2 configuration (app-native sign-in) receives
  * only the flow assertion, whose validity and user attributes come from `application.assertion`.
@@ -93,7 +106,7 @@ function hasTokenIssuingGrant(grants: string[]): boolean {
  * - refresh_token requires a token-issuing grant (authorization_code or ciba)
  * - PKCE requires authorization_code
  * - PAR (requirePushedAuthorizationRequests) requires authorization_code
- * - public client is incompatible with client_credentials and requires authorization_code
+ * - public client is incompatible with client_credentials and ciba, and requires authorization_code
  * - response type 'code' is added/removed alongside the authorization_code grant
  */
 export function applyGrantTypesChange(current: OAuth2Config, selected: string[]): Partial<OAuth2Config> {
@@ -105,6 +118,7 @@ export function applyGrantTypesChange(current: OAuth2Config, selected: string[])
   const updates: Partial<OAuth2Config> = {grantTypes: nextGrantTypes};
   const nextHasAuthzCode = nextGrantTypes.includes(OAuth2GrantTypes.AUTHORIZATION_CODE);
   const nextHasCC = nextGrantTypes.includes(OAuth2GrantTypes.CLIENT_CREDENTIALS);
+  const nextHasCiba = nextGrantTypes.includes(OAuth2GrantTypes.CIBA);
   const currentResponseTypes = current.responseTypes ?? [];
 
   if (current.pkceRequired && !nextHasAuthzCode) {
@@ -115,7 +129,7 @@ export function applyGrantTypesChange(current: OAuth2Config, selected: string[])
     updates.requirePushedAuthorizationRequests = false;
   }
 
-  if (current.publicClient && (nextHasCC || !nextHasAuthzCode)) {
+  if (current.publicClient && (nextHasCC || nextHasCiba || !nextHasAuthzCode)) {
     updates.publicClient = false;
     if (current.tokenEndpointAuthMethod === TokenEndpointAuthMethods.NONE) {
       updates.tokenEndpointAuthMethod = TokenEndpointAuthMethods.CLIENT_SECRET_BASIC;
@@ -187,15 +201,22 @@ export type CaptionTuple = readonly [key: string, fallback: string];
 /** Picks the public-client toggle caption for the current config state. */
 export function getPublicClientCaption(flags: OAuth2Flags, config: OAuth2Config): CaptionTuple {
   if (flags.isPublicClientDisabledByGrants) {
-    return flags.hasClientCredentialsGrant
-      ? [
-          'applications:edit.advanced.publicClient.incompatibleWithClientCredentials',
-          'Not available for machine-to-machine clients.',
-        ]
-      : [
-          'applications:edit.advanced.publicClient.requiresAuthorizationCode',
-          'Available only for clients using the authorization code flow.',
-        ];
+    if (flags.hasClientCredentialsGrant) {
+      return [
+        'applications:edit.advanced.publicClient.incompatibleWithClientCredentials',
+        'Not available for machine-to-machine clients.',
+      ];
+    }
+    if (flags.hasCibaGrant) {
+      return [
+        'applications:edit.advanced.publicClient.incompatibleWithCiba',
+        'Not available when the CIBA grant is enabled.',
+      ];
+    }
+    return [
+      'applications:edit.advanced.publicClient.requiresAuthorizationCode',
+      'Available only for clients using the authorization code flow.',
+    ];
   }
   return config.publicClient
     ? ['applications:edit.advanced.publicClient.public', '']

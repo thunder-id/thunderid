@@ -3535,6 +3535,12 @@ func (suite *ServiceTestSuite) TestTranslateOAuthValidationError() {
 			wantDescKey: "error.applicationservice.jwt_bearer_cannot_use_none_auth_description",
 		},
 		{
+			name:        "ClientCIBACannotUseNoneAuth",
+			err:         inboundclient.ErrOAuthClientCIBACannotUseNoneAuth,
+			wantCode:    ErrorInvalidOAuthConfiguration.Code,
+			wantDescKey: "error.applicationservice.ciba_cannot_use_none_auth_description",
+		},
+		{
 			name:        "ClientIDJAGCannotUseNoneAuth",
 			err:         inboundclient.ErrOAuthClientIDJAGCannotUseNoneAuth,
 			wantCode:    ErrorInvalidOAuthConfiguration.Code,
