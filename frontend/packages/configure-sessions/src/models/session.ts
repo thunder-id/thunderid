@@ -9,7 +9,7 @@
 export type SessionCredentialsStatus = 'revoked' | 'none_held';
 
 /**
- * How an application was asked to sign the user out when its session was revoked: a sign-out request was
+ * How an application was asked to sign the user or agent out when its session was revoked: a sign-out request was
  * queued for it, it takes none, or the request couldn't be queued.
  *
  * @public
@@ -43,6 +43,8 @@ export interface SessionParticipant {
  */
 export interface Session {
   id: string;
+  /** Whether `subjectId` names a user or an agent. Left out when the subject can't be found. */
+  subjectType?: 'user' | 'agent';
   subjectId: string;
   subjectDisplayName?: string;
   userAgent?: string;
@@ -69,18 +71,18 @@ export interface SessionListResponse {
 }
 
 /**
- * Whose sessions to list: one user's, or the ones an application has joined.
+ * Whose sessions to list: one user's, the ones an agent signed in to as itself, or the ones an application has joined.
  *
  * @public
  */
-export type SessionFilter = {userId: string} | {appId: string};
+export type SessionFilter = {userId: string} | {agentId: string} | {appId: string};
 
 /**
- * What to revoke: one session, or every session of a user.
+ * What to revoke: one session, or every session of a user or an agent.
  *
  * @public
  */
-export type SessionRevocationTarget = {sessionId: string} | {userId: string};
+export type SessionRevocationTarget = {sessionId: string} | {userId: string} | {agentId: string};
 
 /**
  * The sessions a revocation ended, each reporting what ending it did for each application. Empty when there

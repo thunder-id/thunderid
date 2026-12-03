@@ -24,6 +24,9 @@ export type ApiApplication = {
   recoveryFlowId?: string | null;
   isRegistrationFlowEnabled?: boolean;
   allowedUserTypes?: string[];
+  allowedAgentTypes?: string[];
+  /** Issued once, on creation, to a backend app with no redirect-based OAuth client. */
+  flowSecret?: string;
   status?: ApiAccessStatus;
   [key: string]: unknown;
 };

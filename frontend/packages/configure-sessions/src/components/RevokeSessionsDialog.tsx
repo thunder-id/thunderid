@@ -20,9 +20,9 @@ import useSessionDevice from '../hooks/useSessionDevice';
 import type {Session} from '../models/session';
 
 /**
- * What the revocation dialog is open for: one session, or every session of a user.
+ * What the revocation dialog is open for: one session, or every session of a user or an agent.
  */
-export type RevokeSessionsRequest = {session: Session} | {userId: string};
+export type RevokeSessionsRequest = {session: Session} | {userId: string} | {agentId: string};
 
 export interface RevokeSessionsDialogProps {
   /** What to revoke. The dialog is open while it is set. */
@@ -33,8 +33,8 @@ export interface RevokeSessionsDialogProps {
 }
 
 /**
- * Confirms revoking one session or every session of a user, then reports what revoking did for each of their
- * participants. A failure is shown in the dialog, which stays open so the admin can try again.
+ * Confirms revoking one session or every session of a user or an agent, then reports what revoking did for each of
+ * their participants. A failure is shown in the dialog, which stays open so the admin can try again.
  */
 export default function RevokeSessionsDialog({
   request,
@@ -51,6 +51,7 @@ export default function RevokeSessionsDialog({
   const session = shown && 'session' in shown ? shown.session : undefined;
   const device = useSessionDevice(session);
   const all = shown !== null && !session;
+  const agent = (shown !== null && 'agentId' in shown) || session?.subjectType === 'agent';
   const result = revoke.data;
 
   const handleClose = (): void => {
@@ -65,7 +66,7 @@ export default function RevokeSessionsDialog({
 
   const handleConfirm = (): void => {
     if (!shown) return;
-    revoke.mutate('session' in shown ? {sessionId: shown.session.id} : {userId: shown.userId});
+    revoke.mutate('session' in shown ? {sessionId: shown.session.id} : shown);
   };
 
   let error: string | null = null;
@@ -107,7 +108,7 @@ export default function RevokeSessionsDialog({
         <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
           {all ? t('revoke.result.grouped', 'Grouped by participant') : device}
         </Typography>
-        <RevocationResult sessions={result.sessions} grouped={all} />
+        <RevocationResult sessions={result.sessions} grouped={all} agentSessions={agent} />
       </>
     );
     actions = (
@@ -123,7 +124,12 @@ export default function RevokeSessionsDialog({
       submitLabel = t('revoke.confirm.submitAll', 'Revoke all');
     }
     let message: string;
-    if (all) {
+    if (all && agent) {
+      message = t(
+        'revoke.confirm.agentAllMessage',
+        'Every session of the agent ends, and the participants in them lose their access.',
+      );
+    } else if (all) {
       message = t(
         'revoke.confirm.allMessage',
         'Every session of the user ends, and the participants in them lose their access.',
@@ -161,7 +167,9 @@ export default function RevokeSessionsDialog({
           </Alert>
         )}
         <Alert severity="warning">
-          {t('revoke.confirm.disclaimer', "This can't be undone, though the user can sign in again.")}
+          {agent
+            ? t('revoke.confirm.agentDisclaimer', "This can't be undone, though the agent can sign in again.")
+            : t('revoke.confirm.disclaimer', "This can't be undone, though the user can sign in again.")}
         </Alert>
         {error && (
           <Alert severity="error" sx={{mt: 2}}>

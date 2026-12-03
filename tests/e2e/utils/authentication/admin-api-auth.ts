@@ -78,15 +78,37 @@ export async function signInThroughNativeApp(
   password: string,
   startInputs: Record<string, string> = {}
 ): Promise<string> {
+  return signInThroughApp(
+    request,
+    E2E_ADMIN_NATIVE_APP_ID,
+    E2E_ADMIN_NATIVE_FLOW_SECRET,
+    username,
+    password,
+    startInputs
+  );
+}
+
+/**
+ * Sign a user or an agent in through a backend app's authentication flow, presenting the app's Flow
+ * Secret, and return its assertion. Each sign-in records a session of its own.
+ */
+export async function signInThroughApp(
+  request: APIRequestContext,
+  applicationId: string,
+  flowSecret: string,
+  username: string,
+  password: string,
+  startInputs: Record<string, string> = {}
+): Promise<string> {
   const serverUrl = process.env.SERVER_URL || "https://localhost:8090";
 
   const flowResponse = await request.post(`${serverUrl}/flow/execute`, {
     data: {
-      applicationId: E2E_ADMIN_NATIVE_APP_ID,
+      applicationId,
       flowType: "AUTHENTICATION",
       inputs: startInputs,
     },
-    headers: { "Flow-Secret": E2E_ADMIN_NATIVE_FLOW_SECRET },
+    headers: { "Flow-Secret": flowSecret },
     ignoreHTTPSErrors: true,
   });
   if (!flowResponse.ok()) throw new Error(`Failed to start authentication flow: ${await flowResponse.text()}`);

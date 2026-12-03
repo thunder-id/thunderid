@@ -89,7 +89,15 @@ function TabPanel({children = null, value, index, ...other}: TabPanelProps) {
   );
 }
 
-export default function AgentEditPage(): JSX.Element {
+export interface AgentEditPageProps {
+  /**
+   * Renders the "Sessions" tab content: the sessions the agent signed in to as itself. Only a host app whose server
+   * keeps SSO sessions supplies it, so the tab is omitted entirely when this is not provided.
+   */
+  renderSessions?: (agentId: string) => ReactNode;
+}
+
+export default function AgentEditPage({renderSessions = undefined}: AgentEditPageProps): JSX.Element {
   const routes = useAgentRoutes();
   const {t} = useTranslation();
   const navigate = useNavigate();
@@ -528,6 +536,14 @@ export default function AgentEditPage(): JSX.Element {
           onNavigateToAdvanced={() => handleNavigateToTab('advanced')}
         />
       ),
+    });
+  }
+
+  if (renderSessions) {
+    tabs.push({
+      key: 'sessions',
+      label: t('agents:edit.page.tabs.sessions', 'Sessions'),
+      render: () => renderSessions(agent.id),
     });
   }
 

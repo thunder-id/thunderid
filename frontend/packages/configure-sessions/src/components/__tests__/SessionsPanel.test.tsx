@@ -35,6 +35,14 @@ const session: Session = {
   ],
 };
 
+const agentSession: Session = {
+  ...session,
+  id: 'sess-2',
+  subjectType: 'agent',
+  subjectId: 'agent-1',
+  subjectDisplayName: 'Report Bot',
+};
+
 function withSessions(sessions: Session[]): void {
   getSessionsMock.mockReturnValue({
     data: {totalResults: sessions.length, startIndex: 1, count: sessions.length, sessions},
@@ -69,6 +77,31 @@ describe('SessionsPanel', () => {
 
     expect(screen.getByText(/^Alice, last active /)).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Alice'})).toHaveAttribute('href', '/users/user-1');
+  });
+
+  it('lists the sessions an agent signed in to as itself, with Revoke all', () => {
+    withSessions([agentSession]);
+
+    render(<SessionsPanel filter={{agentId: 'agent-1'}} />);
+    expect(getSessionsMock).toHaveBeenCalledWith({agentId: 'agent-1'}, 10, 0);
+    expect(screen.getByText('Where this agent is signed in as itself.')).toBeInTheDocument();
+    expect(screen.queryByText(/Report Bot/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    expect(
+      screen.getByText('Every session of the agent ends, and the participants in them lose their access.'),
+    ).toBeInTheDocument();
+  });
+
+  it("names an agent's session after the agent, with a link to it, on an application panel", () => {
+    withSessions([agentSession]);
+
+    render(<SessionsPanel filter={{appId: 'app-1'}} />);
+    fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));
+
+    expect(screen.getByText(/^Report Bot, last active /)).toBeInTheDocument();
+    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Report Bot'})).toHaveAttribute('href', '/agents/agent-1');
   });
 
   it('offers no revoke action to an admin who may not revoke sessions', () => {

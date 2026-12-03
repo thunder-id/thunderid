@@ -251,7 +251,18 @@ export default function App(): JSX.Element {
                   }
                 />
                 <Route path={ROUTE_SEGMENTS.agents} element={<AgentsListPage />} />
-                <Route path={`${ROUTE_SEGMENTS.agents}/:agentId`} element={<AgentEditPage />} />
+                <Route
+                  path={`${ROUTE_SEGMENTS.agents}/:agentId`}
+                  element={
+                    <AgentEditPage
+                      renderSessions={(agentId) => (
+                        <Suspense fallback={<PageLoadingAnimation />}>
+                          <SessionsPanel key={agentId} filter={{agentId}} />
+                        </Suspense>
+                      )}
+                    />
+                  }
+                />
                 <Route path={ROUTE_SEGMENTS.flows} element={<FlowsListPage />} />
                 <Route path={ROUTE_SEGMENTS.resourceServers} element={<ResourceServersListPage />} />
                 <Route
