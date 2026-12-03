@@ -5,12 +5,11 @@ import {useMutation, type UseMutationResult} from '@tanstack/react-query';
 import {useConfig, useToast} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {
-  AdministrationFlowData,
   AdministrationFlowInput,
-  FlowExecutionFailure,
-  FlowStatus,
+  readSentVerificationLink,
   startAdminInitiatedFlow,
   type HttpLike,
+  type SentVerificationLink,
 } from '@thunderid/utils';
 import {useTranslation} from 'react-i18next';
 
@@ -29,10 +28,7 @@ export interface SendUserAttributeVerificationVariables {
 /**
  * What the flow reports once it has sent the link. It never carries the link or the full address.
  */
-export interface SendUserAttributeVerificationResult {
-  channel: string;
-  maskedDestination?: string;
-}
+export type SendUserAttributeVerificationResult = SentVerificationLink;
 
 /**
  * Sends a user a link to verify an attribute by starting the administrator-initiated verification
@@ -58,18 +54,8 @@ export default function useSendUserAttributeVerification(): UseMutationResult<
         [AdministrationFlowInput.SUBJECT]: userId,
         [AdministrationFlowInput.ATTRIBUTE]: attribute,
       });
-      const data = result.data?.additionalData ?? {};
-      const channel = data[AdministrationFlowData.CHANNEL];
 
-      if (result.flowStatus === FlowStatus.INCOMPLETE && channel) {
-        if (data[AdministrationFlowData.EMAIL_SENT] !== 'true') {
-          throw new FlowExecutionFailure({}, 'The verification link was not sent');
-        }
-
-        return {channel, maskedDestination: data[AdministrationFlowData.MASKED_DESTINATION] || undefined};
-      }
-
-      throw new FlowExecutionFailure(result.error ?? {}, 'The verification flow did not report a sent link');
+      return readSentVerificationLink(result);
     },
     onSuccess: ({maskedDestination}) => {
       showToast(

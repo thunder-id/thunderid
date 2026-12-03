@@ -289,7 +289,8 @@ export default function AgentEditPage(): JSX.Element {
     );
   }
 
-  if (error) {
+  // A failed background read, such as while a verification link is pending, keeps the agent already shown.
+  if (error && !agent) {
     return (
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
