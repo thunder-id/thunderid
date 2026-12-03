@@ -1025,3 +1025,236 @@ func (suite *AttrMapperTestSuite) TestIsUnsupportedSCIMFilterAttr_Enterprise() {
 	t := suite.T()
 	require.True(t, isUnsupportedSCIMFilterAttr("manager.$ref"))
 }
+
+// TestReverseMapCoreAttrsForSchema_ScalarTakesPrimaryEntry tests that a scalar email attribute stores the value
+// marked primary, not the first value.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_ScalarTakesPrimaryEntry() {
+	t := suite.T()
+	schema := json.RawMessage(`{"email":{"type":"email"}}`)
+	coreAttrs := map[string]json.RawMessage{"emails": json.RawMessage(`[
+		{"value":"home@example.com","type":"home"},
+		{"value":"work@example.com","type":"work","primary":true}
+	]`)}
+	result, undeclared, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.Empty(t, undeclared)
+	require.JSONEq(t, `"work@example.com"`, string(result["email"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_ScalarNoPrimaryTakesFirst tests that a scalar attribute stores the first
+// value when no value is marked primary.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_ScalarNoPrimaryTakesFirst() {
+	t := suite.T()
+	schema := json.RawMessage(`{"phone_number":{"type":"mobile"}}`)
+	coreAttrs := map[string]json.RawMessage{"phoneNumbers": json.RawMessage(`[
+		{"value":"+94771234567","type":"mobile"},
+		{"value":"+94112345678","type":"work"}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `"+94771234567"`, string(result["phone_number"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_ObjectTakesPrimaryEntry tests that a single-object attribute stores the
+// entry marked primary.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_ObjectTakesPrimaryEntry() {
+	t := suite.T()
+	schema := json.RawMessage(`{"email":{"type":"object","properties":{"value":{"type":"string"}}}}`)
+	coreAttrs := map[string]json.RawMessage{"emails": json.RawMessage(`[
+		{"value":"home@example.com"},
+		{"value":"work@example.com","primary":true}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `{"value":"work@example.com","primary":true}`, string(result["email"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_StringArrayPutsPrimaryFirst tests that a plain array attribute lists the
+// primary value first, so it reads back as primary.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_StringArrayPutsPrimaryFirst() {
+	t := suite.T()
+	schema := json.RawMessage(`{"email":{"type":"array","items":{"type":"string"}}}`)
+	coreAttrs := map[string]json.RawMessage{"emails": json.RawMessage(`[
+		{"value":"a@example.com"},
+		{"value":"b@example.com"},
+		{"value":"c@example.com","primary":true}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `["c@example.com","a@example.com","b@example.com"]`, string(result["email"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_AddressPartsFromPrimaryEntry tests that address parts come from the
+// address marked primary.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_AddressPartsFromPrimaryEntry() {
+	t := suite.T()
+	schema := json.RawMessage(`{"locality":{"type":"string"}}`)
+	coreAttrs := map[string]json.RawMessage{"addresses": json.RawMessage(`[
+		{"locality":"Kandy"},
+		{"locality":"Colombo","primary":true}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `"Colombo"`, string(result["locality"]))
+}
+
+// TestPrimaryFirst tests that primaryFirst moves the primary entry to the front and keeps the others in order.
+func (suite *AttrMapperTestSuite) TestPrimaryFirst() {
+	t := suite.T()
+	arr := []map[string]interface{}{{"value": "a"}, {"value": "b"}, {"value": "c", "primary": true}}
+	out := primaryFirst(arr)
+	require.Equal(t, []string{"c", "a", "b"}, []string{
+		out[0]["value"].(string), out[1]["value"].(string), out[2]["value"].(string)})
+	require.Equal(t, "a", arr[0]["value"])
+
+	noPrimary := []map[string]interface{}{{"value": "a"}, {"value": "b"}}
+	require.Equal(t, noPrimary, primaryFirst(noPrimary))
+}
+
+// TestReverseMapCoreAttrsForSchema_ScalarSkipsEmptyPrimary tests that a primary entry with an empty value
+// falls back to the next non-empty value instead of dropping the attribute.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_ScalarSkipsEmptyPrimary() {
+	t := suite.T()
+	schema := json.RawMessage(`{"email":{"type":"email"}}`)
+	coreAttrs := map[string]json.RawMessage{"emails": json.RawMessage(`[
+		{"value":"a@example.com"},
+		{"value":"","primary":true}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `"a@example.com"`, string(result["email"]))
+}
+
+// TestAddressPartsRoundTripOnPrimaryEntry tests that address parts written from the primary address are read
+// back into that address, leaving the other address untouched.
+func (suite *AttrMapperTestSuite) TestAddressPartsRoundTripOnPrimaryEntry() {
+	t := suite.T()
+	schema := json.RawMessage(`{
+		"address":{"type":"array","items":{"type":"object","properties":{"formatted":{"type":"string"}}}},
+		"locality":{"type":"string"}
+	}`)
+	coreAttrs := map[string]json.RawMessage{"addresses": json.RawMessage(`[
+		{"formatted":"K","locality":"Kandy"},
+		{"formatted":"C","locality":"Colombo","primary":true}
+	]`)}
+	stored, undeclared, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.Empty(t, undeclared)
+	require.JSONEq(t, `"Colombo"`, string(stored["locality"]))
+
+	storedJSON, err := json.Marshal(stored)
+	require.NoError(t, err)
+	out := mapToCoreAttrs(storedJSON)
+	require.JSONEq(t, `[
+		{"formatted":"K","locality":"Kandy"},
+		{"formatted":"C","locality":"Colombo","primary":true}
+	]`, string(out["addresses"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_AddressPartsSkipContentlessPrimary tests that an address holding only
+// "primary" is skipped, so the parts come from the address that has them.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_AddressPartsSkipContentlessPrimary() {
+	t := suite.T()
+	schema := json.RawMessage(`{"locality":{"type":"string"}}`)
+	coreAttrs := map[string]json.RawMessage{"addresses": json.RawMessage(`[{"locality":"Kandy"},{"primary":true}]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `"Kandy"`, string(result["locality"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_PrimaryKeyCaseInsensitive tests that "Primary" in another case marks the
+// stored value, since SCIM attribute names are case-insensitive (RFC 7643 section 2.1).
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_PrimaryKeyCaseInsensitive() {
+	t := suite.T()
+	schema := json.RawMessage(`{"email":{"type":"email"}}`)
+	coreAttrs := map[string]json.RawMessage{"emails": json.RawMessage(`[
+		{"value":"a@example.com"},
+		{"value":"b@example.com","Primary":true}
+	]`)}
+	result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, schema)
+	require.NoError(t, err)
+	require.JSONEq(t, `"b@example.com"`, string(result["email"]))
+}
+
+// TestReverseMapCoreAttrsForSchema_MetaKeysInAnyCase tests that "value", "type" and "primary" sent in another
+// case are stored in lower case and pick the right entry.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_MetaKeysInAnyCase() {
+	cases := []struct {
+		name   string
+		schema string
+		attrs  map[string]string
+		want   map[string]string
+	}{
+		{
+			name:   "object attribute keeps one lower-case primary key",
+			schema: `{"email":{"type":"object","properties":{"value":{"type":"string"}}}}`,
+			attrs:  map[string]string{"emails": `[{"value":"a@example.com"},{"value":"b@example.com","Primary":true}]`},
+			want:   map[string]string{"email": `{"value":"b@example.com","primary":true}`},
+		},
+		{
+			name:   "value key in another case",
+			schema: `{"email":{"type":"email"}}`,
+			attrs:  map[string]string{"emails": `[{"Value":"a@example.com","primary":true},{"value":"b@example.com"}]`},
+			want:   map[string]string{"email": `"a@example.com"`},
+		},
+		{
+			name:   "address holding only Primary is skipped",
+			schema: `{"locality":{"type":"string"}}`,
+			attrs:  map[string]string{"addresses": `[{"locality":"Kandy"},{"Primary":true}]`},
+			want:   map[string]string{"locality": `"Kandy"`},
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			t := suite.T()
+			coreAttrs := map[string]json.RawMessage{}
+			for k, v := range tc.attrs {
+				coreAttrs[k] = json.RawMessage(v)
+			}
+			result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, json.RawMessage(tc.schema))
+			require.NoError(t, err)
+			for k, v := range tc.want {
+				require.JSONEq(t, v, string(result[k]))
+			}
+		})
+	}
+}
+
+// TestReverseMapCoreAttrsForSchema_EmptyPrimarySkipped tests that a primary entry whose fields are all empty is
+// skipped on every branch, so the next entry is stored.
+func (suite *AttrMapperTestSuite) TestReverseMapCoreAttrsForSchema_EmptyPrimarySkipped() {
+	cases := []struct {
+		name   string
+		schema string
+		field  string
+		values string
+		attr   string
+		want   string
+	}{
+		{
+			name:   "single object",
+			schema: `{"email":{"type":"object","properties":{"value":{"type":"string"}}}}`,
+			field:  "emails",
+			values: `[{"value":"a@example.com"},{"value":"","primary":true}]`,
+			attr:   "email",
+			want:   `{"value":"a@example.com","primary":true}`,
+		},
+		{
+			name:   "address part",
+			schema: `{"locality":{"type":"string"}}`,
+			field:  "addresses",
+			values: `[{"locality":"Kandy"},{"locality":"","primary":true}]`,
+			attr:   "locality",
+			want:   `"Kandy"`,
+		},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			t := suite.T()
+			coreAttrs := map[string]json.RawMessage{tc.field: json.RawMessage(tc.values)}
+			result, _, err := reverseMapCoreAttrsForSchema(coreAttrs, json.RawMessage(tc.schema))
+			require.NoError(t, err)
+			require.JSONEq(t, tc.want, string(result[tc.attr]))
+		})
+	}
+}
