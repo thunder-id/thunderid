@@ -6,7 +6,7 @@ import {Box, Typography} from '@wso2/oxygen-ui';
 import {ArrowUpRight, Check, Copy} from '@wso2/oxygen-ui-icons-react';
 import {Highlight, themes} from 'prism-react-renderer';
 import {JSX, KeyboardEvent, MutableRefObject, ReactNode, useEffect, useId, useRef, useState} from 'react';
-import {useInk} from './theme';
+import {useCyan, useInk} from './theme';
 import useIsDarkMode from '@site/src/hooks/useIsDarkMode';
 import type {EcosystemCode, EcosystemCta} from '@site/src/types/ecosystem';
 
@@ -64,6 +64,89 @@ export function RailHeading({children}: {children: ReactNode}): JSX.Element {
   );
 }
 
+/** A Markdown link, `[label](https://example.com)`. Only absolute HTTPS targets and site paths are linked. */
+const PROSE_LINK = /\[([^\]]+)\]\(((?:https:\/\/|\/)[^\s)]+)\)/g;
+
+/** Splits prose around its Markdown links, so the text between them stays plain. */
+function splitProseLinks(text: string): {href?: string; value: string}[] {
+  const parts: {href?: string; value: string}[] = [];
+  let last = 0;
+
+  Array.from(text.matchAll(PROSE_LINK)).forEach((match) => {
+    const start: number = match.index ?? 0;
+
+    if (start > last) {
+      parts.push({value: text.slice(last, start)});
+    }
+    parts.push({href: match[2], value: match[1]});
+    last = start + match[0].length;
+  });
+
+  if (last < text.length) {
+    parts.push({value: text.slice(last)});
+  }
+
+  return parts;
+}
+
+/**
+ * Renders `backtick` spans in registry prose as inline code chips, and
+ * `[label](url)` as a link.
+ *
+ * Section copy is plain YAML, not MDX, so nothing else would turn a package
+ * name or a filename into code, or a product name into a link. Splitting on
+ * the delimiters keeps the authoring format familiar without pulling a
+ * Markdown renderer into the page.
+ */
+export function Prose({text, sx = undefined}: {text: string; sx?: object}): JSX.Element {
+  const cyan = useCyan();
+  // Odd indices are the spans between backticks. The index is part of each key
+  // because the same word can legitimately appear as both prose and code.
+  const parts = text.split('`').map((value, index) => ({key: `${index}:${value}`, value, code: index % 2 === 1}));
+
+  return (
+    <Typography sx={sx}>
+      {parts.map((part) =>
+        part.code ? (
+          <Box
+            key={part.key}
+            component="code"
+            sx={{
+              fontFamily: 'monospace',
+              fontSize: '0.92em',
+              color: cyan,
+              bgcolor: `color-mix(in srgb, ${cyan} 8%, transparent)`,
+              borderRadius: '4px',
+              px: '5px',
+              py: '1px',
+            }}
+          >
+            {part.value}
+          </Box>
+        ) : (
+          <Box key={part.key} component="span" sx={{color: 'inherit'}}>
+            {splitProseLinks(part.value).map((piece, index) =>
+              piece.href ? (
+                <Box
+                  // eslint-disable-next-line react/no-array-index-key
+                  key={`${index}:${piece.href}`}
+                  component={Link}
+                  to={piece.href}
+                  sx={{color: cyan, textDecoration: 'underline', textUnderlineOffset: '3px'}}
+                >
+                  {piece.value}
+                </Box>
+              ) : (
+                piece.value
+              ),
+            )}
+          </Box>
+        ),
+      )}
+    </Typography>
+  );
+}
+
 /** Section title, with the optional "~8 min" style label beside it. */
 export function SectionHeading({
   id,
@@ -102,11 +185,7 @@ export function SectionHeading({
           </Typography>
         )}
       </Box>
-      {intro && (
-        <Typography sx={{fontSize: '14px', lineHeight: 1.65, color: ink(0.6, 0.5), maxWidth: 660, mb: 2.75}}>
-          {intro}
-        </Typography>
-      )}
+      {intro && <Prose text={intro} sx={{fontSize: '14px', lineHeight: 1.65, color: ink(0.6, 0.5), maxWidth: 660, mb: 2.75}} />}
     </>
   );
 }
