@@ -825,6 +825,20 @@ func (a sessionCriteriaRevoker) IsTokenFamilyRevoked(ctx context.Context, tokenF
 	return a.revoker.IsTokenFamilyRevoked(ctx, tokenFamilyID)
 }
 
+// RevokeCompromisedSubject revokes every token issued to the subject at or before cutoff, with the compromise reason.
+func (a sessionCriteriaRevoker) RevokeCompromisedSubject(ctx context.Context, subjectID string,
+	cutoff time.Time) error {
+	if svcErr := a.revoker.RevokeCriteriaBatch(ctx, []revocation.CriteriaRevocation{{
+		Criterion: revocation.Criterion{Type: revocation.CriterionTypeSubject, Value: subjectID},
+		Mode:      revocation.RevocationModeBeforeAction,
+		Cutoff:    cutoff,
+		Reason:    revocation.RevocationReasonCredentialCompromised,
+	}}); svcErr != nil {
+		return fmt.Errorf("failed to revoke the compromised subject's tokens: %s", svcErr.Code)
+	}
+	return nil
+}
+
 // initConsentService initializes the consent service backed by the inbound client service, which
 // satisfies consent.InboundClientProvider directly.
 func initConsentService(ctx context.Context, logger *log.Logger,

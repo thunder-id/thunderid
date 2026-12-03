@@ -23,6 +23,9 @@ var (
 
 	// errNilEventBus is returned by Initialize when it is given no event bus to audit on.
 	errNilEventBus = errors.New("the session service needs an event bus")
+
+	// errNoRevoker is returned when a termination that must revoke the subject's tokens has no revoker to do it.
+	errNoRevoker = errors.New("no token revoker is configured")
 )
 
 var (

@@ -103,6 +103,9 @@ type revocationPlan struct {
 	// is how an empty criteria list is distinguished from a missing one. Only a node that verified the
 	// absence sets it; without it an empty list stays an error, so a plan can never be silently skipped.
 	NothingToRevoke bool `json:"nothingToRevoke,omitempty"`
+	// KeepTokenFamily is the token family of the grant behind the change, when its subject made the change while
+	// signed in. The session that grant belongs to is kept; every other session of the subject ends.
+	KeepTokenFamily string `json:"keepTokenFamily,omitempty"`
 }
 
 // encodeRevocationPlan serializes the plan for carriage on the engine context's cross-frame store.
@@ -738,12 +741,21 @@ func entityScopeOUCriterion(entityID string, scope revocation.AudienceScope, ouI
 		Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}
 }
 
-// isClientDeletionPlan reports whether the plan removes a client, the only case that detaches session
-// participation: an inbound client's deletion, or an application deletion an administration flow plans. A secret
-// rotation does not: the session is still legitimately the user's.
+// isClientDeletionPlan reports whether the plan removes a client, which detaches its session participation: an
+// inbound client's deletion, or an application deletion an administration flow plans. A secret rotation does not:
+// the session is still legitimately the user's.
 func isClientDeletionPlan(plan revocationPlan) bool {
 	return plan.TargetID != "" &&
 		(plan.Reason == revocation.ReasonClientRemoved || plan.Reason == revocation.ReasonApplicationRemoved)
+}
+
+// isClientSuspensionPlan reports whether the plan suspends an entity that acts through an OAuth client, an
+// application or an agent, which detaches that client from every session too. A user has no client to detach.
+func isClientSuspensionPlan(plan revocationPlan) bool {
+	return plan.TargetID != "" && plan.Reason == revocation.ReasonIdentitySuspended &&
+		slices.ContainsFunc(plan.Criteria, func(c revocation.Criterion) bool {
+			return c.Type == revocation.CriterionTypeApplicationKey
+		})
 }
 
 // orderByDisplayOrder moves the inputs whose attribute sets a display order to the front, lowest

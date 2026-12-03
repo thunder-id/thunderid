@@ -50,6 +50,12 @@ const (
 	// TerminationReasonApplicationRemoved is an application detached from every session it signed in to, which ends
 	// a session it leaves with no participant.
 	TerminationReasonApplicationRemoved TerminationReason = "application_removed"
+	// TerminationReasonApplicationSuspended is a suspended application or agent detached from every session it
+	// signed in to, as on its removal.
+	TerminationReasonApplicationSuspended TerminationReason = "application_suspended"
+	// TerminationReasonCredentialCompromised is the end of all of a subject's sessions after its credential was
+	// reported compromised.
+	TerminationReasonCredentialCompromised TerminationReason = "credential_compromised" // #nosec G101 -- not a secret
 )
 
 // NotificationStatus is how a participating application was asked to sign the subject out when its session ended.
@@ -80,8 +86,8 @@ const (
 	credentialsNoneHeld credentialsStatus = "none_held"
 )
 
-// TerminatedSession describes a session the service has ended. Participants are the rows the termination
-// deleted, so it is the only remaining record of which applications shared the session.
+// TerminatedSession describes a session that ended for the participants it names: the rows a termination deleted, or
+// those of a suspended application detached from a session that continues. It is the only remaining record of them.
 type TerminatedSession struct {
 	SessionID    string
 	SubjectID    string

@@ -81,12 +81,13 @@ Revoking one token of a grant usually should not leave its siblings working. Fiv
 | An authorization code is redeemed twice (replay) | `oauth.revocation.token_family.on_code_replay` | `true` |
 | The user signs out through RP-Initiated Logout | Always on | Not configurable |
 | A session is revoked through the session management API | Always on | Not configurable |
+| An account event ends the session, such as deleting or suspending the user, or a password change | Always on | Not configurable |
 
 :::note
 Refresh-token replay detection depends on rotation, since a token can only be replayed once it has been rotated out. Enable `oauth.refresh_token.renew_on_grant` to use it.
 :::
 
-Session **sign-out** and **revocation** revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
+Session **sign-out**, **revocation**, and an **account event** that ends the session revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
 
 A client that revokes the family of one of its grants through `/oauth2/revoke` also takes the grant out of its session, since the grant has ended. The session no longer lists the application under that grant's organization unit, and a direct session, one a sign-in records through a flow without a Session node, ends once its last grant is revoked. An SSO session continues: the application can sign in again through it, under a new family. A revocation that revokes only the one token, with `on_explicit_revoke` set to `false`, leaves the session as it is.
 
@@ -114,7 +115,9 @@ A user, agent, or application created later under the same ID, for example by ro
 
 ### Credential Update
 
-Changing a user's or an agent's password, or any other credential its type declares, revokes the tokens issued to it before the change and terminates its sessions. This happens whichever way the credential changes: for a user, through the `POST /users/{id}/update-credentials` API, through the `POST /users/me/update-credentials` API, through the import API, or in a recovery flow; for an agent, through the import API or in a flow that resets the agent's credentials. A self-service change revokes the token that made the request too.
+Changing a user's or an agent's password, or any other credential its type declares, revokes the tokens issued to it before the change and terminates its sessions. This happens whichever way the credential changes: for a user, through the `POST /users/{id}/update-credentials` API, through the `POST /users/me/update-credentials` API, through the import API, or in a recovery flow; for an agent, through the import API or in a flow that resets the agent's credentials. A self-service change also revokes the token that made the request, but keeps the session the user made it from, and ends their other sessions. When the kept session is a Single Sign-On session, the user is not asked to sign in again there: the next sign-in through it issues new tokens.
+
+Ending a session also revokes the token family of each grant in it. A sign-in that finished before the change, but whose application redeems its authorization code only after it, belonged to a session the change ended, so the code gets no tokens.
 
 Only a change that replaces a credential the user or agent already holds revokes. Setting a credential for the first time, such as the password of a user an import creates, revokes nothing. Setting the value the user or agent already holds still replaces it and revokes, so a reset or recovery that keeps the password still ends a session that was taken without it. A plain import that carries the password of an existing user or agent sets it on every apply, so each apply revokes. A control plane apply, through the managed import, is the exception: it re-sends the credentials it deployed on every apply, so a value the user or agent already holds is not written and revokes nothing, and a different value revokes as a change.
 
@@ -124,7 +127,7 @@ If the first flow fails, the credential stays as it was. If the second fails, th
 
 ### Account Suspension
 
-The suspend flow revokes tokens for the target subject and ends its sessions before placing the suspension. For an application or an agent with an OAuth client, it also revokes tokens issued through that client ID, including user tokens.
+The suspend flow revokes tokens for the target subject and ends its sessions before placing the suspension. For an application or an agent with an OAuth client, it also revokes tokens issued through that client ID, including user tokens. It takes the client out of every session it took part in, and those sessions continue for the user's other applications. A client that registered a [back-channel logout](../backchannel-logout) URI is sent a logout token for each of them, so it can end its own sessions too.
 
 The revocation cutoff is the time **Validate and Plan Suspension** runs, plus `jwt.leeway`. Matching tokens issued at or before that cutoff are rejected. Unsuspending does not remove these revocation records. See [Suspend an Account](../../../account-protection/suspend-and-restore-accounts#suspend-an-account) for the administration steps.
 

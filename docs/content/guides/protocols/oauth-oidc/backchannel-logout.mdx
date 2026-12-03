@@ -37,14 +37,14 @@ sequenceDiagram
 6. Application B validates the token and ends the local session the token names.
 7. Application B answers `200`. A delivery that fails with a retryable response is tried again with a fresh token. A delivery that is rejected is recorded and not retried.
 
-RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Execution API, and an administrative action such as revoking a user's sessions or deleting the user, end the session in the same way and send the same notifications from step 5 on.
+RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Execution API, and an administrative action such as revoking a user's sessions or deleting the user, end the session in the same way and send the same notifications from step 5 on. Suspending an application or an agent takes it out of every session it took part in, and the sessions continue for the other applications. If it registered a back-channel logout URI, it gets a logout token for each. A user who changes their own password keeps the session they changed it from, so its applications are not notified; the user's other sessions end, and theirs are.
 
 <details>
 <summary>How <ProductName /> Implements It</summary>
 
 | Aspect | Behavior |
 |---|---|
-| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
+| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as user deletion, suspension or a password reset. Suspending an application or an agent notifies only that application, for each session it took part in. Session expiry does not send a notification |
 | Who is notified | Every application that joined the session and has a `backchannelLogoutUri`. An application without one is skipped |
 | Ordering | <ProductName /> does not wait for deliveries before redirecting the browser after RP-Initiated Logout |
 | Discovery | Advertised as `backchannel_logout_supported` and `backchannel_logout_session_supported`, both `true` while the feature is enabled, see [Server Metadata](../server-metadata) |

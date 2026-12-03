@@ -31,10 +31,11 @@ func newSessionRevocationExecutor(factory core.FlowFactoryInterface,
 	return &sessionRevocationExecutor{Executor: base, sessionSvc: sessionSvc}
 }
 
-// Execute acts on every session dimension the trusted plan selects. A subject plan ends that subject's
-// sessions outright; a client plan detaches only that client's participation, since a session
-// routinely spans several clients. The client branch keys off the plan's target rather than its
-// criteria, so it runs even when there is nothing to revoke, and applies to a deletion only.
+// Execute acts on every session dimension the trusted plan selects. A subject plan ends that subject's sessions
+// outright, but the one it keeps for a subject that made the change while signed in; a client plan detaches only
+// that client's participation, since a session routinely spans several clients. The client branch keys off the
+// plan's target rather than its criteria, so it runs even when there is nothing to revoke, and applies to a client's
+// deletion or suspension only.
 func (e *sessionRevocationExecutor) Execute(ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
 	if e.sessionSvc == nil {
 		return nil, fmt.Errorf("session service is not configured")
@@ -47,12 +48,19 @@ func (e *sessionRevocationExecutor) Execute(ctx *providers.NodeContext) (*provid
 		if criterion.Type != revocation.CriterionTypeSubject {
 			continue
 		}
-		if err := e.sessionSvc.TerminateBySubject(ctx.Context, criterion.Value); err != nil {
+		if err := e.sessionSvc.TerminateBySubject(ctx.Context, criterion.Value, plan.KeepTokenFamily); err != nil {
 			return nil, fmt.Errorf("failed to terminate sessions by subject: %w", err)
 		}
 	}
-	if isClientDeletionPlan(plan) {
-		if err := e.sessionSvc.DetachApplication(ctx.Context, plan.TargetID); err != nil {
+	var reason session.TerminationReason
+	switch {
+	case isClientDeletionPlan(plan):
+		reason = session.TerminationReasonApplicationRemoved
+	case isClientSuspensionPlan(plan):
+		reason = session.TerminationReasonApplicationSuspended
+	}
+	if reason != "" {
+		if err := e.sessionSvc.DetachApplication(ctx.Context, plan.TargetID, reason); err != nil {
 			return nil, fmt.Errorf("failed to detach application from sessions: %w", err)
 		}
 	}

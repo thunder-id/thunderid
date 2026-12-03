@@ -39,6 +39,7 @@ const (
 	ReasonIdentitySuspended            Reason = "identity_suspended"
 	ReasonCredentialUpdated            Reason = "credential_updated" // #nosec G101 -- reason name, not a secret
 	ReasonResourceUnshared             Reason = "resource_unshared"
+	ReasonCredentialCompromised        Reason = "credential_compromised" // #nosec G101 -- reason name, not a secret
 )
 
 // CriterionType identifies an artifact attribute used for revocation.
@@ -133,6 +134,7 @@ var boundaryReasons = []Reason{
 	ReasonClientRemoved,
 	ReasonClientSecretRotated,
 	ReasonResourceUnshared,
+	ReasonCredentialCompromised,
 }
 
 // BoundaryReasons returns a copy of the boundary reasons, for callers that need the full set rather

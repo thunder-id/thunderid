@@ -273,11 +273,10 @@ type companionExecutor struct {
 
 // companionExecutors maps an executor to executors that must appear alongside it in the same flow.
 //
-// SessionRevocationExecutor terminates a subject's SSO sessions but records no revocation itself. The
-// tokens those sessions hold are covered by the subject criterion that CriteriaRevocationExecutor
-// persists, which is why session termination does not enumerate token families per application. A
-// flow that terminates without it would therefore delete sessions while their tokens stay live, so
-// the pairing is required rather than conventional. Only the revoke mode counts: the advance_cutoff
+// SessionRevocationExecutor ends a subject's sessions and revokes the grants they hold, but nothing issued
+// outside a session, such as a sign-in with session tracking off. The subject criterion that
+// CriteriaRevocationExecutor persists covers those, so a flow that terminates without it would leave
+// them live, and the pairing is required rather than conventional. Only the revoke mode counts: the advance_cutoff
 // mode writes nothing for a revoke-all plan, so it alone would leave those tokens live. A system flow is
 // the exception. It is built into the server, and a service runs a system post flow only with the plan
 // of a pre flow that already revoked, so a post flow may end sessions after advancing the cutoff.

@@ -164,7 +164,7 @@ A wrong `currentValue` is refused with `403` and the code `USR-1048`, and a miss
 
 When the user does not hold the credential yet, `currentValue` is not needed, and the request needs a recent sign-in instead. Passkeys have their own registration and are not changed through this API.
 
-Replacing a credential revokes the user's tokens and ends their sessions, including the token that made the request. See [Credential Update](../../protocols/oauth-oidc/token-revocation#credential-update).
+Replacing a credential revokes the user's tokens, including the token that made the request, and ends their other sessions. The session the user made the change from continues. When it is a Single Sign-On session, the user is not asked to sign in again there. See [Credential Update](../../protocols/oauth-oidc/token-revocation#credential-update).
 
 ### Recent Sign-In
 

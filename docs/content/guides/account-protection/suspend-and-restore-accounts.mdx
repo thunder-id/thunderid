@@ -25,7 +25,7 @@ The default suspend flow checks that you may suspend the account, revokes its to
 3. For a user or an agent, enter an **Operator note (optional)** of up to 100 characters. Anyone who can read the record can read the note, and it is never shown on a sign-in attempt.
 4. Click **Suspend**.
 
-For an application, or an agent with an OAuth client, the flow also revokes the user tokens issued through its client. See [Account Suspension](../../protocols/oauth-oidc/token-revocation#account-suspension).
+For an application, or an agent with an OAuth client, the flow also revokes the user tokens issued through its client. It takes the application out of every session it took part in, and each session continues for the user's other applications. An application that registered a back-channel logout URI is sent a logout token for each of those sessions. See [Account Suspension](../../protocols/oauth-oidc/token-revocation#account-suspension).
 
 If revoking tokens or ending sessions fails, the flow stops before placing the suspension, and some tokens or sessions may already be withdrawn. Correct the failure, then suspend the account again. Suspending an account that is already suspended repeats the revocation and keeps the original suspension time and note.
 

@@ -96,17 +96,24 @@ type Service interface {
 	// against ending a session grouped under a different flow. It is idempotent, returning (nil, nil)
 	// when no session matches the handle, and returns the deleted session on success.
 	Terminate(ctx context.Context, handle, flowID string) (*Session, error)
-	// TerminateBySubject ends every session belonging to the subject, SSO and direct, revoking the
-	// subject's grants first so no session is deleted while its tokens remain live. It audits and notifies
-	// only the sessions that had not expired, as one bulk call. It is idempotent, returning nil when the
-	// subject holds no sessions.
-	TerminateBySubject(ctx context.Context, subjectID string) error
+	// TerminateBySubject ends every session belonging to the subject, SSO and direct, but the one whose participant
+	// holds keepTokenFamilyID when it is not empty. It revokes the token family of every participant the deletes
+	// return, in the same transaction, so no grant of an ended session stays live. It audits and notifies only the
+	// sessions that had not expired, as one bulk call. It is idempotent, returning nil when the subject holds no
+	// sessions.
+	TerminateBySubject(ctx context.Context, subjectID, keepTokenFamilyID string) error
 
-	// DetachApplication detaches an application from every session it participates in: for each
-	// organization unit it signed in under, it revokes that participation's token family and drops its
-	// row, deleting the session itself only when the application was its last participant. It is
-	// idempotent, returning nil when the application participates in none.
-	DetachApplication(ctx context.Context, appID string) error
+	// TerminateCompromisedSubject revokes every token issued to the subject until now and ends all of its sessions,
+	// as TerminateBySubject does, in one transaction. It answers a compromised credential, and is a service call
+	// rather than a flow step, so no flow configuration can leave it out.
+	TerminateCompromisedSubject(ctx context.Context, subjectID string) error
+
+	// DetachApplication detaches an application from every session it participates in, on its removal or its
+	// suspension, which the reason names: for each organization unit it signed in under, it revokes that
+	// participation's token family and drops its row, deleting the session itself only when the application was its
+	// last participant. A suspended application keeps its registration, so it is also asked to sign each subject out.
+	// It is idempotent, returning nil when the application participates in none.
+	DetachApplication(ctx context.Context, appID string, reason TerminationReason) error
 
 	// RemoveParticipant removes the application's participant that holds the token family, once the family is
 	// revoked, so no session lists a grant the application ended. A direct session it leaves with no participant ends;
@@ -210,11 +217,14 @@ type SaveCheckpointResult struct {
 	TokenFamilyID string
 }
 
-// CriteriaRevoker revokes token families and reports whether one is revoked. It is injected so the session
-// package does not depend on the OAuth revocation implementation. A nil revoker disables sign-out revocation.
+// CriteriaRevoker revokes token families and reports whether one is revoked, and revokes what was issued to a
+// subject whose credential is compromised. It is injected so the session package does not depend on the OAuth
+// revocation implementation. A nil revoker disables sign-out revocation.
 type CriteriaRevoker interface {
 	RevokeTokenFamily(ctx context.Context, tokenFamilyID string) error
 	IsTokenFamilyRevoked(ctx context.Context, tokenFamilyID string) (bool, error)
+	// RevokeCompromisedSubject revokes every token issued to the subject at or before cutoff.
+	RevokeCompromisedSubject(ctx context.Context, subjectID string, cutoff time.Time) error
 }
 
 // service is the store-backed implementation of Service.
@@ -685,21 +695,25 @@ func (s *service) Terminate(ctx context.Context, handle, flowID string) (*Sessio
 	return sess, nil
 }
 
-// TerminateBySubject ends every session belonging to the subject. Repeated calls are idempotent.
-//
-// Unlike Terminate, this does not revoke token families. Subject-wide termination is driven by a
-// criteria revocation on the subject dimension, which already matches every token those sessions
-// hold regardless of which application's family issued it, so enumerating families here would write
-// one redundant deny-list row per participating application.
-//
-// That makes the criteria revocation a precondition, not an optimisation: the caller must have
-// persisted the subject criterion before calling this, or sessions are deleted while their tokens
-// stay live. In flows this is enforced at flow-creation time, where a flow containing
-// SessionRevocationExecutor must also contain CriteriaRevocationExecutor.
-//
-// All deletions share one transaction, so a partial failure leaves every session intact rather than
-// some subset terminated.
-func (s *service) TerminateBySubject(ctx context.Context, subjectID string) error {
+// TerminateBySubject implements Service. A subject criterion a flow writes first still covers the subject's grants
+// that recorded no session, but its cutoff doesn't reach a grant issued after it, so the families are revoked here.
+func (s *service) TerminateBySubject(ctx context.Context, subjectID, keepTokenFamilyID string) error {
+	return s.terminateSubject(ctx, subjectID, keepTokenFamilyID, TerminationReasonSubjectRevocation, false)
+}
+
+// TerminateCompromisedSubject implements Service.
+func (s *service) TerminateCompromisedSubject(ctx context.Context, subjectID string) error {
+	if s.criteriaRevoker == nil {
+		return errNoRevoker
+	}
+	return s.terminateSubject(ctx, subjectID, "", TerminationReasonCredentialCompromised, true)
+}
+
+// terminateSubject ends the subject's sessions but the one whose participant holds keepTokenFamilyID, and with
+// revokeSubject first revokes every token issued to the subject until now. All of it shares one transaction, so a
+// partial failure leaves every session intact rather than some subset terminated.
+func (s *service) terminateSubject(ctx context.Context, subjectID, keepTokenFamilyID string,
+	reason TerminationReason, revokeSubject bool) error {
 	if subjectID == "" {
 		return nil
 	}
@@ -710,7 +724,16 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 	if err != nil {
 		return fmt.Errorf("failed to list sessions by subject: %w", err)
 	}
-	if len(sessions) == 0 {
+	if keepTokenFamilyID != "" && len(sessions) > 0 {
+		kept, keepErr := s.getSubjectParticipantByTokenFamily(ctx, subjectID, keepTokenFamilyID)
+		if keepErr != nil {
+			return keepErr
+		}
+		if kept != nil {
+			sessions = slices.DeleteFunc(sessions, func(sess Session) bool { return sess.SessionID == kept.SessionID })
+		}
+	}
+	if len(sessions) == 0 && !revokeSubject {
 		return nil
 	}
 	timeouts := s.timeouts.current(ctx)
@@ -718,10 +741,18 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 	participantsBySession := make(map[string][]Participant, len(sessions))
 	removed := make(map[string]bool, len(sessions))
 	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		if revokeSubject {
+			if revErr := s.criteriaRevoker.RevokeCompromisedSubject(txCtx, subjectID, now.UTC()); revErr != nil {
+				return revErr
+			}
+		}
 		for _, sess := range sessions {
 			wasRemoved, participants, delErr := s.deleteSession(txCtx, sess.SessionID)
 			if delErr != nil {
 				return delErr
+			}
+			if revErr := s.revokeFamilies(txCtx, participants); revErr != nil {
+				return revErr
 			}
 			removed[sess.SessionID] = wasRemoved
 			participantsBySession[sess.SessionID] = participants
@@ -731,7 +762,8 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 		return fmt.Errorf("failed to terminate subject sessions: %w", txErr)
 	}
 
-	s.logger.Debug(ctx, "Terminated all sessions for subject", log.Int("sessionCount", len(sessions)))
+	s.logger.Debug(ctx, "Terminated the subject's sessions", log.Int("sessionCount", len(sessions)),
+		log.String("reason", string(reason)))
 	for _, sess := range sessions {
 		if !removed[sess.SessionID] {
 			// A concurrent termination already removed this session, and audits and notifies for it.
@@ -743,12 +775,11 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 			// Expiry, by its stored deadlines or the timeouts in effect, already ended it and sends no notice.
 			continue
 		}
-		// The subject criterion the caller wrote first is what revokes these participants' grants.
 		s.announceTermination(ctx, TerminatedSession{
 			SessionID:    sess.SessionID,
 			SubjectID:    sess.SubjectID,
 			Participants: participantsBySession[sess.SessionID],
-			Reason:       TerminationReasonSubjectRevocation,
+			Reason:       reason,
 			Bulk:         true,
 		}, audit.Actor{})
 	}
@@ -837,8 +868,8 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 // deleted, so a sign-in rejoining it waits for the detachment rather than deadlocking with the session's delete. The
 // token family of each participant removed is revoked in the same transaction, and a participant a concurrent
 // change removed first is left to it. A session that ends is announced like any other termination, with the
-// participants its delete returns.
-func (s *service) DetachApplication(ctx context.Context, appID string) error {
+// participants its delete returns, and a suspended application is told about every session it left, after commit.
+func (s *service) DetachApplication(ctx context.Context, appID string, reason TerminationReason) error {
 	if appID == "" {
 		return nil
 	}
@@ -850,12 +881,15 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 		return nil
 	}
 
+	// A removed application has no registration left to deliver to, so only a suspended one is told.
+	notifyDetached := reason == TerminationReasonApplicationSuspended
 	var (
-		detached []Participant
-		ended    []TerminatedSession
+		detached    []Participant
+		left, ended []TerminatedSession
 	)
 	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		detached, ended = nil, nil
+		detached, left, ended = nil, nil, nil
+		leftAt := make(map[string]int, len(participations))
 		for _, participation := range participations {
 			sess, lockErr := s.store.LockSessionForDelete(txCtx, participation.SessionID)
 			if lockErr != nil {
@@ -875,6 +909,15 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 				return revErr
 			}
 			detached = append(detached, removed...)
+			if notifyDetached {
+				if i, seen := leftAt[sess.SessionID]; seen {
+					left[i].Participants = append(left[i].Participants, removed...)
+				} else {
+					leftAt[sess.SessionID] = len(left)
+					left = append(left, TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID,
+						Participants: removed, Reason: reason, Bulk: true})
+				}
+			}
 			remaining, listErr := s.store.ListBySessionID(txCtx, participation.SessionID)
 			if listErr != nil {
 				return listErr
@@ -882,7 +925,7 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 			if len(remaining) > 0 {
 				continue
 			}
-			terminated, endErr := s.endEmptySession(txCtx, *sess, TerminationReasonApplicationRemoved)
+			terminated, endErr := s.endEmptySession(txCtx, *sess, reason)
 			if endErr != nil {
 				return endErr
 			}
@@ -896,7 +939,10 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 		return fmt.Errorf("failed to remove session for the application: %w", txErr)
 	}
 
-	s.auditRemoval(ctx, detached, TerminationReasonApplicationRemoved, audit.Actor{})
+	s.auditRemoval(ctx, detached, reason, audit.Actor{})
+	for _, notice := range left {
+		s.terminationTopic.Notify(ctx, notice)
+	}
 	for _, terminated := range ended {
 		s.announceTermination(ctx, terminated, audit.Actor{})
 	}

@@ -327,7 +327,7 @@ func (s *ServiceAuditTestSuite) TestTerminateBySubjectAuditsOnlyTheLiveSessions(
 	expectDeleted(m, "sess-1", Participant{SessionID: "sess-1", AppID: "app-1", TokenFamilyID: "tfid-a"})
 	expectDeleted(m, "sess-old", Participant{SessionID: "sess-old", AppID: "app-1", TokenFamilyID: "tfid-b"})
 
-	s.Require().NoError(svc.TerminateBySubject(context.Background(), "user-1"))
+	s.Require().NoError(svc.TerminateBySubject(context.Background(), "user-1", ""))
 
 	published := events()
 	s.Require().Len(published, 1)
@@ -358,7 +358,7 @@ func (s *ServiceAuditTestSuite) TestDetachApplicationAuditsEachRemovalAndEachSes
 	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-alone").Return(nil, nil)
 	expectDeleted(m, "sess-alone")
 
-	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1"))
+	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1", TerminationReasonApplicationRemoved))
 
 	published := events()
 	s.Require().Len(published, 3)
@@ -378,6 +378,51 @@ func (s *ServiceAuditTestSuite) TestDetachApplicationAuditsEachRemovalAndEachSes
 	s.Equal(audit.EventSessionTerminate, published[2].name)
 	s.Equal(audit.Ref{Type: audit.TargetTypeSession, ID: "sess-alone"}, published[2].payload.Target())
 	s.Equal(map[string]string{"trigger": "application_removed"}, published[2].payload.Details())
+}
+
+// A compromise audits the end of each session with its own trigger, and the participants' grants as revoked.
+func (s *ServiceAuditTestSuite) TestTerminateCompromisedSubjectAuditsEachSessionWithItsTrigger() {
+	svc, m, events := s.newAuditedService()
+	revoker := NewCriteriaRevokerMock(s.T())
+	revoker.EXPECT().RevokeCompromisedSubject(mock.Anything, "user-1", mock.Anything).Return(nil).Once()
+	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil).Once()
+	svc.criteriaRevoker = revoker
+	m.store.EXPECT().ListBySubject(mock.Anything, "user-1").Return([]Session{ssoSession("sess-1")}, nil)
+	runTx(m)
+	expectDeleted(m, "sess-1", Participant{SessionID: "sess-1", AppID: "app-1", TokenFamilyID: "tfid-a"})
+
+	s.Require().NoError(svc.TerminateCompromisedSubject(adminContext(""), "user-1"))
+
+	published := events()
+	s.Require().Len(published, 1)
+	s.Equal(audit.EventSessionTerminate, published[0].name)
+	s.Equal(audit.Ref{Type: audit.TargetTypeSession, ID: "sess-1"}, published[0].payload.Target())
+	s.Equal(map[string]string{"trigger": "credential_compromised", "participant": "app-1", "credentials": "revoked"},
+		published[0].payload.Details())
+	s.carriesNone(published[0], "tfid-a")
+}
+
+// A suspended application's removal from a session that continues is audited with its own trigger.
+func (s *ServiceAuditTestSuite) TestDetachingASuspendedApplicationAuditsItsRemoval() {
+	svc, m, events := s.newAuditedService()
+	m.store.EXPECT().ListByAppID(mock.Anything, "app-1").Return([]Participant{
+		{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"},
+	}, nil)
+	runTx(m)
+	m.store.EXPECT().LockSessionForDelete(mock.Anything, "sess-shared").
+		Return(&Session{SessionID: "sess-shared", Type: TypeSSO, SubjectID: "user-1"}, nil)
+	m.store.EXPECT().DeleteParticipant(mock.Anything, "sess-shared", "app-1", "").
+		Return([]Participant{{SessionID: "sess-shared", AppID: "app-1", TokenFamilyID: "tfid-a"}}, nil)
+	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-shared").
+		Return([]Participant{{SessionID: "sess-shared", AppID: "app-2"}}, nil)
+
+	s.Require().NoError(svc.DetachApplication(adminContext(""), "app-1", TerminationReasonApplicationSuspended))
+
+	published := events()
+	s.Require().Len(published, 1)
+	s.Equal(audit.EventSessionParticipantRemove, published[0].name)
+	s.Equal(map[string]string{"trigger": "application_suspended", "participant": "app-1", "credentials": "revoked"},
+		published[0].payload.Details())
 }
 
 // Revoking a direct session's last grant audits the participant's removal and the end of the session, naming the
