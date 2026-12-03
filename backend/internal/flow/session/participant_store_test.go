@@ -206,15 +206,45 @@ func (s *ParticipantStoreTestSuite) TestListByAppID_ReturnsEveryOrganizationUnit
 }
 
 func (s *ParticipantStoreTestSuite) TestDeleteParticipant_RemovesOneOrganizationUnit() {
+	joined := time.Unix(1700000000, 0).UTC()
 	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
-	s.mockDBClient.On("ExecuteContext", context.Background(), queryDeleteParticipant,
+	s.mockDBClient.On("QueryContext", context.Background(), queryDeleteParticipant,
 		"sess-1", "app-1", "ou-1", testDeploymentID).
-		Return(int64(1), nil)
+		Return([]map[string]interface{}{{"session_id": "sess-1", "app_id": "app-1", "ou_id": "ou-1",
+			"tfid": "tfid-1", "first_joined_at": joined, "last_active_at": joined}}, nil)
 
-	err := s.store.DeleteParticipant(context.Background(), "sess-1", "app-1", "ou-1")
+	removed, err := s.store.DeleteParticipant(context.Background(), "sess-1", "app-1", "ou-1")
 
 	s.NoError(err)
+	s.Require().Len(removed, 1)
+	s.Equal("tfid-1", removed[0].TokenFamilyID)
 	s.mockDBClient.AssertExpectations(s.T())
+}
+
+func (s *ParticipantStoreTestSuite) TestDeleteParticipant_Errors() {
+	s.Run("the delete fails", func() {
+		s.SetupTest()
+		s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+		s.mockDBClient.On("QueryContext", context.Background(), queryDeleteParticipant,
+			"sess-1", "app-1", "ou-1", testDeploymentID).Return(nil, errors.New("db down"))
+
+		removed, err := s.store.DeleteParticipant(context.Background(), "sess-1", "app-1", "ou-1")
+
+		s.ErrorContains(err, "failed to delete session participant")
+		s.Nil(removed)
+	})
+	s.Run("a row can't be read", func() {
+		s.SetupTest()
+		s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+		s.mockDBClient.On("QueryContext", context.Background(), queryDeleteParticipant,
+			"sess-1", "app-1", "ou-1", testDeploymentID).
+			Return([]map[string]interface{}{{"session_id": 7}}, nil)
+
+		removed, err := s.store.DeleteParticipant(context.Background(), "sess-1", "app-1", "ou-1")
+
+		s.Error(err)
+		s.Nil(removed)
+	})
 }
 
 func (s *ParticipantStoreTestSuite) TestListBySessionID_Empty() {
@@ -443,4 +473,43 @@ func (s *ParticipantStoreTestSuite) TestListBySessionIDs_QueryError() {
 
 	s.Error(err)
 	s.Nil(got)
+}
+
+func (s *ParticipantStoreTestSuite) TestLockSessionForDelete_ReturnsTheSessionWhileItExists() {
+	for _, tc := range []struct {
+		name string
+		rows []map[string]interface{}
+		want bool
+	}{
+		{"exists", []map[string]interface{}{liveSessionRow("sess-1", time.Unix(1700000000, 0).UTC())}, true},
+		{"gone", []map[string]interface{}{}, false},
+	} {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+			s.mockDBClient.On("QueryContext", context.Background(), queryLockSessionForDelete, "sess-1",
+				testDeploymentID).Return(tc.rows, nil)
+
+			sess, err := s.store.LockSessionForDelete(context.Background(), "sess-1")
+
+			s.Require().NoError(err)
+			if !tc.want {
+				s.Nil(sess)
+				return
+			}
+			s.Require().NotNil(sess)
+			s.Equal("user-1", sess.SubjectID)
+		})
+	}
+}
+
+func (s *ParticipantStoreTestSuite) TestLockSessionForDelete_DBError() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryLockSessionForDelete, "sess-1", testDeploymentID).
+		Return(nil, errors.New("db down"))
+
+	sess, err := s.store.LockSessionForDelete(context.Background(), "sess-1")
+
+	s.ErrorContains(err, "failed to lock session for delete")
+	s.Nil(sess)
 }

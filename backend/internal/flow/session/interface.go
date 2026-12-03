@@ -16,8 +16,9 @@ import (
 // implementation (store) satisfies it, and the service depends on this one interface. It is not
 // used outside the package.
 type sessionStore interface {
-	// Create persists a new session.
-	Create(ctx context.Context, s Session) error
+	// Create persists a new session and reports whether it inserted it: an SSO session whose flow execution already
+	// has one is not inserted again.
+	Create(ctx context.Context, s Session) (bool, error)
 	// GetByHandle fetches a session by its opaque handle ID. It returns (nil, nil) when no
 	// session matches; liveness checks are the resolver's responsibility.
 	GetByHandle(ctx context.Context, handleID string) (*Session, error)
@@ -87,8 +88,12 @@ type sessionStore interface {
 	DeleteBySessionID(ctx context.Context, sessionID string) ([]Participant, error)
 	// ListByAppID returns every participation of the application, across sessions, oldest first.
 	ListByAppID(ctx context.Context, appID string) ([]Participant, error)
-	// DeleteParticipant removes one application's participation in one session under one organization unit.
-	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error
+	// DeleteParticipant removes one application's participation in one session under one organization unit, and
+	// returns the participants it removed.
+	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error)
+	// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx
+	// carries, and returns the session, or nil when it is gone.
+	LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error)
 }
 
 // NotificationRecorderInterface takes, for one terminated session, how each participating application was asked to sign

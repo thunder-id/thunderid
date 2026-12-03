@@ -12,6 +12,7 @@ import (
 	flowconfig "github.com/thunder-id/thunderid/internal/flow/config"
 	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
@@ -24,11 +25,15 @@ import (
 // server-config section on every use, so a change applies without a restart. The entity and entity type
 // services resolve the display names of the users and agents shown with each session; the application service
 // and the actor provider, which are built later, are injected with SetApplicationProvider and SetActorProvider.
+// bus is required: every session created, ended, or that loses a participant is audited on it.
 func Initialize(mux *http.ServeMux, dbProvider provider.DBProviderInterface, deploymentID string,
 	serverConfig serverconfig.ServerConfigService, cfg flowconfig.Config,
 	criteriaRevoker CriteriaRevoker, ouEligibility OUEligibility,
-	entities entity.EntityServiceInterface, entityTypes entitytype.EntityTypeServiceInterface) (
-	Service, TerminationHook, error) {
+	entities entity.EntityServiceInterface, entityTypes entitytype.EntityTypeServiceInterface,
+	bus eventbus.EventBusInterface) (Service, TerminationHook, error) {
+	if bus == nil {
+		return nil, nil, errNilEventBus
+	}
 	transactioner, err := dbProvider.GetRuntimePersistentDBTransactioner()
 	if err != nil {
 		return nil, nil, fmt.Errorf(
@@ -48,6 +53,7 @@ func Initialize(mux *http.ServeMux, dbProvider provider.DBProviderInterface, dep
 		timeouts:         timeouts,
 		entities:         entities,
 		entityTypes:      entityTypes,
+		bus:              bus,
 		logger:           log.GetLogger().With(log.String(log.LoggerKeyComponentName, "SSOSessionService")),
 	}
 	registerRoutes(mux, newSessionMgtHandler(svc))

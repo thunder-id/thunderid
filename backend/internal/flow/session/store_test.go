@@ -81,9 +81,10 @@ func (s *StoreTestSuite) TestCreate_Success() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(1), nil)
 
-	err := s.store.Create(context.Background(), sess)
+	inserted, err := s.store.Create(context.Background(), sess)
 
 	s.NoError(err)
+	s.True(inserted)
 	s.mockDBProvider.AssertExpectations(s.T())
 	s.mockDBClient.AssertExpectations(s.T())
 }
@@ -100,10 +101,29 @@ func (s *StoreTestSuite) TestCreate_DBError() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(0), errors.New("db down"))
 
-	err := s.store.Create(context.Background(), sess)
+	_, err := s.store.Create(context.Background(), sess)
 
 	s.Error(err)
 	s.Contains(err.Error(), "failed to create session")
+}
+
+// An insert the flow execution's existing session turns into a no-op reports that it inserted nothing.
+func (s *StoreTestSuite) TestCreate_ReportsAnInsertThatChangedNothing() {
+	sess := s.sampleSession()
+
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
+		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
+		sess.FlowExecutionID, sess.HandleID,
+		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
+		nil, sess.AbsoluteExpiresAt, sampleProperties,
+		string(sess.State), sess.Version, testDeploymentID).
+		Return(int64(0), nil)
+
+	inserted, err := s.store.Create(context.Background(), sess)
+
+	s.NoError(err)
+	s.False(inserted)
 }
 
 func (s *StoreTestSuite) TestGetByHandle_Hit() {
@@ -708,7 +728,10 @@ func (s *StoreTestSuite) TestCreate_DirectSession() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(1), nil)
 
-	s.NoError(s.store.Create(context.Background(), sess))
+	inserted, err := s.store.Create(context.Background(), sess)
+
+	s.NoError(err)
+	s.True(inserted)
 }
 
 // A direct session row has no flow execution or handle, and still builds.

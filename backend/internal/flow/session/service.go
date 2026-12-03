@@ -27,6 +27,8 @@ import (
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -97,8 +99,9 @@ type Service interface {
 	// when no session matches the handle, and returns the deleted session on success.
 	Terminate(ctx context.Context, handle, flowID string) (*Session, error)
 	// TerminateBySubject ends every session belonging to the subject, SSO and direct, revoking the
-	// subject's grants first so no session is deleted while its tokens remain live. It notifies only for
-	// sessions that had not expired. It is idempotent, returning nil when the subject holds no sessions.
+	// subject's grants first so no session is deleted while its tokens remain live. It audits and notifies
+	// only the sessions that had not expired, as one bulk call. It is idempotent, returning nil when the
+	// subject holds no sessions.
 	TerminateBySubject(ctx context.Context, subjectID string) error
 
 	// DetachApplication detaches an application from every session it participates in: for each
@@ -143,16 +146,19 @@ type LoadCheckpointResult struct {
 // SaveCheckpointInput carries the data a Session join needs to persist. The caller resolves the
 // subject and builds the (already sanitized) snapshot; the service only stores it.
 type SaveCheckpointInput struct {
-	SubjectID      string
-	FlowID         string
-	FlowVersion    int
-	ExecutionID    string
-	HandleHint     string // shared handle for this execution, or "" to look up by execution id
-	Checkpoint     string
-	AuthUser       json.RawMessage
-	RuntimeData    map[string]string
-	CompletedSteps map[string]StepFact
-	AppID          string
+	SubjectID string
+	// SubjectCategory is the kind of entity the subject is, a user or an agent, which names it in the audit
+	// record of a session this save establishes.
+	SubjectCategory providers.EntityCategory
+	FlowID          string
+	FlowVersion     int
+	ExecutionID     string
+	HandleHint      string // shared handle for this execution, or "" to look up by execution id
+	Checkpoint      string
+	AuthUser        json.RawMessage
+	RuntimeData     map[string]string
+	CompletedSteps  map[string]StepFact
+	AppID           string
 	// TokenFamilyID is the token family id (tfid) offered for this grant, stored on a participant that holds
 	// none or a revoked one. Empty leaves the participant's tfid unset.
 	TokenFamilyID string
@@ -164,11 +170,14 @@ type SaveCheckpointInput struct {
 // CreateDirectInput carries what recording a direct session needs.
 type CreateDirectInput struct {
 	// SessionID is the id the login's assertion carries as sid.
-	SessionID   string
-	SubjectID   string
-	FlowID      string
-	FlowVersion int
-	AppID       string
+	SessionID string
+	SubjectID string
+	// SubjectCategory is the kind of entity the subject is, a user or an agent, which names it in the session's
+	// audit record.
+	SubjectCategory providers.EntityCategory
+	FlowID          string
+	FlowVersion     int
+	AppID           string
 	// TokenFamilyID is the token family id (tfid) of the login's grant. It is stored on the participant so
 	// ending the session revokes the grant.
 	TokenFamilyID string
@@ -218,7 +227,9 @@ type service struct {
 	entityTypes      entitytype.EntityTypeServiceInterface
 	apps             applicationProvider
 	actors           providers.ActorProvider
-	logger           *log.Logger
+	// bus takes the audit events of every session created, ended, or that loses a participant.
+	bus    eventbus.EventBusInterface
+	logger *log.Logger
 }
 
 // OUEligibility answers whether the sign-in on the context may land in an organization unit. The OU provider
@@ -277,12 +288,28 @@ func (s *service) FindCheckpoint(ctx context.Context, sess *Session, checkpoint 
 
 // SaveCheckpoint implements Service.
 func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (SaveCheckpointResult, error) {
-	target, created, err := s.targetSession(ctx, in)
+	target, err := s.existingSession(ctx, in.HandleHint, in.ExecutionID)
 	if err != nil {
 		return SaveCheckpointResult{}, err
 	}
-	if target == nil {
+	// Declined before anything below can fail, since a failed save leaves the other subject's session id in the flow.
+	if target != nil && s.belongsToAnother(ctx, target, in.SubjectID) {
 		return SaveCheckpointResult{Skipped: true}, nil
+	}
+	// Resolved before a session is stored, so a failed lookup leaves no session behind.
+	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
+	if err != nil {
+		return SaveCheckpointResult{}, err
+	}
+	created := false
+	if target == nil {
+		if target, created, err = s.establishSession(ctx, in); err != nil {
+			return SaveCheckpointResult{}, err
+		}
+		// A concurrent save of this execution may have established it, for another subject.
+		if s.belongsToAnother(ctx, target, in.SubjectID) {
+			return SaveCheckpointResult{Skipped: true}, nil
+		}
 	}
 
 	// Reaching this point means the subject authenticated during this execution: the SSO-hit path
@@ -316,11 +343,6 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 		ContextVersion: 1,
 	}
 
-	participantOU, err := s.participantOU(ctx, in.SubjectID, participantOUID(ctx))
-	if err != nil {
-		return SaveCheckpointResult{}, err
-	}
-
 	// Write this checkpoint's context (upsert) and the joining participant in one transaction.
 	now := time.Now().UTC()
 	participant := Participant{
@@ -332,17 +354,26 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 		LastActiveAt:  now,
 	}
 	var held string
-	if err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+	txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		if err := s.store.CreateContext(txCtx, snapshot); err != nil {
 			return err
 		}
 		var recordErr error
 		held, recordErr = s.recordParticipant(txCtx, participant)
 		return recordErr
-	}); err != nil {
-		return SaveCheckpointResult{}, err
+	})
+	// The session is stored either way, and a retry would join it as an existing one, so its creation is audited here,
+	// naming the application only when it joined.
+	if created {
+		joined := participant
+		if txErr != nil {
+			joined = Participant{}
+		}
+		s.auditCreation(ctx, *target, in.SubjectCategory, joined)
 	}
-
+	if txErr != nil {
+		return SaveCheckpointResult{}, txErr
+	}
 	s.logger.Debug(ctx, "Saved SSO checkpoint", log.String("checkpoint", in.Checkpoint))
 	return SaveCheckpointResult{
 		Handle:                   target.HandleID,
@@ -364,23 +395,25 @@ func (s *service) CreateDirect(ctx context.Context, in CreateDirectInput) error 
 	now := time.Now().UTC()
 	sess := s.newSession(ctx, TypeDirect, in.SessionID, in.SubjectID, in.FlowID, in.FlowVersion, in.ClientInfo,
 		now)
+	participant := Participant{
+		SessionID:     in.SessionID,
+		AppID:         in.AppID,
+		OUID:          participantOU,
+		TokenFamilyID: in.TokenFamilyID,
+		FirstJoinedAt: now,
+		LastActiveAt:  now,
+	}
 	if err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		if err := s.store.Create(txCtx, sess); err != nil {
+		if _, err := s.store.Create(txCtx, sess); err != nil {
 			return err
 		}
-		_, err := s.recordParticipant(txCtx, Participant{
-			SessionID:     in.SessionID,
-			AppID:         in.AppID,
-			OUID:          participantOU,
-			TokenFamilyID: in.TokenFamilyID,
-			FirstJoinedAt: now,
-			LastActiveAt:  now,
-		})
+		_, err := s.recordParticipant(txCtx, participant)
 		return err
 	}); err != nil {
 		return fmt.Errorf("failed to record direct session: %w", err)
 	}
 
+	s.auditCreation(ctx, sess, in.SubjectCategory, participant)
 	s.logger.Debug(ctx, "Recorded direct session", log.String("flowID", in.FlowID))
 	return nil
 }
@@ -669,7 +702,7 @@ func (s *service) Terminate(ctx context.Context, handle, flowID string) (*Sessio
 	if flowID != "" && sess.FlowID != flowID {
 		return nil, fmt.Errorf("session handle belongs to flow %q, expected %q", sess.FlowID, flowID)
 	}
-	if _, err := s.terminateSessions(ctx, []Session{*sess}, nil, TerminationReasonSignOut); err != nil {
+	if _, err := s.terminateSessions(ctx, []Session{*sess}, nil, TerminationReasonSignOut, false); err != nil {
 		return nil, fmt.Errorf("failed to terminate session: %w", err)
 	}
 
@@ -695,6 +728,9 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 	if subjectID == "" {
 		return nil
 	}
+	// Expiry is judged on the row each delete removes, at a time taken before the read, so a session live when deleted
+	// is never taken for an expired one, even one a re-authentication revived after the read.
+	now := time.Now()
 	sessions, err := s.store.ListBySubject(ctx, subjectID)
 	if err != nil {
 		return fmt.Errorf("failed to list sessions by subject: %w", err)
@@ -702,17 +738,25 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 	if len(sessions) == 0 {
 		return nil
 	}
-
 	// The notification lists the participants each session's delete returns, as Terminate does.
+	var deleted []Session
 	participantsBySession := make(map[string][]Participant, len(sessions))
-	removed := make(map[string]bool, len(sessions))
 	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		for _, sess := range sessions {
-			wasRemoved, participants, delErr := s.deleteSession(txCtx, sess.SessionID)
+		deleted = nil
+		for _, listed := range sessions {
+			sess, lockErr := s.store.LockSessionForDelete(txCtx, listed.SessionID)
+			if lockErr != nil {
+				return lockErr
+			}
+			if sess == nil {
+				// A concurrent termination already removed this session, and audits and notifies for it.
+				continue
+			}
+			_, participants, delErr := s.deleteSession(txCtx, sess.SessionID)
 			if delErr != nil {
 				return delErr
 			}
-			removed[sess.SessionID] = wasRemoved
+			deleted = append(deleted, *sess)
 			participantsBySession[sess.SessionID] = participants
 		}
 		return nil
@@ -720,28 +764,21 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 		return fmt.Errorf("failed to terminate subject sessions: %w", txErr)
 	}
 
-	s.logger.Debug(ctx, "Terminated all sessions for subject", log.Int("sessionCount", len(sessions)))
-	if s.terminationTopic.HasListeners() {
-		now := time.Now()
-		timeouts := s.timeouts.current(ctx)
-		for _, sess := range sessions {
-			if !removed[sess.SessionID] {
-				// A concurrent termination already removed this session and notifies for it.
-				continue
-			}
-			if expired(sess.IdleExpiresAt, now) || expired(sess.AbsoluteExpiresAt, now) ||
-				expiredAfter(sess.LastActiveAt, timeouts.Idle, now) ||
-				expiredAfter(sess.CreatedAt, timeouts.Absolute, now) {
-				// Expiry, by its stored deadlines or the timeouts in effect, already ended it and sends no notice.
-				continue
-			}
-			s.terminationTopic.Notify(ctx, TerminatedSession{
-				SessionID:    sess.SessionID,
-				SubjectID:    sess.SubjectID,
-				Participants: participantsBySession[sess.SessionID],
-				Reason:       TerminationReasonSubjectRevocation,
-			})
+	s.logger.Debug(ctx, "Terminated all sessions for subject", log.Int("sessionCount", len(deleted)))
+	timeouts := s.timeouts.current(ctx)
+	for _, sess := range deleted {
+		if endedByExpiry(sess, timeouts, now) {
+			// Expiry already ended it, and sends no notice.
+			continue
 		}
+		// The subject criterion the caller wrote first is what revokes these participants' grants.
+		s.announceTermination(ctx, TerminatedSession{
+			SessionID:    sess.SessionID,
+			SubjectID:    sess.SubjectID,
+			Participants: participantsBySession[sess.SessionID],
+			Reason:       TerminationReasonSubjectRevocation,
+			Bulk:         true,
+		})
 	}
 	return nil
 }
@@ -750,10 +787,10 @@ func (s *service) TerminateBySubject(ctx context.Context, subjectID string) erro
 // participants, and the token families of the participants the delete returns are revoked in the same transaction,
 // so one that joined after the session was read is revoked too, and a crash never leaves live tokens for a deleted
 // session. A non-nil ouID ends only the sessions with an application signed in under that organization unit.
-// Listeners are notified after commit, for the sessions this call removed, which it returns with how each
-// participating application was asked to sign the subject out.
+// After commit, the sessions this call removed are audited and listeners are notified, as one bulk call when bulk
+// is set, and they are returned with how each participating application was asked to sign the subject out.
 func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouID *string,
-	reason TerminationReason) ([]endedSession, error) {
+	reason TerminationReason, bulk bool) ([]endedSession, error) {
 	var (
 		participants map[string][]Participant
 		ended        []Session
@@ -797,28 +834,26 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 		return nil, txErr
 	}
 
-	notify := s.terminationTopic.HasListeners()
 	// Only a revocation returns how each application was asked, so only it has the listeners report it.
 	revocation := reason == TerminationReasonSessionRevocation
 	results := make([]endedSession, 0, len(ended))
 	for _, sess := range ended {
 		result := endedSession{
 			sessionDetail:   sessionDetail{Session: sess, Participants: participants[sess.SessionID]},
-			familiesRevoked: s.criteriaRevoker != nil && s.familiesEnforced,
+			familiesRevoked: s.revokesFamilies(),
 			notifications:   notifications{},
 		}
-		if notify {
-			event := TerminatedSession{
-				SessionID:    sess.SessionID,
-				SubjectID:    sess.SubjectID,
-				Participants: result.Participants,
-				Reason:       reason,
-			}
-			if revocation {
-				event.Notifications = result.notifications
-			}
-			s.terminationTopic.Notify(ctx, event)
+		event := TerminatedSession{
+			SessionID:    sess.SessionID,
+			SubjectID:    sess.SubjectID,
+			Participants: result.Participants,
+			Reason:       reason,
+			Bulk:         bulk,
 		}
+		if revocation {
+			event.Notifications = result.notifications
+		}
+		s.announceTermination(ctx, event)
 		results = append(results, result)
 	}
 	return results, nil
@@ -826,11 +861,18 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 
 // DetachApplication detaches an application from every session it participates in. Narrower than
 // Terminate: only this application's participation goes, and the session is deleted once nothing is left
-// to participate. Each token family is revoked before its row is dropped, in one transaction.
+// to participate. Each session is detached in a transaction of its own, so only one session is locked at a time.
+// It is locked against every other writer, and read, before the application's participant is deleted, so a
+// session it ends is the one it read. The token family of each participant removed is revoked in the same
+// transaction, and a participant a concurrent change removed first is left to it. A session that ends is announced
+// like any other termination, with the participants its delete returns. One that expiry had already ended is neither
+// audited nor announced.
 func (s *service) DetachApplication(ctx context.Context, appID string) error {
 	if appID == "" {
 		return nil
 	}
+	// Expiry is judged at a time taken before the read, as TerminateBySubject judges it.
+	now := time.Now()
 	participations, err := s.store.ListByAppID(ctx, appID)
 	if err != nil {
 		return fmt.Errorf("failed to list session participation by application: %w", err)
@@ -838,32 +880,10 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 	if len(participations) == 0 {
 		return nil
 	}
-
-	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		for _, participation := range participations {
-			if s.criteriaRevoker != nil {
-				if revErr := s.criteriaRevoker.RevokeTokenFamily(txCtx, participation.TokenFamilyID); revErr != nil {
-					return revErr
-				}
-			}
-			if delErr := s.store.DeleteParticipant(txCtx, participation.SessionID, appID,
-				participation.OUID); delErr != nil {
-				return delErr
-			}
-			remaining, listErr := s.store.ListBySessionID(txCtx, participation.SessionID)
-			if listErr != nil {
-				return listErr
-			}
-			if len(remaining) > 0 {
-				continue
-			}
-			if _, _, delErr := s.deleteSession(txCtx, participation.SessionID); delErr != nil {
-				return delErr
-			}
+	for _, participation := range participations {
+		if err := s.detachParticipation(ctx, participation, now); err != nil {
+			return fmt.Errorf("failed to remove session for the application: %w", err)
 		}
-		return nil
-	}); txErr != nil {
-		return fmt.Errorf("failed to remove session for the application: %w", txErr)
 	}
 
 	if s.logger.IsDebugEnabled() {
@@ -874,6 +894,66 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 		s.logger.Debug(ctx, "Detached application from SSO sessions", log.Int("sessionCount", len(sessionIDs)))
 	}
 	return nil
+}
+
+// detachParticipation takes one participation of an application out of its session in a transaction of its own, and
+// after commit audits and announces what that changed, unless expiry had already ended the session at now.
+func (s *service) detachParticipation(ctx context.Context, participation Participant, now time.Time) error {
+	var (
+		sess    *Session
+		removed []Participant
+		ended   *TerminatedSession
+	)
+	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		removed, ended = nil, nil
+		var lockErr error
+		if sess, lockErr = s.store.LockSessionForDelete(txCtx, participation.SessionID); lockErr != nil || sess == nil {
+			return lockErr
+		}
+		var delErr error
+		removed, delErr = s.store.DeleteParticipant(txCtx, participation.SessionID, participation.AppID,
+			participation.OUID)
+		if delErr != nil || len(removed) == 0 {
+			return delErr
+		}
+		if revErr := s.revokeFamilies(txCtx, removed); revErr != nil {
+			return revErr
+		}
+		remaining, listErr := s.store.ListBySessionID(txCtx, participation.SessionID)
+		if listErr != nil || len(remaining) > 0 {
+			return listErr
+		}
+		ended, delErr = s.endEmptySession(txCtx, *sess)
+		return delErr
+	}); txErr != nil {
+		return txErr
+	}
+
+	if sess == nil || endedByExpiry(*sess, s.timeouts.current(ctx), now) {
+		return nil
+	}
+	s.auditRemoval(ctx, removed, TerminationReasonApplicationRemoved)
+	if ended != nil {
+		ended.Bulk = true
+		s.announceTermination(ctx, *ended)
+	}
+	return nil
+}
+
+// endEmptySession deletes a session its last participant has left, as an application's removal ends it, in the
+// transaction ctx carries, which holds the session's lock. A sign-in that joined after the participants were read is
+// deleted with it, so its token family is revoked too, and the returned termination names it, to be announced after
+// commit.
+func (s *service) endEmptySession(ctx context.Context, sess Session) (*TerminatedSession, error) {
+	_, joined, err := s.deleteSession(ctx, sess.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.revokeFamilies(ctx, joined); err != nil {
+		return nil, err
+	}
+	return &TerminatedSession{SessionID: sess.SessionID, SubjectID: sess.SubjectID, Participants: joined,
+		Reason: TerminationReasonApplicationRemoved}, nil
 }
 
 // listLiveBySubject returns one page of the subject's live sessions at now, most recently active first,
@@ -1174,7 +1254,7 @@ func (s *service) revokeSession(ctx context.Context, sessionID, ownerSubjectID s
 	if sess == nil || !sess.live(now) || (ownerSubjectID != "" && sess.SubjectID != ownerSubjectID) {
 		return nil, nil
 	}
-	ended, err := s.terminateSessions(ctx, []Session{*sess}, ouID, TerminationReasonSessionRevocation)
+	ended, err := s.terminateSessions(ctx, []Session{*sess}, ouID, TerminationReasonSessionRevocation, false)
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke session: %w", err)
 	}
@@ -1200,7 +1280,7 @@ func (s *service) revokeBySubject(ctx context.Context, subjectID string, ouID *s
 		return nil, nil
 	}
 
-	ended, err := s.terminateSessions(ctx, sessions, ouID, TerminationReasonSessionRevocation)
+	ended, err := s.terminateSessions(ctx, sessions, ouID, TerminationReasonSessionRevocation, true)
 	if err != nil {
 		return nil, fmt.Errorf("failed to revoke subject sessions: %w", err)
 	}
@@ -1488,26 +1568,6 @@ func (s *service) page(ctx context.Context, sessions []Session, total int, ouID 
 	return &sessionPage{Sessions: details, TotalResults: total}, nil
 }
 
-// targetSession returns the session this execution's checkpoints attach to, establishing one when
-// none exists yet. The bool reports whether this call minted the session. It returns (nil, false,
-// nil) when an existing session belongs to a different subject than the one just authenticated, so
-// the caller skips the save rather than cross-attaching.
-func (s *service) targetSession(ctx context.Context, in SaveCheckpointInput) (*Session, bool, error) {
-	existing, err := s.existingSession(ctx, in.HandleHint, in.ExecutionID)
-	if err != nil {
-		return nil, false, err
-	}
-	if existing != nil {
-		if existing.SubjectID != in.SubjectID {
-			s.logger.Warn(ctx,
-				"Authenticated subject differs from the SSO session subject; not attaching checkpoint")
-			return nil, false, nil
-		}
-		return existing, false, nil
-	}
-	return s.establishSession(ctx, in)
-}
-
 // existingSession returns the session already backing this execution: the one referenced by the
 // shared handle hint, else the one recorded against this flow execution id. Returns (nil, nil) when
 // none exists yet.
@@ -1535,12 +1595,17 @@ func (s *service) establishSession(ctx context.Context, in SaveCheckpointInput) 
 		time.Now().UTC())
 	newSession.FlowExecutionID = in.ExecutionID
 	newSession.HandleID = handle
-	if err := s.store.Create(ctx, newSession); err != nil {
+	inserted, err := s.store.Create(ctx, newSession)
+	if err != nil {
 		return nil, false, err
 	}
+	// This call's own row needs no read back, so a failed read can't leave a session it stored unaudited.
+	if inserted {
+		s.logger.Debug(ctx, "Established SSO session", log.String("flowID", in.FlowID))
+		return &newSession, true, nil
+	}
 
-	// Re-read the session that actually persisted for this execution: the insert is a no-op when a
-	// concurrent join already established one, so this returns the winner (this call's row or the racer's).
+	// The insert is a no-op when a concurrent join already established this execution's session: read that one.
 	established, err := s.store.GetByExecutionID(ctx, in.ExecutionID)
 	if err != nil {
 		return nil, false, err
@@ -1548,11 +1613,16 @@ func (s *service) establishSession(ctx context.Context, in SaveCheckpointInput) 
 	if established == nil {
 		return nil, false, fmt.Errorf("session establishment did not persist for execution %q", in.ExecutionID)
 	}
-	created := established.HandleID == handle
-	if created {
-		s.logger.Debug(ctx, "Established SSO session", log.String("flowID", in.FlowID))
+	return established, false, nil
+}
+
+// belongsToAnother reports whether the session is another subject's than the one who authenticated, and logs it.
+func (s *service) belongsToAnother(ctx context.Context, sess *Session, subjectID string) bool {
+	if sess.SubjectID == subjectID {
+		return false
 	}
-	return established, created, nil
+	s.logger.Warn(ctx, "Authenticated subject differs from the SSO session subject; not attaching checkpoint")
+	return true
 }
 
 // newSession builds an active session of the given type, created at now under the timeouts in effect.
@@ -1589,6 +1659,70 @@ func (s *service) recordParticipant(ctx context.Context, p Participant) (string,
 		return p.TokenFamilyID, nil
 	}
 	return s.store.Record(ctx, p)
+}
+
+// revokesFamilies reports whether revoking a participant's token family stops its tokens: a revoker is wired and
+// OAuth refuses a revoked family's tokens.
+func (s *service) revokesFamilies() bool {
+	return s.criteriaRevoker != nil && s.familiesEnforced
+}
+
+// auditCreation publishes a session that its subject's sign-in created, with the subject as who created it and the
+// application it signed in to. A subject that is neither a user nor an agent is left out, and the request names who
+// acted.
+func (s *service) auditCreation(ctx context.Context, sess Session, subjectCategory providers.EntityCategory,
+	participant Participant) {
+	details := map[string]string{audit.DetailSessionType: string(sess.Type)}
+	addParticipantDetails(details, participant)
+	payload := sessionPayload(ctx, sess.SessionID, audit.ActionCreate, details)
+	if subjectCategory == providers.EntityCategoryUser || subjectCategory == providers.EntityCategoryAgent {
+		subject := audit.PrincipalRef(ctx, string(subjectCategory), sess.SubjectID)
+		payload = payload.WithActor(audit.Actor{Type: audit.ActorType(subject.Type), ID: subject.ID}).
+			WithSubject(subject)
+	}
+	eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, audit.EventSessionCreate).With(payload))
+}
+
+// auditTermination publishes the end of a session: one event for each participant the termination removed, with
+// what ending the session did to its grants, or one event when it removed none.
+func (s *service) auditTermination(ctx context.Context, sessionID string, participants []Participant,
+	reason TerminationReason) {
+	if len(participants) == 0 {
+		s.publishSessionEvent(ctx, audit.EventSessionTerminate, audit.ActionTerminate, sessionID, reason, nil)
+		return
+	}
+	for i := range participants {
+		s.publishSessionEvent(ctx, audit.EventSessionTerminate, audit.ActionTerminate, sessionID, reason,
+			&participants[i])
+	}
+}
+
+// auditRemoval publishes each participant taken off a session that continues, or ends without it, with what removing
+// it did to its grants.
+func (s *service) auditRemoval(ctx context.Context, participants []Participant, reason TerminationReason) {
+	for i := range participants {
+		s.publishSessionEvent(ctx, audit.EventSessionParticipantRemove, audit.ActionRemove,
+			participants[i].SessionID, reason, &participants[i])
+	}
+}
+
+// announceTermination audits a session that ended, with the participants its delete returned, and announces it to the
+// listeners, which ask each application to sign the subject out.
+func (s *service) announceTermination(ctx context.Context, ended TerminatedSession) {
+	s.auditTermination(ctx, ended.SessionID, ended.Participants, ended.Reason)
+	s.terminationTopic.Notify(ctx, ended)
+}
+
+// publishSessionEvent publishes one audit event about the session: what triggered it and, for a participant, what it
+// did to the participant's grants.
+func (s *service) publishSessionEvent(ctx context.Context, name string, action audit.Action, sessionID string,
+	reason TerminationReason, participant *Participant) {
+	details := map[string]string{audit.DetailTrigger: string(reason)}
+	if participant != nil {
+		addParticipantDetails(details, *participant)
+		details[audit.DetailCredentials] = string(credentialsOf(*participant, s.revokesFamilies()))
+	}
+	eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, name).With(sessionPayload(ctx, sessionID, action, details)))
 }
 
 // settleTokenFamily returns the token family the grant carries: the held one, or p.TokenFamilyID in place of a

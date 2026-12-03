@@ -204,20 +204,29 @@ func (_c *sessionStoreMock_CountLiveBySubject_Call) RunAndReturn(run func(ctx co
 }
 
 // Create provides a mock function for the type sessionStoreMock
-func (_mock *sessionStoreMock) Create(ctx context.Context, s Session) error {
+func (_mock *sessionStoreMock) Create(ctx context.Context, s Session) (bool, error) {
 	ret := _mock.Called(ctx, s)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Create")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, Session) error); ok {
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Session) (bool, error)); ok {
+		return returnFunc(ctx, s)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, Session) bool); ok {
 		r0 = returnFunc(ctx, s)
 	} else {
-		r0 = ret.Error(0)
+		r0 = ret.Get(0).(bool)
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, Session) error); ok {
+		r1 = returnFunc(ctx, s)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // sessionStoreMock_Create_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Create'
@@ -250,12 +259,12 @@ func (_c *sessionStoreMock_Create_Call) Run(run func(ctx context.Context, s Sess
 	return _c
 }
 
-func (_c *sessionStoreMock_Create_Call) Return(err error) *sessionStoreMock_Create_Call {
-	_c.Call.Return(err)
+func (_c *sessionStoreMock_Create_Call) Return(b bool, err error) *sessionStoreMock_Create_Call {
+	_c.Call.Return(b, err)
 	return _c
 }
 
-func (_c *sessionStoreMock_Create_Call) RunAndReturn(run func(ctx context.Context, s Session) error) *sessionStoreMock_Create_Call {
+func (_c *sessionStoreMock_Create_Call) RunAndReturn(run func(ctx context.Context, s Session) (bool, error)) *sessionStoreMock_Create_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -443,20 +452,31 @@ func (_c *sessionStoreMock_DeleteBySessionID_Call) RunAndReturn(run func(ctx con
 }
 
 // DeleteParticipant provides a mock function for the type sessionStoreMock
-func (_mock *sessionStoreMock) DeleteParticipant(ctx context.Context, sessionID string, appID string, ouID string) error {
+func (_mock *sessionStoreMock) DeleteParticipant(ctx context.Context, sessionID string, appID string, ouID string) ([]Participant, error) {
 	ret := _mock.Called(ctx, sessionID, appID, ouID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteParticipant")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) error); ok {
+	var r0 []Participant
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) ([]Participant, error)); ok {
+		return returnFunc(ctx, sessionID, appID, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) []Participant); ok {
 		r0 = returnFunc(ctx, sessionID, appID, ouID)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]Participant)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, sessionID, appID, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // sessionStoreMock_DeleteParticipant_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteParticipant'
@@ -501,12 +521,12 @@ func (_c *sessionStoreMock_DeleteParticipant_Call) Run(run func(ctx context.Cont
 	return _c
 }
 
-func (_c *sessionStoreMock_DeleteParticipant_Call) Return(err error) *sessionStoreMock_DeleteParticipant_Call {
-	_c.Call.Return(err)
+func (_c *sessionStoreMock_DeleteParticipant_Call) Return(participants []Participant, err error) *sessionStoreMock_DeleteParticipant_Call {
+	_c.Call.Return(participants, err)
 	return _c
 }
 
-func (_c *sessionStoreMock_DeleteParticipant_Call) RunAndReturn(run func(ctx context.Context, sessionID string, appID string, ouID string) error) *sessionStoreMock_DeleteParticipant_Call {
+func (_c *sessionStoreMock_DeleteParticipant_Call) RunAndReturn(run func(ctx context.Context, sessionID string, appID string, ouID string) ([]Participant, error)) *sessionStoreMock_DeleteParticipant_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1455,6 +1475,74 @@ func (_c *sessionStoreMock_ListLiveBySubject_Call) Return(sessions []Session, er
 }
 
 func (_c *sessionStoreMock_ListLiveBySubject_Call) RunAndReturn(run func(ctx context.Context, subjectID string, ouID *string, now time.Time, limit int, offset int) ([]Session, error)) *sessionStoreMock_ListLiveBySubject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// LockSessionForDelete provides a mock function for the type sessionStoreMock
+func (_mock *sessionStoreMock) LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error) {
+	ret := _mock.Called(ctx, sessionID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for LockSessionForDelete")
+	}
+
+	var r0 *Session
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*Session, error)); ok {
+		return returnFunc(ctx, sessionID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *Session); ok {
+		r0 = returnFunc(ctx, sessionID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*Session)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, sessionID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// sessionStoreMock_LockSessionForDelete_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'LockSessionForDelete'
+type sessionStoreMock_LockSessionForDelete_Call struct {
+	*mock.Call
+}
+
+// LockSessionForDelete is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionID string
+func (_e *sessionStoreMock_Expecter) LockSessionForDelete(ctx any, sessionID any) *sessionStoreMock_LockSessionForDelete_Call {
+	return &sessionStoreMock_LockSessionForDelete_Call{Call: _e.mock.On("LockSessionForDelete", ctx, sessionID)}
+}
+
+func (_c *sessionStoreMock_LockSessionForDelete_Call) Run(run func(ctx context.Context, sessionID string)) *sessionStoreMock_LockSessionForDelete_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *sessionStoreMock_LockSessionForDelete_Call) Return(session *Session, err error) *sessionStoreMock_LockSessionForDelete_Call {
+	_c.Call.Return(session, err)
+	return _c
+}
+
+func (_c *sessionStoreMock_LockSessionForDelete_Call) RunAndReturn(run func(ctx context.Context, sessionID string) (*Session, error)) *sessionStoreMock_LockSessionForDelete_Call {
 	_c.Call.Return(run)
 	return _c
 }

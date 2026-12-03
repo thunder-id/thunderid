@@ -33,14 +33,16 @@ func newStore(dbProvider provider.DBProviderInterface, deploymentID string) *sto
 	}
 }
 
-// Create persists a new session.
-func (st *store) Create(ctx context.Context, s Session) error {
+// Create persists a new session and reports whether it inserted it. The insert does nothing for an SSO session whose
+// flow execution already has one.
+func (st *store) Create(ctx context.Context, s Session) (bool, error) {
 	properties, encodeErr := marshalProperties(s.Properties)
 	if encodeErr != nil {
-		return encodeErr
+		return false, encodeErr
 	}
-	return withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		_, err := dbClient.ExecuteContext(ctx, queryCreateSession,
+	inserted := false
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.ExecuteContext(ctx, queryCreateSession,
 			s.SessionID, string(s.Type), s.SubjectID, s.FlowID, s.FlowVersion,
 			nullableString(s.FlowExecutionID), nullableString(s.HandleID),
 			s.AuthenticatedAt, s.CreatedAt, s.LastActiveAt,
@@ -50,8 +52,10 @@ func (st *store) Create(ctx context.Context, s Session) error {
 		if err != nil {
 			return fmt.Errorf("failed to create session: %w", err)
 		}
+		inserted = rows > 0
 		return nil
 	})
+	return inserted, err
 }
 
 // GetByHandle fetches a session by its opaque handle ID.
@@ -413,15 +417,38 @@ func (st *store) ListByAppID(ctx context.Context, appID string) ([]Participant, 
 	return result, nil
 }
 
-// DeleteParticipant removes one application's participation in one session under one organization unit.
-func (st *store) DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error {
-	return withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		_, err := dbClient.ExecuteContext(ctx, queryDeleteParticipant, sessionID, appID, ouID, st.deploymentID)
+// DeleteParticipant removes one application's participation in one session under one organization unit, and returns
+// the participants it removed.
+func (st *store) DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error) {
+	var result []Participant
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.QueryContext(ctx, queryDeleteParticipant, sessionID, appID, ouID, st.deploymentID)
 		if err != nil {
 			return fmt.Errorf("failed to delete session participant: %w", err)
 		}
+		for _, row := range rows {
+			p, buildErr := buildParticipantFromRow(row)
+			if buildErr != nil {
+				return buildErr
+			}
+			result = append(result, p)
+		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx carries,
+// and returns the session, or nil when it is gone.
+func (st *store) LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error) {
+	sess, err := st.getSingle(ctx, queryLockSessionForDelete, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock session for delete: %w", err)
+	}
+	return sess, nil
 }
 
 // ListLiveBySubject returns one page of the subject's live sessions, most recently active first.
