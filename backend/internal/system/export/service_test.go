@@ -2451,6 +2451,42 @@ func (suite *ExportServiceTestSuite) TestExportResourcesWithExporter_Flow() {
 	assert.Empty(suite.T(), variables)
 }
 
+func (suite *ExportServiceTestSuite) TestExportResourcesWithExporter_FlowKeepsItsInterceptors() {
+	interceptors := []providers.InterceptorDefinition{{
+		Name:       "CaptchaInterceptor",
+		Mode:       providers.InterceptorModePreNode,
+		Scope:      providers.InterceptorScopeSelected,
+		ApplyTo:    []string{"login"},
+		Properties: map[string]interface{}{"connectionId": "captcha-1"},
+	}}
+	suite.mockFlowService.EXPECT().GetFlow(mock.Anything, testFlowID).Return(&providers.CompleteFlowDefinition{
+		ID:           testFlowID,
+		Handle:       "captcha-flow",
+		Name:         "Captcha Flow",
+		FlowType:     providers.FlowType("AUTHENTICATION"),
+		Interceptors: interceptors,
+		Nodes: []providers.NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "login"},
+			{ID: "login", Type: "TASK_EXECUTION", OnSuccess: "end"},
+			{ID: "end", Type: "END"},
+		},
+	}, nil)
+	exporter, exists := suite.exportService.(*exportService).registry.Get("flow")
+	suite.Require().True(exists, "Flow exporter should be registered")
+
+	files, _, errors, _ := suite.exportService.(*exportService).exportResourcesWithExporter(
+		context.Background(), exporter, []string{testFlowID}, &ExportOptions{Format: formatYAML},
+		map[string]string{})
+
+	suite.Require().Empty(errors)
+	suite.Require().Len(files, 1)
+	var exported providers.CompleteFlowDefinition
+	suite.Require().NoError(yaml.Unmarshal([]byte(files[0].Content), &exported),
+		"The exported flow should decode: %s", files[0].Content)
+	suite.Equal(interceptors, exported.Interceptors, "The export should carry the interceptors as declared")
+	suite.Len(exported.Nodes, 3, "The interceptors should not take in the nodes that follow them")
+}
+
 // TestExportResourcesWithExporter_FlowWithComplexMeta tests export with flow containing complex meta.
 func (suite *ExportServiceTestSuite) TestExportResourcesWithExporter_FlowWithComplexMeta() {
 	flowID := "flow-with-meta"

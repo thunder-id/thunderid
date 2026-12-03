@@ -48,28 +48,28 @@ func (_m *CaptchaValidationProviderMock) EXPECT() *CaptchaValidationProviderMock
 	return &CaptchaValidationProviderMock_Expecter{mock: &_m.Mock}
 }
 
-// Verify provides a mock function for the type CaptchaValidationProviderMock
-func (_mock *CaptchaValidationProviderMock) Verify(ctx context.Context, token string) (*providers.CaptchaVerificationResult, *common.ServiceError) {
-	ret := _mock.Called(ctx, token)
+// GetChallenge provides a mock function for the type CaptchaValidationProviderMock
+func (_mock *CaptchaValidationProviderMock) GetChallenge(ctx context.Context, connectionID string) (*providers.CaptchaChallenge, *common.ServiceError) {
+	ret := _mock.Called(ctx, connectionID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for Verify")
+		panic("no return value specified for GetChallenge")
 	}
 
-	var r0 *providers.CaptchaVerificationResult
+	var r0 *providers.CaptchaChallenge
 	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*providers.CaptchaVerificationResult, *common.ServiceError)); ok {
-		return returnFunc(ctx, token)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*providers.CaptchaChallenge, *common.ServiceError)); ok {
+		return returnFunc(ctx, connectionID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *providers.CaptchaVerificationResult); ok {
-		r0 = returnFunc(ctx, token)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *providers.CaptchaChallenge); ok {
+		r0 = returnFunc(ctx, connectionID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*providers.CaptchaVerificationResult)
+			r0 = ret.Get(0).(*providers.CaptchaChallenge)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, token)
+		r1 = returnFunc(ctx, connectionID)
 	} else {
 		if ret.Get(1) != nil {
 			r1 = ret.Get(1).(*common.ServiceError)
@@ -78,19 +78,19 @@ func (_mock *CaptchaValidationProviderMock) Verify(ctx context.Context, token st
 	return r0, r1
 }
 
-// CaptchaValidationProviderMock_Verify_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Verify'
-type CaptchaValidationProviderMock_Verify_Call struct {
+// CaptchaValidationProviderMock_GetChallenge_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetChallenge'
+type CaptchaValidationProviderMock_GetChallenge_Call struct {
 	*mock.Call
 }
 
-// Verify is a helper method to define mock.On call
+// GetChallenge is a helper method to define mock.On call
 //   - ctx context.Context
-//   - token string
-func (_e *CaptchaValidationProviderMock_Expecter) Verify(ctx any, token any) *CaptchaValidationProviderMock_Verify_Call {
-	return &CaptchaValidationProviderMock_Verify_Call{Call: _e.mock.On("Verify", ctx, token)}
+//   - connectionID string
+func (_e *CaptchaValidationProviderMock_Expecter) GetChallenge(ctx any, connectionID any) *CaptchaValidationProviderMock_GetChallenge_Call {
+	return &CaptchaValidationProviderMock_GetChallenge_Call{Call: _e.mock.On("GetChallenge", ctx, connectionID)}
 }
 
-func (_c *CaptchaValidationProviderMock_Verify_Call) Run(run func(ctx context.Context, token string)) *CaptchaValidationProviderMock_Verify_Call {
+func (_c *CaptchaValidationProviderMock_GetChallenge_Call) Run(run func(ctx context.Context, connectionID string)) *CaptchaValidationProviderMock_GetChallenge_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -108,12 +108,82 @@ func (_c *CaptchaValidationProviderMock_Verify_Call) Run(run func(ctx context.Co
 	return _c
 }
 
+func (_c *CaptchaValidationProviderMock_GetChallenge_Call) Return(captchaChallenge *providers.CaptchaChallenge, serviceError *common.ServiceError) *CaptchaValidationProviderMock_GetChallenge_Call {
+	_c.Call.Return(captchaChallenge, serviceError)
+	return _c
+}
+
+func (_c *CaptchaValidationProviderMock_GetChallenge_Call) RunAndReturn(run func(ctx context.Context, connectionID string) (*providers.CaptchaChallenge, *common.ServiceError)) *CaptchaValidationProviderMock_GetChallenge_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// Verify provides a mock function for the type CaptchaValidationProviderMock
+func (_mock *CaptchaValidationProviderMock) Verify(ctx context.Context, req providers.CaptchaVerificationRequest) (*providers.CaptchaVerificationResult, *common.ServiceError) {
+	ret := _mock.Called(ctx, req)
+
+	if len(ret) == 0 {
+		panic("no return value specified for Verify")
+	}
+
+	var r0 *providers.CaptchaVerificationResult
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.CaptchaVerificationRequest) (*providers.CaptchaVerificationResult, *common.ServiceError)); ok {
+		return returnFunc(ctx, req)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.CaptchaVerificationRequest) *providers.CaptchaVerificationResult); ok {
+		r0 = returnFunc(ctx, req)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*providers.CaptchaVerificationResult)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.CaptchaVerificationRequest) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, req)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// CaptchaValidationProviderMock_Verify_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'Verify'
+type CaptchaValidationProviderMock_Verify_Call struct {
+	*mock.Call
+}
+
+// Verify is a helper method to define mock.On call
+//   - ctx context.Context
+//   - req providers.CaptchaVerificationRequest
+func (_e *CaptchaValidationProviderMock_Expecter) Verify(ctx any, req any) *CaptchaValidationProviderMock_Verify_Call {
+	return &CaptchaValidationProviderMock_Verify_Call{Call: _e.mock.On("Verify", ctx, req)}
+}
+
+func (_c *CaptchaValidationProviderMock_Verify_Call) Run(run func(ctx context.Context, req providers.CaptchaVerificationRequest)) *CaptchaValidationProviderMock_Verify_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.CaptchaVerificationRequest
+		if args[1] != nil {
+			arg1 = args[1].(providers.CaptchaVerificationRequest)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
 func (_c *CaptchaValidationProviderMock_Verify_Call) Return(captchaVerificationResult *providers.CaptchaVerificationResult, serviceError *common.ServiceError) *CaptchaValidationProviderMock_Verify_Call {
 	_c.Call.Return(captchaVerificationResult, serviceError)
 	return _c
 }
 
-func (_c *CaptchaValidationProviderMock_Verify_Call) RunAndReturn(run func(ctx context.Context, token string) (*providers.CaptchaVerificationResult, *common.ServiceError)) *CaptchaValidationProviderMock_Verify_Call {
+func (_c *CaptchaValidationProviderMock_Verify_Call) RunAndReturn(run func(ctx context.Context, req providers.CaptchaVerificationRequest) (*providers.CaptchaVerificationResult, *common.ServiceError)) *CaptchaValidationProviderMock_Verify_Call {
 	_c.Call.Return(run)
 	return _c
 }

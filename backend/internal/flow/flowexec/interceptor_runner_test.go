@@ -77,6 +77,60 @@ func (s *InterceptorRunnerTestSuite) TestRunInterceptors_BindingResolvedAndExecu
 	assert.True(s.T(), executed)
 }
 
+func (s *InterceptorRunnerTestSuite) TestRunInterceptors_PassesTheDeclarationProperties() {
+	properties := map[string]interface{}{"connectionId": "captcha-1"}
+	var received map[string]interface{}
+	icMock := newTestInterceptorMock(s.T(), "ConfigIC", false, 200)
+	icMock.On("Execute", mock.Anything).
+		Run(func(args mock.Arguments) { received = args.Get(0).(*core.InterceptorContext).Properties }).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+	s.registry.On("GetInterceptor", "ConfigIC").Return(icMock, nil)
+	unit := coremock.NewInterceptorUnitInterfaceMock(s.T())
+	unit.On("GetName").Return("ConfigIC").Maybe()
+	unit.On("GetInterceptor").Return(nil).Once()
+	unit.On("SetInterceptor", icMock).Return().Once()
+	unit.On("GetInterceptor").Return(icMock)
+	unit.On("GetProperties").Return(properties).Once()
+
+	execCtx := &InterceptorRunnerContext{
+		Ctx:                  context.Background(),
+		ResolvedInterceptors: []core.InterceptorUnitInterface{unit},
+		SharedData:           map[string]string{},
+	}
+
+	_, svcErr := s.service.runInterceptors(providers.InterceptorModePreRequest, execCtx)
+
+	assert.Nil(s.T(), svcErr)
+	assert.Equal(s.T(), properties, received)
+}
+
+func (s *InterceptorRunnerTestSuite) TestRunInterceptors_SharesTheRequestData() {
+	icMock := newTestInterceptorMock(s.T(), "ConfigIC", false, 200)
+	icMock.On("Execute", mock.Anything).
+		Run(func(args mock.Arguments) { args.Get(0).(*core.InterceptorContext).RequestData["verified"] = "true" }).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+	s.registry.On("GetInterceptor", "ConfigIC").Return(icMock, nil)
+	unit := coremock.NewInterceptorUnitInterfaceMock(s.T())
+	unit.On("GetName").Return("ConfigIC").Maybe()
+	unit.On("GetInterceptor").Return(nil).Once()
+	unit.On("SetInterceptor", icMock).Return().Once()
+	unit.On("GetInterceptor").Return(icMock)
+	unit.On("GetProperties").Return(map[string]interface{}(nil)).Once()
+	requestData := map[string]string{}
+
+	execCtx := &InterceptorRunnerContext{
+		Ctx:                  context.Background(),
+		ResolvedInterceptors: []core.InterceptorUnitInterface{unit},
+		SharedData:           map[string]string{},
+		RequestData:          requestData,
+	}
+
+	_, svcErr := s.service.runInterceptors(providers.InterceptorModePreRequest, execCtx)
+
+	assert.Nil(s.T(), svcErr)
+	assert.Equal(s.T(), map[string]string{"verified": "true"}, requestData)
+}
+
 func (s *InterceptorRunnerTestSuite) TestRunInterceptors_FailHaltsExecution() {
 	callOrder := []string{}
 
@@ -465,6 +519,7 @@ func newTestInterceptorUnitMock(t interface {
 	m.On("GetMode").Return(mode).Maybe()
 	m.On("GetScope").Return(scope).Maybe()
 	m.On("GetApplyTo").Return(applyTo).Maybe()
+	m.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
 
 	var ic core.InterceptorInterface
 	m.On("GetInterceptor").Return(func() core.InterceptorInterface { return ic }).Maybe()
