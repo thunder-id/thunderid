@@ -160,7 +160,7 @@ Every flow response, and every entry of the `GET /flows` list, carries `ouId`.
 
 ### Create a Flow Through the API
 
-Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the organization unit's `id` from `GET /organization-units`.
+Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the organization unit's `id` from `GET /organization-units`. On the control plane, also set `projectId` to the project the flow belongs to. Get the project's `id` from `GET /projects`.
 
 ```json
 {
@@ -168,6 +168,7 @@ Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the
   "name": "My Sign-In Flow",
   "flowType": "AUTHENTICATION",
   "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
   "nodes": [ ... ]
 }
 ```

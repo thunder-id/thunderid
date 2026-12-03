@@ -3025,7 +3025,7 @@ Interceptors are cross-cutting operations that execute at defined lifecycle poin
 
 ### Declaration
 
-Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership):
+Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership). On the control plane, it sets `projectId` as well, and can leave out `ouId` to belong to the system organization unit, as described in [Scope a Flow to a Project](../flow-concepts#scope-a-flow-to-a-project):
 
 ```json
 {
@@ -3033,6 +3033,7 @@ Add an `interceptors` array to the flow definition body when creating or updatin
   "name": "My Login Flow",
   "flowType": "AUTHENTICATION",
   "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
   "interceptors": [
     {
       "name": "CaptchaInterceptor",
