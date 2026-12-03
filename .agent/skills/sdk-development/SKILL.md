@@ -195,8 +195,13 @@ specification defines updates `spec.md` and adds a row to its change log. Both l
 `thunder-id/thunderid` and are reviewed as their own pull request.
 
 **Never publish an exploitable, unmitigated finding.** If the review turns one up, route it
-through a private GitHub Security Advisory on `thunder-id/thunderid` rather than describing it
-in a public specification, issue, or pull request.
+through a private GitHub Security Advisory on the affected SDK repository, following that
+repository's `handle-security-report` skill, rather than describing it in a public
+specification, issue, or pull request. A finding in the server or another product component
+goes to `thunder-id/thunderid` instead.
+
+**Before a release,** run the SDK repository's `sdk-security-review` skill over the changes
+since the last release.
 
 ## 6. Validate
 

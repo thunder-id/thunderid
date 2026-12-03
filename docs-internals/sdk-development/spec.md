@@ -1,7 +1,7 @@
 # SDK Development Specification
 
 - **Status:** Draft
-- **Version:** 0.13
+- **Version:** 0.14
 - **Related documents:**
   [threat-model.md](threat-model.md),
   [#5305](https://github.com/thunder-id/thunderid/issues/5305),
@@ -1017,6 +1017,12 @@ A repository MUST provide:
 3. A release pipeline that publishes to the ecosystem registry on a version tag, and creates a
    release scoped to the package.
 4. A nightly or scheduled end-to-end run against a real server.
+5. A `SECURITY.md` that sends reporters to the repository's own Security Advisories page, with
+   private vulnerability reporting enabled, so a vulnerability is reported and fixed where the
+   code lives.
+6. The `handle-security-report` and `sdk-security-review` agent skills, listed in `AGENTS.md`:
+   one takes a vulnerability from report to published advisory without disclosing it early, the
+   other reviews the changes since the last release before a release is cut.
 
 Packages within a repository are versioned and published independently, and reference each
 other through workspace paths in development.
@@ -1456,3 +1462,4 @@ users control of their agents without touching what the organization decided.
 | 0.11 | 2026-11-22 | Consent rendering keeps the limits an authorization details row carries (minimum, maximum, exclusive limits, step, fewest and most list items) and shows the row's description. |
 | 0.12 | 2026-11-27 | Backend for Frontend roles, the `sessionSecret` key, encrypted session cookies in the security floor, and R11, following the [BFF contract specification](../bff/spec.md) (#7095). |
 | 0.13 | 2026-12-04 | Personal agent self-service added as an optional capability (R12), with the personal agent list and details components. |
+| 0.14 | 2026-12-04 | Each SDK repository takes its own vulnerability reports: a `SECURITY.md` pointing to its Security Advisories page with private vulnerability reporting enabled, and the `handle-security-report` and `sdk-security-review` agent skills. |
