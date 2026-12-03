@@ -8,6 +8,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {createPortal} from 'react-dom';
 import ApiReference from './ApiReference';
 import ApiReferenceActionBar from './ApiReferenceActionBar';
+import ApiReferenceSettingsMenu from './ApiReferenceSettings';
 import MobileApiReference from './MobileApiReference';
 import PostmanButton from './PostmanButton';
 
@@ -30,9 +31,33 @@ import PostmanButton from './PostmanButton';
  * and the directory names under static/api/.
  */
 
+const NARROW_VIEWPORT_QUERY = '(max-width: 996px)';
+
+/**
+ * Whether the viewport is narrow enough for the dedicated mobile UI, kept in step with resizes.
+ * Initialised eagerly in the browser to avoid a layout flash.
+ */
+function useIsNarrowViewport(): boolean {
+  const [isNarrow, setIsNarrow] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(NARROW_VIEWPORT_QUERY).matches,
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia(NARROW_VIEWPORT_QUERY);
+    // Re-check after mount: the lazy initialiser can read the wrong value on some
+    // mobile browsers before the viewport meta tag has been fully applied.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsNarrow(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setIsNarrow(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  return isNarrow;
+}
+
 // Rendered inside BrowserOnly so window is always available.
-// Detects the viewport and switches between the dedicated mobile UI and the
-// full Scalar desktop viewer — initialised eagerly to avoid a layout flash.
+// Switches between the dedicated mobile UI and the full Scalar desktop viewer.
 function ApiReferenceSwitch({
   specUrl,
   collectionUrl,
@@ -44,18 +69,7 @@ function ApiReferenceSwitch({
   downloadFileName: string;
   onDesktopLoaded: () => void;
 }) {
-  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 996px)').matches);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(max-width: 996px)');
-    // Re-check after mount: the lazy initialiser can read the wrong value on some
-    // mobile browsers before the viewport meta tag has been fully applied.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setIsMobile(mq.matches);
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, []);
+  const isMobile = useIsNarrowViewport();
 
   if (isMobile) {
     return createPortal(
@@ -100,19 +114,18 @@ export default function ApiVersionReference() {
   const {siteConfig} = useDocusaurusContext();
   const {version} = useDocsVersion();
   const headerTop = useHeaderTop();
-  const [apiLoaded, setApiLoaded] = useState(false);
+  const isNarrowViewport = useIsNarrowViewport();
   const [clientPanelOpen, setClientPanelOpen] = useState(false);
 
-  // Scalar's Test Request panel (#scalar-client) is fixed to the viewport, so the action bar would cover its top
-  // controls. The panel is always in the DOM once Scalar loads, but only intersects the viewport while it is open.
+  // Scalar's Test Request panel is fixed to the viewport, so the action bar would cover its top controls. Scalar
+  // marks the open panel with `.scalar-client--open`; watching for that class also covers the panel Scalar
+  // renders after it remounts, such as when the Environment settings change.
   useEffect(() => {
-    const clientEl = apiLoaded ? document.getElementById('scalar-client') : null;
-    if (!clientEl) return undefined;
-
-    const observer = new IntersectionObserver(([entry]) => setClientPanelOpen(entry.isIntersecting), {threshold: 0.1});
-    observer.observe(clientEl);
+    const update = () => setClientPanelOpen(document.querySelector('.scalar-client--open') !== null);
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, {attributeFilter: ['class'], childList: true, subtree: true});
     return () => observer.disconnect();
-  }, [apiLoaded]);
+  }, []);
 
   const versionPath = version === 'current' ? 'next' : version;
   const productConfig = siteConfig.customFields?.product as {postman: {collection: {output: string}}};
@@ -125,7 +138,6 @@ export default function ApiVersionReference() {
   // click the first navigation link so the user lands on a populated view
   // instead of an empty content area.
   const handleApiLoaded = useCallback(() => {
-    setApiLoaded(true);
     if (typeof window === 'undefined' || window.location.hash) return;
     setTimeout(() => {
       const firstNavLink = document.querySelector<HTMLAnchorElement>('.apis-page aside a[href^="#"]:not([href="#"])');
@@ -138,9 +150,10 @@ export default function ApiVersionReference() {
       {/* ThunderID's own action bar — desktop only (mobile has its own self-contained UI) */}
       <BrowserOnly>
         {() => {
-          if (clientPanelOpen || window.matchMedia('(max-width: 996px)').matches) return null;
+          if (clientPanelOpen || isNarrowViewport) return null;
           return (
             <ApiReferenceActionBar top={headerTop}>
+              <ApiReferenceSettingsMenu />
               <PostmanButton
                 collectionUrl={postmanCollectionUrl}
                 downloadFileName={productConfig.postman.collection.output}
