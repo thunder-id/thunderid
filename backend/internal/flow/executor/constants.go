@@ -19,6 +19,7 @@ const (
 	ExecutorNameMagicLink       = executormeta.ExecutorNameMagicLink
 	// nolint:gosec // G101: This is an executor name, not a credential
 	ExecutorNamePasskeyAuth                  = executormeta.ExecutorNamePasskeyAuth
+	ExecutorNameTOTPAuth                     = executormeta.ExecutorNameTOTPAuth
 	ExecutorNameOAuth                        = executormeta.ExecutorNameOAuth
 	ExecutorNameOIDCAuth                     = executormeta.ExecutorNameOIDCAuth
 	ExecutorNameGitHubAuth                   = executormeta.ExecutorNameGitHubAuth

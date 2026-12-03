@@ -33,6 +33,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
 	"github.com/thunder-id/thunderid/internal/authnprovider/federatedsync"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
@@ -413,6 +414,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Initialize passkey service
 	passkeyService := passkey.Initialize(entityService, runtimeStoreProvider, governanceService)
 
+	// Initialize TOTP service
+	authnCfg := authnconfig.FromServerRuntime()
+	err = authnCfg.Validate()
+	fatalOnError(ctx, logger, err, "Invalid totp configuration")
+	totpService := totp.Initialize(entityService, entityTypeService, runtimeStoreProvider, runtimeCryptoSvc,
+		authnCfg)
+
 	// Shared DPoP verifier (and its JTI replay cache) so OAuth and OpenID4VCI
 	// share JTI replay protection.
 	dpopVerifier := dpop.Initialize(oauthCfg, jti.Initialize(runtimeStoreProvider), runtimeCryptoSvc)
@@ -425,7 +433,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			ouService, ouAuthzService, runtimeStoreProvider, exporters)
 
 	defaultProvider := defaultprovider.Initialize(entityService, passkeyService,
-		otpCoreService, magicLinkService, openid4vpSvc, federatedAuths, governanceService,
+		otpCoreService, magicLinkService, openid4vpSvc, totpService, federatedAuths, governanceService,
 		attributeVerificationService)
 
 	customProviders := map[string]providers.CustomAuthnProvider{}
@@ -452,7 +460,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	_, directAuthGuard := authn.Initialize(mux, mcpServer, idpService, jwtService, authnProvider, authAssertGen,
 		otpCoreService, notifSenderSvc, notifTemplateRenderer, magicLinkService, oauthAuthnService,
 		oidcAuthnService, googleAuthnService, githubAuthnService, entityTypeService, governanceService,
-		authnconfig.FromServerRuntime())
+		authnCfg)
 
 	// AuthZEN access-evaluation endpoints are Direct API endpoints, so they reuse the Direct Auth
 	// guard created by the authn service.
@@ -478,6 +486,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			ConsentEnforcer:        consentEnforcer,
 			AuthnProvider:          authnProvider,
 			OTPService:             otpCoreService,
+			TOTPService:            totpService,
 			MagicLinkService:       magicLinkService,
 			AuthZService:           authZService,
 			EntityTypeService:      entityTypeService,

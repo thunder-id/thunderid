@@ -91,6 +91,10 @@ func Initialize(
 		Name:    common.AuthenticatorOpenID4VP,
 		Factors: []common.AuthenticationFactor{common.FactorPossession, common.FactorInherence},
 	})
+	common.RegisterAuthenticator(common.AuthenticatorMeta{
+		Name:    common.AuthenticatorTOTP,
+		Factors: []common.AuthenticationFactor{common.FactorPossession},
+	})
 
 	authnService := newAuthenticationService(
 		idpSvc,

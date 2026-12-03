@@ -68,6 +68,16 @@ type EntityServiceInterface interface {
 		plaintextUpdates json.RawMessage) error
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		plaintextUpdates json.RawMessage) error
+	// AddSystemCredentialIfAbsent stores a system credential already in stored form, under the entity lock and only
+	// when the entity holds no credential of that type. It reports whether it stored it.
+	AddSystemCredentialIfAbsent(ctx context.Context, entityID, credentialType string,
+		storedEntries json.RawMessage) (bool, error)
+	// GetTOTPTimeStep returns the last accepted authenticator app time step, zero when none, and the revision of
+	// the runtime row it was read from. A missing runtime row is created.
+	GetTOTPTimeStep(ctx context.Context, entityID string) (uint64, int64, error)
+	// SetTOTPTimeStep records the last accepted authenticator app time step. With a revision, it writes only
+	// while the runtime row still has that revision. It reports whether it wrote.
+	SetTOTPTimeStep(ctx context.Context, entityID string, step uint64, revision *int64) (bool, error)
 	// RemoveCredential removes the stored values of one declared credential and returns the credential
 	// marker it wrote.
 	RemoveCredential(ctx context.Context, entityID, credentialType string) (string, error)
@@ -1792,9 +1802,10 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return fmt.Errorf("failed to unmarshal hashed updates: %w", err)
 	}
 
-	// Fetch existing, merge, and store.
+	// Fetch existing under the entity lock, merge, and store, so a concurrent system credential write such as
+	// AddSystemCredentialIfAbsent is not overwritten with a stale copy.
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		existing, err := s.store.GetEntityWithCredentials(txCtx, entityID)
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
 		if err != nil {
 			return err
 		}
@@ -1828,6 +1839,54 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return s.setReservedAttribute(txCtx, entityID, authnprovidercm.SystemAttrCredentialUpdatedAt,
 			time.Now().UTC().Format(time.RFC3339))
 	})
+}
+
+// AddSystemCredentialIfAbsent stores a system credential already in stored form, under the entity lock and only
+// when the entity holds no credential of that type. The entries are written as given, without hashing, and the
+// entity's other system credentials are kept unchanged. It reports whether it stored them.
+func (s *entityService) AddSystemCredentialIfAbsent(ctx context.Context, entityID, credentialType string,
+	storedEntries json.RawMessage) (bool, error) {
+	if strings.TrimSpace(credentialType) == "" {
+		return false, fmt.Errorf("%w: empty credential type", ErrInvalidCredential)
+	}
+	var entries []StoredCredential
+	if err := json.Unmarshal(storedEntries, &entries); err != nil || len(entries) == 0 {
+		return false, fmt.Errorf("%w: credential type %q needs a non-empty list of stored entries",
+			ErrInvalidCredential, credentialType)
+	}
+
+	added := false
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
+		if err != nil {
+			return err
+		}
+
+		creds := make(map[string]json.RawMessage)
+		if len(existing.SystemCredentials) > 0 {
+			if err := json.Unmarshal(existing.SystemCredentials, &creds); err != nil {
+				return fmt.Errorf("failed to unmarshal existing credentials: %w", err)
+			}
+		}
+		if _, held := creds[credentialType]; held {
+			return nil
+		}
+		creds[credentialType] = storedEntries
+
+		merged, err := json.Marshal(creds)
+		if err != nil {
+			return fmt.Errorf("failed to marshal merged credentials: %w", err)
+		}
+		if err := s.store.UpdateSystemCredentials(txCtx, entityID, merged); err != nil {
+			return err
+		}
+		added = true
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return added, nil
 }
 
 // withoutCreateProtectedAttributes drops incoming linked identities and verification metadata.
@@ -2365,6 +2424,32 @@ func (s *entityService) ClearAccessState(ctx context.Context, entityID string,
 func (s *entityService) ClearAccessStateIfUnchanged(ctx context.Context, entityID string,
 	method providers.AuthenticationMethod, revision int64) (bool, error) {
 	return s.runtimeStore.ClearAccessStateIfUnchanged(ctx, entityID, method, revision)
+}
+
+// GetTOTPTimeStep returns the last accepted authenticator app time step, zero when none, and the revision of the
+// runtime row it was read from. A missing runtime row is created, so a guarded write has a row to update.
+func (s *entityService) GetTOTPTimeStep(ctx context.Context, entityID string) (uint64, int64, error) {
+	entity, err := s.store.GetEntity(ctx, entityID)
+	if err != nil {
+		return 0, 0, err
+	}
+	record, err := s.governedRuntimeData(ctx, entity, true)
+	if err != nil {
+		return 0, 0, err
+	}
+
+	var attrs totpRuntimeAttributes
+	if err := json.Unmarshal(record.Attributes, &attrs); err != nil {
+		return 0, 0, fmt.Errorf("failed to parse runtime attributes: %w", err)
+	}
+	return attrs.TOTP.LastTimeStep, record.Revision, nil
+}
+
+// SetTOTPTimeStep records the last accepted authenticator app time step. With a revision, it writes only while
+// the runtime row still has that revision. It reports whether it wrote.
+func (s *entityService) SetTOTPTimeStep(ctx context.Context, entityID string, step uint64,
+	revision *int64) (bool, error) {
+	return s.runtimeStore.SetTOTPTimeStep(ctx, entityID, step, revision)
 }
 
 // RecordLogin stores when access was last granted, unless the stored value is already within

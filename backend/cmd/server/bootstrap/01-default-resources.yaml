@@ -6367,6 +6367,16 @@ translations:
     forms.otp.fields.otp.label: Verification Code
     forms.otp.fields.otp.placeholder: Enter code
     forms.otp.actions.submit.label: Verify
+    forms.totp.title: Enter your authenticator code
+    forms.totp.description: Open your authenticator app and enter the 6-digit code
+    forms.totp.fields.totp.label: Authenticator code
+    forms.totp.fields.totp.placeholder: Enter code
+    forms.totp.actions.submit.label: Verify
+    forms.totp.enroll.title: Set up your authenticator app
+    forms.totp.enroll.description: Scan this QR code with your authenticator app, then enter the 6-digit code it shows
+    forms.totp.enroll.qr.label: Open in authenticator app
+    forms.totp.enroll.manual_key.label: Can't scan it? Enter this key instead
+    forms.totp.enroll.actions.submit.label: Continue
     forms.email.title: Sign In with Email
     forms.email.description: Enter your email address to receive a verification code
     forms.email.fields.email.label: Email
