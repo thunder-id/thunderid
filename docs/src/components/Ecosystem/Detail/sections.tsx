@@ -157,6 +157,42 @@ function Step({step, index, total, accent}: {step: EcosystemStep; index: number;
           ))}
         </Box>
       )}
+      {step.accordion && (
+        <Box sx={{display: 'flex', flexDirection: 'column', gap: 1, mt: 1.5}}>
+          {step.accordion.map((item) => (
+            <Box
+              key={item.title}
+              component="details"
+              sx={{
+                border: '1px solid',
+                borderColor: ink(0.08, 0.07),
+                bgcolor: ink(0.015, 0.02),
+                borderRadius: '11px',
+                '& > summary': {
+                  cursor: 'pointer',
+                  px: 2,
+                  py: 1.375,
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: ink(0.75, 0.8),
+                },
+                '&[open] > summary': {borderBottom: '1px solid', borderColor: ink(0.08, 0.07)},
+              }}
+            >
+              <summary>{item.title}</summary>
+              <Box sx={{px: 2, py: 1.75}}>
+                {item.description && (
+                  <Prose
+                    text={item.description}
+                    sx={{fontSize: '13.5px', lineHeight: 1.65, color: ink(0.55, 0.47), mb: item.code ? 1.75 : 0}}
+                  />
+                )}
+                {item.code && <CodeCard code={item.code} accent={accent} />}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      )}
       {step.note && <Note accent={accent}>{step.note}</Note>}
     </StepShell>
   );

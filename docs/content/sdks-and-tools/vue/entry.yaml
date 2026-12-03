@@ -778,6 +778,193 @@ guides:
           companion helper that returns a route record for the OAuth2 callback, useful when you want a dedicated `/callback`
           route instead of relying on the redirect landing on `/`. Requires Vue Router These helpers expect `vue-router`
           to be installed as a peer dependency:'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a Vue application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Vue SDK is the standard OpenID Connect authorization code flow with PKCE, so it
+      works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using Choreo Identity
+      & Access Management as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Built from the ID token's claims.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - App-native SignIn, SignUp and recovery components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+      - cells:
+        - Sign-in page branding and flow metadata
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it the session never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint the SDK clears the local session and starts a new sign-in redirect.
+      - cells:
+        - CORS
+        - The SDK calls the discovery, token and JWKS endpoints from the browser, so the provider must allow your application's
+          origin on them.
+      - cells:
+        - Configuration
+        - ThunderIDProvider forwards endpoints but not discovery, tokenValidation or tokenRequest, so ID token validation
+          cannot be turned off or tuned.
+      - cells:
+        - Flow metadata
+        - ThunderIDProvider always requests {baseUrl}/flow/meta on load. A provider that answers with 401, 403, 404, 405
+          or 501 is treated as having none, and sign-in continues.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the Choreo Identity & Access Management console:'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Vue.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://localhost:5173.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK. For this provider the base URL is the
+          same URL without /.well-known/openid-configuration.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/vue
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/vue
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/vue
+      - title: Register the plugin
+        code:
+          file: src/main.js
+          lang: js
+          content: |-
+            import {createApp} from 'vue'
+            import {ThunderIDPlugin} from '@thunderid/vue'
+            import App from './App.vue'
+
+            const app = createApp(App)
+
+            app.use(ThunderIDPlugin)
+            app.mount('#app')
+      - title: Configure ThunderIDProvider
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. Set `base-url` to the provider's
+          root URL, such as its tenant URL and `client-id` to the client ID you copied. The `fetchUserProfile` preference
+          stops the SDK from calling the {{ProductName}} user profile endpoint after sign-in.
+        code:
+          file: src/App.vue
+          lang: vue
+          content: |-
+            <script setup>
+            import {SignedIn, SignedOut, SignInButton, SignOutButton} from '@thunderid/vue'
+            </script>
+
+            <template>
+              <ThunderIDProvider
+                base-url="https://idp.example.com/t/acme"
+                client-id="<your-client-id>"
+                after-sign-in-url="http://localhost:5173"
+                after-sign-out-url="http://localhost:5173"
+                :scopes="['openid', 'profile', 'email']"
+                :endpoints="{wellKnown: 'https://idp.example.com/t/acme/oauth2/token/.well-known/openid-configuration'}"
+                :preferences="{user: {fetchUserProfile: false}}"
+              >
+                <SignedOut>
+                  <SignInButton>Sign in</SignInButton>
+                </SignedOut>
+                <SignedIn>
+                  <SignOutButton>Sign out</SignOutButton>
+                </SignedIn>
+              </ThunderIDProvider>
+            </template>
+        note: Choreo Identity & Access Management serves the user profile endpoint, so with it you can leave fetchUserProfile
+          on.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: vue
+            content: <ThunderIDProvider base-url="https://idp.example.com" client-id="<your-client-id>">
+        - title: The provider has no discovery document
+          description: When the document cannot be read, or leaves an endpoint out, the SDK uses the {{ProductName}} path
+            under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
 
 rail:
   statsTitle: Package

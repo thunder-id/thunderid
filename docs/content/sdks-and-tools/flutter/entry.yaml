@@ -601,6 +601,234 @@ guides:
       - title: Next Steps
         description: '- [Accessing Protected APIs](../accessing-protected-apis): Use {{ProductName}} Flutter SDK access
           tokens to call your backend APIs'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a Flutter application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Flutter SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using Choreo Identity
+      & Access Management as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Read from the access token when it is a JWT with a sub claim, otherwise from the provider's userinfo endpoint.
+          The ID token's claims are not used, so a claim such as email is present only when the access token or the userinfo
+          response carries it.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Revokes the refresh token at the provider's revocation endpoint and clears the stored tokens. The SDK does not
+          call the provider's end-session endpoint.
+      - cells:
+        - App-native SignIn and SignUp components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - 'The provider must publish an OpenID Connect discovery document over HTTPS. Give the SDK its URL in endpoints:
+          EndpointsConfig(wellKnown: ...).'
+      - cells:
+        - Issuer
+        - The ID token's iss must equal the URL the discovery document was read from, without the well-known suffix. A trailing
+          slash is ignored.
+      - cells:
+        - ID token signature
+        - RS256 only. Tokens signed with any other algorithm, including RS384 and ES256, fail validation.
+      - cells:
+        - Public client
+        - The SDK sends no client secret. Register the application as a public client with PKCE.
+      - cells:
+        - state and nonce
+        - The SDK sends neither on the authorization request. A provider that requires state rejects the request.
+      - cells:
+        - HTTPS
+        - baseUrl must start with https://.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the Choreo Identity & Access Management console:'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Flutter.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add com.example.myapp://callback.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Replace com.example.myapp with a URL scheme your application owns.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK. For this provider the base URL is the
+          same URL without /.well-known/openid-configuration.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Add the package
+        code:
+          lang: bash
+          content: flutter pub add thunderid_flutter
+      - title: Register the redirect URI on each platform
+        description: The plugin handles the redirect, but the host application must claim the scheme.
+        tabs:
+        - label: iOS
+          code:
+            file: ios/Runner/Info.plist
+            lang: xml
+            content: |-
+              <key>CFBundleURLTypes</key>
+              <array>
+                <dict>
+                  <key>CFBundleURLSchemes</key>
+                  <array>
+                    <string>com.example.myapp</string>
+                  </array>
+                </dict>
+              </array>
+        - label: Android
+          code:
+            file: android/app/src/main/AndroidManifest.xml
+            lang: xml
+            content: |-
+              <!-- Inside the MainActivity <activity> element -->
+              <intent-filter>
+                  <action android:name="android.intent.action.VIEW" />
+                  <category android:name="android.intent.category.DEFAULT" />
+                  <category android:name="android.intent.category.BROWSABLE" />
+                  <data android:scheme="com.example.myapp" />
+              </intent-filter>
+      - title: Configure the SDK
+        description: 'Give the SDK the provider''s discovery URL in `endpoints.wellKnown`. Set `baseUrl` to the provider''s
+          root URL, such as its tenant URL. `fetchUserProfile: false` stops `ThunderIDProvider` from calling the {{ProductName}}
+          user profile endpoint after sign-in.'
+        code:
+          file: lib/main.dart
+          lang: dart
+          content: |-
+            import 'package:flutter/material.dart';
+            import 'package:thunderid_flutter/thunderid_flutter.dart';
+
+            import 'home_screen.dart';
+
+            void main() {
+              runApp(
+                const ThunderIDProvider(
+                  config: ThunderIDConfig(
+                    baseUrl: 'https://idp.example.com/t/acme',
+                    clientId: '<your-client-id>',
+                    afterSignInUrl: 'com.example.myapp://callback',
+                    afterSignOutUrl: 'com.example.myapp://callback',
+                    scopes: ['openid', 'profile', 'email'],
+                    fetchUserProfile: false,
+                    endpoints: EndpointsConfig(wellKnown: 'https://idp.example.com/t/acme/oauth2/token/.well-known/openid-configuration'),
+                  ),
+                  child: MaterialApp(home: HomeScreen()),
+                ),
+              );
+            }
+        note: Choreo Identity & Access Management serves the user profile endpoint, so with it you can leave fetchUserProfile
+          on.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: dart
+            content: 'ThunderIDConfig(baseUrl: ''https://idp.example.com'', clientId: ''<your-client-id>'')'
+        - title: The provider has no discovery document
+          description: When the document cannot be read, or leaves an endpoint out, the SDK uses the {{ProductName}} path
+            under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
+      - title: Sign in through the system browser
+        description: '`signInWithRedirect()` builds the URL from the provider''s discovery document, opens it in the system
+          browser and completes the code exchange.'
+        code:
+          file: lib/home_screen.dart
+          lang: dart
+          content: |-
+            import 'package:flutter/material.dart';
+            import 'package:thunderid_flutter/thunderid_flutter.dart';
+
+            class HomeScreen extends StatelessWidget {
+              const HomeScreen({super.key});
+
+              @override
+              Widget build(BuildContext context) {
+                final state = ThunderIDProvider.of(context);
+                final user = state.user;
+
+                if (user == null) {
+                  return ElevatedButton(
+                    onPressed: () async {
+                      await state.client.signInWithRedirect();
+                      await state.refresh();
+                    },
+                    child: const Text('Sign in'),
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Text(user.email ?? user.sub ?? 'Signed in'),
+                    ElevatedButton(
+                      onPressed: () async {
+                        await state.client.signOut();
+                        await state.refresh();
+                      },
+                      child: const Text('Sign out'),
+                    ),
+                  ],
+                );
+              }
+            }
+        note: Options passed to signInWithRedirect(options:) are not sent to the provider.
 
 rail:
   statsTitle: Package
