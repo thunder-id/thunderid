@@ -5,7 +5,8 @@
  * Agent Details Page Object Model
  *
  * Encapsulates an agent's details page. Covers the header's lifecycle controls (the Actions menu,
- * its dialogs and the status banner) through the shared AccountStatusControls component.
+ * its dialogs and the status banner) through the shared AccountStatusControls component, and the
+ * Sessions tab through the shared SessionsPanel.
  *
  * @example
  * const agentDetails = new AgentDetailsPage(page, baseUrl);
@@ -18,16 +19,21 @@ import { ConsoleRoutes } from "../../configs/routes/console-routes";
 import { Timeouts } from "../../constants/timeouts";
 import { BasePage } from "../base.page";
 import { AccountStatusControls } from "../components/account-status-controls";
+import { SessionsPanel } from "../components/sessions-panel";
 
 export class AgentDetailsPage extends BasePage {
   readonly baseUrl: string;
 
   readonly accountStatus: AccountStatusControls;
 
+  // Sessions tab: the sessions the agent signed in to as itself, and the dialog that revokes them
+  readonly sessions: SessionsPanel;
+
   constructor(page: Page, baseUrl: string) {
     super(page);
     this.baseUrl = baseUrl;
     this.accountStatus = new AccountStatusControls(page);
+    this.sessions = new SessionsPanel(page);
   }
 
   /** Navigate straight to an agent's details page by id and wait for its tabs. */

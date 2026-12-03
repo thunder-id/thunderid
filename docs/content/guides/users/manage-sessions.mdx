@@ -34,7 +34,9 @@ Sessions are kept where users sign in. So the **Sessions** tabs are in the Conso
 
 Each session shows the browser and operating system it was created from and when it was last active. Click a session to see its IP address, its participants, when the user signed in, and when it expires. **Participants** lists the applications and agents that joined the session. Each shows its logo, or the application or agent icon when it has none. Its tooltip gives its name and says whether it is an application or an agent, and one that cannot be found shows only its ID.
 
-To see the sessions that signed in to an application, open the application from **Applications** and open its **Sessions** tab. Each session there also names its user. The Admin Console has no **Applications** page, so use the API there. Agents have no **Sessions** tab, so use the API to see an agent's own sessions and the sessions it joined.
+To see the sessions that signed in to an application, open the application from **Applications** and open its **Sessions** tab. Each session there also names its user, or its agent when an agent signed in as itself. The Admin Console has no **Applications** page, so use the API there.
+
+To see the sessions an agent signed in to as itself, open the agent from **Agents** and open its **Sessions** tab. To see the sessions an agent joined, use the API.
 
 Without the `org:session:view` or `system` permission, the **Sessions** tab says you don't have permission to view the sessions.
 
@@ -55,12 +57,12 @@ Revoke a session to end it and revoke its applications' grants. <ProductName /> 
 <Tabs groupId="session-config">
 <TabItem value="console" label="Console" default>
 
-1. Open the **Sessions** tab of the user or the application, as in [View Sessions](#view-sessions).
+1. Open the **Sessions** tab of the user, the agent, or the application, as in [View Sessions](#view-sessions).
 2. Click the session to expand it.
 3. Click **Revoke session**.
 4. Click **Revoke** to confirm.
 
-To revoke every session of a user, click **Revoke all** at the top of the user's **Sessions** tab, then confirm. The **Sessions** tab of an application has no **Revoke all**. On your own user page, the confirmation warns you that the session you're using the Console with may be among those revoked.
+To revoke every session of a user or an agent, click **Revoke all** at the top of its **Sessions** tab, then confirm. The **Sessions** tab of an application has no **Revoke all**. On your own user page, the confirmation warns you that the session you're using the Console with may be among those revoked.
 
 Once the revocation completes, the Console states for how many participants access was revoked. Participants are the applications and agents in the session, and an agent's name ends with (agent). A participant marked **Access not revoked** held no grant in the session, or token revocation is turned off. The Console then shows how each participant was asked to sign the user or agent out:
 

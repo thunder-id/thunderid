@@ -582,6 +582,25 @@ describe('AgentEditPage', () => {
       expect(screen.getByTestId('resource-deploy-status')).toHaveTextContent('AGT-1039: Owner not found');
     });
 
+    it('has a Sessions tab before Advanced only when the host renders the sessions', async () => {
+      const {unmount} = render(<AgentEditPage />);
+      expect(screen.queryByRole('tab', {name: 'Sessions'})).not.toBeInTheDocument();
+      unmount();
+
+      const renderSessions = vi.fn((agentId: string) => <div>Sessions of {agentId}</div>);
+      render(<AgentEditPage renderSessions={renderSessions} />);
+      expect(
+        screen
+          .getAllByRole('tab')
+          .map((tab) => tab.textContent)
+          .slice(-2),
+      ).toEqual(['Sessions', 'Advanced']);
+      await userEvent.click(screen.getByRole('tab', {name: 'Sessions'}));
+
+      expect(screen.getByText('Sessions of agent-1')).toBeInTheDocument();
+      expect(renderSessions).toHaveBeenCalledWith('agent-1');
+    });
+
     it('does not render icons on any tab', () => {
       render(<AgentEditPage />);
 

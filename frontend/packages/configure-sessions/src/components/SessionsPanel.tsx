@@ -16,13 +16,13 @@ import type {SessionFilter} from '../models/session';
 const PAGE_SIZES = [10, 25, 50];
 
 export interface SessionsPanelProps {
-  /** The user or application whose sessions are shown. */
+  /** The user, agent or application whose sessions are shown. */
   filter: SessionFilter;
 }
 
 /**
- * The live SSO sessions of a user or of an application. On an application's panel each session also names
- * its user. An admin who may revoke sessions can revoke each one, and all of a user's at once.
+ * The live SSO sessions of a user, an agent or an application, where an application's also name their user or agent.
+ * An admin who may revoke sessions can revoke each one, and all of a user's or an agent's at once.
  */
 export default function SessionsPanel({filter}: SessionsPanelProps): JSX.Element {
   const {t} = useTranslation('sessions');
@@ -32,6 +32,7 @@ export default function SessionsPanel({filter}: SessionsPanelProps): JSX.Element
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [revokeRequest, setRevokeRequest] = useState<RevokeSessionsRequest | null>(null);
   const userId = 'userId' in filter ? filter.userId : undefined;
+  const subject = 'appId' in filter ? undefined : filter;
   const currentUser = useThunderID().user as {id?: string} | null | undefined;
   const canRevoke = can('session', 'delete');
 
@@ -88,7 +89,7 @@ export default function SessionsPanel({filter}: SessionsPanelProps): JSX.Element
             session={session}
             expanded={expandedId === session.id}
             onToggle={() => setExpandedId(expandedId === session.id ? null : session.id)}
-            showUser={!userId}
+            showSubject={!subject}
             onRevoke={canRevoke ? () => setRevokeRequest({session}) : undefined}
           />
         ))}
@@ -114,17 +115,22 @@ export default function SessionsPanel({filter}: SessionsPanelProps): JSX.Element
     );
   }
 
+  let description: string;
+  if ('userId' in filter) {
+    description = t('panel.userDescription', 'Where this user is signed in.');
+  } else if ('agentId' in filter) {
+    description = t('panel.agentDescription', 'Where this agent is signed in as itself.');
+  } else {
+    description = t('panel.appDescription', 'Sessions that signed in to this application.');
+  }
+
   return (
     <SettingsCard
       title={t('panel.title', 'Active sessions')}
-      description={
-        userId
-          ? t('panel.userDescription', 'Where this user is signed in.')
-          : t('panel.appDescription', 'Sessions that signed in to this application.')
-      }
+      description={description}
       headerAction={
-        userId && canRevoke && total > 0 ? (
-          <Button size="small" variant="outlined" color="error" onClick={() => setRevokeRequest({userId})}>
+        subject && canRevoke && total > 0 ? (
+          <Button size="small" variant="outlined" color="error" onClick={() => setRevokeRequest(subject)}>
             {t('panel.revokeAll', 'Revoke all')}
           </Button>
         ) : undefined

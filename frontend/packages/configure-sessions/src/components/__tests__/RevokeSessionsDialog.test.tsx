@@ -348,6 +348,53 @@ describe('RevokeSessionsDialog', () => {
     expect(screen.getByText(/These include the session you're using the Console with/)).toBeInTheDocument();
   });
 
+  it('revokes every session of an agent, saying the agent can sign in again', async () => {
+    const user = userEvent.setup();
+    render(<RevokeSessionsDialog request={{agentId: 'agent-1'}} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText('Every session of the agent ends, and the participants in them lose their access.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText("This can't be undone, though the agent can sign in again.")).toBeInTheDocument();
+    await user.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    expect(revokeMock.mutate).toHaveBeenCalledWith({agentId: 'agent-1'});
+  });
+
+  it("says an agent can sign in again when revoking one of the agent's sessions", () => {
+    const agents = {...listed, subjectType: 'agent' as const, subjectDisplayName: 'Report Bot'};
+    render(<RevokeSessionsDialog request={{session: agents}} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText("Report Bot's session on Chrome on macOS ends, and its participants lose their access."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("This can't be undone, though the agent can sign in again.")).toBeInTheDocument();
+  });
+
+  it("says a participant may keep the agent signed in after revoking an agent's sessions", async () => {
+    const user = userEvent.setup();
+    revokesWith({sessions: [session('sess-1', [participant('b', 'not_supported'), participant('c', 'failed')])]});
+
+    render(<RevokeSessionsDialog request={{agentId: 'agent-1'}} onClose={vi.fn()} />);
+    await user.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    await user.hover(screen.getByText('Not supported'));
+    expect(
+      await screen.findByText(
+        "Doesn't accept sign-out requests. It may keep the agent signed in until its own session ends.",
+      ),
+    ).toBeInTheDocument();
+    await user.unhover(screen.getByText('Not supported'));
+
+    await user.hover(screen.getByText('Sign-out request failed'));
+    expect(
+      await screen.findByText(
+        "The sign-out request couldn't be sent. It may keep the agent signed in until its own session ends.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/keep the user signed in/)).not.toBeInTheDocument();
+  });
+
   it("gives no such warning on another user's sessions", () => {
     render(<RevokeSessionsDialog request={{session: listed}} onClose={vi.fn()} />);
 
