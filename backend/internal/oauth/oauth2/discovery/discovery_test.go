@@ -520,6 +520,41 @@ func (suite *DiscoveryTestSuite) TestOIDCDiscovery_DeduplicatesAlgorithms() {
 	assert.Contains(suite.T(), algs, "RS256")
 }
 
+func (suite *DiscoveryTestSuite) TestOIDCDiscovery_PreferredKeyAlgorithmFirst() {
+	keys := func() []providers.PublicKeyInfo {
+		return []providers.PublicKeyInfo{
+			{KeyID: "k3", Algorithm: string(cryptolib.AlgorithmEdDSA)},
+			{KeyID: "k1", Algorithm: string(cryptolib.AlgorithmRS256)},
+			{KeyID: "k2", Algorithm: string(cryptolib.AlgorithmMLDSA65)},
+		}
+	}
+	cases := []struct {
+		name         string
+		preferredKey string
+		expected     []string
+	}{
+		{"preferred key first", "k2", []string{"ML-DSA-65", "RS256", "EdDSA"}},
+		{"by key ID when preferred key is absent", "missing", []string{"RS256", "ML-DSA-65", "EdDSA"}},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			cryptoMock := cryptomock.NewRuntimeCryptoProviderMock(suite.T())
+			cryptoMock.EXPECT().GetSupportedSigningAlgorithms().Return(suite.oauthCfg.OAuth.DPoP.AllowedAlgs)
+			cryptoMock.EXPECT().GetSupportedEncryptionAlgorithms().
+				Return([]string{string(cryptolib.AlgorithmRSAOAEP256)})
+			cryptoMock.EXPECT().GetPublicKeys(mock.Anything, providers.PublicKeyFilter{}).Return(keys(), nil)
+			cfg := suite.oauthCfg
+			cfg.JWT.PreferredKeyID = tc.preferredKey
+			svc := newDiscoveryService(cryptoMock, newTestJWEService(cryptoMock), nil, cfg)
+
+			meta, err := svc.GetOIDCMetadata(context.Background())
+			assert.NoError(suite.T(), err)
+			assert.Equal(suite.T(), tc.expected, meta.IDTokenSigningAlgValuesSupported)
+			assert.Equal(suite.T(), tc.expected, meta.UserInfoSigningAlgValuesSupported)
+		})
+	}
+}
+
 func (suite *DiscoveryTestSuite) TestAuthorizationGrantProfilesSupported_JWTBearerEnabled() {
 	suite.cryptoMock.EXPECT().GetPublicKeys(mock.Anything, providers.PublicKeyFilter{}).
 		Return([]providers.PublicKeyInfo{{KeyID: "k1", Algorithm: string(cryptolib.AlgorithmRS256)}}, nil)

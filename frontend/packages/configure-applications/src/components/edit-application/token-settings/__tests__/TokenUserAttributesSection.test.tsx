@@ -613,7 +613,7 @@ describe('TokenUserAttributesSection', () => {
         />,
       );
 
-      // Signing always uses the server key, so no algorithm is chosen or encryption shown for JWS.
+      // The signing algorithm is not chosen in the Console, so no selector or encryption is shown for JWS.
       expect(screen.queryByText('Signing algorithm')).not.toBeInTheDocument();
       expect(screen.queryByText('Encryption algorithm')).not.toBeInTheDocument();
     });
@@ -750,6 +750,48 @@ describe('TokenUserAttributesSection', () => {
       );
 
       expect(screen.getByText(/Signed with ES256/)).toBeInTheDocument();
+    });
+
+    it("shows the application's own ID token signing algorithm over the discovery default", () => {
+      render(
+        <TokenUserAttributesSection
+          {...baseProps}
+          accessTokenAttributes={[]}
+          idTokenAttributes={[]}
+          userInfoAttributes={[]}
+          activeTab="id"
+          onTabChange={vi.fn()}
+          idTokenResponseType="JWT"
+          signingAlg="RS256"
+          idTokenSigningAlg="ML-DSA-65"
+          onIdTokenConfigChange={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(/Signed with ML-DSA-65/)).toBeInTheDocument();
+      expect(screen.queryByText(/Signed with RS256/)).not.toBeInTheDocument();
+    });
+
+    it("shows the application's own UserInfo signing algorithm over the discovery default", () => {
+      render(
+        <TokenUserAttributesSection
+          {...baseProps}
+          accessTokenAttributes={[]}
+          idTokenAttributes={[]}
+          userInfoAttributes={[]}
+          activeTab="userinfo"
+          onTabChange={vi.fn()}
+          isUserInfoCustomAttributes
+          onToggleUserInfo={vi.fn()}
+          userInfoResponseType="JWS"
+          signingAlg="RS256"
+          userInfoSigningAlg="ML-DSA-65"
+          onUserInfoConfigChange={vi.fn()}
+        />,
+      );
+
+      expect(screen.getByText(/Signed with ML-DSA-65/)).toBeInTheDocument();
+      expect(screen.queryByText(/Signed with RS256/)).not.toBeInTheDocument();
     });
 
     it('hides the signing algorithm on the ID token tab when the format is encrypt-only (JWE)', () => {
