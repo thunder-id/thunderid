@@ -413,8 +413,9 @@ func (ts *SelfVerificationFlowTestSuite) TestAUserHoldingTheSystemPermissionVeri
 	requireVerifiedSince(ts.T(), user.id, emailAttribute, started)
 }
 
-// A user suspended after signing in is refused at preparation with the token they still hold, with
-// the suspension stated, and nothing is sent.
+// A user suspended after signing in is refused with the token they still hold, and nothing is sent.
+// Suspension revokes that token, but the gate learns of it only when its revocation cache next syncs:
+// before then preparation refuses with the suspension stated, after it the start is refused unsigned in.
 func (ts *SelfVerificationFlowTestSuite) TestASuspendedUserIsRefusedBeforeSending() {
 	user := ts.fixture.newUser(ts.T(), "suspended")
 	token := ts.fixture.token(ts.T(), user)
@@ -422,7 +423,12 @@ func (ts *SelfVerificationFlowTestSuite) TestASuspendedUserIsRefusedBeforeSendin
 
 	result := ts.fixture.startVerification(ts.T(), token, map[string]string{"attribute": emailAttribute})
 
-	requireRefused(ts.T(), result, errCodeAccountSuspended, "preparation must refuse a suspended user")
+	if result.Step == nil {
+		requireStartRefused(ts.T(), result, http.StatusUnauthorized, errCodeAuthenticationRequired,
+			"the gate must refuse a suspended user's revoked token")
+	} else {
+		requireRefused(ts.T(), result, errCodeAccountSuspended, "preparation must refuse a suspended user")
+	}
 	ts.fixture.requireNoEmail(ts.T(), "nothing may be sent to a suspended user")
 	ts.Empty(verifiedAt(ts.T(), user.id, emailAttribute), "nothing may be recorded")
 }
