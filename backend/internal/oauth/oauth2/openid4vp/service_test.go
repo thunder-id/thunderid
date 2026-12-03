@@ -336,7 +336,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectBuildsSignedJAR() {
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
 
-	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 
 	parts := strings.Split(jar, ".")
@@ -353,12 +353,32 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectBuildsSignedJAR() {
 	suite.Contains(claims["response_uri"], "state=")
 	suite.Contains(claims, "dcql_query")
 	suite.Contains(claims, "client_metadata")
+	suite.NotContains(claims, "wallet_nonce")
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestRequestObjectEchoesWalletNonce() {
+	b := newPIDBuilder(suite.T())
+	svc, _ := newTestService(suite.T(), b)
+
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	suite.Require().Nil(svcErr)
+
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State, "wallet-nonce-1")
+	suite.Require().Nil(svcErr)
+
+	parts := strings.Split(jar, ".")
+	suite.Require().Len(parts, 3)
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+	suite.Require().NoError(err)
+	var claims map[string]interface{}
+	suite.Require().NoError(json.Unmarshal(payloadJSON, &claims))
+	suite.Equal("wallet-nonce-1", claims["wallet_nonce"])
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestRequestObjectUnknownState() {
 	b := newPIDBuilder(suite.T())
 	svc, _ := newTestService(suite.T(), b)
-	_, svcErr := svc.GetRequestObject(context.Background(), "nope")
+	_, svcErr := svc.GetRequestObject(context.Background(), "nope", "")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorUnknownState.Code, svcErr.Code)
 }
@@ -904,7 +924,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectEmitsTrustedAuthorityAK
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
 
-	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 
 	parts := strings.Split(jar, ".")
@@ -1075,10 +1095,35 @@ func (suite *OpenID4VPServiceTestSuite) TestExpiredStateRejected() {
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestWalletAuthorizationURI() {
-	uri := WalletAuthorizationURI("", "x509_hash:abc", "https://v/req?state=s")
+	uri := WalletAuthorizationURI("", "x509_hash:abc", "https://v/req?state=s", "")
 	suite.Contains(uri, "openid4vp://?")
 	suite.Contains(uri, "client_id=x509_hash%3Aabc")
 	suite.Contains(uri, "request_uri=https")
+	suite.Contains(uri, "request_uri_method=get")
+
+	uri = WalletAuthorizationURI("", "x509_hash:abc", "https://v/req?state=s", RequestURIMethodPost)
+	suite.Contains(uri, "request_uri_method=post")
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestNormalizeRequestURIMethod() {
+	for in, want := range map[string]string{"": "get", "get": "get", "GET": "get", " Post ": "post"} {
+		got, err := normalizeRequestURIMethod(in)
+		suite.Require().NoError(err, in)
+		suite.Equal(want, got, in)
+	}
+	_, err := normalizeRequestURIMethod("put")
+	suite.ErrorIs(err, ErrPolicy)
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestInitiateAdvertisesConfiguredRequestURIMethod() {
+	b := newPIDBuilder(suite.T())
+	svc, store := newTestService(suite.T(), b)
+	svc.cfg.RequestURIMethod = RequestURIMethodPost
+
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	suite.Require().Nil(svcErr)
+	suite.Contains(init.WalletURI, "request_uri_method=post")
+	suite.Contains(store[init.State].WalletURI, "request_uri_method=post")
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRedirectURI() {
@@ -2048,7 +2093,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectRejectsAnsweredState() 
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusReceived
 
-	_, svcErr = svc.GetRequestObject(context.Background(), init.State)
+	_, svcErr = svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorUnknownState.Code, svcErr.Code)
 }
@@ -2059,12 +2104,12 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectCanBeFetchedAgainWhileS
 
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
-	first, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	first, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 	suite.Equal(StatusStarted, store[init.State].Status)
 	revision := store[init.State].Revision
 
-	second, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	second, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 	suite.Equal(StatusStarted, store[init.State].Status)
 	suite.Equal(revision, store[init.State].Revision)
@@ -2097,7 +2142,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectMarkStartedFailures() {
 				Return(tc.swapped, tc.err)
 			svc.store = store
 
-			jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+			jar, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 			suite.Empty(jar)
 			suite.Require().NotNil(svcErr)
 			suite.Equal(tc.expected, svcErr.Code)
@@ -2204,7 +2249,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectAdvancesRevision() {
 	suite.Require().Nil(svcErr)
 	stale := *entries[init.State]
 
-	_, svcErr = svc.GetRequestObject(context.Background(), init.State)
+	_, svcErr = svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 	suite.Equal(StatusStarted, entries[init.State].Status)
 	suite.Equal("1", entries[init.State].Revision)
@@ -2392,7 +2437,7 @@ func (suite *OpenID4VPServiceTestSuite) TestDirectPostResponseMode() {
 
 	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
 	suite.Require().Nil(svcErr)
-	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State, "")
 	suite.Require().Nil(svcErr)
 	claims := decodeJWTPayload(suite.T(), jar)
 	suite.Equal(string(providers.ResponseModeDirectPost), claims["response_mode"])
@@ -2486,7 +2531,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateUsesConfiguredWalletURI() {
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestWalletAuthorizationURIWithQueryInBase() {
-	uri := WalletAuthorizationURI("https://wallet.example/authorize?x=1", "cid", "https://v/req")
+	uri := WalletAuthorizationURI("https://wallet.example/authorize?x=1", "cid", "https://v/req", "")
 	suite.True(strings.HasPrefix(uri, "https://wallet.example/authorize?x=1&"))
 	suite.Contains(uri, "client_id=cid")
 }

@@ -400,6 +400,10 @@ type OpenID4VPConfig struct {
 	TrustedAnchors    []TrustedAnchorEntry `yaml:"trusted_anchors" json:"trusted_anchors"` //nolint:lll
 	// Polling holds the intervals clients are told to use while waiting on a request.
 	Polling OpenID4VPPollingConfig `yaml:"polling" json:"polling"`
+	// RequestURIMethod is the HTTP method wallets must use to fetch the request object from
+	// /openid4vp/request ("get" or "post"). Only the configured method's route is registered,
+	// and the same value is advertised as request_uri_method in the wallet deep link.
+	RequestURIMethod string `yaml:"request_uri_method" json:"request_uri_method"`
 }
 
 // OpenID4VPPollingConfig holds the intervals clients are told to use while waiting on a request.
