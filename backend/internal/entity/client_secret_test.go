@@ -39,7 +39,7 @@ func (s *ServiceTestSuite) newRegenerationFixture() *regenerationFixture {
 	f.svc.systemFlows = f.flows
 
 	e := testEntity(testSecretEntityID)
-	s.store.On("GetEntityWithCredentials", mock.Anything, e.ID).
+	s.store.On("LockEntityWithCredentials", mock.Anything, e.ID).
 		Return(&entityWithCredentials{Entity: e}, nil).Maybe()
 	s.store.On("UpdateSystemCredentials", mock.Anything, e.ID, mock.IsType(json.RawMessage(nil))).
 		Run(func(args mock.Arguments) {

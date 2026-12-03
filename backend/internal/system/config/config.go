@@ -261,6 +261,21 @@ type PasskeyConfig struct {
 	AllowedOrigins []string `yaml:"allowed_origins" json:"allowed_origins"`
 }
 
+// TOTPConfig holds the authenticator app (TOTP) configuration details.
+type TOTPConfig struct {
+	// Issuer is the name authenticator apps show for the entry. Empty uses the product name.
+	Issuer     string               `yaml:"issuer"     json:"issuer"`
+	Enrollment TOTPEnrollmentConfig `yaml:"enrollment" json:"enrollment"`
+}
+
+// TOTPEnrollmentConfig holds the limits of a pending authenticator app enrollment.
+type TOTPEnrollmentConfig struct {
+	// ValidityPeriodSeconds is how long a pending enrollment can be finished.
+	ValidityPeriodSeconds int `yaml:"validity_period_seconds" json:"validity_period_seconds"`
+	// MaxAttempts is how many wrong codes a pending enrollment accepts before it is discarded.
+	MaxAttempts int `yaml:"max_attempts" json:"max_attempts"`
+}
+
 // DirectAPIConfig holds the configuration for the Direct API endpoints.
 type DirectAPIConfig struct {
 	Enabled *bool `yaml:"enabled" json:"enabled"`
@@ -977,6 +992,7 @@ type Config struct {
 	EntityType                 EntityTypeConfig                  `yaml:"user_type"             json:"user_type"`
 	Observability              engineconfig.ObservabilityConfig  `yaml:"observability"         json:"observability"`
 	Passkey                    PasskeyConfig                     `yaml:"passkey"               json:"passkey"`
+	TOTP                       TOTPConfig                        `yaml:"totp"                  json:"totp"`
 	DirectAPI                  DirectAPIConfig                   `yaml:"direct_api"            json:"direct_api"`
 	Attestation                AttestationConfig                 `yaml:"attestation"           json:"attestation"`
 	OpenID4VP                  OpenID4VPConfig                   `yaml:"openid4vp"             json:"openid4vp"`

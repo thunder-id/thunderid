@@ -409,6 +409,13 @@
       "enabled": true
     }
   },
+  "totp": {
+    "issuer": "",
+    "enrollment": {
+      "validity_period_seconds": 300,
+      "max_attempts": 5
+    }
+  },
   "organization_unit": {
     "store": "composite"
   },

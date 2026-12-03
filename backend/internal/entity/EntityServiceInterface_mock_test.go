@@ -52,6 +52,90 @@ func (_m *EntityServiceInterfaceMock) EXPECT() *EntityServiceInterfaceMock_Expec
 	return &EntityServiceInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// AddSystemCredentialIfAbsent provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) AddSystemCredentialIfAbsent(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, startedAt time.Time) (bool, error) {
+	ret := _mock.Called(ctx, entityID, credentialType, storedEntries, startedAt)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddSystemCredentialIfAbsent")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, json.RawMessage, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, entityID, credentialType, storedEntries, startedAt)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, json.RawMessage, time.Time) bool); ok {
+		r0 = returnFunc(ctx, entityID, credentialType, storedEntries, startedAt)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, json.RawMessage, time.Time) error); ok {
+		r1 = returnFunc(ctx, entityID, credentialType, storedEntries, startedAt)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddSystemCredentialIfAbsent'
+type EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call struct {
+	*mock.Call
+}
+
+// AddSystemCredentialIfAbsent is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - credentialType string
+//   - storedEntries json.RawMessage
+//   - startedAt time.Time
+func (_e *EntityServiceInterfaceMock_Expecter) AddSystemCredentialIfAbsent(ctx any, entityID any, credentialType any, storedEntries any, startedAt any) *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call {
+	return &EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call{Call: _e.mock.On("AddSystemCredentialIfAbsent", ctx, entityID, credentialType, storedEntries, startedAt)}
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call) Run(run func(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, startedAt time.Time)) *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 json.RawMessage
+		if args[3] != nil {
+			arg3 = args[3].(json.RawMessage)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call) Return(b bool, err error) *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call) RunAndReturn(run func(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, startedAt time.Time) (bool, error)) *EntityServiceInterfaceMock_AddSystemCredentialIfAbsent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AuthenticateEntity provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) AuthenticateEntity(ctx context.Context, identifiers map[string]interface{}, credentials map[string]interface{}) (*AuthenticateResult, string, error) {
 	ret := _mock.Called(ctx, identifiers, credentials)
@@ -2648,6 +2732,78 @@ func (_c *EntityServiceInterfaceMock_GetSharedResourceType_Call) RunAndReturn(ru
 	return _c
 }
 
+// GetTOTPTimeStep provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) GetTOTPTimeStep(ctx context.Context, entityID string) (uint64, int64, error) {
+	ret := _mock.Called(ctx, entityID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetTOTPTimeStep")
+	}
+
+	var r0 uint64
+	var r1 int64
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (uint64, int64, error)); ok {
+		return returnFunc(ctx, entityID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) uint64); ok {
+		r0 = returnFunc(ctx, entityID)
+	} else {
+		r0 = ret.Get(0).(uint64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) int64); ok {
+		r1 = returnFunc(ctx, entityID)
+	} else {
+		r1 = ret.Get(1).(int64)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string) error); ok {
+		r2 = returnFunc(ctx, entityID)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// EntityServiceInterfaceMock_GetTOTPTimeStep_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetTOTPTimeStep'
+type EntityServiceInterfaceMock_GetTOTPTimeStep_Call struct {
+	*mock.Call
+}
+
+// GetTOTPTimeStep is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+func (_e *EntityServiceInterfaceMock_Expecter) GetTOTPTimeStep(ctx any, entityID any) *EntityServiceInterfaceMock_GetTOTPTimeStep_Call {
+	return &EntityServiceInterfaceMock_GetTOTPTimeStep_Call{Call: _e.mock.On("GetTOTPTimeStep", ctx, entityID)}
+}
+
+func (_c *EntityServiceInterfaceMock_GetTOTPTimeStep_Call) Run(run func(ctx context.Context, entityID string)) *EntityServiceInterfaceMock_GetTOTPTimeStep_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_GetTOTPTimeStep_Call) Return(v uint64, n int64, err error) *EntityServiceInterfaceMock_GetTOTPTimeStep_Call {
+	_c.Call.Return(v, n, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_GetTOTPTimeStep_Call) RunAndReturn(run func(ctx context.Context, entityID string) (uint64, int64, error)) *EntityServiceInterfaceMock_GetTOTPTimeStep_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetTransitiveEntityGroups provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) GetTransitiveEntityGroups(ctx context.Context, entityID string) ([]providers.EntityGroup, error) {
 	ret := _mock.Called(ctx, entityID)
@@ -4096,6 +4252,84 @@ func (_c *EntityServiceInterfaceMock_SetSuspension_Call) Return(b bool, err erro
 }
 
 func (_c *EntityServiceInterfaceMock_SetSuspension_Call) RunAndReturn(run func(ctx context.Context, entityID string, at time.Time, operatorNote string) (bool, error)) *EntityServiceInterfaceMock_SetSuspension_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetTOTPTimeStep provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) SetTOTPTimeStep(ctx context.Context, entityID string, step uint64, revision int64) (bool, error) {
+	ret := _mock.Called(ctx, entityID, step, revision)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetTOTPTimeStep")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, uint64, int64) (bool, error)); ok {
+		return returnFunc(ctx, entityID, step, revision)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, uint64, int64) bool); ok {
+		r0 = returnFunc(ctx, entityID, step, revision)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, uint64, int64) error); ok {
+		r1 = returnFunc(ctx, entityID, step, revision)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_SetTOTPTimeStep_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetTOTPTimeStep'
+type EntityServiceInterfaceMock_SetTOTPTimeStep_Call struct {
+	*mock.Call
+}
+
+// SetTOTPTimeStep is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - step uint64
+//   - revision int64
+func (_e *EntityServiceInterfaceMock_Expecter) SetTOTPTimeStep(ctx any, entityID any, step any, revision any) *EntityServiceInterfaceMock_SetTOTPTimeStep_Call {
+	return &EntityServiceInterfaceMock_SetTOTPTimeStep_Call{Call: _e.mock.On("SetTOTPTimeStep", ctx, entityID, step, revision)}
+}
+
+func (_c *EntityServiceInterfaceMock_SetTOTPTimeStep_Call) Run(run func(ctx context.Context, entityID string, step uint64, revision int64)) *EntityServiceInterfaceMock_SetTOTPTimeStep_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 uint64
+		if args[2] != nil {
+			arg2 = args[2].(uint64)
+		}
+		var arg3 int64
+		if args[3] != nil {
+			arg3 = args[3].(int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_SetTOTPTimeStep_Call) Return(b bool, err error) *EntityServiceInterfaceMock_SetTOTPTimeStep_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_SetTOTPTimeStep_Call) RunAndReturn(run func(ctx context.Context, entityID string, step uint64, revision int64) (bool, error)) *EntityServiceInterfaceMock_SetTOTPTimeStep_Call {
 	_c.Call.Return(run)
 	return _c
 }

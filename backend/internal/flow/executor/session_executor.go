@@ -486,7 +486,7 @@ func buildCompletedSteps(history map[string]*providers.NodeExecutionRecord) map[
 			continue
 		}
 		if record.ExecutorType != providers.ExecutorTypeAuthentication ||
-			record.Status != providers.FlowStatusComplete {
+			record.Status != providers.FlowStatusComplete || provesNoFactor(record) {
 			continue
 		}
 		steps[nodeID] = session.StepFact{

@@ -419,6 +419,12 @@ passkey:
     - {{ . | quote }}
   {{- end }}
 
+totp:
+  issuer: {{ .Values.configuration.totp.issuer | quote }}
+  enrollment:
+    validity_period_seconds: {{ .Values.configuration.totp.enrollment.validityPeriodSeconds }}
+    max_attempts: {{ .Values.configuration.totp.enrollment.maxAttempts }}
+
 openid4vp:
   client_id_scheme: {{ .Values.configuration.openid4vp.clientIdScheme | quote }}
   signing_key_id: {{ .Values.configuration.openid4vp.signingKeyId | quote }}

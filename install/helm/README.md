@@ -573,6 +573,9 @@ Password fields are available in `configuration.database.config.postgres`, `conf
 | `configuration.session.maxAbsoluteTimeoutSeconds` | Longest absolute timeout, in seconds, the `session` server-config section may set (365 days) | `31536000` |
 | `configuration.directApi.enabled`                 | Register the Direct API authentication endpoints (`/auth/**`, `/register/passkey/**`). When `false`, they return `404` and the Console hides them. AuthZEN access endpoints are not affected. | `true` |
 | `configuration.passkey.allowedOrigins`            | Passkey allowed origins                                                                                                                                 | `[]`                         |
+| `configuration.totp.issuer` | Name authenticator apps show for the entry, at most 100 characters. Empty uses the product name | `""` |
+| `configuration.totp.enrollment.validityPeriodSeconds` | Seconds a user has to scan the QR code and enter the first code, up to `3600` | `300` |
+| `configuration.totp.enrollment.maxAttempts` | Wrong first codes accepted before a new QR code is shown, up to `20` | `5` |
 | `configuration.accountAccess.<category>.lockGranularity` | Account access (automatic lock) policy for `<category>` `user` or `agent`. `authentication_method` locks only the sign-in method that failed; `account` locks every method. A key removed from `values.yaml` keeps the product default | `authentication_method` |
 | `configuration.accountAccess.<category>.recordLastLogin` | Record when the identity last signed in                                                                                                       | `false`                      |
 | `configuration.accountAccess.<category>.lastLoginResolutionSeconds` | Skip the last sign-in write while the recorded time is newer than this; `0` writes every time                                      | `3600`                       |

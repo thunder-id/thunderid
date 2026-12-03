@@ -617,6 +617,16 @@ configuration:
     allowedOrigins:
       - "https://localhost:8090"
 
+  # Authenticator app (TOTP) configuration
+  totp:
+    # Name authenticator apps show for the entry, at most 100 characters. Empty uses the product name.
+    issuer: ""
+    enrollment:
+      # Seconds a user has to scan the QR code and enter the first code, up to 3600.
+      validityPeriodSeconds: 300
+      # Wrong first codes accepted before a new QR code is shown, up to 20.
+      maxAttempts: 5
+
   # OpenID4VP (verifiable presentation / verifier) configuration.
   # Leave signingKeyId empty to keep the verifier signing engine disabled.
   openid4vp:

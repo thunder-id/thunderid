@@ -639,6 +639,47 @@ func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_OTP
 	assert.Equal(suite.T(), 1, refs[0].Step)
 }
 
+func (suite *AuthAssertExecutorTestSuite) TestExtractAuthenticatorReferences_TOTPChallengeIsNotAFactor() {
+	challenge := &providers.NodeExecutionRecord{
+		ExecutorName: ExecutorNameTOTPAuth,
+		ExecutorType: providers.ExecutorTypeAuthentication,
+		ExecutorMode: totpExecutorModeChallenge,
+		Status:       providers.FlowStatusComplete,
+		Step:         2,
+		EndTime:      2000,
+	}
+	password := &providers.NodeExecutionRecord{
+		ExecutorName: ExecutorNameCredentialsAuth,
+		ExecutorType: providers.ExecutorTypeAuthentication,
+		Status:       providers.FlowStatusComplete,
+		Step:         1,
+		EndTime:      1000,
+	}
+
+	refs := suite.executor.extractAuthenticatorReferences(map[string]*providers.NodeExecutionRecord{
+		"password": password, "totp_challenge": challenge,
+	})
+	suite.Len(refs, 1)
+	suite.Equal(authncm.AuthenticatorCredentials, refs[0].Authenticator)
+
+	for _, mode := range []string{totpExecutorModeVerify, totpExecutorModeRegister} {
+		refs = suite.executor.extractAuthenticatorReferences(map[string]*providers.NodeExecutionRecord{
+			"password": password, "totp_challenge": challenge,
+			"totp_" + mode: {
+				ExecutorName: ExecutorNameTOTPAuth,
+				ExecutorType: providers.ExecutorTypeAuthentication,
+				ExecutorMode: mode,
+				Status:       providers.FlowStatusComplete,
+				Step:         3,
+				EndTime:      3000,
+			},
+		})
+		suite.Len(refs, 2, mode)
+		suite.Equal(authncm.AuthenticatorTOTP, refs[1].Authenticator, mode)
+		suite.Equal(int64(3000), refs[1].Timestamp, mode)
+	}
+}
+
 func (suite *AuthAssertExecutorTestSuite) TestExecute_OUClaims_BoundaryVsUnbounded() {
 	tests := []struct {
 		name      string
