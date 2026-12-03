@@ -7,6 +7,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -51,4 +53,32 @@ func withRequestedMaxAge(ctx context.Context, maxAge int64) context.Context {
 func requestedMaxAge(ctx context.Context) (int64, bool) {
 	maxAge, ok := ctx.Value(requestedMaxAgeKey{}).(int64)
 	return maxAge, ok
+}
+
+// nodesReachedBySubmit returns the nodes a submit can run from startID, in breadth-first order: every node
+// reachable from it without passing a prompt, an end, or a call into another flow, where the flow pauses or
+// leaves this graph. Those nodes are included, and not followed.
+func nodesReachedBySubmit(graph core.GraphInterface, startID string) []core.NodeInterface {
+	reached := make([]core.NodeInterface, 0)
+	seen := map[string]bool{}
+	queue := []string{startID}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		node, exists := graph.GetNode(id)
+		if !exists || node == nil {
+			continue
+		}
+		reached = append(reached, node)
+		switch node.GetType() {
+		case common.NodeTypePrompt, common.NodeTypeEnd, common.NodeTypeCall:
+			continue
+		}
+		queue = append(queue, node.GetNextNodeList()...)
+	}
+	return reached
 }

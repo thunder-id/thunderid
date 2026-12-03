@@ -177,6 +177,10 @@ func (v *flowValidator) validateFlow(ctx context.Context, flowDef *FlowDefinitio
 		return err
 	}
 
+	if err := validateCaptchaInterceptors(flowDef.Interceptors, nodeIndex); err != nil {
+		return err
+	}
+
 	if err := v.validateExtensionSteps(ctx, flowDef.Nodes); err != nil {
 		return err
 	}
@@ -2338,6 +2342,63 @@ func (v *flowValidator) validateInterceptorApplyTo(
 		}
 	}
 	return nil
+}
+
+// validateCaptchaInterceptors checks the flow's captcha interceptor declaration: there is at most one, so every
+// step of the flow gives the client the same challenge; it runs before the steps it protects, which are named
+// nodes that are not prompts; and its properties pass ParseCaptchaProperties. A prompt runs once before the user
+// has seen it, so a check on a prompt would fail before a token could exist.
+func validateCaptchaInterceptors(interceptors []providers.InterceptorDefinition,
+	nodeIndex map[string]*providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	declared := false
+	for _, ic := range interceptors {
+		if ic.Name != interceptor.CaptchaInterceptor {
+			continue
+		}
+		if declared {
+			return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+				Key:          "error.flowmgtservice.captcha_interceptor_declared_twice",
+				DefaultValue: "A flow can declare the captcha interceptor only once",
+			})
+		}
+		declared = true
+		if ic.Mode != providers.InterceptorModePreNode || ic.Scope != providers.InterceptorScopeSelected {
+			return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+				Key:          "error.flowmgtservice.captcha_interceptor_invalid_mode",
+				DefaultValue: "Captcha interceptor must use mode PRE_NODE and scope SELECTED",
+			})
+		}
+		for _, nodeID := range ic.ApplyTo {
+			if node := nodeIndex[nodeID]; node != nil && node.Type == string(common.NodeTypePrompt) {
+				return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+					Key:          "error.flowmgtservice.captcha_interceptor_prompt_target",
+					DefaultValue: "Captcha interceptor must not apply to the prompt node '{{param(nodeID)}}'",
+					Params:       map[string]string{"nodeID": nodeID},
+				})
+			}
+		}
+		if _, invalid := interceptor.ParseCaptchaProperties(ic.Properties); invalid != "" {
+			return invalidCaptchaProperty(invalid)
+		}
+	}
+	return nil
+}
+
+// invalidCaptchaProperty returns the error for the captcha interceptor property ParseCaptchaProperties refuses.
+func invalidCaptchaProperty(property string) *tidcommon.ServiceError {
+	switch property {
+	case interceptor.PropertyKeyConnectionID:
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.captcha_interceptor_connection_required",
+			DefaultValue: "Captcha interceptor needs a connectionId",
+		})
+	default:
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.captcha_interceptor_invalid_trigger",
+			DefaultValue: "Captcha interceptor supports only the trigger 'always'",
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------

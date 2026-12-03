@@ -425,6 +425,10 @@ func (fe *flowEngine) runInterceptors(
 	if execCtx.SharedData == nil {
 		execCtx.SharedData = make(map[string]string)
 	}
+	if ctx.interceptorRequestData == nil {
+		ctx.interceptorRequestData = make(map[string]string)
+	}
+	execCtx.RequestData = ctx.interceptorRequestData
 
 	resp, svcErr := fe.interceptorRunner.runInterceptors(mode, execCtx)
 	if svcErr != nil {
@@ -1181,6 +1185,7 @@ func (fe *flowEngine) handleIncompleteResponse(ctx *EngineContext, nodeResp *com
 			logger.Error(ctx.Context, "Error while resolving step details for prompt", log.Error(err))
 			return &tidcommon.InternalServerError
 		}
+		fe.attachInterceptorPromptData(ctx, flowStep, logger)
 		return nil
 	default:
 		logger.Error(ctx.Context, "Unsupported response type returned from the node",
@@ -1564,6 +1569,118 @@ func (fe *flowEngine) resolveStepDetailsForPrompt(ctx *EngineContext, nodeResp *
 	flowStep.Status = providers.FlowStatusIncomplete
 	flowStep.Type = common.StepTypeView
 	return nil
+}
+
+// attachInterceptorPromptData adds to a prompt step's additional data the data that the PRE_NODE interceptors on
+// the nodes its next submit can run give the client, such as how to get a token an interceptor checks. An
+// interceptor that cannot give its data is left out, so the routes it does not protect stay usable, and the node
+// it protects refuses the submit.
+func (fe *flowEngine) attachInterceptorPromptData(ctx *EngineContext, flowStep *FlowStep, logger *log.Logger) {
+	if !hasPromptDataInterceptors(ctx) {
+		return
+	}
+	startIDs := make([]string, 0, len(flowStep.Data.Actions)+1)
+	if ctx.CurrentNode != nil {
+		startIDs = append(startIDs, ctx.CurrentNode.GetID())
+	}
+	for _, action := range flowStep.Data.Actions {
+		startIDs = append(startIDs, action.NextNode)
+	}
+	promptData := map[string]string{}
+	graph := ctx.Graph
+	for depth := len(ctx.frameStack); graph != nil; depth-- {
+		reached := make([]core.NodeInterface, 0)
+		for _, startID := range startIDs {
+			reached = append(reached, nodesReachedBySubmit(graph, startID)...)
+		}
+		addInterceptorPromptData(ctx.Context, graph, reached, promptData, logger)
+		reachesEnd := slices.ContainsFunc(reached, func(node core.NodeInterface) bool {
+			return node.GetType() == common.NodeTypeEnd
+		})
+		if depth == 0 || !reachesEnd {
+			break
+		}
+		caller := ctx.frameStack[depth-1]
+		graph = caller.graph
+		startIDs = []string{callNodeOnSuccess(graph, caller.resumeCallNodeID)}
+	}
+	if len(promptData) == 0 {
+		return
+	}
+	additionalData := maps.Clone(flowStep.Data.AdditionalData)
+	if additionalData == nil {
+		additionalData = make(map[string]string, len(promptData))
+	}
+	maps.Copy(additionalData, promptData)
+	flowStep.Data.AdditionalData = additionalData
+}
+
+// addInterceptorPromptData asks each PRE_NODE interceptor of the graph that applies to one of the nodes for its
+// prompt data once, and adds the keys promptData does not hold yet.
+func addInterceptorPromptData(ctx context.Context, graph core.GraphInterface, nodes []core.NodeInterface,
+	promptData map[string]string, logger *log.Logger) {
+	units := graph.GetInterceptors(providers.InterceptorModePreNode)
+	asked := make([]bool, len(units))
+	for _, node := range nodes {
+		skipInterceptors := extractSkipInterceptors(node)
+		for i, unit := range units {
+			if asked[i] || !shouldApplyToNode(unit, node.GetID(), skipInterceptors) {
+				continue
+			}
+			provider, ok := unit.GetInterceptor().(core.PromptDataInterceptorInterface)
+			if !ok {
+				continue
+			}
+			asked[i] = true
+			data, err := provider.GetPromptData(ctx, graph.GetType(), unit.GetProperties())
+			if err != nil {
+				logger.Error(ctx, "Interceptor could not give its prompt data, so the step is shown without it",
+					log.String("interceptorName", unit.GetName()), log.String(log.LoggerKeyNodeID, node.GetID()),
+					log.Error(err))
+				continue
+			}
+			for key, value := range data {
+				if _, exists := promptData[key]; !exists {
+					promptData[key] = value
+				}
+			}
+		}
+	}
+}
+
+// hasPromptDataInterceptors reports whether the flow or a flow that called it has a PRE_NODE interceptor that
+// gives prompt data.
+func hasPromptDataInterceptors(ctx *EngineContext) bool {
+	graphs := make([]core.GraphInterface, 0, 1+len(ctx.frameStack))
+	graphs = append(graphs, ctx.Graph)
+	for _, caller := range ctx.frameStack {
+		graphs = append(graphs, caller.graph)
+	}
+	for _, graph := range graphs {
+		if graph == nil {
+			continue
+		}
+		for _, unit := range graph.GetInterceptors(providers.InterceptorModePreNode) {
+			if _, ok := unit.GetInterceptor().(core.PromptDataInterceptorInterface); ok {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// callNodeOnSuccess returns the node a call node of the graph continues to when its callee ends, or "" when there
+// is none.
+func callNodeOnSuccess(graph core.GraphInterface, callNodeID string) string {
+	node, exists := graph.GetNode(callNodeID)
+	if !exists {
+		return ""
+	}
+	callNode, ok := node.(core.CallNodeInterface)
+	if !ok {
+		return ""
+	}
+	return callNode.GetOnSuccess()
 }
 
 // isSegmentRestartAllowed checks whether the current flow is resuming inside a segment whose

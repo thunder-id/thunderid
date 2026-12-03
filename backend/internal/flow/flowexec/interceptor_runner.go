@@ -119,7 +119,7 @@ func (s *interceptorRunner) executeInterceptors(
 		ic := b.GetInterceptor()
 		name := ic.GetName()
 
-		result, svcErr := s.executeInterceptor(ic, name, mode, execCtx, logger)
+		result, svcErr := s.executeInterceptor(ic, name, mode, b.GetProperties(), execCtx, logger)
 		if svcErr != nil {
 			return nil, svcErr
 		}
@@ -153,6 +153,7 @@ func (s *interceptorRunner) executeInterceptor(
 	ic core.InterceptorInterface,
 	name string,
 	mode providers.InterceptorMode,
+	properties map[string]interface{},
 	execCtx *InterceptorRunnerContext,
 	logger *log.Logger,
 ) (*common.InterceptorResponse, *tidcommon.ServiceError) {
@@ -168,6 +169,7 @@ func (s *interceptorRunner) executeInterceptor(
 		FlowType:            execCtx.FlowType,
 		FlowStatus:          execCtx.FlowStatus,
 		Mode:                mode,
+		Properties:          properties,
 		UserInputs:          execCtx.UserInputs,
 		CurrentNodeID:       execCtx.CurrentNodeID,
 		NodeType:            execCtx.NodeType,
@@ -177,6 +179,7 @@ func (s *interceptorRunner) executeInterceptor(
 		ForwardedData:       execCtx.ForwardedData,
 		AdditionalData:      execCtx.AdditionalData,
 		SharedData:          execCtx.SharedData,
+		RequestData:         execCtx.RequestData,
 	}
 	if ctx.SharedData == nil {
 		ctx.SharedData = make(map[string]string)

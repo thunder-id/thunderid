@@ -19,6 +19,25 @@ const (
 	CaptchaInterceptor = "CaptchaInterceptor"
 )
 
+// Interceptor property key constants.
+const (
+	// PropertyKeyConnectionID is the interceptor property that names the connection an interceptor uses.
+	PropertyKeyConnectionID = "connectionId"
+	// PropertyKeyTrigger is the interceptor property that says when the captcha interceptor checks a
+	// token.
+	PropertyKeyTrigger = "trigger"
+	// CaptchaTriggerAlways checks a token on every attempt.
+	CaptchaTriggerAlways = "always"
+)
+
+// captchaVerifiedKey is the request data key under which the captcha interceptor records that the request's
+// token passed, so the other nodes it protects in the request pass without one.
+const captchaVerifiedKey = "captchaVerified"
+
+// captchaPromptDataKey is the prompt step additional data key under which the captcha interceptor gives the
+// client its challenge, as a JSON object.
+const captchaPromptDataKey = "captcha"
+
 // Interceptor user input identifier constants.
 const (
 	// captchaTokenFieldKey is the user-input field that carries the captcha token.

@@ -3965,3 +3965,99 @@ func (s *ValidatorTestSuite) TestValidateFlowDefinition_ProvisioningStepWithAMis
 	s.Require().NotNil(err)
 	s.Equal(ErrorProvisioningGroupNotFound.Code, err.Code)
 }
+
+// ---------------------------------------------------------------------------
+// validateCaptchaInterceptors
+// ---------------------------------------------------------------------------
+
+// captchaDeclaration returns a valid captcha interceptor declaration on the basic_auth node.
+func captchaDeclaration() providers.InterceptorDefinition {
+	return providers.InterceptorDefinition{
+		Name: interceptor.CaptchaInterceptor, Mode: providers.InterceptorModePreNode,
+		Scope: providers.InterceptorScopeSelected, ApplyTo: []string{"basic_auth"},
+		Properties: map[string]interface{}{interceptor.PropertyKeyConnectionID: "captcha-1"},
+	}
+}
+
+// captchaNodeIndex returns the nodes a captcha declaration can target: a prompt and an executor.
+func captchaNodeIndex() map[string]*providers.NodeDefinition {
+	return map[string]*providers.NodeDefinition{
+		"prompt_credentials": {ID: "prompt_credentials", Type: string(common.NodeTypePrompt)},
+		"basic_auth":         {ID: "basic_auth", Type: string(common.NodeTypeTaskExecution)},
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateCaptchaInterceptors_AcceptsAValidDeclaration() {
+	withTrigger := captchaDeclaration()
+	withTrigger.Properties[interceptor.PropertyKeyTrigger] = interceptor.CaptchaTriggerAlways
+	other := providers.InterceptorDefinition{Name: "OtherInterceptor", Mode: providers.InterceptorModePreRequest}
+
+	s.Nil(validateCaptchaInterceptors([]providers.InterceptorDefinition{withTrigger, other}, captchaNodeIndex()))
+}
+
+func (s *ValidatorTestSuite) TestValidateCaptchaInterceptors_RefusesASecondDeclaration() {
+	svcErr := validateCaptchaInterceptors(
+		[]providers.InterceptorDefinition{captchaDeclaration(), captchaDeclaration()}, captchaNodeIndex())
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorInvalidFlowData.Code, svcErr.Code)
+	s.Equal("error.flowmgtservice.captcha_interceptor_declared_twice", svcErr.ErrorDescription.Key)
+}
+
+func (s *ValidatorTestSuite) TestValidateCaptchaInterceptors_RefusesInvalidDeclarations() {
+	for name, tc := range map[string]struct {
+		change  func(*providers.InterceptorDefinition)
+		wantKey string
+	}{
+		"request mode": {
+			func(d *providers.InterceptorDefinition) { d.Mode = providers.InterceptorModePreRequest },
+			"error.flowmgtservice.captcha_interceptor_invalid_mode",
+		},
+		"all scope": {
+			func(d *providers.InterceptorDefinition) { d.Scope = providers.InterceptorScopeAll },
+			"error.flowmgtservice.captcha_interceptor_invalid_mode",
+		},
+		"on a prompt": {
+			func(d *providers.InterceptorDefinition) { d.ApplyTo = []string{"prompt_credentials"} },
+			"error.flowmgtservice.captcha_interceptor_prompt_target",
+		},
+		"after failures": {
+			func(d *providers.InterceptorDefinition) {
+				d.Properties[interceptor.PropertyKeyTrigger] = "after_failures"
+			},
+			"error.flowmgtservice.captcha_interceptor_invalid_trigger",
+		},
+		"no connection": {
+			func(d *providers.InterceptorDefinition) { delete(d.Properties, interceptor.PropertyKeyConnectionID) },
+			"error.flowmgtservice.captcha_interceptor_connection_required",
+		},
+	} {
+		s.Run(name, func() {
+			declaration := captchaDeclaration()
+			tc.change(&declaration)
+
+			svcErr := validateCaptchaInterceptors([]providers.InterceptorDefinition{declaration}, captchaNodeIndex())
+
+			s.Require().NotNil(svcErr)
+			s.Equal(ErrorInvalidFlowData.Code, svcErr.Code)
+			s.Equal(tc.wantKey, svcErr.ErrorDescription.Key)
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowDefinition_RefusesAnInvalidCaptchaDeclaration() {
+	s.mockExecutorRegistry.EXPECT().IsRegistered("test-executor").Return(true)
+	s.mockExecutorRegistry.EXPECT().GetExecutorMeta("test-executor").Return(nil, nil)
+	s.mockInterceptorRegistry.EXPECT().IsRegistered(interceptor.CaptchaInterceptor).Return(true)
+	fd := minimalValidFlow()
+	declaration := captchaDeclaration()
+	declaration.ApplyTo = []string{"task"}
+	delete(declaration.Properties, interceptor.PropertyKeyConnectionID)
+	fd.Interceptors = []providers.InterceptorDefinition{declaration}
+
+	svcErr := s.v.ValidateFlowDefinition(context.Background(), fd)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorInvalidFlowData.Code, svcErr.Code)
+	s.Equal("error.flowmgtservice.captcha_interceptor_connection_required", svcErr.ErrorDescription.Key)
+}

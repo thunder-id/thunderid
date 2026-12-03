@@ -3038,11 +3038,11 @@ Add an `interceptors` array to the flow definition body when creating or updatin
   "interceptors": [
     {
       "name": "CaptchaInterceptor",
-      "mode": "PRE_REQUEST",
+      "mode": "PRE_NODE",
       "scope": "SELECTED",
-      "applyTo": ["login-screen"],
+      "applyTo": ["basic-auth"],
       "properties": {
-        "siteKey": "abc123"
+        "connectionId": "<captcha-connection-id>"
       }
     }
   ],
@@ -3087,7 +3087,7 @@ To exclude an `ALL`-scoped interceptor from a specific node, add a `skipIntercep
   "id": "skip-node",
   "type": "TASK_EXECUTION",
   "properties": {
-    "skipInterceptors": ["CaptchaInterceptor"]
+    "skipInterceptors": ["<interceptor-name>"]
   },
   ...
 }
