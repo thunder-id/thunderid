@@ -68,6 +68,18 @@ type EntityServiceInterface interface {
 		plaintextUpdates json.RawMessage) error
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		plaintextUpdates json.RawMessage) error
+	// AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
+	// only when the entity holds no credential of that type and its credentials have not changed since
+	// unchangedSince. It reports whether it stored it.
+	AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
+		storedEntries json.RawMessage, unchangedSince time.Time) (bool, error)
+	// GetLastUsedStep returns the step of the method's last accepted one-time code, zero when none. A missing
+	// runtime row is created.
+	GetLastUsedStep(ctx context.Context, entityID string, method providers.AuthenticationMethod) (uint64, error)
+	// SetLastUsedStepIfUnchanged records the step of the method's last accepted one-time code, only while the
+	// recorded one is still expected. It reports whether it wrote.
+	SetLastUsedStepIfUnchanged(ctx context.Context, entityID string, method providers.AuthenticationMethod,
+		step, expected uint64) (bool, error)
 	// RemoveCredential removes the stored values of one declared credential and returns the credential
 	// marker it wrote.
 	RemoveCredential(ctx context.Context, entityID, credentialType string) (string, error)
@@ -1830,9 +1842,10 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return fmt.Errorf("failed to unmarshal hashed updates: %w", err)
 	}
 
-	// Fetch existing, merge, and store.
+	// Fetch existing under the entity lock, merge, and store, so a concurrent system credential write such as
+	// AddSystemCredentialIfUnchanged is not overwritten with a stale copy.
 	return s.transactioner.Transact(ctx, func(txCtx context.Context) error {
-		existing, err := s.store.GetEntityWithCredentials(txCtx, entityID)
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
 		if err != nil {
 			return err
 		}
@@ -1866,6 +1879,62 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 		return s.setReservedAttribute(txCtx, entityID, authnprovidercm.SystemAttrCredentialUpdatedAt,
 			time.Now().UTC().Format(time.RFC3339))
 	})
+}
+
+// AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
+// only when the entity holds no credential of that type and its credential marker is not later than
+// unchangedSince, so a credential change after the caller started, such as a removal, ends what it started. The
+// entries are written as given, without hashing, and the entity's other system credentials are kept unchanged.
+// It reports whether it stored them.
+func (s *entityService) AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
+	storedEntries json.RawMessage, unchangedSince time.Time) (bool, error) {
+	added := false
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
+		if err != nil {
+			return err
+		}
+		changed, err := credentialChangedAfter(existing.Entity.SystemAttributes, unchangedSince)
+		if err != nil || changed {
+			return err
+		}
+
+		creds := make(map[string]json.RawMessage)
+		if len(existing.SystemCredentials) > 0 {
+			if err := json.Unmarshal(existing.SystemCredentials, &creds); err != nil {
+				return fmt.Errorf("failed to unmarshal existing credentials: %w", err)
+			}
+		}
+		if _, held := creds[credentialType]; held {
+			return nil
+		}
+		creds[credentialType] = storedEntries
+
+		merged, err := json.Marshal(creds)
+		if err != nil {
+			return fmt.Errorf("failed to marshal merged credentials: %w", err)
+		}
+		added = true
+		return s.store.UpdateSystemCredentials(txCtx, entityID, merged)
+	})
+	return added && err == nil, err
+}
+
+// credentialChangedAfter reports whether the credential marker in systemAttributes is later than at. An entity
+// with no marker has had no credential change.
+func credentialChangedAfter(systemAttributes json.RawMessage, at time.Time) (bool, error) {
+	var attrs map[string]any
+	if len(systemAttributes) > 0 {
+		if err := json.Unmarshal(systemAttributes, &attrs); err != nil {
+			return false, fmt.Errorf("failed to unmarshal system attributes: %w", err)
+		}
+	}
+	stored, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
+	if stored == "" {
+		return false, nil
+	}
+	marker, err := time.Parse(time.RFC3339Nano, stored)
+	return marker.After(at), err
 }
 
 // withoutCreateProtectedAttributes drops incoming linked identities and verification metadata.
@@ -2403,6 +2472,31 @@ func (s *entityService) ClearAccessState(ctx context.Context, entityID string,
 func (s *entityService) ClearAccessStateIfUnchanged(ctx context.Context, entityID string,
 	method providers.AuthenticationMethod, revision int64) (bool, error) {
 	return s.runtimeStore.ClearAccessStateIfUnchanged(ctx, entityID, method, revision)
+}
+
+// GetLastUsedStep returns the step of the method's last accepted one-time code, zero when none. A missing runtime
+// row is created, so a guarded write has a row to update.
+func (s *entityService) GetLastUsedStep(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod) (uint64, error) {
+	entity, err := s.store.GetEntity(ctx, entityID)
+	if err != nil {
+		return 0, err
+	}
+	record, err := s.governedRuntimeData(ctx, entity, true)
+	if err != nil {
+		return 0, err
+	}
+
+	var attrs lastUsedStepRuntimeAttributes
+	err = json.Unmarshal(record.Attributes, &attrs)
+	return attrs.LastUsedSteps[method], err
+}
+
+// SetLastUsedStepIfUnchanged records the step of the method's last accepted one-time code, only while the
+// recorded one is still expected. It reports whether it wrote.
+func (s *entityService) SetLastUsedStepIfUnchanged(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod, step, expected uint64) (bool, error) {
+	return s.runtimeStore.SetLastUsedStepIfUnchanged(ctx, entityID, method, step, expected)
 }
 
 // RecordLogin stores when access was last granted, unless the stored value is already within

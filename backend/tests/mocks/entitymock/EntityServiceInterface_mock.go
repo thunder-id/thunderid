@@ -53,6 +53,90 @@ func (_m *EntityServiceInterfaceMock) EXPECT() *EntityServiceInterfaceMock_Expec
 	return &EntityServiceInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// AddSystemCredentialIfUnchanged provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) AddSystemCredentialIfUnchanged(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, unchangedSince time.Time) (bool, error) {
+	ret := _mock.Called(ctx, entityID, credentialType, storedEntries, unchangedSince)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AddSystemCredentialIfUnchanged")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, json.RawMessage, time.Time) (bool, error)); ok {
+		return returnFunc(ctx, entityID, credentialType, storedEntries, unchangedSince)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, json.RawMessage, time.Time) bool); ok {
+		r0 = returnFunc(ctx, entityID, credentialType, storedEntries, unchangedSince)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, json.RawMessage, time.Time) error); ok {
+		r1 = returnFunc(ctx, entityID, credentialType, storedEntries, unchangedSince)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AddSystemCredentialIfUnchanged'
+type EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call struct {
+	*mock.Call
+}
+
+// AddSystemCredentialIfUnchanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - credentialType string
+//   - storedEntries json.RawMessage
+//   - unchangedSince time.Time
+func (_e *EntityServiceInterfaceMock_Expecter) AddSystemCredentialIfUnchanged(ctx any, entityID any, credentialType any, storedEntries any, unchangedSince any) *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call {
+	return &EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call{Call: _e.mock.On("AddSystemCredentialIfUnchanged", ctx, entityID, credentialType, storedEntries, unchangedSince)}
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call) Run(run func(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, unchangedSince time.Time)) *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 json.RawMessage
+		if args[3] != nil {
+			arg3 = args[3].(json.RawMessage)
+		}
+		var arg4 time.Time
+		if args[4] != nil {
+			arg4 = args[4].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call) Return(b bool, err error) *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call) RunAndReturn(run func(ctx context.Context, entityID string, credentialType string, storedEntries json.RawMessage, unchangedSince time.Time) (bool, error)) *EntityServiceInterfaceMock_AddSystemCredentialIfUnchanged_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // AuthenticateEntity provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) AuthenticateEntity(ctx context.Context, identifiers map[string]interface{}, credentials map[string]interface{}) (*entity.AuthenticateResult, string, error) {
 	ret := _mock.Called(ctx, identifiers, credentials)
@@ -2673,6 +2757,78 @@ func (_c *EntityServiceInterfaceMock_GetHeldCredentialTypes_Call) RunAndReturn(r
 	return _c
 }
 
+// GetLastUsedStep provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) GetLastUsedStep(ctx context.Context, entityID string, method providers.AuthenticationMethod) (uint64, error) {
+	ret := _mock.Called(ctx, entityID, method)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetLastUsedStep")
+	}
+
+	var r0 uint64
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod) (uint64, error)); ok {
+		return returnFunc(ctx, entityID, method)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod) uint64); ok {
+		r0 = returnFunc(ctx, entityID, method)
+	} else {
+		r0 = ret.Get(0).(uint64)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, providers.AuthenticationMethod) error); ok {
+		r1 = returnFunc(ctx, entityID, method)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_GetLastUsedStep_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetLastUsedStep'
+type EntityServiceInterfaceMock_GetLastUsedStep_Call struct {
+	*mock.Call
+}
+
+// GetLastUsedStep is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - method providers.AuthenticationMethod
+func (_e *EntityServiceInterfaceMock_Expecter) GetLastUsedStep(ctx any, entityID any, method any) *EntityServiceInterfaceMock_GetLastUsedStep_Call {
+	return &EntityServiceInterfaceMock_GetLastUsedStep_Call{Call: _e.mock.On("GetLastUsedStep", ctx, entityID, method)}
+}
+
+func (_c *EntityServiceInterfaceMock_GetLastUsedStep_Call) Run(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod)) *EntityServiceInterfaceMock_GetLastUsedStep_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 providers.AuthenticationMethod
+		if args[2] != nil {
+			arg2 = args[2].(providers.AuthenticationMethod)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_GetLastUsedStep_Call) Return(v uint64, err error) *EntityServiceInterfaceMock_GetLastUsedStep_Call {
+	_c.Call.Return(v, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_GetLastUsedStep_Call) RunAndReturn(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod) (uint64, error)) *EntityServiceInterfaceMock_GetLastUsedStep_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetLinkedEntities provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) GetLinkedEntities(ctx context.Context, idpID string, sub string) ([]providers.Entity, error) {
 	ret := _mock.Called(ctx, idpID, sub)
@@ -4106,6 +4262,90 @@ func (_c *EntityServiceInterfaceMock_SetGroupMembershipProvider_Call) Return() *
 
 func (_c *EntityServiceInterfaceMock_SetGroupMembershipProvider_Call) RunAndReturn(run func(provider entity.GroupMembershipProvider)) *EntityServiceInterfaceMock_SetGroupMembershipProvider_Call {
 	_c.Run(run)
+	return _c
+}
+
+// SetLastUsedStepIfUnchanged provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) SetLastUsedStepIfUnchanged(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64) (bool, error) {
+	ret := _mock.Called(ctx, entityID, method, step, expected)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetLastUsedStepIfUnchanged")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) (bool, error)); ok {
+		return returnFunc(ctx, entityID, method, step, expected)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) bool); ok {
+		r0 = returnFunc(ctx, entityID, method, step, expected)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, providers.AuthenticationMethod, uint64, uint64) error); ok {
+		r1 = returnFunc(ctx, entityID, method, step, expected)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetLastUsedStepIfUnchanged'
+type EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call struct {
+	*mock.Call
+}
+
+// SetLastUsedStepIfUnchanged is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - method providers.AuthenticationMethod
+//   - step uint64
+//   - expected uint64
+func (_e *EntityServiceInterfaceMock_Expecter) SetLastUsedStepIfUnchanged(ctx any, entityID any, method any, step any, expected any) *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	return &EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call{Call: _e.mock.On("SetLastUsedStepIfUnchanged", ctx, entityID, method, step, expected)}
+}
+
+func (_c *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call) Run(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64)) *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 providers.AuthenticationMethod
+		if args[2] != nil {
+			arg2 = args[2].(providers.AuthenticationMethod)
+		}
+		var arg3 uint64
+		if args[3] != nil {
+			arg3 = args[3].(uint64)
+		}
+		var arg4 uint64
+		if args[4] != nil {
+			arg4 = args[4].(uint64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call) Return(b bool, err error) *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call) RunAndReturn(run func(ctx context.Context, entityID string, method providers.AuthenticationMethod, step uint64, expected uint64) (bool, error)) *EntityServiceInterfaceMock_SetLastUsedStepIfUnchanged_Call {
+	_c.Call.Return(run)
 	return _c
 }
 

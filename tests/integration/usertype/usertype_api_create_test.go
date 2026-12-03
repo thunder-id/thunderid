@@ -420,6 +420,28 @@ func (ts *CreateUserTypeTestSuite) TestCreateUserTypeWithInvalidHandle() {
 	}
 }
 
+// TestCreateUserTypeWithTOTPCredential tests that a credential attribute named totp is refused, since an
+// authenticator app is stored as the system-managed totp credential, while a totp attribute that is not a
+// credential is accepted.
+func (ts *CreateUserTypeTestSuite) TestCreateUserTypeWithTOTPCredential() {
+	status, errorResp := ts.postUserType(CreateUserTypeRequest{
+		Handle:      "totp-credential",
+		DisplayName: "TOTP Credential",
+		OUID:        ts.oUID,
+		Schema:      json.RawMessage(`{"email": {"type": "string"}, "totp": {"type": "string", "credential": true}}`),
+	})
+
+	ts.Equal(http.StatusBadRequest, status)
+	ts.Contains(errorResp.Description.DefaultValue, "reserved for authenticator apps")
+
+	createdID := ts.createSchemaHelper(CreateUserTypeRequest{
+		Handle:      "totp-attribute",
+		DisplayName: "TOTP Attribute",
+		Schema:      json.RawMessage(`{"totp": {"type": "string"}}`),
+	})
+	ts.createdSchemas = append(ts.createdSchemas, createdID)
+}
+
 // TestCreateUserTypesWithSameDisplayName tests that the display name is not unique
 func (ts *CreateUserTypeTestSuite) TestCreateUserTypesWithSameDisplayName() {
 	for _, handle := range []string{"same-display-name-1", "same-display-name-2"} {

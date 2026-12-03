@@ -318,6 +318,15 @@ packages:
           pkgname: passkeymock
           filename: "PasskeyServiceInterface_mock.go"
 
+  github.com/thunder-id/thunderid/internal/authn/totp:
+    config:
+      dir: tests/mocks/authn/totpmock
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: totpmock
+      filename: "{{.InterfaceName}}_mock.go"
+    interfaces:
+      TOTPServiceInterface:
+
   github.com/thunder-id/thunderid/internal/authn/common:
     config:
       all: true

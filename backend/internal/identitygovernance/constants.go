@@ -147,6 +147,7 @@ var AllAuthenticationMethods = []providers.AuthenticationMethod{
 	providers.AuthenticationMethodMagicLink,
 	providers.AuthenticationMethodOpenID4VP,
 	providers.AuthenticationMethodSystemCredential,
+	providers.AuthenticationMethodTOTP,
 	AuthenticationMethodAccount,
 }
 
@@ -155,6 +156,7 @@ var AllAuthenticationMethods = []providers.AuthenticationMethod{
 var lockableMethods = map[providers.AuthenticationMethod]bool{
 	providers.AuthenticationMethodCredential: true,
 	providers.AuthenticationMethodOTP:        true,
+	providers.AuthenticationMethodTOTP:       true,
 
 	// Not locked, so a stale client secret in a retry loop cannot take the client offline.
 	providers.AuthenticationMethodSystemCredential: false,
@@ -174,6 +176,8 @@ var lockableMethods = map[providers.AuthenticationMethod]bool{
 var heldAtRecovery = map[providers.AuthenticationMethod]bool{
 	providers.AuthenticationMethodCredential:       true,
 	providers.AuthenticationMethodSystemCredential: true,
+	// Codes derive from one long-lived secret, so unlimited guessing at recovery would reach it.
+	providers.AuthenticationMethodTOTP: true,
 
 	providers.AuthenticationMethodOTP:       false,
 	providers.AuthenticationMethodMagicLink: false,

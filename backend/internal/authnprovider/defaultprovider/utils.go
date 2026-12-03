@@ -9,6 +9,7 @@ import (
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -33,6 +34,33 @@ func otpFailureOf(failure *otp.VerificationFailure) *attributedFailure {
 	return &attributedFailure{
 		recipient: map[string]interface{}{failure.RecipientAttr: failure.Recipient},
 	}
+}
+
+// totpProviderError maps an authenticator app service error to a provider error. A wrong or reused code takes
+// wrongCodeError and an unknown user is user not found. The refusals that tell the flow step which way to go, no
+// app, an app already enrolled, an ended enrollment and a declarative user, take their own provider codes, which a
+// REST provider can return too, and other client errors are invalid requests. The service logs its server
+// failures, so they are returned without logging again.
+func totpProviderError(svcErr *tidcommon.ServiceError, wrongCodeError string) *tidcommon.ServiceError {
+	if svcErr.Type != tidcommon.ClientErrorType {
+		return &tidcommon.InternalServerError
+	}
+	code := authnprovidercm.ErrorCodeInvalidRequest
+	switch svcErr.Code {
+	case totp.ErrorInvalidCode.Code:
+		code = wrongCodeError
+	case authncommon.ErrorUserNotFound.Code:
+		code = authnprovidercm.ErrorCodeUserNotFound
+	case totp.ErrorNotEnrolled.Code:
+		code = authnprovidercm.ErrorCodeNotEnrolled
+	case totp.ErrorAlreadyEnrolled.Code:
+		code = authnprovidercm.ErrorCodeAlreadyEnrolled
+	case totp.ErrorInvalidEnrollmentSession.Code:
+		code = authnprovidercm.ErrorCodeEnrollmentSessionEnded
+	case totp.ErrorDeclarativeUser.Code:
+		code = authnprovidercm.ErrorCodeCredentialsReadOnly
+	}
+	return newClientError(code, svcErr.Error.DefaultValue, svcErr.ErrorDescription.DefaultValue)
 }
 
 // credentialFailureOf turns the entity whose stored credential did not match into failure evidence, or

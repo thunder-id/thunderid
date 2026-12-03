@@ -149,6 +149,13 @@ func revocationPlanFor(data map[string]string, want revocation.Reason) (revocati
 	return plan, nil
 }
 
+// provesNoFactor reports whether a completed authentication step proved no factor, so neither the sign-in
+// assertion nor the SSO session counts it: a TOTP challenge completes for a user who has an app without checking
+// a code.
+func provesNoFactor(record *providers.NodeExecutionRecord) bool {
+	return record.ExecutorName == ExecutorNameTOTPAuth && record.ExecutorMode == ExecutorModeChallenge
+}
+
 // getAuthnServiceName returns the authn service name for an executor.
 // Returns empty string if executor doesn't map to an authn service.
 func getAuthnServiceName(executorName string) string {
@@ -160,6 +167,7 @@ func getAuthnServiceName(executorName string) string {
 		ExecutorNameGitHubAuth:      authncm.AuthenticatorGithub,
 		ExecutorNameGoogleAuth:      authncm.AuthenticatorGoogle,
 		ExecutorNameMagicLink:       authncm.AuthenticatorMagicLink,
+		ExecutorNameTOTPAuth:        authncm.AuthenticatorTOTP,
 	}
 	return executorToAuthnServiceMap[executorName]
 }

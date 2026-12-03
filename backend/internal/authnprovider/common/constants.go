@@ -80,6 +80,8 @@ const (
 	CredentialTypeProvisionedEntityID = "provisionedEntityID"
 	// CredentialTypePasskey identifies a passkey credential.
 	CredentialTypePasskey = "passkey"
+	// CredentialTypeTOTP identifies an authenticator app (TOTP) code.
+	CredentialTypeTOTP = "totp"
 	// CredentialTypeOTP identifies a one time password.
 	CredentialTypeOTP = "otp"
 	// CredentialTypeFederated identifies an authorization code from an external identity provider.
@@ -100,6 +102,7 @@ const (
 var InternalCredentialTypes = []string{
 	CredentialTypeProvisionedEntityID,
 	CredentialTypePasskey,
+	CredentialTypeTOTP,
 	CredentialTypeOTP,
 	CredentialTypeFederated,
 	CredentialTypeMagicLink,
