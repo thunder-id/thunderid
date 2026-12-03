@@ -37,6 +37,11 @@ func Initialize(
 		return nil, err
 	}
 	config = applyDefaults(config)
+	requestURIMethod, err := normalizeRequestURIMethod(config.RequestURIMethod)
+	if err != nil {
+		return nil, err
+	}
+	config.RequestURIMethod = requestURIMethod
 
 	issuerURL = strings.TrimRight(issuerURL, "/")
 	requestURL := issuerURL + requestURIPath
@@ -139,7 +144,20 @@ func applyDefaults(cfg engineconfig.OpenID4VPConfig) engineconfig.OpenID4VPConfi
 	return cfg
 }
 
+// normalizeRequestURIMethod validates a configured request_uri_method, defaulting to "get" when empty.
+func normalizeRequestURIMethod(method string) (string, error) {
+	switch m := strings.ToLower(strings.TrimSpace(method)); m {
+	case "", requestURIMethodGet:
+		return requestURIMethodGet, nil
+	case requestURIMethodPost:
+		return requestURIMethodPost, nil
+	default:
+		return "", fmt.Errorf("%w: unsupported request_uri_method %q", ErrPolicy, method)
+	}
+}
+
 // registerRoutes registers the OpenID4VP HTTP routes on mux with CORS middleware.
+// Both methods are registered; the configured method is advertised to wallets.
 func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
 	opts := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET", "POST"},
@@ -150,6 +168,8 @@ func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
 
 	mux.HandleFunc(middleware.WithCORS("GET "+requestURIPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObject)).ServeHTTP, opts))
+	mux.HandleFunc(middleware.WithCORS("POST "+requestURIPath,
+		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObjectPost)).ServeHTTP, opts))
 	mux.HandleFunc(middleware.WithCORS("POST "+responseURIPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleResponse)).ServeHTTP, opts))
 	mux.HandleFunc(middleware.WithCORS("POST "+responseCodeURIPath,

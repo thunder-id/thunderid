@@ -336,6 +336,7 @@
   "openid4vp": {
     "client_id_scheme": "x509_san_dns",
     "client_id": "",
+    "request_uri_method": "get",
     "signing_key_id": "ecdsa-key",
     "response_enc_values": [
       "A128GCM",

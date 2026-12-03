@@ -1860,7 +1860,7 @@ func TestInitiateAndExecute_SetsTraceID(t *testing.T) {
 
 	mockInboundClient.EXPECT().GetInboundClientByEntityID(mock.Anything, appID).Return(
 		&inboundmodel.InboundClient{ID: appID, AuthFlowID: "auth-graph-trace"}, nil)
-	mockEntityProvider.EXPECT().GetEntity(appID).Return(
+	mockEntityProvider.EXPECT().GetEntity(mock.Anything, appID).Return(
 		&providers.Entity{ID: appID, Category: providers.EntityCategoryApp}, nil)
 	mockFlowProvider.EXPECT().
 		GetFlow(mock.Anything, "auth-graph-trace").

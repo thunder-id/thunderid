@@ -20,7 +20,7 @@ The protocol uses a polling model: a **back-channel** between <ProductName /> an
 1. An operator creates a **presentation definition** in the <ProductName /> Console, specifying which credential type (`vct`) to request and which claims are mandatory or optional.
 2. The relying party calls `POST /openid4vp/initiate` with the definition `handle` and receives a `txn_id`, `wallet_url`, and `status_url`.
 3. The relying party displays `wallet_url` as a QR code or deep link.
-4. The user scans. The wallet fetches the signed authorization request from `GET /openid4vp/request`.
+4. The user scans. The wallet fetches the signed authorization request from `/openid4vp/request`, using `GET` or `POST` as advertised by `request_uri_method` in `wallet_url`.
 5. The wallet selects matching credentials, applies selective disclosure, and posts the encrypted response to `POST /openid4vp/response`.
 6. <ProductName /> decrypts the response, verifies the SD-JWT VC, and enforces the presentation policy.
 7. The relying party polls `GET /openid4vp/status/{txn_id}` until `COMPLETED` with a signed `result_token`.
@@ -32,7 +32,7 @@ The protocol uses a polling model: a **back-channel** between <ProductName /> an
 | Aspect | Behavior |
 |---|---|
 | **Client identification** | The verifier's `client_id` is derived from `client_id_scheme` and the signing certificate. Supported schemes: `x509_hash` (SHA-256 thumbprint), `x509_san_dns` (first DNS SAN), `redirect_uri` (response URI), and `pre-registered` (the configured `client_id`, sent without a prefix). The full certificate chain is included in the request object's `x5c` header. |
-| **Request object (JAR)** | Signed as a compact JWS and served at `GET /openid4vp/request?state=...` with `Content-Type: application/oauth-authz-req+jwt`. The wallet can fetch it again until it responds; every fetch carries the same nonce, state, and encryption key. |
+| **Request object (JAR)** | Signed as a compact JWS and served at `/openid4vp/request?state=...` with `Content-Type: application/oauth-authz-req+jwt`. Only the method configured by `request_uri_method` is served: `GET`, or `POST` with an optional `application/x-www-form-urlencoded` body carrying `wallet_metadata` (a JSON object) and `wallet_nonce`. A supplied `wallet_nonce` is echoed in the request object's `wallet_nonce` claim. The wallet can fetch it again until it responds; every fetch carries the same nonce, state, and encryption key. |
 | **Response mode** | `direct_post.jwt`. The wallet encrypts its VP token as a compact JWE using ECDH-ES key agreement with `A128GCM` content encryption (configurable via `response_enc_values`). The ephemeral public key is advertised in `client_metadata.jwks`. |
 | **Query language** | DCQL (Digital Credentials Query Language). The query targets a specific `vct` and claims list. |
 | **Credential format** | `dc+sd-jwt`. |
@@ -70,6 +70,7 @@ Configure the verifier engine under the `openid4vp:` key in `deployment.yaml`. A
 | `client_id_scheme` | `x509_san_dns` | How the verifier `client_id` is formed: `x509_san_dns` (first DNS SAN of the signing certificate), `x509_hash` (SHA-256 thumbprint of the signing certificate), `redirect_uri` (response URI), or `pre-registered` (the `client_id` value, without a prefix). |
 | `client_id` | - | The verifier `client_id` registered with the wallets. Required when `client_id_scheme` is `pre-registered`, and ignored otherwise. |
 | `signing_key_id` | `ecdsa-key` | Key used to sign request objects. Must be certificate-backed. |
+| `request_uri_method` | `get` | HTTP method wallets use to fetch the request object: `get` or `post`. Only the configured method is registered on `/openid4vp/request`, and the value is advertised as `request_uri_method` in `wallet_url`. Any other value fails startup. |
 | `registration_cert_file` | - | Path to a PEM file containing the signing certificate chain advertised in `client_metadata`. |
 | `trusted_anchors` | `[]` | List of `{name, cert_file}` entries. Each entry pins a root CA whose chains are accepted as SD-JWT VC issuer certificates. Empty list disables certificate-chain validation. |
 | `enforce_key_binding` | `true` | Require wallets to include a `kb+jwt` binding the presentation to the nonce and verifier. |

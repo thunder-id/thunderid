@@ -468,6 +468,8 @@ configuration:
     clientId: ""
     # Key ID (from crypto.keys) used to sign the request object. Empty disables OpenID4VP.
     signingKeyId: ""
+    # HTTP method advertised to wallets for fetching the request object. One of: "get", "post".
+    requestUriMethod: "get"
     # Supported response encryption (JWE enc) values.
     responseEncValues:
       - "A128GCM"

@@ -731,7 +731,10 @@ func (suite *SDJWTVerifierTestSuite) TestResolveIssuer() {
 		{"iss bound to URI SAN", map[string]any{"iss": "urn:example:issuer"},
 			&x509.Certificate{URIs: []*url.URL{uri}}, "urn:example:issuer", false},
 		{"inferred from URI SAN before DNS SAN", map[string]any{},
-			&x509.Certificate{URIs: []*url.URL{uri}, DNSNames: []string{"issuer.example"}}, "urn:example:issuer", false},
+			&x509.Certificate{
+				URIs:     []*url.URL{uri},
+				DNSNames: []string{"issuer.example"},
+			}, "urn:example:issuer", false},
 		{"inferred from DNS SAN", map[string]any{},
 			&x509.Certificate{DNSNames: []string{"issuer.example", "other.example"}}, "dns:issuer.example", false},
 		{"not inferable without SAN", map[string]any{}, &x509.Certificate{}, "", true},
