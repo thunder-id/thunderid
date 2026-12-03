@@ -331,7 +331,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Len(byApp.Sessions, 1, "the application's one sign-in recorded one session: %s", raw)
 	direct := byApp.Sessions[0]
 	ts.Equal("DIRECT", direct.Type)
-	ts.Equal(userID, direct.UserID)
+	ts.Equal(userID, direct.SubjectID)
 	ts.Require().Len(direct.Participants, 1, "a direct session holds only the application that signed in")
 	ts.Equal(appID, direct.Participants[0].AppID)
 
@@ -346,7 +346,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Equal(http.StatusOK, status, raw)
 	current := ""
 	for _, s := range mine.Sessions {
-		ts.Equal(userID, s.UserID, "own sessions are the user's")
+		ts.Equal(userID, s.SubjectID, "own sessions are the user's")
 		ts.Require().NotNil(s.IsCurrent, "own sessions always say whether they are current")
 		if *s.IsCurrent {
 			ts.Require().Empty(current, "only one session is current: %s", raw)

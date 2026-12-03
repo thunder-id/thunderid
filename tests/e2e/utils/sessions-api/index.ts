@@ -20,7 +20,7 @@ import { signInThroughNativeApp } from "../authentication/admin-api-auth";
 export type ApiSession = {
   id: string;
   type: "SSO" | "DIRECT";
-  userId: string;
+  subjectId: string;
   participants: { appId: string; appName?: string }[];
 };
 

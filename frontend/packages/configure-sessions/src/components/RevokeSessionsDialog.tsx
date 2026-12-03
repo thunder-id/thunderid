@@ -128,11 +128,11 @@ export default function RevokeSessionsDialog({
         'revoke.confirm.allMessage',
         'Every session of the user ends, and the participants in them lose their access.',
       );
-    } else if (session?.userDisplayName) {
+    } else if (session?.subjectDisplayName) {
       message = t(
         'revoke.confirm.userSessionMessage',
         "{{user}}'s session on {{device}} ends, and its participants lose their access.",
-        {user: session.userDisplayName, device},
+        {user: session.subjectDisplayName, device},
       );
     } else {
       message = t(

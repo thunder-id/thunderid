@@ -43,8 +43,8 @@ export interface SessionParticipant {
  */
 export interface Session {
   id: string;
-  userId: string;
-  userDisplayName?: string;
+  subjectId: string;
+  subjectDisplayName?: string;
   userAgent?: string;
   creationIp?: string;
   lastActiveIp?: string;

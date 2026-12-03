@@ -66,8 +66,8 @@ paths:
                 sessions:
                   - id: "019a1b2c-3d4e-7f60-8a9b-0c1d2e3f4a5b"
                     type: "SSO"
-                    userId: "019a1b2c-0000-7000-8000-000000000001"
-                    userDisplayName: "alice"
+                    subjectId: "019a1b2c-0000-7000-8000-000000000001"
+                    subjectDisplayName: "alice"
                     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
                     creationIp: "198.51.100.7"
                     lastActiveIp: "203.0.113.24"
@@ -212,8 +212,8 @@ paths:
                 sessions:
                   - id: "019a1b2c-0000-7000-8000-0000000000aa"
                     type: SSO
-                    userId: "019a1b2c-0000-7000-8000-000000000001"
-                    userDisplayName: "Alice"
+                    subjectId: "019a1b2c-0000-7000-8000-000000000001"
+                    subjectDisplayName: "Alice"
                     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0"
                     authenticatedAt: "2026-11-26T09:12:00Z"
                     createdAt: "2026-11-26T09:12:00Z"
@@ -476,7 +476,7 @@ components:
   schemas:
     Session:
       type: object
-      required: [id, type, userId, authenticatedAt, createdAt, lastActiveAt, participants]
+      required: [id, type, subjectId, authenticatedAt, createdAt, lastActiveAt, participants]
       properties:
         id:
           type: string
@@ -485,12 +485,12 @@ components:
           type: string
           enum: [SSO, DIRECT]
           description: The kind of session. `SSO` is recorded by a sign-in through a flow with SSO, and later sign-ins through the flow can reuse it. `DIRECT` is recorded by a sign-in through a flow without SSO, for that sign-in alone, and has one participant.
-        userId:
+        subjectId:
           type: string
-          description: The ID of the user the session belongs to.
-        userDisplayName:
+          description: The ID of the user or agent the session belongs to.
+        subjectDisplayName:
           type: string
-          description: The value of the user's display attribute, or the user ID when the user type has no display attribute. Left out when the user can't be found, and on `/users/me/sessions`.
+          description: The value of the user's or agent's display attribute, or its ID when its type has no display attribute. Left out when the user or agent can't be found, and on `/users/me/sessions`.
         userAgent:
           type: string
           description: The User-Agent of the browser or client that created the session. Left out when not recorded. The client supplies this value and the server does not check it, so render it as plain text only, never as HTML or markup.

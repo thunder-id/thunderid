@@ -277,8 +277,8 @@ func (ts *SessionAPITestSuite) TestAdminListsUserSessions() {
 	ts.Require().Len(list.Sessions, 1)
 	got := list.Sessions[0]
 	ts.Equal("SSO", got.Type, "a sign-in through the session step records an SSO session")
-	ts.Equal(userID, got.UserID)
-	ts.Equal("session_api_admin_user", got.UserDisplayName, "the user's display attribute is resolved")
+	ts.Equal(userID, got.SubjectID)
+	ts.Equal("session_api_admin_user", got.SubjectDisplayName, "the user's display attribute is resolved")
 	ts.NotEmpty(got.UserAgent, "the sign-in's User-Agent is recorded")
 	ts.NotEmpty(got.CreationIP, "the IP the session was created from is recorded")
 	ts.NotEmpty(got.LastActiveIP, "the sign-in's IP is recorded")
@@ -405,8 +405,8 @@ func (ts *SessionAPITestSuite) TestSelfListMarksCurrentSession() {
 	ts.Require().Equal(2, list.TotalResults, "each browser holds its own session")
 	current := 0
 	for _, s := range list.Sessions {
-		ts.Equal(userID, s.UserID, "a userId parameter can't widen /users/me/sessions")
-		ts.Empty(s.UserDisplayName, "own sessions don't resolve the user's name")
+		ts.Equal(userID, s.SubjectID, "a userId parameter can't widen /users/me/sessions")
+		ts.Empty(s.SubjectDisplayName, "own sessions don't resolve the user's name")
 		ts.Require().NotNil(s.IsCurrent, "own sessions always say whether they are current")
 		if *s.IsCurrent {
 			current++
@@ -442,7 +442,7 @@ func (ts *SessionAPITestSuite) TestDirectSessionIsListed() {
 		ts.Require().Len(list.Sessions, 2, "%s lists two sessions: %s", path, raw)
 		typeByID := map[string]string{}
 		for _, s := range list.Sessions {
-			ts.Equal(userID, s.UserID, "%s lists only the user's sessions", path)
+			ts.Equal(userID, s.SubjectID, "%s lists only the user's sessions", path)
 			typeByID[s.ID] = s.Type
 		}
 		ts.Equal(map[string]string{ssoID: "SSO", directID: "DIRECT"}, typeByID,
@@ -607,7 +607,7 @@ func (ts *SessionAPITestSuite) TestOrgAdminSeesOnlyItsOU() {
 	ts.Require().Equal(1, byDirectApp.TotalResults, raw)
 	ts.Require().Len(byDirectApp.Sessions, 1, raw)
 	ts.Equal("DIRECT", byDirectApp.Sessions[0].Type, "the direct sign-in under the child is listed")
-	ts.Equal(directUserID, byDirectApp.Sessions[0].UserID)
+	ts.Equal(directUserID, byDirectApp.Sessions[0].SubjectID)
 	ts.Require().Len(byDirectApp.Sessions[0].Participants, 1)
 	ts.Equal(childOUID, byDirectApp.Sessions[0].Participants[0].OUID)
 

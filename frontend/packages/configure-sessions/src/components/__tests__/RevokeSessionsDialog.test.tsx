@@ -54,7 +54,7 @@ const participant = (
 
 const session = (id: string, participants: SessionParticipant[]): Session => ({
   id,
-  userId: 'user-1',
+  subjectId: 'user-1',
   userAgent:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
   authenticatedAt: '2026-09-30T08:00:00Z',
@@ -333,7 +333,7 @@ describe('RevokeSessionsDialog', () => {
   });
 
   it("names the user of a session when it is known, as on an application's Sessions tab", () => {
-    render(<RevokeSessionsDialog request={{session: {...listed, userDisplayName: 'Alice'}}} onClose={vi.fn()} />);
+    render(<RevokeSessionsDialog request={{session: {...listed, subjectDisplayName: 'Alice'}}} onClose={vi.fn()} />);
 
     expect(
       screen.getByText("Alice's session on Chrome on macOS ends, and its participants lose their access."),
