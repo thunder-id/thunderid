@@ -40,9 +40,32 @@ type receivedLogout struct {
 }
 
 func (ts *SSOLogoutTestSuite) newLogoutReceiver(statuses ...int) *logoutReceiver {
+	return ts.startLogoutReceiver(nil, statuses...)
+}
+
+// newGatedLogoutReceiver is a logoutReceiver that holds every request until open is called, and then answers 200.
+func (ts *SSOLogoutTestSuite) newGatedLogoutReceiver() (r *logoutReceiver, open func()) {
+	gate := make(chan struct{})
+	var once sync.Once
+	open = func() { once.Do(func() { close(gate) }) }
+	r = ts.startLogoutReceiver(gate, http.StatusOK)
+	// Cleanups run last first: open the gate for any held request, then close the server.
+	ts.T().Cleanup(open)
+	return r, open
+}
+
+// startLogoutReceiver starts a logoutReceiver whose requests wait for gate first, when gate is not nil.
+func (ts *SSOLogoutTestSuite) startLogoutReceiver(gate chan struct{}, statuses ...int) *logoutReceiver {
 	r := &logoutReceiver{statuses: statuses, arrived: make(chan struct{}, 16)}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		_ = req.ParseForm()
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-req.Context().Done():
+				return
+			}
+		}
 		r.mu.Lock()
 		r.received = append(r.received, receivedLogout{
 			contentType: req.Header.Get("Content-Type"),

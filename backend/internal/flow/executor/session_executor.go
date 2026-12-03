@@ -194,18 +194,19 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 
 	ssoIn := session.SSOInputsFrom(ctx.Context)
 	result, err := e.sso.SaveCheckpoint(ctx.Context, session.SaveCheckpointInput{
-		SubjectID:      entityRef.EntityID,
-		FlowID:         ssoIn.FlowID,
-		FlowVersion:    ssoIn.FlowVersion,
-		ExecutionID:    ctx.ExecutionID,
-		HandleHint:     ctx.RuntimeData[common.RuntimeKeySSOSessionHandle],
-		Checkpoint:     checkpoint,
-		AuthUser:       authUserJSON,
-		RuntimeData:    sanitizeSnapshotRuntimeData(ctx.RuntimeData),
-		CompletedSteps: buildCompletedSteps(ctx.ExecutionHistory),
-		AppID:          ctx.Application.ID,
-		TokenFamilyID:  tokenFamilyID,
-		ClientInfo:     sessionClientInfo(ctx),
+		SubjectID:       entityRef.EntityID,
+		SubjectCategory: providers.EntityCategory(entityRef.EntityCategory),
+		FlowID:          ssoIn.FlowID,
+		FlowVersion:     ssoIn.FlowVersion,
+		ExecutionID:     ctx.ExecutionID,
+		HandleHint:      ctx.RuntimeData[common.RuntimeKeySSOSessionHandle],
+		Checkpoint:      checkpoint,
+		AuthUser:        authUserJSON,
+		RuntimeData:     sanitizeSnapshotRuntimeData(ctx.RuntimeData),
+		CompletedSteps:  buildCompletedSteps(ctx.ExecutionHistory),
+		AppID:           ctx.Application.ID,
+		TokenFamilyID:   tokenFamilyID,
+		ClientInfo:      sessionClientInfo(ctx),
 	})
 	if err != nil {
 		return err

@@ -87,8 +87,12 @@ type sessionStore interface {
 	DeleteBySessionID(ctx context.Context, sessionID string) ([]Participant, error)
 	// ListByAppID returns every participation of the application, across sessions, oldest first.
 	ListByAppID(ctx context.Context, appID string) ([]Participant, error)
-	// DeleteParticipant removes one application's participation in one session under one organization unit.
-	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error
+	// DeleteParticipant removes one application's participation in one session under one organization unit, and
+	// returns the participants it removed.
+	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error)
+	// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx
+	// carries, and returns the session, or nil when it is gone.
+	LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error)
 }
 
 // NotificationRecorderInterface takes, for one terminated session, how each participating application was asked to sign
