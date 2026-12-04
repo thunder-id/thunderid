@@ -163,6 +163,9 @@ func VerifyKeyBinding(p *Presentation, cred *VerifiedCredential, opts VerifyOpti
 	if !p.HasKeyBinding() {
 		return ErrMissingKeyBinding
 	}
+	if opts.ExpectedAudience == "" || opts.ExpectedNonce == "" {
+		return ErrInvalidVerifyOptions
+	}
 	if cred.ConfirmationKey == nil {
 		return ErrMissingConfirmationKey
 	}
@@ -189,15 +192,11 @@ func VerifyKeyBinding(p *Presentation, cred *VerifiedCredential, opts VerifyOpti
 		return fmt.Errorf("%w: %w", ErrKeyBindingClaims, err)
 	}
 
-	if opts.ExpectedAudience != "" {
-		if aud, _ := payload[claimAud].(string); aud != opts.ExpectedAudience {
-			return fmt.Errorf("%w: audience mismatch", ErrKeyBindingClaims)
-		}
+	if aud, _ := payload[claimAud].(string); aud != opts.ExpectedAudience {
+		return fmt.Errorf("%w: audience mismatch", ErrKeyBindingClaims)
 	}
-	if opts.ExpectedNonce != "" {
-		if nonce, _ := payload[claimNonce].(string); nonce != opts.ExpectedNonce {
-			return fmt.Errorf("%w: nonce mismatch", ErrKeyBindingClaims)
-		}
+	if nonce, _ := payload[claimNonce].(string); nonce != opts.ExpectedNonce {
+		return fmt.Errorf("%w: nonce mismatch", ErrKeyBindingClaims)
 	}
 
 	if err := verifyIat(payload, opts); err != nil {
@@ -313,7 +312,9 @@ func (r *resolver) resolveArray(arr []interface{}, path string) (interface{}, er
 			return nil, fmt.Errorf("%w: object disclosure referenced by array element", ErrInvalidDisclosure)
 		}
 		r.used[digest] = true
-		resolved, err := r.resolve(d.Value, fmt.Sprintf("%s[%d]", path, i))
+		elemPath := fmt.Sprintf("%s[%d]", path, i)
+		r.disclosed = append(r.disclosed, elemPath)
+		resolved, err := r.resolve(d.Value, elemPath)
 		if err != nil {
 			return nil, err
 		}
