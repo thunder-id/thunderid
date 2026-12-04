@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle} from '@thunderid/components';
-import {useCapabilitiesContext} from '@thunderid/contexts';
+import {useCapabilitiesContext, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
-import {Alert, Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
+import {Alert, Box, Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus, Rocket} from '@wso2/oxygen-ui-icons-react';
 import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -18,6 +18,8 @@ import type {GatewayRegistration} from '../models/gateway';
 
 export default function GatewaysListPage(): JSX.Element {
   const {t} = useTranslation();
+  const {config} = useConfig();
+  const productName = config.brand.product_name;
   const navigate = useNavigate();
   const routes = useGatewayRoutes();
   const logger = useLogger('GatewaysListPage');
@@ -54,11 +56,20 @@ export default function GatewaysListPage(): JSX.Element {
 
   return (
     <PageContent>
-      <DocumentTitle title={t('gateways:list.title', 'Runtime management')} />
+      <DocumentTitle title={t('gateways:list.title', 'Runtimes')} />
       <PageTitle>
-        <PageTitle.Header>{t('gateways:list.title', 'Runtime management')}</PageTitle.Header>
+        <PageTitle.Header>
+          {t('gateways:list.title', 'Runtimes')} {/* What the runtimes are, for readers who know them by it. */}
+          <Box component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
+            ({t('gateways:list.specTerm', '{{productName}} Instances', {productName})})
+          </Box>
+        </PageTitle.Header>
         <PageTitle.SubHeader>
-          {t('gateways:list.subtitle', 'Register the runtimes this deployment administers and how it reaches them.')}
+          {t(
+            'gateways:list.subtitle',
+            'Register the {{productName}} identity gateway instances this deployment administers, and how the console reaches them.',
+            {productName},
+          )}
         </PageTitle.SubHeader>
         <PageTitle.Actions>
           {management.hasDeployTarget && (

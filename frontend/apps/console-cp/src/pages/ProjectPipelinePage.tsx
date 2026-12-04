@@ -4,14 +4,15 @@
 import {DocumentTitle} from '@thunderid/components';
 import {GatewaysOverview} from '@thunderid/configure-gateways';
 import {useProjectSelection} from '@thunderid/configure-projects';
-import {PageContent} from '@wso2/oxygen-ui';
+import {PageContent, Stack} from '@wso2/oxygen-ui';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import AutoDeploySwitch from '../components/AutoDeploySwitch';
+import HowItWorks from '../components/HowItWorks';
 
 /**
  * A project's deployment pipeline: its versions, and the gateways they are deployed to and promoted
- * through, with every deploy and promotion scoped to the project.
+ * through, with every deploy and promotion scoped to the project, and how configuration moves through the gateways.
  */
 export default function ProjectPipelinePage(): JSX.Element {
   const {t} = useTranslation();
@@ -27,12 +28,15 @@ export default function ProjectPipelinePage(): JSX.Element {
   return (
     <PageContent>
       <DocumentTitle title={title} />
-      <GatewaysOverview
-        editPipelineUrl={editPipelineUrl}
-        pipelineTitle={title}
-        showIntro={false}
-        pipelineActions={<AutoDeploySwitch />}
-      />
+      <Stack spacing={5}>
+        <GatewaysOverview
+          editPipelineUrl={editPipelineUrl}
+          pipelineTitle={title}
+          showIntro={false}
+          pipelineActions={<AutoDeploySwitch />}
+        />
+        <HowItWorks />
+      </Stack>
     </PageContent>
   );
 }

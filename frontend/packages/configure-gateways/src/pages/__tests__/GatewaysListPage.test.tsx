@@ -58,7 +58,7 @@ describe('GatewaysListPage', () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewaysListPage />);
 
-    expect(screen.getByRole('heading', {name: 'Runtime management'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Runtimes (ThunderID Instances)'})).toBeInTheDocument();
     expect(await screen.findByText('production')).toBeInTheDocument();
     expect(screen.getByText('https://staging.example.com')).toBeInTheDocument();
     expect(screen.getAllByText('Default')).toHaveLength(1);
