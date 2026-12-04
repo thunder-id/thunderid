@@ -52,7 +52,7 @@ export default function VerifiableCredentialDeleteDialog({
         onSuccess?.();
       },
       onError: (err: Error) => {
-        setError(getErrorMessage(err, tForErrors, 'delete.error', 'Failed to delete credential template'));
+        setError(getErrorMessage(err, tForErrors, 'delete.error', 'Failed to delete issuance profile'));
       },
     });
   };

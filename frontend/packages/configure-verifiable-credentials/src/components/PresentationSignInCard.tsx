@@ -61,7 +61,7 @@ export default function PresentationSignInCard({
               onChange={(e: ChangeEvent<HTMLInputElement>): void => onAllowSignInChange(e.target.checked)}
             />
           }
-          label={t('form.signIn.allow', 'Allow sign-in using this definition')}
+          label={t('form.signIn.allow', 'Allow sign-in using this verification profile')}
         />
         {allowSignIn && (
           <FormControl fullWidth required error={error !== ''}>
@@ -104,7 +104,7 @@ export default function PresentationSignInCard({
         )}
         {!allowSignIn && storedSubjectClaim !== '' && (
           <Alert severity="warning">
-            {t('form.signIn.turnedOff', 'Sign-in flows using this definition will stop working.')}
+            {t('form.signIn.turnedOff', 'Sign-in flows using this verification profile will stop working.')}
           </Alert>
         )}
       </Stack>

@@ -62,7 +62,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
     updateVC.mutate({id: vcId, data: formData});
   };
 
-  const resourceTypeTitle = t('verifiable-credentials:listing.title', 'Credential templates');
+  const resourceTypeTitle = t('verifiable-credentials:listing.title', 'Issuance profiles');
 
   // Another project's configuration is not shown in the selected one: a deep link, a stale tab or a switch of
   // project goes to the selected project's configurations instead.
@@ -98,7 +98,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('verifiable-credentials:edit.loadError', 'Failed to load credential template')}
+          title={t('verifiable-credentials:edit.loadError', 'Failed to load issuance profile')}
           onRetry={() => void refetch()}
           action={backButton}
         />
@@ -258,7 +258,7 @@ export default function VerifiableCredentialEditPage(): JSX.Element {
         readOnly={!can('vc', 'update')}
         error={
           updateVC.error
-            ? getErrorMessage(updateVC.error, tForErrors, 'update.error', 'Failed to update credential template')
+            ? getErrorMessage(updateVC.error, tForErrors, 'update.error', 'Failed to update issuance profile')
             : undefined
         }
         onErrorClear={() => {

@@ -68,7 +68,7 @@ export default function AddTrustedIssuerCertificateDialog({
     } else if (existingNames.includes(trimmedName)) {
       result.name = t(
         'form.issuerTrust.addDialog.errors.nameDuplicate',
-        'A certificate with this name already exists in this presentation definition.',
+        'A certificate with this name already exists in this verification profile.',
       );
     }
 
@@ -144,7 +144,7 @@ export default function AddTrustedIssuerCertificateDialog({
                 errors.name ??
                 t(
                   'form.issuerTrust.addDialog.name.hint',
-                  'A label that identifies this certificate within the presentation definition.',
+                  'A label that identifies this certificate within the verification profile.',
                 )
               }
               onChange={(e: ChangeEvent<HTMLInputElement>): void => {

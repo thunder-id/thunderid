@@ -213,7 +213,7 @@ describe('VerifiablePresentationCreatePage', () => {
     renderInProject();
     goToClaimsStep();
 
-    expect(screen.getByRole('switch', {name: 'Allow sign-in using this definition'})).not.toBeChecked();
+    expect(screen.getByRole('switch', {name: 'Allow sign-in using this verification profile'})).not.toBeChecked();
     expect(await addCertificateAndCreate()).toMatchObject({subjectClaim: undefined});
   });
 
@@ -222,7 +222,7 @@ describe('VerifiablePresentationCreatePage', () => {
     renderInProject();
     goToClaimsStep();
 
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
+    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this verification profile'}));
     expect(screen.getByText('Pick a subject claim.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
 
@@ -237,10 +237,10 @@ describe('VerifiablePresentationCreatePage', () => {
     renderInProject();
     goToClaimsStep();
 
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
+    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this verification profile'}));
     fireEvent.mouseDown(screen.getByRole('combobox', {name: /Subject claim/}));
     fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', {name: 'given_name'}));
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
+    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this verification profile'}));
 
     expect(await addCertificateAndCreate()).toMatchObject({subjectClaim: undefined});
   });

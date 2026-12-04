@@ -486,7 +486,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
                 {
                   id: 'credentials',
                   resource: 'vc',
-                  text: t('navigation:pages.credentials', 'Templates'),
+                  text: t('navigation:pages.credentials', 'Issuance'),
                   icon: <IdCard />,
                   path: paths.verifiableCredentials.list(),
                   badge: badgeOf(undeployed.credential_configuration),
@@ -494,7 +494,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
                 {
                   id: 'presentations',
                   resource: 'vc',
-                  text: t('navigation:pages.presentations', 'Presentations'),
+                  text: t('navigation:pages.presentations', 'Verification'),
                   icon: <ShieldCheck />,
                   path: paths.verifiablePresentations.list(),
                   badge: badgeOf(undeployed.presentation_definition),

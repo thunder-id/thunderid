@@ -18,14 +18,14 @@ const viewOnly = {
 };
 
 describe('VerifiableCredentialsListPage', () => {
-  it('hides the Add template button when the admin may not create templates', () => {
+  it('hides the Add issuance profile button when the admin may not create templates', () => {
     render(
       <CapabilitiesProvider capabilities={viewOnly}>
         <VerifiableCredentialsListPage />
       </CapabilitiesProvider>,
     );
 
-    expect(screen.queryByRole('button', {name: 'Add template'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add issuance profile'})).not.toBeInTheDocument();
   });
 
   it('hides the wallet QR action in the list by default', () => {

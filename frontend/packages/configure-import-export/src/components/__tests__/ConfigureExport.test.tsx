@@ -486,7 +486,7 @@ type: google
     },
     {
       resourceType: 'presentation_definition',
-      label: 'Presentation definitions',
+      label: 'Verification profiles',
       body: (idx) =>
         `resource_type: presentation_definition\nname: Presentation Definition ${idx}\nhandle: presentation-definition-${idx}\nvct: VerifiableId`,
     },

@@ -17,7 +17,7 @@ Presentation definitions are managed resources you create through the <ProductNa
 
 The protocol uses a polling model: a **back-channel** between <ProductName /> and the relying party, and an **out-of-band channel** to the wallet via QR code or deep link.
 
-1. An operator creates a **presentation definition** in the <ProductName /> Console, specifying which credential type (`vct`) to request and which claims are mandatory or optional.
+1. An operator creates a **verification profile** in the <ProductName /> Console, specifying which credential type (`vct`) to request and which claims are mandatory or optional.
 2. The relying party calls `POST /openid4vp/initiate` with the definition `handle` and receives a `txn_id`, `wallet_url`, and `status_url`.
 3. The relying party displays `wallet_url` as a QR code or deep link.
 4. The user scans. The wallet fetches the signed authorization request from `GET /openid4vp/request`.
@@ -49,7 +49,7 @@ The protocol uses a polling model: a **back-channel** between <ProductName /> an
 
 ## Presentation Definitions
 
-A **presentation definition** specifies the credential type to request and which claims the wallet must or may disclose. Its `handle` is the `definition_id` used when initiating a verification.
+A **verification profile**, called a presentation definition in OpenID4VP and in the management API, specifies the credential type to request and which claims the wallet must or may disclose. Its `handle` is the `definition_id` used when initiating a verification.
 
 Manage definitions in **Verifiable Credentials → Presentations** in the <ProductName /> Console, or declare them in YAML for file-based deployments (`resource_type: presentation_definition`). On the control plane, open the project first, where **Verifiable Credentials** is under **Build**.
 
