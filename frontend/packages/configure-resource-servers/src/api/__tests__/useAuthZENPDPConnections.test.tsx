@@ -3,13 +3,9 @@
 
 import {waitFor} from '@testing-library/react';
 import {renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useAuthZENPDPConnections from '../useAuthZENPDPConnections';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 const mockGetServerUrl = vi.fn<() => string>(() => 'https://localhost:8090');
 vi.mock('@thunderid/contexts', async (importOriginal) => {

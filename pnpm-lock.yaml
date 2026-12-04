@@ -5038,6 +5038,9 @@ importers:
       '@thunderid/prettier-config':
         specifier: workspace:^
         version: link:../prettier-config
+      '@thunderid/react':
+        specifier: 'catalog:'
+        version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@types/node':
         specifier: 'catalog:'
         version: 24.7.2
