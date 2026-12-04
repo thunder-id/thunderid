@@ -9,9 +9,11 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/clientauth"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
@@ -74,6 +76,12 @@ type CriteriaRevokerInterface interface {
 // the family, and expired tokens are rejected on their own exp regardless.
 const defaultTokenFamilyRevocationTTL = 30 * 24 * time.Hour
 
+// participantRemover takes an application's participant that held a revoked token family out of its session. The
+// session service satisfies it.
+type participantRemover interface {
+	RemoveParticipant(ctx context.Context, tokenFamilyID, appID string, actor audit.Actor) error
+}
+
 // revocationService implements RevocationServiceInterface.
 type revocationService struct {
 	jwtService          jwt.JWTServiceInterface
@@ -86,7 +94,10 @@ type revocationService struct {
 	observabilitySvc  providers.ObservabilityProvider
 	// maxEntriesPerChange bounds one RevokeCriteriaBatch call.
 	maxEntriesPerChange int
-	logger              *log.Logger
+	// sessions removes the session participant of a family an explicit revocation revokes. It is nil until
+	// SetParticipantRemover binds it, and stays nil when the deployment tracks no sessions.
+	sessions participantRemover
+	logger   *log.Logger
 }
 
 // newRevocationService creates a new revocationService (internal use). It returns
@@ -185,6 +196,7 @@ func (s *revocationService) RevokeToken(
 				RevocationReasonExplicitTokenFamily); err != nil {
 				return RevokeOutcomeRevoked, fmt.Errorf("failed to revoke token family: %w", err)
 			}
+			s.removeParticipant(ctx, tokenFamilyID)
 		}
 	}
 
@@ -413,6 +425,19 @@ func (s *revocationService) publishCriteriaRevocationFailedEvent(ctx context.Con
 	}
 
 	s.observabilitySvc.PublishEvent(ctx, evt)
+}
+
+// removeParticipant takes the authenticated application's participant that held the revoked token family out of its
+// session, so the session no longer lists the grant, and a direct session it was the last grant of ends. The token is
+// revoked either way, so a failure is logged and the revocation still succeeds.
+func (s *revocationService) removeParticipant(ctx context.Context, tokenFamilyID string) {
+	client := clientauth.GetOAuthClient(ctx)
+	if s.sessions == nil || client == nil || client.OAuthApp == nil {
+		return
+	}
+	if err := s.sessions.RemoveParticipant(ctx, tokenFamilyID, client.OAuthApp.ID, clientActor(ctx)); err != nil {
+		s.logger.Error(ctx, "Failed to remove the session participant of a revoked token family", log.Error(err))
+	}
 }
 
 // publishTokenRevokedEvent emits a TOKEN_REVOKED audit event.

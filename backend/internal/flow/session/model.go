@@ -44,6 +44,9 @@ const (
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
 	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
 	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+	// TerminationReasonGrantRevoked is a participant's grant revoked by its token family, which removes the
+	// participant and ends a direct session it leaves with none.
+	TerminationReasonGrantRevoked TerminationReason = "grant_revoked"
 	// TerminationReasonApplicationRemoved is an application detached from every session it signed in to, which ends
 	// a session it leaves with no participant.
 	TerminationReasonApplicationRemoved TerminationReason = "application_removed"

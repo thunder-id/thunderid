@@ -325,9 +325,9 @@ var (
 	}
 
 	// queryLockSessionForDelete locks a session row against every other writer for the rest of the transaction and
-	// returns it while it exists. An application's removal runs it before deleting the participant, so a session it
-	// ends is the one it read. SQLite locks the database rather than a row, so its form is a write that changes
-	// nothing.
+	// returns it while it exists. An application's removal runs it before deleting the participant, so a sign-in
+	// rejoining the session waits for the removal instead of holding the key share lock the session's delete waits
+	// for. SQLite locks the database rather than a row, so its form is a write that changes nothing.
 	queryLockSessionForDelete = model.DBQuery{
 		ID: "SEQ-SESS-31",
 		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
@@ -338,6 +338,34 @@ var (
 			`RETURNING SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
 			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
 			`PROPERTIES, STATE, VERSION`,
+	}
+
+	// queryLockSession locks a session row for the rest of the transaction and returns it while it exists. A
+	// participant write runs it first, so a termination's delete of the row waits for the write to commit and then
+	// deletes that participant too. PostgreSQL takes a key share lock, which a delete waits for and an activity update
+	// doesn't. SQLite locks the database rather than a row, so its form is a write that changes nothing, which takes
+	// the write lock the termination's delete takes too.
+	queryLockSession = model.DBQuery{
+		ID:    "SEQ-SESS-32",
+		Query: `SELECT SESSION_ID FROM "SESSION" WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2 FOR KEY SHARE`,
+		SQLiteQuery: `UPDATE "SESSION" SET VERSION = VERSION WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2 ` +
+			`RETURNING SESSION_ID`,
+	}
+
+	// queryDeleteParticipantByTokenFamily removes a session's participant while it holds the token family and returns
+	// the row it removed, so a participant that took a new family since is kept.
+	queryDeleteParticipantByTokenFamily = model.DBQuery{
+		ID: "SEQ-SESS-33",
+		Query: `DELETE FROM "SESSION_PARTICIPANT" WHERE SESSION_ID = $1 AND TFID = $2 AND DEPLOYMENT_ID = $3 ` +
+			`RETURNING SESSION_ID, APP_ID, OU_ID, FIRST_JOINED_AT, LAST_ACTIVE_AT, TFID`,
+	}
+
+	// queryGetParticipantByTokenFamily returns the participant that holds the token family, in a session of any
+	// subject. Backed by idx_session_participant_tfid.
+	queryGetParticipantByTokenFamily = model.DBQuery{
+		ID: "SEQ-SESS-34",
+		Query: `SELECT SESSION_ID, APP_ID, OU_ID, FIRST_JOINED_AT, LAST_ACTIVE_AT, TFID ` +
+			`FROM "SESSION_PARTICIPANT" WHERE TFID = $1 AND DEPLOYMENT_ID = $2`,
 	}
 )
 

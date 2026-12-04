@@ -171,6 +171,7 @@ func (s *ServiceAuditTestSuite) TestSaveCheckpointAuditsOnlyTheSessionItEstablis
 		m.store.EXPECT().Create(mock.Anything, mock.Anything).RunAndReturn(
 			func(_ context.Context, sess Session) error { created = &sess; return nil })
 		runTx(m)
+		expectSessionLocked(m)
 		m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
 		m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 		in := saveInput()
@@ -194,6 +195,7 @@ func (s *ServiceAuditTestSuite) TestSaveCheckpointAuditsOnlyTheSessionItEstablis
 		m.store.EXPECT().TouchAuthenticatedAt(mock.Anything, "sess-1", mock.Anything, mock.Anything, mock.Anything).
 			Return(nil)
 		runTx(m)
+		expectSessionLocked(m)
 		m.store.EXPECT().CreateContext(mock.Anything, mock.Anything).Return(nil)
 		m.store.EXPECT().Record(mock.Anything, mock.Anything).Return("", nil)
 		in := saveInput()
@@ -376,4 +378,50 @@ func (s *ServiceAuditTestSuite) TestDetachApplicationAuditsEachRemovalAndEachSes
 	s.Equal(audit.EventSessionTerminate, published[2].name)
 	s.Equal(audit.Ref{Type: audit.TargetTypeSession, ID: "sess-alone"}, published[2].payload.Target())
 	s.Equal(map[string]string{"trigger": "application_removed"}, published[2].payload.Details())
+}
+
+// Revoking a direct session's last grant audits the participant's removal and the end of the session, naming the
+// client that revoked it. An SSO session only loses the participant.
+func (s *ServiceAuditTestSuite) TestRemoveParticipantAuditsTheRemovalAndTheSessionItEnds() {
+	client := audit.Actor{Type: audit.ActorTypeApplication, ID: "app-1"}
+	removed := Participant{SessionID: "sess-1", AppID: "app-1", TokenFamilyID: "tfid-a"}
+	for _, tc := range []struct {
+		name        string
+		sessionType Type
+		want        []string
+	}{
+		{"direct", TypeDirect, []string{audit.EventSessionParticipantRemove, audit.EventSessionTerminate}},
+		{"sso", TypeSSO, []string{audit.EventSessionParticipantRemove}},
+	} {
+		s.Run(tc.name, func() {
+			svc, m, events := s.newAuditedService()
+			m.store.EXPECT().GetParticipantByTokenFamily(mock.Anything, "tfid-a").Return(&removed, nil)
+			m.store.EXPECT().GetByID(mock.Anything, "sess-1").
+				Return(&Session{SessionID: "sess-1", Type: tc.sessionType, SubjectID: "user-1"}, nil)
+			runTx(m)
+			expectSessionLocked(m)
+			m.store.EXPECT().DeleteParticipantByTokenFamily(mock.Anything, "sess-1", "tfid-a").
+				Return([]Participant{removed}, nil)
+			if tc.sessionType == TypeDirect {
+				m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, nil)
+				expectDeleted(m, "sess-1")
+			}
+
+			s.Require().NoError(svc.RemoveParticipant(context.Background(), "tfid-a", "app-1", client))
+
+			published := events()
+			s.Require().Len(published, len(tc.want))
+			for i, e := range published {
+				s.Equal(tc.want[i], e.name)
+				s.Equal(audit.Ref{Type: audit.TargetTypeSession, ID: "sess-1"}, e.payload.Target())
+				s.Equal(client, e.payload.Actor())
+				s.carriesNone(e, "tfid-a")
+			}
+			s.Equal(map[string]string{"trigger": "grant_revoked", "participant": "app-1", "credentials": "revoked"},
+				published[0].payload.Details())
+			if tc.sessionType == TypeDirect {
+				s.Equal(map[string]string{"trigger": "grant_revoked"}, published[1].payload.Details())
+			}
+		})
+	}
 }

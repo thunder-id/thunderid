@@ -13,6 +13,7 @@ package session
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -56,8 +57,9 @@ type Service interface {
 
 	// SaveCheckpoint attaches the checkpoint to this flow execution's session — the one already
 	// resolved (via HandleHint), one an earlier join minted, or a freshly established one — writing
-	// the checkpoint context and the joining participant in a single transaction. Result.Skipped is
-	// true when the authenticated subject conflicts with the existing session's subject.
+	// the checkpoint context and the joining participant in a single transaction that first locks the
+	// session row, so a session ended meanwhile fails the save. Result.Skipped is true when the
+	// authenticated subject conflicts with the existing session's subject.
 	SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (SaveCheckpointResult, error)
 
 	// CreateDirect records a direct session for a login that established no SSO session: the session and the
@@ -71,7 +73,8 @@ type Service interface {
 	// the rows the SSO-Check node forwarded when they match what is being loaded, and reads whatever it
 	// was not given. The activity refresh is best-effort, but recording the participant is not when
 	// in.TokenFamilyID is set: a token family with no persisted mapping would be unrevocable, so that
-	// failure aborts the load. It errors when a row it has to read no longer exists.
+	// failure aborts the load. It errors when a row it has to read no longer exists, or when the session
+	// ends before the participant is recorded.
 	LoadCheckpoint(ctx context.Context, in LoadCheckpointInput) (LoadCheckpointResult, error)
 
 	// RecordActivity counts a use of the session outside the flow engine as activity: it refreshes the
@@ -104,6 +107,12 @@ type Service interface {
 	// row, deleting the session itself only when the application was its last participant. It is
 	// idempotent, returning nil when the application participates in none.
 	DetachApplication(ctx context.Context, appID string) error
+
+	// RemoveParticipant removes the application's participant that holds the token family, once the family is
+	// revoked, so no session lists a grant the application ended. A direct session it leaves with no participant ends;
+	// an SSO session continues, and the application can sign in again through it. actor is who revoked the grant. It
+	// is idempotent, returning nil when no participant of the application holds the family.
+	RemoveParticipant(ctx context.Context, tokenFamilyID, appID string, actor audit.Actor) error
 }
 
 // LoadCheckpointInput carries what a Session join needs to restore a checkpoint. Session and Context
@@ -327,7 +336,8 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 		return SaveCheckpointResult{}, err
 	}
 
-	// Write this checkpoint's context (upsert) and the joining participant in one transaction.
+	// Write this checkpoint's context (upsert) and the joining participant in one transaction, under the session
+	// row's lock.
 	now := time.Now().UTC()
 	participant := Participant{
 		SessionID:     target.SessionID,
@@ -339,6 +349,9 @@ func (s *service) SaveCheckpoint(ctx context.Context, in SaveCheckpointInput) (S
 	}
 	var held string
 	if err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		if err := s.lockSession(txCtx, target.SessionID); err != nil {
+			return err
+		}
 		if err := s.store.CreateContext(txCtx, snapshot); err != nil {
 			return err
 		}
@@ -403,9 +416,8 @@ func (s *service) LoadCheckpoint(ctx context.Context, in LoadCheckpointInput) (L
 	}
 	// The SSO-Check node resolved the session and read this checkpoint's context to decide routing, and
 	// forwards both here, so this path re-reads neither. The resolver has already applied every liveness,
-	// flow-identity and flow-version check. What the handover gives up is noticing that a concurrent
-	// sign-out deleted the session in between: the idle slide below then matches no row and logs, and the
-	// reuse still completes. That is accepted, since the check node had already committed to skipping.
+	// flow-identity and flow-version check. A concurrent sign-out that deleted the session in between is
+	// noticed when the participant is recorded under the session row's lock, which fails the load.
 	// ForwardedData reaches the immediate next node only, so anything not handed over is read here and a
 	// load still works when the handover did not survive to this node.
 	sess := in.Session
@@ -480,7 +492,8 @@ func (s *service) LoadCheckpoint(ctx context.Context, in LoadCheckpointInput) (L
 	}
 
 	// Record the joining application as a participant, unthrottled since this may be its first join. With a
-	// token family, a failure fails the load, since logout revokes the families these rows record.
+	// token family, a failure fails the load, since logout revokes the families these rows record, and so does
+	// a session that ended before the write, which would otherwise leave a grant no termination reaches.
 	participantOU := followedOUID
 	if fixed := participantOUID(ctx); fixed != "" {
 		if participantOU, err = s.participantOU(ctx, sess.SubjectID, fixed); err != nil {
@@ -495,11 +508,10 @@ func (s *service) LoadCheckpoint(ctx context.Context, in LoadCheckpointInput) (L
 		FirstJoinedAt: now,
 		LastActiveAt:  now,
 	}
-	held, partErr := s.recordParticipant(ctx, participant)
+	held, partErr := s.recordLiveParticipant(ctx, participant)
 	if partErr != nil {
-		if in.TokenFamilyID != "" {
-			return LoadCheckpointResult{}, fmt.Errorf(
-				"failed to record SSO session participant for token family: %w", partErr)
+		if in.TokenFamilyID != "" || errors.Is(partErr, errSessionEnded) {
+			return LoadCheckpointResult{}, fmt.Errorf("failed to record SSO session participant: %w", partErr)
 		}
 		s.logger.Warn(ctx, "Failed to record SSO session participant", log.Error(partErr))
 	}
@@ -821,10 +833,11 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 
 // DetachApplication detaches an application from every session it participates in. Narrower than
 // Terminate: only this application's participation goes, and the session is deleted once nothing is left
-// to participate. Each session is locked against every other writer, and read, before the application's participant
-// is deleted, so a session it ends is the one it read. The token family of each participant removed is revoked in the
-// same transaction, and a participant a concurrent change removed first is left to it. A session that ends is
-// announced like any other termination, with the participants its delete returns.
+// to participate. Each session is locked against every other writer before the application's participant is
+// deleted, so a sign-in rejoining it waits for the detachment rather than deadlocking with the session's delete. The
+// token family of each participant removed is revoked in the same transaction, and a participant a concurrent
+// change removed first is left to it. A session that ends is announced like any other termination, with the
+// participants its delete returns.
 func (s *service) DetachApplication(ctx context.Context, appID string) error {
 	if appID == "" {
 		return nil
@@ -895,6 +908,66 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 		}
 		s.logger.Debug(ctx, "Detached application from SSO sessions", log.Int("sessionCount", len(sessionIDs)))
 	}
+	return nil
+}
+
+// RemoveParticipant implements Service. The participant is found by its token family, the one key every token of
+// the grant carries: an access token names no session, a token names its organization unit only when the
+// application asks for it, and its sub is the attribute the application maps the subject to, when it maps one. A
+// token exchange gives another client's token the family too, so a participant of another application is left as
+// it is. The session row is locked before the participant is deleted, in the order a termination takes them, and the
+// delete keeps a participant that took a new family since. A direct session that ends is announced like any other
+// termination, with the participants its delete returns.
+func (s *service) RemoveParticipant(ctx context.Context, tokenFamilyID, appID string, actor audit.Actor) error {
+	if tokenFamilyID == "" || appID == "" {
+		return nil
+	}
+	participant, err := s.store.GetParticipantByTokenFamily(ctx, tokenFamilyID)
+	if err != nil {
+		return fmt.Errorf("failed to find the participant holding the token family: %w", err)
+	}
+	if participant == nil || participant.AppID != appID {
+		return nil
+	}
+	sess, err := s.store.GetByID(ctx, participant.SessionID)
+	if err != nil {
+		return fmt.Errorf("failed to load the participant's session: %w", err)
+	}
+	if sess == nil {
+		return nil
+	}
+
+	var (
+		removed []Participant
+		ended   *TerminatedSession
+	)
+	if txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		removed, ended = nil, nil
+		exists, lockErr := s.store.LockSession(txCtx, sess.SessionID)
+		if lockErr != nil || !exists {
+			return lockErr
+		}
+		var delErr error
+		removed, delErr = s.store.DeleteParticipantByTokenFamily(txCtx, sess.SessionID, tokenFamilyID)
+		if delErr != nil || len(removed) == 0 || sess.Type != TypeDirect {
+			return delErr
+		}
+		remaining, listErr := s.store.ListBySessionID(txCtx, sess.SessionID)
+		if listErr != nil || len(remaining) > 0 {
+			return listErr
+		}
+		ended, delErr = s.endEmptySession(txCtx, *sess, TerminationReasonGrantRevoked)
+		return delErr
+	}); txErr != nil {
+		return fmt.Errorf("failed to remove the session participant: %w", txErr)
+	}
+
+	s.auditRemoval(ctx, removed, TerminationReasonGrantRevoked, actor)
+	if ended != nil {
+		s.announceTermination(ctx, *ended, actor)
+	}
+	s.logger.Debug(ctx, "Removed the session participant of a revoked token family",
+		log.Int("removed", len(removed)), log.Bool("sessionEnded", ended != nil))
 	return nil
 }
 
@@ -1550,6 +1623,38 @@ func (s *service) recordParticipant(ctx context.Context, p Participant) (string,
 		return p.TokenFamilyID, nil
 	}
 	return s.store.Record(ctx, p)
+}
+
+// recordLiveParticipant records the participant as recordParticipant does, in a transaction that first locks the
+// session row, so a termination either deletes the participant with the session or has already ended it, which
+// returns errSessionEnded.
+func (s *service) recordLiveParticipant(ctx context.Context, p Participant) (string, error) {
+	if p.AppID == "" {
+		return p.TokenFamilyID, nil
+	}
+	var held string
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		if err := s.lockSession(txCtx, p.SessionID); err != nil {
+			return err
+		}
+		var recordErr error
+		held, recordErr = s.store.Record(txCtx, p)
+		return recordErr
+	})
+	return held, err
+}
+
+// lockSession locks the session row for the rest of the transaction ctx carries, and returns errSessionEnded when
+// the session is gone.
+func (s *service) lockSession(ctx context.Context, sessionID string) error {
+	exists, err := s.store.LockSession(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return errSessionEnded
+	}
+	return nil
 }
 
 // revokesFamilies reports whether revoking a participant's token family stops its tokens: a revoker is wired and
