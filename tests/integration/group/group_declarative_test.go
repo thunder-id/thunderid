@@ -165,9 +165,9 @@ func (suite *GroupDeclarativeAPITestSuite) TestDeclarativeGroupMemberDisplayReso
 		"a declarative group member should display its declared name")
 }
 
-// TestExportAllGroupsIncludesDeclarativeGroups verifies the wildcard group export enumerates every
-// group the service can list, including the YAML-declared ones.
-func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsIncludesDeclarativeGroups() {
+// TestExportAllGroupsExcludesDeclarativeGroups verifies the wildcard group export leaves out the
+// YAML-declared groups, matching the role and user exports.
+func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsExcludesDeclarativeGroups() {
 	payload, err := json.Marshal(map[string]any{"groups": []string{"*"}})
 	suite.Require().NoError(err)
 
@@ -180,8 +180,8 @@ func (suite *GroupDeclarativeAPITestSuite) TestExportAllGroupsIncludesDeclarativ
 	suite.Require().NoError(err)
 
 	content := string(body)
-	suite.Contains(content, declGroupName, "wildcard export should include the declarative group")
-	suite.Contains(content, declNestedGroupName, "wildcard export should include the nested declarative group")
+	suite.NotContains(content, declGroupName, "wildcard export should exclude the declarative group")
+	suite.NotContains(content, declNestedGroupName, "wildcard export should exclude the nested declarative group")
 }
 
 // TestUpdateDeclarativeGroupIsRejected verifies a YAML-declared group cannot be updated.
