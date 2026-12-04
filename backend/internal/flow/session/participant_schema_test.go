@@ -5,6 +5,8 @@ package session
 
 import (
 	"database/sql"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +14,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/suite"
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/thunder-id/thunderid/internal/system/database/model"
 )
@@ -199,12 +202,8 @@ func (s *ParticipantSchemaTestSuite) TestDeleteParticipantRemovesOneOU() {
 
 // An application's removal locks the session with a write and reads it in the same statement, while it exists.
 func (s *ParticipantSchemaTestSuite) TestLockSessionForDeleteReturnsTheSessionWhileItExists() {
-	now := time.Unix(1700000000, 0).UTC()
-	_, err := s.db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1",
-		"handle-1", now, now, now, now.Add(time.Hour), now.Add(time.Hour), nil, string(StateActive), 1,
-		testDeploymentID)
-	s.Require().NoError(err)
-	tx, err := s.db.Begin()
+	db, _ := s.openSharedDB()
+	tx, err := db.Begin()
 	s.Require().NoError(err)
 	defer func() { s.NoError(tx.Rollback()) }()
 
@@ -218,4 +217,163 @@ func (s *ParticipantSchemaTestSuite) TestLockSessionForDeleteReturnsTheSessionWh
 		s.NoError(rows.Err(), "a missing session is no row, not a failed read")
 		s.NoError(rows.Close())
 	}
+}
+
+func (s *ParticipantSchemaTestSuite) TestDeleteParticipantByTokenFamilyKeepsAParticipantThatTookANewFamily() {
+	joined := time.Unix(1700000000, 0).UTC()
+	s.record("ou-x", "tfid-x", joined)
+	s.record("ou-y", "tfid-y", joined)
+
+	s.Empty(s.list(queryDeleteParticipantByTokenFamily, "sess-1", "tfid-revoked", testDeploymentID))
+	removed := s.list(queryDeleteParticipantByTokenFamily, "sess-1", "tfid-x", testDeploymentID)
+
+	s.Require().Len(removed, 1)
+	s.Equal("ou-x", removed[0].OUID)
+	got := s.list(queryListParticipantsBySessionID, "sess-1", testDeploymentID)
+	s.Require().Len(got, 1)
+	s.Equal("tfid-y", got[0].TokenFamilyID)
+}
+
+// openSharedDB opens the runtime persistent schema in a file with the options the server uses, WAL and a busy
+// timeout, and records sess-1. It opens the file a second time with no busy timeout, where a statement that needs a
+// lock another transaction holds is refused at once with SQLITE_BUSY instead of waiting for it.
+func (s *ParticipantSchemaTestSuite) openSharedDB() (db, noWait *sql.DB) {
+	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "dbscripts", "runtime_persistent", "sqlite.sql"))
+	s.Require().NoError(err)
+	path := filepath.Join(s.T().TempDir(), "runtime_persistent.db")
+	open := func(busyTimeout int) *sql.DB {
+		conn, openErr := sql.Open("sqlite", fmt.Sprintf(
+			"%s?_pragma=busy_timeout(%d)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)", path, busyTimeout))
+		s.Require().NoError(openErr)
+		s.T().Cleanup(func() { s.NoError(conn.Close()) })
+		return conn
+	}
+	db = open(5000)
+	_, err = db.Exec(string(schema))
+	s.Require().NoError(err)
+	now := time.Unix(1700000000, 0).UTC()
+	_, err = db.Exec(queryCreateSession.Query, "sess-1", string(TypeSSO), "user-1", "flow-1", 1, "exec-1",
+		"handle-1", now, now, now, now.Add(time.Hour), now.Add(time.Hour), nil, string(StateActive), 1,
+		testDeploymentID)
+	s.Require().NoError(err)
+	return db, open(0)
+}
+
+// busy reports whether err is SQLite refusing a statement because another transaction holds the lock it needs.
+func busy(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code()&0xff == sqlite3.SQLITE_BUSY
+}
+
+// rollbackOnExit rolls tx back when a test ends before it does, and does nothing after a commit or a rollback.
+func (s *ParticipantSchemaTestSuite) rollbackOnExit(tx *sql.Tx) {
+	if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+		s.NoError(err)
+	}
+}
+
+// lockSession takes a sign-in's lock on sess-1 in the transaction and reports whether the session exists. It returns
+// its error, so a refused lock isn't taken for a missing session.
+func lockSession(tx *sql.Tx) (bool, error) {
+	rows, err := tx.Query(queryLockSession.SQLiteQuery, "sess-1", testDeploymentID)
+	if err != nil {
+		return false, err
+	}
+	exists := rows.Next()
+	return exists, errors.Join(rows.Err(), rows.Close())
+}
+
+// lockAndRecord locks sess-1 in the transaction and, while the session exists, records app-1 as its participant,
+// and reports whether it found the session.
+func lockAndRecord(tx *sql.Tx) (bool, error) {
+	exists, err := lockSession(tx)
+	if err != nil || !exists {
+		return false, err
+	}
+	joined := time.Unix(1700000000, 0).UTC()
+	_, err = tx.Exec(queryUpsertParticipant.Query, "sess-1", testDeploymentID, "app-1", "", joined, joined,
+		"tfid-late")
+	return err == nil, err
+}
+
+// terminate deletes sess-1 and its participants in one transaction, as a termination does, and returns the token
+// families of the participants the delete removed. It rolls back on any failure, and returns the error, so a refused
+// lock can be told apart.
+func terminate(db *sql.DB) ([]string, error) {
+	tx, err := db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(queryDeleteSession.Query, "sess-1", testDeploymentID); err != nil {
+		return nil, errors.Join(err, tx.Rollback())
+	}
+	rows, err := tx.Query(queryDeleteParticipantsBySessionID.Query, "sess-1", testDeploymentID)
+	if err != nil {
+		return nil, errors.Join(err, tx.Rollback())
+	}
+	var families []string
+	for rows.Next() {
+		var sessionID, appID, ouID, tfid string
+		var firstJoinedAt, lastActiveAt interface{}
+		if err := rows.Scan(&sessionID, &appID, &ouID, &firstJoinedAt, &lastActiveAt, &tfid); err != nil {
+			return nil, errors.Join(err, rows.Close(), tx.Rollback())
+		}
+		families = append(families, tfid)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, errors.Join(err, tx.Rollback())
+	}
+	return families, tx.Commit()
+}
+
+// A termination can't delete the session while a participant write holds its lock: the server's connections wait
+// for the write, and one that doesn't wait is refused. Once the write commits, the termination deletes that
+// participant with the session, so it revokes its family.
+func (s *ParticipantSchemaTestSuite) TestATerminationWaitsForALockedParticipantWrite() {
+	db, noWait := s.openSharedDB()
+	write, err := db.Begin()
+	s.Require().NoError(err)
+	defer s.rollbackOnExit(write)
+	exists, err := lockAndRecord(write)
+	s.Require().NoError(err)
+	s.Require().True(exists)
+
+	_, err = terminate(noWait)
+	s.Require().True(busy(err), "the termination is refused while the write holds the lock, got %v", err)
+
+	s.Require().NoError(write.Commit())
+	families, err := terminate(noWait)
+	s.Require().NoError(err)
+	s.Equal([]string{"tfid-late"}, families, "the termination removes the participant written before it")
+}
+
+// A participant write can't take the session's lock while a termination's delete holds it. Once the delete commits,
+// the write finds the session gone and records nothing, so no participant is left that the termination never
+// revoked.
+func (s *ParticipantSchemaTestSuite) TestALockedParticipantWriteAfterATerminationRecordsNothing() {
+	db, noWait := s.openSharedDB()
+	terminating, err := db.Begin()
+	s.Require().NoError(err)
+	defer s.rollbackOnExit(terminating)
+	_, err = terminating.Exec(queryDeleteSession.Query, "sess-1", testDeploymentID)
+	s.Require().NoError(err)
+
+	refused, err := noWait.Begin()
+	s.Require().NoError(err)
+	defer s.rollbackOnExit(refused)
+	_, err = lockSession(refused)
+	s.Require().True(busy(err), "the sign-in's lock is refused while the termination holds it, got %v", err)
+	s.Require().NoError(refused.Rollback())
+
+	s.Require().NoError(terminating.Commit())
+	write, err := noWait.Begin()
+	s.Require().NoError(err)
+	defer s.rollbackOnExit(write)
+	exists, err := lockAndRecord(write)
+	s.Require().NoError(err)
+	s.False(exists, "the write finds the session gone")
+	s.Require().NoError(write.Commit())
+	var count int
+	s.Require().NoError(db.QueryRow(`SELECT COUNT(*) FROM "SESSION_PARTICIPANT"`).Scan(&count))
+	s.Zero(count, "no participant is recorded for the ended session")
 }

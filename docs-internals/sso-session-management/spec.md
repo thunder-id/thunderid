@@ -1,7 +1,7 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.14
+- **Version:** 0.16
 - **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
 
 ## Summary
@@ -140,7 +140,7 @@ A participant that joins after the session was read is among the rows the delete
 The back-channel logout listener reports `notification` while the termination is announced. It reads each application's client then, so an application with no back-channel logout URI, or with no OAuth client to register one, reports `not_supported`, and so does every application when back-channel logout is turned off and no listener is registered. `requested` means queued, not delivered: delivery doesn't wait for the response, and its outcome is published as an observability event and audited as `session.participant.notify`. Revoking every session of a user hands its requests to the back-channel dispatcher's backlog instead of its queue, so none is dropped for a full queue and the revocation doesn't wait for room. Only a revocation of one session reports `failed` for a full queue. A revocation by ID that finds no such session, gone, expired or out of reach, answers `204`, as a `DELETE` of a missing resource does.
 
 - Revoking a session signs it out: the next sign-in to its applications asks for credentials again.
-- A direct session is revoked the same way. Sign-out never ends one, since it has no handle for the sign-out flow to send, so a revocation is the way to end it on purpose.
+- A direct session is revoked the same way. Sign-out never ends one, since it has no handle for the sign-out flow to send, so a revocation is the way to end it on purpose. An application that revokes its own grant through RFC 7009 also ends the direct session it was the last grant of.
 - Every session a revocation ends is audited as `session.terminate`, one event for each participant with its `credentials`, under the caller as actor. The event names the session by its id, never its handle or device data.
 - Revoking every session of a user, by an administrator or by the user, ends only the sessions' grants. It does not revoke every token the user holds.
 - A self-service revocation of one session checks that the session belongs to the caller and that the caller's own listing shows it. Any other session is left as it is and the call answers `204`, as for a session that doesn't exist, so session ids can't be probed.
@@ -406,7 +406,6 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 ## Known limitations
 
 - A revocation revokes only each application's latest grant in the session. Tokens from an earlier grant of the same application stay valid until they expire. Tracked in #3403.
-- A sign-in that resolved the session before it ended and records its participant after the delete is neither revoked nor notified, since its row names a session that no longer exists.
 - An access token from an earlier grant matches no session, so no session is marked current and `excludeCurrent=true` returns `SSM-1006` without revoking anything. Tracked in #3403.
 - Access token use doesn't move `lastActiveAt`, so a session whose application only calls APIs with an unexpired access token looks idle until its next refresh or sign-in.
 - Expired sessions stay in the database until they are cleaned up. On PostgreSQL, the cleanup procedure removes sessions past their absolute deadline when the operator schedules it.
@@ -432,3 +431,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.12 | 2026-12-03 | The Console offers revoking a session, and all of a user's sessions, only with the `session.delete` capability, warns an administrator revoking their own, and reports the response per participant, naming an agent as one: access revoked once, then sign-out request sent, not supported or sign-out request failed, with hints on hover or focus. |
 | 0.13 | 2026-12-03 | Revoking every session of a user queues its sign-out requests without dropping one for a full queue. Each revoked session is audited, and each notification outcome too. |
 | 0.14 | 2026-12-03 | A session's `userId` and `userDisplayName` are now `subjectId` and `subjectDisplayName`, since its subject can be a user or an agent. The `userId` filter stays. |
+| 0.16 | 2026-12-04 | An application that revokes its own last grant in a direct session ends it. A sign-in records its participant under the session row's lock, which removes the known limitation of a participant recorded after a revocation's delete. |

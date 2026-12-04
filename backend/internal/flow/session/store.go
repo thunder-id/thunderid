@@ -437,6 +437,46 @@ func (st *store) DeleteParticipant(ctx context.Context, sessionID, appID, ouID s
 	return result, nil
 }
 
+// DeleteParticipantByTokenFamily removes the session's participant while it holds the token family, and returns the
+// participants it removed.
+func (st *store) DeleteParticipantByTokenFamily(ctx context.Context, sessionID, tokenFamilyID string) (
+	[]Participant, error) {
+	var result []Participant
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.QueryContext(ctx, queryDeleteParticipantByTokenFamily, sessionID, tokenFamilyID,
+			st.deploymentID)
+		if err != nil {
+			return fmt.Errorf("failed to delete session participant by token family: %w", err)
+		}
+		for _, row := range rows {
+			p, buildErr := buildParticipantFromRow(row)
+			if buildErr != nil {
+				return buildErr
+			}
+			result = append(result, p)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// LockSession locks the session row for the rest of the transaction ctx carries and reports whether it exists.
+func (st *store) LockSession(ctx context.Context, sessionID string) (bool, error) {
+	var exists bool
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.QueryContext(ctx, queryLockSession, sessionID, st.deploymentID)
+		if err != nil {
+			return fmt.Errorf("failed to lock session: %w", err)
+		}
+		exists = len(rows) > 0
+		return nil
+	})
+	return exists, err
+}
+
 // LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx carries,
 // and returns the session, or nil when it is gone.
 func (st *store) LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error) {
@@ -487,6 +527,31 @@ func (st *store) CountLiveByApp(ctx context.Context, appID string, ouID *string,
 		return st.countLive(ctx, queryCountLiveSessionsByAppInOU, now, appID, *ouID)
 	}
 	return st.countLive(ctx, queryCountLiveSessionsByApp, now, appID)
+}
+
+// GetParticipantByTokenFamily returns the participant that holds the token family, in a session of any subject,
+// or nil when none does.
+func (st *store) GetParticipantByTokenFamily(ctx context.Context, tokenFamilyID string) (*Participant, error) {
+	var participant *Participant
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.QueryContext(ctx, queryGetParticipantByTokenFamily, tokenFamilyID, st.deploymentID)
+		if err != nil {
+			return fmt.Errorf("failed to get participant by token family: %w", err)
+		}
+		if len(rows) == 0 {
+			return nil
+		}
+		p, buildErr := buildParticipantFromRow(rows[0])
+		if buildErr != nil {
+			return buildErr
+		}
+		participant = &p
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return participant, nil
 }
 
 // GetSubjectParticipantByTokenFamily returns the participant of one of the subject's sessions, SSO or direct,

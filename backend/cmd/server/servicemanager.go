@@ -469,6 +469,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	sessionService, terminationHook := initSessionService(ctx, mux, serverConfigService, flowConfig,
 		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, auditBus,
 		logger)
+	// Two-phase initialization: a revocation that revokes a token family takes its participant out of the session,
+	// through the session service, which is built after the revocation service.
+	fatalOnError(ctx, logger, revocation.SetParticipantRemover(revocationSvc, sessionService),
+		"Failed to inject the session service into the revocation service")
 	flowFactory, execRegistry, interceptorRegistry, graphBuilder := initializeFlowCoreAndExecutor(ctx, logger,
 		cacheManager, executor.ExecutorDependencies{
 			OUService:              ouProvider,
