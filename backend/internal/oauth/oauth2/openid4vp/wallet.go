@@ -28,7 +28,7 @@ import (
 
 // walletInterface is the internal interface consumed by the wallet-facing HTTP handler.
 type walletInterface interface {
-	GetRequestObject(ctx context.Context, state string) (string, *tidcommon.ServiceError)
+	GetRequestObject(ctx context.Context, state, walletNonce string) (string, *tidcommon.ServiceError)
 	SubmitResponse(ctx context.Context, state string, resp walletResponse) (
 		*VerifiedPresentation, string, *tidcommon.ServiceError,
 	)
@@ -48,14 +48,35 @@ const (
 	keyThumbprintURNPrefix  = "urn:ietf:params:oauth:jwk-thumbprint:sha-256:"
 )
 
+// Supported request_uri_method values (OpenID4VP §5.10).
+const (
+	RequestURIMethodGet  = "get"
+	RequestURIMethodPost = "post"
+)
+
+// normalizeRequestURIMethod validates a configured request_uri_method, defaulting to "get" when empty.
+func normalizeRequestURIMethod(method string) (string, error) {
+	switch m := strings.ToLower(strings.TrimSpace(method)); m {
+	case "", RequestURIMethodGet:
+		return RequestURIMethodGet, nil
+	case RequestURIMethodPost:
+		return RequestURIMethodPost, nil
+	default:
+		return "", fmt.Errorf("%w: unsupported request_uri_method %q", ErrPolicy, method)
+	}
+}
+
 // metadataClaims are the SD-JWT VC claims about the credential itself rather than its holder; they
 // are left out of the verified claims.
 var metadataClaims = []string{"iss", "vct", "cnf", "iat", "exp", "nbf", "status", "_sd_alg"}
 
 // GetRequestObject builds and signs the request object (JAR) for state. The request object can be
 // fetched again until the wallet responds, since the wallet may retry the fetch; every fetch carries
-// the same nonce, state and encryption key.
-func (s *openid4vpService) GetRequestObject(ctx context.Context, state string) (string, *tidcommon.ServiceError) {
+// the same nonce, state and encryption key. A non-empty walletNonce (request_uri_method=post) is
+// echoed in the wallet_nonce claim.
+func (s *openid4vpService) GetRequestObject(
+	ctx context.Context, state, walletNonce string,
+) (string, *tidcommon.ServiceError) {
 	rs, err := s.load(ctx, state)
 	if err != nil {
 		return "", toServiceError(err)
@@ -91,6 +112,7 @@ func (s *openid4vpService) GetRequestObject(ctx context.Context, state string) (
 		State:        state,
 		EphemeralKey: ephemeralKey,
 		IssuedAt:     time.Now(),
+		WalletNonce:  walletNonce,
 	})
 	if err != nil {
 		return "", toServiceError(err)
@@ -317,17 +339,19 @@ func responseModeOf(cfg *providers.VCVerifierClientConfig) providers.ResponseMod
 	return cfg.ResponseMode
 }
 
-// WalletAuthorizationURI builds the wallet deep link carrying the client_id and request_uri. base is
-// the deep link base; empty means openid4vp://.
-func WalletAuthorizationURI(base, clientID, requestURI string) string {
+// WalletAuthorizationURI builds the wallet deep link carrying the client_id, request_uri and
+// request_uri_method ("get" when empty). base is the deep link base; empty means openid4vp://.
+func WalletAuthorizationURI(base, clientID, requestURI, requestURIMethod string) string {
 	if base == "" {
 		base = defaultWalletURI
+	}
+	if requestURIMethod == "" {
+		requestURIMethod = RequestURIMethodGet
 	}
 	v := url.Values{}
 	v.Set("client_id", clientID)
 	v.Set("request_uri", requestURI)
-	// TODO - Make request_uri_method configurable (deployment level).
-	v.Set("request_uri_method", "get")
+	v.Set("request_uri_method", requestURIMethod)
 	sep := "?"
 	if strings.Contains(base, "?") {
 		sep = "&"
@@ -391,6 +415,9 @@ func buildRequestObject(cfg requestConfig, params requestParams) (map[string]int
 	}
 	if len(cfg.VerifierInfo) > 0 {
 		request["verifier_info"] = cfg.VerifierInfo
+	}
+	if params.WalletNonce != "" {
+		request["wallet_nonce"] = params.WalletNonce
 	}
 	return request, nil
 }

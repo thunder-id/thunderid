@@ -200,6 +200,31 @@ func (suite *OpenID4VPInitTestSuite) TestApplyDefaults() {
 	suite.Equal(7, cfg.Polling.ActiveIntervalSeconds)
 }
 
+// Initialize normalizes request_uri_method, defaulting to get, and rejects unsupported values.
+func (suite *OpenID4VPInitTestSuite) TestInitializeRequestURIMethod() {
+	certDER := newTestSigningCertDER(suite.T(), "verifier.example")
+	keys := []providers.PublicKeyInfo{{KeyID: testSigningKeyID, Algorithm: "ES256", CertificateDER: certDER}}
+	initWith := func(method string) (OpenID4VPServiceInterface, error) {
+		return Initialize(http.NewServeMux(), "https://verifier.example/", "",
+			newInitCryptoProvider(suite.T(), keys, nil, "ES256"), nil,
+			engineconfig.OpenID4VPConfig{SigningKeyID: testSigningKeyID, RequestURIMethod: method},
+			vcverifierclientconfigprovidermock.NewVCVerifierClientConfigProviderMock(suite.T()), nil,
+			verifiermock.NewVCVerifierRegistryInterfaceMock(suite.T()))
+	}
+
+	for in, want := range map[string]string{"": RequestURIMethodGet, "POST": RequestURIMethodPost} {
+		svc, err := initWith(in)
+		suite.Require().NoError(err, in)
+		impl, ok := svc.(*openid4vpService)
+		suite.Require().True(ok)
+		suite.Equal(want, impl.cfg.RequestURIMethod, in)
+	}
+
+	svc, err := initWith("put")
+	suite.Require().ErrorIs(err, ErrPolicy)
+	suite.Nil(svc)
+}
+
 // The service built by Initialize uses the defaults when the configuration omits them.
 func (suite *OpenID4VPInitTestSuite) TestInitializeAppliesDefaults() {
 	certDER := newTestSigningCertDER(suite.T(), "verifier.example")

@@ -39,6 +39,8 @@ type requestParams struct {
 	State        string
 	EphemeralKey *ecdsa.PublicKey
 	IssuedAt     time.Time
+	// WalletNonce is echoed as the wallet_nonce claim when the wallet supplied one (request_uri_method=post).
+	WalletNonce string
 }
 
 // walletResponse is the authorization response the wallet posted to the response URI. Response is

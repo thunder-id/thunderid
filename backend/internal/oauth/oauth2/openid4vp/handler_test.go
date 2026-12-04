@@ -5,6 +5,7 @@ package openid4vp
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -259,6 +260,109 @@ func postForm(h *openID4VPHandler, form url.Values) *httptest.ResponseRecorder {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	h.HandleResponse(rec, req)
+	return rec
+}
+
+func (suite *OpenID4VPHandlerTestSuite) TestHandleRequestObjectPost() {
+	t := suite.T()
+	b := newPIDBuilder(t)
+	svc, _ := newTestService(t, b)
+	h := newOpenID4VPHandler(svc)
+
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	suite.Require().Nil(svcErr)
+	target := "/openid4vp/request?state=" + url.QueryEscape(init.State)
+
+	suite.Run("success echoes wallet_nonce", func() {
+		form := url.Values{
+			"wallet_metadata": {`{"vp_formats_supported":{"dc+sd-jwt":{}}}`},
+			"wallet_nonce":    {"qPmxiNFCR3QTm19POc8u"},
+		}
+		rec := postRequestObject(h, target, form.Encode())
+
+		suite.Require().Equal(http.StatusOK, rec.Code)
+		suite.Equal(requestObjectContentType, rec.Header().Get("Content-Type"))
+		suite.Equal("no-store", rec.Header().Get("Cache-Control"))
+		parts := strings.Split(rec.Body.String(), ".")
+		suite.Require().Len(parts, 3)
+		payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+		suite.Require().NoError(err)
+		var claims map[string]interface{}
+		suite.Require().NoError(json.Unmarshal(payload, &claims))
+		suite.Equal("qPmxiNFCR3QTm19POc8u", claims["wallet_nonce"])
+		suite.Equal(init.State, claims["state"])
+	})
+
+	suite.Run("success without body", func() {
+		rec := httptest.NewRecorder()
+		h.HandleRequestObjectPost(rec, httptest.NewRequest(http.MethodPost, target, nil))
+		suite.Equal(http.StatusOK, rec.Code)
+	})
+
+	suite.Run("state in body is ignored", func() {
+		rec := postRequestObject(h, "/openid4vp/request", url.Values{"state": {init.State}}.Encode())
+		suite.Equal(http.StatusBadRequest, rec.Code)
+		suite.Equal(ErrorInvalidRequest.Code, decodeErrorCode(suite.T(), rec))
+	})
+
+	suite.Run("malformed wallet_metadata", func() {
+		rec := postRequestObject(h, target, url.Values{"wallet_metadata": {"not-json"}}.Encode())
+		suite.Equal(http.StatusBadRequest, rec.Code)
+		suite.Equal(ErrorInvalidRequest.Code, decodeErrorCode(suite.T(), rec))
+	})
+
+	suite.Run("malformed form", func() {
+		rec := postRequestObject(h, target, "%zz")
+		suite.Equal(http.StatusBadRequest, rec.Code)
+		suite.Equal(ErrorInvalidRequest.Code, decodeErrorCode(suite.T(), rec))
+	})
+
+	suite.Run("unknown state", func() {
+		rec := postRequestObject(h, "/openid4vp/request?state=nope", "")
+		suite.Equal(http.StatusNotFound, rec.Code)
+		suite.Equal(ErrorUnknownState.Code, decodeErrorCode(suite.T(), rec))
+	})
+}
+
+func (suite *OpenID4VPHandlerTestSuite) TestRegisterRoutesHonoursRequestURIMethod() {
+	t := suite.T()
+	b := newPIDBuilder(t)
+	svc, _ := newTestService(t, b)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	suite.Require().Nil(svcErr)
+	target := "/openid4vp/request?state=" + url.QueryEscape(init.State)
+
+	cases := []struct {
+		method         string
+		wantGetStatus  int
+		wantPostStatus int
+	}{
+		{RequestURIMethodGet, http.StatusOK, http.StatusMethodNotAllowed},
+		{RequestURIMethodPost, http.StatusMethodNotAllowed, http.StatusOK},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.method, func() {
+			mux := http.NewServeMux()
+			registerRoutes(mux, newOpenID4VPHandler(svc), tc.method)
+
+			getRec := httptest.NewRecorder()
+			mux.ServeHTTP(getRec, httptest.NewRequest(http.MethodGet, target, nil))
+			suite.Equal(tc.wantGetStatus, getRec.Code)
+
+			postReq := httptest.NewRequest(http.MethodPost, target, nil)
+			postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			postRec := httptest.NewRecorder()
+			mux.ServeHTTP(postRec, postReq)
+			suite.Equal(tc.wantPostStatus, postRec.Code)
+		})
+	}
+}
+
+func postRequestObject(h *openID4VPHandler, target, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	h.HandleRequestObjectPost(rec, req)
 	return rec
 }
 
