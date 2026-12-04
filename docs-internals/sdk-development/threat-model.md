@@ -19,7 +19,8 @@ The entry points are the client surface in
 [spec.md](spec.md#client-surface), the redirect callback the SDK parses, the responses the
 ThunderID server returns, and the configuration the host application supplies. An SDK that runs
 on a server and handles back-channel logout has one more: an unauthenticated endpoint that
-receives a logout token.
+receives a logout token. An SDK that runs on a server can also hold credentials no public client
+may: the server's access evaluation secret and the client's own credentials for introspection.
 
 Cross-cutting concerns covered elsewhere: token issuance, signing, and revocation at the
 server; the authorization and flow execution endpoints themselves; client registration and
@@ -39,6 +40,11 @@ This model covers:
 - Receipt of a back-channel logout token by an SDK that runs on a server, and the ending of the
   local sessions it names.
 - Starting a verification of the signed-in user's own email address or mobile number.
+- Access evaluation with the server's `Direct-Auth-Secret`, and token introspection with client
+  credentials, in an SDK that runs on a server.
+- Device authorization on the device side, and the `deviceCode` it holds.
+- Dynamic client registration, and the `client_secret` it returns once.
+- Signing in to an organization unit, and switching between units.
 - Configuration supplied by the host application, where it can weaken the above.
 
 Out of scope:
@@ -68,6 +74,10 @@ flowchart LR
     REVOKE[Revocation endpoint]
     JWKS[JWKS endpoint]
     NOTIFY[Back-channel logout delivery]
+    OUEP[Organization unit authorize and token]
+    DEVICE[Device authorization endpoint]
+    SERVERONLY[Introspection and access evaluation]
+    DCR[Client registration endpoint]
   end
   APP --> SDK
   SDK --> STORE
@@ -77,6 +87,10 @@ flowchart LR
   SDK -->|TLS: flow steps and credentials| FLOW
   SDK -->|TLS: revoke on sign-out| REVOKE
   SDK -->|TLS: key retrieval| JWKS
+  SDK -->|TLS: sign-in bounded to a unit| OUEP
+  SDK -->|TLS: deviceCode, device side only| DEVICE
+  SDK -->|TLS: client credentials or Direct-Auth-Secret, server-side SDKs only| SERVERONLY
+  SDK -->|TLS: register, client_secret returned once| DCR
   NOTIFY -.->|logout token to the registered URI, server-side SDKs only| SDK
 ```
 
@@ -124,6 +138,7 @@ client with PKCE mandatory and no client secret.
 | Platform crypto | Random generation for PKCE verifiers and state, and SHA-256 for the challenge |
 | Platform browser or web view | Presents the authorization page and returns the callback. Owns cookie policy and cross-application isolation |
 | TLS stack | Transport confidentiality and integrity for every server call |
+| Application backend | With sign-in on a backend, holds the tokens and answers the contract in the specification. Its cross-site defence, `session_code` binding, and whether it serves `token` are its own |
 | Package registries | npm, Swift Package Manager and CocoaPods, Maven coordinates, pub.dev. Distribution integrity of the SDK itself |
 
 ## Threats and mitigations
@@ -645,6 +660,357 @@ sequenceDiagram
 | 10 | [Denial of Service] | A sign-in in progress kept in memory is lost when the callback reaches another instance | [Yes] | The PKCE verifier and `state` are held in the SDK's `storage` between `signin` and `callback`, process memory unless configured. Several instances need a shared `storage` or sticky sessions. Recorded as a residual |
 | 11 | [Information Disclosure] | Whoever can read the shared storage, such as a Redis instance, reads the tokens of every session in it | [Yes] | The storage is the deployment's to protect, like a database. The client secret and the client configuration are never written to it, and records expire with their session. Recorded as a residual |
 
+#### 10: Access evaluation with the server secret
+
+**Description**
+
+A server-side SDK asks the server's AuthZEN policy decision point whether a subject may perform
+an action on a resource. It reads the endpoints from `/.well-known/authzen-configuration`,
+checks that `policy_decision_point` matches the configured server, and posts the evaluation with
+a server-level secret in the `Direct-Auth-Secret` header. The secret is not a user's or a
+client's credential: it authorizes any evaluation against the deployment, so whoever holds it
+can probe every subject's entitlements.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| Host application on a server | SDK | AuthZEN metadata, access evaluation endpoints |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Host application
+  participant S as SDK
+  participant M as AuthZEN metadata
+  participant E as Access evaluation endpoint
+  A->>S: evaluateAccess(subject, action, resource)
+  S->>M: fetch metadata, cached
+  S->>S: policy_decision_point must match the server exactly
+  S->>E: evaluation, Direct-Auth-Secret header
+  E->>S: decision, or a denial with an error context
+  S->>A: decision as a result
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | The server secret, and the subject identifiers in each evaluation |
+| Communication medium | [M-NT] | |
+| Transport security | [TLS] | |
+| Authentication | Server secret in `Direct-Auth-Secret` | |
+| Accessibility | [Restricted] | Server-side SDKs only |
+| Authorization and Access Control | Server-side, by the secret | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Information Disclosure] | A browser or mobile SDK exposes the operations, so the server secret ships inside a public client where anyone can extract it | [No] | The operations exist only in server-side SDKs; a browser or mobile SDK MUST NOT expose them and documents why (AC12.3) |
+| 2 | [Information Disclosure] | The secret reaches a log, an error message, or a crash report | [No] | The secret is supplied at initialization or per call and is never logged, before any caller-supplied logger runs |
+| 3 | [Spoofing] | Tampered metadata points the evaluation endpoints at another host, which receives the secret and returns the decisions it likes | [No] | `policy_decision_point` must match the configured server exactly, as the discovery `issuer` must, and an explicit endpoint override is held to the endpoint trust bar |
+| 4 | [Elevation of Privilege] | A denial for an unknown resource or action is raised as an error, and the application's error path lets the request through | [No] | A denial is always a result, never an error; only a transport failure or a `4xx` or `5xx` answer raises (AC12.6) |
+
+**Per-SDK expectation:** the Node SDK and the Framework Specific SDKs built on it may ship the
+operations, with the secret held in the server's own secret handling and never in configuration
+the client can read. Browser SDKs, iOS, Android, and Flutter do not ship them.
+
+#### 11: Device authorization on the device side
+
+**Description**
+
+On an input-constrained device or in a command-line tool, the SDK starts a device authorization
+(RFC 8628) at `/oauth2/device-authorize` and receives a `deviceCode`, a `userCode`, and the
+verification URIs. The user approves on another device with the `userCode`. Meanwhile the SDK
+polls the token endpoint with the `deviceCode`, which is the credential that redeems the
+approval: whoever holds it before the tokens are issued receives them.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| SDK on the device | Platform secure store | Device authorization endpoint, token endpoint |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant S as SDK on the device
+  participant D as Device authorization endpoint
+  participant U as User on another device
+  participant T as Token endpoint
+  S->>D: startDeviceAuthorization
+  D->>S: deviceCode, userCode, verification URIs, interval
+  S->>U: show userCode and verification URI only
+  U->>D: approve with userCode
+  S->>T: poll with deviceCode at no less than the interval
+  T->>S: token set
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | The `deviceCode` until the tokens are issued, then the tokens |
+| Communication medium | [M-NT], [M-FS] | |
+| Transport security | [TLS] | |
+| Authentication | The user approves on another device | |
+| Accessibility | [Public] | The `userCode` is shown on screen by design |
+| Authorization and Access Control | Server-side, by the approval | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Information Disclosure] | The `deviceCode` is shown, logged, or written to a crash report, and a reader polls with it to collect the tokens | [No] | The `deviceCode` is a credential: it is never shown or logged, and only the `userCode` and verification URIs are handed to the display |
+| 2 | [Denial of Service] | The SDK polls faster than the interval, or ignores `slow_down`, and the server throttles or refuses the device | [No] | Polling runs at no less than the interval and slows down on `slow_down`, under the same rules as `pollCIBA` |
+| 3 | [Spoofing] | A user is tricked into approving a `userCode` an attacker's device started, signing the attacker's device in as the user | [Yes] | Inherent to the grant. The server's verification page and the user-side `verifyDeviceCode` flow show what is being approved. Recorded as a residual |
+
+**Per-SDK expectation:** the device side ships in Android (TV), on Apple platforms where the
+package builds for tvOS, in Flutter, and in the Node SDK for command-line tools, each storing the
+tokens as a sign-in does. The user side, `verifyDeviceCode`, runs as an embedded flow in the
+browser SDKs, iOS, Android, and Flutter and holds no `deviceCode`.
+
+#### 12: Token introspection with client credentials
+
+**Description**
+
+A server-side SDK posts a token to `/oauth2/introspect` (RFC 7662) to learn whether it is
+active and what it carries. The endpoint requires client authentication, so the SDK sends the
+client's credentials with every call.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| Host application on a server | SDK | Introspection endpoint |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Host application
+  participant S as SDK
+  participant I as Introspection endpoint
+  A->>S: introspectToken(token)
+  S->>I: token, client authentication
+  I->>S: introspection response
+  S->>A: response
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | The client secret and the token being introspected |
+| Communication medium | [M-NT] | |
+| Transport security | [TLS] | |
+| Authentication | Client authentication at the endpoint | |
+| Accessibility | [Restricted] | Server-side SDKs only |
+| Authorization and Access Control | Server-side, by the client's credentials | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Information Disclosure] | A public client ships the operation, so a client secret ends up in a browser bundle or a mobile binary | [No] | `introspectToken` is never exposed where a client secret cannot be held; browser and mobile SDKs do not ship it (AC12.3), and `clientSecret` is refused by a public client |
+| 2 | [Information Disclosure] | The client secret or the introspected token reaches a log | [No] | Both fall under the logging rules: the secret is never logged and the token is masked |
+
+**Per-SDK expectation:** the Node SDK and the Framework Specific SDKs built on it may ship
+`introspectToken`. Browser SDKs, iOS, Android, and Flutter do not.
+
+#### 13: Dynamic client registration
+
+**Description**
+
+A management caller registers a client by dynamic client registration (RFC 7591), and reads,
+replaces, or deletes it (RFC 7592). The server generates the `client_secret`, returns it once in
+the registration response, and stores it write-only, so the SDK holds the only readable copy
+for the length of that call.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| Host application | SDK | Client registration endpoint |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Host application
+  participant S as SDK
+  participant R as Registration endpoint
+  A->>S: register(metadata)
+  S->>R: snake_case metadata
+  R->>S: registration with client_secret, once
+  S->>A: registration, secret handed over and not kept
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | The `client_secret` |
+| Communication medium | [M-NT] | |
+| Transport security | [TLS] | |
+| Authentication | The signed-in user's access token, as for any management operation | |
+| Accessibility | [Restricted] | |
+| Authorization and Access Control | Server-side | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Information Disclosure] | The `client_secret` is written to a log, or printed through the returned type's debug description | [No] | The secret is handed to the caller once and never retained, logged, or printed, including in a debug description (AC12.4) |
+| 2 | [Information Disclosure] | The SDK caches the registration, so the secret outlives the call in memory or storage | [No] | Nothing is retained; a later read returns no secret because the server stores it write-only (AC12.4) |
+
+**Per-SDK expectation:** every SDK that ships client registrations follows the same rules, and
+documents that the secret must be stored by the caller at once, since it cannot be read again.
+
+#### 14: Signing in to and switching organization units
+
+**Description**
+
+A sign-in can be bounded to one organization unit, named in a path segment of the authorization
+and token endpoints (`/ou/{ouId}/oauth2/authorize`, `/ou/{ouId}/oauth2/token`), in `ouId` on the
+request that starts an embedded sign-in flow, or in `ouId` on a backend's sign-in endpoint. The
+tokens carry the roles and permissions assigned in that unit, and the refresh token records it.
+Switching units is a new bounded sign-in that the server's SSO session usually completes without
+credentials, after which the SDK replaces the whole session.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| End user through the host application | SDK, platform browser or web view | Organization unit authorization and token endpoints, flow execution endpoint |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Host application
+  participant S as SDK
+  participant Z as Unit authorization endpoint
+  participant T as Unit token endpoint
+  participant K as Secure store
+  A->>S: switchOrganizationUnit(ouId)
+  S->>Z: authorize with PKCE and state, unit percent-encoded
+  Z->>S: callback with code, or unauthorized_client
+  S->>T: code and verifier, same unit
+  T->>S: token set bound to the unit
+  S->>K: replace the whole session atomically
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | Tokens issued for the unit |
+| Communication medium | [M-NT], [M-FS] | |
+| Transport security | [TLS] | |
+| Authentication | As for any sign-in, usually completed by the SSO session | |
+| Accessibility | [Public] | The organization unit authorization endpoint is reachable without authentication |
+| Authorization and Access Control | Server-side: the user and the application must both be found in the unit | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Tampering] | A unit identifier carrying `/`, `?`, or `..` addresses a different route than the caller named | [No] | The unit is a single path segment and is percent-encoded (AC12.7, AC12.9) |
+| 2 | [Spoofing] | A code from a unit-bounded sign-in is redeemed for another unit, or at the unqualified token endpoint, so tokens come from a unit the user did not sign in to | [No] | The SDK redeems only at `/ou/{ouId}/oauth2/token` for the unit the sign-in started with (AC12.9), and the server answers a code for another unit with `invalid_grant` |
+| 3 | [Tampering] | A switch replaces part of the session, leaving an access token from one unit beside a refresh token from another, so later requests act with a mix of entitlements | [No] | A successful switch replaces the whole token set atomically and reads the user again, and a failed one leaves the previous session untouched (AC12.11, AC12.12) |
+| 4 | [Elevation of Privilege] | The application decides access from the `ouId`, `ouHandle`, or `ouName` claims, or from the switcher's current unit, which a decoded token or a stale cache can misstate | [No] | The claims are for display only, and the SDK documents that the server decides every request against the unit the token was issued for (AC12.13) |
+| 5 | [Information Disclosure] | Probing the unit endpoints, or reading the SDK's errors, reveals which organization units exist | [Conditional] | The server answers an unknown unit and an unusable one with the same `unauthorized_client`, and the SDK does not try to tell them apart. The two answers take measurably different time at the server. Recorded as a residual |
+| 6 | [Elevation of Privilege] | A refresh after a switch carries the tokens back into the previous unit, or into every unit | [No] | The refresh token records the unit it was issued for, and the server checks permissions in it again on refresh |
+| 7 | [Spoofing] | A bounded sign-in silently falls back to the unqualified endpoints where the deployment does not serve the organization unit routes, signing the user in to another unit | [No] | The SDK reports the failure and never falls back |
+
+**Per-SDK expectation:** every SDK that ships organization operations builds the unit routes
+from `baseUrl` with the unit percent-encoded, keeps the unit with the sign-in's state, sends
+`ouId` only on the request that starts an `AUTHENTICATION` flow, replaces the session atomically
+on a successful switch and leaves it untouched on a failed one, and documents the claims as
+display only. In backend mode the backend holds the tokens and carries `ouId` itself, so the
+client's part is passing it and reading the session again.
+
+#### 15: Sign-in on a backend the application owns
+
+**Description**
+
+With `endpoints.backend` set, the application's own backend runs redirect mode, keeps the
+tokens, and proxies the application's API calls (RFC 10017). The client holds a session in
+their place: an `HttpOnly`, `Secure` cookie in a browser, and an opaque session handle in a
+mobile application, sent in `X-Session-Handle`. A mobile client starts the session through a
+one-time `session_code` returned to its redirect scheme and exchanged with a PKCE verifier. The
+client holds an access token only when the application asks for one from the backend's opt-in
+`token` endpoint, for `getAccessToken` or for requests under `bypass` that skip the proxy. The
+backend is outside the project: the specification fixes the contract it answers, not its code.
+
+**Assets involved**
+
+| Initiator | Intermediate | Target |
+| --- | --- | --- |
+| End user through the host application | SDK, platform browser session on mobile | Application backend (sign-in, session, refresh, sign-out, switch, token, and proxy endpoints), the API behind it, APIs under `bypass` |
+
+**Data flow**
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant A as Host application
+  participant S as SDK
+  participant B as Application backend
+  participant P as API behind the proxy
+  participant X as API under bypass
+  A->>S: signIn()
+  S->>B: signIn (navigation, or browser session with code_challenge on mobile)
+  B->>S: session cookie (browser) or session_code to the redirect scheme (mobile)
+  S->>B: mobile only: POST session with session_code and code_verifier
+  B->>S: handle, kept in session storage
+  A->>S: API call
+  S->>B: proxy, with cookie or handle, and X-Requested-With in a browser
+  B->>P: request with the access token
+  S->>B: token (only when asked for)
+  S->>X: request with the access token
+```
+
+**Security considerations**
+
+| Area | Response | Comments |
+| --- | --- | --- |
+| Data confidentiality | [C-High] | The session cookie or handle stands for the whole session; the access token, when issued |
+| Communication medium | [M-NT], [M-FS] | |
+| Transport security | [TLS] | The application origin in a browser, and `baseUrl` on mobile, MUST use HTTPS outside loopback |
+| Authentication | The session cookie or handle, bound at sign-in | |
+| Accessibility | [Public] | The backend's endpoints are reachable by anyone who can reach the application |
+| Authorization and Access Control | Backend-side: the session must exist; the API decides each request against the access token | |
+
+**Threat assessment**
+
+| ID | Category | Threat | Materializable | Mitigation / comment |
+| --- | --- | --- | --- | --- |
+| 1 | [Spoofing] | A cross-site page makes the browser call the backend with the user's cookie, acting as the user (CSRF) | [No] | Every endpoint but `signIn` requires `X-Requested-With`, which a cross-origin page cannot send without a preflight the backend answers only for the application's own origin, and the backend SHOULD refuse a cross-site `Sec-Fetch-Site`. `signIn` starts no session on its own and accepts only a same-origin `returnTo` (AC11.14) |
+| 2 | [Spoofing] | Another application on the device observes the `session_code` returned to the redirect scheme and redeems it | [No] | The code is single use, short lived, and bound to the `code_challenge` of the sign-in that asked for it, so only the holder of the verifier can redeem it (AC11.16) |
+| 3 | [Information Disclosure] | The session handle, the access token from `token`, or a backend response that carries the session is written to a log or a crash report | [No] | None of them is logged, and error messages do not echo response bodies (AC11.15) |
+| 4 | [Information Disclosure] | A request to a URL outside the proxy goes out without the session, or with the access token to an API the application did not name | [No] | A URL that is neither proxied nor under a `bypass` entry is refused before it is sent, matched on the whole base so a lookalike host does not match, and `bypass` entries must use HTTPS (AC11.13) |
+| 5 | [Elevation of Privilege] | Script on the page, or code in a compromised application, takes a token and uses it beyond the session | [Conditional] | No refresh or ID token ever reaches the client. An access token does only when the application turns on the backend's `token` endpoint, the token-mediating pattern of RFC 10017, section 6.2, which is off unless enabled; it then lives until it expires. Recorded as a residual for applications that enable it |
+| 6 | [Tampering] | A configuration change after sign-in sends the stored handle to another backend | [No] | `endpoints.backend` is immutable under `reInitialize` (AC11.18) |
+| 7 | [Denial of Service] | A route guard and an SSO session answer each other in a sign-in loop, or the client refreshes without bound on repeated `401`s | [No] | `isLoading` stays true until the first session read settles, and the SDK refreshes at most once per request; any other `401`, including a malformed one, goes to the caller (AC11.8 to AC11.10, AC11.19) |
+| 8 | [Information Disclosure] | A caller-supplied `session` storage adapter keeps the handle somewhere weaker than the platform's secure store | [Conditional] | The platform default is the secure store, and the SDK documents that the secure default applies only when it is the one in use, as for every other piece of session state |
+
+**Per-SDK expectation:** every browser and mobile SDK that ships sign-in on a backend holds no
+refresh or ID token, fetches an access token only on request, refuses URLs that are neither
+proxied nor bypassed, keeps `endpoints.backend` fixed for the life of the client, and reads a
+`401` only by the backend's `error` field. A browser SDK sends credentials and `X-Requested-With`
+on every endpoint but `signIn`; a mobile SDK binds the handoff to a PKCE verifier and keeps the
+handle out of logs.
+
 ## Security Review Checklist
 
 ### Security considerations
@@ -666,7 +1032,7 @@ sequenceDiagram
 | 13 | Are audit logs generated in a standardized format for critical functionality? | [N/A] | Auditing is server-side. The SDK emits diagnostic logs only, sanitized |
 | 14 | Do audit logs for critical configuration changes record the difference between the old and new versions? | [N/A] | |
 | 15 | Are data in transit and at rest encrypted? | [Yes] | TLS required, non-HTTPS `baseUrl` rejected outside loopback, tokens at rest in the platform secure store |
-| 16 | Are sensitive values such as credentials and keys stored in a secret store or vault? | [Yes] | Platform secure store by default; no client secret in a public client |
+| 16 | Are sensitive values such as credentials and keys stored in a secret store or vault? | [Yes] | Platform secure store by default; no client secret in a public client. The `Direct-Auth-Secret` and introspection credentials exist only in server-side SDKs, and a registration's `client_secret` is handed to the caller once and not kept |
 | 17 | Is personal, sensitive, or confidential data kept out of logs? | [Yes] | Masking rules apply at every level and before any caller-supplied logger |
 | 18 | Have users been given clear instructions for secure usage? | [Partial] | The quickstart and reference are required per SDK. A consolidated security guidance page for SDK adopters does not exist yet |
 
@@ -720,6 +1086,11 @@ identifiers a user supplies during authentication and recovery.
   threat 1. The adapter is a deliberate extension point and the SDK cannot police what it does,
   so the mitigation is documentation: each SDK states that the secure default applies only when
   it is the one in use.
+- With sign-in on a backend, an application that turns on the backend's `token` endpoint, for
+  `getAccessToken` or for `bypass`, puts an access token in the client again, where script on the
+  page can take it until it expires (interaction 15 threat 5). It carries no refresh token and
+  the endpoint is off unless enabled, so the exposure is bounded by the access token lifetime and
+  accepted as the application's choice.
 - Platform compromise below the SDK, such as a rooted or jailbroken device or a browser
   extension with full page access, is out of the SDK's control and is accepted.
 - The shared error code catalogue referenced in
@@ -747,14 +1118,26 @@ identifiers a user supplies during authentication and recovery.
 - Each self user attribute verification sends a message to the user's contact. The server caps
   codes per execution, not new executions, so send volume across executions is limited by the
   deployment's rate limits and the provider's quotas.
+- A user can be led to approve a device authorization `userCode` that an attacker's device
+  started. This is inherent to RFC 8628 and is bounded by what the verification page shows.
+- The organization unit endpoints answer an unknown unit and an unusable one with the same
+  `unauthorized_client`, but in measurably different time, so the existence of a unit can be
+  inferred. This is the server's to close, and is a known limitation of the organization unit
+  sign-in work under [#6302](https://github.com/thunder-id/thunderid/issues/6302).
+- Registration, recovery, and onboarding flows are not yet bounded to an organization unit, so
+  an SDK cannot bound them either. Follow-up work under #6302.
 
 ## Appendix
 
 - References: [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749),
+  [RFC 7591](https://datatracker.ietf.org/doc/html/rfc7591),
   [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636),
+  [RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662),
   [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009),
   [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519),
+  [RFC 8628](https://datatracker.ietf.org/doc/html/rfc8628),
   [RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693),
+  [AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0.html),
   [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html),
   [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html),
   [OAuth 2.0 Security Best Current Practice](https://datatracker.ietf.org/doc/html/rfc9700),
@@ -771,3 +1154,5 @@ identifiers a user supplies during authentication and recovery.
 | 0.4 | 2026-11-03 | Interaction 08 added for starting a self user attribute verification. |
 | 0.5 | 2026-11-10 | Interaction 08: the built-in profile waits for Verify after a contact save, which limits threat 3 (AC10.6). |
 | 0.6 | 2026-11-27 | Interaction 09 added for serving the BFF contract to a browser: the encrypted session cookie, sessions kept in `storage`, the request rules and the proxy (#7095). |
+| 0.7 | 2026-12-03 | Interactions 10 to 14 added for what specification 0.14 introduced: access evaluation with the server's `Direct-Auth-Secret`, the device side of device authorization and its `deviceCode`, token introspection with client credentials, dynamic client registration and its once-returned `client_secret`, and signing in to and switching organization units. Each states what is expected of every SDK. |
+| 0.8 | 2026-12-03 | Interaction 15 added for sign-in on a backend the application owns (specification 0.13): the session cookie and its cross-site defence, the mobile `session_code` handoff and session handle, the opt-in `token` endpoint and `bypass`, and refusing URLs outside the proxy. |
