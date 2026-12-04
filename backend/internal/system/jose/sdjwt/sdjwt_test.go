@@ -265,6 +265,35 @@ func TestVerifyWrongAudienceFailsAtHolderBinding(t *testing.T) {
 	assert.ErrorIs(t, err, ErrKeyBindingClaims)
 }
 
+func TestVerifyEmptyExpectedNonceOrAudienceFails(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(b *builder, opts *VerifyOptions)
+	}{
+		{"empty expected nonce", func(_ *builder, opts *VerifyOptions) { opts.ExpectedNonce = "" }},
+		{"empty expected audience", func(_ *builder, opts *VerifyOptions) { opts.ExpectedAudience = "" }},
+		{"empty expected and presented nonce", func(b *builder, opts *VerifyOptions) {
+			b.nonce = ""
+			opts.ExpectedNonce = ""
+		}},
+		{"empty expected and presented audience", func(b *builder, opts *VerifyOptions) {
+			b.audience = ""
+			opts.ExpectedAudience = ""
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBuilder(t)
+			opts := defaultOpts(b)
+			tc.mutate(b, &opts)
+			p, err := Parse(b.build())
+			require.NoError(t, err)
+
+			_, err = Verify(p, opts)
+			assert.ErrorIs(t, err, ErrInvalidVerifyOptions)
+		})
+	}
+}
+
 func TestVerifyUntrustedIssuerFailsAtCredential(t *testing.T) {
 	b := newBuilder(t)
 	p, err := Parse(b.build())
@@ -417,7 +446,7 @@ func TestResolveNestedAndArrayDisclosures(t *testing.T) {
 	assert.Equal(t, "Berlin", addr["locality"])
 	assert.Equal(t, "10115", addr["postal_code"])
 	assert.NotContains(t, addr, "_sd")
-	assert.Contains(t, cred.DisclosedPaths, "address.locality")
+	assert.ElementsMatch(t, []string{"nationalities[0]", "address.locality"}, cred.DisclosedPaths)
 }
 
 func TestVerifyIssuerSignatureNilKey(t *testing.T) {

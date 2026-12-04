@@ -99,13 +99,25 @@ func TestIssueRoundTripsThroughVerify(t *testing.T) {
 	}
 }
 
-func TestIssueRequiresIssuerAndVCT(t *testing.T) {
+func TestIssueParams(t *testing.T) {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	sign := es256Signer(t, key)
 	header := map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"}
 
-	if _, _, err := Issue(IssueParams{Header: header, VCT: "x"}, sign); err == nil {
-		t.Error("expected error when issuer is empty")
+	combined, _, err := Issue(IssueParams{Header: header, VCT: "x"}, sign)
+	if err != nil {
+		t.Fatalf("Issue without issuer: %v", err)
+	}
+	p, err := Parse(combined)
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	claims, err := p.IssuerClaims()
+	if err != nil {
+		t.Fatalf("IssuerClaims: %v", err)
+	}
+	if _, ok := claims["iss"]; ok {
+		t.Error("expected iss to be omitted when issuer is empty")
 	}
 	if _, _, err := Issue(IssueParams{Header: header, Issuer: "x"}, sign); err == nil {
 		t.Error("expected error when vct is empty")
