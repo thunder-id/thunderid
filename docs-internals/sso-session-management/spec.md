@@ -1,8 +1,8 @@
 # SSO Session Management Specification
 
 - **Status:** Draft
-- **Version:** 0.18
-- **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md)
+- **Version:** 0.19
+- **Related documents:** [Feature issue #3400: Self-service and admin session management](https://github.com/thunder-id/thunderid/issues/3400), [Design discussion #4130: Session visibility](https://github.com/thunder-id/thunderid/discussions/4130), [Revised design: session visibility and revocation](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18580774), [Client IP design](https://github.com/thunder-id/thunderid/discussions/4130#discussioncomment-18771408), [Design discussion #6322: Session tracking, token lifecycle and session management](https://github.com/thunder-id/thunderid/discussions/6322), [OIDC back-channel logout specification](../back-channel-logout/spec.md), [Issue #5202: Reduce what the SSO session context stores](https://github.com/thunder-id/thunderid/issues/5202)
 
 ## Summary
 
@@ -101,6 +101,22 @@ In CIBA and the device grant, the client that starts the sign-in is not the devi
 When a login flow reuses the session with no client IP, the stored `lastActiveIp` is kept, so a reuse never erases a known address. A `refresh_token` grant also slides `LAST_ACTIVE_AT`, but leaves `PROPERTIES` as it is: that request reaches the token endpoint from the application, usually its backend, so its IP is not the user's.
 
 The properties are display metadata. A `PROPERTIES` value that cannot be decoded loads as empty properties, so SSO reuse and sign-out keep working.
+
+### Checkpoint snapshot
+
+The session step saves the flow's runtime data with its checkpoint. A sign-in that reuses the session skips the steps before the checkpoint, and the session step writes each saved key over that sign-in's own runtime data. So the snapshot keeps only what outlives the request that signed in:
+
+- Session keys, which record the subject or its completed authentication: `userID`, `selected_auth_class`, `externalIdentity`, `session_attributes`, `session_group_ids`, `session_direct_group_ids`, `session_role_ids` and `mapped_permissions`.
+- Keys the flow names at run time, such as an attribute value a step writes under the attribute's name, or an HTTP request output.
+
+It drops request keys, which belong to one request, one step, or flow control:
+
+- The authorization request's parameters, such as `acr_values`, `prompt=consent` and a CIBA binding message.
+- Consent and authorization results, which each application's own nodes decide after the checkpoint.
+- Step state, such as nonces and attempt counts, and the SSO control keys.
+- Extension data.
+
+The organization unit is left out too, and the session service sets the one a reuse follows. Every runtime data key the code names is listed as a session key or a request key, and a unit test fails on a key in `flow/common` that is in neither list.
 
 ### Listing live sessions
 
@@ -409,6 +425,15 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 - **AC11.13:** Given an agent that signed in to an application as itself, when an administrator opens the agent's Sessions tab, then its sessions are listed with actions to revoke each and to revoke all, and confirming **Revoke all** says that every session of the agent ends and that the agent can sign in again.
 - **AC11.15:** Given an agent's session with an application that registered no back-channel logout endpoint, when an administrator revokes it, then the hint of **Not supported** says the application may keep the agent signed in.
 
+### R12. A reused session answers its own request
+
+**Requirement:** As an application owner, I want a sign-in that reuses a session to be checked against its own request, not against the request that signed the user in.
+
+**Acceptance criteria:**
+
+- **AC12.1:** Given a session signed in with the password class, when a later request asks for another class in `acr_values` and reuses it, then the flow fails with `FET-1082` instead of completing.
+- **AC12.2:** Given a session signed in through a request with `prompt=consent` or a CIBA binding message, when a later request without them reuses it, then neither applies to that request.
+
 ## Known limitations
 
 - A revocation revokes only each application's latest grant in the session. Tokens from an earlier grant of the same application stay valid until they expire. Tracked in #3403.
@@ -440,3 +465,4 @@ The key is also exposed through the Helm chart as `configuration.server.trustedP
 | 0.14 | 2026-12-03 | A session's `userId` and `userDisplayName` are now `subjectId` and `subjectDisplayName`, since its subject can be a user or an agent. The `userId` filter stays. |
 | 0.15 | 2026-12-03 | An agent's edit page has a Sessions tab in the Console and the Admin Console, listing the sessions it signed in to as itself, with Revoke session and Revoke all. On an application's panel, a session whose subject is an agent names the agent under Agent. Revoking an agent's sessions says the agent can sign in again, and the result's hints say an application may keep the agent signed in. The sessions an agent joined stay API-only. |
 | 0.18 | 2026-12-07 | The Console shows no Sessions tab on an application's page, since the panel's list of session cards doesn't suit an application with many users. An application's sessions are listed through the API. AC11.2, AC11.3 and AC11.14 are out of scope, and AC11.16 checks the tab is absent. |
+| 0.19 | 2026-12-08 | The checkpoint snapshot keeps the session keys and the keys a flow names at run time, and drops every request key, so a reused session is checked against its own `acr_values`, as built for #5202. |
