@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {Box, Checkbox, Chip, Collapse, FormControlLabel, Link, Stack, Switch, Typography} from '@wso2/oxygen-ui';
+import {Alert, Box, Checkbox, Chip, Collapse, FormControlLabel, Link, Stack, Switch, Typography} from '@wso2/oxygen-ui';
 import {CircleCheck} from '@wso2/oxygen-ui-icons-react';
 import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -251,6 +251,11 @@ export default function DeployChanges({
   if (active.some((change: Change) => change.section !== undefined)) {
     const of = (wanted: Change['section']): Change[] => active.filter((change: Change) => change.section === wanted);
     const own = of('project');
+    // Shared changes waiting unticked while the project has none of its own: said how to bring them.
+    const sharedWaiting = of('shared').filter(
+      (change: Change) => !change.sourceExcluded && !isLocked(change) && !selected.has(change.key),
+    );
+    const sharedUnticked = own.length === 0 && sharedWaiting.length > 0 && sharedWaiting.length === of('shared').length;
     return (
       <Stack spacing={3}>
         {own.length > 0 ? (
@@ -296,6 +301,17 @@ export default function DeployChanges({
                 </Typography>
               </Box>
             </Stack>
+            {sharedUnticked && (
+              <Alert severity="info" data-testid="deploy-changes-shared-waiting">
+                {t('deployChanges.sharedWaiting', {
+                  count: sharedWaiting.length,
+                  defaultValue_one:
+                    '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+                  defaultValue_other:
+                    '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+                })}
+              </Alert>
+            )}
           </Stack>
         )}
         {section(

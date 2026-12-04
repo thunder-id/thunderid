@@ -456,7 +456,14 @@ export default function ApplyPanel({
   else if (drawer && check.isSuccess) {
     const deployed = active.filter((change: Change) => selected.has(change.key));
     const count = deployed.filter(isShown).length;
-    if (deployed.length === 0) submitLabel = t('applyPanel.nothingToDeploy', 'Nothing to deploy');
+    // With nothing ticked, a change that could be ticked is pointed to rather than said to be missing.
+    const tickable = active.some(
+      (change: Change) => isShown(change) && !unrun.has(change.key) && change.section !== 'other',
+    );
+    if (deployed.length === 0)
+      submitLabel = tickable
+        ? t('applyPanel.tickToDeploy', 'Tick changes to deploy')
+        : t('applyPanel.nothingToDeploy', 'Nothing to deploy');
     // Only hidden changes ticked still deploy, under the plain label.
     else if (count === 0) submitLabel = t('applyPanel.submit', 'Deploy');
     else if (promote)
