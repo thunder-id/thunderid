@@ -7649,6 +7649,8 @@ const translations = {
     'applyPanel.submitConfirm_one': 'Deploy and remove {{count}}',
     'applyPanel.submitConfirm_other': 'Deploy and remove {{count}}',
     'applyPanel.nothingToDeploy': 'Nothing to deploy',
+    'applyPanel.tickToDeploy': 'Tick changes to deploy',
+    'applyPanel.tickToPromote': 'Tick changes to promote',
     'applyPanel.submitCount_one': 'Deploy {{count}} change to {{gateway}}',
     'applyPanel.submitCount_other': 'Deploy {{count}} changes to {{gateway}}',
     'applyPanel.title': 'Deploy {{label}}',
@@ -7809,6 +7811,14 @@ const translations = {
     'deployChanges.sharedProject': 'Shared resources',
     'deployChanges.sharedProjectNote':
       'These belong to no project, such as translations, branding and other flows. Tick what to bring.',
+    'deployChanges.sharedWaiting_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+    'deployChanges.sharedWaiting_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+    'deployChanges.sharedWaitingPromote_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to promote it.',
+    'deployChanges.sharedWaitingPromote_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to promote them.',
     'deployChanges.otherProjects': 'Other projects',
     'deployChanges.otherProjectsNote': 'Each project promotes its own, so these stay as they are.',
     'diff.hide': 'Hide changes',
