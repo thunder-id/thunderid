@@ -4770,3 +4770,39 @@ func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList_St
 		suite.Require().Equal(tidcommon.InternalServerError, *err)
 	})
 }
+
+func (suite *GroupServiceTestSuite) TestGroupService_IsGroupDeclarative() {
+	suite.Run("returns true for a declarative group", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "decl-group").Return(true, nil).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "decl-group")
+
+		suite.Require().Nil(svcErr)
+		suite.True(isDeclarative)
+	})
+
+	suite.Run("returns false for a database group", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "db-group").Return(false, nil).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "db-group")
+
+		suite.Require().Nil(svcErr)
+		suite.False(isDeclarative)
+	})
+
+	suite.Run("returns a server error when the store fails", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "group-1").Return(false, errors.New("store error")).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "group-1")
+
+		suite.Require().NotNil(svcErr)
+		suite.False(isDeclarative)
+		suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	})
+}
