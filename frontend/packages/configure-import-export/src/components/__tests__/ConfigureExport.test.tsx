@@ -451,7 +451,7 @@ type: google
     },
     {
       resourceType: 'authorization_detail_type',
-      label: 'Intents',
+      label: 'Authorization intents',
       body: (idx) =>
         `resource_type: authorization_detail_type\nid: adt-${idx}\ntype: payment_${idx}\nname: Payment ${idx}\ndescription: Pays once`,
     },

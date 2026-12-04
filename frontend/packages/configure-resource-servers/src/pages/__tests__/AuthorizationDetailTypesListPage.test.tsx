@@ -69,7 +69,7 @@ describe('AuthorizationDetailTypesListPage', () => {
   it('lists the types from the top-level endpoint', async () => {
     renderWithProviders(<AuthorizationDetailTypesListPage />);
 
-    expect(screen.getByRole('heading', {name: 'Intents'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Authorization intents'})).toBeInTheDocument();
     expect(
       screen.getByText(
         'Define fine-grained, structured permissions that clients can ask users to approve through Rich Authorization Requests (RAR).',
@@ -87,7 +87,7 @@ describe('AuthorizationDetailTypesListPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<AuthorizationDetailTypesListPage />);
 
-    await user.click(screen.getByRole('button', {name: 'Add intent'}));
+    await user.click(screen.getByRole('button', {name: 'Add authorization intent'}));
     expect(mockNavigate).toHaveBeenCalledWith('/authorization-detail-types/create');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
@@ -99,7 +99,7 @@ describe('AuthorizationDetailTypesListPage', () => {
       </CapabilitiesProvider>,
     );
 
-    expect(screen.queryByRole('button', {name: 'Add intent'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add authorization intent'})).not.toBeInTheDocument();
   });
 
   it("lists only the selected project's types inside a project", async () => {
@@ -114,20 +114,20 @@ describe('AuthorizationDetailTypesListPage', () => {
       url: 'https://localhost:8090/authorization-detail-types?limit=10&offset=0&projectId=project-1',
       method: 'GET',
     });
-    expect(screen.getByRole('button', {name: 'Add intent'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add authorization intent'})).toBeInTheDocument();
   });
 
   it('offers no add button outside a project when intents are created in projects only', async () => {
     renderWithProviders(<AuthorizationDetailTypesListPage createInProjectsOnly />);
 
     expect(await screen.findByText('Payment initiation')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Add intent'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add authorization intent'})).not.toBeInTheDocument();
   });
 
   it('sets the document title', async () => {
     renderWithProviders(<AuthorizationDetailTypesListPage />);
 
-    await waitFor(() => expect(document.title).toBe('Intents | ThunderID'));
+    await waitFor(() => expect(document.title).toBe('Authorization intents | ThunderID'));
   });
 
   it('opens the edit page of a listed type', async () => {

@@ -31,7 +31,7 @@ export default function useCreateAuthorizationDetailType(): UseMutationResult<
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES]});
-      showToast(t('authorizationDetailTypes:create.success', 'Intent created successfully.'), 'success');
+      showToast(t('authorizationDetailTypes:create.success', 'Authorization intent created successfully.'), 'success');
     },
   });
 }

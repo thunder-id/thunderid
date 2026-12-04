@@ -71,7 +71,7 @@ describe('useUpdateAuthorizationDetailType', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES],
     });
-    expect(mockShowToast).toHaveBeenCalledWith('Intent updated successfully.', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Authorization intent updated successfully.', 'success');
   });
 
   it('leaves a failure to the caller, without a toast or a change to the stored type', async () => {

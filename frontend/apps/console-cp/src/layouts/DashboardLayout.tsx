@@ -467,7 +467,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
             {
               id: 'authorization-detail-types',
               resource: 'authzdetail',
-              text: t('navigation:pages.authorizationDetailTypes', 'Intents'),
+              text: t('navigation:pages.authorizationDetailTypes', 'Authorization intents'),
               icon: <ListChecks />,
               path: paths.authorizationDetailTypes.list(),
               badge: badgeOf(undeployed.authorization_detail_type),

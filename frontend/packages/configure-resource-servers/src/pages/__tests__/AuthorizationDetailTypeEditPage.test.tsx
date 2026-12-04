@@ -129,13 +129,13 @@ type User = ReturnType<typeof userEvent.setup>;
 
 /** Types at the end of the name in the header, which its edit button opens, and applies it with Enter. */
 async function typeName(user: User, text: string): Promise<void> {
-  await user.click(screen.getByRole('button', {name: 'Edit intent name'}));
+  await user.click(screen.getByRole('button', {name: 'Edit authorization intent name'}));
   await user.type(screen.getByLabelText('Name'), `${text}{Enter}`);
 }
 
 /** Types at the end of the description in the header, which its edit button opens, and applies it with Ctrl+Enter. */
 async function typeDescription(user: User, text: string): Promise<void> {
-  await user.click(screen.getByRole('button', {name: 'Edit intent description'}));
+  await user.click(screen.getByRole('button', {name: 'Edit authorization intent description'}));
   await user.type(screen.getByLabelText('Description'), text);
   await user.keyboard('{Control>}{Enter}{/Control}');
 }
@@ -191,8 +191,8 @@ describe('AuthorizationDetailTypeEditPage', () => {
     expect(screen.queryByLabelText(/^Name/), 'the name is edited in the header').not.toBeInTheDocument();
     expect(screen.queryByLabelText('Description'), 'the description is edited in the header').not.toBeInTheDocument();
     expect(screen.queryByText('Danger zone'), 'deleting is on the Advanced tab').not.toBeInTheDocument();
-    expect(screen.getByLabelText('Intent ID')).toHaveValue('type-1');
-    expect(screen.getByLabelText('Intent ID')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('Authorization intent ID')).toHaveValue('type-1');
+    expect(screen.getByLabelText('Authorization intent ID')).toHaveAttribute('readonly');
     expect(screen.getByLabelText('Type identifier')).toHaveValue('payment_initiation');
     expect(screen.getByLabelText('Type identifier')).toHaveAttribute('readonly');
     expect(screen.queryByLabelText('Version'), 'the header shows the version').not.toBeInTheDocument();
@@ -226,7 +226,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
 
     expect(screen.queryByRole('tab', {name: 'Advanced'})).not.toBeInTheDocument();
 
-    expect(screen.queryByRole('button', {name: 'Edit intent name'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Edit authorization intent name'})).not.toBeInTheDocument();
   });
 
   it('saves an edited name with the whole type, then starts again from what was saved', async () => {
@@ -313,7 +313,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText');
 
     expect(screen.getByText('Quick copy')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Copy intent ID'}));
+    await user.click(screen.getByRole('button', {name: 'Copy authorization intent ID'}));
     expect(writeText).toHaveBeenCalledWith('type-1');
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Copied!');
 
@@ -347,7 +347,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
       expect.stringMatching(hint),
     );
     expect(version).toHaveAttribute('tabindex', '0');
-    act(() => screen.getByRole('button', {name: 'Edit intent description'}).focus());
+    act(() => screen.getByRole('button', {name: 'Edit authorization intent description'}).focus());
     await user.tab();
     expect(version).toHaveFocus();
     expect(await screen.findByRole('tooltip'), 'it shows on keyboard focus').toHaveTextContent(hint);
@@ -364,7 +364,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const {onError} = mockUpdate.mock.calls[0][1] as UpdateCallbacks;
     act(() => onError(Object.assign(new Error('bad'), {response: {status: 400, data: {code: 'RAR-1010'}}})));
 
-    const message = 'The type identifier of an intent cannot be changed.';
+    const message = 'The type identifier of an authorization intent cannot be changed.';
     expect(await screen.findByRole('tab', {name: /General/})).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', {name: /General Has problems/})).toBeInTheDocument();
     expect(screen.getByLabelText('Type identifier')).toHaveAttribute('aria-invalid', 'true');
@@ -396,7 +396,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
     await user.click(screen.getByRole('tab', {name: 'Schema'}));
-    await user.click(screen.getByRole('button', {name: 'Edit intent name'}));
+    await user.click(screen.getByRole('button', {name: 'Edit authorization intent name'}));
     fireEvent.change(screen.getByLabelText('Name'), {target: {value: 'x'.repeat(101)}});
     await user.keyboard('{Enter}');
 
@@ -431,7 +431,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    await user.click(screen.getByRole('button', {name: 'Edit intent name'}));
+    await user.click(screen.getByRole('button', {name: 'Edit authorization intent name'}));
     await user.clear(screen.getByLabelText('Name'));
     expect(screen.getByText('Enter a name.')).toBeInTheDocument();
     await user.keyboard('{Enter}');
@@ -439,12 +439,12 @@ describe('AuthorizationDetailTypeEditPage', () => {
     expect(screen.queryByLabelText('Name')).toBeNull();
     expect(screen.queryByText(UNSAVED)).toBeNull();
 
-    await user.click(screen.getByRole('button', {name: 'Edit intent name'}));
+    await user.click(screen.getByRole('button', {name: 'Edit authorization intent name'}));
     await user.type(screen.getByLabelText('Name'), ' v2{Escape}');
     expect(screen.getByRole('heading', {name: 'Payment initiation'})).toBeInTheDocument();
     expect(screen.queryByText(UNSAVED)).toBeNull();
 
-    await user.click(screen.getByRole('button', {name: 'Edit intent name'}));
+    await user.click(screen.getByRole('button', {name: 'Edit authorization intent name'}));
     await user.type(screen.getByLabelText('Name'), ' v2');
     await user.click(screen.getByRole('tab', {name: 'Schema'}));
     expect(
@@ -458,7 +458,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    await user.click(screen.getByRole('button', {name: 'Edit intent description'}));
+    await user.click(screen.getByRole('button', {name: 'Edit authorization intent description'}));
     expect(screen.getByLabelText('Description')).toHaveAttribute('placeholder', 'Add a description');
     await user.type(screen.getByLabelText('Description'), 'Pays once{Escape}');
     expect(screen.getByText('No description')).toBeInTheDocument();
@@ -528,14 +528,14 @@ describe('AuthorizationDetailTypeEditPage', () => {
       screen.getByRole('tab', {name: 'General'}).closest('[inert]'),
       'a value typed now would be lost when the form starts again from the saved type',
     ).not.toBeNull();
-    expect(screen.getByRole('button', {name: 'Edit intent name'})).toBeDisabled();
-    expect(screen.getByRole('button', {name: 'Edit intent description'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Edit authorization intent name'})).toBeDisabled();
+    expect(screen.getByRole('button', {name: 'Edit authorization intent description'})).toBeDisabled();
 
     const {onError} = mockUpdate.mock.calls[0][1] as UpdateCallbacks;
     act(() => onError(Object.assign(new Error('boom'), {response: {status: 500}})));
     expect(await screen.findByRole('button', {name: 'Save'})).toBeEnabled();
     expect(screen.getByRole('tab', {name: 'General'}).closest('[inert]')).toBeNull();
-    expect(screen.getByRole('button', {name: 'Edit intent description'})).toBeEnabled();
+    expect(screen.getByRole('button', {name: 'Edit authorization intent description'})).toBeEnabled();
   });
 
   it('does not count spaces around a value, or keywords in another order, as a change', async () => {
@@ -641,11 +641,11 @@ describe('AuthorizationDetailTypeEditPage', () => {
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
     expect(screen.getByText('This resource is read-only and cannot be modified.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Edit intent name'})).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Edit intent description'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Edit authorization intent name'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Edit authorization intent description'})).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', {name: 'Advanced'}), 'there is nothing to delete').not.toBeInTheDocument();
     expect(screen.queryByText('Danger zone')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Delete intent'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Delete authorization intent'})).not.toBeInTheDocument();
     expect(screen.getByRole('switch', {name: /Ask every time/})).toBeDisabled();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText');
     await user.click(screen.getByRole('button', {name: 'Copy type identifier'}));
@@ -671,7 +671,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     await user.click(screen.getByRole('tab', {name: 'Advanced'}));
     expect(screen.getByText('Danger zone')).toBeInTheDocument();
     expect(screen.getByText('Irreversible actions for this intent.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', {name: 'Delete intent'}));
+    await user.click(screen.getByRole('button', {name: 'Delete authorization intent'}));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Payment initiation')).toBeInTheDocument();
     expect(mockDelete).not.toHaveBeenCalled();
@@ -689,7 +689,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
     await user.click(screen.getByRole('tab', {name: 'Advanced'}));
-    await user.click(screen.getByRole('button', {name: 'Delete intent'}));
+    await user.click(screen.getByRole('button', {name: 'Delete authorization intent'}));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Cancel'}));
 
     expect(mockDelete).not.toHaveBeenCalled();
@@ -701,12 +701,12 @@ describe('AuthorizationDetailTypeEditPage', () => {
     loaded(undefined, Object.assign(new Error('raw not found'), {response: {status: 404, data: {code: 'RAR-1002'}}}));
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Intent not found.');
-    expect(screen.queryByText('Failed to load intent')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Authorization intent not found.');
+    expect(screen.queryByText('Failed to load authorization intent')).not.toBeInTheDocument();
     expect(screen.queryByText('raw not found')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Refresh'}), 'trying again does not find it').toBeNull();
-    await user.click(screen.getByRole('button', {name: 'Back to intents'}));
+    await user.click(screen.getByRole('button', {name: 'Back to authorization intents'}));
     expect(mockNavigate).toHaveBeenCalledWith('/authorization-detail-types');
   });
 
@@ -715,7 +715,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     loaded(undefined, Object.assign(new Error('raw failure'), {response: {status: 500}}));
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    expect(screen.getByText('Failed to load intent')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load authorization intent')).toBeInTheDocument();
     expect(screen.queryByText('raw failure')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Refresh'}));
     expect(mockRefetch).toHaveBeenCalled();
@@ -726,11 +726,11 @@ describe('AuthorizationDetailTypeEditPage', () => {
     loaded(undefined);
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Intent not found.');
-    expect(screen.queryByText('Failed to load intent')).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Authorization intent not found.');
+    expect(screen.queryByText('Failed to load authorization intent')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('Intents | ThunderID'));
-    await user.click(screen.getByRole('button', {name: 'Back to intents'}));
+    await waitFor(() => expect(document.title).toBe('Authorization intents | ThunderID'));
+    await user.click(screen.getByRole('button', {name: 'Back to authorization intents'}));
     expect(mockNavigate).toHaveBeenCalledWith('/authorization-detail-types');
   });
 
@@ -738,7 +738,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const user = userEvent.setup();
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
-    await user.click(screen.getByText('Back to intents'));
+    await user.click(screen.getByText('Back to authorization intents'));
     expect(mockNavigate).toHaveBeenCalledWith('/authorization-detail-types');
   });
 
@@ -747,7 +747,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     renderWithProviders(<AuthorizationDetailTypeEditPage />);
 
     await typeDescription(user, 'Pays once');
-    await user.click(screen.getByText('Back to intents'));
+    await user.click(screen.getByText('Back to authorization intents'));
 
     const dialog = screen.getByRole('dialog', {name: 'Discard unsaved changes?'});
     expect(dialog).toHaveTextContent('You have changes to this intent that are not saved.');
@@ -756,7 +756,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Pays once')).toBeInTheDocument();
 
-    await user.click(screen.getByText('Back to intents'));
+    await user.click(screen.getByText('Back to authorization intents'));
     await user.click(
       within(screen.getByRole('dialog', {name: 'Discard unsaved changes?'})).getByRole('button', {
         name: 'Discard changes',
@@ -881,7 +881,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     act(() => onError(Object.assign(new Error('gone'), {response: {status: 404, data: {code: 'RAR-1002'}}})));
 
     expect(
-      await screen.findByText('This intent no longer exists. It may have already been deleted.'),
+      await screen.findByText('This authorization intent no longer exists. It may have already been deleted.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Pays once'), 'the changes are kept').toBeInTheDocument();
   });
@@ -918,7 +918,7 @@ describe('AuthorizationDetailTypeEditPage', () => {
     const {onError} = mockUpdate.mock.calls[0][1] as UpdateCallbacks;
     act(() => onError(Object.assign(new Error('Network Error'), {code: 'ERR_NETWORK'})));
 
-    expect(await screen.findByText('Failed to save the intent. Please try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to save the authorization intent. Please try again.')).toBeInTheDocument();
     expect(screen.queryByText('Network Error')).toBeNull();
   });
 

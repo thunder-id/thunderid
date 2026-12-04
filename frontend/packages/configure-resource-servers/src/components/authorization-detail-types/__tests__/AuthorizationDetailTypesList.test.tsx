@@ -165,7 +165,7 @@ describe('AuthorizationDetailTypesList', () => {
 
     const {onError} = mockDelete.mock.calls[0][1] as {onError: (err: Error) => void};
     onError(new Error('boom'));
-    expect(await screen.findByText('Failed to delete the intent. Please try again.')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to delete the authorization intent. Please try again.')).toBeInTheDocument();
   });
 
   it('moves focus to the list once a deleted type is gone from it', async () => {
@@ -235,6 +235,6 @@ describe('AuthorizationDetailTypesList', () => {
     mockUseGetTypes.mockReturnValue({data: undefined, isLoading: false, error: new Error('down'), refetch: vi.fn()});
     renderWithProviders(<AuthorizationDetailTypesList />);
 
-    expect(screen.getByText('Failed to load intents')).toBeInTheDocument();
+    expect(screen.getByText('Failed to load authorization intents')).toBeInTheDocument();
   });
 });
