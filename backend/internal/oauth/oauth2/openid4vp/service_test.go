@@ -1503,6 +1503,7 @@ func newPIDBuilder(t *testing.T) *pidBuilder {
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 		SubjectKeyId:          []byte{5, 6, 7, 8},
+		DNSNames:              []string{"pid.bundesdruckerei.de"},
 	}
 	issuerDER, err := x509.CreateCertificate(rand.Reader, issuerTmpl, rootCert, &issuerKey.PublicKey, rootKey)
 	require.NoError(t, err)

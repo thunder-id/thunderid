@@ -265,6 +265,35 @@ func TestVerifyWrongAudienceFailsAtHolderBinding(t *testing.T) {
 	assert.ErrorIs(t, err, ErrKeyBindingClaims)
 }
 
+func TestVerifyEmptyExpectedNonceOrAudienceFails(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		mutate func(b *builder, opts *VerifyOptions)
+	}{
+		{"empty expected nonce", func(_ *builder, opts *VerifyOptions) { opts.ExpectedNonce = "" }},
+		{"empty expected audience", func(_ *builder, opts *VerifyOptions) { opts.ExpectedAudience = "" }},
+		{"empty expected and presented nonce", func(b *builder, opts *VerifyOptions) {
+			b.nonce = ""
+			opts.ExpectedNonce = ""
+		}},
+		{"empty expected and presented audience", func(b *builder, opts *VerifyOptions) {
+			b.audience = ""
+			opts.ExpectedAudience = ""
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newBuilder(t)
+			opts := defaultOpts(b)
+			tc.mutate(b, &opts)
+			p, err := Parse(b.build())
+			require.NoError(t, err)
+
+			_, err = Verify(p, opts)
+			assert.ErrorIs(t, err, ErrKeyBindingClaims)
+		})
+	}
+}
+
 func TestVerifyUntrustedIssuerFailsAtCredential(t *testing.T) {
 	b := newBuilder(t)
 	p, err := Parse(b.build())
