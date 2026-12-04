@@ -93,12 +93,12 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.eudi.untrusted_holder_issuer_description",
-			DefaultValue: "Sign-in requires a credential whose issuer matches its certificate",
+			DefaultValue: "No single issuer connection matches the credential chain, issuer and signing certificate",
 		},
 	}
 
-	// ErrorDefinitionNotForSignIn indicates the presentation definition names no subject claim, so it verifies
-	// presentations but cannot sign users in.
+	// ErrorDefinitionNotForSignIn indicates the issuers of the presentation definition share no single subject
+	// claim that it requires, so it verifies presentations but cannot sign users in.
 	ErrorDefinitionNotForSignIn = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "EUDI-1007",
@@ -108,7 +108,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.eudi.definition_not_for_sign_in_description",
-			DefaultValue: "Set a subject claim on the presentation definition to sign users in with it",
+			DefaultValue: "Every issuer connection must share one subject claim, and it must be a mandatory claim",
 		},
 	}
 
@@ -122,26 +122,28 @@ var (
 			DefaultValue: "Presentation definition trusts no issuer",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.eudi.definition_without_trusted_issuers_description",
-			DefaultValue: "Add a trusted issuer certificate to the presentation definition",
+			Key: "error.eudi.definition_without_trusted_issuers_description",
+			DefaultValue: "Point the presentation definition at credential issuer connections its " +
+				"organization unit can use",
 		},
 	}
 )
 
 // Sentinel errors returned by the verifier. HTTP-facing service errors live in error_constants.go.
 var (
-	ErrUntrustedIssuer       = errors.New("openid4vp: untrusted credential issuer")
-	ErrUnexpectedVCT         = errors.New("openid4vp: unexpected credential type (vct)")
-	ErrUnrequestedClaim      = errors.New("openid4vp: disclosed claim was not requested")
-	ErrMissingMandatoryClaim = errors.New("openid4vp: mandatory claim missing")
-	ErrInvalidSubjectClaim   = errors.New("openid4vp: subject claim missing or not a string")
-	ErrClaimValueNotAllowed  = errors.New("openid4vp: disclosed claim value not in the allowed set")
-	ErrInvalidPresentation   = errors.New("openid4vp: invalid presentation")
-	ErrInvalidResponse       = errors.New("openid4vp: invalid authorization response")
-	ErrPolicy                = errors.New("openid4vp: invalid verification policy")
-	ErrUnknownDefinition     = errors.New("openid4vp: unknown presentation definition")
-	ErrUnknownState          = errors.New("openid4vp: unknown or expired request state")
-	ErrStateMismatch         = errors.New("openid4vp: response state mismatch")
+	ErrUntrustedIssuer                 = errors.New("openid4vp: untrusted credential issuer")
+	ErrUnexpectedVCT                   = errors.New("openid4vp: unexpected credential type (vct)")
+	ErrUnrequestedClaim                = errors.New("openid4vp: disclosed claim was not requested")
+	ErrMissingMandatoryClaim           = errors.New("openid4vp: mandatory claim missing")
+	ErrInvalidSubjectClaim             = errors.New("openid4vp: subject claim missing or not a string")
+	ErrClaimValueNotAllowed            = errors.New("openid4vp: disclosed claim value not in the allowed set")
+	ErrInvalidPresentation             = errors.New("openid4vp: invalid presentation")
+	ErrInvalidResponse                 = errors.New("openid4vp: invalid authorization response")
+	ErrPolicy                          = errors.New("openid4vp: invalid verification policy")
+	ErrUnknownDefinition               = errors.New("openid4vp: unknown presentation definition")
+	ErrDefinitionWithoutTrustedIssuers = errors.New("openid4vp: definition has unresolved trusted issuers")
+	ErrUnknownState                    = errors.New("openid4vp: unknown or expired request state")
+	ErrStateMismatch                   = errors.New("openid4vp: response state mismatch")
 )
 
 // toServiceError maps an internal verifier error to a client-facing service error.
@@ -151,6 +153,8 @@ func toServiceError(err error) *tidcommon.ServiceError {
 		return &ErrorUnknownState
 	case errors.Is(err, ErrUnknownDefinition):
 		return &ErrorUnknownDefinition
+	case errors.Is(err, ErrDefinitionWithoutTrustedIssuers):
+		return &ErrorDefinitionWithoutTrustedIssuers
 	case errors.Is(err, ErrPolicy):
 		return &tidcommon.InternalServerError
 	case errors.Is(err, ErrInvalidResponse),

@@ -320,6 +320,27 @@ describe('ConnectionCreateWizardPage', () => {
     expect(navigateMock).toHaveBeenCalledWith('/connections/sms-gateway/sms-1');
   });
 
+  it('creates a credential issuer with its issuer, subject claim and certificates, and no outbound authentication', () => {
+    formExtraValues['credentialIssuer'] = 'https://issuer.example.gov';
+    formExtraValues['subjectClaim'] = 'personal_administrative_number';
+    formExtraValues['trustedCertificates'] = JSON.stringify([
+      {name: 'primary', certificate: '-----BEGIN CERTIFICATE-----'},
+    ]);
+    render(<ConnectionCreateWizardPage />);
+
+    selectTypeAndName('connection-type-option-vc-issuer', 'National ID');
+    expect(screen.getByTestId('stub-connection-form')).toHaveAttribute('data-show-authentication', 'false');
+    fireEvent.click(screen.getByTestId('wizard-create'));
+
+    expect(mutateMock.mock.calls[0][0]).toMatchObject({
+      name: 'National ID',
+      ouId: 'ou-root',
+      credentialIssuer: 'https://issuer.example.gov',
+      subjectClaim: 'personal_administrative_number',
+      trustedCertificates: [{name: 'primary', certificate: '-----BEGIN CERTIFICATE-----'}],
+    });
+  });
+
   it('creates an SMTP connection with the transport defaults and a numeric port', () => {
     render(<ConnectionCreateWizardPage />);
 
@@ -702,10 +723,11 @@ describe('ConnectionCreateWizardPage', () => {
     expect(screen.getByRole('progressbar', {name: 'Loading...'})).toBeInTheDocument();
   });
 
-  it('shows seven type cards including trusted-idp, policy decision point, email-smtp and http', () => {
+  it('shows eight type cards including trusted-idp, policy decision point, email-smtp, http and vc-issuer', () => {
     render(<ConnectionCreateWizardPage />);
 
-    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(7);
+    expect(screen.getAllByTestId(/^connection-type-option-/)).toHaveLength(8);
+    expect(screen.getByTestId('connection-type-option-vc-issuer')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-http')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-trusted-idp')).toBeInTheDocument();
     expect(screen.getByTestId('connection-type-option-policy-decision-point')).toBeInTheDocument();

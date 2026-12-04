@@ -29,8 +29,9 @@ type policy struct {
 
 // verifiedCredential is the raw output of an SD-JWT VC verification, before policy enforcement.
 type verifiedCredential struct {
+	// ConnectionID is the credential issuer connection whose certificates and issuer matched.
+	ConnectionID   string
 	Issuer         string
-	IssuerBound    bool
 	VCT            string
 	Claims         map[string]interface{}
 	DisclosedPaths []string
@@ -40,73 +41,85 @@ type verifiedCredential struct {
 type VerifiedPresentation struct {
 	// DefinitionID is the stable uuid of the presentation definition that was verified.
 	DefinitionID string
-	// Issuer is the issuer the definition's trust anchors authenticated: the credential's iss when its
-	// signing certificate names it, otherwise the issuer the certificate names. Empty when it names none.
+	// ConnectionID is the credential issuer connection that authenticated the credential.
+	ConnectionID string
+	// Issuer is the credential issuer of that connection.
 	Issuer string
-	// IssuerTrusted reports whether Issuer can key the holder's link at sign-in: the credential's iss is
-	// absent or names Issuer, and the link's connection id fits.
-	IssuerTrusted bool
 	// SubjectClaim names the claim whose value is Subject. It is empty when the definition cannot sign users in.
 	SubjectClaim string
-	Subject      string
-	Claims       map[string]interface{}
-}
-
-// maxLinkedConnectionIDLength bounds the connection id a link is recorded for, so the indexed name
-// "linkedIds.<connection id>" fits the entity identifier name column.
-const maxLinkedConnectionIDLength = 245
-
-// LinkedConnectionID returns the connection id that links a holder's subject to a local user. A subject
-// is unique only within the issuer that asserted it, and an issuer is trusted only by the definition whose
-// authorities verified it, so links are scoped per definition and issuer.
-func LinkedConnectionID(definitionID, issuer string) string {
-	return "openid4vp:" + definitionID + ":" + issuer
+	// Subject is the value of the subject claim, the holder's identifier within Issuer.
+	Subject string
+	Claims  map[string]interface{}
 }
 
 // LinkedSubject returns the subject a link records for a holder. The claim name keeps the values of one
-// subject claim from matching links recorded under another when a definition's subject claim changes.
+// subject claim from matching links recorded under another when a connection's subject claim changes.
 func LinkedSubject(claim, value string) string {
 	return claim + ":" + value
 }
 
-// subjectDeriver produces the authenticated subject for a verified presentation.
-type subjectDeriver func(*VerifiedPresentation) string
+// issuerTrust is a credential issuer connection the definition trusts.
+type issuerTrust struct {
+	connectionID string
+	// issuer is the connection's credential issuer identifier, which the leaf certificate must name and a
+	// credential's iss, when present, must equal.
+	issuer string
+	store  *trustAnchorStore
+}
 
 // presentationDefinition describes a single, named presentation request the verifier can serve.
 // Optional fields fall back to the engine defaults supplied by the Service.
 type presentationDefinition struct {
 	handle string
 	id     string
-	// subjectClaim names the claim that identifies the holder at sign-in; empty when the definition cannot
-	// sign users in.
-	subjectClaim  string
-	DCQL          dcqlConfig
-	policy        policy
-	DeriveSubject subjectDeriver
-	// trust holds the definition's trusted issuer certificates; nil when it has none.
-	trust *trustAnchorStore
+	// canSignIn reports whether the definition can sign users in, with subjectClaim naming the claim that
+	// identifies the holder.
+	canSignIn    bool
+	subjectClaim string
+	DCQL         dcqlConfig
+	policy       policy
+	// issuers are the resolved issuer connections; complete reports whether every trusted issuer resolved.
+	issuers  []issuerTrust
+	complete bool
 }
 
-// dtoToDefinition converts a managed presentation definition DTO into the verifier engine's representation.
+// dtoToDefinition converts a managed presentation definition DTO and its resolved issuers into the verifier
+// engine's representation.
 func dtoToDefinition(
-	dto presentation.PresentationDefinitionDTO, clientID string, enforceKB bool,
+	dto presentation.PresentationDefinitionDTO, resolved *presentation.ResolvedIssuers, clientID string,
+	enforceKB bool,
 ) (*presentationDefinition, error) {
-	trust, err := buildTrustStore(dto.TrustedAuthorities)
-	if err != nil {
-		return nil, err
+	issuers := make([]issuerTrust, 0, len(resolved.Issuers))
+	var keyIDs []string
+	keyIDsComplete := true
+	for _, conn := range resolved.Issuers {
+		trust, err := newIssuerTrust(conn)
+		if err != nil {
+			return nil, err
+		}
+		issuers = append(issuers, *trust)
+		ids := trust.store.keyIDs()
+		if ids == nil {
+			keyIDsComplete = false
+		}
+		for _, id := range ids {
+			if !slices.Contains(keyIDs, id) {
+				keyIDs = append(keyIDs, id)
+			}
+		}
+	}
+	if !keyIDsComplete {
+		keyIDs = nil
 	}
 	allClaims := dto.RequestedClaims
 	if len(allClaims) == 0 {
 		allClaims = slices.Concat(dto.MandatoryClaims, dto.OptionalClaims)
 	}
-	var keyIDs []string
-	if trust != nil {
-		keyIDs = trust.keyIDs()
-	}
 	return &presentationDefinition{
 		handle:       dto.Handle,
 		id:           dto.ID,
-		subjectClaim: dto.SubjectClaim,
+		canSignIn:    resolved.CanSignIn,
+		subjectClaim: resolved.SubjectClaim,
 		DCQL: dcqlConfig{
 			CredentialID:           dto.Handle,
 			VCT:                    dto.VCT,
@@ -122,8 +135,8 @@ func dtoToDefinition(
 			EnforceKeyBinding: enforceKB,
 			ClaimValues:       dto.ClaimValues,
 		},
-		DeriveSubject: subjectDeriverFor(dto.SubjectClaim),
-		trust:         trust,
+		issuers:  issuers,
+		complete: len(resolved.Issuers) == len(dto.TrustedIssuers),
 	}, nil
 }
 

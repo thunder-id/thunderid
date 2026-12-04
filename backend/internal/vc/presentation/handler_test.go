@@ -38,6 +38,7 @@ func (s *DefinitionHandlerTestSuite) TestNewDefinitionHandler() {
 
 func (s *DefinitionHandlerTestSuite) TestHandleCreateSuccess() {
 	body := `{"handle":"eudi-pid","vct":"urn:eudi:pid:1","ouId":"ou-1"}`
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: false}, nil)
 	s.service.EXPECT().CreatePresentationDefinition(mock.Anything, mock.Anything).RunAndReturn(
 		func(_ context.Context, dto *PresentationDefinitionDTO) (
 			*PresentationDefinitionDTO, *tidcommon.ServiceError,
@@ -80,6 +81,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleCreateWithoutOUIDIsLeftToTheServi
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleCreatePassesTheProject() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: false}, nil)
 	s.service.EXPECT().CreatePresentationDefinition(mock.Anything,
 		mock.MatchedBy(func(dto *PresentationDefinitionDTO) bool { return dto.ProjectID == "proj-1" })).
 		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v", ProjectID: "proj-1"}, nil)
@@ -142,6 +144,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleListServiceError() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleGetSuccess() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{CanSignIn: true}, nil)
 	s.service.EXPECT().GetPresentationDefinition(mock.Anything, "def-1").
 		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v"}, nil)
 
@@ -152,6 +155,21 @@ func (s *DefinitionHandlerTestSuite) TestHandleGetSuccess() {
 
 	s.Equal(http.StatusOK, rec.Code)
 	s.Contains(rec.Body.String(), "def-1")
+	s.Contains(rec.Body.String(), `"canSignIn":true`)
+}
+
+func (s *DefinitionHandlerTestSuite) TestHandleGetReportsCannotSignInWhenIssuersCannotBeResolved() {
+	s.service.EXPECT().GetPresentationDefinition(mock.Anything, "def-1").
+		Return(&PresentationDefinitionDTO{ID: "def-1", Handle: "h", VCT: "v"}, nil)
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(nil, &tidcommon.InternalServerError)
+
+	req := httptest.NewRequest(http.MethodGet, definitionsPath+"/def-1", nil)
+	req.SetPathValue("id", "def-1")
+	rec := httptest.NewRecorder()
+	s.handler.HandleGet(rec, req)
+
+	s.Equal(http.StatusOK, rec.Code)
+	s.Contains(rec.Body.String(), `"canSignIn":false`)
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleGetMissingID() {
@@ -176,6 +194,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleGetNotFound() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleUpdateSuccess() {
+	s.service.EXPECT().ResolveIssuers(mock.Anything, mock.Anything).Return(&ResolvedIssuers{}, nil)
 	s.service.EXPECT().UpdatePresentationDefinition(mock.Anything, "def-1", mock.Anything).RunAndReturn(
 		func(_ context.Context, id string, dto *PresentationDefinitionDTO) (
 			*PresentationDefinitionDTO, *tidcommon.ServiceError) {
@@ -257,15 +276,15 @@ func (s *DefinitionHandlerTestSuite) TestHandleDeleteServiceError() {
 
 func (s *DefinitionHandlerTestSuite) TestRequestToDTOSanitizes() {
 	dto := requestToDTO(&presentationDefinitionRequest{
-		Handle:             "  eudi-pid  ",
-		OUID:               "ou-1",
-		Name:               "  EUDI  ",
-		VCT:                " v ",
-		Format:             DefaultCredentialFormat,
-		RequestedClaims:    []string{" given_name ", "family_name"},
-		MandatoryClaims:    []string{"given_name"},
-		ClaimValues:        map[string][]string{" address.country ": {" DE ", "", "AT"}, "  ": {"x"}, "empty": {""}},
-		TrustedAuthorities: []TrustedAuthority{{Name: " root-a ", Certificate: " pem\r\n "}, {Name: "root-b"}},
+		Handle:          "  eudi-pid  ",
+		OUID:            "ou-1",
+		Name:            "  EUDI  ",
+		VCT:             " v ",
+		Format:          DefaultCredentialFormat,
+		RequestedClaims: []string{" given_name ", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		ClaimValues:     map[string][]string{" address.country ": {" DE ", "", "AT"}, "  ": {"x"}, "empty": {""}},
+		TrustedIssuers:  []string{" issuer-a ", "issuer-b"},
 	})
 
 	s.Equal("eudi-pid", dto.Handle)
@@ -275,7 +294,7 @@ func (s *DefinitionHandlerTestSuite) TestRequestToDTOSanitizes() {
 	s.Equal([]string{"DE", "AT"}, dto.ClaimValues["address.country"])
 	// Entry with blank path is dropped; entry with only-empty values is dropped.
 	s.Len(dto.ClaimValues, 1)
-	s.Equal([]TrustedAuthority{{Name: "root-a", Certificate: "pem"}, {Name: "root-b"}}, dto.TrustedAuthorities)
+	s.Equal([]string{"issuer-a", "issuer-b"}, dto.TrustedIssuers)
 }
 
 func (s *DefinitionHandlerTestSuite) TestSanitizeStrings() {

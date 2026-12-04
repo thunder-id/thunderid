@@ -6,6 +6,8 @@ package sample
 
 import (
 	"bufio"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"os"
@@ -228,19 +230,16 @@ func runWithResult(
 		return nil, "", "", fmt.Errorf("could not read env file: %w", err)
 	}
 
-	// Stop the product. The REPL may have moved it off the default port after a
-	// conflict, so every port operation below follows opts.Port when it is set, and
+	// The REPL may have moved the product off the default port after a conflict,
+	// so every port operation below follows opts.Port when it is set, and
 	// otherwise the configured port — the one the server actually binds.
 	port := opts.Port
 	if port <= 0 {
 		port = setup.ServerPort(installPath)
 	}
-	progress("Stopping " + product.Name + "...")
-	if err := setup.FreePort(port, 15*time.Second); err != nil {
-		return nil, "", "", fmt.Errorf("could not stop %s on port %d: %w", product.Name, port, err)
-	}
 
-	// Find ThunderID root and write resource files.
+	// Find ThunderID root and read the signing certificate before stopping the
+	// product, so a failure here leaves it running.
 	thunderRoot, err := setup.FindThunderRoot(installPath)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("could not find %s root: %w", product.Name, err)
@@ -248,6 +247,15 @@ func runWithResult(
 	if err := setSkyPassIssuerCertificate(vars, thunderRoot); err != nil {
 		return nil, "", "", fmt.Errorf("could not read the credential signing certificate: %w", err)
 	}
+	if err := setSkyPassCredentialIssuer(vars, thunderRoot, port); err != nil {
+		return nil, "", "", fmt.Errorf("could not read the credential signing certificate: %w", err)
+	}
+
+	progress("Stopping " + product.Name + "...")
+	if err := setup.FreePort(port, 15*time.Second); err != nil {
+		return nil, "", "", fmt.Errorf("could not stop %s on port %d: %w", product.Name, port, err)
+	}
+
 	progress("Writing wayfinder resources...")
 	if err := writeResources(configYAML, vars, thunderRoot); err != nil {
 		return nil, "", "", fmt.Errorf("could not write resources: %w", err)
@@ -451,8 +459,8 @@ func writeResources(yamlPath string, vars map[string]string, thunderRoot string)
 }
 
 // setSkyPassIssuerCertificate fills SKYPASS_ISSUER_CERTIFICATE, which the Wayfinder thunderid.env
-// ships empty, with the server's credential signing certificate, so the Sky Pass presentation
-// definition trusts the passes this server issues. The bundle reads the value inside a
+// ships empty, with the server's credential signing certificate, so the Sky Pass credential issuer
+// connection trusts the passes this server issues. The bundle reads the value inside a
 // double-quoted YAML string, so the PEM line breaks are written as \n escapes.
 func setSkyPassIssuerCertificate(vars map[string]string, thunderRoot string) error {
 	const key = "SKYPASS_ISSUER_CERTIFICATE"
@@ -465,6 +473,40 @@ func setSkyPassIssuerCertificate(vars map[string]string, thunderRoot string) err
 	}
 	cert := strings.TrimSpace(strings.ReplaceAll(string(pem), "\r", ""))
 	vars[key] = strings.ReplaceAll(cert, "\n", `\n`)
+	return nil
+}
+
+// setSkyPassCredentialIssuer fills SKYPASS_CREDENTIAL_ISSUER, which the Wayfinder thunderid.env
+// ships as https://localhost:8090, with the https URI SAN of the server's credential signing
+// certificate, the public URL the server issues passes as. A certificate without one falls back to
+// the URL of the port the server starts on. A value the operator changed is left alone.
+func setSkyPassCredentialIssuer(vars map[string]string, thunderRoot string, port int) error {
+	const key = "SKYPASS_CREDENTIAL_ISSUER"
+	if value, ok := vars[key]; !ok || (value != "" && value != "https://localhost:8090") {
+		return nil
+	}
+	pemBytes, err := os.ReadFile(filepath.Join(thunderRoot, "config", "certs", "ecdsa-signing.cert"))
+	if err != nil {
+		return err
+	}
+	vars[key] = fmt.Sprintf("https://localhost:%d", port)
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return nil
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return nil
+	}
+	for _, uri := range cert.URIs {
+		if uri.Scheme == "https" {
+			if uri.Path == "/" {
+				uri.Path = ""
+			}
+			vars[key] = uri.String()
+			break
+		}
+	}
 	return nil
 }
 

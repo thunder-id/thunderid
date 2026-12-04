@@ -2,14 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {ProjectScopeProvider} from '@thunderid/contexts';
-import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
+import {fireEvent, render, screen} from '@thunderid/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import VerifiablePresentationCreatePage from '../VerifiablePresentationCreatePage';
 
-const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit, mockMutate} = vi.hoisted(() => ({
+const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit, mockMutate, mockCreateState} = vi.hoisted(() => ({
   mockUseHasMultipleOUs: vi.fn(),
   mockUseGetOrganizationUnit: vi.fn(),
   mockMutate: vi.fn(),
+  mockCreateState: {error: null as Error | null},
 }));
 
 vi.mock('react-router', async () => {
@@ -84,11 +85,30 @@ vi.mock('../../components/PresentationClaimsEditor', () => ({
   ),
 }));
 
-vi.mock('../../api/useCreateVerifiablePresentation', () => ({
-  default: () => ({mutate: mockMutate, isPending: false, isError: false, reset: vi.fn()}),
+vi.mock('../../components/TrustedIssuerPicker', () => ({
+  default: ({value, error, onChange}: {value: string[]; error?: string; onChange: (ids: string[]) => void}) => (
+    <div>
+      <span data-testid="picked-issuers">{value.join(',')}</span>
+      {error && <span data-testid="issuer-error">{error}</span>}
+      <button type="button" onClick={() => onChange(['issuer-a', 'issuer-b'])}>
+        pick issuers
+      </button>
+      <button type="button" onClick={() => onChange([])}>
+        clear issuers
+      </button>
+    </div>
+  ),
 }));
 
-const PEM = ['-----BEGIN CERTIFICATE-----', 'MIIBszCCAVmgAwIBAgIUQm9ndXNDZXJ0', '-----END CERTIFICATE-----'].join('\n');
+vi.mock('../../api/useCreateVerifiablePresentation', () => ({
+  default: () => ({
+    mutate: mockMutate,
+    isPending: false,
+    isError: mockCreateState.error !== null,
+    error: mockCreateState.error,
+    reset: vi.fn(),
+  }),
+}));
 
 function renderInProject(): void {
   render(
@@ -106,33 +126,25 @@ function goToClaimsStep(): void {
   fireEvent.click(screen.getByRole('button', {name: 'fill claims'}));
 }
 
-async function addCertificate(certificateName: string): Promise<void> {
-  fireEvent.click(screen.getByRole('button', {name: 'Add certificate'}));
-  const dialog = await screen.findByRole('dialog');
-  fireEvent.change(document.getElementById('vp-trusted-certificate-name')!, {target: {value: certificateName}});
-  fireEvent.change(document.getElementById('vp-trusted-certificate-pem')!, {target: {value: PEM}});
-  fireEvent.click(within(dialog).getByRole('button', {name: 'Add'}));
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-}
-
-/** Moves from the claims step to the trusted issuer step, adds a certificate, and creates the definition. */
-async function addCertificateAndCreate(): Promise<Record<string, unknown>> {
+/** Moves from the claims step to the trusted issuer step, picks issuers, and creates the definition. */
+function pickIssuersAndCreate(): Record<string, unknown> {
   fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
-  await addCertificate('Issuer CA');
+  fireEvent.click(screen.getByRole('button', {name: 'pick issuers'}));
   fireEvent.click(screen.getByRole('button', {name: 'Create'}));
 
   return mockMutate.mock.calls[0][0] as Record<string, unknown>;
 }
 
-async function createFromNameStep(): Promise<Record<string, unknown>> {
+function createFromNameStep(): Record<string, unknown> {
   goToClaimsStep();
 
-  return addCertificateAndCreate();
+  return pickIssuersAndCreate();
 }
 
 describe('VerifiablePresentationCreatePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCreateState.error = null;
     mockUseHasMultipleOUs.mockReturnValue({
       hasMultipleOUs: true,
       isLoading: false,
@@ -151,18 +163,18 @@ describe('VerifiablePresentationCreatePage', () => {
     expect(screen.getByTestId('ou-step')).not.toHaveAttribute('data-project-id');
   });
 
-  it('creates the definition in the picked organization unit outside a project', async () => {
+  it('creates the definition in the picked organization unit outside a project', () => {
     render(<VerifiablePresentationCreatePage />);
 
     fireEvent.click(screen.getByRole('button', {name: 'pick ou'}));
     fireEvent.click(screen.getByRole('button', {name: 'ou continue'}));
-    const request = await createFromNameStep();
+    const request = createFromNameStep();
 
     expect(request).toMatchObject({handle: 'pid', ouId: 'ou-picked'});
     expect(request).not.toHaveProperty('projectId');
   });
 
-  it('skips the organization unit step inside a project that has no organization units', async () => {
+  it('skips the organization unit step inside a project that has no organization units', () => {
     mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
     renderInProject();
 
@@ -170,7 +182,7 @@ describe('VerifiablePresentationCreatePage', () => {
     expect(screen.queryByTestId('ou-step')).not.toBeInTheDocument();
     expect(screen.queryByTestId('navigate')).not.toBeInTheDocument();
 
-    const request = await createFromNameStep();
+    const request = createFromNameStep();
     expect(request).toMatchObject({handle: 'pid', projectId: 'project-1'});
     expect(request).not.toHaveProperty('ouId');
   });
@@ -181,23 +193,23 @@ describe('VerifiablePresentationCreatePage', () => {
     expect(screen.getByTestId('ou-step')).toHaveAttribute('data-project-id', 'project-1');
   });
 
-  it('creates the definition in the system organization unit the picker selects', async () => {
+  it('creates the definition in the system organization unit the picker selects', () => {
     renderInProject();
 
     fireEvent.click(screen.getByRole('button', {name: 'pick system ou'}));
     fireEvent.click(screen.getByRole('button', {name: 'ou continue'}));
     expect(screen.getByTestId('ou-name')).toHaveTextContent('Default');
-    const request = await createFromNameStep();
+    const request = createFromNameStep();
 
     expect(request).toMatchObject({handle: 'pid', projectId: 'project-1', ouId: 'system-ou'});
   });
 
-  it('creates the definition in the picked project organization unit', async () => {
+  it('creates the definition in the picked project organization unit', () => {
     renderInProject();
 
     fireEvent.click(screen.getByRole('button', {name: 'pick ou'}));
     fireEvent.click(screen.getByRole('button', {name: 'ou continue'}));
-    const request = await createFromNameStep();
+    const request = createFromNameStep();
 
     expect(request).toMatchObject({handle: 'pid', projectId: 'project-1', ouId: 'ou-picked'});
   });
@@ -208,68 +220,62 @@ describe('VerifiablePresentationCreatePage', () => {
     expect(screen.getByTestId('navigate')).toHaveAttribute('data-to', '/verifiable-presentations');
   });
 
-  it('creates a definition that cannot sign in by default', async () => {
-    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
-    renderInProject();
-    goToClaimsStep();
-
-    expect(screen.getByRole('switch', {name: 'Allow sign-in using this definition'})).not.toBeChecked();
-    expect(await addCertificateAndCreate()).toMatchObject({subjectClaim: undefined});
-  });
-
-  it('requires a subject claim once sign-in is allowed and sends it', async () => {
-    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
-    renderInProject();
-    goToClaimsStep();
-
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
-    expect(screen.getByText('Pick a subject claim.')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Continue'})).toBeDisabled();
-
-    fireEvent.mouseDown(screen.getByRole('combobox', {name: /Subject claim/}));
-    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', {name: 'given_name'}));
-
-    expect(await addCertificateAndCreate()).toMatchObject({subjectClaim: 'given_name'});
-  });
-
-  it('clears the subject claim when sign-in is turned off', async () => {
-    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
-    renderInProject();
-    goToClaimsStep();
-
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
-    fireEvent.mouseDown(screen.getByRole('combobox', {name: /Subject claim/}));
-    fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', {name: 'given_name'}));
-    fireEvent.click(screen.getByRole('switch', {name: 'Allow sign-in using this definition'}));
-
-    expect(await addCertificateAndCreate()).toMatchObject({subjectClaim: undefined});
-  });
-
-  it('blocks create until a trusted issuer certificate is added and sends the certificates', async () => {
+  it('blocks create until a trusted issuer is picked and sends the issuer IDs', () => {
     mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
     renderInProject();
     goToClaimsStep();
     fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
 
-    expect(screen.getByText('Add at least one trusted issuer certificate.')).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
 
-    await addCertificate('Removed CA');
-    fireEvent.click(screen.getByRole('button', {name: 'Remove certificate Removed CA'}));
+    fireEvent.click(screen.getByRole('button', {name: 'pick issuers'}));
+    fireEvent.click(screen.getByRole('button', {name: 'clear issuers'}));
     expect(screen.getByRole('button', {name: 'Create'})).toBeDisabled();
 
-    await addCertificate('Issuer CA');
-    await addCertificate('Root CA');
-    const list = screen.getByRole('list', {name: 'Trusted issuer certificates'});
-    expect(within(list).getByText('Issuer CA')).toBeInTheDocument();
-    expect(within(list).queryByText('Unsaved')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'pick issuers'}));
     fireEvent.click(screen.getByRole('button', {name: 'Create'}));
 
     const request = mockMutate.mock.calls[0][0] as Record<string, unknown>;
-    expect(request.trustedAuthorities).toEqual([
-      {name: 'Issuer CA', certificate: PEM},
-      {name: 'Root CA', certificate: PEM},
-    ]);
-    expect(request).not.toHaveProperty('enforceTrustedIssuer');
+    expect(request.trustedIssuers).toEqual(['issuer-a', 'issuer-b']);
+    expect(request).not.toHaveProperty('trustedAuthorities');
+    expect(request).not.toHaveProperty('subjectClaim');
+  });
+
+  it('shows an issuer refusal under the picker instead of the page alert', () => {
+    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
+    mockCreateState.error = Object.assign(new Error('refused'), {
+      response: {data: {code: 'VP-2025', description: {params: {}}}},
+    });
+    renderInProject();
+    goToClaimsStep();
+    fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(screen.getByTestId('issuer-error')).toHaveTextContent('use different subject claims');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('shows an issuer refusal above the step once the user leaves the issuer step', () => {
+    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
+    mockCreateState.error = Object.assign(new Error('refused'), {
+      response: {data: {code: 'VP-2025', description: {params: {}}}},
+    });
+    renderInProject();
+    goToClaimsStep();
+    fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Back'}));
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.queryByTestId('issuer-error')).not.toBeInTheDocument();
+  });
+
+  it('shows any other create failure above the step', () => {
+    mockUseHasMultipleOUs.mockReturnValue({hasMultipleOUs: false, isLoading: false, ouList: []});
+    mockCreateState.error = Object.assign(new Error('refused'), {response: {data: {code: 'VP-2003'}}});
+    renderInProject();
+    goToClaimsStep();
+    fireEvent.click(screen.getByRole('button', {name: 'Continue'}));
+
+    expect(screen.getByRole('alert')).toHaveTextContent('same handle already exists');
+    expect(screen.queryByTestId('issuer-error')).not.toBeInTheDocument();
   });
 });

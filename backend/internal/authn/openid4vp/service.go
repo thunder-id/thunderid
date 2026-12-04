@@ -13,7 +13,7 @@ import (
 	"time"
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
-	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -41,6 +41,7 @@ type openid4vpService struct {
 	cfg            serviceConfig
 	store          openID4VPStoreInterface
 	defStore       presentation.PresentationDefinitionServiceInterface
+	idpService     idp.IDPServiceInterface
 	clientID       string
 	cryptoProvider providers.RuntimeCryptoProvider
 	signingKeyRef  providers.KeyRef
@@ -55,11 +56,13 @@ type openid4vpService struct {
 func newOpenID4VPService(
 	cfg serviceConfig, store openID4VPStoreInterface, clientID string,
 	cryptoProvider providers.RuntimeCryptoProvider, signingKeyRef providers.KeyRef, signingAlg string, x5c []string,
-	defStore presentation.PresentationDefinitionServiceInterface,
+	defStore presentation.PresentationDefinitionServiceInterface, idpService idp.IDPServiceInterface,
 	jwtSvc jwt.JWTServiceInterface, issuerURL string,
 ) (*openid4vpService, error) {
-	if store == nil || clientID == "" || cryptoProvider == nil || defStore == nil {
-		return nil, fmt.Errorf("%w: store, client id, crypto provider and definition store are required", ErrPolicy)
+	if store == nil || clientID == "" || cryptoProvider == nil || defStore == nil || idpService == nil {
+		return nil, fmt.Errorf(
+			"%w: store, client id, crypto provider, definition store and identity provider service are required",
+			ErrPolicy)
 	}
 	if cfg.RequestURIBase == "" || cfg.ResponseURIBase == "" {
 		return nil, fmt.Errorf("%w: request_uri and response_uri base URLs are required", ErrPolicy)
@@ -68,6 +71,7 @@ func newOpenID4VPService(
 		cfg:            cfg,
 		store:          store,
 		defStore:       defStore,
+		idpService:     idpService,
 		clientID:       clientID,
 		cryptoProvider: cryptoProvider,
 		signingKeyRef:  signingKeyRef,
@@ -87,12 +91,7 @@ func (s *openid4vpService) Initiate(
 	if err != nil {
 		return nil, toServiceError(err)
 	}
-	// A definition stored before trusted issuers became mandatory would show a request that every
-	// presentation then fails.
-	if def.trust == nil {
-		return nil, &ErrorDefinitionWithoutTrustedIssuers
-	}
-	if forSignIn && def.subjectClaim == "" {
+	if forSignIn && !def.canSignIn {
 		return nil, &ErrorDefinitionNotForSignIn
 	}
 	init, err := s.initiate(ctx, def)
@@ -169,10 +168,8 @@ func (s *openid4vpService) GetResult(ctx context.Context, state string) (*Reques
 			"verifier":        s.clientID,
 		}
 		// A subject is unique only within its issuer, and iss is the verifier's own, so the issuer the
-		// trust anchors authenticated goes into the token beside it.
-		if rs.Result.Issuer != "" {
-			claims["credential_issuer"] = rs.Result.Issuer
-		}
+		// matched connection authenticated goes into the token beside it.
+		claims["credential_issuer"] = rs.Result.Issuer
 		if rs.Result.Subject != "" {
 			claims["subject"] = rs.Result.Subject
 		}
@@ -191,33 +188,34 @@ func (s *openid4vpService) GetResult(ctx context.Context, state string) (*Reques
 	return rs, nil
 }
 
-// Authenticate converts a verified presentation credential into an AuthnResult.
-func (s *openid4vpService) Authenticate(_ context.Context, cred *authncommon.OpenID4VPCredential) (
+// Authenticate converts a verified presentation credential into a federated AuthnResult of its issuer connection.
+func (s *openid4vpService) Authenticate(ctx context.Context, cred *authncommon.OpenID4VPCredential) (
 	*authncommon.AuthnResult, *tidcommon.ServiceError) {
 	if cred == nil {
 		return nil, &tidcommon.InternalServerError
 	}
-	if !cred.IssuerTrusted || cred.DefinitionID == "" {
+	if cred.ConnectionID == "" {
 		return nil, &ErrorUntrustedHolderIssuer
 	}
 	if cred.Subject == "" {
 		return nil, &ErrorNoHolderIdentifier
 	}
 
-	claims := make(map[string]interface{}, len(cred.Claims))
-	for k, v := range cred.Claims {
-		claims[k] = v
+	conn, svcErr := s.idpService.GetIdentityProvider(ctx, cred.ConnectionID)
+	if svcErr != nil {
+		if svcErr.Type == tidcommon.ClientErrorType {
+			return nil, &ErrorUntrustedHolderIssuer
+		}
+		s.logger.Error(ctx, "Failed to get the credential issuer connection", log.String("code", svcErr.Code))
+		return nil, &tidcommon.InternalServerError
+	}
+	if conn == nil || conn.Type != providers.IDPTypeVCIssuer {
+		return nil, &ErrorUntrustedHolderIssuer
 	}
 
-	// The holder resolves through the link recorded for the issuer's subject under the definition that
-	// trusted the issuer, like a federated sign-in.
-	return &authncommon.AuthnResult{
-		Token: map[string]interface{}{
-			authnprovidercm.UserAttributeFederatedIdpID: LinkedConnectionID(cred.DefinitionID, cred.Issuer),
-			authnprovidercm.UserAttributeSub:            cred.Subject,
-		},
-		AuthenticatedClaims: claims,
-	}, nil
+	// The holder resolves through the link recorded for the issuer's subject under the connection, like a
+	// federated sign-in.
+	return authncommon.BuildFederatedAuthResult(conn, cred.Subject, cred.Claims), nil
 }
 
 // resolveDefinition fetches the presentation definition by handle and builds its engine representation.
@@ -232,9 +230,18 @@ func (s *openid4vpService) resolveDefinition(
 		}
 		return nil, fmt.Errorf("failed to resolve presentation definition %q", definitionID)
 	}
-	def, err := dtoToDefinition(*dto, s.clientID, s.cfg.EnforceKeyBinding)
+	resolved, svcErr := s.defStore.ResolveIssuers(security.WithRuntimeContext(ctx), dto)
+	if svcErr != nil {
+		return nil, fmt.Errorf("failed to resolve the issuers of presentation definition %q", definitionID)
+	}
+	def, err := dtoToDefinition(*dto, resolved, s.clientID, s.cfg.EnforceKeyBinding)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve presentation definition %q: %w", definitionID, err)
+	}
+	// A definition whose issuers are gone would show a request that every presentation then fails. Pending
+	// requests resolve it again, so one started before an issuer went away is refused too.
+	if len(def.issuers) == 0 || !def.complete {
+		return nil, fmt.Errorf("%w: %q", ErrDefinitionWithoutTrustedIssuers, definitionID)
 	}
 	return def, nil
 }

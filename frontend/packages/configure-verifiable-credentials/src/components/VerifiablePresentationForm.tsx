@@ -36,17 +36,18 @@ import {
 } from 'react';
 import {useTranslation} from 'react-i18next';
 import ClaimsEditor from './PresentationClaimsEditor';
-import PresentationSignInCard from './PresentationSignInCard';
-import TrustedIssuerCertificates from './TrustedIssuerCertificates';
+import TrustedIssuerPicker from './TrustedIssuerPicker';
+import {MAX_TRUSTED_ISSUERS} from '../models/credential-issuer';
 import {
   claimRowsToRequest,
   definitionToClaimRows,
   findDuplicateClaimNames,
-  isSignInValid,
   type ClaimRow,
 } from '../models/presentation-claims';
-import type {CreateVerifiablePresentationRequest, TrustedAuthorityInput} from '../models/presentation-requests';
+import type {CreateVerifiablePresentationRequest} from '../models/presentation-requests';
 import type {VerifiablePresentation} from '../models/vp';
+
+const ISSUER_TRUST_TAB = 3;
 
 export interface VerifiablePresentationFormProps {
   initial?: VerifiablePresentation;
@@ -65,6 +66,8 @@ export interface VerifiablePresentationFormProps {
   readOnly?: boolean;
   /** Inline error to show above the save/reset actions when the last save attempt failed. */
   error?: string;
+  /** The part of the last save error that concerns the trusted issuers, shown under the issuer picker. */
+  issuerError?: string;
   /** Called whenever a field changes, so a stale save error can be cleared. */
   onErrorClear?: () => void;
 }
@@ -89,14 +92,6 @@ function TabPanel({children, value, index, disabled = false}: TabPanelProps): JS
 }
 
 /**
- * Seeds the trusted issuer certificate entries from a stored definition. Stored entries carry only
- * their name, since the server never returns a certificate.
- */
-function toTrustedAuthorityInputs(initial?: VerifiablePresentation): TrustedAuthorityInput[] {
-  return (initial?.trustedAuthorities ?? []).map((name: string): TrustedAuthorityInput => ({name}));
-}
-
-/**
  * Tabbed create/edit form for an OpenID4VP presentation definition: a General
  * tab (identity + credential type) and a Claims tab (the unified claim editor).
  */
@@ -112,6 +107,7 @@ export default function VerifiablePresentationForm({
   onDelete = undefined,
   readOnly = false,
   error = undefined,
+  issuerError = undefined,
   onErrorClear = undefined,
 }: VerifiablePresentationFormProps): JSX.Element {
   const {t} = useTranslation('verifiable-presentations');
@@ -120,30 +116,20 @@ export default function VerifiablePresentationForm({
   const {hasMultipleOUs, ouList} = useHasMultipleOUs();
 
   const [tab, setTab] = useState<number>(0);
+  const [shownIssuerError, setShownIssuerError] = useState<string | undefined>(undefined);
+  // An issuer refusal shows under the picker, so bring that tab forward when one arrives (state-during-render).
+  if (issuerError !== shownIssuerError) {
+    setShownIssuerError(issuerError);
+    if (issuerError) {
+      setTab(ISSUER_TRUST_TAB);
+    }
+  }
   const [handle, setHandle] = useState<string>(initial?.handle ?? '');
   const [ouId, setOuId] = useState<string>(initial?.ouId ?? '');
   const [vct, setVct] = useState<string>(initial?.vct ?? '');
   const [format, setFormat] = useState<string>(initial?.format ?? 'dc+sd-jwt');
   const [claims, setClaims] = useState<ClaimRow[]>(definitionToClaimRows(initial));
-  const [trustedAuthorities, setTrustedAuthorities] = useState<TrustedAuthorityInput[]>(
-    toTrustedAuthorityInputs(initial),
-  );
-  const [subjectClaim, setSubjectClaim] = useState<string>(initial?.subjectClaim ?? '');
-  const [signInTurnedOn, setSignInTurnedOn] = useState<boolean>(false);
-  const allowSignIn = signInTurnedOn || subjectClaim !== '';
-
-  // Once a save succeeds the new certificates are stored on the server, so keep only their names: a
-  // name-only entry keeps the stored certificate, and it matches the refreshed definition so the form
-  // is no longer dirty (state-during-render, not an effect).
-  const [wasSubmitting, setWasSubmitting] = useState<boolean>(submitting);
-  if (submitting !== wasSubmitting) {
-    setWasSubmitting(submitting);
-    if (!submitting && !error) {
-      setTrustedAuthorities((prev: TrustedAuthorityInput[]) =>
-        prev.map(({name: certificateName}: TrustedAuthorityInput): TrustedAuthorityInput => ({name: certificateName})),
-      );
-    }
-  }
+  const [trustedIssuers, setTrustedIssuers] = useState<string[]>(initial?.trustedIssuers ?? []);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -176,8 +162,8 @@ export default function VerifiablePresentationForm({
     vct.trim() !== '' &&
     effectiveOuId !== '' &&
     Object.keys(duplicateClaimNames).length === 0 &&
-    isSignInValid(allowSignIn, subjectClaim, claims) &&
-    trustedAuthorities.length > 0;
+    trustedIssuers.length > 0 &&
+    trustedIssuers.length <= MAX_TRUSTED_ISSUERS;
 
   const snapshot = (
     h: string,
@@ -187,8 +173,7 @@ export default function VerifiablePresentationForm({
     v: string,
     f: string,
     cl: ClaimRow[],
-    authorities: TrustedAuthorityInput[],
-    subject: string,
+    issuers: string[],
   ): string =>
     JSON.stringify({
       handle: h.trim(),
@@ -198,8 +183,7 @@ export default function VerifiablePresentationForm({
       vct: v.trim(),
       format: f.trim(),
       ...claimRowsToRequest(cl),
-      trustedAuthorities: authorities,
-      subjectClaim: subject,
+      trustedIssuers: issuers,
     });
   const initialSnapshot = useMemo(
     () =>
@@ -211,14 +195,12 @@ export default function VerifiablePresentationForm({
         initial?.vct ?? '',
         initial?.format ?? 'dc+sd-jwt',
         definitionToClaimRows(initial),
-        toTrustedAuthorityInputs(initial),
-        initial?.subjectClaim ?? '',
+        initial?.trustedIssuers ?? [],
       ),
     [initial],
   );
   const dirty =
-    snapshot(handle, effectiveOuId, name, description, vct, format, claims, trustedAuthorities, subjectClaim) !==
-    initialSnapshot;
+    snapshot(handle, effectiveOuId, name, description, vct, format, claims, trustedIssuers) !== initialSnapshot;
 
   const handleSubmit = (): void => {
     onSubmit({
@@ -229,8 +211,7 @@ export default function VerifiablePresentationForm({
       vct: vct.trim(),
       format: format.trim() || undefined,
       ...claimRowsToRequest(claims),
-      trustedAuthorities,
-      subjectClaim: subjectClaim || undefined,
+      trustedIssuers,
     });
   };
 
@@ -242,22 +223,8 @@ export default function VerifiablePresentationForm({
     setVct(initial?.vct ?? '');
     setFormat(initial?.format ?? 'dc+sd-jwt');
     setClaims(definitionToClaimRows(initial));
-    setTrustedAuthorities(toTrustedAuthorityInputs(initial));
-    setSubjectClaim(initial?.subjectClaim ?? '');
-    setSignInTurnedOn(false);
+    setTrustedIssuers(initial?.trustedIssuers ?? []);
     onErrorClear?.();
-  };
-
-  const handleAddCertificate = (entry: TrustedAuthorityInput): void => {
-    onErrorClear?.();
-    setTrustedAuthorities((prev: TrustedAuthorityInput[]) => [...prev, entry]);
-  };
-
-  const handleRemoveCertificate = (certificateName: string): void => {
-    onErrorClear?.();
-    setTrustedAuthorities((prev: TrustedAuthorityInput[]) =>
-      prev.filter((entry: TrustedAuthorityInput) => entry.name !== certificateName),
-    );
   };
 
   const text = (
@@ -287,11 +254,11 @@ export default function VerifiablePresentationForm({
 
   return (
     <Stack spacing={3}>
-      {definitionId && trustedAuthorities.length === 0 && (
+      {definitionId && trustedIssuers.length === 0 && (
         <Alert severity="warning">
           {t(
-            'form.issuerTrust.certificates.missing',
-            'Add a trusted issuer certificate under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
+            'form.issuerTrust.missing',
+            'Add a trusted issuer under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
           )}
         </Alert>
       )}
@@ -492,44 +459,33 @@ export default function VerifiablePresentationForm({
               setClaims(rows);
             }}
           />
-          <PresentationSignInCard
-            claims={claims}
-            allowSignIn={allowSignIn}
-            subjectClaim={subjectClaim}
-            onAllowSignInChange={(on: boolean): void => {
-              onErrorClear?.();
-              setSignInTurnedOn(on);
-              if (!on) setSubjectClaim('');
-            }}
-            onSubjectClaimChange={(claim: string): void => {
-              onErrorClear?.();
-              setSubjectClaim(claim);
-            }}
-            storedSubjectClaim={initial?.subjectClaim}
-          />
         </Stack>
       </TabPanel>
 
-      <TabPanel value={tab} index={3} disabled={readOnly}>
+      <TabPanel value={tab} index={ISSUER_TRUST_TAB} disabled={readOnly}>
         <SettingsCard title={t('form.issuerTrust.title')} description={t('form.issuerTrust.description')}>
           <Stack spacing={2}>
-            <Box>
-              <FormLabel sx={{fontWeight: 600, fontSize: (theme) => theme.typography.body1.fontSize}}>
-                {t('form.issuerTrust.certificates.title', 'Trusted issuer certificates')}
-              </FormLabel>
-              <Typography variant="body2" color="text.secondary">
-                {t(
-                  'form.issuerTrust.certificates.hint',
-                  'Certificates of the issuers, or of the CAs that sign them, that this presentation definition trusts.',
-                )}
-              </Typography>
-            </Box>
-            <TrustedIssuerCertificates
-              certificates={trustedAuthorities}
-              onAdd={handleAddCertificate}
-              onRemove={handleRemoveCertificate}
-              markUnsaved
+            <TrustedIssuerPicker
+              value={trustedIssuers}
+              error={issuerError}
+              onChange={(ids: string[]): void => {
+                onErrorClear?.();
+                setTrustedIssuers(ids);
+              }}
             />
+            {initial && !dirty && (
+              <Alert severity={initial.canSignIn ? 'success' : 'info'} data-testid="can-sign-in-hint">
+                {initial.canSignIn
+                  ? t(
+                      'form.issuerTrust.canSignIn',
+                      'This definition can be used for sign-in: its issuers share one subject claim, which is a mandatory claim.',
+                    )
+                  : t(
+                      'form.issuerTrust.verifyOnly',
+                      'This definition only verifies presentations. To use it for sign-in, trust issuers that share one subject claim, and make that a mandatory claim.',
+                    )}
+              </Alert>
+            )}
           </Stack>
         </SettingsCard>
       </TabPanel>

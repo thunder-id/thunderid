@@ -12,7 +12,6 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/thunder-id/thunderid/internal/authn/common"
-	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/idp"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
@@ -320,34 +319,7 @@ func (s *oAuthAuthnService) BuildFederatedAuthResult(ctx context.Context, idpID,
 		return nil, svcErr
 	}
 
-	mappings := idp.GetAttributeMappings(idpDTO, claims)
-	mappedClaims := idp.ApplyAttributeMappings(claims, mappings)
-
-	token := map[string]interface{}{
-		authnprovidercm.UserAttributeFederatedIdpID: idpID,
-		authnprovidercm.UserAttributeSub:            sub,
-	}
-
-	// Linking filters go under their own key so claim values cannot overwrite the identity keys.
-	if idpDTO.AttributeConfiguration != nil {
-		filters := idp.BuildAccountLinkingFilters(idpDTO.AttributeConfiguration.AccountLinking, mappedClaims, mappings)
-		if len(filters) > 0 {
-			token[authnprovidercm.AccountLinkingFiltersKey] = filters
-		}
-	}
-
-	// A connection may map any claim onto the local attribute sub. The flow records the link from the
-	// published sub, so it carries the verified subject whatever the mappings say.
-	if mappedClaims == nil {
-		mappedClaims = map[string]interface{}{}
-	}
-	mappedClaims[authnprovidercm.UserAttributeSub] = sub
-
-	return &common.AuthnResult{
-		Token:               token,
-		AuthenticatedClaims: mappedClaims,
-		ReceivedClaims:      claims,
-	}, nil
+	return common.BuildFederatedAuthResult(idpDTO, sub, claims), nil
 }
 
 // getIDP loads the identity provider, wrapping IDP-retrieval errors in the authn domain so the IDP

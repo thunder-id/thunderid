@@ -11,9 +11,13 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/system/config"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/tests/mocks/idp/idpmock"
+	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sysauthzmock"
 )
 
@@ -56,7 +60,7 @@ func TestDefinitionAuthzTestSuite(t *testing.T) {
 func (s *DefinitionAuthzTestSuite) SetupTest() {
 	s.authz = sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T())
 	s.store = newDefinitionStoreInterfaceMock(s.T())
-	s.svc = newPresentationDefinitionService(s.store, nil, s.authz, nil, false)
+	s.svc = newServiceForTest(s.T(), s.store, nil, s.authz, nil, false)
 }
 
 func (s *DefinitionAuthzTestSuite) stored(ouID string) {
@@ -73,12 +77,44 @@ func (s *DefinitionAuthzTestSuite) TestGet_OtherOU() {
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
 }
 
+// An unauthorized caller is refused before the trusted issuers are looked up, so the refusal never says
+// which connections exist.
+func (s *DefinitionAuthzTestSuite) TestCreate_OtherOURefusedBeforeIssuersAreChecked() {
+	config.ResetServerRuntime()
+	s.Require().NoError(config.InitializeServerRuntime("", &config.Config{
+		OpenID4VP: config.OpenID4VPConfig{Store: string(serverconst.StoreModeMutable)},
+	}))
+	s.T().Cleanup(config.ResetServerRuntime)
+	expectOwnOUOnly(s.authz, security.ActionCreateVC)
+	s.svc = newPresentationDefinitionService(s.store, nil, s.authz,
+		idpmock.NewIDPServiceInterfaceMock(s.T()), sharingmock.NewSharingServiceInterfaceMock(s.T()), nil, false)
+
+	_, svcErr := s.svc.CreatePresentationDefinition(context.Background(),
+		&PresentationDefinitionDTO{Handle: "cfg", VCT: "vct", OUID: authzOtherOU, TrustedIssuers: testIssuers})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.store.AssertNotCalled(s.T(), "CreatePresentationDefinition", mock.Anything, mock.Anything)
+}
+
 func (s *DefinitionAuthzTestSuite) TestUpdate_MoveToOtherOU() {
 	expectOwnOUOnly(s.authz, security.ActionUpdateVC)
 	s.stored(authzOwnOU)
 
 	_, svcErr := s.svc.UpdatePresentationDefinition(context.Background(), authzConfigID,
-		&PresentationDefinitionDTO{Handle: "cfg", VCT: "vct", OUID: authzOtherOU, TrustedAuthorities: testCA(s.T())})
+		&PresentationDefinitionDTO{Handle: "cfg", VCT: "vct", OUID: authzOtherOU, TrustedIssuers: testIssuers})
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
+	s.store.AssertNotCalled(s.T(), "UpdatePresentationDefinition", mock.Anything, mock.Anything)
+}
+
+func (s *DefinitionAuthzTestSuite) TestUpdate_MoveToOtherOURefusedBeforeIssuersAreChecked() {
+	expectOwnOUOnly(s.authz, security.ActionUpdateVC)
+	s.svc = newPresentationDefinitionService(s.store, nil, s.authz,
+		idpmock.NewIDPServiceInterfaceMock(s.T()), sharingmock.NewSharingServiceInterfaceMock(s.T()), nil, false)
+	s.stored(authzOwnOU)
+
+	_, svcErr := s.svc.UpdatePresentationDefinition(context.Background(), authzConfigID,
+		&PresentationDefinitionDTO{Handle: "cfg", VCT: "vct", OUID: authzOtherOU, TrustedIssuers: testIssuers})
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.ErrorUnauthorized.Code, svcErr.Code)
 	s.store.AssertNotCalled(s.T(), "UpdatePresentationDefinition", mock.Anything, mock.Anything)

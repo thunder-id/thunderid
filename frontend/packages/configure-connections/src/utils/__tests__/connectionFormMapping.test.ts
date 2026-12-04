@@ -1125,3 +1125,71 @@ describe('smtpServerChanged', () => {
     expect(smtpServerChanged(stored, {...stored, port: '465'})).toBe(true);
   });
 });
+
+describe('credential issuer mapping', () => {
+  const VC_FIELDS = CONNECTION_FORM_FIELDS['vc-issuer'];
+  const response = {
+    id: 'v1',
+    type: 'vc-issuer',
+    name: 'National ID',
+    credentialIssuer: 'https://issuer.example.gov',
+    subjectClaim: 'personal_administrative_number',
+    trustedCertificates: [{name: 'primary'}],
+  } as unknown as ConnectionResponse;
+  const valid = {
+    name: 'National ID',
+    description: '',
+    credentialIssuer: 'https://issuer.example.gov',
+    subjectClaim: 'personal_administrative_number',
+    trustedCertificates: JSON.stringify([{name: 'primary'}]),
+  };
+
+  it('sends a stored certificate as its name alone and a new one with its PEM', () => {
+    const values = responseToFormValues(response, VC_FIELDS, REDIRECT);
+    expect(values['trustedCertificates']).toBe('[{"name":"primary"}]');
+
+    const withNew = {
+      ...values,
+      trustedCertificates: JSON.stringify([
+        {name: 'primary'},
+        {name: 'backup', certificate: ' -----BEGIN CERTIFICATE-----\n '},
+      ]),
+    };
+    expect(formValuesToRequest(withNew, VC_FIELDS, {mode: 'edit'})).toMatchObject({
+      credentialIssuer: 'https://issuer.example.gov',
+      subjectClaim: 'personal_administrative_number',
+      trustedCertificates: [{name: 'primary'}, {name: 'backup', certificate: '-----BEGIN CERTIFICATE-----'}],
+    });
+  });
+
+  it('accepts a stored list and rejects a missing, duplicate, unnamed or non-PEM one', () => {
+    expect(validateConnectionForm(valid, VC_FIELDS, 'edit')).toEqual({});
+    const withCertificates = (list: unknown[]): Record<string, string> =>
+      validateConnectionForm({...valid, trustedCertificates: JSON.stringify(list)}, VC_FIELDS, 'edit');
+
+    expect(withCertificates([])['trustedCertificates']).toBe('connections:validation.certificates.count');
+    expect(withCertificates(Array.from({length: 11}, (_, i) => ({name: `c${i}`})))['trustedCertificates']).toBe(
+      'connections:validation.certificates.count',
+    );
+    expect(withCertificates([{name: 'a'}, {name: 'a'}])['trustedCertificates']).toBe(
+      'connections:validation.certificates.duplicate',
+    );
+    expect(withCertificates([{name: ' '}])['trustedCertificates']).toBe('connections:validation.certificates.name');
+    expect(withCertificates([{name: 'a', certificate: ''}])['trustedCertificates']).toBe(
+      'connections:validation.certificates.pem',
+    );
+    expect(withCertificates([{name: 'a', certificate: '-----BEGIN CERTIFICATE-----'}])).toEqual({});
+  });
+
+  it('requires an https issuer and a subject claim without a colon', () => {
+    expect(
+      validateConnectionForm({...valid, credentialIssuer: 'http://issuer.example.gov'}, VC_FIELDS, 'create'),
+    ).toEqual({credentialIssuer: 'connections:validation.httpsUrl'});
+    expect(validateConnectionForm({...valid, subjectClaim: 'a:b'}, VC_FIELDS, 'edit')).toEqual({
+      subjectClaim: 'connections:validation.noColon',
+    });
+    expect(validateConnectionForm({...valid, subjectClaim: ''}, VC_FIELDS, 'edit')).toEqual({
+      subjectClaim: 'connections:validation.required',
+    });
+  });
+});

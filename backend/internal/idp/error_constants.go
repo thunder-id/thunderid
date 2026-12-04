@@ -230,6 +230,49 @@ var (
 			DefaultValue: "An identity provider needs an organization unit. Give its ouId in the request",
 		},
 	}
+	// ErrorIDPCredentialIssuerImmutable is the error returned when an update changes the credential issuer of a
+	// credential issuer connection.
+	ErrorIDPCredentialIssuerImmutable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1017",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_credential_issuer_immutable",
+			DefaultValue: "Credential issuer update not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_credential_issuer_immutable_description",
+			DefaultValue: "The credential issuer of a connection cannot be changed. Create a new connection instead",
+		},
+	}
+	// ErrorIDPTrustedCertificateMissing is the error returned when an update names a trusted certificate without
+	// its PEM and the connection has no stored certificate of that name.
+	ErrorIDPTrustedCertificateMissing = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1018",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_trusted_certificate_missing",
+			DefaultValue: "Trusted certificate missing",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.idpservice.idp_trusted_certificate_missing_description",
+			DefaultValue: "Trusted certificate '{{param(name)}}' has no certificate and the connection has no " +
+				"stored certificate of that name",
+		},
+	}
+	// ErrorIDPTypeImmutable is the error returned when an update changes the type of a connection to or from a
+	// credential issuer.
+	ErrorIDPTypeImmutable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1019",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_type_immutable",
+			DefaultValue: "Connection type update not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_type_immutable_description",
+			DefaultValue: "The type of a connection cannot be changed. Create a new connection instead",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

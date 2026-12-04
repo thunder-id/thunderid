@@ -10,7 +10,9 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -18,7 +20,9 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
-	"github.com/thunder-id/thunderid/internal/vc/presentation"
+	"github.com/thunder-id/thunderid/internal/idp"
+	"github.com/thunder-id/thunderid/internal/system/cmodels"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 type OpenID4VPTrustStoreTestSuite struct {
@@ -78,48 +82,81 @@ func caCertWithSKI(t *testing.T, ski []byte) *x509.Certificate {
 	return cert
 }
 
-func (suite *OpenID4VPTrustStoreTestSuite) TestBuildTrustStoreVerifiesChain() {
+// newTestConnection builds a credential issuer connection trusting the certificates.
+func newTestConnection(
+	t *testing.T, id, issuer, subjectClaim string, certs ...*x509.Certificate,
+) *providers.IDPDTO {
+	t.Helper()
+	entries := make([]idp.TrustedCertificate, 0, len(certs))
+	for i, cert := range certs {
+		entries = append(entries, idp.TrustedCertificate{Name: fmt.Sprintf("ca-%d", i), Certificate: certPEM(cert)})
+	}
+	encoded, err := json.Marshal(entries)
+	require.NoError(t, err)
+	props := make([]cmodels.Property, 0, 3)
+	for name, value := range map[string]string{
+		idp.PropCredentialIssuer:    issuer,
+		idp.PropSubjectClaim:        subjectClaim,
+		idp.PropTrustedCertificates: string(encoded),
+	} {
+		prop, err := cmodels.NewProperty(name, value, false)
+		require.NoError(t, err)
+		props = append(props, *prop)
+	}
+	return &providers.IDPDTO{ID: id, Name: id, Type: providers.IDPTypeVCIssuer, Properties: props}
+}
+
+func (suite *OpenID4VPTrustStoreTestSuite) TestNewIssuerTrustVerifiesChain() {
 	t := suite.T()
 	root, rootKey := newTestRootCA(t)
 
-	store, err := buildTrustStore([]presentation.TrustedAuthority{{Name: "root-a", Certificate: certPEM(root)}})
+	trust, err := newIssuerTrust(newTestConnection(t, "issuer-1", testIssuer, "sub", root))
 	suite.Require().NoError(err)
-	suite.Require().NotNil(store)
+	suite.Equal("issuer-1", trust.connectionID)
+	suite.Equal(testIssuer, trust.issuer)
 
-	leaf, err := store.verifyChain(leafChainTo(t, root, rootKey), time.Now())
+	leaf, err := trust.store.verifyChain(leafChainTo(t, root, rootKey), time.Now())
 	suite.Require().NoError(err)
 	suite.NotNil(leaf)
 
 	otherRoot, otherKey := newTestRootCA(t)
-	_, err = store.verifyChain(leafChainTo(t, otherRoot, otherKey), time.Now())
+	_, err = trust.store.verifyChain(leafChainTo(t, otherRoot, otherKey), time.Now())
 	suite.ErrorIs(err, ErrUntrustedIssuer)
 
-	_, err = store.verifyChain(nil, time.Now())
+	_, err = trust.store.verifyChain(nil, time.Now())
 	suite.ErrorIs(err, ErrUntrustedIssuer)
 }
 
-func (suite *OpenID4VPTrustStoreTestSuite) TestBuildTrustStoreAcceptsPinnedIssuerCertificate() {
+func (suite *OpenID4VPTrustStoreTestSuite) TestNewIssuerTrustAcceptsPinnedIssuerCertificate() {
 	t := suite.T()
 	root, rootKey := newTestRootCA(t)
 	chain := leafChainTo(t, root, rootKey)
 
-	store, err := buildTrustStore([]presentation.TrustedAuthority{{Name: "issuer", Certificate: certPEM(chain[0])}})
+	trust, err := newIssuerTrust(newTestConnection(t, "issuer-1", testIssuer, "sub", chain[0]))
 	suite.Require().NoError(err)
 
-	leaf, err := store.verifyChain(chain, time.Now())
+	leaf, err := trust.store.verifyChain(chain, time.Now())
 	suite.Require().NoError(err)
 	suite.Equal(chain[0], leaf)
 }
 
-func (suite *OpenID4VPTrustStoreTestSuite) TestBuildTrustStoreWithoutAuthorities() {
-	store, err := buildTrustStore(nil)
-	suite.NoError(err)
-	suite.Nil(store)
-}
-
-func (suite *OpenID4VPTrustStoreTestSuite) TestBuildTrustStoreRejectsInvalidCertificate() {
-	_, err := buildTrustStore([]presentation.TrustedAuthority{{Name: "broken", Certificate: "not pem"}})
+func (suite *OpenID4VPTrustStoreTestSuite) TestNewIssuerTrustRejectsInvalidCertificates() {
+	conn := newTestConnection(suite.T(), "issuer-1", testIssuer, "sub")
+	for i, prop := range conn.Properties {
+		if prop.GetName() == idp.PropTrustedCertificates {
+			broken, err := cmodels.NewProperty(idp.PropTrustedCertificates,
+				`[{"name":"broken","certificate":"not pem"}]`, false)
+			suite.Require().NoError(err)
+			conn.Properties[i] = *broken
+		}
+	}
+	_, err := newIssuerTrust(conn)
 	suite.ErrorContains(err, "broken")
+
+	malformed, err := cmodels.NewProperty(idp.PropTrustedCertificates, "{", false)
+	suite.Require().NoError(err)
+	_, err = newIssuerTrust(&providers.IDPDTO{ID: "issuer-1", Properties: []cmodels.Property{*malformed}})
+	suite.Error(err)
 }
 
 func (suite *OpenID4VPTrustStoreTestSuite) TestKeyIDs() {

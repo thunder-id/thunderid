@@ -23,6 +23,9 @@ export interface VerifiableCredentialRoutePaths {
     detail: (id: string) => string;
     create: () => string;
   };
+  connections: {
+    create: () => string;
+  };
 }
 
 /**
@@ -42,6 +45,9 @@ export const defaultVerifiableCredentialRoutePaths: VerifiableCredentialRoutePat
     detail: (id) => `/verifiable-presentations/${id}`,
     create: () => '/verifiable-presentations/create',
   },
+  connections: {
+    create: () => '/connections/create',
+  },
 };
 
 /**
@@ -60,5 +66,6 @@ export default function useVerifiableCredentialRoutes(): VerifiableCredentialRou
     verifiableCredentials: routes.verifiableCredentials ?? defaultVerifiableCredentialRoutePaths.verifiableCredentials,
     verifiablePresentations:
       routes.verifiablePresentations ?? defaultVerifiableCredentialRoutePaths.verifiablePresentations,
+    connections: routes.connections ?? defaultVerifiableCredentialRoutePaths.connections,
   };
 }

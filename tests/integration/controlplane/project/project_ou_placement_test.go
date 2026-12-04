@@ -47,6 +47,15 @@ func (ts *ProjectAPITestSuite) TestOUHoldingResourcesIsNotDeleted() {
 	systemOUID := defaultOUID
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("hold-shop")))
 	const placed = `"projectId":%q,"ouId":%q`
+	// The presentation definition trusts an issuer the system organization unit shares with every child unit, so
+	// the definition alone holds its unit. A unit the issuer only reaches is still deleted.
+	sharedIssuer := ts.issuerIn(systemOUID)
+	status, body := ts.do(http.MethodPost, "/connections/vc-issuer/"+sharedIssuer+"/sharing-policies",
+		`{"childUnits":{"mode":"all"}}`)
+	ts.Require().Equal(http.StatusCreated, status, body)
+	reached := ts.createOU(ts.ouBody("hold-reached", &systemOUID, shop.ID))
+	status, body = ts.do(http.MethodDelete, "/organization-units/"+reached.ID, "")
+	ts.Require().Equal(http.StatusNoContent, status, body)
 	for name, place := range map[string]func(ouID string){
 		"application": func(ouID string) {
 			ts.createApp(ts.appBody("hold", `"projectId":%q,"ouId":%q`, shop.ID, ouID))
@@ -70,13 +79,14 @@ func (ts *ProjectAPITestSuite) TestOUHoldingResourcesIsNotDeleted() {
 			ts.createConfiguration(ts.configurationBody("hold", placed, shop.ID, ouID))
 		},
 		"presentation definition": func(ouID string) {
-			ts.createDefinition(ts.definitionBody("hold", placed, shop.ID, ouID))
+			ts.createDefinition(fmt.Sprintf(`{"handle":%q,"vct":"urn:example:pid:1","trustedIssuers":[%q],`+placed+`}`,
+				ts.handle("vp-hold"), sharedIssuer, shop.ID, ouID))
 		},
 	} {
 		unit := ts.createOU(ts.ouBody("hold-"+name, &systemOUID, shop.ID))
 		place(unit.ID)
 
-		status, body := ts.do(http.MethodDelete, "/organization-units/"+unit.ID, "")
+		status, body = ts.do(http.MethodDelete, "/organization-units/"+unit.ID, "")
 		ts.Equal(http.StatusBadRequest, status, name, body)
 		ts.Equal("OU-1006", codeOf(ts.T(), body), name)
 	}

@@ -21,13 +21,14 @@ var trustedIssuerTestOU = testutils.OrganizationUnit{
 	Parent:      nil,
 }
 
-// OpenID4VPTrustedIssuerTestSuite verifies issuer trust end to end: a presentation definition
-// accepts a credential only when the issuer's x5c chain verifies against a certificate
-// registered on that definition.
+// OpenID4VPTrustedIssuerTestSuite verifies issuer trust end to end: a presentation definition accepts a
+// credential only when the issuer's x5c chain verifies against a certificate of a credential issuer connection
+// the definition trusts, and the credential's iss is the connection's issuer.
 type OpenID4VPTrustedIssuerTestSuite struct {
 	suite.Suite
 	ouID          string
 	definitionIDs []string
+	issuerIDs     []string
 }
 
 func TestOpenID4VPTrustedIssuerTestSuite(t *testing.T) {
@@ -46,6 +47,11 @@ func (ts *OpenID4VPTrustedIssuerTestSuite) TearDownSuite() {
 			ts.T().Logf("Failed to delete presentation definition %s: %v", id, err)
 		}
 	}
+	for _, id := range ts.issuerIDs {
+		if err := testutils.DeleteVCIssuerConnection(id); err != nil {
+			ts.T().Logf("Failed to delete credential issuer connection %s: %v", id, err)
+		}
+	}
 	if ts.ouID != "" {
 		if err := testutils.DeleteOrganizationUnit(ts.ouID); err != nil {
 			ts.T().Logf("Failed to delete test organization unit: %v", err)
@@ -53,19 +59,27 @@ func (ts *OpenID4VPTrustedIssuerTestSuite) TearDownSuite() {
 	}
 }
 
-// definition returns a definition body that requests the test credential.
+// issuer creates a connection for the request and returns its ID.
+func (ts *OpenID4VPTrustedIssuerTestSuite) issuer(conn testutils.VCIssuerConnection) string {
+	id, err := testutils.CreateVCIssuerConnection(conn)
+	ts.Require().NoError(err, "create credential issuer connection")
+	ts.issuerIDs = append(ts.issuerIDs, id)
+	return id
+}
+
+// definition returns a definition body that requests the test credential and trusts the issuers.
 func (ts *OpenID4VPTrustedIssuerTestSuite) definition(
-	handle string, authorities ...testutils.TrustedAuthority,
+	handle string, issuerIDs ...string,
 ) testutils.PresentationDefinition {
 	return testutils.PresentationDefinition{
-		Handle:             handle,
-		OUID:               ts.ouID,
-		Name:               "Trusted Issuer Test Presentation",
-		VCT:                trustedIssuerVCT,
-		Format:             "dc+sd-jwt",
-		RequestedClaims:    []string{"given_name", "family_name"},
-		MandatoryClaims:    []string{"given_name"},
-		TrustedAuthorities: authorities,
+		Handle:          handle,
+		OUID:            ts.ouID,
+		Name:            "Trusted Issuer Test Presentation",
+		VCT:             trustedIssuerVCT,
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		TrustedIssuers:  issuerIDs,
 	}
 }
 
@@ -106,11 +120,11 @@ func trustedAuthoritiesOf(req *testutils.VPRequestObject) ([]any, bool) {
 	return authorities, ok
 }
 
-func (ts *OpenID4VPTrustedIssuerTestSuite) TestPinnedIssuerCertificateVerifies() {
+func (ts *OpenID4VPTrustedIssuerTestSuite) TestTrustedIssuerCertificateVerifies() {
 	wallet, err := testutils.NewVPWallet()
 	ts.Require().NoError(err)
 	ts.createDefinition(ts.definition("trusted_issuer_pinned",
-		testutils.TrustedAuthority{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()}))
+		ts.issuer(wallet.Connection("trusted-issuer-pinned", ts.ouID, "given_name"))))
 
 	req, submitStatus, status := ts.present("trusted_issuer_pinned", wallet)
 
@@ -126,13 +140,14 @@ func (ts *OpenID4VPTrustedIssuerTestSuite) TestPinnedIssuerCertificateVerifies()
 	ts.Equal([]any{map[string]any{"type": "aki", "values": []any{keyID}}}, authorities)
 }
 
-func (ts *OpenID4VPTrustedIssuerTestSuite) TestCertificateIsScopedToDefinition() {
+func (ts *OpenID4VPTrustedIssuerTestSuite) TestIssuerIsScopedToDefinition() {
 	wallet, err := testutils.NewVPWallet()
 	ts.Require().NoError(err)
 	ts.createDefinition(ts.definition("trusted_issuer_scope_a",
-		testutils.TrustedAuthority{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()}))
-	ts.createDefinition(ts.definition("trusted_issuer_scope_b",
-		testutils.TrustedAuthority{Name: "other-issuer", Certificate: ts.otherCertificate()}))
+		ts.issuer(wallet.Connection("trusted-issuer-scope-a", ts.ouID, "given_name"))))
+	otherConnection := wallet.Connection("trusted-issuer-scope-b", ts.ouID, "given_name")
+	otherConnection.TrustedCertificates = []testutils.TrustedCertificate{{Name: "other", Certificate: ts.otherCertificate()}}
+	ts.createDefinition(ts.definition("trusted_issuer_scope_b", ts.issuer(otherConnection)))
 
 	_, submitStatus, status := ts.present("trusted_issuer_scope_a", wallet)
 	ts.Equal(http.StatusOK, submitStatus)
@@ -140,28 +155,71 @@ func (ts *OpenID4VPTrustedIssuerTestSuite) TestCertificateIsScopedToDefinition()
 
 	_, submitStatus, status = ts.present("trusted_issuer_scope_b", wallet)
 	ts.Equal(http.StatusBadRequest, submitStatus)
-	ts.Equal("FAILED", status.Status, "definition B must not trust a certificate registered only on definition A")
+	ts.Equal("FAILED", status.Status, "definition B must not trust a certificate its issuer does not hold")
 }
 
+// A definition that trusts two issuers accepts a credential from either.
+func (ts *OpenID4VPTrustedIssuerTestSuite) TestDefinitionTrustsEachOfItsIssuers() {
+	first, err := testutils.NewVPWalletForIssuer("https://first-issuer.thunderid.local")
+	ts.Require().NoError(err)
+	second, err := testutils.NewVPWalletForIssuer("https://second-issuer.thunderid.local")
+	ts.Require().NoError(err)
+	ts.createDefinition(ts.definition("trusted_issuer_two",
+		ts.issuer(first.Connection("trusted-issuer-first", ts.ouID, "given_name")),
+		ts.issuer(second.Connection("trusted-issuer-second", ts.ouID, "given_name"))))
+
+	for _, wallet := range []*testutils.VPWallet{first, second} {
+		_, submitStatus, status := ts.present("trusted_issuer_two", wallet)
+		ts.Equal(http.StatusOK, submitStatus, wallet.Issuer())
+		ts.Equalf("COMPLETED", status.Status, "%s; error=%q", wallet.Issuer(), status.Error)
+	}
+}
+
+// A credential whose certificate is trusted but whose iss is not the connection's issuer is refused.
+func (ts *OpenID4VPTrustedIssuerTestSuite) TestIssuerClaimMustMatchTheConnection() {
+	wallet, err := testutils.NewVPWallet()
+	ts.Require().NoError(err)
+	conn := wallet.Connection("trusted-issuer-other-name", ts.ouID, "given_name")
+	conn.CredentialIssuer = "https://not-the-wallet.thunderid.local"
+	ts.createDefinition(ts.definition("trusted_issuer_iss", ts.issuer(conn)))
+
+	_, submitStatus, status := ts.present("trusted_issuer_iss", wallet)
+	ts.Equal(http.StatusBadRequest, submitStatus)
+	ts.Equal("FAILED", status.Status)
+}
+
+// A credential without iss is matched by its signing certificate, which names the connection's issuer.
+func (ts *OpenID4VPTrustedIssuerTestSuite) TestCredentialWithoutIssMatchesByCertificate() {
+	wallet, err := testutils.NewVPWalletForIssuer("https://no-iss-issuer.thunderid.local")
+	ts.Require().NoError(err)
+	wallet.OmitIssuer()
+	ts.createDefinition(ts.definition("trusted_issuer_no_iss",
+		ts.issuer(wallet.Connection("trusted-issuer-no-iss", ts.ouID, "given_name"))))
+
+	_, submitStatus, status := ts.present("trusted_issuer_no_iss", wallet)
+	ts.Equal(http.StatusOK, submitStatus)
+	ts.Equalf("COMPLETED", status.Status, "error=%q", status.Error)
+}
+
+// The connection's certificates, not the definition, drive trust: replacing a certificate on the connection stops
+// trusting the wallet, and naming a certificate without its PEM keeps it.
 func (ts *OpenID4VPTrustedIssuerTestSuite) TestUpdateDrivesIssuerTrust() {
 	wallet, err := testutils.NewVPWallet()
 	ts.Require().NoError(err)
-	def := ts.definition("trusted_issuer_updated",
-		testutils.TrustedAuthority{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()})
-	id := ts.createDefinition(def)
+	conn := wallet.Connection("trusted-issuer-updated", ts.ouID, "given_name")
+	issuerID := ts.issuer(conn)
+	ts.createDefinition(ts.definition("trusted_issuer_updated", issuerID))
 
-	// Naming the authority without its certificate keeps the stored certificate.
-	def.Name = "Renamed Trusted Issuer Presentation"
-	def.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "wallet-issuer"}}
-	ts.Require().NoError(testutils.UpdatePresentationDefinition(id, def))
+	conn.TrustedCertificates = []testutils.TrustedCertificate{{Name: "wallet-issuer"}}
+	conn.Description = "Renamed"
+	ts.Require().NoError(testutils.UpdateVCIssuerConnection(issuerID, conn))
 
 	_, submitStatus, status := ts.present("trusted_issuer_updated", wallet)
 	ts.Equal(http.StatusOK, submitStatus)
 	ts.Equalf("COMPLETED", status.Status, "kept certificate must still verify; error=%q", status.Error)
 
-	// Replacing the authority stops trusting the wallet issuer.
-	def.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "other-issuer", Certificate: ts.otherCertificate()}}
-	ts.Require().NoError(testutils.UpdatePresentationDefinition(id, def))
+	conn.TrustedCertificates = []testutils.TrustedCertificate{{Name: "other-issuer", Certificate: ts.otherCertificate()}}
+	ts.Require().NoError(testutils.UpdateVCIssuerConnection(issuerID, conn))
 
 	_, submitStatus, status = ts.present("trusted_issuer_updated", wallet)
 	ts.Equal(http.StatusBadRequest, submitStatus)
