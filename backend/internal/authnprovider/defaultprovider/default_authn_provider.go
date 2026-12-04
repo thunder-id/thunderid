@@ -109,7 +109,7 @@ func withVerifiedSignIn(federated, provisioned bool, res *authncommon.AuthnResul
 	result *providers.AuthnResult) *providers.AuthnResult {
 	if federated && authnprovidercm.IsFederatedToken(res.Token) {
 		idpID, _ := res.Token[authnprovidercm.UserAttributeFederatedIdpID].(string)
-		sub, _ := res.Token[authnprovidercm.UserAttributeSub].(string)
+		sub, _ := res.Token[authnprovidercm.ClaimSub].(string)
 		result.FederatedIdentity = &providers.FederatedIdentity{IdpID: idpID, Sub: sub, Claims: res.ReceivedClaims}
 	}
 	if (federated || provisioned) && result.EntityReference != nil {
@@ -369,7 +369,7 @@ func (p *defaultAuthnProvider) enrollWithPasskey(
 func (p *defaultAuthnProvider) resolveLinkedEntities(ctx context.Context,
 	token map[string]interface{}) ([]string, *tidcommon.ServiceError) {
 	idpID, _ := token[authnprovidercm.UserAttributeFederatedIdpID].(string)
-	sub, _ := token[authnprovidercm.UserAttributeSub].(string)
+	sub, _ := token[authnprovidercm.ClaimSub].(string)
 
 	linkedIDs, err := p.entitySvc.ResolveLinkedAccounts(ctx, idpID, sub)
 	if err != nil {
