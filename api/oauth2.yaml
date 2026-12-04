@@ -190,8 +190,8 @@ paths:
         deployment enables organization-unit-qualified endpoints.
 
         An organization unit the application is not accessible from, and one that does not exist,
-        are both redirected to the client with the same `unauthorized_client` error, so the answer
-        does not reveal which organization units exist.
+        are both redirected to the client with the same `unauthorized_client` error when the flow
+        starts. A request that binds a resource server is answered first by the resource server check.
       tags:
         - Authorization
       parameters: *authorizeQueryParameters
@@ -449,7 +449,7 @@ paths:
 
         - `client_credentials` issues the client a token for the organization unit.
         - `authorization_code` redeems a code whose sign-in landed in the organization unit, such as one issued through `/ou/{ouId}/oauth2/authorize`. The sign-in records its organization unit only when the client's token configuration asks for the `ouId` attribute, so a code without it, or one for another organization unit, is answered with `invalid_grant` and the description `The authorization code was not issued for the requested organization unit`. `/oauth2/token` redeems either code.
-        - `urn:ietf:params:oauth:grant-type:token-exchange` with a device secret as the `subject_token` (`subject_token_type` `urn:ietf:params:oauth:token-type:jwt` and the `sso-session+jwt` type header) signs the user in to the organization unit. The client's authentication flow runs silently on the session, as it does on `/oauth2/token`, with the sign-in bounded to the organization unit: the `ouId` claim the tokens carry is the organization unit's, and the roles and permissions are those assigned there. A user who cannot sign in to the organization unit is answered with `invalid_grant`.
+        - `urn:ietf:params:oauth:grant-type:token-exchange` with a device secret as the `subject_token` (`subject_token_type` `urn:ietf:params:oauth:token-type:jwt` and the `sso-session+jwt` type header) signs the user in to the organization unit. The client's authentication flow runs silently on the session, as it does on `/oauth2/token`, with the sign-in bounded to the organization unit: the `ouId` claim the tokens carry is the organization unit's, and the roles and permissions are those assigned there. A user whose session cannot be used in the organization unit is answered with `interaction_required`; a sign-in the organization unit boundary refuses at its start or its assertion is answered with `invalid_grant`.
 
         Every other grant, and a token exchange whose subject token is not a device secret, is refused with `invalid_request`.
       tags:
