@@ -69,6 +69,9 @@ var (
 	// ErrKeyBindingClaims indicates a Key Binding JWT claim (typ, aud, nonce,
 	// iat, or sd_hash) failed validation (holder-binding layer).
 	ErrKeyBindingClaims = errors.New("sdjwt: key binding claim validation failed")
+	// ErrInvalidVerifyOptions indicates the caller did not supply the expected
+	// audience or nonce required to verify the Key Binding JWT.
+	ErrInvalidVerifyOptions = errors.New("sdjwt: expected audience and nonce are required")
 )
 
 // Disclosure is a single parsed SD-JWT disclosure.
@@ -105,9 +108,9 @@ type VerifyOptions struct {
 	IssuerKey crypto.PublicKey
 	// RequireKeyBinding fails verification when no Key Binding JWT is present.
 	RequireKeyBinding bool
-	// ExpectedAudience is the value the Key Binding JWT "aud" must equal.
+	// ExpectedAudience is the value the Key Binding JWT "aud" must equal. Required.
 	ExpectedAudience string
-	// ExpectedNonce is the value the Key Binding JWT "nonce" must equal.
+	// ExpectedNonce is the value the Key Binding JWT "nonce" must equal. Required.
 	ExpectedNonce string
 	// Now is the reference time for iat checks. Defaults to time.Now() when zero.
 	Now time.Time
@@ -122,8 +125,8 @@ type VerifiedCredential struct {
 	// Claims is the issuer payload with all provided disclosures resolved in
 	// place and the SD machinery (_sd, _sd_alg, "...") removed.
 	Claims map[string]interface{}
-	// DisclosedPaths lists the dotted paths of object claims revealed via
-	// selective disclosure.
+	// DisclosedPaths lists the paths of object claims (a.b) and array elements
+	// (a[0]) revealed via selective disclosure.
 	DisclosedPaths []string
 	// ConfirmationKey is the holder confirmation JWK (cnf.jwk), when present.
 	ConfirmationKey map[string]interface{}

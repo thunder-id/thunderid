@@ -242,9 +242,10 @@ func (s *openid4vciService) IssueCredential(
 	now := time.Now()
 	issued := make([]IssuedCredential, 0, len(holderJWKs))
 	for _, holderJWK := range holderJWKs {
+		// iss is omitted: under x5c the issuer is the signing certificate's subject, and the
+		// certificate does not bind the credential issuer URL.
 		combined, _, err := sdjwt.Issue(sdjwt.IssueParams{
 			Header:          sigHeader,
-			Issuer:          s.cfg.CredentialIssuer,
 			VCT:             cred.VCT,
 			IssuedAt:        now,
 			ExpiresAt:       now.Add(validity),
