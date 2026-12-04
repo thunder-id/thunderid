@@ -45,6 +45,18 @@ func Initialize(
 		maxEntriesPerChange), nil
 }
 
+// SetParticipantRemover gives the revocation service the session service, through which an explicit revocation that
+// revokes a token family takes the revoking application's participant out of its session. It is bound after the
+// session service, which depends on this one. A service that cannot take it is reported rather than left without one.
+func SetParticipantRemover(service RevocationServiceInterface, sessions participantRemover) error {
+	svc, ok := service.(*revocationService)
+	if !ok {
+		return fmt.Errorf("revocation service does not support participant remover injection")
+	}
+	svc.sessions = sessions
+	return nil
+}
+
 // RegisterRoutes registers the RFC 7009 revocation endpoint using the shared revocation service. Every
 // revocation request and every refused client authentication is audited on bus.
 func RegisterRoutes(
