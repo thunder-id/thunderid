@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {useConfig} from '@thunderid/contexts';
 import {Box, IconButton, Link, Stack, Typography} from '@wso2/oxygen-ui';
 import {ChevronLeft, ChevronRight} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useRef, useState, type JSX, type ReactNode} from 'react';
@@ -48,6 +49,7 @@ export default function GatewaysStrip({
   actions = undefined,
 }: GatewaysStripProps): JSX.Element {
   const {t} = useTranslation('deploy');
+  const {config} = useConfig();
   const track = useRef<HTMLDivElement>(null);
   const [atStart, setAtStart] = useState(true);
   const [atEnd, setAtEnd] = useState(true);
@@ -71,15 +73,17 @@ export default function GatewaysStrip({
     <Stack spacing={1.25} sx={{flex: '999 1 640px', minWidth: 0}}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
         <Typography variant="overline" color="text.secondary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
-          {t('pipeline.gatewaysLabel', 'Gateways · where it runs')}
+          {t('pipeline.gatewaysLabel', '{{productName}} Runtimes · Identity gateways', {
+            productName: config.brand.product_name,
+          })}
         </Typography>
         <Stack direction="row" alignItems="center" spacing={0.5}>
           {actions}
           <Typography variant="caption" color="text.secondary" sx={{mr: 0.5}}>
             {t('pipeline.gatewayCount', {
               count,
-              defaultValue_one: '{{count}} gateway',
-              defaultValue_other: '{{count}} gateways',
+              defaultValue_one: '{{count}} runtime',
+              defaultValue_other: '{{count}} runtimes',
             })}
           </Typography>
           {editUrl && (

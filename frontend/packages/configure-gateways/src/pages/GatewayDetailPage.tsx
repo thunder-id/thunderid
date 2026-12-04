@@ -99,7 +99,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
     });
   };
 
-  const resourceTypeTitle = t('gateways:list.title', 'Gateway management');
+  const resourceTypeTitle = t('gateways:list.title', 'Runtimes');
 
   if (isLoading) {
     return (

@@ -51,7 +51,7 @@ describe('GatewaysStrip', () => {
       </GatewaysStrip>,
     );
 
-    expect(screen.getByText('1 gateway')).toBeInTheDocument();
+    expect(screen.getByText('1 runtime')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Show more gateways'})).not.toBeInTheDocument();
   });
 });

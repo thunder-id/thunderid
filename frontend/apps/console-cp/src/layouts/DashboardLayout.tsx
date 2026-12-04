@@ -558,7 +558,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           {
             id: 'gateways',
             resource: 'gateway',
-            text: t('navigation:pages.gateways', 'Deployment'),
+            text: t('navigation:pages.gateways', 'Runtimes'),
             icon: <Network />,
             path: RouteConfig.gateways.list(),
           },

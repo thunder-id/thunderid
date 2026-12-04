@@ -133,7 +133,7 @@ describe('GatewaysOverview', () => {
     );
 
     const open = within(await screen.findByTestId('deploy-stage-gw-dev')).getByTestId('stage-open');
-    expect(open).toHaveTextContent('Open gateway');
+    expect(open).toHaveTextContent('Open runtime');
     await userEvent.click(open);
 
     expect(navigate).toHaveBeenCalledWith('/deploy/gateways/gw-dev');
@@ -602,7 +602,7 @@ describe('GatewaysOverview', () => {
     expect(await screen.findByTestId('deploy-stage-gw-dev')).toBeInTheDocument();
     expect(screen.queryByText('Promote')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Show more gateways'})).not.toBeInTheDocument();
-    expect(screen.getByText('1 gateway')).toBeInTheDocument();
+    expect(screen.getByText('1 runtime')).toBeInTheDocument();
   });
 
   it('marks the versions the gateways run, and offers each the first gateway does not run to deploy', async () => {
