@@ -132,7 +132,7 @@ describe('VerifiablePresentationForm issuer trust', () => {
     const user = userEvent.setup();
     renderForm({initial: {...definition, trustedIssuers: []}});
     // The reason Save stays disabled shows on every tab, not only under Issuer trust.
-    const notice = /Without one, this presentation definition rejects every presentation/;
+    const notice = /Without one, this verification profile rejects every presentation/;
     expect(screen.getByText(notice)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', {name: 'Settings'}));
     await user.type(screen.getByRole('textbox', {name: /Credential type/}), ':v2');

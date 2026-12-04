@@ -258,15 +258,11 @@ export default function VerifiablePresentationForm({
         <Alert severity="warning">
           {t(
             'form.issuerTrust.missing',
-            'Add a trusted issuer under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
+            'Add a trusted issuer under Issuer trust. Without one, this verification profile rejects every presentation and changes cannot be saved.',
           )}
         </Alert>
       )}
-      <Tabs
-        value={tab}
-        onChange={(_e: SyntheticEvent, v: number): void => setTab(v)}
-        aria-label="presentation definition"
-      >
+      <Tabs value={tab} onChange={(_e: SyntheticEvent, v: number): void => setTab(v)} aria-label="verification profile">
         <Tab label={t('form.tabs.general')} />
         <Tab label={t('form.tabs.protocolSettings')} />
         <Tab label={t('form.tabs.claims')} />

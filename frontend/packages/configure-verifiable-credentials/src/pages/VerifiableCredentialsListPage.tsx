@@ -4,7 +4,7 @@
 import {DocumentTitle, ExternalLink} from '@thunderid/components';
 import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
-import {PageContent, PageTitle, Stack, Button} from '@wso2/oxygen-ui';
+import {Box, PageContent, PageTitle, Stack, Button} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
 import {type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -34,9 +34,14 @@ export default function VerifiableCredentialsListPage({
 
   return (
     <PageContent>
-      <DocumentTitle title={t('verifiable-credentials:listing.title', 'Credential templates')} />
+      <DocumentTitle title={t('verifiable-credentials:listing.title', 'Issuance profiles')} />
       <PageTitle>
-        <PageTitle.Header>{t('verifiable-credentials:listing.title')}</PageTitle.Header>
+        <PageTitle.Header>
+          {t('verifiable-credentials:listing.title')} {/* The name the specification uses, for readers who know it. */}
+          <Box component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
+            ({t('verifiable-credentials:listing.specTerm')})
+          </Box>
+        </PageTitle.Header>
         <PageTitle.SubHeader>
           {t('verifiable-credentials:listing.subtitle')}{' '}
           <ExternalLink docKey="verifiableCredentials.credentials" confirmBeforeNavigate={false} />

@@ -149,7 +149,7 @@ export default function VerifiablePresentationsList({
         error={error}
         t={tForErrors}
         variant="block"
-        title={t('verifiable-presentations:listing.error', 'Failed to load presentation definitions')}
+        title={t('verifiable-presentations:listing.error', 'Failed to load verification profiles')}
         onRetry={() => void refetch()}
       />
     );

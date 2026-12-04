@@ -147,7 +147,7 @@ export default function VerifiableCredentialsList({showWalletQr = false}: Verifi
         error={error}
         t={tForErrors}
         variant="block"
-        title={t('verifiable-credentials:listing.error', 'Failed to load credential templates')}
+        title={t('verifiable-credentials:listing.error', 'Failed to load issuance profiles')}
         onRetry={() => void refetch()}
       />
     );

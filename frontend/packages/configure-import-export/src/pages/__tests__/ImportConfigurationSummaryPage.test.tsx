@@ -922,7 +922,7 @@ describe('ImportConfigurationSummaryPage', () => {
       render(<ImportConfigurationSummaryPage />);
 
       expect(screen.getByText('Credential configurations: 1')).toBeInTheDocument();
-      expect(screen.getByText('Presentation definitions: 1')).toBeInTheDocument();
+      expect(screen.getByText('Verification profiles: 1')).toBeInTheDocument();
       expect(screen.getByText('My Credential')).toBeInTheDocument();
       expect(screen.getByText('My Presentation')).toBeInTheDocument();
       expect(screen.getByText('VCT-1')).toBeInTheDocument();
@@ -940,7 +940,7 @@ describe('ImportConfigurationSummaryPage', () => {
       render(<ImportConfigurationSummaryPage />);
 
       expect(screen.getByText('Unnamed credential configuration')).toBeInTheDocument();
-      expect(screen.getByText('Unnamed presentation definition')).toBeInTheDocument();
+      expect(screen.getByText('Unnamed verification profile')).toBeInTheDocument();
     });
   });
 
