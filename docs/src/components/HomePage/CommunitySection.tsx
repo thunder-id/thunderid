@@ -143,7 +143,7 @@ export default function CommunitySection(): JSX.Element {
     {
       icon: <DiscordIcon size={28} />,
       title: 'Join LFDT Discord.',
-      description: 'Talk with ThunderID contributors in #thunderid-dev on the LF Decentralized Trust Discord.',
+      description: 'Chat with contributors and maintainers on Discord.',
       href: discord.channelUrl,
     },
   ];

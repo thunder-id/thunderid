@@ -113,8 +113,7 @@ export default function CommunityOverview(): React.ReactElement {
       title: 'Report a Bug',
     },
     {
-      description:
-        'Talk with ThunderID contributors in #thunderid-dev on the LF Decentralized Trust Discord.',
+      description: 'Have a question? Chat with contributors and maintainers on Discord.',
       href: discord.channelUrl,
       icon: <DiscordIcon size={22} />,
       label: 'Join Discord',
