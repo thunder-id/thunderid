@@ -104,7 +104,7 @@ const paymentType: AuthorizationDetailType = {
   reuse: false,
 };
 
-const SAVE_ERROR = 'Failed to save the intent. Please try again.';
+const SAVE_ERROR = 'Failed to save the authorization intent. Please try again.';
 
 describe('authorization details type sections', () => {
   beforeEach(() => {

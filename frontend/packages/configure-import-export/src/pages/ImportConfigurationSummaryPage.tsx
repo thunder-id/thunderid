@@ -419,10 +419,12 @@ const RESOURCE_VIEWS: ResourceView[] = [
     type: 'authorization_detail_type',
     id: 'authorization-detail-types',
     icon: ListChecks,
-    getLabel: (t) => t('configureExport.labels.authorizationDetailTypes', 'Intents'),
+    getLabel: (t) => t('configureExport.labels.authorizationDetailTypes', 'Authorization intents'),
     getKey: (item, idx) => item.id ?? item.type ?? `authorization-detail-type-${idx}`,
     getName: (item, t) =>
-      item.name ?? item.type ?? t('configureExport.fallback.unnamedAuthorizationDetailType', 'Unnamed intent'),
+      item.name ??
+      item.type ??
+      t('configureExport.fallback.unnamedAuthorizationDetailType', 'Unnamed authorization intent'),
     renderDetails: (item) => (
       <>
         {item.description && detailLine(item.description)}

@@ -353,7 +353,7 @@ function AuthorizationDetailTypeEditor({
           sx={{mb: 2}}
           action={
             <Button color="inherit" size="small" onClick={goToList}>
-              {t('authorizationDetailTypes:edit.back', 'Back to intents')}
+              {t('authorizationDetailTypes:edit.back', 'Back to authorization intents')}
             </Button>
           }
         >
@@ -400,7 +400,7 @@ function AuthorizationDetailTypeEditor({
             />
           }
         >
-          {t('authorizationDetailTypes:edit.back', 'Back to intents')}
+          {t('authorizationDetailTypes:edit.back', 'Back to authorization intents')}
         </PageTitle.BackButton>
         <PageTitle.Header component="div" id={HEADER_ID}>
           <Stack direction="row" alignItems="center" spacing={1} mb={1} data-save-error-target="name">
@@ -429,7 +429,7 @@ function AuthorizationDetailTypeEditor({
                 {!readOnly && (
                   <IconButton
                     size="small"
-                    aria-label={t('authorizationDetailTypes:edit.editName', 'Edit intent name')}
+                    aria-label={t('authorizationDetailTypes:edit.editName', 'Edit authorization intent name')}
                     disabled={saving}
                     onClick={() => setNameBeforeEdit(form.name)}
                     sx={{opacity: 0.6, '&:hover': {opacity: 1}}}
@@ -471,7 +471,10 @@ function AuthorizationDetailTypeEditor({
                 {!readOnly && (
                   <IconButton
                     size="small"
-                    aria-label={t('authorizationDetailTypes:edit.editDescription', 'Edit intent description')}
+                    aria-label={t(
+                      'authorizationDetailTypes:edit.editDescription',
+                      'Edit authorization intent description',
+                    )}
                     disabled={saving}
                     onClick={() => setDescriptionBeforeEdit(form.description)}
                     sx={{opacity: 0.6, '&:hover': {opacity: 1}, mt: -0.5}}
@@ -526,7 +529,7 @@ function AuthorizationDetailTypeEditor({
         <Tabs
           value={activeTab}
           onChange={(_e: SyntheticEvent, next: number) => onTabChange(next)}
-          aria-label={t('authorizationDetailTypes:edit.tabs', 'Intent settings')}
+          aria-label={t('authorizationDetailTypes:edit.tabs', 'Authorization intent settings')}
         >
           {TAB_SECTIONS.map((section, index) => (
             <Tab
@@ -620,7 +623,7 @@ function AuthorizationDetailTypeEditor({
               )}
             >
               <Typography variant="h6" gutterBottom color="error">
-                {t('authorizationDetailTypes:edit.dangerZone.delete.title', 'Delete intent')}
+                {t('authorizationDetailTypes:edit.dangerZone.delete.title', 'Delete authorization intent')}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
                 {t(
@@ -629,7 +632,7 @@ function AuthorizationDetailTypeEditor({
                 )}
               </Typography>
               <Button variant="contained" color="error" onClick={() => setDeleteDialogOpen(true)}>
-                {t('authorizationDetailTypes:edit.dangerZone.delete.button', 'Delete intent')}
+                {t('authorizationDetailTypes:edit.dangerZone.delete.button', 'Delete authorization intent')}
               </Button>
             </SettingsCard>
           </TabPanel>
@@ -715,11 +718,11 @@ export default function AuthorizationDetailTypeEditPage(): JSX.Element {
         });
       }}
     >
-      {t('authorizationDetailTypes:edit.back', 'Back to intents')}
+      {t('authorizationDetailTypes:edit.back', 'Back to authorization intents')}
     </Button>
   );
 
-  const resourceTypeTitle = t('authorizationDetailTypes:listing.title', 'Intents');
+  const resourceTypeTitle = t('authorizationDetailTypes:listing.title', 'Authorization intents');
 
   if (isLoading && !base) {
     return (
@@ -740,7 +743,7 @@ export default function AuthorizationDetailTypeEditPage(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('authorizationDetailTypes:edit.errorTitle', 'Failed to load intent')}
+          title={t('authorizationDetailTypes:edit.errorTitle', 'Failed to load authorization intent')}
           onRetry={() => void refetch()}
           action={backButton}
         />
@@ -753,7 +756,7 @@ export default function AuthorizationDetailTypeEditPage(): JSX.Element {
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
         <Alert severity="warning" sx={{mb: 2}}>
-          {t('authorizationDetailTypes:edit.notFound', 'Intent not found.')}
+          {t('authorizationDetailTypes:edit.notFound', 'Authorization intent not found.')}
         </Alert>
         {backButton}
       </PageContent>

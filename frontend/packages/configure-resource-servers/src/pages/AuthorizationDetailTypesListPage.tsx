@@ -36,9 +36,9 @@ export default function AuthorizationDetailTypesListPage({
 
   return (
     <PageContent>
-      <DocumentTitle title={t('authorizationDetailTypes:listing.title', 'Intents')} />
+      <DocumentTitle title={t('authorizationDetailTypes:listing.title', 'Authorization intents')} />
       <PageTitle>
-        <PageTitle.Header>{t('authorizationDetailTypes:listing.title', 'Intents')}</PageTitle.Header>
+        <PageTitle.Header>{t('authorizationDetailTypes:listing.title', 'Authorization intents')}</PageTitle.Header>
         <PageTitle.SubHeader>
           {t(
             'authorizationDetailTypes:listing.subtitle',
@@ -60,7 +60,7 @@ export default function AuthorizationDetailTypesListPage({
                   });
                 }}
               >
-                {t('authorizationDetailTypes:listing.addIntent', 'Add intent')}
+                {t('authorizationDetailTypes:listing.addIntent', 'Add authorization intent')}
               </Button>
             )}
           </Stack>
