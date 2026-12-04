@@ -132,7 +132,7 @@ export default function VersionsCard({
         }}
         disabled={everywhere}
         aria-pressed={deploying === version.version}
-        sx={{borderRadius: 100, flexShrink: 0, fontSize: 12}}
+        sx={{flexShrink: 0, fontSize: 12}}
       >
         {t('versions.deployRow', 'Deploy')}
       </Button>

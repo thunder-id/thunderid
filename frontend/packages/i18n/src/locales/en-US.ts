@@ -345,6 +345,7 @@ const translations = {
     // Header
     'header.notifications': 'Coming soon',
     'header.openNotifications': 'Open notifications',
+    'header.home': 'Home',
     'header.project': 'Project',
     'header.changesBehind_one': '{{count}} change behind',
     'header.changesBehind_other': '{{count}} changes behind',
@@ -7407,6 +7408,7 @@ const translations = {
     'switcher.select': 'Select project',
     'switcher.create': 'Create a Project',
     'switcher.clear': 'Clear project selection',
+    'switcher.loadError': 'Could not load the projects.',
   },
 
   // ============================================================================

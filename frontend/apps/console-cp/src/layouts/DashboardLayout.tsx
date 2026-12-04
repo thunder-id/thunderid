@@ -9,7 +9,7 @@ import {
   useProjectChanges,
   type PipelineStage,
 } from '@thunderid/configure-gateways';
-import {ProjectSwitcher, useProjectSelection} from '@thunderid/configure-projects';
+import {useProjectSelection} from '@thunderid/configure-projects';
 import {ProjectScopeProvider, useCapabilitiesContext, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {SignOutButton, User, useThunderID} from '@thunderid/react';
@@ -63,6 +63,7 @@ import {
 import {useCallback, useEffect, useMemo, useState, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link as NavigateLink, Outlet, useLocation, useNavigate} from 'react-router';
+import ContextBreadcrumbs from './components/ContextBreadcrumbs';
 import GatewaySwitcher from './components/GatewaySwitcher';
 import useOpenGatewayId from './useOpenGatewayId';
 import PendingDeployBanner from '../components/PendingDeployBanner';
@@ -80,7 +81,6 @@ const ICON_BUTTON_SX = {
 
 const FULL_BUTTON_SX = {
   height: 40,
-  borderRadius: 40,
   wordBreak: 'keep-all',
   whiteSpace: 'nowrap',
   px: 2,
@@ -227,7 +227,7 @@ export default function DashboardLayout({collapseSidebar = false, fitPage = fals
 
 function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: DashboardLayoutProps): ReactNode {
   const {clearSession, discovery} = useThunderID();
-  const {projects, selectedProject: project} = useProjectSelection();
+  const {selectedProject: project} = useProjectSelection();
   // How many of the project's own applications and agents the first gateway does not run yet.
   const undeployed = useProjectChanges();
   // On one of a gateway's pages, the navigation is the gateway's.
@@ -842,12 +842,8 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
             </Header.BrandLogo>
             <Header.BrandTitle>Console</Header.BrandTitle>
           </Header.Brand>
-          {/* On a gateway's pages the header names no project; the gateway is chosen in the sidebar. */}
-          {projects.length > 0 && !gateway && (
-            <Header.Switchers showDivider={false}>
-              <ProjectSwitcher />
-            </Header.Switchers>
-          )}
+          {/* On a gateway's pages the header names the organization alone; the gateway is chosen in the sidebar. */}
+          <ContextBreadcrumbs showProject={!gateway} />
           <Header.Spacer />
           <Header.Actions>
             <ColorSchemeToggle />

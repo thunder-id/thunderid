@@ -477,7 +477,7 @@ export default function GatewayCard({
           variant="outlined"
           color="inherit"
           onClick={onOpen}
-          sx={{borderRadius: 100, alignSelf: 'flex-start', whiteSpace: 'nowrap', borderColor: 'divider'}}
+          sx={{alignSelf: 'flex-start', whiteSpace: 'nowrap', borderColor: 'divider'}}
           data-testid="stage-open"
         >
           {t('stage.open', 'Open gateway')}
