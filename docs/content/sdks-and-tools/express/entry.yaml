@@ -462,6 +462,176 @@ guides:
         href: /docs/next/sdks-and-tools/node/apis/utilities/storage
       - label: Next.js sessions in Redis
         href: /sdks-and-tools/nextjs/guides/redis-sessions
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to an Express application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Express SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using Choreo Identity
+      & Access Management as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - handleSignIn() redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - getUserFromRequest()
+        - Built from the ID token's claims.
+      - cells:
+        - protect()
+        - Works.
+      - cells:
+        - handleSignOut()
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - Embedded sign-in with the Flow Execution API
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it a session that has no refresh token never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint, handleSignOut() calls onError and keeps the session cookie.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the Choreo Identity & Access Management console:'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Express.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://localhost:3000/login and http://localhost:3000/logout.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: The console shows the client secret once, when the application is created. Copy it before you close the dialog.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK. For this provider the base URL is the
+          same URL without /.well-known/openid-configuration.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/express cookie-parser
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/express cookie-parser
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/express cookie-parser
+      - title: Set the client secret
+        description: Keep the secret out of the source. Start the application with `node --env-file=.env index.js` so that
+          Node.js loads it.
+        code:
+          file: .env
+          lang: dotenv
+          content: THUNDERID_CLIENT_SECRET=<your-client-secret>
+      - title: Configure the middleware
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. Set `baseUrl` to the provider's
+          root URL, such as its tenant URL. `afterSignInUrl` and `afterSignOutUrl` must match the redirect URIs you registered.
+          `onSignIn` and `onSignOut` decide where the user lands, and by default end the response with an empty page.
+        code:
+          file: index.js
+          lang: js
+          content: |-
+            const express = require('express');
+            const cookieParser = require('cookie-parser');
+            const {thunderID, handleSignIn, handleSignOut, protect} = require('@thunderid/express');
+
+            const app = express();
+
+            app.use(cookieParser());
+            app.use(
+              thunderID({
+                baseUrl: 'https://idp.example.com/t/acme',
+                clientId: '<your-client-id>',
+                clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                afterSignInUrl: 'http://localhost:3000/login',
+                afterSignOutUrl: 'http://localhost:3000/logout',
+                scopes: ['openid', 'profile', 'email'],
+                endpoints: {wellKnown: 'https://idp.example.com/t/acme/oauth2/token/.well-known/openid-configuration'},
+                onSignIn: (res) => res.redirect('/me'),
+                onSignOut: (res) => res.redirect('/'),
+              }),
+            );
+
+            app.get('/', (_req, res) => res.send('<a href="/me">View your profile</a>'));
+            app.get('/login', handleSignIn());
+            app.get('/logout', handleSignOut());
+
+            app.get('/me', protect((res) => res.redirect('/login')), async (req, res) => {
+              res.json(await req.thunderIDAuth.getUserFromRequest(req));
+            });
+
+            app.listen(3000);
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: js
+            content: 'thunderID({baseUrl: ''https://idp.example.com'', clientId: ''<your-client-id>'' /* ... */})'
+        - title: The provider has no discovery document
+          description: When the document cannot be read, or leaves an endpoint out, the SDK uses the {{ProductName}} path
+            under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
 
 rail:
   statsTitle: Package

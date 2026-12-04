@@ -1,7 +1,7 @@
 # SDK Development Specification
 
 - **Status:** Draft
-- **Version:** 0.12
+- **Version:** 0.13
 - **Related documents:**
   [threat-model.md](threat-model.md),
   [#5305](https://github.com/thunder-id/thunderid/issues/5305),
@@ -304,7 +304,7 @@ this table already covers.
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `baseUrl` | String | Yes | None | Base URL of the ThunderID server. MUST be rejected if the scheme is not HTTPS. A non-HTTPS loopback address MAY be accepted for local development only, and MUST be rejected in embedded mode, where credentials cross the wire. |
+| `baseUrl` | String | Conditional | None | Base URL of the ThunderID server. Required unless `endpoints.wellKnown` is set. When set, MUST be rejected if the scheme is not HTTPS. A non-HTTPS loopback address MAY be accepted for local development only, and MUST be rejected in embedded mode, where credentials cross the wire. |
 | `clientId` | String | Conditional | None | Required in redirect mode. |
 | `clientSecret` | String | No | None | Confidential clients only. MUST NOT be accepted by a browser or other public client. |
 | `mode` | Enum | No | `redirect` | `redirect` or `embedded`. |
@@ -331,7 +331,7 @@ this table already covers.
 | `signOutOptions` | Map | No | Empty | Extra parameters on the sign-out request. |
 | `signUpOptions` | Map | No | Empty | Extra parameters on the sign-up request. |
 | `discovery` | Object | No | Enabled | OIDC discovery behaviour. Discovered metadata MUST be fetched over HTTPS, and its `issuer` MUST match the expected issuer exactly before any endpoint from it is used. |
-| `endpoints` | Object | No | Discovered | Per-endpoint overrides for a server that does not publish discovery. Every override MUST use HTTPS and MUST share the origin of `baseUrl`, unless the application has explicitly allowed the other origin. |
+| `endpoints` | Object | No | Discovered | Per-endpoint overrides for a server that does not publish discovery. Every override MUST use HTTPS and MUST share the origin of `baseUrl`, unless the application has explicitly allowed the other origin. `endpoints.wellKnown` names the discovery document itself, for a standard OpenID Connect provider that publishes it away from `{baseUrl}/.well-known/openid-configuration`. It MUST use HTTPS, with the same loopback allowance as `baseUrl`, and is not bound to the origin of `baseUrl`. With `endpoints.wellKnown` set and no `baseUrl`, redirect mode takes every endpoint from that document, and an operation that addresses the ThunderID server by `baseUrl` MUST fail with a configuration error without sending a request. |
 | `tokenRequest` | Object | No | Platform default | Token endpoint authentication and request shaping. |
 | `http` | Object | No | None | HTTP options. `http.fetcher` replaces the transport for [management operations](#management-operations) only. |
 
@@ -1156,6 +1156,10 @@ and identical, so a platform cannot quietly ship a weaker default.
   initialization runs, then it fails before any network call.
 - **AC4.6b:** Given `mode` is `embedded` and `baseUrl` is not HTTPS, when initialization runs,
   then it fails, loopback included.
+- **AC4.6c:** Given no `baseUrl` and an HTTPS `endpoints.wellKnown`, when initialization runs in
+  redirect mode, then it succeeds, and sign-in uses the endpoints that document advertises.
+- **AC4.6d:** Given neither `baseUrl` nor `endpoints.wellKnown`, when initialization runs, then it
+  fails before any network call.
 - **AC4.8:** Given discovery metadata whose `issuer` does not match the expected issuer exactly,
   when the SDK processes it, then it fails and uses no endpoint from that document.
 - **AC4.9:** Given an `allowedExternalUrls` entry of `https://example.com`, when a request is
@@ -1367,3 +1371,4 @@ token reaches the browser and any client SDK in `backend` mode works with it.
 | 0.10 | 2026-11-10 | The built-in profile waits for Verify after a contact save instead of starting verification by itself (AC10.6). |
 | 0.11 | 2026-11-22 | Consent rendering keeps the limits an authorization details row carries (minimum, maximum, exclusive limits, step, fewest and most list items) and shows the row's description. |
 | 0.12 | 2026-11-27 | Backend for Frontend roles, the `sessionSecret` key, encrypted session cookies in the security floor, and R11, following the [BFF contract specification](../bff/spec.md) (#7095). |
+| 0.13 | 2026-12-03 | `baseUrl` is optional when `endpoints.wellKnown` names a standard OpenID Connect provider's discovery document, for redirect mode without a ThunderID server (AC4.6c, AC4.6d). |
