@@ -2371,7 +2371,7 @@ const translations = {
   connections: {
     // Listing page
     'listing.title': 'Connections',
-    'listing.subtitle': 'Configure the external services {{productName}} connects to.',
+    'listing.subtitle': 'Manage the external services {{productName}} connects to',
     'listing.search.placeholder': 'Search connections',
     'listing.showingCount': 'Showing {{count}} connections',
     'listing.loading': 'Loading connections...',
@@ -4649,7 +4649,7 @@ const translations = {
   flows: {
     // Flow listing page
     'listing.title': 'Flows',
-    'listing.subtitle': 'Create and manage authentication and registration flows for your applications',
+    'listing.subtitle': 'Manage authentication and registration flows for your applications',
     'listing.addFlow': 'Create new flow',
     'listing.columns.name': 'Name',
     'listing.columns.flowType': 'Type',
@@ -6438,7 +6438,7 @@ const translations = {
   },
   resourceServers: {
     'listing.title': 'Resource servers',
-    'listing.subtitle': 'Define resource servers and their resources to manage access control.',
+    'listing.subtitle': 'Manage resource servers and the resources they protect',
     'listing.addResourceServer': 'Add resource server',
     'listing.columns.name': 'Name',
     'listing.columns.type': 'Type',
@@ -7067,7 +7067,7 @@ const translations = {
     'listing.columns.version': 'Version',
     'listing.error': 'Failed to load authorization intents',
     'listing.subtitle':
-      'Define fine-grained, structured permissions that clients can ask users to approve through Rich Authorization Requests (RAR).',
+      'Manage fine-grained permissions that clients ask users to approve through Rich Authorization Requests (RAR)',
     'listing.title': 'Authorization intents',
     'processor.description':
       'Your system that approves or refuses each request and can fill in values. Required for client credentials requests.',
@@ -7441,7 +7441,7 @@ const translations = {
   // ============================================================================
   projects: {
     'listing.title': 'All projects',
-    'listing.subtitle': 'Choose a project to work in.',
+    'listing.subtitle': 'Manage your projects and choose one to work in',
     'listing.search': 'Search projects',
     'listing.noMatches': 'No matching projects',
     'listing.empty': 'There are no projects yet.',

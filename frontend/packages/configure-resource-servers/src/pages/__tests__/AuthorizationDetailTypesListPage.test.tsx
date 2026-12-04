@@ -72,7 +72,7 @@ describe('AuthorizationDetailTypesListPage', () => {
     expect(screen.getByRole('heading', {name: 'Authorization intents'})).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Define fine-grained, structured permissions that clients can ask users to approve through Rich Authorization Requests (RAR).',
+        'Manage fine-grained permissions that clients ask users to approve through Rich Authorization Requests (RAR)',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: /Learn more/}), 'no documentation link is configured').toBeNull();
