@@ -174,12 +174,7 @@ export default function ProjectsListPage(): ReactNode {
       <DocumentTitle title={title} />
       <PageTitle>
         <PageTitle.Header>{title}</PageTitle.Header>
-        <PageTitle.SubHeader>
-          {t(
-            'projects:listing.subtitle',
-            'Projects group the resources of a product or team, each with its own deployment pipeline.',
-          )}
-        </PageTitle.SubHeader>
+        <PageTitle.SubHeader>{t('projects:listing.subtitle', 'Manage your projects and choose one to work in')}</PageTitle.SubHeader>
         <PageTitle.Actions>
           {can('project', 'create') && (
             <Button variant="contained" startIcon={<Plus size={18} />} onClick={openCreate}>

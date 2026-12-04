@@ -27,7 +27,7 @@ export default function ResourceServersListPage(): JSX.Element {
         <PageTitle.SubHeader>
           {t(
             'resourceServers:listing.subtitle',
-            'Define resource servers and their resources to manage access control.',
+            'Manage resource servers and the resources they protect',
           )}{' '}
           <ExternalLink docKey="resourceServers" />
         </PageTitle.SubHeader>

@@ -42,7 +42,7 @@ export default function AuthorizationDetailTypesListPage({
         <PageTitle.SubHeader>
           {t(
             'authorizationDetailTypes:listing.subtitle',
-            'Define fine-grained, structured permissions that clients can ask users to approve through Rich Authorization Requests (RAR).',
+            'Manage fine-grained permissions that clients ask users to approve through Rich Authorization Requests (RAR)',
           )}{' '}
           <ExternalLink docKey="authorizationDetailTypes" />
         </PageTitle.SubHeader>
