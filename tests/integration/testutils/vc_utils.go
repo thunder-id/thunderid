@@ -419,9 +419,12 @@ func lengthPrefixed(data []byte) []byte {
 
 // OpenID4VP wallet simulator.
 
+// vpWalletIssuerHost is the DNS SAN of the wallet issuer certificate, which binds vpWalletIssuer.
+const vpWalletIssuerHost = "integration-test-issuer.thunderid.local"
+
 // vpWalletIssuer is the "iss" claim placed in the self-signed SD-JWT VC. Trust
-// is not enforced in the test definitions, so any non-empty issuer is accepted.
-const vpWalletIssuer = "https://integration-test-issuer.thunderid.local"
+// is not enforced in the test definitions, so any issuer bound to the certificate is accepted.
+const vpWalletIssuer = "https://" + vpWalletIssuerHost
 
 // VPWallet is a self-contained OpenID4VP wallet. It owns a self-signed issuer
 // key/cert (placed in the SD-JWT x5c header) and a holder key (bound via cnf and
@@ -446,6 +449,7 @@ func NewVPWallet() (*VPWallet, error) {
 		NotAfter:              time.Now().Add(24 * time.Hour),
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
+		DNSNames:              []string{vpWalletIssuerHost},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &issuerKey.PublicKey, issuerKey)
 	if err != nil {

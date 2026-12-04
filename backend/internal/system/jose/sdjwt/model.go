@@ -105,9 +105,9 @@ type VerifyOptions struct {
 	IssuerKey crypto.PublicKey
 	// RequireKeyBinding fails verification when no Key Binding JWT is present.
 	RequireKeyBinding bool
-	// ExpectedAudience is the value the Key Binding JWT "aud" must equal.
+	// ExpectedAudience is the value the Key Binding JWT "aud" must equal. Required.
 	ExpectedAudience string
-	// ExpectedNonce is the value the Key Binding JWT "nonce" must equal.
+	// ExpectedNonce is the value the Key Binding JWT "nonce" must equal. Required.
 	ExpectedNonce string
 	// Now is the reference time for iat checks. Defaults to time.Now() when zero.
 	Now time.Time

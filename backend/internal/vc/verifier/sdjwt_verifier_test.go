@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"math/big"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,6 +53,8 @@ type credentialBuilder struct {
 	issuerKey  *ecdsa.PrivateKey
 	issuerCert *x509.Certificate
 	holderKey  *ecdsa.PrivateKey
+	issuer     string
+	selective  map[string]interface{}
 }
 
 func newCredentialBuilder(t *testing.T) *credentialBuilder {
@@ -81,6 +84,7 @@ func newCredentialBuilder(t *testing.T) *credentialBuilder {
 		NotBefore:    time.Now().Add(-time.Hour),
 		NotAfter:     time.Now().Add(10 * time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
+		DNSNames:     []string{"issuer.example"},
 	}
 	issuerDER, err := x509.CreateCertificate(rand.Reader, issuerTmpl, rootCert, &issuerKey.PublicKey, rootKey)
 	require.NoError(t, err)
@@ -92,6 +96,7 @@ func newCredentialBuilder(t *testing.T) *credentialBuilder {
 
 	return &credentialBuilder{
 		t: t, rootCert: rootCert, issuerKey: issuerKey, issuerCert: issuerCert, holderKey: holderKey,
+		issuer: testIssuer, selective: map[string]interface{}{"given_name": "Erika", "family_name": "Mustermann"},
 	}
 }
 
@@ -118,11 +123,11 @@ func (b *credentialBuilder) issue(header map[string]interface{}) string {
 	}
 	combined, _, err := sdjwt.Issue(sdjwt.IssueParams{
 		Header:          header,
-		Issuer:          testIssuer,
+		Issuer:          b.issuer,
 		VCT:             testVCT,
 		IssuedAt:        time.Now(),
 		ExpiresAt:       time.Now().Add(time.Hour),
-		SelectiveClaims: map[string]interface{}{"given_name": "Erika", "family_name": "Mustermann"},
+		SelectiveClaims: b.selective,
 		AlwaysVisible: map[string]interface{}{
 			"sub":      "sub-42",
 			"personal": map[string]interface{}{"id": "P-1", "age": 42},
@@ -296,6 +301,51 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyDisclosures() {
 
 // A disclosed object accepted only because it encloses a requested claim keeps just the requested
 // members, so its other children do not reach the verified claims.
+func (suite *SDJWTVerifierTestSuite) TestVerifyNonDisclosableClaims() {
+	for _, tc := range []struct {
+		name      string
+		disclosed []string
+		ok        bool
+	}{
+		{"no disclosures", nil, true},
+		{"regular claims", []string{"given_name", "address.locality"}, true},
+		{"name sharing a non-disclosable prefix", []string{"issuer", "status_note", "vct_label"}, true},
+		{"nested claim named like a non-disclosable claim", []string{"address.status"}, true},
+		{"iss", []string{"iss"}, false},
+		{"nbf", []string{"nbf"}, false},
+		{"exp", []string{"exp"}, false},
+		{"cnf", []string{"cnf"}, false},
+		{"cnf subclaim", []string{"cnf.jwk"}, false},
+		{"vct", []string{"vct"}, false},
+		{"vct#integrity", []string{"vct#integrity"}, false},
+		{"aka_vcts element subclaim", []string{"aka_vcts[0].id"}, false},
+		{"status subclaim", []string{"given_name", "status.status_list"}, false},
+	} {
+		suite.Run(tc.name, func() {
+			err := verifyNonDisclosableClaims(tc.disclosed)
+			if tc.ok {
+				suite.NoError(err)
+				return
+			}
+			suite.ErrorIs(err, ErrInvalidCredential)
+		})
+	}
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyRejectsDisclosedNonDisclosableClaim() {
+	for _, claim := range []string{"nbf", "status", "aka_vcts", "vct#integrity"} {
+		suite.Run(claim, func() {
+			b := newCredentialBuilder(suite.T())
+			b.selective = map[string]interface{}{"given_name": "Erika", claim: "abcd"}
+			v := newSDJWTVCVerifier(b.trustStore(), Config{})
+
+			_, err := v.Verify(context.Background(), b.build(), defaultParams())
+			suite.ErrorIs(err, ErrInvalidCredential)
+			suite.ErrorContains(err, claim)
+		})
+	}
+}
+
 func (suite *SDJWTVerifierTestSuite) TestPruneEnclosingDisclosures() {
 	query := providers.DCQLCredentialQuery{Claims: []providers.DCQLClaimsQuery{
 		{Path: []interface{}{"given_name"}},
@@ -425,6 +475,38 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyFailures() {
 			wantErr: truststore.ErrUntrustedIssuer,
 		},
 		{
+			name: "missing typ",
+			cred: func() string {
+				header := b.defaultHeader()
+				delete(header, "typ")
+				return b.issue(header)
+			},
+			wantErr: ErrInvalidCredential,
+		},
+		{
+			name: "legacy vc+sd-jwt typ",
+			cred: func() string {
+				header := b.defaultHeader()
+				header["typ"] = "vc+sd-jwt"
+				return b.issue(header)
+			},
+			wantErr: ErrInvalidCredential,
+		},
+		{
+			name: "iss not bound to issuer certificate",
+			cred: func() string {
+				unbound := *b
+				unbound.issuer = "https://other.example"
+				return unbound.issue(b.defaultHeader())
+			},
+			wantErr: ErrInvalidCredential,
+		},
+		{
+			name:    "empty nonce",
+			params:  func(p *providers.VCVerifierParams) { p.Nonce = "" },
+			wantErr: ErrInvalidCredential,
+		},
+		{
 			name:    "key binding required but absent",
 			cred:    func() string { return b.issue(b.defaultHeader()) },
 			wantErr: ErrInvalidCredential,
@@ -483,6 +565,66 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyNoVCTValuesSkipsTypeCheck() {
 	cred, err := v.Verify(context.Background(), b.build(), params)
 	suite.Require().NoError(err)
 	suite.Equal([]string{testVCT}, cred.Type)
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyMissingVCT() {
+	b := newCredentialBuilder(suite.T())
+	v := newSDJWTVCVerifier(b.trustStore(), Config{})
+
+	for _, tc := range []struct {
+		name    string
+		payload map[string]interface{}
+	}{
+		{"absent", map[string]interface{}{"iss": testIssuer, "sub": "sub-42"}},
+		{"empty", map[string]interface{}{"iss": testIssuer, "sub": "sub-42", "vct": ""}},
+		{"not a string", map[string]interface{}{"iss": testIssuer, "sub": "sub-42", "vct": 1}},
+	} {
+		suite.Run(tc.name, func() {
+			headerJSON, err := json.Marshal(b.defaultHeader())
+			suite.Require().NoError(err)
+			payloadJSON, err := json.Marshal(tc.payload)
+			suite.Require().NoError(err)
+			input := base64.RawURLEncoding.EncodeToString(headerJSON) + "." +
+				base64.RawURLEncoding.EncodeToString(payloadJSON)
+			sig, err := signES256(b.issuerKey, input)
+			suite.Require().NoError(err)
+
+			params := defaultParams()
+			params.EnforceKeyBinding = false
+			params.CredentialQuery.Meta = nil
+			_, err = v.Verify(context.Background(),
+				input+"."+base64.RawURLEncoding.EncodeToString(sig)+"~", params)
+			suite.ErrorIs(err, ErrInvalidCredential)
+		})
+	}
+}
+
+func (suite *SDJWTVerifierTestSuite) TestIssuerBoundToCertificate() {
+	uri, err := url.Parse("urn:example:issuer")
+	suite.Require().NoError(err)
+	cert := &x509.Certificate{DNSNames: []string{"issuer.example"}, URIs: []*url.URL{uri}}
+
+	for _, tc := range []struct {
+		name string
+		iss  string
+		cert *x509.Certificate
+		want bool
+	}{
+		{"URI SAN", "urn:example:issuer", cert, true},
+		{"DNS SAN host", "https://issuer.example", cert, true},
+		{"DNS SAN host with path", "https://issuer.example/tenant/abcd", cert, true},
+		{"DNS SAN host case-insensitive", "https://ISSUER.example", cert, true},
+		{"non-https scheme", "http://issuer.example", cert, false},
+		{"other host", "https://other.example", cert, false},
+		{"subdomain of DNS SAN", "https://foo.issuer.example", cert, false},
+		{"bare host name", "issuer.example", cert, false},
+		{"unparseable iss", "https://%zz", cert, false},
+		{"no SAN", "https://issuer.example", &x509.Certificate{}, false},
+	} {
+		suite.Run(tc.name, func() {
+			suite.Equal(tc.want, issuerBoundToCertificate(tc.iss, tc.cert))
+		})
+	}
 }
 
 func (suite *SDJWTVerifierTestSuite) TestInitializeRegistersSDJWTVerifier() {

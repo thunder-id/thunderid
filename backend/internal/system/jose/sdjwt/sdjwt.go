@@ -163,6 +163,9 @@ func VerifyKeyBinding(p *Presentation, cred *VerifiedCredential, opts VerifyOpti
 	if !p.HasKeyBinding() {
 		return ErrMissingKeyBinding
 	}
+	if opts.ExpectedAudience == "" || opts.ExpectedNonce == "" {
+		return fmt.Errorf("%w: expected audience and nonce are required", ErrKeyBindingClaims)
+	}
 	if cred.ConfirmationKey == nil {
 		return ErrMissingConfirmationKey
 	}
@@ -189,15 +192,11 @@ func VerifyKeyBinding(p *Presentation, cred *VerifiedCredential, opts VerifyOpti
 		return fmt.Errorf("%w: %w", ErrKeyBindingClaims, err)
 	}
 
-	if opts.ExpectedAudience != "" {
-		if aud, _ := payload[claimAud].(string); aud != opts.ExpectedAudience {
-			return fmt.Errorf("%w: audience mismatch", ErrKeyBindingClaims)
-		}
+	if aud, _ := payload[claimAud].(string); aud != opts.ExpectedAudience {
+		return fmt.Errorf("%w: audience mismatch", ErrKeyBindingClaims)
 	}
-	if opts.ExpectedNonce != "" {
-		if nonce, _ := payload[claimNonce].(string); nonce != opts.ExpectedNonce {
-			return fmt.Errorf("%w: nonce mismatch", ErrKeyBindingClaims)
-		}
+	if nonce, _ := payload[claimNonce].(string); nonce != opts.ExpectedNonce {
+		return fmt.Errorf("%w: nonce mismatch", ErrKeyBindingClaims)
 	}
 
 	if err := verifyIat(payload, opts); err != nil {
