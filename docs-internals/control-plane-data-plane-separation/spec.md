@@ -135,7 +135,7 @@ A secret reference may stand only in a field that holds a credential. A capture 
 
 **What is sent.** The resources the master lacks or holds in another form, and the removal of what the master records and the version no longer has. A role's assignee or a group's member that the version dropped is removed too, but only if the master recorded it. An assignee or member the gateway added itself stays. Nothing is sent when nothing differs.
 
-**Selection.** `selection` names the changes to send this time. `leaveOut` holds changes back for this gateway on later applies as well, kept per gateway. A key the diff does not report is refused (`GTW-1025`). `withDependencies` (on by default) widens a selection to the resources it names by id that the gateway lacks or refused, followed transitively, with no per type declaration. A removal is refused (`GTW-1033`) while a document the gateway keeps still names the resource, and a removal an update frees is sent in a second import after the update is accepted.
+**Selection.** `selection` names the changes to send this time. `leaveOut` holds changes back for this gateway on later applies as well, kept per gateway. A key the diff does not report is refused (`GTW-1025`). `withDependencies` (on by default) widens a selection to the resources it names by id that the gateway lacks or refused, followed transitively, with no per type declaration. A removal is refused (`GTW-1033`) while a document the gateway keeps still names the resource, except a theme or layout named under `themeId` or `layoutId`, which its holder falls back from, and a removal an update frees is sent in a second import after the update is accepted.
 
 **Missing values.** Before sending, the CP asks the gateway's store for every `var:` and `sec:` name the sent resources need. A dry run lists the missing ones with the resource and field each is for. An apply is refused (`GTW-1017`, naming the missing values) until the gateway holds them all, and changed values (set again since the last apply) cause the resources that use them to be sent again.
 
@@ -319,6 +319,7 @@ Each acceptance criterion names the test that covers it. Gaps are in Open questi
 - **AC6.13:** Given an apply, when the gateway is unreachable, then it is reported and the version stays current. Verified by `TestAnUnreachableGatewayIsReported` and `TestAnApplyThatReachedNoGatewayLeavesTheVersionCurrent`.
 - **AC6.14:** Given an applied version, when a revert is requested, then the gateway returns to the previous master. Verified by `deploy_test.go` `TestARevertReturnsToThePreviousMaster` (unit). No integration test.
 - **AC6.15:** Given a gateway's applied configuration, when read, then it shows each resource as its own read does. Verified by the `gateway_version_resources_test.go` suite.
+- **AC6.16:** Given a theme an application on the gateway still names, when the version removes it, then the removal goes through. Verified by `gateway_dependencies_test.go` `TestRemovingAThemeAnApplicationUsesGoesThrough`.
 
 ### R7. Deploys are staged and scoped
 

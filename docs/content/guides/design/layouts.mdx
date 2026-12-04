@@ -83,8 +83,8 @@ curl -X DELETE https://localhost:8090/design/layouts/{id} \
   -H "Authorization: Bearer <access_token>"
 ```
 
-:::warning
-You cannot delete a layout that is currently assigned to an application. Remove the layout from all applications before deleting it.
+:::note
+You can delete a layout that applications use. Each of them keeps the layout's ID and uses the default layout from then on, and a deploy to a gateway removes the layout there too.
 :::
 
 ## Layouts in Projects

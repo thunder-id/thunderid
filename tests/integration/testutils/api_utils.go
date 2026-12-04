@@ -780,6 +780,10 @@ func CreateApplication(app Application) (string, error) {
 		appData["projectId"] = app.ProjectID
 	}
 
+	if app.ThemeID != "" {
+		appData["themeId"] = app.ThemeID
+	}
+
 	// Add allowed_user_types if provided
 	if len(app.AllowedUserTypes) > 0 {
 		appData["allowedUserTypes"] = app.AllowedUserTypes

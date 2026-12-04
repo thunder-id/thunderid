@@ -384,6 +384,38 @@ func (s *DependenciesTestSuite) TestRemovingWhatTheGatewayStillNeedsIsRefused() 
 	assert.True(t, result.Recorded)
 }
 
+// A theme or layout an application still names is removed: the application falls back to the default
+// design, so the reference does not keep it in place. Deploying the application still brings its theme.
+func (s *DependenciesTestSuite) TestRemovingAThemeOrLayoutAnApplicationFallsBackFromGoesAhead() {
+	t := s.T()
+	f := newVersionFixture(t)
+	design := app("app-1", "ou-1", "flow-1") + "themeId: theme-1\nlayoutId: layout-1\n"
+	f.exporter.response = documents(unit("ou-1"), flow("flow-1"), design,
+		"resource_type: theme\nid: theme-1\nhandle: brand\ndisplayName: Brand",
+		"resource_type: layout\nid: layout-1\nhandle: centered\ndisplayName: Centered")
+	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{})
+	require.Nil(t, svcErr)
+	result, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{DryRun: true})
+	require.Nil(t, svcErr)
+	for _, change := range result.Diff.Changes {
+		if change.Key == "application/app-1" {
+			assert.Equal(t, []string{"flow/flow-1", "layout/layout-1", "organization_unit/ou-1", "theme/theme-1"},
+				change.Needs)
+		}
+	}
+	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
+	require.Nil(t, svcErr)
+	f.exporter.response = documents(unit("ou-1"), flow("flow-1"), design)
+	_, svcErr = f.svc.Capture(context.Background(), CaptureRequest{})
+	require.Nil(t, svcErr)
+
+	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
+
+	require.Nil(t, svcErr)
+	assert.ElementsMatch(t, []gatewayDeletion{{ResourceType: "theme", ID: "theme-1"},
+		{ResourceType: "layout", ID: "layout-1"}}, f.client.last().Deletions)
+}
+
 // A removal stays refused while the document that names it is updated away in the same apply, since
 // the gateway can refuse the update and still make the removal; once the update is deployed, the
 // removal goes ahead.

@@ -57,6 +57,7 @@ type Application struct {
 	RegistrationFlowID        string                   `json:"registrationFlowId,omitempty"`
 	RecoveryFlowID            string                   `json:"recoveryFlowId,omitempty"`
 	SignOutFlowID             string                   `json:"signOutFlowId,omitempty"`
+	ThemeID                   string                   `json:"themeId,omitempty"`
 	ClientID                  string                   `json:"clientId,omitempty"`
 	ClientSecret              string                   `json:"clientSecret,omitempty"`
 	RedirectURIs              []string                 `json:"redirectUris,omitempty"`

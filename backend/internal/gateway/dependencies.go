@@ -39,6 +39,11 @@ var idListKeys = map[string]bool{"assignGroup": true, "assignRole": true}
 // reference either, while a nested id, such as a member's, is one.
 var kindKeys = map[string]bool{"resource_type": true, "type": true, "category": true}
 
+// fallbackKeys are the fields that name a resource its holder can lose: an application or agent whose theme
+// or layout is deleted keeps the id and falls back to the default design when read. A resource named only
+// under one is still sent along with its holder, but its removal is not refused.
+var fallbackKeys = map[string]bool{"themeId": true, "layoutId": true}
+
 const (
 	resourceTypeAgentType            = "agent_type"
 	resourceTypeUserType             = "user_type"
@@ -115,6 +120,12 @@ func typesNamed(resource bundleResource) []string {
 // the types it names by handle, sorted, each once. A document never needs itself. Resources of different
 // types that share an id are all needed, since the document names the id alone.
 func needsOf(resources []bundleResource) map[string][]string {
+	return readNeeds(resources, nil)
+}
+
+// readNeeds reads what each resource needs as needsOf does, leaving out what is named only under a skipped
+// field.
+func readNeeds(resources []bundleResource, skipped map[string]bool) map[string][]string {
 	byID := make(map[string][]string, len(resources))
 	for _, resource := range resources {
 		if resource.ID != "" {
@@ -152,7 +163,7 @@ func needsOf(resources []bundleResource) map[string][]string {
 				continue
 			}
 			field := strings.Trim(match[1]+match[2], `"'`)
-			if describingKeys[field] || kindKeys[field] ||
+			if describingKeys[field] || kindKeys[field] || skipped[field] ||
 				(field == "id" && !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "-")) {
 				continue
 			}
@@ -241,7 +252,8 @@ func lacking(selection []string, changes []Change) (missing []string, heldBack b
 // stillReferenced returns the removals that a document the gateway keeps still names by id, each with
 // the key that names it: removing it would leave that document pointing at nothing. The documents are
 // read as this apply leaves them: one the apply writes over is read as the version has it, so a
-// removal it no longer names goes through, and one removed in the same apply does not count.
+// removal it no longer names goes through, and one removed in the same apply does not count. A
+// reference its holder falls back from does not keep a resource in place.
 func stillReferenced(deletions []gatewayDeletion, held, updated []bundleResource) []string {
 	if len(deletions) == 0 {
 		return nil
@@ -251,7 +263,7 @@ func stillReferenced(deletions []gatewayDeletion, held, updated []bundleResource
 		removing[deletion.ResourceType+"/"+deletion.ID] = true
 	}
 	var referenced []string
-	for holder, needs := range needsOf(projectedOver(held, updated)) {
+	for holder, needs := range readNeeds(projectedOver(held, updated), fallbackKeys) {
 		if removing[holder] {
 			continue
 		}

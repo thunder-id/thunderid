@@ -108,6 +108,42 @@ func (ts *GatewayVersionsTestSuite) TestRemovingAUnitAMoveFreesGoesAfterTheMove(
 	ts.Contains(string(result.Import), `"operation":"delete"`, "the answer lacks the second import's")
 }
 
+// A theme deleted while an application still uses it is removed from the gateway: the application falls
+// back to the default theme, so its reference does not keep the theme in place.
+func (ts *GatewayVersionsTestSuite) TestRemovingAThemeAnApplicationUsesGoesThrough() {
+	suffix := uniqueSuffix()
+	ouID := ts.createUnit("themed-" + suffix)
+	themeID, err := testutils.ImportResource("theme", map[string]any{
+		"handle": "themed-" + suffix, "displayName": "Themed " + suffix,
+		"theme": map[string]any{"defaultColorScheme": "light"}}, false)
+	ts.Require().NoError(err)
+	appID, err := testutils.CreateApplication(testutils.Application{
+		Name: "themed-" + suffix, Description: "Themed", OUID: ouID, Embedded: true, ThemeID: themeID})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() {
+		ts.tryRemoveManaged("application", appID)
+		ts.tryRemoveManaged("theme", themeID)
+	})
+	withTheme := ts.capture("an application with its theme")
+	ts.Require().NoError(testutils.DeleteImportedResource("theme", themeID))
+	withoutTheme := ts.capture("the theme deleted")
+	appKey, themeKey := "application/"+appID, "theme/"+themeID
+
+	var result applyResult
+	ts.Require().Equal(http.StatusOK, ts.call(http.MethodPost, "/gateways/"+ts.gatewayID+"/apply",
+		map[string]any{"version": withTheme.Version, "selection": []string{appKey}}, &result))
+	ts.Require().True(result.Recorded, "the apply was not recorded: %s", result.Import)
+	ts.Require().Equal(http.StatusOK, ts.call(http.MethodGet, "/design/themes/"+themeID, nil, nil),
+		"the theme was not sent along with the application")
+
+	ts.Require().Equal(http.StatusOK, ts.call(http.MethodPost, "/gateways/"+ts.gatewayID+"/apply",
+		map[string]any{"version": withoutTheme.Version, "selection": []string{themeKey}}, &result),
+		"the removal of a theme the application falls back from was refused")
+	ts.True(result.Recorded, "the apply was not recorded: %s", result.Import)
+	ts.Equal(http.StatusNotFound, ts.call(http.MethodGet, "/design/themes/"+themeID, nil, nil))
+	ts.Equal(http.StatusOK, ts.call(http.MethodGet, "/applications/"+appID, nil, nil))
+}
+
 // A resource server deleted and created again under the same name, with an action under it, is replaced
 // in one apply that selects only the new one: the control plane takes in the old one's removal and has
 // the gateway remove it, with its action, before writing the new one, which it would otherwise refuse
