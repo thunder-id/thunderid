@@ -53,7 +53,9 @@ type storedRequestState struct {
 	Result        *VerifiedPresentation
 	FailureReason string
 	ExpiresAt     time.Time
-	ValidatedVP   string
+	// ValidatedVP is held as bytes (base64 in JSON) rather than embedded JSON, because a JSONB column
+	// would reorder the keys of an object presentation and drop duplicates.
+	ValidatedVP []byte `json:",omitempty"`
 
 	RequireUserCodeConfirmation bool
 	BindingHash                 string
@@ -63,6 +65,8 @@ type storedRequestState struct {
 	UserCodeExpiresAt           time.Time
 	UserCodeAttempts            int
 	Revision                    string
+	ClientName                  string
+	ClientLogoURI               string
 }
 
 // newOpenID4VPStore constructs a runtime-store-backed request state store using the given crypto provider.
@@ -147,6 +151,8 @@ func (s *openID4VPStore) encode(ctx context.Context, st *RequestState) ([]byte, 
 		UserCodeExpiresAt:           st.UserCodeExpiresAt,
 		UserCodeAttempts:            st.UserCodeAttempts,
 		Revision:                    st.Revision,
+		ClientName:                  st.ClientName,
+		ClientLogoURI:               st.ClientLogoURI,
 	}
 
 	if st.EphemeralKey != nil {
@@ -221,6 +227,8 @@ func (s *openID4VPStore) decode(ctx context.Context, data []byte) (*RequestState
 		UserCodeExpiresAt:           stored.UserCodeExpiresAt,
 		UserCodeAttempts:            stored.UserCodeAttempts,
 		Revision:                    stored.Revision,
+		ClientName:                  stored.ClientName,
+		ClientLogoURI:               stored.ClientLogoURI,
 	}
 
 	if len(stored.EphemeralKey) > 0 {

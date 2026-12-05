@@ -56,6 +56,9 @@ func assembleApplication(
 	if metadata, ok := client.Properties["metadata"].(map[string]interface{}); ok {
 		app.Metadata = metadata
 	}
+	if logoURL, ok := client.Properties["logo_url"].(string); ok {
+		app.LogoURL = logoURL
+	}
 
 	if clientID, _ := entityAttrs["clientId"].(string); clientID != "" {
 		app.InboundAuthConfig = []providers.InboundAuthConfigWithSecret{

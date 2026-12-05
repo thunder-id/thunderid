@@ -98,7 +98,8 @@ func (e *openid4vpVerifier) initiate(
 		execResp.Error = &ErrOpenID4VPDefinitionNotConfigured
 		return execResp, nil
 	}
-	init, svcErr := e.service.Initiate(ctx.Context, definitionID, requireUserCodeConfirmation(ctx))
+	init, svcErr := e.service.Initiate(ctx.Context, definitionID, requireUserCodeConfirmation(ctx),
+		openid4vp.RequestingClient{Name: ctx.Application.Name, LogoURI: ctx.Application.LogoURL})
 	if svcErr != nil {
 		logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
 			log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))

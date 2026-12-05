@@ -38,7 +38,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleRequestObject() {
 	svc, _ := newTestService(t, b)
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 
 	suite.Run("success", func() {
@@ -76,7 +76,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleResponse() {
 	svc.cfg.ResultRedirectURI = resultRedirectURIBase
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -117,7 +117,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleResponseDirectPost() {
 	defs[testDefinitionID] = cfg
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	vpToken, err := json.Marshal(map[string]interface{}{
@@ -136,7 +136,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleResponseVerificationFailure() 
 	svc, store := newTestService(t, b)
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -161,7 +161,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleRequestObjectWriteError() {
 	svc, _ := newTestService(t, b)
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 
 	req := httptest.NewRequest(http.MethodGet, "/openid4vp/request?state="+url.QueryEscape(init.State), nil)
@@ -286,7 +286,7 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleResponseWalletError() {
 	svc, store := newTestService(suite.T(), b)
 	h := newOpenID4VPHandler(svc)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false, RequestingClient{})
 	suite.Require().Nil(svcErr)
 
 	suite.Run("recorded", func() {

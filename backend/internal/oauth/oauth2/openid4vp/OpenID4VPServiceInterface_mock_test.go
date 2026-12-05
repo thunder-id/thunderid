@@ -257,8 +257,8 @@ func (_c *OpenID4VPServiceInterfaceMock_GetResult_Call) RunAndReturn(run func(ct
 }
 
 // Initiate provides a mock function for the type OpenID4VPServiceInterfaceMock
-func (_mock *OpenID4VPServiceInterfaceMock) Initiate(ctx context.Context, verifierID string, requireUserCodeConfirmation bool) (*Initiation, *common0.ServiceError) {
-	ret := _mock.Called(ctx, verifierID, requireUserCodeConfirmation)
+func (_mock *OpenID4VPServiceInterfaceMock) Initiate(ctx context.Context, verifierID string, requireUserCodeConfirmation bool, client RequestingClient) (*Initiation, *common0.ServiceError) {
+	ret := _mock.Called(ctx, verifierID, requireUserCodeConfirmation, client)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Initiate")
@@ -266,18 +266,18 @@ func (_mock *OpenID4VPServiceInterfaceMock) Initiate(ctx context.Context, verifi
 
 	var r0 *Initiation
 	var r1 *common0.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) (*Initiation, *common0.ServiceError)); ok {
-		return returnFunc(ctx, verifierID, requireUserCodeConfirmation)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool, RequestingClient) (*Initiation, *common0.ServiceError)); ok {
+		return returnFunc(ctx, verifierID, requireUserCodeConfirmation, client)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool) *Initiation); ok {
-		r0 = returnFunc(ctx, verifierID, requireUserCodeConfirmation)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, bool, RequestingClient) *Initiation); ok {
+		r0 = returnFunc(ctx, verifierID, requireUserCodeConfirmation, client)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*Initiation)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool) *common0.ServiceError); ok {
-		r1 = returnFunc(ctx, verifierID, requireUserCodeConfirmation)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, bool, RequestingClient) *common0.ServiceError); ok {
+		r1 = returnFunc(ctx, verifierID, requireUserCodeConfirmation, client)
 	} else {
 		if ret.Get(1) != nil {
 			r1 = ret.Get(1).(*common0.ServiceError)
@@ -295,11 +295,12 @@ type OpenID4VPServiceInterfaceMock_Initiate_Call struct {
 //   - ctx context.Context
 //   - verifierID string
 //   - requireUserCodeConfirmation bool
-func (_e *OpenID4VPServiceInterfaceMock_Expecter) Initiate(ctx interface{}, verifierID interface{}, requireUserCodeConfirmation interface{}) *OpenID4VPServiceInterfaceMock_Initiate_Call {
-	return &OpenID4VPServiceInterfaceMock_Initiate_Call{Call: _e.mock.On("Initiate", ctx, verifierID, requireUserCodeConfirmation)}
+//   - client RequestingClient
+func (_e *OpenID4VPServiceInterfaceMock_Expecter) Initiate(ctx interface{}, verifierID interface{}, requireUserCodeConfirmation interface{}, client interface{}) *OpenID4VPServiceInterfaceMock_Initiate_Call {
+	return &OpenID4VPServiceInterfaceMock_Initiate_Call{Call: _e.mock.On("Initiate", ctx, verifierID, requireUserCodeConfirmation, client)}
 }
 
-func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) Run(run func(ctx context.Context, verifierID string, requireUserCodeConfirmation bool)) *OpenID4VPServiceInterfaceMock_Initiate_Call {
+func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) Run(run func(ctx context.Context, verifierID string, requireUserCodeConfirmation bool, client RequestingClient)) *OpenID4VPServiceInterfaceMock_Initiate_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -313,10 +314,15 @@ func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) Run(run func(ctx context.
 		if args[2] != nil {
 			arg2 = args[2].(bool)
 		}
+		var arg3 RequestingClient
+		if args[3] != nil {
+			arg3 = args[3].(RequestingClient)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -327,7 +333,7 @@ func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) Return(initiation *Initia
 	return _c
 }
 
-func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) RunAndReturn(run func(ctx context.Context, verifierID string, requireUserCodeConfirmation bool) (*Initiation, *common0.ServiceError)) *OpenID4VPServiceInterfaceMock_Initiate_Call {
+func (_c *OpenID4VPServiceInterfaceMock_Initiate_Call) RunAndReturn(run func(ctx context.Context, verifierID string, requireUserCodeConfirmation bool, client RequestingClient) (*Initiation, *common0.ServiceError)) *OpenID4VPServiceInterfaceMock_Initiate_Call {
 	_c.Call.Return(run)
 	return _c
 }
