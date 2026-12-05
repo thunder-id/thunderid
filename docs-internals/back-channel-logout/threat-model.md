@@ -16,7 +16,7 @@ This model covers:
 
 - Publication of the SSO session id as the `sid` claim on ID tokens and refresh tokens.
 - Registration and validation of `backchannel_logout_uri` through the Console, the application management API, and Dynamic Client Registration.
-- Observation of session termination through `session.TerminationListener`, on the sign-out path (`Terminate`), the administrative subject-revocation path (`TerminateBySubject`), and the session management API (`RevokeSession`, `RevokeUserSessions`, `RevokeOwnSession`, and `RevokeOwnSessions`).
+- Observation of session termination through `session.TerminationListener`, on the sign-out path (`Terminate`), the administrative subject-revocation path (`TerminateBySubject`), and the session management API (`RevokeSession`, `RevokeSubjectSessions`, `RevokeOwnSession`, and `RevokeOwnSessions`).
 - Queueing, dispatch, retry, and graceful-shutdown drain in the back-channel dispatcher.
 - Minting of the logout token, including its signing and optional encryption.
 - The outbound HTTP POST to the relying party's registered endpoint and the handling of its response.
@@ -112,7 +112,7 @@ The trust boundary sits at the deployment edge. Everything inside it is ThunderI
 | --- | --- | --- | --- | --- |
 | End user | [No] | [No] | [Yes], by signing out or revoking their own sessions | [No] |
 | Participating relying party | [Yes], for itself through DCR | [Yes], only tokens with its own `aud` | [Yes], by calling the end session endpoint | [No] |
-| Administrator | [Yes] | [No] | [Yes], by revoking a subject's sessions, or a session or a user's sessions through the session management API | [Yes], through observability events and logs |
+| Administrator | [Yes] | [No] | [Yes], by revoking a subject's sessions, or a session or a user's or an agent's sessions through the session management API | [Yes], through observability events and logs |
 | DCR registrant | [Yes], for the client it registers | [Yes], for that client | [No] | [No] |
 | Operator | [Yes] | [No] | [No] | [Yes] |
 | Network observer | [No] | [Yes], only where the endpoint is plain HTTP | [No] | [No] |
@@ -545,3 +545,4 @@ The feature processes one personal identifier, the subject id, and one identifie
 | 0.4 | 2026-11-25 | The private address guard follows the server-wide `server.allow_private_addresses`, which also opens back-channel logout URIs when turned on for another destination; recorded as a residual. |
 | 0.5 | 2026-11-26 | Termination notifies the participants its participant delete returns, so one that joins before the delete is notified; one recorded after the delete stays a residual. |
 | 0.6 | 2026-12-02 | The session management API's revocations added as a termination path, in the diagrams, the actors and the entitlement matrix, as reviewed in #6152. When a session is revoked, the listener reads each participant's profile and records how it asked each application, which the revocation returns to its caller, and other terminations still leave the reads to the worker: interaction 03 threats 1, 5 and 6 updated, and threat 8 added for what the response reveals. |
+| 0.7 | 2026-12-03 | The session management API also revokes an agent's own sessions, by `agentId`, through `RevokeSubjectSessions`, which replaces `RevokeUserSessions`. |

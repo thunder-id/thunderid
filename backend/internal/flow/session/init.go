@@ -104,7 +104,7 @@ func registerRoutes(mux *http.ServeMux, handler *sessionMgtHandler) {
 		w.WriteHeader(http.StatusNoContent)
 	}
 	mux.HandleFunc(middleware.WithCORS("GET /sessions", handler.HandleSessionListRequest, opts))
-	mux.HandleFunc(middleware.WithCORS("DELETE /sessions", handler.HandleUserSessionsRevokeRequest, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /sessions", handler.HandleSubjectSessionsRevokeRequest, opts))
 	mux.HandleFunc(middleware.WithCORS("OPTIONS /sessions", preflight, opts))
 	mux.HandleFunc(middleware.WithCORS("DELETE /sessions/{id}", handler.HandleSessionRevokeRequest, idOpts))
 	mux.HandleFunc(middleware.WithCORS("OPTIONS /sessions/{id}", preflight, idOpts))

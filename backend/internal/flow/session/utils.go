@@ -3,11 +3,32 @@
 
 package session
 
-import sysutils "github.com/thunder-id/thunderid/internal/system/utils"
+import (
+	"strings"
 
-// toSessionResponse maps a session and its participants to the API view, filling in the resolved names, logos
-// and participant categories. A value missing from displays or participantDisplays is left out.
-func toSessionResponse(sess sessionDetail, displays map[string]string,
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+)
+
+// sessionFilters returns the filters among userId, agentId and appId that are given, with surrounding spaces
+// trimmed.
+func sessionFilters(userID, agentID, appID string) []sessionFilter {
+	var given []sessionFilter
+	for _, filter := range []sessionFilter{
+		{param: "userId", id: userID, category: providers.EntityCategoryUser},
+		{param: "agentId", id: agentID, category: providers.EntityCategoryAgent},
+		{param: "appId", id: appID},
+	} {
+		if filter.id = strings.TrimSpace(filter.id); filter.id != "" {
+			given = append(given, filter)
+		}
+	}
+	return given
+}
+
+// toSessionResponse maps a session and its participants to the API view, filling in the resolved subject type,
+// names, logos and participant categories. A value missing from subjects or participantDisplays is left out.
+func toSessionResponse(sess sessionDetail, subjects map[string]subjectDisplay,
 	participantDisplays map[string]participantDisplay) sessionResponse {
 	participants := make([]participantResponse, 0, len(sess.Participants))
 	for _, p := range sess.Participants {
@@ -24,8 +45,9 @@ func toSessionResponse(sess sessionDetail, displays map[string]string,
 	return sessionResponse{
 		ID:                 sess.SessionID,
 		Type:               sess.Type,
+		SubjectType:        subjects[sess.SubjectID].category,
 		SubjectID:          sess.SubjectID,
-		SubjectDisplayName: displays[sess.SubjectID],
+		SubjectDisplayName: subjects[sess.SubjectID].name,
 		UserAgent:          sess.Properties.UserAgent,
 		CreationIP:         sess.Properties.CreationIP,
 		LastActiveIP:       sess.Properties.LastActiveIP,
@@ -41,9 +63,9 @@ func toSessionResponse(sess sessionDetail, displays map[string]string,
 // toRevokedSessionResponse maps a session a revocation ended to the API view, as toSessionResponse does, and
 // reports for each participant what ending it did to its grants and how it was asked to sign the subject out. An
 // application no listener asked takes no sign-out request.
-func toRevokedSessionResponse(ended endedSession, displays map[string]string,
+func toRevokedSessionResponse(ended endedSession, subjects map[string]subjectDisplay,
 	participantDisplays map[string]participantDisplay) sessionResponse {
-	resp := toSessionResponse(ended.sessionDetail, displays, participantDisplays)
+	resp := toSessionResponse(ended.sessionDetail, subjects, participantDisplays)
 	for i, p := range ended.Participants {
 		resp.Participants[i].Credentials = credentialsNoneHeld
 		if ended.familiesRevoked && p.TokenFamilyID != "" {

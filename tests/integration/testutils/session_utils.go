@@ -14,6 +14,7 @@ import (
 type SessionView struct {
 	ID                 string `json:"id"`
 	Type               string `json:"type"`
+	SubjectType        string `json:"subjectType"`
 	SubjectID          string `json:"subjectId"`
 	SubjectDisplayName string `json:"subjectDisplayName"`
 	UserAgent          string `json:"userAgent"`

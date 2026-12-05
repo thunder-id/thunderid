@@ -286,23 +286,24 @@ type participantResponse struct {
 }
 
 // sessionResponse is the API view of a live session. It never carries the session handle, the
-// checkpoint contexts or the token family ids. SubjectDisplayName is omitted when it can't be resolved, and
-// IsCurrent is set only on the caller's own sessions.
+// checkpoint contexts or the token family ids. SubjectType and SubjectDisplayName are omitted when they can't be
+// resolved, and SubjectDisplayName on the caller's own sessions. IsCurrent is set only on the caller's own sessions.
 type sessionResponse struct {
-	ID                 string                `json:"id"`
-	Type               Type                  `json:"type"`
-	SubjectID          string                `json:"subjectId"`
-	SubjectDisplayName string                `json:"subjectDisplayName,omitempty"`
-	UserAgent          string                `json:"userAgent,omitempty"`
-	CreationIP         string                `json:"creationIp,omitempty"`
-	LastActiveIP       string                `json:"lastActiveIp,omitempty"`
-	AuthenticatedAt    string                `json:"authenticatedAt"`
-	CreatedAt          string                `json:"createdAt"`
-	LastActiveAt       string                `json:"lastActiveAt"`
-	IdleExpiresAt      string                `json:"idleExpiresAt,omitempty"`
-	AbsoluteExpiresAt  string                `json:"absoluteExpiresAt,omitempty"`
-	IsCurrent          *bool                 `json:"isCurrent,omitempty"`
-	Participants       []participantResponse `json:"participants"`
+	ID                 string                   `json:"id"`
+	Type               Type                     `json:"type"`
+	SubjectType        providers.EntityCategory `json:"subjectType,omitempty"`
+	SubjectID          string                   `json:"subjectId"`
+	SubjectDisplayName string                   `json:"subjectDisplayName,omitempty"`
+	UserAgent          string                   `json:"userAgent,omitempty"`
+	CreationIP         string                   `json:"creationIp,omitempty"`
+	LastActiveIP       string                   `json:"lastActiveIp,omitempty"`
+	AuthenticatedAt    string                   `json:"authenticatedAt"`
+	CreatedAt          string                   `json:"createdAt"`
+	LastActiveAt       string                   `json:"lastActiveAt"`
+	IdleExpiresAt      string                   `json:"idleExpiresAt,omitempty"`
+	AbsoluteExpiresAt  string                   `json:"absoluteExpiresAt,omitempty"`
+	IsCurrent          *bool                    `json:"isCurrent,omitempty"`
+	Participants       []participantResponse    `json:"participants"`
 }
 
 // sessionListResponse is the paginated body of GET /sessions and GET /users/me/sessions.
@@ -325,4 +326,20 @@ type participantDisplay struct {
 	category providers.EntityCategory
 	name     string
 	logoURL  string
+}
+
+// subjectDisplay is the type of a session's subject, a user or an agent, and its display name, shown with the
+// session.
+type subjectDisplay struct {
+	category providers.EntityCategory
+	name     string
+}
+
+// sessionFilter is the query parameter a session listing or revocation is filtered by: param names it and id is
+// its value.
+type sessionFilter struct {
+	param string
+	id    string
+	// category is the kind of subject a userId or agentId filter names, and empty for an appId filter.
+	category providers.EntityCategory
 }

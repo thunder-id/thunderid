@@ -23,15 +23,17 @@ func (ts *SessionAPITestSuite) logCleanup(kind, id string, deleteFn func(string)
 }
 
 // createApplication creates an application on the sign-in flow and the suite's sign-out flow, in the suite's
-// organization unit.
-func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string) string {
+// organization unit, that the suite's users sign in to, and the agents of agentTypes as themselves.
+func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string,
+	agentTypes ...string) string {
 	appID, err := testutils.CreateApplication(testutils.Application{
-		Name:             name,
-		Description:      "Application for session management API integration tests",
-		OUID:             testOUID,
-		AuthFlowID:       authFlowID,
-		SignOutFlowID:    ts.signOutFlowID,
-		AllowedUserTypes: []string{testUserType.Handle},
+		Name:              name,
+		Description:       "Application for session management API integration tests",
+		OUID:              testOUID,
+		AuthFlowID:        authFlowID,
+		SignOutFlowID:     ts.signOutFlowID,
+		AllowedUserTypes:  []string{testUserType.Handle},
+		AllowedAgentTypes: agentTypes,
 		InboundAuthConfig: []map[string]interface{}{{
 			"type": "oauth2",
 			"config": map[string]interface{}{
@@ -477,7 +479,7 @@ func (ts *SessionAPITestSuite) introspectActive(accessToken string) bool {
 // Plane's session permissions, org:session:view and org:session:delete.
 func (ts *SessionAPITestSuite) createSessionResourceServer(ouID, identifier string) string {
 	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
-		Name: "Session API Revoke RS", Identifier: identifier, OUID: ouID,
+		Name: "Session API RS " + identifier, Identifier: identifier, OUID: ouID,
 	}, nil)
 	ts.Require().NoError(err, "create the resource server")
 	ts.T().Cleanup(func() { ts.logCleanup("resource server", rsID, testutils.DeleteResourceServerWithChildren) })

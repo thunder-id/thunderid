@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
+	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/system/config"
@@ -2374,10 +2375,10 @@ func selfContext(tfid string) context.Context {
 		security.NewSecurityContextForTest("user-1", "", "", nil, attributes))
 }
 
-func expectUserDisplay(m *serviceMocks, display string) {
+func expectUserDisplay(m *serviceMocks) {
 	m.entities.EXPECT().GetEntitiesByIDs(mock.Anything, []string{"user-1"}).Return([]providers.Entity{{
 		ID: "user-1", Category: providers.EntityCategoryUser, Type: "employee",
-		Attributes: json.RawMessage(`{"name":"` + display + `"}`),
+		Attributes: json.RawMessage(`{"name":"Alice"}`),
 	}}, nil).Once()
 	m.entityTypes.EXPECT().GetDisplayAttributesByHandles(mock.Anything, entitytype.TypeCategoryUser,
 		[]string{"employee"}).Return(map[string]string{"employee": "name"}, nil).Once()
@@ -2399,6 +2400,45 @@ func agentEntity(id, name string) providers.Entity {
 // expectParticipants makes the participants' one entity read, as the runtime, return the entities.
 func expectParticipants(m *serviceMocks, ids []string, entities ...providers.Entity) {
 	m.entities.EXPECT().GetEntitiesByIDs(mock.MatchedBy(security.IsRuntimeContext), ids).Return(entities, nil).Once()
+}
+
+// expectOwnSubject makes the read of user-1, the caller whose own sessions are shown, find the user, whose name
+// isn't resolved.
+func expectOwnSubject(m *serviceMocks) {
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").Return(&providers.Entity{
+		ID: "user-1", Category: providers.EntityCategoryUser, Type: "employee",
+	}, nil).Once()
+}
+
+// expectSubject makes the read of the subject a userId or agentId filter names find an entity of the category.
+func expectSubject(m *serviceMocks, id string, category providers.EntityCategory) {
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, id).
+		Return(&providers.Entity{ID: id, Category: category}, nil).Once()
+}
+
+// expectUserProfile makes the read of user-1, the subject a userId filter names, find the user with the display name.
+func expectUserProfile(m *serviceMocks, display string) {
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").Return(&providers.Entity{
+		ID: "user-1", Category: providers.EntityCategoryUser, Type: "employee",
+		Attributes: json.RawMessage(`{"name":"` + display + `"}`),
+	}, nil).Once()
+	m.entityTypes.EXPECT().GetDisplayAttributesByHandles(mock.Anything, entitytype.TypeCategoryUser,
+		[]string{"employee"}).Return(map[string]string{"employee": "name"}, nil).Once()
+}
+
+// expectAgentProfile makes the read of agent-1, the subject an agentId filter names, find the agent with the display
+// name.
+func expectAgentProfile(m *serviceMocks, display string) {
+	agent := agentEntity("agent-1", display)
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "agent-1").Return(&agent, nil).Once()
+	expectAgentTypeDisplay(m)
+}
+
+// agentSession is a live session of agent-1, which signed in as itself, as the store returns it.
+func agentSession(id string) Session {
+	sess := listedSession(id)
+	sess.SubjectID = "agent-1"
+	return sess
 }
 
 // expectApp makes the application read as the runtime return the application with the name.
@@ -2424,10 +2464,10 @@ func expectAgentLogo(m *serviceMocks, agentID, logoURL string) {
 // by its type's display attribute, with the logo its inbound client holds.
 func (suite *ServiceTestSuite) TestListSessions_NamesAgentParticipants() {
 	svc, m := suite.newService()
+	expectUserProfile(m, "Alice")
 	expectLivePage(m, false, "user-1", noOU, 30, 0, 2, []Session{listedSession("sess-1"), listedSession("sess-2")},
 		Participant{SessionID: "sess-1", AppID: "app-a"}, Participant{SessionID: "sess-1", AppID: "agent-1"},
 		Participant{SessionID: "sess-2", AppID: "agent-1"}, Participant{SessionID: "sess-2", AppID: "agent-2"})
-	expectUserDisplay(m, "Alice")
 	expectParticipants(m, []string{"app-a", "agent-1", "agent-2"}, appEntity("app-a"),
 		agentEntity("agent-1", "Trip Planner"), agentEntity("agent-2", "Mail Assistant"))
 	expectApp(m, "app-a", "App A")
@@ -2436,7 +2476,7 @@ func (suite *ServiceTestSuite) TestListSessions_NamesAgentParticipants() {
 	m.actors.EXPECT().GetInboundClientByID(mock.Anything, "agent-2").
 		Return(&providers.InboundClient{ID: "agent-2"}, nil).Once()
 
-	resp, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", "", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(resp.Sessions, 2)
@@ -2477,7 +2517,7 @@ func (suite *ServiceTestSuite) TestListSessions_UnresolvedParticipantIsListedWit
 				Return([]providers.Entity{}, nil).Once()
 			expectEntities(m)
 
-			resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "gone-1", 30, 0)
+			resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "", "gone-1", 30, 0)
 
 			suite.Require().Nil(svcErr)
 			suite.Require().Len(resp.Sessions, 1)
@@ -2497,7 +2537,7 @@ func (suite *ServiceTestSuite) TestListSessions_AgentLogoReadFails() {
 	m.actors.EXPECT().GetInboundClientByID(mock.Anything, "agent-1").
 		Return(nil, &tidcommon.InternalServerError).Once()
 
-	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "agent-1", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "", "agent-1", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Equal([]participantResponse{{AppID: "agent-1", Type: providers.EntityCategoryAgent, AppName: "Trip Planner"}},
@@ -2506,10 +2546,10 @@ func (suite *ServiceTestSuite) TestListSessions_AgentLogoReadFails() {
 
 func (suite *ServiceTestSuite) TestListSessions_ByUser() {
 	svc, m := suite.newService()
+	expectUserProfile(m, "Alice")
 	expectLivePage(m, false, "user-1", noOU, 30, 0, 1, []Session{listedSession("sess-1")},
 		Participant{SessionID: "sess-1", AppID: "app-a", TokenFamilyID: "tfid-secret"},
 		Participant{SessionID: "sess-1", AppID: "app-b"})
-	expectUserDisplay(m, "Alice")
 	// The caller may hold only the session permission, so participants and applications are read as the runtime.
 	expectParticipants(m, []string{"app-a", "app-b"}, appEntity("app-a"), appEntity("app-b"))
 	m.apps.EXPECT().GetApplication(mock.MatchedBy(security.IsRuntimeContext), "app-a").
@@ -2517,7 +2557,7 @@ func (suite *ServiceTestSuite) TestListSessions_ByUser() {
 	m.apps.EXPECT().GetApplication(mock.MatchedBy(security.IsRuntimeContext), "app-b").
 		Return(nil, &tidcommon.InternalServerError).Once()
 
-	resp, svcErr := svc.ListSessions(adminContext("", "system"), " user-1 ", "", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), " user-1 ", "", "", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Equal(1, resp.TotalResults)
@@ -2527,6 +2567,7 @@ func (suite *ServiceTestSuite) TestListSessions_ByUser() {
 	got := resp.Sessions[0]
 	suite.Equal("sess-1", got.ID)
 	suite.Equal(TypeSSO, got.Type)
+	suite.Equal(providers.EntityCategoryUser, got.SubjectType)
 	suite.Equal("user-1", got.SubjectID)
 	suite.Equal("Alice", got.SubjectDisplayName)
 	suite.Equal("Mozilla/5.0", got.UserAgent)
@@ -2544,19 +2585,40 @@ func (suite *ServiceTestSuite) TestListSessions_ByUser() {
 	}, got.Participants, "an application whose read fails is listed without its name")
 }
 
+// An agent that signed in as itself owns its sessions, which are listed by agentId with the agent's type and name.
+func (suite *ServiceTestSuite) TestListSessions_ByAgent() {
+	svc, m := suite.newService()
+	expectAgentProfile(m, "Report Bot")
+	expectLivePage(m, false, "agent-1", noOU, 1, 0, 2, []Session{agentSession("sess-1")},
+		Participant{SessionID: "sess-1", AppID: "app-a"})
+	expectParticipants(m, []string{"app-a"}, appEntity("app-a"))
+	expectApp(m, "app-a", "App A")
+
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", " agent-1 ", "", 1, 0)
+
+	suite.Require().Nil(svcErr)
+	suite.Equal(2, resp.TotalResults)
+	suite.Require().Len(resp.Sessions, 1)
+	got := resp.Sessions[0]
+	suite.Equal(providers.EntityCategoryAgent, got.SubjectType)
+	suite.Equal("agent-1", got.SubjectID)
+	suite.Equal("Report Bot", got.SubjectDisplayName)
+	suite.Contains(resp.Links, sysutils.Link{Href: "/sessions?offset=1&limit=1&agentId=agent-1", Rel: "next"})
+}
+
 // A user's direct sessions are listed with their SSO sessions, each with its type.
 func (suite *ServiceTestSuite) TestListSessions_ListsDirectSessions() {
 	svc, m := suite.newService()
 	direct := listedSession("sess-2")
 	direct.Type = TypeDirect
+	expectUserProfile(m, "Alice")
 	expectLivePage(m, false, "user-1", noOU, 30, 0, 2, []Session{listedSession("sess-1"), direct},
 		Participant{SessionID: "sess-1", AppID: "app-a"}, Participant{SessionID: "sess-2", AppID: "app-b"})
-	expectUserDisplay(m, "Alice")
 	expectParticipants(m, []string{"app-a", "app-b"}, appEntity("app-a"), appEntity("app-b"))
 	expectApp(m, "app-a", "App A")
 	expectApp(m, "app-b", "App B")
 
-	resp, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", "", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Equal(2, resp.TotalResults)
@@ -2565,6 +2627,46 @@ func (suite *ServiceTestSuite) TestListSessions_ListsDirectSessions() {
 	suite.Equal(TypeDirect, resp.Sessions[1].Type)
 	suite.Equal([]participantResponse{{AppID: "app-b", Type: providers.EntityCategoryApp, AppName: "App B"}},
 		resp.Sessions[1].Participants)
+}
+
+// Each filter names one kind of subject, so an ID that names another kind of entity lists no session.
+func (suite *ServiceTestSuite) TestListSessions_ASubjectOfAnotherKindListsNone() {
+	for name, tc := range map[string]struct {
+		userID, agentID string
+		category        providers.EntityCategory
+	}{
+		"userId naming an agent":       {userID: "subject-1", category: providers.EntityCategoryAgent},
+		"agentId naming a user":        {agentID: "subject-1", category: providers.EntityCategoryUser},
+		"userId naming an application": {userID: "subject-1", category: providers.EntityCategoryApp},
+	} {
+		suite.Run(name, func() {
+			svc, m := suite.newService()
+			expectSubject(m, "subject-1", tc.category)
+
+			resp, svcErr := svc.ListSessions(adminContext("", "system"), tc.userID, tc.agentID, "", 30, 0)
+
+			suite.Require().Nil(svcErr)
+			suite.Zero(resp.TotalResults)
+			suite.NotNil(resp.Sessions)
+			suite.Empty(resp.Sessions)
+			m.store.AssertNotCalled(suite.T(), "CountLiveBySubject", mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything)
+		})
+	}
+}
+
+// The sessions of a subject deleted since are still listed, without its type or name, so they can be ended.
+func (suite *ServiceTestSuite) TestListSessions_ListsTheSessionsOfADeletedSubject() {
+	svc, m := suite.newService()
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "agent-1").Return(nil, entity.ErrEntityNotFound).Once()
+	expectLivePage(m, false, "agent-1", noOU, 30, 0, 1, []Session{agentSession("sess-1")})
+
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "agent-1", "", 30, 0)
+
+	suite.Require().Nil(svcErr)
+	suite.Require().Len(resp.Sessions, 1)
+	suite.Empty(resp.Sessions[0].SubjectType)
+	suite.Empty(resp.Sessions[0].SubjectDisplayName)
 }
 
 func (suite *ServiceTestSuite) TestListSessions_ByAppResolvesEachNameOnce() {
@@ -2576,7 +2678,7 @@ func (suite *ServiceTestSuite) TestListSessions_ByAppResolvesEachNameOnce() {
 	expectParticipants(m, []string{"app-a"}, appEntity("app-a"))
 	expectApp(m, "app-a", "App A")
 
-	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "app-a", 20, 20)
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "", "app-a", 20, 20)
 
 	suite.Require().Nil(svcErr)
 	suite.Equal(45, resp.TotalResults)
@@ -2584,20 +2686,40 @@ func (suite *ServiceTestSuite) TestListSessions_ByAppResolvesEachNameOnce() {
 	suite.Equal(2, resp.Count)
 	suite.Contains(resp.Links, sysutils.Link{Href: "/sessions?offset=40&limit=20&appId=app-a", Rel: "next"})
 	suite.Empty(resp.Sessions[0].SubjectDisplayName, "a failed read leaves the name out")
+	suite.Empty(resp.Sessions[0].SubjectType, "a failed read leaves the type out")
+}
+
+// Listing by application shows each session's subject, user or agent, with its type.
+func (suite *ServiceTestSuite) TestListSessions_ByAppShowsEachSubjectsType() {
+	svc, m := suite.newService()
+	expectLivePage(m, true, "app-a", noOU, 30, 0, 2, []Session{listedSession("sess-1"), agentSession("sess-2")})
+	m.entities.EXPECT().GetEntitiesByIDs(mock.Anything, []string{"user-1", "agent-1"}).Return([]providers.Entity{
+		{ID: "user-1", Category: providers.EntityCategoryUser, Type: "employee"},
+		{ID: "agent-1", Category: providers.EntityCategoryAgent, Type: "assistant"},
+	}, nil).Once()
+	m.entityTypes.EXPECT().GetDisplayAttributesByHandles(mock.Anything, mock.Anything, mock.Anything).
+		Return(map[string]string{}, nil).Twice()
+
+	resp, svcErr := svc.ListSessions(adminContext("", "system"), "", "", "app-a", 30, 0)
+
+	suite.Require().Nil(svcErr)
+	suite.Require().Len(resp.Sessions, 2)
+	suite.Equal(providers.EntityCategoryUser, resp.Sessions[0].SubjectType)
+	suite.Equal(providers.EntityCategoryAgent, resp.Sessions[1].SubjectType)
 }
 
 // An administrator holding only the org permission sees the sessions and applications of the organization
 // unit its token names, each application with the unit it signed in under.
 func (suite *ServiceTestSuite) TestListSessions_OrgAdminSeesItsOwnOU() {
 	svc, m := suite.newService()
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").Return(nil, entity.ErrEntityNotFound).Once()
 	expectLivePage(m, false, "user-1", new("ou-1"), 30, 0, 1, []Session{listedSession("sess-1")},
 		Participant{SessionID: "sess-1", AppID: "app-a", OUID: "ou-1"},
 		Participant{SessionID: "sess-1", AppID: "app-b", OUID: "ou-2"})
-	m.entities.EXPECT().GetEntitiesByIDs(mock.Anything, []string{"user-1"}).Return([]providers.Entity{}, nil).Once()
 	expectParticipants(m, []string{"app-a"}, appEntity("app-a"))
 	expectApp(m, "app-a", "App A")
 
-	resp, svcErr := svc.ListSessions(adminContext("ou-1", "org:session:view"), "user-1", "", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("ou-1", "org:session:view"), "user-1", "", "", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(resp.Sessions, 1)
@@ -2612,7 +2734,7 @@ func (suite *ServiceTestSuite) TestListSessions_SystemPermissionSeesEveryOU() {
 	svc, m := suite.newService()
 	m.store.EXPECT().CountLiveByApp(mock.Anything, "app-a", noOU, mock.Anything).Return(0, nil)
 
-	resp, svcErr := svc.ListSessions(adminContext("ou-1", "system"), "", "app-a", 30, 0)
+	resp, svcErr := svc.ListSessions(adminContext("ou-1", "system"), "", "", "app-a", 30, 0)
 
 	suite.Require().Nil(svcErr)
 	suite.Empty(resp.Sessions)
@@ -2623,18 +2745,23 @@ func (suite *ServiceTestSuite) TestListSessions_SystemPermissionSeesEveryOU() {
 func (suite *ServiceTestSuite) TestListSessions_OrgAdminWithoutAUnitIsRefused() {
 	svc, _ := suite.newService()
 
-	_, svcErr := svc.ListSessions(adminContext("", "org:session:view"), "user-1", "", 30, 0)
+	_, svcErr := svc.ListSessions(adminContext("", "org:session:view"), "user-1", "", "", 30, 0)
 
 	suite.Equal(&tidcommon.ErrorUnauthorized, svcErr)
 }
 
 func (suite *ServiceTestSuite) TestListSessions_NeedsExactlyOneFilter() {
 	svc, _ := suite.newService()
-	for name, filter := range map[string][2]string{
-		"no filter": {"", ""}, "blank filter": {" ", ""}, "both filters": {"u", "a"},
+	for name, filter := range map[string][3]string{
+		"no filter":         {"", "", ""},
+		"blank filter":      {" ", "", ""},
+		"user and app":      {"u", "", "a"},
+		"user and agent":    {"u", "g", ""},
+		"agent and app":     {"", "g", "a"},
+		"all three filters": {"u", "g", "a"},
 	} {
 		suite.Run(name, func() {
-			_, svcErr := svc.ListSessions(adminContext("", "system"), filter[0], filter[1], 30, 0)
+			_, svcErr := svc.ListSessions(adminContext("", "system"), filter[0], filter[1], filter[2], 30, 0)
 			suite.Equal(&ErrorInvalidListFilter, svcErr)
 		})
 	}
@@ -2642,12 +2769,33 @@ func (suite *ServiceTestSuite) TestListSessions_NeedsExactlyOneFilter() {
 
 func (suite *ServiceTestSuite) TestListSessions_StoreError() {
 	svc, m := suite.newService()
+	expectSubject(m, "user-1", providers.EntityCategoryUser)
 	m.store.EXPECT().CountLiveBySubject(mock.Anything, "user-1", noOU, mock.Anything).
 		Return(0, errors.New("db down"))
 
-	_, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", 30, 0)
+	_, svcErr := svc.ListSessions(adminContext("", "system"), "user-1", "", "", 30, 0)
 
 	suite.Equal(&tidcommon.InternalServerError, svcErr)
+}
+
+func (suite *ServiceTestSuite) TestListSessions_AppStoreError() {
+	svc, m := suite.newService()
+	m.store.EXPECT().CountLiveByApp(mock.Anything, "app-a", noOU, mock.Anything).Return(0, errors.New("db down"))
+
+	_, svcErr := svc.ListSessions(adminContext("", "system"), "", "", "app-a", 30, 0)
+
+	suite.Equal(&tidcommon.InternalServerError, svcErr)
+}
+
+func (suite *ServiceTestSuite) TestListSessions_SubjectReadError() {
+	svc, m := suite.newService()
+	m.entities.EXPECT().GetEntityProfile(mock.Anything, "agent-1").Return(nil, errors.New("db down")).Once()
+
+	_, svcErr := svc.ListSessions(adminContext("", "system"), "", "agent-1", "", 30, 0)
+
+	suite.Equal(&tidcommon.InternalServerError, svcErr)
+	m.store.AssertNotCalled(suite.T(), "CountLiveBySubject", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
 }
 
 // The caller sees the sessions of the organization unit its own participant was recorded under, whatever its
@@ -2663,6 +2811,7 @@ func (suite *ServiceTestSuite) TestListOwnSessions_ScopedByTheTokensParticipant(
 		[]Session{listedSession("sess-1"), direct},
 		Participant{SessionID: "sess-1", AppID: "app-a", OUID: "ou-1", TokenFamilyID: "tfid-other"},
 		Participant{SessionID: "sess-2", AppID: "app-a", OUID: "ou-1", TokenFamilyID: "tfid-mine"})
+	expectOwnSubject(m)
 	expectParticipants(m, []string{"app-a"}, appEntity("app-a"))
 	expectApp(m, "app-a", "App A")
 
@@ -2671,6 +2820,7 @@ func (suite *ServiceTestSuite) TestListOwnSessions_ScopedByTheTokensParticipant(
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(resp.Sessions, 2)
 	suite.Equal(TypeSSO, resp.Sessions[0].Type)
+	suite.Equal(providers.EntityCategoryUser, resp.Sessions[0].SubjectType, "own sessions show the caller's type")
 	suite.Require().NotNil(resp.Sessions[0].IsCurrent)
 	suite.False(*resp.Sessions[0].IsCurrent)
 	suite.Equal(TypeDirect, resp.Sessions[1].Type)
@@ -2681,6 +2831,30 @@ func (suite *ServiceTestSuite) TestListOwnSessions_ScopedByTheTokensParticipant(
 	suite.Empty(resp.Links)
 }
 
+// A failed read of the caller, or a caller that no longer exists, still lists their own sessions, without a type.
+func (suite *ServiceTestSuite) TestListOwnSessions_CallerUnread() {
+	for name, readErr := range map[string]error{
+		"failed read": errors.New("db down"), "not found": entity.ErrEntityNotFound,
+	} {
+		suite.Run(name, func() {
+			svc, m := suite.newService()
+			m.store.EXPECT().GetSubjectParticipantByTokenFamily(mock.Anything, "user-1", "tfid-mine").
+				Return(&Participant{SessionID: "sess-1", AppID: "app-a", OUID: "ou-1"}, nil)
+			expectLivePage(m, false, "user-1", new("ou-1"), 30, 0, 1, []Session{listedSession("sess-1")},
+				Participant{SessionID: "sess-1", AppID: "app-a", OUID: "ou-1", TokenFamilyID: "tfid-mine"})
+			m.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").Return(nil, readErr).Once()
+			expectParticipants(m, []string{"app-a"}, appEntity("app-a"))
+			expectApp(m, "app-a", "App A")
+
+			resp, svcErr := svc.ListOwnSessions(selfContext("tfid-mine"), 30, 0)
+
+			suite.Require().Nil(svcErr)
+			suite.Require().Len(resp.Sessions, 1)
+			suite.Empty(resp.Sessions[0].SubjectType)
+		})
+	}
+}
+
 // A user signed in to an agent sees the agent named in their own sessions.
 func (suite *ServiceTestSuite) TestListOwnSessions_NamesAgentParticipant() {
 	svc, m := suite.newService()
@@ -2688,6 +2862,7 @@ func (suite *ServiceTestSuite) TestListOwnSessions_NamesAgentParticipant() {
 		Return(&Participant{SessionID: "sess-1", AppID: "agent-1", OUID: "ou-1"}, nil)
 	expectLivePage(m, false, "user-1", new("ou-1"), 30, 0, 1, []Session{listedSession("sess-1")},
 		Participant{SessionID: "sess-1", AppID: "agent-1", OUID: "ou-1", TokenFamilyID: "tfid-mine"})
+	expectOwnSubject(m)
 	expectParticipants(m, []string{"agent-1"}, agentEntity("agent-1", "Trip Planner"))
 	expectAgentTypeDisplay(m)
 	expectAgentLogo(m, "agent-1", "https://example.com/agent-1.png")
@@ -3099,13 +3274,14 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_ConfinesToTheTokenOU() {
 		m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 		runTx(m)
 		expectDeleted(m, "sess-1")
-		expectUserDisplay(m, "Alice")
+		expectUserDisplay(m)
 
 		resp, svcErr := svc.RevokeSession(adminContext("ou-1", "system"), "sess-1")
 
 		suite.Require().Nil(svcErr)
 		suite.Require().Len(resp.Sessions, 1)
 		suite.Equal("sess-1", resp.Sessions[0].ID)
+		suite.Equal(providers.EntityCategoryUser, resp.Sessions[0].SubjectType)
 		suite.Equal("Alice", resp.Sessions[0].SubjectDisplayName)
 	})
 	suite.Run("org permission under a unit", func() {
@@ -3152,7 +3328,7 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_ReportsWhatEndingItDidForEac
 		ended.Notifications.Record("app-1", NotificationStatusRequested, NotificationChannelBackchannelLogout)
 		ended.Notifications.Record("app-2", NotificationStatusFailed, NotificationChannelBackchannelLogout)
 	}).Once()
-	expectUserDisplay(m, "Alice")
+	expectUserDisplay(m)
 	expectParticipants(m, []string{"app-1", "app-2", "app-3"}, appEntity("app-1"), appEntity("app-2"),
 		appEntity("app-3"))
 	expectApp(m, "app-1", "App One")
@@ -3206,7 +3382,7 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_ShowsOnlyTheParticipantsUnde
 	expectDeleted(m, "sess-1", participants...)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil).Once()
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-b").Return(nil).Once()
-	expectUserDisplay(m, "Alice")
+	expectUserDisplay(m)
 	expectParticipants(m, []string{"app-1"}, appEntity("app-1"))
 	expectApp(m, "app-1", "App One")
 
@@ -3233,7 +3409,7 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_RevocationOffStillRevokesFam
 	m.store.EXPECT().ListBySessionIDs(mock.Anything, []string{"sess-1"}).Return([]Participant{participant}, nil).Once()
 	expectDeleted(m, "sess-1", participant)
 	revoker.EXPECT().RevokeTokenFamily(mock.Anything, "tfid-a").Return(nil).Once()
-	expectUserDisplay(m, "Alice")
+	expectUserDisplay(m)
 	expectParticipants(m, []string{"app-1"}, appEntity("app-1"))
 	expectApp(m, "app-1", "App One")
 
@@ -3251,7 +3427,7 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_NamesAgentParticipant() {
 	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	runTx(m)
 	expectDeleted(m, "sess-1", Participant{SessionID: "sess-1", AppID: "agent-1"})
-	expectUserDisplay(m, "Alice")
+	expectUserDisplay(m)
 	expectParticipants(m, []string{"agent-1"}, agentEntity("agent-1", "Trip Planner"))
 	expectAgentTypeDisplay(m)
 	expectAgentLogo(m, "agent-1", "https://example.com/agent-1.png")
@@ -3267,47 +3443,97 @@ func (suite *ServiceTestSuite) TestRevokeSessionAPI_NamesAgentParticipant() {
 	suite.Equal("https://example.com/agent-1.png", got.AppLogoURL)
 }
 
-func (suite *ServiceTestSuite) TestRevokeUserSessionsAPI() {
-	suite.Run("revoked", func() {
+func (suite *ServiceTestSuite) TestRevokeSubjectSessionsAPI() {
+	suite.Run("user's sessions", func() {
 		svc, m := suite.newService()
+		expectUserProfile(m, "Bob")
 		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "user-1", mock.Anything).
 			Return([]Session{ssoSession("sess-1"), ssoSession("sess-2")}, nil)
 		runTx(m)
 		expectDeleted(m, "sess-1")
 		expectDeleted(m, "sess-2")
-		expectUserDisplay(m, "Bob")
 
-		resp, svcErr := svc.RevokeUserSessions(adminContext("", "system"), " user-1 ")
+		resp, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), " user-1 ", "")
 
 		suite.Require().Nil(svcErr)
 		suite.Require().Len(resp.Sessions, 2)
 		suite.Equal("sess-1", resp.Sessions[0].ID)
 		suite.Equal("sess-2", resp.Sessions[1].ID)
+		suite.Equal(providers.EntityCategoryUser, resp.Sessions[1].SubjectType)
 		suite.Equal("Bob", resp.Sessions[1].SubjectDisplayName)
+	})
+	suite.Run("agent's sessions", func() {
+		svc, m := suite.newService()
+		expectAgentProfile(m, "Report Bot")
+		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "agent-1", mock.Anything).
+			Return([]Session{agentSession("sess-1")}, nil)
+		runTx(m)
+		expectDeleted(m, "sess-1")
+
+		resp, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "", " agent-1 ")
+
+		suite.Require().Nil(svcErr)
+		suite.Require().Len(resp.Sessions, 1)
+		suite.Equal(providers.EntityCategoryAgent, resp.Sessions[0].SubjectType)
+		suite.Equal("Report Bot", resp.Sessions[0].SubjectDisplayName)
 	})
 	suite.Run("none to revoke", func() {
 		svc, m := suite.newService()
+		expectSubject(m, "user-1", providers.EntityCategoryUser)
 		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "user-1", mock.Anything).Return([]Session{}, nil)
-		resp, svcErr := svc.RevokeUserSessions(adminContext("", "system"), "user-1")
+		resp, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "user-1", "")
 		suite.Require().Nil(svcErr)
 		suite.NotNil(resp.Sessions)
 		suite.Empty(resp.Sessions)
 	})
-	suite.Run("missing userId", func() {
+	suite.Run("another kind of subject", func() {
 		svc, m := suite.newService()
-		_, svcErr := svc.RevokeUserSessions(adminContext("", "system"), " ")
-		suite.Equal(&ErrorMissingUserID, svcErr)
+		expectSubject(m, "user-1", providers.EntityCategoryUser)
+		resp, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "", "user-1")
+		suite.Require().Nil(svcErr)
+		suite.NotNil(resp.Sessions)
+		suite.Empty(resp.Sessions)
 		m.store.AssertNotCalled(suite.T(), "ListAllLiveBySubject", mock.Anything, mock.Anything, mock.Anything)
 	})
+	suite.Run("a subject deleted since", func() {
+		svc, m := suite.newService()
+		m.entities.EXPECT().GetEntityProfile(mock.Anything, "agent-1").Return(nil, entity.ErrEntityNotFound).Once()
+		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "agent-1", mock.Anything).
+			Return([]Session{agentSession("sess-1")}, nil)
+		runTx(m)
+		expectDeleted(m, "sess-1")
+		resp, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "", "agent-1")
+		suite.Require().Nil(svcErr)
+		suite.Require().Len(resp.Sessions, 1, "its sessions can still be ended")
+		suite.Empty(resp.Sessions[0].SubjectType)
+	})
+	for name, filter := range map[string][2]string{
+		"no filter": {"", ""}, "blank filter": {" ", ""}, "user and agent": {"u", "g"},
+	} {
+		suite.Run(name, func() {
+			svc, m := suite.newService()
+			_, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), filter[0], filter[1])
+			suite.Equal(&errorInvalidRevokeFilter, svcErr)
+			m.store.AssertNotCalled(suite.T(), "ListAllLiveBySubject", mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
 	suite.Run("org permission without a unit", func() {
 		svc, _ := suite.newService()
-		_, svcErr := svc.RevokeUserSessions(adminContext("", "org:session:delete"), "user-1")
+		_, svcErr := svc.RevokeSubjectSessions(adminContext("", "org:session:delete"), "user-1", "")
 		suite.Equal(&tidcommon.ErrorUnauthorized, svcErr)
+	})
+	suite.Run("subject read error", func() {
+		svc, m := suite.newService()
+		m.entities.EXPECT().GetEntityProfile(mock.Anything, "user-1").Return(nil, errors.New("db down")).Once()
+		_, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "user-1", "")
+		suite.Equal(&tidcommon.InternalServerError, svcErr)
+		m.store.AssertNotCalled(suite.T(), "ListAllLiveBySubject", mock.Anything, mock.Anything, mock.Anything)
 	})
 	suite.Run("store error", func() {
 		svc, m := suite.newService()
+		expectSubject(m, "user-1", providers.EntityCategoryUser)
 		m.store.EXPECT().ListAllLiveBySubject(mock.Anything, "user-1", mock.Anything).Return(nil, errors.New("db down"))
-		_, svcErr := svc.RevokeUserSessions(adminContext("", "system"), "user-1")
+		_, svcErr := svc.RevokeSubjectSessions(adminContext("", "system"), "user-1", "")
 		suite.Equal(&tidcommon.InternalServerError, svcErr)
 	})
 }
@@ -3325,6 +3551,7 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionAPI() {
 		theirs := Participant{SessionID: "sess-2", AppID: "app-1", OUID: "ou-1"}
 		m.store.EXPECT().ListBySessionIDs(mock.Anything, []string{"sess-2"}).Return([]Participant{theirs}, nil)
 		expectDeleted(m, "sess-2", theirs)
+		expectOwnSubject(m)
 		expectParticipants(m, []string{"app-1"}, appEntity("app-1"))
 		expectApp(m, "app-1", "App One")
 
@@ -3334,6 +3561,7 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionAPI() {
 		suite.Require().Len(resp.Sessions, 1)
 		got := resp.Sessions[0]
 		suite.Equal("sess-2", got.ID)
+		suite.Equal(providers.EntityCategoryUser, got.SubjectType)
 		suite.Empty(got.SubjectDisplayName, "the caller's own sessions carry no display name")
 		suite.Require().NotNil(got.IsCurrent)
 		suite.False(*got.IsCurrent)
@@ -3395,6 +3623,7 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionsAPI() {
 			Return([]Participant{*mine, elsewhere, second}, nil)
 		expectDeleted(m, "sess-1", *mine, elsewhere)
 		expectDeleted(m, "sess-2", second)
+		expectOwnSubject(m)
 		expectParticipants(m, []string{"app-1"}, appEntity("app-1"))
 		expectApp(m, "app-1", "App One")
 
@@ -3416,6 +3645,7 @@ func (suite *ServiceTestSuite) TestRevokeOwnSessionsAPI() {
 		second := Participant{SessionID: "sess-2", AppID: "app-1", OUID: "ou-1"}
 		m.store.EXPECT().ListBySessionIDs(mock.Anything, []string{"sess-2"}).Return([]Participant{second}, nil)
 		expectDeleted(m, "sess-2", second)
+		expectOwnSubject(m)
 		expectParticipants(m, []string{"app-1"}, appEntity("app-1"))
 		expectApp(m, "app-1", "App One")
 		// Only the revoked session is announced, so the kept one's applications get no logout.
