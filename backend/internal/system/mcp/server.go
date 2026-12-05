@@ -13,13 +13,17 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
-// newServer creates an MCP server that reports a name derived from productName to clients.
-func newServer(productName string) *mcp.Server {
+// newServer creates an MCP server that reports a name derived from productName to clients. When changes
+// is set, it is told about each successful call to a tool that is not marked read-only.
+func newServer(productName string, changes ChangeNotifier) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    serverName(productName),
 		Version: "1.0.0",
 	}, nil)
 	server.AddReceivingMiddleware(toolPermissionMiddleware)
+	if changes != nil {
+		server.AddReceivingMiddleware((&changeNotice{notifier: changes}).middleware)
+	}
 	return server
 }
 
