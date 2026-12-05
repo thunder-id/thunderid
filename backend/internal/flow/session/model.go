@@ -34,7 +34,7 @@ const (
 	TypeDirect Type = "DIRECT"
 )
 
-// TerminationReason names the path that ended a session.
+// TerminationReason names the path that ended a session, or that removed a participant from one.
 type TerminationReason string
 
 const (
@@ -44,6 +44,12 @@ const (
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
 	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
 	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+	// TerminationReasonGrantRevoked is a participant's grant revoked by its token family, which removes the
+	// participant and ends a direct session it leaves with none.
+	TerminationReasonGrantRevoked TerminationReason = "grant_revoked"
+	// TerminationReasonApplicationRemoved is an application detached from every session it signed in to, which ends
+	// a session it leaves with no participant.
+	TerminationReasonApplicationRemoved TerminationReason = "application_removed"
 )
 
 // NotificationStatus is how a participating application was asked to sign the subject out when its session ended.
@@ -81,6 +87,10 @@ type TerminatedSession struct {
 	SubjectID    string
 	Participants []Participant
 	Reason       TerminationReason
+	// Bulk marks a session ended with others in one call, such as all of a subject's sessions. A listener that
+	// queues work for it holds what its queue has no room for rather than dropping it, so a call that ends more
+	// sessions than a queue holds loses none.
+	Bulk bool
 	// Notifications, when not nil, takes how each participating application was asked to sign the subject
 	// out. A listener records to it before it returns, never afterwards.
 	Notifications NotificationRecorderInterface

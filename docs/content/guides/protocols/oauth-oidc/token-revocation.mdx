@@ -88,6 +88,8 @@ Refresh-token replay detection depends on rotation, since a token can only be re
 
 Session **sign-out** and **revocation** revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
 
+A client that revokes the family of one of its grants through `/oauth2/revoke` also takes the grant out of its session, since the grant has ended. The session no longer lists the application under that grant's organization unit, and a direct session, one a sign-in records through a flow without a Session node, ends once its last grant is revoked. An SSO session continues: the application can sign in again through it, under a new family. A revocation that revokes only the one token, with `on_explicit_revoke` set to `false`, leaves the session as it is. The response doesn't confirm that the grant left its session: if that step fails, the revocation still succeeds, since the family is revoked, and the session lists the application until it ends or expires.
+
 ## Subject-Scoped Revocation
 
 Some events invalidate tokens that no single client is holding, and that span more than one grant. Deleting a user is the clearest case: their tokens may be spread across several applications and devices, and nobody presents them to be revoked.

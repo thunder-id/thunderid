@@ -86,11 +86,17 @@ func (h *revocationHandler) HandleRevoke(w http.ResponseWriter, r *http.Request)
 // unknown or invalid token succeeds, as RFC 7009 answers it, so the event never tells whether a token
 // existed, and it never carries the token.
 func (h *revocationHandler) publishRevoke(ctx context.Context, outcome audit.Outcome) {
+	payload := audit.NewPayload(ctx, audit.Ref{Type: audit.TargetTypeToken}, audit.ActionRevoke, outcome).
+		WithActor(clientActor(ctx))
+	eventbus.TryPublish(ctx, h.bus, eventbus.NewEvent(ctx, audit.EventTokenRevoke).With(payload))
+}
+
+// clientActor returns the authenticated client as the actor of the revocation's audit events. The endpoint
+// authenticates a client, so a bearer token the request also carries never decides the actor.
+func clientActor(ctx context.Context) audit.Actor {
 	var oauthApp *providers.OAuthClient
 	if client := clientauth.GetOAuthClient(ctx); client != nil {
 		oauthApp = client.OAuthApp
 	}
-	payload := audit.NewPayload(ctx, audit.Ref{Type: audit.TargetTypeToken}, audit.ActionRevoke, outcome).
-		WithActor(oauth2utils.AuditClientActor(oauthApp))
-	eventbus.TryPublish(ctx, h.bus, eventbus.NewEvent(ctx, audit.EventTokenRevoke).With(payload))
+	return oauth2utils.AuditClientActor(oauthApp)
 }
