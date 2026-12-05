@@ -3,7 +3,7 @@
 
 import {describe, expect, it} from 'vitest';
 import type {Change} from '../../models/deploy';
-import {withNeeded, withReplaced} from '../needs';
+import {withNeeded, withProjectNeeds, withReplaced} from '../needs';
 
 const changes: Change[] = [
   {
@@ -84,5 +84,49 @@ describe('withReplaced', () => {
     );
 
     expect(withReplaced(new Set(['resource_server/rs-new']), new Map(), held).size).toBe(0);
+  });
+});
+
+describe('withProjectNeeds', () => {
+  const project: Change[] = [
+    {
+      key: 'application/a',
+      resourceType: 'application',
+      change: 'updated',
+      section: 'project',
+      needs: ['flow/f', 'application/b', 'flow/n'],
+    },
+    {key: 'flow/f', resourceType: 'flow', change: 'added', section: 'project', needs: ['flow/g']},
+    {key: 'flow/g', resourceType: 'flow', change: 'updated', section: 'shared', failed: true},
+    {
+      key: 'application/b',
+      resourceType: 'application',
+      change: 'updated',
+      section: 'project',
+      needs: ['flow/h', 'flow/m'],
+    },
+    {key: 'flow/h', resourceType: 'flow', change: 'added', section: 'project'},
+    {key: 'flow/n', resourceType: 'flow', change: 'updated', section: 'needed', needs: ['organization_unit/u']},
+    {key: 'organization_unit/u', resourceType: 'organization_unit', change: 'added', section: 'needed', required: true},
+    {key: 'flow/m', resourceType: 'flow', change: 'updated', section: 'needed', needs: ['organization_unit/v']},
+    {key: 'organization_unit/v', resourceType: 'organization_unit', change: 'added', section: 'needed', required: true},
+    {key: 'user/s', resourceType: 'user', change: 'updated', section: 'shared', needs: ['application/o']},
+    {key: 'application/o', resourceType: 'application', change: 'added', section: 'other'},
+  ];
+
+  it('brings what the target lacks that a going change needs, and a required change it reaches', () => {
+    const brought = withProjectNeeds(new Set(['application/a']), project);
+
+    expect(brought.get('flow/f')).toBe('application/a');
+    expect(brought.get('flow/g')).toBe('application/a');
+    expect(brought.get('organization_unit/u')).toBe('application/a');
+  });
+
+  it("brings nothing for a need only a change left unticked has, nor another project's change", () => {
+    const brought = withProjectNeeds(new Set(['application/a', 'user/s']), project);
+
+    expect(brought.has('flow/h')).toBe(false);
+    expect(brought.has('organization_unit/v')).toBe(false);
+    expect(brought.has('application/o')).toBe(false);
   });
 });

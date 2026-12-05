@@ -180,6 +180,12 @@ func sends(change Change) bool {
 	return change.Change == ChangeAdded || change.Change == ChangeUpdated
 }
 
+// lacks reports whether a change writes a resource the gateway does not hold, or holds refused: what a
+// selected change needing it cannot be sent without.
+func lacks(change Change) bool {
+	return sends(change) && (change.Change == ChangeAdded || change.Failed)
+}
+
 // withNeeded widens a selection to what the selected changes need that the gateway lacks or holds
 // differently: each needed resource whose change writes it, followed through its own needs. A
 // dependency the gateway holds as it is is not sent, and one the gateway holds back is not taken in:
@@ -227,8 +233,7 @@ func lacking(selection []string, changes []Change) (missing []string, heldBack b
 	chosen := toSet(selection)
 	for _, key := range selection {
 		for _, needed := range byKey[key].Needs {
-			if change, ok := byKey[needed]; ok && !chosen[needed] && sends(change) &&
-				(change.Change == ChangeAdded || change.Failed) {
+			if change, ok := byKey[needed]; ok && !chosen[needed] && lacks(change) {
 				missing = append(missing, key+" needs "+needed)
 				heldBack = heldBack || change.HeldBack
 			}

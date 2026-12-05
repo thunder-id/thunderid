@@ -347,9 +347,16 @@ selecting it replaces it for every resource on the gateway that uses it. Such a 
 names those other projects in `usedBy`.
 
 Without a selection, an apply scoped to a project sends its defaults. A selection may add needed and
-shared changes, and is never widened. It is refused with `400` when it names another project's own
-resources (`GTW-1039`) or leaves out a required change (`GTW-1040`). An unknown project is refused with
-`404` (`GTW-1038`).
+shared changes, and is never widened with what they need. The selection, or the defaults without one, is refused with `400`
+when it names another project's own resources (`GTW-1039`), or when it leaves out a required change or
+any change the gateway lacks or refused that a selected change needs, whatever its section
+(`GTW-1040`). A change the gateway holds back is not in the defaults, so a deploy that needs one names
+it in its selection. Another project's change that only a selected shared change needs cannot be
+selected, so the deploy is refused with `400` (`GTW-1039`) naming it: deploy that project first, or
+leave out the shared change. A promotion scoped to a project sends only what the source runs: a
+change outside the project that the project's selected resources need and the source does not run is
+refused with `400` (`GTW-1040`), and anything else it leaves out with `409` (`GTW-1042`). An unknown project is refused with `404`
+(`GTW-1038`).
 
 `GET /gateways/{id}/project-status?project=<id>` reports where the project stands on the gateway: the
 versions its own resources there were deployed from, when they were last written and by whom, whether

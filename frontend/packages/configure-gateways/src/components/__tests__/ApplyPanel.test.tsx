@@ -246,6 +246,66 @@ describe('ApplyPanel', () => {
     expect(request.project).toBe('p-shop');
   });
 
+  it("brings along what a ticked change needs that the target lacks, in the project's own and shared sections", async () => {
+    const sent: unknown[] = [];
+    projectCheck(sent, [
+      {
+        key: 'application/app-3',
+        resourceType: 'application',
+        id: 'app-3',
+        name: 'Console',
+        change: 'added',
+        section: 'project',
+        needs: ['flow/f-2'],
+      },
+      {key: 'flow/f-2', resourceType: 'flow', id: 'f-2', name: 'Sign Out', change: 'added', section: 'project'},
+      {
+        key: 'user/u-1',
+        resourceType: 'user',
+        id: 'u-1',
+        name: 'Sam',
+        change: 'updated',
+        section: 'shared',
+        needs: ['organization_unit/ou-x'],
+      },
+      {
+        key: 'organization_unit/ou-x',
+        resourceType: 'organization_unit',
+        id: 'ou-x',
+        name: 'Sales',
+        change: 'added',
+        section: 'shared',
+        heldBack: true,
+      },
+    ]);
+    render(
+      <ProjectScopeProvider project={{id: 'p-shop'}}>
+        <ApplyPanel
+          version={version}
+          label="v2"
+          gateways={[gateway]}
+          gatewayId="gw-dev"
+          onClose={vi.fn()}
+          onDeployed={vi.fn()}
+        />
+      </ProjectScopeProvider>,
+    );
+
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    const signOut = await within(panel).findByRole('checkbox', {name: /Sign Out/});
+    await userEvent.click(signOut);
+    expect(signOut).toBeChecked();
+    expect(signOut).toBeDisabled();
+    expect(within(panel).getByRole('checkbox', {name: /Sales/})).not.toBeChecked();
+    await userEvent.click(within(panel).getByRole('checkbox', {name: /Sam/}));
+    expect(within(panel).getByRole('checkbox', {name: /Sales/})).toBeChecked();
+    await userEvent.click(await within(panel).findByRole('button', {name: /^Deploy|anyway/}));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    const request = sent[0] as {selection: string[]};
+    expect(request.selection).toEqual(expect.arrayContaining(['flow/f-2', 'user/u-1', 'organization_unit/ou-x']));
+  });
+
   it('ticks the allowed origins and a translation a project relies on, but not one held back or other shared updates', async () => {
     const sent: unknown[] = [];
     projectCheck(sent, [

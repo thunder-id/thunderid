@@ -62,7 +62,7 @@ type deployInput struct {
 	Version string `json:"version,omitempty" jsonschema:"The version's hash or a prefix of it, or latest. Defaults to latest"`
 	DryRun  bool   `json:"dryRun,omitempty" jsonschema:"Report what the deploy would do, changing nothing"`
 	//nolint:lll
-	Selection *[]string `json:"selection,omitempty" jsonschema:"The keys, from a dry run's changes, of the changes to deploy in this deploy only, with what they need. Omit to deploy every change"`
+	Selection *[]string `json:"selection,omitempty" jsonschema:"The keys, from a dry run's changes, of the changes to deploy in this deploy only, with what they need. With a project the selection is not widened: it must name what its changes need that the gateway lacks, unless another project owns it, which that project deploys first. Omit to deploy every change"`
 	//nolint:lll
 	ConfirmRemovals bool `json:"confirmRemovals,omitempty" jsonschema:"Allow a deploy that removes more resources than the deployment's threshold. Set it only after a dry run showed the removals and the user agreed"`
 	//nolint:lll
@@ -186,7 +186,9 @@ how values changed on the gateway take effect.`,
 			`removed from the target. Changes the target holds back stay out. The target's master records the ` +
 			`source gateway's ID as the origin of each resource the promotion writes. A promotion that would leave ` +
 			`the target with a resource naming one it does not hold, because the source does not run it as the ` +
-			`version has it, is refused (GTW-1042): deploy the version to the source first.
+			`version has it, is refused (GTW-1042): deploy the version to the source first. With a project, a ` +
+			`resource outside the project that its selected resources need, the target lacks and the source does ` +
+			`not run is refused before anything is planned (GTW-1040).
 
 Run it with dryRun first and show the user what it would change on the target.`,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive},
