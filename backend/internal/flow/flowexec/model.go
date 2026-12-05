@@ -79,6 +79,9 @@ type EngineContext struct {
 	ExecutionHistory  map[string]*providers.NodeExecutionRecord
 
 	InterceptorSharedData map[string]string
+	// interceptorRequestData holds what interceptors keep for the rest of the current request. It is not
+	// persisted, so it ends when the flow pauses.
+	interceptorRequestData map[string]string
 	// consumedInputs holds the identifiers of the inputs read within the current request: through ConsumeInput,
 	// as the inputs of a prompt's action, or by an interceptor.
 	consumedInputs map[string]struct{}
@@ -305,6 +308,7 @@ type InterceptorRunnerContext struct {
 	CurrentNodeInputs    []providers.Input
 	ResolvedInterceptors []core.InterceptorUnitInterface
 	SharedData           map[string]string
+	RequestData          map[string]string
 	// consumedInputs accumulates identifiers reported as consumed by interceptors
 	// during this RunInterceptors call
 	consumedInputs []string

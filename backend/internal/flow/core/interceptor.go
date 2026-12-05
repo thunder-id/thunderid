@@ -4,6 +4,8 @@
 package core
 
 import (
+	"context"
+
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -69,4 +71,13 @@ func (i *interceptor) GetInputs() []providers.Input {
 func (i *interceptor) Execute(ctx *InterceptorContext) (*common.InterceptorResponse, error) {
 	// Placeholder implementation. Concrete interceptors should override this method.
 	return nil, nil
+}
+
+// PromptDataInterceptorInterface is implemented by an interceptor that gives the client data it needs before it
+// submits a prompt, when the submit reaches a node the interceptor runs on. GetPromptData returns that data, for
+// the declaration with the given properties in a flow of the given type, as entries for the prompt step's
+// additional data.
+type PromptDataInterceptorInterface interface {
+	GetPromptData(ctx context.Context, flowType providers.FlowType, properties map[string]interface{}) (
+		map[string]string, error)
 }

@@ -242,11 +242,11 @@ type CompleteFlowDefinition struct {
 
 // InterceptorDefinition describes how an interceptor is declared in the flow definition.
 type InterceptorDefinition struct {
-	Name       string                 `json:"name"`
-	Mode       InterceptorMode        `json:"mode"`
-	Scope      InterceptorScope       `json:"scope,omitempty"`
-	ApplyTo    []string               `json:"applyTo,omitempty"`
-	Properties map[string]interface{} `json:"properties,omitempty"`
+	Name       string                 `json:"name"                 yaml:"name"`
+	Mode       InterceptorMode        `json:"mode"                 yaml:"mode"`
+	Scope      InterceptorScope       `json:"scope,omitempty"      yaml:"scope,omitempty"`
+	ApplyTo    []string               `json:"applyTo,omitempty"    yaml:"applyTo,omitempty"`
+	Properties map[string]interface{} `json:"properties,omitempty" yaml:"properties,omitempty"`
 }
 
 // NodeLayout represents the layout information for a node in the flow composer UI.
@@ -2054,10 +2054,40 @@ func (e *Event) Validate() error {
 	return nil
 }
 
+// CaptchaVerificationRequest is a captcha token to verify, with what it is verified against.
+type CaptchaVerificationRequest struct {
+	// ConnectionID identifies the captcha provider connection to verify the token with.
+	ConnectionID string
+	// Token is the token the client sent.
+	Token string
+	// ExpectedAction is the action the token must have been issued for.
+	ExpectedAction string
+}
+
+// CaptchaChallenge tells a client how to get a captcha token for a connection. Every field is public: the site
+// key identifies the site to the provider and is not a secret.
+type CaptchaChallenge struct {
+	// Provider is the captcha service, for example "recaptcha".
+	Provider string
+	// KeyType is the kind of key, for example "score".
+	KeyType string
+	// SiteKey is the public key the client loads the provider with.
+	SiteKey string
+	// ScriptURL is the provider script the client loads, with its parameters added. The client loads it
+	// as given.
+	ScriptURL string
+}
+
 // CaptchaVerificationResult holds the outcome of a captcha token verification.
 type CaptchaVerificationResult struct {
-	// Success reports whether the provider accepted the token as valid.
+	// Success reports whether the token passed every check.
 	Success bool
+	// Score is the score the provider gave the token, when it gives one.
+	Score float64
+	// Action is the action the provider reported for the token.
+	Action string
+	// Hostname is the site the provider reported the token was solved on.
+	Hostname string
 }
 
 // CustomAuthnProvider pairs a provider instance with the credential keys it handles.
