@@ -188,13 +188,14 @@ curl -X POST https://localhost:8090/agents \
   -H 'Content-Type: application/json' \
   -d '{
     "type": "default",
+    "projectId": "<project-id>",
     "ouId": "<organization-unit-id>",
     "owner": { "id": "<owner-user-id>" },
     "attributes": { "name": "Invoice Reconciler" }
   }'
 ```
 
-Set `TOKEN` to an access token with permission to create agents. Replace the organization unit and owner placeholders with existing IDs. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
+Set `TOKEN` to an access token with permission to create agents. Replace the project, organization unit, and owner placeholders with existing IDs. The control plane requires `projectId`. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
 
 Specify an organization unit with `ouId` or `ouHandle`, unless you pass `projectId` to use the project's root organization unit. See [Scope agents to a project](#scope-agents-to-a-project). Omit `owner` to use the authenticated caller. `validUntil` is optional and sets when the agent's lifespan ends; see [Set an Agent's Lifespan](../agent-lifespan).
 

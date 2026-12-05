@@ -96,7 +96,7 @@ The period has no effect where <ProductName /> asks for consent every time: on C
 
 A new validity period applies to consent that users give after you save. Consent given earlier keeps the expiry it was saved with, until the user gives consent again.
 
-You can also set the validity period through the Application Management API or the Agent Management API. Define it under the `loginConsent` section of the request payload when you create or update the application or agent.
+You can also set the validity period through the Application Management API or the Agent Management API. Define it under the `loginConsent` section of the request payload when you create or update the application or agent. On the control plane, a create request also needs `projectId`, the ID of the project the application or agent belongs to.
 
 **Example request:**
 
@@ -106,6 +106,7 @@ curl --location -X POST 'https://localhost:8090/applications' \
 --header 'Accept: application/json' \
 --data '{
     "name": "Your Application Name",
+    "projectId": "<project-id>",
     "template": "browser",
     "authFlowId": "019d206c-1766-76e2-aaa5-5b311dee8de7",
     "assertion": {

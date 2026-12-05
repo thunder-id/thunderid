@@ -51,16 +51,17 @@ To delete an intent, open the **Advanced** tab. Click **Delete intent**, then co
 
 ## Create an Intent with the API
 
-Send a `POST` request to `/authorization-detail-types`:
+Send a `POST` request to `/authorization-detail-types`. On the control plane, also set `projectId` to the project the intent belongs to. A request without it fails with `RAR-1031`. Get the project's `id` from `GET /projects`. The examples on this page target the control plane, on port `8095` by default.
 
 ```bash
-curl -kL -X POST https://localhost:8090/authorization-detail-types \
+curl -kL -X POST https://localhost:8095/authorization-detail-types \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <access-token>' \
   -d '{
     "type": "payment_initiation",
     "name": "Payment initiation",
     "description": "Initiate a single payment from the user account",
+    "projectId": "<project-id>",
     "schema": {
       "type": "object",
       "properties": {
@@ -219,7 +220,7 @@ A processor is an endpoint of yours that <ProductName /> calls to approve or ref
 Add `processor` to the intent. Adding a processor moves the version. This update also adds a `debtorAccount` field that the processor supplies, and lets the processor lower the amount:
 
 ```bash
-curl -kL -X PUT https://localhost:8090/authorization-detail-types/<intent-id> \
+curl -kL -X PUT https://localhost:8095/authorization-detail-types/<intent-id> \
   -H 'Content-Type: application/json' \
   -H 'Authorization: Bearer <access-token>' \
   -d '{
@@ -305,7 +306,7 @@ A call to the processor times out after `oauth.authorization_details.processor_t
 List intents a page at a time, ordered by type identifier. `limit` is between 1 and 100 and defaults to 30:
 
 ```bash
-curl -kL "https://localhost:8090/authorization-detail-types?limit=10&offset=0" \
+curl -kL "https://localhost:8095/authorization-detail-types?limit=10&offset=0" \
   -H 'Accept: application/json' \
   -H 'Authorization: Bearer <access-token>'
 ```
@@ -313,7 +314,7 @@ curl -kL "https://localhost:8090/authorization-detail-types?limit=10&offset=0" \
 Get one intent:
 
 ```bash
-curl -kL https://localhost:8090/authorization-detail-types/<intent-id> \
+curl -kL https://localhost:8095/authorization-detail-types/<intent-id> \
   -H 'Accept: application/json' \
   -H 'Authorization: Bearer <access-token>'
 ```
@@ -323,7 +324,7 @@ Update an intent with `PUT`, sending the whole definition as in [Attach a Proces
 Delete an intent:
 
 ```bash
-curl -kL -X DELETE https://localhost:8090/authorization-detail-types/<intent-id> \
+curl -kL -X DELETE https://localhost:8095/authorization-detail-types/<intent-id> \
   -H 'Authorization: Bearer <access-token>'
 ```
 

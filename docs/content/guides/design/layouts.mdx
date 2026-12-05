@@ -30,9 +30,11 @@ Each layout includes the following configurable properties. For detailed propert
 
 The Console does not create layouts. Send a `POST` request to `/design/layouts` with the layout's handle, display name, and configuration. On the control plane, also set `projectId` to the project the layout belongs to. The server returns `201` with the created layout.
 
+The layout requests on this page target the control plane, on port `8095` by default. A data plane, including the all-in-one server on port `8090`, refuses layout writes from an access token, so import layouts there with the management API key. See [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
+
 **Request:**
 ```bash
-curl -X POST https://localhost:8090/design/layouts \
+curl -X POST https://localhost:8095/design/layouts \
   -H "Authorization: Bearer <access_token>" \
   -H "Content-Type: application/json" \
   -d '{
@@ -75,11 +77,11 @@ Changes take effect immediately for new authentication sessions.
 
 You cannot delete layouts created through the Console from the Console. Use the API to delete a layout.
 
-Send a `DELETE` request to `/design/layouts/{id}`. The server returns `204` on success.
+Send a `DELETE` request to `/design/layouts/{id}` on the control plane. The server returns `204` on success.
 
 **Request:**
 ```bash
-curl -X DELETE https://localhost:8090/design/layouts/{id} \
+curl -X DELETE https://localhost:8095/design/layouts/{id} \
   -H "Authorization: Bearer <access_token>"
 ```
 
