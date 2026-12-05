@@ -424,6 +424,25 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeDeleteRequest_Success() {
 	assert.Equal(suite.T(), http.StatusNoContent, w.Code)
 }
 
+// Test HandleThemeDeleteRequest - In use returns 409
+func (suite *ThemeHandlerTestSuite) TestHandleThemeDeleteRequest_InUse() {
+	mockSvc := &mockThemeService{
+		deleteThemeFunc: func(id string) *tidcommon.ServiceError {
+			return ErrorThemeInUse.WithParams(map[string]string{"dependencies": "1 application(s)"})
+		},
+	}
+
+	handler := newThemeMgtHandler(mockSvc)
+	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /design/themes/{id}", handler.HandleThemeDeleteRequest)
+
+	req := httptest.NewRequest(http.MethodDelete, "/design/themes/theme-123", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	assert.Equal(suite.T(), http.StatusConflict, w.Code)
+}
+
 // Test HandleThemeDeleteRequest - Not found (idempotent delete returns 204)
 func (suite *ThemeHandlerTestSuite) TestHandleThemeDeleteRequest_NotFound() {
 	mockSvc := &mockThemeService{

@@ -267,28 +267,6 @@ func (suite *ResolveAPITestSuite) TestResolveDesign_OnlyLayout() {
 	suite.Empty(resolved.Theme)
 }
 
-// Test Resolve Design - Referenced Theme Deleted
-// Deleting a theme an application still references is allowed; resolve degrades to omitting the
-// theme (falling back to the default) instead of failing.
-func (suite *ResolveAPITestSuite) TestResolveDesign_ReferencedThemeDeleted() {
-	themeID := suite.createResolveTheme("resolve-theme-deleted")
-	layoutID := suite.createResolveLayout("resolve-theme-deleted")
-	defer suite.deleteDesignResource(layoutBasePath, layoutID)
-
-	appID := suite.createResolveApplication("Resolve Theme Deleted", themeID, layoutID)
-	defer suite.deleteResolveApplication(appID)
-
-	suite.deleteDesignResource(themeBasePath, themeID)
-
-	resolved, statusCode, err := suite.resolveDesign("APP", appID)
-	suite.Require().NoError(err)
-	suite.Equal(http.StatusOK, statusCode)
-
-	suite.Empty(resolved.Theme)
-	suite.Require().NotEmpty(resolved.Layout)
-	suite.JSONEq(string(testLayout), string(resolved.Layout))
-}
-
 // Test Resolve Design - Lowercase Type Is Accepted
 // The handler upper-cases the type parameter before matching.
 func (suite *ResolveAPITestSuite) TestResolveDesign_TypeIsCaseInsensitive() {

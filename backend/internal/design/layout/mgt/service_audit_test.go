@@ -116,6 +116,7 @@ func (suite *LayoutServiceAuditTestSuite) resetService() {
 	bus, published := newRecordingBus(suite.T())
 	suite.store = newLayoutMgtStoreInterfaceMock(suite.T())
 	suite.service = newLayoutMgtService(suite.store, bus, nil, false, allowAllAuthz(suite.T()))
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.published = published
 }
 

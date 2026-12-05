@@ -18,6 +18,7 @@ import (
 	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 )
 
@@ -34,6 +35,9 @@ type organizationUnitStoreInterface interface {
 		ctx context.Context, projectID string, limit, offset int, f *tidcommon.FilterGroup,
 	) ([]OrganizationUnitBasic, error)
 	GetOrganizationUnitsByIDs(ctx context.Context, ids []string) ([]OrganizationUnitBasic, error)
+	GetOrganizationUnitsByReference(
+		ctx context.Context, refType, refID string, limit int,
+	) ([]OrganizationUnitBasic, error)
 	CreateOrganizationUnit(ctx context.Context, ou OrganizationUnit) error
 	GetOrganizationUnit(ctx context.Context, id string) (OrganizationUnit, error)
 	GetOrganizationUnitByHandle(ctx context.Context, handle string, parent *string) (OrganizationUnit, error)
@@ -232,6 +236,44 @@ func (s *organizationUnitStore) GetOrganizationUnitsByIDs(
 	args = append(args, s.scope(ctx))
 
 	results, err := dbClient.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute query: %w", err)
+	}
+
+	ous := make([]OrganizationUnitBasic, 0, len(results))
+	for _, row := range results {
+		ou, err := buildOrganizationUnitBasicFromResultRow(row)
+		if err != nil {
+			return nil, fmt.Errorf("failed to build organization unit basic: %w", err)
+		}
+		ous = append(ous, ou)
+	}
+
+	return ous, nil
+}
+
+// GetOrganizationUnitsByReference retrieves up to limit organization units that use the theme or layout identified
+// by (refType, refID). Other reference types resolve to none, since an organization unit holds no other references
+// the store can look up.
+func (s *organizationUnitStore) GetOrganizationUnitsByReference(
+	ctx context.Context, refType, refID string, limit int,
+) ([]OrganizationUnitBasic, error) {
+	var query dbmodel.DBQuery
+	switch refType {
+	case resourcedependency.ResourceTypeTheme:
+		query = queryGetOrganizationUnitsByThemeID
+	case resourcedependency.ResourceTypeLayout:
+		query = queryGetOrganizationUnitsByLayoutID
+	default:
+		return []OrganizationUnitBasic{}, nil
+	}
+
+	dbClient, err := s.dbProvider.GetEntityDBClient()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	results, err := dbClient.QueryContext(ctx, query, refID, s.scope(ctx), limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute query: %w", err)
 	}

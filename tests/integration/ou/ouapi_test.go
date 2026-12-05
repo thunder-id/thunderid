@@ -356,6 +356,47 @@ func (suite *OUAPITestSuite) TestDeleteOrganizationUnit() {
 	suite.Equal(http.StatusNotFound, getResp.StatusCode)
 }
 
+// TestThemeAndLayoutCannotBeDeletedWhileAnOrganizationUnitUsesThem tests that a theme or layout an organization
+// unit uses cannot be deleted, and that both can be deleted once the organization unit is gone.
+func (suite *OUAPITestSuite) TestThemeAndLayoutCannotBeDeletedWhileAnOrganizationUnitUsesThem() {
+	themeID, err := testutils.ImportResource("theme", map[string]any{
+		"handle": "ou-in-use-theme", "displayName": "OU In Use Theme",
+		"theme": json.RawMessage(`{"activeColorScheme": "light"}`),
+	}, false)
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteImportedResource("theme", themeID) }()
+
+	layoutID, err := testutils.ImportResource("layout", map[string]any{
+		"handle": "ou-in-use-layout", "displayName": "OU In Use Layout",
+		"layout": json.RawMessage(`{"structure": "grid"}`),
+	}, false)
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteImportedResource("layout", layoutID) }()
+
+	ouID, err := createOU(suite, CreateOURequest{
+		Handle: "ou-design-in-use", Name: "OU Design In Use", ThemeID: themeID, LayoutID: layoutID,
+	})
+	suite.Require().NoError(err)
+	ouDeleted := false
+	defer func() {
+		if !ouDeleted {
+			_ = testutils.DeleteOrganizationUnit(ouID)
+		}
+	}()
+
+	for _, refused := range []struct{ resourceType, id, code string }{
+		{"theme", themeID, "THM-1021"}, {"layout", layoutID, "LAY-1022"}} {
+		item, err := testutils.DeleteImportedResourceOutcome(refused.resourceType, refused.id)
+		suite.Require().NoError(err)
+		suite.Equal(refused.code, item.Code, "a %s an organization unit uses was deleted", refused.resourceType)
+	}
+
+	suite.Require().NoError(testutils.DeleteOrganizationUnit(ouID))
+	ouDeleted = true
+	suite.Require().NoError(testutils.DeleteImportedResource("theme", themeID))
+	suite.Require().NoError(testutils.DeleteImportedResource("layout", layoutID))
+}
+
 func (suite *OUAPITestSuite) TestGetNonExistentOrganizationUnit() {
 	client := testutils.GetHTTPClient()
 

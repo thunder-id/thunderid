@@ -413,6 +413,18 @@ func TestOrderDeletionsByDependencies_RemovesATemplateBetweenItsFlowAndItsOrgani
 	}, got)
 }
 
+func TestOrderDeletionsByDependencies_RemovesAnOrganizationUnitBeforeItsThemeAndLayout(t *testing.T) {
+	ordered := orderDeletionsByDependencies([]ResourceDeletion{
+		{ResourceType: resourceTypeTheme, ID: "theme"},
+		{ResourceType: resourceTypeLayout, ID: "layout"},
+		{ResourceType: resourceTypeOrganizationUnit, ID: "ou"},
+	})
+
+	assert.Equal(t, resourceTypeOrganizationUnit, ordered[0].ResourceType)
+	assert.ElementsMatch(t, []string{resourceTypeTheme, resourceTypeLayout},
+		[]string{ordered[1].ResourceType, ordered[2].ResourceType})
+}
+
 func TestOrderDeletionsByDependencies_RemovesAnAuthorizationDetailTypeBeforeItsProject(t *testing.T) {
 	ordered := orderDeletionsByDependencies([]ResourceDeletion{
 		{ResourceType: resourceTypeProject, ID: "project"},

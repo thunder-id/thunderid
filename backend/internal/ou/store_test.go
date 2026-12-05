@@ -22,6 +22,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/database/providermock"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 )
 
@@ -667,6 +668,74 @@ func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitChil
 
 			_, err := suite.store.GetOrganizationUnitChildrenListInProject(
 				context.Background(), parent, "project-1", 5, 10)
+
+			suite.ErrorContains(err, tc.wantErr)
+		})
+	}
+}
+
+func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitsByReference() {
+	for refType, query := range map[string]dbmodel.DBQuery{
+		resourcedependency.ResourceTypeTheme:  queryGetOrganizationUnitsByThemeID,
+		resourcedependency.ResourceTypeLayout: queryGetOrganizationUnitsByLayoutID,
+	} {
+		suite.Run(refType, func() {
+			suite.SetupTest()
+			suite.expectDBClient()
+			suite.dbClientMock.On("QueryContext", mock.Anything, query, "design-1", testDeploymentID, 5).
+				Return([]map[string]interface{}{makeOUResultRow("ou1", "sales", "Sales", "", nil)}, nil).Once()
+
+			ous, err := suite.store.GetOrganizationUnitsByReference(context.Background(), refType, "design-1", 5)
+
+			suite.Require().NoError(err)
+			suite.Require().Len(ous, 1)
+			suite.Equal("ou1", ous[0].ID)
+		})
+	}
+
+	suite.Run("other reference type", func() {
+		suite.SetupTest()
+
+		ous, err := suite.store.GetOrganizationUnitsByReference(
+			context.Background(), resourcedependency.ResourceTypeFlow, "flow-1", 5)
+
+		suite.Require().NoError(err)
+		suite.Empty(ous)
+	})
+
+	for name, tc := range map[string]struct {
+		setup   func()
+		wantErr string
+	}{
+		"db client error": {
+			setup: func() {
+				suite.providerMock.On("GetEntityDBClient").Return(nil, errors.New("db err")).Once()
+			},
+			wantErr: "failed to get database client",
+		},
+		"query error": {
+			setup: func() {
+				suite.expectDBClient()
+				suite.dbClientMock.On("QueryContext", mock.Anything, mock.Anything, "theme-1", testDeploymentID, 5).
+					Return(nil, errors.New("query err")).Once()
+			},
+			wantErr: "failed to execute query",
+		},
+		"builder error": {
+			setup: func() {
+				suite.expectDBClient()
+				suite.dbClientMock.On("QueryContext", mock.Anything, mock.Anything, "theme-1", testDeploymentID, 5).
+					Return([]map[string]interface{}{{"ou_id": 1}}, nil).Once()
+			},
+			wantErr: "failed to build organization unit basic",
+		},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			tc.setup()
+
+			_, err := suite.store.GetOrganizationUnitsByReference(
+				context.Background(), resourcedependency.ResourceTypeTheme, "theme-1", 5)
 
 			suite.ErrorContains(err, tc.wantErr)
 		})

@@ -459,6 +459,7 @@ func (suite *ThemeServiceTestSuite) TestUpdateTheme_InvalidJSON() {
 
 // Test DeleteTheme - Success
 func (suite *ThemeServiceTestSuite) TestDeleteTheme_Success() {
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.mockStore.On("IsThemeDeclarative", testCtx(), "theme-123").Return(false)
 	suite.mockStore.On("IsThemeExist", testCtx(), "theme-123").Return(true, nil)
 	suite.mockStore.On("DeleteTheme", testCtx(), "theme-123").Return(nil)
@@ -488,6 +489,7 @@ func (suite *ThemeServiceTestSuite) TestDeleteTheme_NotFound() {
 
 // Test DeleteTheme - Store Error
 func (suite *ThemeServiceTestSuite) TestDeleteTheme_StoreError() {
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.mockStore.On("IsThemeDeclarative", testCtx(), "theme-123").Return(false)
 	suite.mockStore.On("IsThemeExist", testCtx(), "theme-123").Return(true, nil)
 	suite.mockStore.On("DeleteTheme", testCtx(), "theme-123").Return(errors.New("database error"))
@@ -495,6 +497,51 @@ func (suite *ThemeServiceTestSuite) TestDeleteTheme_StoreError() {
 	err := suite.service.DeleteTheme(testCtx(), "theme-123")
 
 	assert.NotNil(suite.T(), err)
+}
+
+// Test DeleteTheme - In use: a resource that restricts the delete keeps the theme in place
+func (suite *ThemeServiceTestSuite) TestDeleteTheme_InUse() {
+	suite.mockStore.On("IsThemeDeclarative", testCtx(), "theme-123").Return(false)
+	suite.mockStore.On("IsThemeExist", testCtx(), "theme-123").Return(true, nil)
+	total := 1
+	suite.service.SetDependencyRegistry(&stubUsageRegistry{
+		resp: &resourcedependency.DependenciesResponse{
+			TotalResults: &total,
+			Count:        1,
+			Usages: []resourcedependency.ResourceDependency{
+				{ResourceType: resourcedependency.ResourceTypeApplication, ID: "app-1",
+					BehaviorOnDelete: resourcedependency.BehaviorRestrict},
+			},
+		},
+	})
+
+	err := suite.service.DeleteTheme(testCtx(), "theme-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal("THM-1021", err.Code)
+	suite.Equal("1 application(s)", err.ErrorDescription.Params["dependencies"])
+	suite.mockStore.AssertNotCalled(suite.T(), "DeleteTheme", testCtx(), "theme-123")
+}
+
+// Test DeleteTheme - Usages unknown: the delete is refused when they cannot be determined
+func (suite *ThemeServiceTestSuite) TestDeleteTheme_UsagesUnknown() {
+	suite.mockStore.On("IsThemeDeclarative", testCtx(), "theme-123").Return(false)
+	suite.mockStore.On("IsThemeExist", testCtx(), "theme-123").Return(true, nil)
+	for name, registry := range map[string]resourcedependency.Registry{
+		"no registry":     nil,
+		"registry error":  &stubUsageRegistry{err: errors.New("provider failed")},
+		"unknown results": &stubUsageRegistry{resp: &resourcedependency.DependenciesResponse{}},
+	} {
+		suite.Run(name, func() {
+			suite.service.SetDependencyRegistry(registry)
+
+			err := suite.service.DeleteTheme(testCtx(), "theme-123")
+
+			suite.Require().NotNil(err)
+			suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+			suite.mockStore.AssertNotCalled(suite.T(), "DeleteTheme", testCtx(), "theme-123")
+		})
+	}
 }
 
 // Test IsThemeExist - Exists
@@ -564,6 +611,12 @@ func (suite *ThemeServiceTestSuite) TestUpdateTheme_GetThemeError() {
 }
 
 // --- GetThemeUsages tests ---
+
+// noUsages is a registry that reports no resource uses the target.
+func noUsages() *stubUsageRegistry {
+	total := 0
+	return &stubUsageRegistry{resp: &resourcedependency.DependenciesResponse{TotalResults: &total}}
+}
 
 // stubUsageRegistry is a minimal resourcedependency.Registry for tests.
 type stubUsageRegistry struct {

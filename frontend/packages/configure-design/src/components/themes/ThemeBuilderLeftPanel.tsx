@@ -19,6 +19,7 @@ import {ChevronLeftIcon, Palette, Sliders, Type} from '@wso2/oxygen-ui-icons-rea
 import {type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import SectionCard from './SectionCard';
+import ThemeUsagesSection from './ThemeUsagesSection';
 import ColorSchemeOptions from '../../constants/ColorSchemeOptions';
 import {type ThemeSection} from '../../models/theme-builder';
 
@@ -46,6 +47,7 @@ export type {SectionDef};
 
 interface ThemeBuilderLeftPanelProps {
   onPanelToggle: () => void;
+  themeId: string | null;
   draftTheme: Theme | null | undefined;
   setDraftTheme: (theme: Theme) => void;
   setIsDirty: (dirty: boolean) => void;
@@ -69,6 +71,7 @@ const SECTION_DESCRIPTION_KEYS: Record<ThemeSection, [string, string]> = {
 
 export default function ThemeBuilderLeftPanel({
   onPanelToggle,
+  themeId,
   draftTheme,
   setDraftTheme,
   setIsDirty,
@@ -179,6 +182,8 @@ export default function ThemeBuilderLeftPanel({
           ))}
         </Stack>
       </Box>
+      <Divider />
+      <ThemeUsagesSection themeId={themeId} />
     </Stack>
   );
 }

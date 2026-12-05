@@ -163,6 +163,23 @@ func (c *compositeOUStore) GetOrganizationUnitsByIDs(
 	return mergeAndDeduplicateOUs(dbOUs, fileOUs), nil
 }
 
+// GetOrganizationUnitsByReference retrieves the organization units that use a theme or layout from both stores.
+func (c *compositeOUStore) GetOrganizationUnitsByReference(
+	ctx context.Context, refType, refID string, limit int,
+) ([]OrganizationUnitBasic, error) {
+	dbOUs, err := c.dbStore.GetOrganizationUnitsByReference(ctx, refType, refID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	fileOUs, err := c.fileStore.GetOrganizationUnitsByReference(ctx, refType, refID, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	return mergeAndDeduplicateOUs(dbOUs, fileOUs), nil
+}
+
 // CreateOrganizationUnit creates a new organization unit in the database store only.
 // Conflict checking and parent validation are handled at the service layer.
 func (c *compositeOUStore) CreateOrganizationUnit(ctx context.Context, ou OrganizationUnit) error {

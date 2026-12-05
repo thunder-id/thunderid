@@ -70,6 +70,7 @@ export default function ThemeBuilderPage(): JSX.Element {
   const leftPanelContent = (
     <ThemeBuilderLeftPanel
       onPanelToggle={handleTogglePanel}
+      themeId={themeId ?? null}
       draftTheme={draftTheme}
       setDraftTheme={setDraftTheme}
       setIsDirty={setIsDirty}

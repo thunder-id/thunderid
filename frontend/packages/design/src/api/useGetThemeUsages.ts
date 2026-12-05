@@ -9,7 +9,7 @@ import type {ThemeUsagesResponse} from '../models/responses';
 
 /**
  * Custom hook to fetch resources that reference a theme.
- * Used to populate the pre-delete confirmation dialog.
+ * Used by the theme page's usages section and the pre-delete confirmation dialog.
  *
  * @param themeId - The unique identifier of the theme
  * @param enabled - Whether the query should run (default true)

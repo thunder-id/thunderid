@@ -4577,11 +4577,38 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_Success() {
 	assert.NoError(suite.T(), err)
 	require.Len(suite.T(), result, 2)
 	assert.Equal(suite.T(), resourcedependency.ResourceTypeApplication, result[0].ResourceType)
-	assert.Equal(suite.T(), resourcedependency.BehaviorFallback, result[0].BehaviorOnDelete)
+	assert.Equal(suite.T(), resourcedependency.BehaviorRestrict, result[0].BehaviorOnDelete)
 	assert.Equal(suite.T(), "app-1", result[0].ID)
 	assert.Equal(suite.T(), "Portal App", result[0].DisplayName)
 	assert.Equal(suite.T(), "app-2", result[1].ID)
 	assert.Equal(suite.T(), "Admin App", result[1].DisplayName)
+}
+
+func (suite *ServiceTestSuite) TestGetResourceDependencies_BehaviorByReferenceType() {
+	for _, tc := range []struct {
+		resourceType string
+		behavior     string
+	}{
+		{resourcedependency.ResourceTypeLayout, resourcedependency.BehaviorRestrict},
+		{resourcedependency.ResourceTypeFlow, resourcedependency.BehaviorFallback},
+	} {
+		suite.Run(tc.resourceType, func() {
+			service, mockStore := suite.setupTestService()
+			mockStore.EXPECT().
+				GetEntityIDsByReference(
+					mock.Anything, tc.resourceType, "ref-1", serverconst.MaxCompositeStoreRecords, 0).
+				Return([]string{"app-1"}, 1, nil)
+			ep := resetEntityServiceMethod(service, "GetEntitiesByIDs")
+			ep.On("GetEntitiesByIDs", mock.Anything, []string{"app-1"}).Return([]providers.Entity{
+				{ID: "app-1", Category: providers.EntityCategoryApp},
+			}, nil)
+
+			result, err := service.GetResourceDependencies(context.Background(), tc.resourceType, "ref-1")
+			suite.Require().NoError(err)
+			suite.Require().Len(result, 1)
+			suite.Equal(tc.behavior, result[0].BehaviorOnDelete)
+		})
+	}
 }
 
 // An application that allows an agent type blocks its deletion: the handle could otherwise be recreated

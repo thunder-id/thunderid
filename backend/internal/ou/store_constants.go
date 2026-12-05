@@ -334,6 +334,28 @@ var (
 		Query: `SELECT COUNT(*) as count FROM "ORGANIZATION_UNIT" ` +
 			`WHERE HANDLE = $1 AND PARENT_ID IS NULL AND DEPLOYMENT_ID = $2`,
 	}
+
+	// queryGetOrganizationUnitsByThemeID is the query to get the organization units that use a theme.
+	queryGetOrganizationUnitsByThemeID = dbmodel.DBQuery{
+		ID: "OUQ-OU_MGT-27",
+		PostgresQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
+			`CREATED_AT, UPDATED_AT FROM "ORGANIZATION_UNIT" ` +
+			`WHERE METADATA->>'theme_id' = $1 AND DEPLOYMENT_ID = $2 ORDER BY NAME LIMIT $3`,
+		SQLiteQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
+			`CREATED_AT, UPDATED_AT FROM "ORGANIZATION_UNIT" ` +
+			`WHERE json_extract(METADATA, '$.theme_id') = ? AND DEPLOYMENT_ID = ? ORDER BY NAME LIMIT ?`,
+	}
+
+	// queryGetOrganizationUnitsByLayoutID is the query to get the organization units that use a layout.
+	queryGetOrganizationUnitsByLayoutID = dbmodel.DBQuery{
+		ID: "OUQ-OU_MGT-28",
+		PostgresQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
+			`CREATED_AT, UPDATED_AT FROM "ORGANIZATION_UNIT" ` +
+			`WHERE METADATA->>'layout_id' = $1 AND DEPLOYMENT_ID = $2 ORDER BY NAME LIMIT $3`,
+		SQLiteQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
+			`CREATED_AT, UPDATED_AT FROM "ORGANIZATION_UNIT" ` +
+			`WHERE json_extract(METADATA, '$.layout_id') = ? AND DEPLOYMENT_ID = ? ORDER BY NAME LIMIT ?`,
+	}
 )
 
 // buildGetOrganizationUnitsByIDsQuery dynamically builds a query to retrieve organization units by a list of IDs.

@@ -3751,9 +3751,34 @@ func (suite *AgentServiceTestSuite) TestGetResourceDependencies_Success() {
 	assert.NoError(suite.T(), err)
 	suite.Require().Len(result, 1)
 	assert.Equal(suite.T(), resourcedependency.ResourceTypeAgent, result[0].ResourceType)
-	assert.Equal(suite.T(), resourcedependency.BehaviorFallback, result[0].BehaviorOnDelete)
+	assert.Equal(suite.T(), resourcedependency.BehaviorRestrict, result[0].BehaviorOnDelete)
 	assert.Equal(suite.T(), "agent-1", result[0].ID)
 	assert.Equal(suite.T(), "Agent One", result[0].DisplayName)
+}
+
+func (suite *AgentServiceTestSuite) TestGetResourceDependencies_BehaviorByReferenceType() {
+	for _, tc := range []struct {
+		resourceType string
+		behavior     string
+	}{
+		{resourcedependency.ResourceTypeLayout, resourcedependency.BehaviorRestrict},
+		{resourcedependency.ResourceTypeFlow, resourcedependency.BehaviorFallback},
+	} {
+		suite.Run(tc.resourceType, func() {
+			svc, mockEntity, mockInbound, _, _ := suite.setupService()
+			mockInbound.On("GetEntityIDsByReference", mock.Anything, tc.resourceType, "ref-1",
+				serverconst.MaxCompositeStoreRecords, 0).
+				Return([]string{"agent-1"}, 1, nil)
+			mockEntity.On("GetEntitiesByIDs", mock.Anything, []string{"agent-1"}).Return([]providers.Entity{
+				{ID: "agent-1", Category: providers.EntityCategoryAgent, Type: testAgentType},
+			}, nil)
+
+			result, err := svc.GetResourceDependencies(context.Background(), tc.resourceType, "ref-1")
+			suite.Require().NoError(err)
+			suite.Require().Len(result, 1)
+			suite.Equal(tc.behavior, result[0].BehaviorOnDelete)
+		})
+	}
 }
 
 // Applications share the inbound-client store; the agent provider must skip non-agent entities.

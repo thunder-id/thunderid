@@ -1464,10 +1464,14 @@ func (ous *organizationUnitService) ensureNoBlockingDependencies(
 
 // GetResourceDependencies implements resourcedependency.Provider. It reports the child organization
 // units of the given organization unit, which block its deletion (a child cannot exist without its
-// parent). Only organization unit targets are handled; other resource types have no child
-// dependencies. The number of children scanned is bounded by MaxCompositeStoreRecords.
+// parent), and the organization units that use a given theme or layout, which block its deletion so
+// the reference is not left naming nothing. Other resource types have no organization unit
+// dependencies. The number of organization units scanned is bounded by MaxCompositeStoreRecords.
 func (ous *organizationUnitService) GetResourceDependencies(
 	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
+	if resourceType == resourcedependency.ResourceTypeTheme || resourceType == resourcedependency.ResourceTypeLayout {
+		return ous.designUsages(ctx, resourceType, id)
+	}
 	if resourceType != resourcedependency.ResourceTypeOU {
 		return []resourcedependency.ResourceDependency{}, nil
 	}
@@ -1484,6 +1488,27 @@ func (ous *organizationUnitService) GetResourceDependencies(
 			ResourceType:     resourcedependency.ResourceTypeOU,
 			ID:               child.ID,
 			DisplayName:      child.Name,
+			BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+		})
+	}
+	return deps, nil
+}
+
+// designUsages reports the organization units that use the theme or layout identified by (resourceType, id).
+func (ous *organizationUnitService) designUsages(
+	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
+	units, err := ous.ouStore.GetOrganizationUnitsByReference(
+		ctx, resourceType, id, serverconst.MaxCompositeStoreRecords)
+	if err != nil {
+		return nil, err
+	}
+
+	deps := make([]resourcedependency.ResourceDependency, 0, len(units))
+	for _, unit := range units {
+		deps = append(deps, resourcedependency.ResourceDependency{
+			ResourceType:     resourcedependency.ResourceTypeOU,
+			ID:               unit.ID,
+			DisplayName:      unit.Name,
 			BehaviorOnDelete: resourcedependency.BehaviorRestrict,
 		})
 	}

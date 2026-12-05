@@ -14,6 +14,7 @@ import (
 
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/declarative_resource/entity"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/transaction"
 )
 
@@ -281,6 +282,50 @@ func (f *fileBasedStore) GetOrganizationUnitsByIDs(
 	}
 
 	return result, nil
+}
+
+// GetOrganizationUnitsByReference implements organizationUnitStoreInterface.
+func (f *fileBasedStore) GetOrganizationUnitsByReference(
+	ctx context.Context, refType, refID string, limit int,
+) ([]OrganizationUnitBasic, error) {
+	list, err := f.GenericFileBasedStore.List()
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]OrganizationUnitBasic, 0)
+	for _, item := range list {
+		ou, ok := item.Data.(*OrganizationUnit)
+		if !ok || !usesDesign(ou, refType, refID) {
+			continue
+		}
+		if len(result) == limit {
+			break
+		}
+		result = append(result, OrganizationUnitBasic{
+			ID:          ou.ID,
+			Handle:      ou.Handle,
+			Name:        ou.Name,
+			Description: ou.Description,
+			ProjectID:   ou.ProjectID,
+			Parent:      ou.Parent,
+			LogoURL:     ou.LogoURL,
+			IsReadOnly:  true,
+		})
+	}
+	return result, nil
+}
+
+// usesDesign reports whether the organization unit uses the theme or layout identified by (refType, refID).
+func usesDesign(ou *OrganizationUnit, refType, refID string) bool {
+	switch refType {
+	case resourcedependency.ResourceTypeTheme:
+		return ou.ThemeID == refID
+	case resourcedependency.ResourceTypeLayout:
+		return ou.LayoutID == refID
+	default:
+		return false
+	}
 }
 
 // IsOrganizationUnitExists implements organizationUnitStoreInterface.

@@ -465,6 +465,7 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_InvalidJSON() {
 
 // Test DeleteLayout - Success
 func (suite *LayoutServiceTestSuite) TestDeleteLayout_Success() {
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
 	suite.mockStore.On("IsLayoutExist", testCtx(), "layout-123").Return(true, nil)
 	suite.mockStore.On("DeleteLayout", testCtx(), "layout-123").Return(nil)
@@ -494,6 +495,7 @@ func (suite *LayoutServiceTestSuite) TestDeleteLayout_NotFound() {
 
 // Test DeleteLayout - Store Error
 func (suite *LayoutServiceTestSuite) TestDeleteLayout_StoreError() {
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
 	suite.mockStore.On("IsLayoutExist", testCtx(), "layout-123").Return(true, nil)
 	suite.mockStore.On("DeleteLayout", testCtx(), "layout-123").Return(errors.New("database error"))
@@ -501,6 +503,51 @@ func (suite *LayoutServiceTestSuite) TestDeleteLayout_StoreError() {
 	err := suite.service.DeleteLayout(testCtx(), "layout-123")
 
 	assert.NotNil(suite.T(), err)
+}
+
+// Test DeleteLayout - In use: a resource that restricts the delete keeps the layout in place
+func (suite *LayoutServiceTestSuite) TestDeleteLayout_InUse() {
+	suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
+	suite.mockStore.On("IsLayoutExist", testCtx(), "layout-123").Return(true, nil)
+	total := 1
+	suite.service.SetDependencyRegistry(&stubUsageRegistry{
+		resp: &resourcedependency.DependenciesResponse{
+			TotalResults: &total,
+			Count:        1,
+			Usages: []resourcedependency.ResourceDependency{
+				{ResourceType: resourcedependency.ResourceTypeApplication, ID: "app-1",
+					BehaviorOnDelete: resourcedependency.BehaviorRestrict},
+			},
+		},
+	})
+
+	err := suite.service.DeleteLayout(testCtx(), "layout-123")
+
+	suite.Require().NotNil(err)
+	suite.Equal("LAY-1022", err.Code)
+	suite.Equal("1 application(s)", err.ErrorDescription.Params["dependencies"])
+	suite.mockStore.AssertNotCalled(suite.T(), "DeleteLayout", testCtx(), "layout-123")
+}
+
+// Test DeleteLayout - Usages unknown: the delete is refused when they cannot be determined
+func (suite *LayoutServiceTestSuite) TestDeleteLayout_UsagesUnknown() {
+	suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
+	suite.mockStore.On("IsLayoutExist", testCtx(), "layout-123").Return(true, nil)
+	for name, registry := range map[string]resourcedependency.Registry{
+		"no registry":     nil,
+		"registry error":  &stubUsageRegistry{err: errors.New("provider failed")},
+		"unknown results": &stubUsageRegistry{resp: &resourcedependency.DependenciesResponse{}},
+	} {
+		suite.Run(name, func() {
+			suite.service.SetDependencyRegistry(registry)
+
+			err := suite.service.DeleteLayout(testCtx(), "layout-123")
+
+			suite.Require().NotNil(err)
+			suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+			suite.mockStore.AssertNotCalled(suite.T(), "DeleteLayout", testCtx(), "layout-123")
+		})
+	}
 }
 
 // Test IsLayoutExist - Exists
@@ -570,6 +617,12 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_GetLayoutError() {
 }
 
 // --- GetLayoutUsages tests ---
+
+// noUsages is a registry that reports no resource uses the target.
+func noUsages() *stubUsageRegistry {
+	total := 0
+	return &stubUsageRegistry{resp: &resourcedependency.DependenciesResponse{TotalResults: &total}}
+}
 
 // stubUsageRegistry is a minimal resourcedependency.Registry for tests.
 type stubUsageRegistry struct {

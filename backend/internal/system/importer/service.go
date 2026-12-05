@@ -1438,6 +1438,10 @@ var resourceDependencyOrder = []string{
 	// After the project an authorization details type belongs to, so a project and its types import together and
 	// a removal takes the types off before the project, which is not deleted while it still has them.
 	resourceTypeAuthorizationDetailType,
+	// Before the organization units that use a theme or layout, so a removal takes the organization unit off before
+	// the theme or layout, which is not deleted while one uses it.
+	resourceTypeTheme,
+	resourceTypeLayout,
 	resourceTypeOrganizationUnit,
 	resourceTypeEntityType,
 	resourceTypeAgentType,
@@ -1447,8 +1451,6 @@ var resourceDependencyOrder = []string{
 	// that send it, so a flow is removed before the template it names.
 	resourceTypeNotificationTemplate,
 	resourceTypeFlow,
-	resourceTypeTheme,
-	resourceTypeLayout,
 	resourceTypeApplication,
 	resourceTypeUser,
 	resourceTypeAgent,

@@ -1552,6 +1552,40 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetResourceDependen
 		suite.Require().Equal(resourcedependency.BehaviorRestrict, deps[0].BehaviorOnDelete)
 	})
 
+	suite.Run("reports organization units using a theme or layout as restrict", func() {
+		for _, resourceType := range []string{
+			resourcedependency.ResourceTypeTheme, resourcedependency.ResourceTypeLayout,
+		} {
+			store := newOrganizationUnitStoreInterfaceMock(suite.T())
+			store.On("GetOrganizationUnitsByReference",
+				mock.Anything, resourceType, "design-1", serverconst.MaxCompositeStoreRecords).
+				Return([]OrganizationUnitBasic{{ID: "ou-1", Name: "Sales"}}, nil).Once()
+
+			service := suite.newService(store, newAllowAllAuthz(suite.T()))
+			deps, err := service.GetResourceDependencies(context.Background(), resourceType, "design-1")
+
+			suite.Require().NoError(err)
+			suite.Require().Equal([]resourcedependency.ResourceDependency{{
+				ResourceType: resourcedependency.ResourceTypeOU, ID: "ou-1", DisplayName: "Sales",
+				BehaviorOnDelete: resourcedependency.BehaviorRestrict,
+			}}, deps)
+		}
+	})
+
+	suite.Run("theme usage store error", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitsByReference",
+			mock.Anything, resourcedependency.ResourceTypeTheme, "theme-1", serverconst.MaxCompositeStoreRecords).
+			Return([]OrganizationUnitBasic(nil), errors.New("boom")).Once()
+
+		service := suite.newService(store, newAllowAllAuthz(suite.T()))
+		deps, err := service.GetResourceDependencies(
+			context.Background(), resourcedependency.ResourceTypeTheme, "theme-1")
+
+		suite.Require().Error(err)
+		suite.Require().Nil(deps)
+	})
+
 	suite.Run("ignores non-organization-unit targets", func() {
 		store := newOrganizationUnitStoreInterfaceMock(suite.T())
 

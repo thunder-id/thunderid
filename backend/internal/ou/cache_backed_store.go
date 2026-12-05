@@ -160,6 +160,11 @@ func (s *cacheBackedOUStore) GetOrganizationUnitsByIDs(
 	return s.store.GetOrganizationUnitsByIDs(ctx, ids)
 }
 
+func (s *cacheBackedOUStore) GetOrganizationUnitsByReference(
+	ctx context.Context, refType, refID string, limit int) ([]OrganizationUnitBasic, error) {
+	return s.store.GetOrganizationUnitsByReference(ctx, refType, refID, limit)
+}
+
 func (s *cacheBackedOUStore) GetOrganizationUnitByPath(
 	ctx context.Context, handles []string) (OrganizationUnit, error) {
 	return s.store.GetOrganizationUnitByPath(ctx, handles)

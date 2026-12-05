@@ -116,6 +116,7 @@ func (suite *ThemeServiceAuditTestSuite) resetService() {
 	bus, published := newRecordingBus(suite.T())
 	suite.store = newThemeMgtStoreInterfaceMock(suite.T())
 	suite.service = newThemeMgtService(suite.store, bus, nil, allowAllAuthz(suite.T()))
+	suite.service.SetDependencyRegistry(noUsages())
 	suite.published = published
 }
 

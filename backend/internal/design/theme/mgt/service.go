@@ -442,9 +442,10 @@ func (ts *themeMgtService) deleteTheme(ctx context.Context, id string) *tidcommo
 		return errThemeNotFoundNoop
 	}
 
-	// A theme can be deleted even while applications reference it: those applications keep their
-	// reference and fall back to the system default theme at read time (see the design resolve
-	// service). References are surfaced informationally through GetThemeUsages.
+	if svcErr := ts.refuseInUse(ctx, id); svcErr != nil {
+		return svcErr
+	}
+
 	if err := ts.themeMgtStore.DeleteTheme(ctx, id); err != nil {
 		ts.logger.Error(ctx, "Failed to delete theme", log.String("id", id), log.Error(err))
 		return &tidcommon.InternalServerError
@@ -478,6 +479,30 @@ func (ts *themeMgtService) IsThemeExist(ctx context.Context, id string) (bool, *
 	}
 
 	return exists, nil
+}
+
+// refuseInUse refuses deleting a theme while a resource uses it, or when its usages cannot be determined.
+func (ts *themeMgtService) refuseInUse(ctx context.Context, id string) *tidcommon.ServiceError {
+	if ts.dependencyRegistry == nil {
+		ts.logger.Error(ctx, "Dependency registry not set; refusing to delete theme", log.String("id", id))
+		return &tidcommon.InternalServerError
+	}
+	deps, err := ts.dependencyRegistry.GetDependencies(ctx, resourcedependency.ResourceTypeTheme, id)
+	if err != nil {
+		ts.logger.Error(ctx, "Failed to get theme usages", log.String("id", id), log.Error(err))
+		return &tidcommon.InternalServerError
+	}
+	if deps == nil || deps.TotalResults == nil {
+		ts.logger.Error(ctx, "Theme usages unavailable; refusing to delete", log.String("id", id))
+		return &tidcommon.InternalServerError
+	}
+	blocking := resourcedependency.BlockingUsages(deps)
+	if len(blocking) == 0 {
+		return nil
+	}
+	return ErrorThemeInUse.WithParams(map[string]string{
+		"dependencies": resourcedependency.SummarizeBlockingUsages(blocking),
+	})
 }
 
 // SetDependencyRegistry injects the dependency registry. Called by servicemanager after the

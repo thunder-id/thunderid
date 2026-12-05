@@ -1199,6 +1199,86 @@ func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByIDs_Call) Run
 	return _c
 }
 
+// GetOrganizationUnitsByReference provides a mock function for the type organizationUnitStoreInterfaceMock
+func (_mock *organizationUnitStoreInterfaceMock) GetOrganizationUnitsByReference(ctx context.Context, refType string, refID string, limit int) ([]ou.OrganizationUnitBasic, error) {
+	ret := _mock.Called(ctx, refType, refID, limit)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationUnitsByReference")
+	}
+
+	var r0 []ou.OrganizationUnitBasic
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) ([]ou.OrganizationUnitBasic, error)); ok {
+		return returnFunc(ctx, refType, refID, limit)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, int) []ou.OrganizationUnitBasic); ok {
+		r0 = returnFunc(ctx, refType, refID, limit)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]ou.OrganizationUnitBasic)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, int) error); ok {
+		r1 = returnFunc(ctx, refType, refID, limit)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationUnitsByReference'
+type organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationUnitsByReference is a helper method to define mock.On call
+//   - ctx context.Context
+//   - refType string
+//   - refID string
+//   - limit int
+func (_e *organizationUnitStoreInterfaceMock_Expecter) GetOrganizationUnitsByReference(ctx any, refType any, refID any, limit any) *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call {
+	return &organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call{Call: _e.mock.On("GetOrganizationUnitsByReference", ctx, refType, refID, limit)}
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call) Run(run func(ctx context.Context, refType string, refID string, limit int)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call) Return(organizationUnitBasics []ou.OrganizationUnitBasic, err error) *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call {
+	_c.Call.Return(organizationUnitBasics, err)
+	return _c
+}
+
+func (_c *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call) RunAndReturn(run func(ctx context.Context, refType string, refID string, limit int) ([]ou.OrganizationUnitBasic, error)) *organizationUnitStoreInterfaceMock_GetOrganizationUnitsByReference_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IsOrganizationUnitDeclarative provides a mock function for the type organizationUnitStoreInterfaceMock
 func (_mock *organizationUnitStoreInterfaceMock) IsOrganizationUnitDeclarative(ctx context.Context, id string) bool {
 	ret := _mock.Called(ctx, id)

@@ -3130,19 +3130,19 @@ func TestImportResources_UpsertCreatePreservesIDsAcrossResourceTypes(t *testing.
 	assert.Equal(t, 0, resp.Summary.Failed)
 	require.Len(t, resp.Results, 4)
 
-	assert.Equal(t, "ou-123", resp.Results[0].ResourceID)
+	assert.Equal(t, "thm-123", resp.Results[0].ResourceID)
 	assert.Equal(t, statusSuccess, resp.Results[0].Status)
 	assert.Equal(t, operationCreate, resp.Results[0].Operation)
 
-	assert.Equal(t, "usrs-123", resp.Results[1].ResourceID)
+	assert.Equal(t, "ou-123", resp.Results[1].ResourceID)
 	assert.Equal(t, statusSuccess, resp.Results[1].Status)
 	assert.Equal(t, operationCreate, resp.Results[1].Operation)
 
-	assert.Equal(t, "flow-123", resp.Results[2].ResourceID)
+	assert.Equal(t, "usrs-123", resp.Results[2].ResourceID)
 	assert.Equal(t, statusSuccess, resp.Results[2].Status)
 	assert.Equal(t, operationCreate, resp.Results[2].Operation)
 
-	assert.Equal(t, "thm-123", resp.Results[3].ResourceID)
+	assert.Equal(t, "flow-123", resp.Results[3].ResourceID)
 	assert.Equal(t, statusSuccess, resp.Results[3].Status)
 	assert.Equal(t, operationCreate, resp.Results[3].Operation)
 

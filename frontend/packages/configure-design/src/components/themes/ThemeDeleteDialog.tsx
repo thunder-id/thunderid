@@ -46,6 +46,7 @@ export default function ThemeDeleteDialog({
   const usagesKnown = usagesData !== undefined && usagesData.totalResults !== null;
   const visibleUsages = usagesData?.usages.slice(0, MAX_VISIBLE_USAGES) ?? [];
   const hiddenCount = (usagesData?.totalResults ?? 0) - visibleUsages.length;
+  const inUse = usagesKnown && (usagesData?.totalResults ?? 0) > 0;
 
   const handleCancel = (): void => {
     if (deleteTheme.isPending) return;
@@ -90,8 +91,8 @@ export default function ThemeDeleteDialog({
           <Alert severity="warning" sx={{mb: 2}}>
             {t('themes.delete.disclaimer')}
           </Alert>
-        ) : (usagesData?.totalResults ?? 0) > 0 ? (
-          <Alert severity="warning" sx={{mb: 2}}>
+        ) : inUse ? (
+          <Alert severity="error" sx={{mb: 2}}>
             <Typography variant="body2" sx={{mb: 1}}>
               {t('themes.delete.usages.title')}
             </Typography>
@@ -134,7 +135,7 @@ export default function ThemeDeleteDialog({
           onClick={handleConfirm}
           color="error"
           variant="contained"
-          disabled={deleteTheme.isPending || !themeId || isLoadingUsages}
+          disabled={deleteTheme.isPending || !themeId || isLoadingUsages || inUse}
         >
           {deleteTheme.isPending ? t('common:status.deleting') : t('common:actions.delete')}
         </Button>

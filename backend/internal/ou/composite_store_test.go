@@ -14,6 +14,7 @@ import (
 
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/declarative_resource/entity"
+	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
@@ -680,6 +681,57 @@ func (suite *CompositeStoreCoverageTestSuite) TestCompositeStore_CheckOrganizati
 
 func TestCompositeStoreCoverageTestSuite(t *testing.T) {
 	suite.Run(t, new(CompositeStoreCoverageTestSuite))
+}
+
+// TestCompositeStore_GetOrganizationUnitsByReference tests that the units using a theme or layout come from both
+// stores.
+func (suite *CompositeStoreCoverageTestSuite) TestCompositeStore_GetOrganizationUnitsByReference() {
+	for _, ou := range []OrganizationUnit{
+		{ID: "file-ou-1", Handle: "file1", Name: "File 1", ThemeID: "theme-1"},
+		{ID: "file-ou-2", Handle: "file2", Name: "File 2", LayoutID: "layout-1"},
+	} {
+		suite.Require().NoError(suite.fileStore.CreateOrganizationUnit(context.Background(), ou))
+	}
+
+	suite.Run("merges units using a theme", func() {
+		suite.dbStoreMock.On("GetOrganizationUnitsByReference", mock.Anything,
+			resourcedependency.ResourceTypeTheme, "theme-1", 10).
+			Return([]OrganizationUnitBasic{{ID: "db-ou-1", Name: "DB 1"}}, nil).Once()
+
+		result, err := suite.compositeStore.GetOrganizationUnitsByReference(
+			context.Background(), resourcedependency.ResourceTypeTheme, "theme-1", 10)
+
+		suite.Require().NoError(err)
+		ids := make([]string, 0, len(result))
+		for _, ou := range result {
+			ids = append(ids, ou.ID)
+		}
+		suite.ElementsMatch([]string{"db-ou-1", "file-ou-1"}, ids)
+	})
+
+	suite.Run("matches a layout only on the layout", func() {
+		suite.dbStoreMock.On("GetOrganizationUnitsByReference", mock.Anything,
+			resourcedependency.ResourceTypeLayout, "layout-1", 10).
+			Return([]OrganizationUnitBasic{}, nil).Once()
+
+		result, err := suite.compositeStore.GetOrganizationUnitsByReference(
+			context.Background(), resourcedependency.ResourceTypeLayout, "layout-1", 10)
+
+		suite.Require().NoError(err)
+		suite.Require().Len(result, 1)
+		suite.Equal("file-ou-2", result[0].ID)
+	})
+
+	suite.Run("db store error", func() {
+		suite.dbStoreMock.On("GetOrganizationUnitsByReference", mock.Anything,
+			resourcedependency.ResourceTypeTheme, "theme-1", 10).
+			Return([]OrganizationUnitBasic(nil), errors.New("db err")).Once()
+
+		_, err := suite.compositeStore.GetOrganizationUnitsByReference(
+			context.Background(), resourcedependency.ResourceTypeTheme, "theme-1", 10)
+
+		suite.Error(err)
+	})
 }
 
 // TestCompositeStore_GetOrganizationUnitChildrenList tests paginated children retrieval.
