@@ -391,7 +391,8 @@ func (p *provisioningExecutor) resolveExistingEntity(ctx *providers.NodeContext,
 	// The existence lookup is deployment-wide: a user outside a sign-in boundary must still be found,
 	// or provisioning would attempt a duplicate create.
 	identifyCtx := security.WithRuntimeContext(context.Background())
-	entityID, err := p.IdentifyEntity(identifyCtx, identifyingAttrs, execResp, category)
+	// Only the category being provisioned counts: a value another category holds is not an existing entity.
+	entityID, err := p.IdentifyEntityInCategory(identifyCtx, identifyingAttrs, execResp, category)
 	if err != nil {
 		logger.Error(ctx.Context, "Failed to identify the entity", log.Error(err))
 		execResp.Status = providers.ExecFailure
@@ -621,6 +622,9 @@ func (p *provisioningExecutor) resolveAmbiguousEntityForProvisioning(ctx *provid
 	}
 	targetOUID := targetRef.ouID
 	for _, m := range matches {
+		if m != nil && string(m.Category) != string(category) {
+			continue
+		}
 		if m == nil || m.OUID == "" {
 			return nil, fmt.Errorf("ambiguous entity search returned an entity with missing OUID")
 		}

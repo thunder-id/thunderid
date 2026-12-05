@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -678,7 +679,7 @@ func (s *DBStoreTestSuite) TestDeleteEntity_Success() {
 
 func (s *DBStoreTestSuite) TestIdentifyEntity_ProviderError() {
 	s.expectClientError()
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.Error(err)
 }
 
@@ -687,7 +688,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_FastPath_SingleResult() {
 	s.expectClient()
 	// Fast path query (identifiers table)
 	s.onQueryAny([]map[string]interface{}{{"id": id}}, nil).Once()
-	got, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.NoError(err)
 	s.Equal(id, *got)
 }
@@ -699,7 +700,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_FastPath_Empty_FallbackToJSON() {
 	s.onQueryAny([]map[string]interface{}{}, nil).Once()
 	// Fallback JSON query
 	s.onQueryAny([]map[string]interface{}{{"id": "e1"}}, nil).Once()
-	got, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.NoError(err)
 	s.Equal("e1", *got)
 }
@@ -709,7 +710,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_NotFound() {
 	s.expectClient()
 	s.onQueryAny([]map[string]interface{}{}, nil).Once()
 	s.onQueryAny([]map[string]interface{}{}, nil).Once()
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.ErrorIs(err, ErrEntityNotFound)
 }
 
@@ -719,7 +720,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_MultipleResults() {
 	s.onQueryAny([]map[string]interface{}{}, nil).Once()
 	rows := []map[string]interface{}{{"id": "e1"}, {"id": "e2"}}
 	s.onQueryAny(rows, nil).Once()
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.Error(err)
 }
 
@@ -730,7 +731,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_FastPath_MultipleEntitiesIndexed_A
 	// JSON fallback cannot match an array item and would hide the ambiguity.
 	rows := []map[string]interface{}{{"id": "e1"}, {"id": "e2"}}
 	s.onQueryAny(rows, nil).Once()
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.ErrorIs(err, ErrAmbiguousEntity)
 }
 
@@ -739,7 +740,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_NonIndexedFilter_SkipsIdentifierTa
 	s.expectClient()
 	// A non-indexed name has no current identifier rows, so only the hybrid query runs.
 	s.onQueryAny([]map[string]interface{}{{"id": "e1"}}, nil).Once()
-	got, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com", "username": "u1"})
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com", "username": "u1"})
 	s.NoError(err)
 	s.Equal("e1", *got)
 }
@@ -748,7 +749,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_LinkedIdentifier_UsesIdentifierTab
 	s.expectClient()
 	// Link rows are written whatever indexed_attributes holds, so the identifier table answers.
 	s.onQueryAny([]map[string]interface{}{{"id": "e1"}}, nil).Once()
-	got, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"linkedIds.idp-1": "sub-1"})
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"linkedIds.idp-1": "sub-1"})
 	s.NoError(err)
 	s.Equal("e1", *got)
 }
@@ -758,7 +759,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_BadIDType() {
 	s.expectClient()
 	s.onQueryAny([]map[string]interface{}{}, nil).Once()
 	s.onQueryAny([]map[string]interface{}{{"id": 123}}, nil).Once()
-	_, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"email": "a@b.com"})
+	_, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"email": "a@b.com"})
 	s.Error(err)
 }
 
@@ -768,7 +769,7 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_HybridQuery_IndexedAndNonIndexed()
 	// hybrid query
 	s.onQueryAny([]map[string]interface{}{{"id": "e1"}}, nil).Once()
 	filters := map[string]interface{}{"email": "a@b.com", "username": "u1"}
-	got, err := s.store.IdentifyEntity(s.ctx, filters)
+	got, err := s.store.IdentifyEntity(s.ctx, "", filters)
 	s.NoError(err)
 	s.Equal("e1", *got)
 }
@@ -781,9 +782,103 @@ func (s *DBStoreTestSuite) TestIdentifyEntity_FastPath_Empty_FallbackSearchesBot
 	// Fallback COALESCE query (searches both ATTRIBUTES and SYSTEM_ATTRIBUTES) finds the entity.
 	s.onQueryAny([]map[string]interface{}{{"id": "app-entity-1"}}, nil).Once()
 
-	got, err := s.store.IdentifyEntity(s.ctx, map[string]interface{}{"clientId": "my-client"})
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"clientId": "my-client"})
 	s.NoError(err)
 	s.Equal("app-entity-1", *got)
+}
+
+// queryWith matches a query whose PostgreSQL text contains every fragment.
+func queryWith(fragments ...string) interface{} {
+	return mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+		for _, fragment := range fragments {
+			if !strings.Contains(q.PostgresQuery, fragment) {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_FastPath_JoinsCategory() {
+	s.store.indexedAttributes = map[string]bool{"name": true}
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith(`INNER JOIN "ENTITY" e`, "e.CATEGORY = $3"),
+		"name", "Foo", "agent", mock.Anything).
+		Return([]map[string]interface{}{{"id": "a1"}}, nil).Once()
+
+	got, err := s.store.IdentifyEntity(s.ctx, "agent", map[string]interface{}{"name": "Foo"})
+	s.NoError(err)
+	s.Equal("a1", *got)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_FastPath_MultipleInCategory_Ambiguous() {
+	s.store.indexedAttributes = map[string]bool{"name": true}
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith("e.CATEGORY = $3"),
+		"name", "Foo", "agent", mock.Anything).
+		Return([]map[string]interface{}{{"id": "a1"}, {"id": "a2"}}, nil).Once()
+
+	_, err := s.store.IdentifyEntity(s.ctx, "agent", map[string]interface{}{"name": "Foo"})
+	s.ErrorIs(err, ErrAmbiguousEntity)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_NotFoundInCategory() {
+	s.store.indexedAttributes = map[string]bool{"name": true}
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith("e.CATEGORY = $3"),
+		"name", "Foo", "agent", mock.Anything).
+		Return([]map[string]interface{}{}, nil).Once()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith("AND CATEGORY = $2 AND DEPLOYMENT_ID = $3"),
+		"Foo", "agent", mock.Anything).
+		Return([]map[string]interface{}{}, nil).Once()
+
+	_, err := s.store.IdentifyEntity(s.ctx, "agent", map[string]interface{}{"name": "Foo"})
+	s.ErrorIs(err, ErrEntityNotFound)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_JSONSearch_FiltersCategory() {
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith("AND CATEGORY = $2 AND DEPLOYMENT_ID = $3"),
+		"Alice", "user", mock.Anything).
+		Return([]map[string]interface{}{{"id": "u1"}}, nil).Once()
+
+	got, err := s.store.IdentifyEntity(s.ctx, "user", map[string]interface{}{"given_name": "Alice"})
+	s.NoError(err)
+	s.Equal("u1", *got)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_HybridQuery_FiltersCategory() {
+	s.store.indexedAttributes = map[string]bool{"email": true}
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, queryWith("e.CATEGORY = $4"),
+		"email", "a@b.com", "u1", "user", mock.Anything).
+		Return([]map[string]interface{}{{"id": "e1"}}, nil).Once()
+
+	filters := map[string]interface{}{"email": "a@b.com", "username": "u1"}
+	got, err := s.store.IdentifyEntity(s.ctx, "user", filters)
+	s.NoError(err)
+	s.Equal("e1", *got)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_EmptyCategory_MatchesAnyCategory() {
+	s.store.indexedAttributes = map[string]bool{"name": true}
+	s.expectClient()
+	s.client.EXPECT().QueryContext(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(_ context.Context, q dbmodel.DBQuery, _ ...interface{}) (
+			[]map[string]interface{}, error) {
+			s.NotContains(q.PostgresQuery, "CATEGORY")
+			return []map[string]interface{}{{"id": "e1"}}, nil
+		}).Once()
+
+	got, err := s.store.IdentifyEntity(s.ctx, "", map[string]interface{}{"name": "Foo"})
+	s.NoError(err)
+	s.Equal("e1", *got)
+}
+
+func (s *DBStoreTestSuite) TestIdentifyEntity_Category_ProviderError() {
+	s.expectClientError()
+	_, err := s.store.IdentifyEntity(s.ctx, "agent", map[string]interface{}{"name": "Foo"})
+	s.Error(err)
 }
 
 func (s *DBStoreTestSuite) TestGetEntityListCount_ProviderError() {

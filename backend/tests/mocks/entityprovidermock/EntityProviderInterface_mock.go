@@ -707,6 +707,82 @@ func (_c *EntityProviderInterfaceMock_IdentifyEntity_Call) RunAndReturn(run func
 	return _c
 }
 
+// IdentifyEntityInCategory provides a mock function for the type EntityProviderInterfaceMock
+func (_mock *EntityProviderInterfaceMock) IdentifyEntityInCategory(ctx context.Context, category providers.EntityCategory, filters map[string]interface{}) (*string, *entityprovider.EntityProviderError) {
+	ret := _mock.Called(ctx, category, filters)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IdentifyEntityInCategory")
+	}
+
+	var r0 *string
+	var r1 *entityprovider.EntityProviderError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, map[string]interface{}) (*string, *entityprovider.EntityProviderError)); ok {
+		return returnFunc(ctx, category, filters)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, map[string]interface{}) *string); ok {
+		r0 = returnFunc(ctx, category, filters)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.EntityCategory, map[string]interface{}) *entityprovider.EntityProviderError); ok {
+		r1 = returnFunc(ctx, category, filters)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*entityprovider.EntityProviderError)
+		}
+	}
+	return r0, r1
+}
+
+// EntityProviderInterfaceMock_IdentifyEntityInCategory_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IdentifyEntityInCategory'
+type EntityProviderInterfaceMock_IdentifyEntityInCategory_Call struct {
+	*mock.Call
+}
+
+// IdentifyEntityInCategory is a helper method to define mock.On call
+//   - ctx context.Context
+//   - category providers.EntityCategory
+//   - filters map[string]interface{}
+func (_e *EntityProviderInterfaceMock_Expecter) IdentifyEntityInCategory(ctx any, category any, filters any) *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call {
+	return &EntityProviderInterfaceMock_IdentifyEntityInCategory_Call{Call: _e.mock.On("IdentifyEntityInCategory", ctx, category, filters)}
+}
+
+func (_c *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call) Run(run func(ctx context.Context, category providers.EntityCategory, filters map[string]interface{})) *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.EntityCategory
+		if args[1] != nil {
+			arg1 = args[1].(providers.EntityCategory)
+		}
+		var arg2 map[string]interface{}
+		if args[2] != nil {
+			arg2 = args[2].(map[string]interface{})
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call) Return(s *string, entityProviderError *entityprovider.EntityProviderError) *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Return(s, entityProviderError)
+	return _c
+}
+
+func (_c *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call) RunAndReturn(run func(ctx context.Context, category providers.EntityCategory, filters map[string]interface{}) (*string, *entityprovider.EntityProviderError)) *EntityProviderInterfaceMock_IdentifyEntityInCategory_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // SearchEntities provides a mock function for the type EntityProviderInterfaceMock
 func (_mock *EntityProviderInterfaceMock) SearchEntities(ctx context.Context, filters map[string]interface{}) ([]*providers.Entity, *entityprovider.EntityProviderError) {
 	ret := _mock.Called(ctx, filters)

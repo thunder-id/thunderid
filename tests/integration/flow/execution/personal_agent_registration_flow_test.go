@@ -208,6 +208,24 @@ func (ts *PersonalAgentRegistrationFlowTestSuite) TestRegistersAPersonalAgentWit
 	ts.Equal("client_secret_basic", oauth.TokenEndpointAuthMethod)
 }
 
+// The existence check looks only among agents, so a user whose Full Name is the agent's name does not stop
+// the registration.
+func (ts *PersonalAgentRegistrationFlowTestSuite) TestRegistersAnAgentNamedAfterAUsersFullName() {
+	sharedName := common.GenerateUniqueUsername("pa_shared_name")
+	username := common.GenerateUniqueUsername("pa_full_name")
+	attributes, err := json.Marshal(map[string]string{
+		"username": username, "email": username + "@example.com", "name": sharedName,
+	})
+	ts.Require().NoError(err)
+	userID, err := testutils.CreateUser(testutils.User{OUID: ts.ouID, Type: seededUserTypeName, Attributes: attributes})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { _ = testutils.DeleteUser(userID) })
+
+	step := ts.register(map[string]string{agentNameInput: sharedName, agentRedirectURIsInput: personalAgentCallback})
+
+	ts.NotEqual(userID, step.Data.AdditionalData[agentIDData], "a new agent is created, not the user matched")
+}
+
 // A JWKS URI selects private_key_jwt, so no secret is generated.
 func (ts *PersonalAgentRegistrationFlowTestSuite) TestRegistersAPersonalAgentWithAJWKSURI() {
 	step := ts.register(map[string]string{

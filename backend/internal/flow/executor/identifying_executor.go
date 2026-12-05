@@ -30,6 +30,8 @@ const (
 type identifyingExecutorInterface interface {
 	IdentifyEntity(ctx context.Context, filters map[string]interface{},
 		execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error)
+	IdentifyEntityInCategory(ctx context.Context, filters map[string]interface{},
+		execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error)
 }
 
 // identifyingExecutor implements the ExecutorInterface for identifying users based on provided attributes.
@@ -85,6 +87,21 @@ func newIdentifyingExecutor(
 // entity the caller is looking for, and the errors raised here are worded for it.
 func (i *identifyingExecutor) IdentifyEntity(ctx context.Context, filters map[string]interface{},
 	execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error) {
+	return i.identifyEntity(ctx, filters, execResp, category, "")
+}
+
+// IdentifyEntityInCategory identifies an entity of the given category only, so a value another
+// category holds identifies nothing. Its errors are worded as IdentifyEntity's are.
+func (i *identifyingExecutor) IdentifyEntityInCategory(ctx context.Context, filters map[string]interface{},
+	execResp *providers.ExecutorResponse, category entitytype.TypeCategory) (*string, error) {
+	return i.identifyEntity(ctx, filters, execResp, category, providers.EntityCategory(category))
+}
+
+// identifyEntity runs the lookup for IdentifyEntity and IdentifyEntityInCategory. An empty scope
+// matches every category.
+func (i *identifyingExecutor) identifyEntity(ctx context.Context, filters map[string]interface{},
+	execResp *providers.ExecutorResponse, category entitytype.TypeCategory,
+	scope providers.EntityCategory) (*string, error) {
 	logger := i.logger
 	logger.Debug(ctx, "Identifying entity with filters")
 
@@ -99,6 +116,11 @@ func (i *identifyingExecutor) IdentifyEntity(ctx context.Context, filters map[st
 			execResp.Status = providers.ExecFailure
 			return nil, nil
 		}
+		if scope != "" && entity.Category != scope {
+			execResp.Error = errForEntityCategory(ErrEntityNotFound, category)
+			execResp.Status = providers.ExecFailure
+			return nil, nil
+		}
 		return &entity.ID, nil
 	}
 
@@ -110,7 +132,13 @@ func (i *identifyingExecutor) IdentifyEntity(ctx context.Context, filters map[st
 		}
 	}
 
-	entityID, err := i.entityProvider.IdentifyEntity(ctx, searchableFilter)
+	var entityID *string
+	var err *entityprovider.EntityProviderError
+	if scope == "" {
+		entityID, err = i.entityProvider.IdentifyEntity(ctx, searchableFilter)
+	} else {
+		entityID, err = i.entityProvider.IdentifyEntityInCategory(ctx, scope, searchableFilter)
+	}
 	if err != nil {
 		switch err.Code {
 		case entityprovider.ErrorCodeEntityNotFound:
