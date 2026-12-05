@@ -11,6 +11,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -1309,6 +1310,82 @@ func (_c *ResourceServiceInterfaceMock_GetResourceServerByIdentifier_Call) Retur
 }
 
 func (_c *ResourceServiceInterfaceMock_GetResourceServerByIdentifier_Call) RunAndReturn(run func(ctx context.Context, identifier string) (*providers.ResourceServer, *common.ServiceError)) *ResourceServiceInterfaceMock_GetResourceServerByIdentifier_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetResourceServerForChange provides a mock function for the type ResourceServiceInterfaceMock
+func (_mock *ResourceServiceInterfaceMock) GetResourceServerForChange(ctx context.Context, id string, action security.Action) (*providers.ResourceServer, *common.ServiceError) {
+	ret := _mock.Called(ctx, id, action)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetResourceServerForChange")
+	}
+
+	var r0 *providers.ResourceServer
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, security.Action) (*providers.ResourceServer, *common.ServiceError)); ok {
+		return returnFunc(ctx, id, action)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, security.Action) *providers.ResourceServer); ok {
+		r0 = returnFunc(ctx, id, action)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*providers.ResourceServer)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, security.Action) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, id, action)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// ResourceServiceInterfaceMock_GetResourceServerForChange_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetResourceServerForChange'
+type ResourceServiceInterfaceMock_GetResourceServerForChange_Call struct {
+	*mock.Call
+}
+
+// GetResourceServerForChange is a helper method to define mock.On call
+//   - ctx context.Context
+//   - id string
+//   - action security.Action
+func (_e *ResourceServiceInterfaceMock_Expecter) GetResourceServerForChange(ctx any, id any, action any) *ResourceServiceInterfaceMock_GetResourceServerForChange_Call {
+	return &ResourceServiceInterfaceMock_GetResourceServerForChange_Call{Call: _e.mock.On("GetResourceServerForChange", ctx, id, action)}
+}
+
+func (_c *ResourceServiceInterfaceMock_GetResourceServerForChange_Call) Run(run func(ctx context.Context, id string, action security.Action)) *ResourceServiceInterfaceMock_GetResourceServerForChange_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 security.Action
+		if args[2] != nil {
+			arg2 = args[2].(security.Action)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ResourceServiceInterfaceMock_GetResourceServerForChange_Call) Return(resourceServer *providers.ResourceServer, serviceError *common.ServiceError) *ResourceServiceInterfaceMock_GetResourceServerForChange_Call {
+	_c.Call.Return(resourceServer, serviceError)
+	return _c
+}
+
+func (_c *ResourceServiceInterfaceMock_GetResourceServerForChange_Call) RunAndReturn(run func(ctx context.Context, id string, action security.Action) (*providers.ResourceServer, *common.ServiceError)) *ResourceServiceInterfaceMock_GetResourceServerForChange_Call {
 	_c.Call.Return(run)
 	return _c
 }

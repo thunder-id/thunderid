@@ -690,6 +690,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	err = inboundclient.SetSystemFlowProvider(inboundClientService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the inbound client service")
 	role.RegisterMCPTools(mcpServer, roleService, roleAssignmentService, resourceService, ouService, true)
+	resource.RegisterMCPTools(mcpServer, resourceService, true)
 	group.RegisterMCPTools(mcpServer, groupService, entityService, ouService, true)
 	err = role.SetSystemFlowProvider(roleService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the role service")
