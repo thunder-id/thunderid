@@ -49,7 +49,7 @@ func (e *groupExporter) GetParameterizerType() string {
 func (e *groupExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
-	var ids []string
+	ids := []string{}
 
 	for {
 		groups, err := e.service.GetGroupList(ctx, limit, offset, nil, false)
@@ -58,7 +58,13 @@ func (e *groupExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidco
 		}
 
 		for _, g := range groups.Groups {
-			ids = append(ids, g.ID)
+			isDeclarative, svcErr := e.service.IsGroupDeclarative(ctx, g.ID)
+			if svcErr != nil {
+				return nil, svcErr
+			}
+			if !isDeclarative {
+				ids = append(ids, g.ID)
+			}
 		}
 
 		offset += len(groups.Groups)
