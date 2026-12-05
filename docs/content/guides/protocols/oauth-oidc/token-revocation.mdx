@@ -83,7 +83,7 @@ Revoking one token of a grant usually should not leave its siblings working. Fiv
 | A session is revoked through the session management API | Always on | Not configurable |
 
 :::note
-Refresh-token replay detection depends on rotation, since a token can only be replayed once it has been rotated out. Enable `oauth.refresh_token.renew_on_grant` to use it.
+Refresh-token replay detection depends on rotation, since a token can only be replayed once it has been rotated out. Enable `oauth.refresh_token.renew_on_grant` to use it. A token presented again within `oauth.refresh_token.reuse_grace_period` seconds of its first rotation is not a replay, and introspection still reports it active during that window.
 :::
 
 Session **sign-out** and **revocation** revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
@@ -285,6 +285,7 @@ Revocation behavior on the authorization server, part of [OAuth Configuration](.
 | `oauth.revocation.token_family.on_code_replay` | `true` | A replayed authorization code revokes the token family issued from it |
 | `oauth.refresh_token.renew_on_grant` | `false` | Issues a new refresh token on each grant. Required for rotation and replay detection |
 | `oauth.refresh_token.revoke_previous_on_renew` | `true` | Revokes the consumed refresh token after rotation, making refresh tokens single-use |
+| `oauth.refresh_token.reuse_grace_period` | `0` | Seconds after its first rotation during which the consumed refresh token is still accepted, at most `60`. Revoking it through `/oauth2/revoke` ends the window at once |
 
 Revocation enforcement on resource-server requests, part of [Security Configuration](../../../../deployment/configuration#security-configuration):
 

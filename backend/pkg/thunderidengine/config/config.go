@@ -339,6 +339,9 @@ type RefreshTokenConfig struct {
 	// the default.json default of true; a nil pointer means "not set" and keeps the default.
 	RevokePreviousOnRenew *bool `yaml:"revoke_previous_on_renew" json:"revoke_previous_on_renew"`
 	ValidityPeriod        int64 `yaml:"validity_period"          json:"validity_period"`
+	// ReuseGracePeriod is how many seconds a refresh token revoked by rotation is still accepted,
+	// so concurrent refreshes that present the same token do not look like a replay. 0 disables it.
+	ReuseGracePeriod int64 `yaml:"reuse_grace_period" json:"reuse_grace_period"`
 }
 
 // RevokePreviousOnRenewEnabled reports whether the previous refresh token is revoked on renewal,
