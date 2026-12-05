@@ -409,6 +409,8 @@ For properties, input types, and node examples, see [Advanced Configurations](..
 
   The template has three credential nodes, each set by its **Operation**. The node set to **Validate credential reset** checks the user and the credential before the link is sent. The node set to **Remove credential** removes the current value right after **Send Email**, with no View between them. The node set to **Set credentials** writes the value the user enters from the link. Keep that order in a flow of your own. See [Credential Verification and Management](../advanced-configurations#credential-verification-and-management).
 
+  To reset an agent's credential through its owner, <ProductName /> ships `default-admin-agent-credential-reset-flow`, built the same way from the **Administrator Agent Credential Reset with Email Link** template. Its **Validate credential reset** node resets agents: in the node's properties, **Resets** is set to **Agent** (`subjectCategory: agent`). The link goes to the agent's owner, never to the agent, and the email uses the `admin-agent-credential-reset` template. The Console starts the flow that `adminAgentCredentialResetFlow` names, so set its `defaultHandle` to your flow's handle. See [Reset an Agent's Credential Through Its Owner](../../agents/manage-agents#reset-an-agents-credential-through-its-owner).
+
 </details>
 
 ## Development Tips

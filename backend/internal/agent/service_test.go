@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -22,6 +23,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/cert"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	entitytypemodel "github.com/thunder-id/thunderid/internal/entitytype/model"
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/inboundclient"
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
@@ -32,6 +34,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -45,6 +48,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/identitygovernancemock"
 	"github.com/thunder-id/thunderid/tests/mocks/inboundclientmock"
 	"github.com/thunder-id/thunderid/tests/mocks/jose/jwtmock"
+	"github.com/thunder-id/thunderid/tests/mocks/managedresourcemock"
 	"github.com/thunder-id/thunderid/tests/mocks/observability/observabilitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/rolemock"
@@ -7383,18 +7387,24 @@ func (suite *AgentServiceTestSuite) TestUpdateAgentCredentials_RefusesWhatIsNotA
 		name     string
 		existing *providers.Entity
 		err      error
+		managed  bool
 		want     string
 	}{
 		{name: "not found", err: entity.ErrEntityNotFound, want: ErrorAgentNotFound.Code},
 		{name: "read failure", err: assert.AnError, want: tidcommon.InternalServerError.Code},
 		{name: "not an agent", existing: notAnAgent, want: ErrorAgentNotFound.Code},
 		{name: "declarative", existing: readOnly, want: ErrorCannotModifyDeclarativeResource.Code},
+		{name: "deployed by a control plane", existing: buildAgentEntityFixture(testAgentName, "", "", ""),
+			managed: true, want: ErrorManagedAgent.Code},
 	}
 	for _, tc := range cases {
 		suite.Run(tc.name, func() {
 			svc, mockEntity, _, _, _ := suite.setupService()
 			clearMockCalls(mockEntity, "GetEntityProfile")
 			mockEntity.On("GetEntityProfile", mock.Anything, testAgentID).Return(tc.existing, tc.err)
+			if tc.managed {
+				svc.managed = suite.deployedAgent()
+			}
 
 			svcErr := svc.UpdateAgentCredentials(context.Background(), testAgentID,
 				json.RawMessage(`{"password":"s3cret"}`))
@@ -7698,4 +7708,400 @@ func (suite *AgentServiceTestSuite) TestRegenerateAgentSecret() {
 		_, svcErr := svc.RegenerateAgentSecret(context.Background(), testAgentID)
 		suite.Equal(&tidcommon.InternalServerError, svcErr)
 	})
+}
+
+// resetTypeMock returns an entity type service whose agent type declares a password, a PIN and a number credential,
+// and whose owner type names "email" as its primary email.
+func (suite *AgentServiceTestSuite) resetTypeMock() *entitytypemock.EntityTypeServiceInterfaceMock {
+	return suite.resetTypeMockWithOwnerType(&entitytype.EntityType{Handle: testOwnerType,
+		SystemAttributes: &entitytype.SystemAttributes{PrimaryEmail: "email"}}, nil)
+}
+
+// resetTypeMockWithOwnerType is resetTypeMock with the owner type, or the fault reading it, given.
+func (suite *AgentServiceTestSuite) resetTypeMockWithOwnerType(ownerType *entitytype.EntityType,
+	typeErr *tidcommon.ServiceError) *entitytypemock.EntityTypeServiceInterfaceMock {
+	mockType := entitytypemock.NewEntityTypeServiceInterfaceMock(suite.T())
+	mockType.On("GetAttributes", mock.Anything, entitytype.TypeCategoryAgent, testAgentType,
+		entitytype.AttributeFilter{AllowCredential: true}).
+		Return([]entitytype.AttributeInfo{
+			{Attribute: "password", Type: entitytypemodel.TypeString, Credential: true},
+			{Attribute: "pin", Type: entitytypemodel.TypeString, Credential: true},
+			{Attribute: "numericCode", Type: entitytypemodel.TypeNumber, Credential: true},
+		}, (*tidcommon.ServiceError)(nil)).Maybe()
+	mockType.On("GetEntityTypeByHandle", mock.Anything, entitytype.TypeCategoryUser, testOwnerType).
+		Return(ownerType, typeErr).Maybe()
+	mockType.On("GetDisplayAttributesByHandles", mock.Anything, entitytype.TypeCategoryAgent, []string{testAgentType}).
+		Return(map[string]string{testAgentType: "name"}, (*tidcommon.ServiceError)(nil)).Maybe()
+	return mockType
+}
+
+// testOwnerType is the user type of a local owner in the reset tests, whose primary email is "email".
+const testOwnerType = "owner_type"
+
+// resetService returns a service whose agent is stored with the owner given, as the system attribute holds it.
+func (suite *AgentServiceTestSuite) resetService(owner map[string]interface{}) (*agentService,
+	*entitymock.EntityServiceInterfaceMock) {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	svc.entityTypeService = suite.resetTypeMock()
+	agent := buildAgentEntityFixture(testAgentName, "", "", "")
+	if owner != nil {
+		agent.SystemAttributes, _ = json.Marshal(map[string]interface{}{fieldOwner: owner})
+	}
+	clearMockCalls(mockEntity, "GetEntityProfile")
+	mockEntity.On("GetEntityProfile", mock.Anything, testAgentID).Return(agent, nil).Maybe()
+	return svc, mockEntity
+}
+
+// A reset link for an agent goes to its owner: a local owner's primary email, as the owner's user type names it,
+// or an external owner's ID when the owner is identified by email. An owner without a valid address is refused, and
+// so is an agent without an owner.
+func (suite *AgentServiceTestSuite) TestValidateRemoveAgentCredential_ResolvesTheOwnersAddress() {
+	const ownerID = "owner-1"
+	localOwner := storedOwner(ownerID, true)
+	for name, test := range map[string]struct {
+		owner      map[string]interface{}
+		ownerAttrs string
+		ownerErr   error
+		ownerKind  providers.EntityCategory
+		ownerType  *entitytype.EntityType
+		typeErr    *tidcommon.ServiceError
+		want       string
+		wantCode   string
+	}{
+		"a local owner that is an agent": {owner: localOwner, ownerKind: providers.EntityCategoryAgent,
+			ownerAttrs: `{"email":"other-agent@example.com"}`, wantCode: errorOwnerAddressUnavailable.Code},
+		"a local owner that is an application": {owner: localOwner, ownerKind: providers.EntityCategoryApp,
+			ownerAttrs: `{"email":"app@example.com"}`, wantCode: errorOwnerAddressUnavailable.Code},
+		"a local owner with an email": {owner: localOwner,
+			ownerAttrs: `{"email":"owner@example.com","name":"Owner"}`, want: "owner@example.com"},
+		"a local owner without an email": {owner: localOwner, ownerAttrs: `{"name":"Owner"}`,
+			wantCode: errorOwnerAddressUnavailable.Code},
+		"a local owner with an empty email": {owner: localOwner, ownerAttrs: `{"email":" "}`,
+			wantCode: errorOwnerAddressUnavailable.Code},
+		"a local owner with a malformed email": {owner: localOwner, ownerAttrs: `{"email":"owner at example"}`,
+			wantCode: errorOwnerAddressUnavailable.Code},
+		"a deleted local owner": {owner: localOwner, ownerErr: entity.ErrEntityNotFound,
+			wantCode: errorOwnerAddressUnavailable.Code},
+		"a fault reading the owner": {owner: localOwner, ownerErr: assert.AnError,
+			wantCode: tidcommon.InternalServerError.Code},
+		"unreadable owner attributes": {owner: localOwner, ownerAttrs: `[`,
+			wantCode: tidcommon.InternalServerError.Code},
+		"a type naming another primary email": {owner: localOwner,
+			ownerAttrs: `{"email":"owner@example.com","workEmail":"work@example.com"}`,
+			ownerType: &entitytype.EntityType{SystemAttributes: &entitytype.SystemAttributes{
+				PrimaryEmail: "workEmail"}}, want: "work@example.com"},
+		"a type naming no primary email": {owner: localOwner, ownerAttrs: `{"email":"owner@example.com"}`,
+			ownerType: &entitytype.EntityType{}, wantCode: errorOwnerAddressUnavailable.Code},
+		"a fault reading the owner's type": {owner: localOwner, ownerAttrs: `{"email":"owner@example.com"}`,
+			typeErr: &tidcommon.InternalServerError, wantCode: tidcommon.InternalServerError.Code},
+		"an external owner identified by email": {owner: map[string]interface{}{"id": "ext@example.com",
+			"idType": "email", "isLocal": false}, want: "ext@example.com"},
+		"an external owner with a malformed email": {owner: map[string]interface{}{"id": "ext at example",
+			"idType": "email", "isLocal": false}, wantCode: errorOwnerAddressUnavailable.Code},
+		"an external owner identified by mobile": {owner: map[string]interface{}{"id": "+94771234567",
+			"idType": "mobile", "isLocal": false}, wantCode: errorOwnerAddressUnavailable.Code},
+		"an external owner identified by ID": {owner: storedOwner("ext-1", false),
+			wantCode: errorOwnerAddressUnavailable.Code},
+		"no owner": {wantCode: errorOwnerAddressUnavailable.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity := suite.resetService(test.owner)
+			if test.ownerType != nil || test.typeErr != nil {
+				svc.entityTypeService = suite.resetTypeMockWithOwnerType(test.ownerType, test.typeErr)
+			}
+			if test.ownerAttrs != "" || test.ownerErr != nil {
+				var owner *providers.Entity
+				if test.ownerErr == nil {
+					owner = &providers.Entity{ID: ownerID, Type: testOwnerType,
+						Category:   cmp.Or(test.ownerKind, providers.EntityCategoryUser),
+						Attributes: json.RawMessage(test.ownerAttrs)}
+				}
+				mockEntity.On("GetEntityProfile", mock.Anything, ownerID).Return(owner, test.ownerErr).Once()
+			}
+
+			reset, svcErr := svc.ValidateRemoveAgentCredential(context.Background(), testAgentID, "password")
+
+			suite.Equal(test.want, reset.OwnerAddress)
+			if test.wantCode == "" {
+				suite.Nil(svcErr)
+				suite.Equal(testAgentName, reset.AgentName, "the agent is named by its type's display attribute")
+				suite.Equal(test.owner["id"], reset.OwnerID, "the owner who receives the link is named")
+				suite.Equal(test.ownerAttrs != "", reset.OwnerIsLocalUser,
+					"only a local owner, which must be a user here, is a user of this deployment")
+				return
+			}
+			suite.Empty(reset.AgentName)
+			suite.Require().NotNil(svcErr)
+			suite.Equal(test.wantCode, svcErr.Code)
+			mockEntity.AssertNotCalled(suite.T(), "RemoveCredential", mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+}
+
+// A local owner the governance service holds, suspended or expired, is refused before anything is sent, since the
+// link would let them set the agent's credential without signing in. A lock is not a hold, so a locked owner gets
+// the link. An external owner is not looked up, and a fault reading the hold is the server's.
+func (suite *AgentServiceTestSuite) TestValidateRemoveAgentCredential_RefusesAHeldOwner() {
+	const ownerID = "owner-1"
+	external := map[string]interface{}{"id": "ext@example.com", "idType": "email", "isLocal": false}
+	for name, test := range map[string]struct {
+		owner    map[string]interface{}
+		hold     providers.AccessRefusalReason
+		holdErr  *tidcommon.ServiceError
+		want     string
+		wantCode string
+	}{
+		"a suspended owner": {owner: storedOwner(ownerID, true), hold: providers.AccessRefusalReasonSuspended,
+			wantCode: errorOwnerHeld.Code},
+		"an expired owner": {owner: storedOwner(ownerID, true), hold: providers.AccessRefusalReasonExpired,
+			wantCode: errorOwnerHeld.Code},
+		"a locked owner, which is no hold": {owner: storedOwner(ownerID, true), want: "owner@example.com"},
+		"a fault reading the hold": {owner: storedOwner(ownerID, true), holdErr: &tidcommon.InternalServerError,
+			wantCode: tidcommon.InternalServerError.Code},
+		"an external owner": {owner: external, want: "ext@example.com"},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity := suite.resetService(test.owner)
+			governance := identitygovernancemock.NewIdentityGovernanceServiceInterfaceMock(suite.T())
+			svc.governance = governance
+			if local, _ := test.owner["isLocal"].(bool); local {
+				mockEntity.On("GetEntityProfile", mock.Anything, ownerID).Return(&providers.Entity{ID: ownerID,
+					Type: testOwnerType, Category: providers.EntityCategoryUser,
+					Attributes: json.RawMessage(`{"email":"owner@example.com"}`)}, nil).Once()
+				governance.EXPECT().AccessHold(mock.Anything, ownerID).Return(test.hold, test.holdErr).Once()
+			}
+
+			reset, svcErr := svc.ValidateRemoveAgentCredential(context.Background(), testAgentID, "password")
+
+			suite.Equal(test.want, reset.OwnerAddress)
+			if test.wantCode == "" {
+				suite.Nil(svcErr)
+				return
+			}
+			suite.Require().NotNil(svcErr)
+			suite.Equal(test.wantCode, svcErr.Code)
+		})
+	}
+}
+
+// A control plane keeps an owner's ID as a reference until a deployment resolves it, so there is no address yet.
+func (suite *AgentServiceTestSuite) TestValidateRemoveAgentCredential_RefusesAnOwnerThatIsAReference() {
+	svc, _ := suite.resetService(map[string]interface{}{"id": "var:AGENT__A__OWNER", "idType": "email",
+		"isLocal": false})
+	svc.keepsReferences = true
+
+	reset, svcErr := svc.ValidateRemoveAgentCredential(context.Background(), testAgentID, "password")
+
+	suite.Empty(reset)
+	suite.Require().NotNil(svcErr)
+	suite.Equal(errorOwnerAddressUnavailable.Code, svcErr.Code)
+}
+
+// An invalidation is refused for an agent the caller may not reset, and for a credential the agent's type does
+// not declare as a string. Nothing is removed and no owner is looked up.
+func (suite *AgentServiceTestSuite) TestValidateRemoveAgentCredential_RefusesWhatCannotBeReset() {
+	personal := withKind(buildAgentEntityFixture(testAgentName, "", "alice", ""),
+		providers.AgentKindPersonalAssistant)
+	for name, test := range map[string]struct {
+		agentID    string
+		credential string
+		agent      *providers.Entity
+		managed    bool
+		typeErr    *tidcommon.ServiceError
+		wantCode   string
+	}{
+		"no agent": {credential: "password", wantCode: ErrorAgentNotFound.Code},
+		"an agent a control plane deployed": {agentID: testAgentID, credential: "password", managed: true,
+			wantCode: ErrorManagedAgent.Code},
+		"no credential":       {agentID: testAgentID, credential: " ", wantCode: ErrorInvalidCredential.Code},
+		"an undeclared one":   {agentID: testAgentID, credential: "apiKey", wantCode: ErrorInvalidCredential.Code},
+		"a number credential": {agentID: testAgentID, credential: "numericCode", wantCode: ErrorInvalidCredential.Code},
+		"a personal agent": {agentID: testAgentID, credential: "password", agent: personal,
+			wantCode: ErrorPersonalAgentCredentialsNotUpdatable.Code},
+		"a fault reading the type": {agentID: testAgentID, credential: "password",
+			typeErr: &tidcommon.InternalServerError, wantCode: tidcommon.InternalServerError.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity := suite.resetService(storedOwner("owner-1", true))
+			mockEntity.On("GetEntityProfile", mock.Anything, "").Return(nil, entity.ErrEntityNotFound).Maybe()
+			if test.agent != nil {
+				clearMockCalls(mockEntity, "GetEntityProfile")
+				mockEntity.On("GetEntityProfile", mock.Anything, testAgentID).Return(test.agent, nil)
+			}
+			if test.managed {
+				svc.managed = suite.deployedAgent()
+			}
+			if test.typeErr != nil {
+				mockType := entitytypemock.NewEntityTypeServiceInterfaceMock(suite.T())
+				mockType.On("GetAttributes", mock.Anything, entitytype.TypeCategoryAgent, testAgentType,
+					mock.Anything).Return(nil, test.typeErr).Once()
+				svc.entityTypeService = mockType
+			}
+
+			reset, svcErr := svc.ValidateRemoveAgentCredential(context.Background(), test.agentID,
+				test.credential)
+
+			suite.Empty(reset)
+			suite.Require().NotNil(svcErr)
+			suite.Equal(test.wantCode, svcErr.Code)
+			mockEntity.AssertNotCalled(suite.T(), "GetEntityProfile", mock.Anything, "owner-1")
+		})
+	}
+}
+
+// The removal runs the agent checks again and removes only the credential named, returning the marker it wrote. A
+// refused check removes nothing. A failure of the entity layer is mapped: an undeclared credential and an agent
+// deleted since the checks are the caller's, anything else, including a revocation that failed after the removal,
+// is the server's.
+func (suite *AgentServiceTestSuite) TestRemoveAgentCredential() {
+	personal := buildAgentEntityFixture(testAgentName, "", "", "")
+	personal.SystemAttributes, _ = json.Marshal(map[string]interface{}{fieldOwner: storedOwner("owner-1", true),
+		fieldKind: providers.AgentKindPersonalAssistant})
+	for name, test := range map[string]struct {
+		credential string
+		agent      *providers.Entity
+		managed    bool
+		removeErr  error
+		removes    bool
+		wantCode   string
+	}{
+		"removed": {credential: "pin", removes: true},
+		"a removal the store refuses": {credential: "pin", removes: true, removeErr: entity.ErrInvalidCredential,
+			wantCode: ErrorInvalidCredential.Code},
+		"an agent deleted before the removal": {credential: "pin", removes: true, removeErr: entity.ErrEntityNotFound,
+			wantCode: ErrorAgentNotFound.Code},
+		"an incomplete revocation": {credential: "pin", removes: true,
+			removeErr: fmt.Errorf("%w: SSE-5000", entity.ErrRevocationIncomplete),
+			wantCode:  tidcommon.InternalServerError.Code},
+		"a store fault": {credential: "pin", removes: true, removeErr: assert.AnError,
+			wantCode: tidcommon.InternalServerError.Code},
+		"a number credential": {credential: "numericCode", wantCode: ErrorInvalidCredential.Code},
+		"a personal agent": {credential: "password", agent: personal,
+			wantCode: ErrorPersonalAgentCredentialsNotUpdatable.Code},
+		"an agent a control plane deployed": {credential: "password", managed: true,
+			wantCode: ErrorManagedAgent.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity := suite.resetService(storedOwner("owner-1", true))
+			if test.agent != nil {
+				clearMockCalls(mockEntity, "GetEntityProfile")
+				mockEntity.On("GetEntityProfile", mock.Anything, testAgentID).Return(test.agent, nil).Once()
+			}
+			if test.managed {
+				svc.managed = suite.deployedAgent()
+			}
+			marker := ""
+			if test.removes && test.removeErr == nil {
+				marker = "2026-11-24T10:00:00.123456789Z"
+			}
+			if test.removes {
+				mockEntity.On("RemoveCredential", mock.Anything, testAgentID, test.credential).
+					Return(marker, test.removeErr).Once()
+			}
+
+			got, svcErr := svc.RemoveAgentCredential(context.Background(), testAgentID, test.credential)
+
+			suite.Equal(marker, got)
+			if !test.removes {
+				mockEntity.AssertNotCalled(suite.T(), "RemoveCredential", mock.Anything, mock.Anything, mock.Anything)
+			}
+			if test.wantCode == "" {
+				suite.Nil(svcErr)
+				return
+			}
+			suite.Require().NotNil(svcErr)
+			suite.Equal(test.wantCode, svcErr.Code)
+		})
+	}
+}
+
+// deployedAgent returns a managed resource store that marks the test agent as deployed by a control plane.
+func (suite *AgentServiceTestSuite) deployedAgent() *managedresourcemock.StoreInterfaceMock {
+	store := managedresourcemock.NewStoreInterfaceMock(suite.T())
+	store.EXPECT().IsManaged(mock.Anything, testAgentID, managedresource.TypeAgent).Return(true, nil).Once()
+	return store
+}
+
+// The reset is current while the agent's credential marker is still the one its removal wrote, its owner is still
+// the one the link was sent to, and a local owner is not suspended or expired. A locked owner can still complete
+// it, and an external owner is not held by this deployment, so no hold is read for it. A deleted agent, another
+// owner, no owner, and an empty request are not current; a fault reading the agent or the hold is the server's.
+func (suite *AgentServiceTestSuite) TestIsAgentCredentialResetCurrent() {
+	const marker = "2026-11-24T10:00:00.123456789Z"
+	const ownerID = "owner@example.com"
+	stamped := func(value string, owner map[string]interface{}) *providers.Entity {
+		stored := map[string]interface{}{authnprovidercm.SystemAttrCredentialUpdatedAt: value}
+		if owner != nil {
+			stored[fieldOwner] = owner
+		}
+		attrs, _ := json.Marshal(stored)
+		return &providers.Entity{ID: testAgentID, Category: providers.EntityCategoryAgent, SystemAttributes: attrs}
+	}
+	external := storedOwner(ownerID, false)
+	local := storedOwner(ownerID, true)
+	type holdRead struct {
+		hold providers.AccessRefusalReason
+		err  *tidcommon.ServiceError
+	}
+	for name, test := range map[string]struct {
+		agentID  string
+		marker   string
+		ownerID  string
+		stored   *providers.Entity
+		readErr  error
+		hold     *holdRead
+		want     bool
+		wantCode string
+	}{
+		"unchanged": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, external), want: true},
+		"a local owner with no hold": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, local), hold: &holdRead{}, want: true},
+		"a suspended local owner": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, local), hold: &holdRead{hold: providers.AccessRefusalReasonSuspended}},
+		"an expired local owner": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, local), hold: &holdRead{hold: providers.AccessRefusalReasonExpired}},
+		"a fault reading the hold": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, local), hold: &holdRead{err: &tidcommon.InternalServerError},
+			wantCode: tidcommon.InternalServerError.Code},
+		"a later change": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped("2026-11-24T11:00:00Z", external)},
+		"another owner": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: stamped(marker, storedOwner("other@example.com", false))},
+		"no owner now": {agentID: testAgentID, marker: marker, ownerID: ownerID, stored: stamped(marker, nil)},
+		"a deleted agent": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			readErr: entity.ErrEntityNotFound},
+		"no marker":      {agentID: testAgentID, ownerID: ownerID},
+		"no agent":       {marker: marker, ownerID: ownerID},
+		"no owner given": {agentID: testAgentID, marker: marker},
+		"a read fault": {agentID: testAgentID, marker: marker, ownerID: ownerID, readErr: assert.AnError,
+			wantCode: tidcommon.InternalServerError.Code},
+		"unreadable system attributes": {agentID: testAgentID, marker: marker, ownerID: ownerID,
+			stored: &providers.Entity{ID: testAgentID, Category: providers.EntityCategoryAgent,
+				SystemAttributes: json.RawMessage(`[`)}, wantCode: tidcommon.InternalServerError.Code},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			governance := identitygovernancemock.NewIdentityGovernanceServiceInterfaceMock(suite.T())
+			svc.governance = governance
+			if test.stored != nil || test.readErr != nil {
+				clearMockCalls(mockEntity, "GetEntity")
+				mockEntity.On("GetEntity", mock.Anything, testAgentID).Return(test.stored, test.readErr).Once()
+			}
+			if test.hold != nil {
+				governance.EXPECT().AccessHold(mock.Anything, ownerID).Return(test.hold.hold, test.hold.err).Once()
+			}
+
+			current, svcErr := svc.IsAgentCredentialResetCurrent(context.Background(), test.agentID, test.marker,
+				test.ownerID)
+
+			suite.Equal(test.want, current)
+			if test.wantCode == "" {
+				suite.Nil(svcErr)
+				return
+			}
+			suite.Require().NotNil(svcErr)
+			suite.Equal(test.wantCode, svcErr.Code)
+		})
+	}
 }

@@ -13,6 +13,7 @@ import {
   resolveAdministrationFlowId,
   resolveAdministrationFlows,
   runAdministrationFlow,
+  sendCredentialResetLink,
   startAdminInitiatedFlow,
   type HttpLike,
 } from '../administrationFlow';
@@ -243,6 +244,42 @@ describe('startAdminInitiatedFlow', () => {
     const http = {request: vi.fn(() => Promise.resolve({}))};
 
     await expect(startAdminInitiatedFlow(http, SERVER, 'flow', {})).resolves.toEqual({});
+  });
+});
+
+describe('sendCredentialResetLink', () => {
+  it('starts the reset for the subject and credential, and resolves once the link is sent', async () => {
+    const http = {
+      request: vi.fn(() =>
+        Promise.resolve({data: {flowStatus: 'INCOMPLETE', data: {additionalData: {emailSent: 'true'}}}}),
+      ),
+    };
+
+    await expect(
+      sendCredentialResetLink(http, SERVER, 'default-admin-agent-credential-reset-flow', 'agent-1', 'password'),
+    ).resolves.toBeUndefined();
+    expect(http.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          flowType: 'ADMIN_INITIATED',
+          handle: 'default-admin-agent-credential-reset-flow',
+          inputs: {subject: 'agent-1', credential: 'password'},
+          verbose: true,
+        },
+      }),
+    );
+  });
+
+  it.each([
+    {name: 'a paused flow that sent nothing', data: {flowStatus: 'INCOMPLETE', data: {additionalData: {}}}},
+    {name: 'a refusal', data: {flowStatus: 'ERROR', error: {code: 'AGT-1070'}}},
+  ])('throws the step error on $name', async ({data}) => {
+    const http = {request: vi.fn(() => Promise.resolve({data}))};
+
+    const sent = sendCredentialResetLink(http, SERVER, 'flow', 'agent-1', 'password');
+
+    await expect(sent).rejects.toBeInstanceOf(FlowExecutionFailure);
+    await expect(sent).rejects.toHaveProperty('code', (data as {error?: {code?: string}}).error?.code);
   });
 });
 

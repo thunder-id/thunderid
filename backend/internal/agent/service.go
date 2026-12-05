@@ -27,6 +27,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/inboundclient"
 	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
+	notifcommon "github.com/thunder-id/thunderid/internal/notification/common"
 	oauthutils "github.com/thunder-id/thunderid/internal/oauth/oauth2/utils"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
@@ -68,6 +69,17 @@ type AgentServiceInterface interface {
 	UpdateAgentCredentials(ctx context.Context, agentID string, credentials json.RawMessage) *tidcommon.ServiceError
 	UpdateOwnedAgentCredentials(ctx context.Context, ownerID, agentID string, kind providers.AgentKind,
 		credentials json.RawMessage) *tidcommon.ServiceError
+	// ValidateRemoveAgentCredential runs the checks of RemoveAgentCredential, changing nothing, and returns the
+	// agent's owner and their email address, where a reset link for the agent goes, and the agent's name.
+	ValidateRemoveAgentCredential(ctx context.Context, agentID, credentialType string) (
+		providers.AgentCredentialReset, *tidcommon.ServiceError)
+	// RemoveAgentCredential removes one credential the agent's type declares, so its value no longer
+	// authenticates, and returns the credential marker the removal wrote.
+	RemoveAgentCredential(ctx context.Context, agentID, credentialType string) (string, *tidcommon.ServiceError)
+	// IsAgentCredentialResetCurrent reports whether the reset the removal that returned marker started can still be
+	// completed: no later credential change, the same owner, ownerID, and an owner who is not suspended or expired.
+	IsAgentCredentialResetCurrent(ctx context.Context, agentID, marker, ownerID string) (bool,
+		*tidcommon.ServiceError)
 	RegenerateAgentSecret(ctx context.Context, agentID string) (*model.ClientSecretResponse, *tidcommon.ServiceError)
 	ValidateClientSecretRegeneration(ctx context.Context, agentID string) *tidcommon.ServiceError
 	DeleteAgent(ctx context.Context, agentID string) *tidcommon.ServiceError
@@ -1326,8 +1338,8 @@ func (s *agentService) updateAgent(ctx context.Context, agentID string,
 func (s *agentService) UpdateAgentCredentials(ctx context.Context, agentID string,
 	credentials json.RawMessage) *tidcommon.ServiceError {
 	var written bool
-	svcErr := s.updateAgentCredentials(ctx, agentID, credentials, &written)
-	s.publishCredentialUpdate(ctx, agentID, svcErr, written)
+	existing, svcErr := s.updateAgentCredentials(ctx, agentID, credentials, &written)
+	s.publishCredentialUpdate(ctx, agentID, existing, svcErr, written)
 	return svcErr
 }
 
@@ -1337,59 +1349,104 @@ func (s *agentService) UpdateOwnedAgentCredentials(ctx context.Context, ownerID,
 	kind providers.AgentKind, credentials json.RawMessage) *tidcommon.ServiceError {
 	var written bool
 	svcErr := s.updateOwnedAgentCredentials(ctx, ownerID, agentID, kind, credentials, &written)
-	s.publishCredentialUpdate(ctx, agentID, svcErr, written)
+	s.publishCredentialUpdate(ctx, agentID, nil, svcErr, written)
 	return svcErr
 }
 
 // publishCredentialUpdate audits the attempt. A failure after the credentials are stored is audited as the
-// change it made.
-func (s *agentService) publishCredentialUpdate(ctx context.Context, agentID string, svcErr *tidcommon.ServiceError,
-	written bool) {
+// change it made. A step sent without a token in a flow an administrator started, such as an owner completing a
+// credential reset from its link, runs as that administrator rebuilt from the flow, so its actor is set
+// explicitly: the agent's owner, who received the link, when the credentials were set and the owner is a local
+// user, and anonymous otherwise. Any other caller, such as the bootstrap import, keeps the actor of its context.
+// agent is the agent the attempt read, or nil when it read none.
+func (s *agentService) publishCredentialUpdate(ctx context.Context, agentID string, agent *providers.Entity,
+	svcErr *tidcommon.ServiceError, written bool) {
 	if written {
 		svcErr = nil
 	}
-	s.publishAgentEvent(ctx, audit.EventAgentCredentialUpdate, audit.ActionUpdate, agentID, svcErr)
+	target := audit.Ref{Type: audit.TargetTypeAgent, ID: agentID}
+	payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, svcErr)
+	if security.IsRecordedCaller(ctx) {
+		actor := audit.Actor{Type: audit.ActorTypeAnonymous}
+		if svcErr == nil {
+			if ownerID := s.localUserOwnerID(ctx, agent); ownerID != "" {
+				actor = audit.Actor{Type: audit.ActorTypeUser, ID: ownerID}
+			}
+		}
+		payload = payload.WithActor(actor)
+	}
+	eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, audit.EventAgentCredentialUpdate).With(payload))
+}
+
+// localUserOwnerID returns the ID of the agent's owner when the owner is a user of this deployment, or an empty
+// string otherwise, including when the agent is nil or the owner cannot be read.
+func (s *agentService) localUserOwnerID(ctx context.Context, agent *providers.Entity) string {
+	if agent == nil {
+		return ""
+	}
+	ownerID := localOwnerID(readSystemAttributes(agent.SystemAttributes).Owner)
+	if ownerID == "" {
+		return ""
+	}
+	owner, err := s.entityService.GetEntityProfile(ctx, ownerID)
+	if err != nil || owner.Category != providers.EntityCategoryUser {
+		return ""
+	}
+	return ownerID
 }
 
 // updateAgentCredentials sets the given credentials of an agent without publishing its audit event, and sets
-// written once they are stored, since a failure after that leaves them changed.
+// written once they are stored, since a failure after that leaves them changed. It returns the agent once it is
+// read.
 func (s *agentService) updateAgentCredentials(ctx context.Context, agentID string,
-	credentials json.RawMessage, written *bool) *tidcommon.ServiceError {
+	credentials json.RawMessage, written *bool) (*providers.Entity, *tidcommon.ServiceError) {
 	if agentID == "" {
-		return &ErrorMissingAgentID
+		return nil, &ErrorMissingAgentID
 	}
 	values, svcErr := parseCredentialValues(credentials)
 	if svcErr != nil {
-		return svcErr
+		return nil, svcErr
 	}
+	existing, svcErr := s.checkCredentialWrite(ctx, agentID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	return existing, s.storeAgentCredentials(ctx, agentID, existing, credentials, values, written)
+}
+
+// checkCredentialWrite returns the agent whose credentials an administrator is about to change, refusing an
+// unknown agent, an agent the caller may not update or control, a declarative or control plane deployed agent,
+// and a personal agent, whose credentials only its owner sets.
+func (s *agentService) checkCredentialWrite(ctx context.Context,
+	agentID string) (*providers.Entity, *tidcommon.ServiceError) {
 	existing, err := s.entityService.GetEntityProfile(ctx, agentID)
 	if err != nil {
 		if errors.Is(err, entity.ErrEntityNotFound) {
-			return &ErrorAgentNotFound
+			return nil, &ErrorAgentNotFound
 		}
 		s.logger.Error(ctx, "Failed to retrieve agent entity for a credential update",
 			log.MaskedString("agentID", agentID), log.Error(err))
-		return &tidcommon.InternalServerError
+		return nil, &tidcommon.InternalServerError
 	}
 	if existing.Category != providers.EntityCategoryAgent {
-		return &ErrorAgentNotFound
+		return nil, &ErrorAgentNotFound
 	}
 	if svcErr := s.refuseReadOnly(ctx, existing); svcErr != nil {
-		return svcErr
+		return nil, svcErr
 	}
 	// Setting the agent's credentials lets the caller act as the agent, so the caller must hold every permission
 	// the agent holds.
 	if svcErr := s.checkAgentControl(ctx, security.ActionUpdateAgent, existing.OUID, agentID); svcErr != nil {
-		return svcErr
+		return nil, svcErr
 	}
 	if svcErr := s.refuseManaged(ctx, agentID); svcErr != nil {
-		return svcErr
+		return nil, svcErr
 	}
 	// Only the owner sets a personal agent's credentials.
 	if readSystemAttributes(existing.SystemAttributes).Kind == providers.AgentKindPersonalAssistant {
-		return &ErrorPersonalAgentCredentialsNotUpdatable
+		return nil, &ErrorPersonalAgentCredentialsNotUpdatable
 	}
-	return s.storeAgentCredentials(ctx, agentID, existing, credentials, values, written)
+	return existing, nil
 }
 
 // updateOwnedAgentCredentials sets the credentials of an owner's agent without publishing its audit event, and
@@ -1462,6 +1519,220 @@ func (s *agentService) storeAgentCredentials(ctx context.Context, agentID string
 	}
 	s.captureCredentials(ctx, existing, values)
 	return nil
+}
+
+// ValidateRemoveAgentCredential runs the checks of RemoveAgentCredential, changing nothing, and returns the agent's
+// owner and their email address, where the link of a reset of the agent's credential goes, and the agent's name
+// for that email. A reset the owner cannot receive, or that a suspended or expired local owner would complete, is
+// refused here, before anything is sent.
+func (s *agentService) ValidateRemoveAgentCredential(ctx context.Context, agentID,
+	credentialType string) (providers.AgentCredentialReset, *tidcommon.ServiceError) {
+	existing, svcErr := s.checkCredentialRemoval(ctx, agentID, credentialType)
+	if svcErr != nil {
+		return providers.AgentCredentialReset{}, svcErr
+	}
+	owner := readSystemAttributes(existing.SystemAttributes).Owner
+	address, svcErr := s.ownerAddress(ctx, owner)
+	if svcErr != nil {
+		return providers.AgentCredentialReset{}, svcErr
+	}
+	if svcErr := s.checkOwnerNotHeld(ctx, owner); svcErr != nil {
+		return providers.AgentCredentialReset{}, svcErr
+	}
+	name := sysutils.ResolveDisplay(existing.ID, existing.Type, existing.Attributes,
+		s.resolveDisplayPaths(ctx, []string{existing.Type}))
+	// ownerAddress refuses a local owner that is not a user, so a local owner here is a user.
+	return providers.AgentCredentialReset{OwnerID: owner.ID, OwnerIsLocalUser: owner.Local(),
+		OwnerAddress: address, AgentName: name}, nil
+}
+
+// RemoveAgentCredential removes the agent's credential the way a direct change replaces one: the entity service
+// revokes what the agent was issued before it. When revoking after the removal fails, the credential is already
+// removed. It returns the credential marker the removal wrote.
+func (s *agentService) RemoveAgentCredential(ctx context.Context, agentID,
+	credentialType string) (string, *tidcommon.ServiceError) {
+	var written bool
+	marker, svcErr := s.removeAgentCredential(ctx, agentID, credentialType, &written)
+	auditErr := svcErr
+	if written {
+		auditErr = nil
+	}
+	target := audit.Ref{Type: audit.TargetTypeAgent, ID: agentID}
+	payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, auditErr).
+		WithDetails(map[string]string{audit.DetailCredentialType: credentialType})
+	eventbus.TryPublish(ctx, s.bus, eventbus.NewEvent(ctx, audit.EventAgentCredentialInvalidate).With(payload))
+	return marker, svcErr
+}
+
+// removeAgentCredential removes the agent's credential without publishing its audit event, and sets written once
+// it is removed, since a failure after that leaves it removed.
+func (s *agentService) removeAgentCredential(ctx context.Context, agentID, credentialType string,
+	written *bool) (string, *tidcommon.ServiceError) {
+	if _, svcErr := s.checkCredentialRemoval(ctx, agentID, credentialType); svcErr != nil {
+		return "", svcErr
+	}
+	marker, err := s.entityService.RemoveCredential(ctx, agentID, credentialType)
+	if err != nil {
+		if mapped := mapEntityError(err); mapped != nil {
+			return "", mapped
+		}
+		// A failed revocation after the removal leaves the credential removed.
+		*written = errors.Is(err, entity.ErrRevocationIncomplete)
+		s.logger.Error(ctx, "Failed to invalidate the agent's credential", log.MaskedString("agentID", agentID),
+			log.Error(err))
+		return "", &tidcommon.InternalServerError
+	}
+	*written = true
+	s.logger.Debug(ctx, "Invalidated agent credential", log.MaskedString("agentID", agentID),
+		log.String("credentialType", credentialType))
+	return marker, nil
+}
+
+// IsAgentCredentialResetCurrent reports whether the reset the removal that returned marker started can still be
+// completed: no credential change was written to the agent since, its owner is still ownerID, who received the
+// link, and a local owner is not suspended and has not expired. Every write of a credential the agent's type
+// declares stamps a new credential marker, so a later change shows as a different value. A deleted agent counts
+// as changed.
+func (s *agentService) IsAgentCredentialResetCurrent(ctx context.Context, agentID, marker,
+	ownerID string) (bool, *tidcommon.ServiceError) {
+	if strings.TrimSpace(agentID) == "" || marker == "" || ownerID == "" {
+		return false, nil
+	}
+	existing, err := s.entityService.GetEntity(ctx, agentID)
+	if err != nil {
+		if errors.Is(err, entity.ErrEntityNotFound) {
+			return false, nil
+		}
+		s.logger.Error(ctx, "Failed to retrieve agent entity", log.MaskedString("agentID", agentID),
+			log.Error(err))
+		return false, &tidcommon.InternalServerError
+	}
+	current, err := entity.ReadCredentialMarker(existing.SystemAttributes)
+	if err != nil {
+		s.logger.Error(ctx, "Failed to parse the agent's system attributes", log.MaskedString("agentID", agentID),
+			log.Error(err))
+		return false, &tidcommon.InternalServerError
+	}
+	if current != marker {
+		return false, nil
+	}
+	owner := readSystemAttributes(existing.SystemAttributes).Owner
+	if owner == nil || owner.ID != ownerID {
+		return false, nil
+	}
+	if svcErr := s.checkOwnerNotHeld(ctx, owner); svcErr != nil {
+		if svcErr.Code == errorOwnerHeld.Code {
+			return false, nil
+		}
+		return false, svcErr
+	}
+	return true, nil
+}
+
+// checkOwnerNotHeld refuses a local owner the governance service holds, suspended or expired, since the reset link
+// lets its recipient set the agent's credential without signing in. A lock is not a hold, so a locked owner can
+// still reset it. An external owner, or none, is not governed here.
+func (s *agentService) checkOwnerNotHeld(ctx context.Context, owner *providers.AgentOwner) *tidcommon.ServiceError {
+	if owner == nil || !owner.Local() {
+		return nil
+	}
+	hold, svcErr := s.governance.AccessHold(ctx, owner.ID)
+	if svcErr != nil {
+		s.logger.Error(ctx, "Failed to read the hold of the agent's owner", log.MaskedString("ownerID", owner.ID),
+			log.String("errorCode", svcErr.Code))
+		return &tidcommon.InternalServerError
+	}
+	if hold != "" {
+		return &errorOwnerHeld
+	}
+	return nil
+}
+
+// checkCredentialRemoval refuses an invalidation the caller may not make: one checkCredentialWrite refuses, such
+// as for an unknown agent, and a credential the agent's type does not declare as a string, such as an empty one.
+// A number credential is not hashed when stored, so it is not removed this way.
+func (s *agentService) checkCredentialRemoval(ctx context.Context, agentID,
+	credentialType string) (*providers.Entity, *tidcommon.ServiceError) {
+	existing, svcErr := s.checkCredentialWrite(ctx, agentID)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	// An agent's type cannot be deleted while the agent exists, so any failure to read it is the server's.
+	declared, svcErr := s.entityTypeService.GetAttributes(ctx, entitytype.TypeCategoryAgent, existing.Type,
+		entitytype.AttributeFilter{AllowCredential: true})
+	if svcErr != nil {
+		s.logger.Error(ctx, "Failed to read the agent type's credential attributes",
+			log.String("agentType", existing.Type), log.String("errorCode", svcErr.Code))
+		return nil, &tidcommon.InternalServerError
+	}
+	if entitytype.DeclaresStringCredential(declared, credentialType) {
+		return existing, nil
+	}
+	return nil, &ErrorInvalidCredential
+}
+
+// ownerAddress returns the email address of an agent's owner: a local user owner's primary email attribute, as
+// the owner's user type names it, or the ID of an external owner identified by email. An agent without an owner,
+// an external owner identified any other way, a local owner that is not a user, such as another agent, a user
+// whose type names no primary email, and a user without a value there have none, and are refused, as is an
+// address that is not a valid email address.
+func (s *agentService) ownerAddress(ctx context.Context,
+	owner *providers.AgentOwner) (string, *tidcommon.ServiceError) {
+	if owner == nil || (s.keepsReferences && isVariableReference(owner.ID)) {
+		return "", &errorOwnerAddressUnavailable
+	}
+	if !owner.Local() {
+		if owner.IDType == providers.AgentOwnerIDTypeEmail && notifcommon.IsValidEmailAddress(owner.ID) {
+			return strings.TrimSpace(owner.ID), nil
+		}
+		return "", &errorOwnerAddressUnavailable
+	}
+	ownerEntity, err := s.entityService.GetEntityProfile(ctx, owner.ID)
+	if err != nil {
+		if errors.Is(err, entity.ErrEntityNotFound) {
+			return "", &errorOwnerAddressUnavailable
+		}
+		s.logger.Error(ctx, "Failed to retrieve the agent's owner", log.MaskedString("ownerID", owner.ID),
+			log.Error(err))
+		return "", &tidcommon.InternalServerError
+	}
+	if ownerEntity.Category != providers.EntityCategoryUser {
+		return "", &errorOwnerAddressUnavailable
+	}
+	attribute, svcErr := s.ownerEmailAttribute(ctx, ownerEntity.Type)
+	if svcErr != nil {
+		return "", svcErr
+	}
+	if attribute == "" {
+		return "", &errorOwnerAddressUnavailable
+	}
+	if len(ownerEntity.Attributes) > 0 && !json.Valid(ownerEntity.Attributes) {
+		s.logger.Error(ctx, "Failed to parse the attributes of the agent's owner",
+			log.MaskedString("ownerID", owner.ID))
+		return "", &tidcommon.InternalServerError
+	}
+	address := sysutils.ExtractDisplayValue(ownerEntity.Attributes, attribute)
+	if !notifcommon.IsValidEmailAddress(address) {
+		return "", &errorOwnerAddressUnavailable
+	}
+	return strings.TrimSpace(address), nil
+}
+
+// ownerEmailAttribute returns the primary email attribute the owner's user type names, or "" when it names none.
+// The caller is already allowed to reset the agent, so reading the owner's type needs no permission of its own.
+func (s *agentService) ownerEmailAttribute(ctx context.Context, userType string) (string, *tidcommon.ServiceError) {
+	// A user's type cannot be deleted while the user exists, so any failure to read it is the server's.
+	entityType, svcErr := s.entityTypeService.GetEntityTypeByHandle(security.WithRuntimeContext(ctx),
+		entitytype.TypeCategoryUser, userType)
+	if svcErr != nil {
+		s.logger.Error(ctx, "Failed to read the user type of the agent's owner", log.String("userType", userType),
+			log.String("errorCode", svcErr.Code))
+		return "", &tidcommon.InternalServerError
+	}
+	if entityType == nil || entityType.SystemAttributes == nil {
+		return "", nil
+	}
+	return entityType.SystemAttributes.PrimaryEmail, nil
 }
 
 // refuseCredentialAttributes refuses an update that names a credential attribute of the agent type.

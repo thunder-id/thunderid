@@ -149,6 +149,14 @@ export default function AgentEditPage(): JSX.Element {
         return {fieldName, label: displayName || fieldName};
       });
   }, [agentTypeDetails, resolveDisplayName]);
+  // A reset link resets only a text credential; the flow refuses a number credential.
+  const resetLinkFieldNames: string[] = useMemo(
+    () =>
+      Object.entries(agentTypeDetails?.schema ?? {})
+        .filter(([, fieldDef]) => fieldDef.type === 'string' && fieldDef.credential)
+        .map(([fieldName]) => fieldName),
+    [agentTypeDetails],
+  );
   // Block save until the schema settles, else stale values bypass sanitization.
   const isSchemaResolving = isTypesLoading || isTypeLoading;
   // A failed read of the schema keeps Save off rather than the whole page: viewing an agent doesn't
@@ -482,6 +490,7 @@ export default function AgentEditPage(): JSX.Element {
           oauth2Config={oauth2Config}
           onFieldChange={handleFieldChange}
           credentialFields={credentialFields}
+          resetLinkFieldNames={resetLinkFieldNames}
         />
       ),
     });

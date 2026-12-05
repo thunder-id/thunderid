@@ -347,7 +347,11 @@ describe('AccountLockCard', () => {
 
       await userEvent.click(screen.getByTestId('advanced-agent'));
       expect(screen.getByRole('radio', {name: /^Require administrator intervention/})).toBeInTheDocument();
-      expect(screen.getByText('Keep the lockout in place until an administrator unlocks the agent.')).toBeVisible();
+      expect(
+        screen.getByText(
+          "Keep the lockout in place until the agent's owner completes a credential reset or an administrator unlocks the agent.",
+        ),
+      ).toBeVisible();
     });
 
     it('holds the advanced settings open while the limit is invalid', () => {

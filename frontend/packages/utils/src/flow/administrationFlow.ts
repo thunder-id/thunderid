@@ -127,6 +127,7 @@ export const AdministrationFlowConfigKey = {
   APPLICATION_UNSUSPEND: 'applicationUnsuspendFlow',
   ADMIN_ATTRIBUTE_VERIFICATION: 'adminAttributeVerificationFlow',
   ADMIN_USER_CREDENTIAL_RESET: 'adminUserCredentialResetFlow',
+  ADMIN_AGENT_CREDENTIAL_RESET: 'adminAgentCredentialResetFlow',
 } as const;
 
 export type AdministrationFlowConfigKeyValue =
@@ -291,6 +292,33 @@ export async function startAdminInitiatedFlow(
   });
 
   return (response?.data ?? {}) as FlowExecutionResponse;
+}
+
+/**
+ * Starts the credential reset flow a handle names for a user or an agent, and resolves once its link is sent:
+ * to the user, or to the agent's owner. Only a paused flow that reports a sent email has removed the credential
+ * and sent the link, so any other outcome, a refusal included, is thrown as a {@link FlowExecutionFailure}.
+ */
+export async function sendCredentialResetLink(
+  http: HttpLike,
+  serverUrl: string,
+  handle: string,
+  subject: string,
+  credential: string,
+): Promise<void> {
+  const result = await startAdminInitiatedFlow(http, serverUrl, handle, {
+    [AdministrationFlowInput.SUBJECT]: subject,
+    [AdministrationFlowInput.CREDENTIAL]: credential,
+  });
+
+  if (
+    result.flowStatus === FlowStatus.INCOMPLETE &&
+    result.data?.additionalData?.[AdministrationFlowData.EMAIL_SENT] === 'true'
+  ) {
+    return;
+  }
+
+  throw new FlowExecutionFailure(result.error ?? {}, 'The credential reset flow did not report a sent link');
 }
 
 /**

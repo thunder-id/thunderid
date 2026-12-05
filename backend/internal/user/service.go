@@ -20,7 +20,6 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/thunder-id/thunderid/internal/attributeverification"
-	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	entitytypemodel "github.com/thunder-id/thunderid/internal/entitytype/model"
@@ -1456,14 +1455,11 @@ func (us *userService) IsUserCredentialUnchangedSince(ctx context.Context, userI
 		return false, logErrorAndReturnServerError(ctx, us.logger, "Failed to retrieve user", err,
 			log.MaskedString(log.LoggerKeyUserID, userID))
 	}
-	var attrs map[string]any
-	if len(existing.SystemAttributes) > 0 {
-		if err := json.Unmarshal(existing.SystemAttributes, &attrs); err != nil {
-			return false, logErrorAndReturnServerError(ctx, us.logger, "Failed to parse the user's system attributes",
-				err, log.MaskedString(log.LoggerKeyUserID, userID))
-		}
+	current, err := entity.ReadCredentialMarker(existing.SystemAttributes)
+	if err != nil {
+		return false, logErrorAndReturnServerError(ctx, us.logger, "Failed to parse the user's system attributes",
+			err, log.MaskedString(log.LoggerKeyUserID, userID))
 	}
-	current, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
 	return current == marker, nil
 }
 
@@ -1532,10 +1528,8 @@ func (us *userService) checkDeclaredCredential(ctx context.Context, logger *log.
 			fmt.Errorf("schema service error: %s", svcErr.ErrorDescription.DefaultValue),
 			log.MaskedString(log.LoggerKeyUserID, userID))
 	}
-	for _, info := range declared {
-		if info.Attribute == credentialType && info.Type == entitytypemodel.TypeString {
-			return nil
-		}
+	if entitytype.DeclaresStringCredential(declared, credentialType) {
+		return nil
 	}
 	return &ErrorInvalidCredential
 }

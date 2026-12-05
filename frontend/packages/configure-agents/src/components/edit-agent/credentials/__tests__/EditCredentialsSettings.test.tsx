@@ -2,15 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import type {CredentialResetSectionProps} from '@thunderid/components';
+import type {CredentialResetLinkOption, CredentialResetSectionProps} from '@thunderid/components';
 import {render, screen} from '@thunderid/test-utils';
+import {FlowExecutionFailure} from '@thunderid/utils';
 import {beforeEach, describe, it, expect, vi} from 'vitest';
 import type {Agent, OAuthAgentConfig} from '../../../../models/agent';
 import EditCredentialsSettings from '../EditCredentialsSettings';
 
-const {mockMutateAsync, mockCan} = vi.hoisted(() => ({mockMutateAsync: vi.fn(), mockCan: vi.fn()}));
+const {mockMutateAsync, mockCan, mockSendReset, resetLink} = vi.hoisted(() => ({
+  mockMutateAsync: vi.fn(),
+  mockCan: vi.fn(),
+  mockSendReset: vi.fn(),
+  resetLink: {handle: 'agent-reset-flow', heldReason: ''},
+}));
 
 vi.mock('../../../../api/useUpdateAgentCredentials', () => ({default: () => ({mutateAsync: mockMutateAsync})}));
+vi.mock('../../../../api/useSendAgentCredentialReset', () => ({default: () => ({mutateAsync: mockSendReset})}));
+vi.mock('../../../../hooks/useAgentCredentialResetLink', () => ({default: () => resetLink}));
+
+let lastLink: CredentialResetLinkOption | undefined;
 
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
@@ -20,12 +30,30 @@ vi.mock('@thunderid/contexts', async (importOriginal) => ({
 // The shared section is tested in @thunderid/components. This stand-in exposes what the agent hands it.
 vi.mock('@thunderid/components', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/components')>()),
-  CredentialResetSection: ({fields, disabled, onReset, getErrorMessage}: CredentialResetSectionProps) => (
+  CredentialResetSection: ({fields, disabled, onReset, getErrorMessage, getResetLink}: CredentialResetSectionProps) => (
     <div data-testid="credential-reset" data-disabled={String(disabled)}>
       <button type="button" onClick={() => void onReset(fields[0], 'new-pass')}>
         reset
       </button>
       <span data-testid="reset-error">{getErrorMessage(new Error('boom'))}</span>
+      {fields.map((field) => {
+        const link = getResetLink?.(field);
+        if (link) lastLink = link;
+        return link ? (
+          <button
+            key={field.fieldName}
+            type="button"
+            data-testid={`link-${field.fieldName}`}
+            data-label={link.label}
+            data-message={link.message}
+            data-warning={link.warning}
+            data-held={link.heldReason}
+            onClick={() => void link.onSend()}
+          >
+            {link.getErrorMessage(new Error('boom'))}
+          </button>
+        ) : null;
+      })}
     </div>
   ),
 }));
@@ -55,6 +83,90 @@ describe('EditCredentialsSettings', () => {
     vi.clearAllMocks();
     mockCan.mockReturnValue(true);
     mockMutateAsync.mockResolvedValue(undefined);
+    mockSendReset.mockResolvedValue(undefined);
+    resetLink.handle = 'agent-reset-flow';
+    resetLink.heldReason = '';
+  });
+
+  describe('reset link', () => {
+    const credentials = [
+      {fieldName: 'password', label: 'Password'},
+      {fieldName: 'pin', label: 'PIN'},
+    ];
+    const renderLinks = (props: {readOnly?: boolean} = {}) =>
+      render(
+        <EditCredentialsSettings
+          agent={mockAgent}
+          editedAgent={{}}
+          onFieldChange={mockOnFieldChange}
+          credentialFields={credentials}
+          resetLinkFieldNames={['password']}
+          {...props}
+        />,
+      );
+
+    it('offers the owner a link for a text credential and sends it through the configured flow', async () => {
+      const user = userEvent.setup();
+      renderLinks();
+
+      const link = screen.getByTestId('link-password');
+      expect(link).toHaveAttribute('data-label', "Email the agent's owner a link to set a new password");
+      expect(link).toHaveAttribute(
+        'data-message',
+        "The agent's owner will receive an email with a link to set a new password. The link never goes to the agent.",
+      );
+      expect(link.getAttribute('data-warning')).toMatch(
+        /^Password stops working .* until the owner sets a new value from the link and gives it to the agent\.$/,
+      );
+      expect(link).toHaveTextContent('Could not send the reset link. Please try again.');
+      expect(screen.queryByTestId('link-pin')).not.toBeInTheDocument();
+
+      await user.click(link);
+
+      expect(mockSendReset).toHaveBeenCalledWith({
+        agentId: 'agent-1',
+        credential: 'password',
+        label: 'Password',
+        handle: 'agent-reset-flow',
+      });
+    });
+
+    it.each([
+      {code: 'AGT-1070', message: /owner has no email address the reset link can go to/},
+      {code: 'AGT-1063', message: /deployed from the control plane/},
+      {code: 'FET-1114', message: 'This agent is suspended. Unsuspend the agent and try again.'},
+    ])('explains a refused send with the agent message for $code', ({code, message}) => {
+      render(
+        <EditCredentialsSettings
+          agent={mockAgent}
+          editedAgent={{}}
+          onFieldChange={mockOnFieldChange}
+          credentialFields={credentials}
+          resetLinkFieldNames={['password']}
+        />,
+      );
+      expect(lastLink?.getErrorMessage(new FlowExecutionFailure({code}, 'refused'))).toMatch(message);
+    });
+
+    it('passes on why the link is held', () => {
+      resetLink.heldReason = 'Unsuspend the agent to send a reset link.';
+      renderLinks();
+
+      expect(screen.getByTestId('link-password')).toHaveAttribute(
+        'data-held',
+        'Unsuspend the agent to send a reset link.',
+      );
+    });
+
+    it.each([
+      {name: 'no flow is configured', setUp: () => (resetLink.handle = ''), props: {}},
+      {name: 'the agent is read-only', setUp: () => undefined, props: {readOnly: true}},
+    ])('offers no link when $name', ({setUp, props}) => {
+      setUp();
+      renderLinks(props);
+
+      expect(screen.queryByTestId('link-password')).not.toBeInTheDocument();
+    });
   });
 
   it('renders all sections', () => {

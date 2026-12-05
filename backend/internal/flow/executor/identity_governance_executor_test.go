@@ -496,6 +496,40 @@ func (s *IdentityGovernanceExecutorTestSuite) TestAnAdminInitiatedFlowUnlocksThe
 	s.True(privileged, "the release must reach the authority with runtime privilege")
 }
 
+// An agent's release in an administrator-initiated reset is attributed to the owner who proved control from the
+// link when the owner is a user of this deployment, and to no one else otherwise.
+func (s *IdentityGovernanceExecutorTestSuite) TestAnAgentResetReleaseIsAttributedToItsOwner() {
+	for name, test := range map[string]struct {
+		flowType   providers.FlowType
+		localOwner string
+		want       string
+	}{
+		"a local user owner": {flowType: providers.FlowTypeAdminInitiated, localOwner: dataValueTrue,
+			want: "owner-1"},
+		"an external owner":                   {flowType: providers.FlowTypeAdminInitiated},
+		"a recovery flow carrying the values": {flowType: providers.FlowTypeRecovery, localOwner: dataValueTrue},
+	} {
+		s.Run(name, func() {
+			s.SetupTest()
+			var provenBy string
+			s.governance.EXPECT().Unlock(mock.Anything, "agent-1").
+				Run(func(callCtx context.Context, _ string) {
+					provenBy = security.GetProvenBy(callCtx)
+				}).Return(nil).Once()
+			ctx := adminInitiatedUnlockContext("agent-1", "agent-1")
+			ctx.FlowType = test.flowType
+			ctx.RuntimeData = map[string]string{common.RuntimeKeyResetOwnerID: "owner-1",
+				common.RuntimeKeyResetOwnerIsLocalUser: test.localOwner}
+
+			resp, err := s.executor.Execute(ctx)
+
+			s.Require().NoError(err)
+			s.Equal(providers.ExecComplete, resp.Status)
+			s.Equal(test.want, provenBy)
+		})
+	}
+}
+
 // Proof recorded for anyone but the user the flow was started for releases nothing.
 func (s *IdentityGovernanceExecutorTestSuite) TestAnAdminInitiatedUnlockNeedsProofForTheBoundSubject() {
 	for name, test := range map[string]struct {

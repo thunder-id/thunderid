@@ -16,6 +16,9 @@ const (
 
 	// runtimeContextKey is the context key for marking a context as an internal runtime caller.
 	runtimeContextKey contextKey = "runtime_context"
+
+	// provenByContextKey is the context key for the user who proved control on behalf of another identity.
+	provenByContextKey contextKey = "proven_by"
 )
 
 // SecurityContext holds immutable authenticated subject information.
@@ -207,6 +210,24 @@ func WithRuntimeContext(ctx context.Context) context.Context {
 		ctx = context.Background()
 	}
 	return context.WithValue(ctx, runtimeContextKey, true)
+}
+
+// WithProvenBy records the user who proved control of an identity on its behalf, such as the owner of an agent
+// completing a reset of its credential, so a self-service operation on that identity is attributed to the user.
+func WithProvenBy(ctx context.Context, userID string) context.Context {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return context.WithValue(ctx, provenByContextKey, userID)
+}
+
+// GetProvenBy returns the user WithProvenBy recorded, or an empty string when there is none.
+func GetProvenBy(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	userID, _ := ctx.Value(provenByContextKey).(string)
+	return userID
 }
 
 // IsRuntimeContext returns true if the context was marked as an internal runtime caller

@@ -73,6 +73,7 @@ export {
   resolveAdministrationFlowId,
   resolveAdministrationFlows,
   runAdministrationFlow,
+  sendCredentialResetLink,
   startAdminInitiatedFlow,
 } from './flow/administrationFlow';
 export type {

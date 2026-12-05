@@ -1,7 +1,7 @@
 # Notification Templates Specification
 
 - **Status:** Draft
-- **Version:** 0.7
+- **Version:** 0.8
 - **Related documents:** [Feature issue #5337](https://github.com/thunder-id/thunderid/issues/5337), [design discussion #5388](https://github.com/thunder-id/thunderid/discussions/5388)
 
 ## Summary
@@ -168,7 +168,7 @@ The creation wizard offers sample templates (hardcoded in the Console and kept i
 An email template has a subject and body. An SMS template has a body only. A content field is a string that can embed three kinds of placeholder, none, one, or many, alongside literal text:
 
 - `{{t(...)}}`: a translation key, resolved to localized text by the Translation feature.
-- `{{ctx(...)}}`: a runtime value the sender injects, substituted at send time (see below). The values the runtime supplies are `appName`, `otpCode`, `expiryTime`, `magicLink`, `inviteLink`, and `bindingMessage`, and the Console token catalog offers these for authoring. Write-time validation checks only that the placeholder is well-formed, not that its key is in this set; a `{{ctx(...)}}` key the runtime does not supply is caught at send time, where the render fails closed (see Rendering and delivery).
+- `{{ctx(...)}}`: a runtime value the sender injects, substituted at send time (see below). The values the runtime supplies are `appName`, `otpCode`, `expiryTime`, `magicLink`, `inviteLink`, and `bindingMessage`, plus `userID` once a flow has identified the user or agent it is for, as an administrator-initiated flow does at its start, and `agentName` once an agent credential reset has checked the agent. The Console token catalog offers these for authoring, except `bindingMessage`. Write-time validation checks only that the placeholder is well-formed, not that its key is in this set; a `{{ctx(...)}}` key the runtime does not supply is caught at send time, where the render fails closed (see Rendering and delivery).
 - `{{design(...)}}`: a design token (for example `{{design(palette.primary.main)}}`), resolved against the applicable design. Allowed only in the email body, never in a subject or in SMS.
 
 Placeholders are validated when a template is created or updated. A malformed or unsupported placeholder (`NTM-1020`), or a `{{design(...)}}` placeholder in a subject or in SMS (`NTM-1021`), is rejected with `400` before the template is stored, so a template whose placeholder grammar would fail to render cannot be saved. The validator checks placeholder syntax and design placement; it does not verify that a `{{t(...)}}` key exists or that a `{{ctx(...)}}` key is one the runtime injects, so those are resolved (and can fail closed) at render time.
@@ -380,3 +380,4 @@ The flow editor lists templates for the selected notification node’s channel s
 | 0.5 | 2026-11-05 | Added `ListTemplatesByOUID` to the management service: it lists the templates of a channel that one organization unit owns, and is not exposed through the API yet. |
 | 0.6 | 2026-11-08 | Templates belong to a project on the control plane: `projectId` on the API, file format and `PROJECT_ID` column, the `projectId` list filter, `NTM-1029`, `NTM-1030` and `NTM-1031`, the project delete check, bootstrap templates in the Default project, and project-scoped Console management. |
 | 0.7 | 2026-11-09 | A template in a project can be in an organization unit of the project as well as the system organization unit, and the Console wizard offers the project's organization units. An organization unit that owns a template cannot be deleted (`OU-1006`) or moved to another project (`OU-1027`). |
+| 0.8 | 2026-12-01 | The runtime supplies `userID` once a flow has identified its user or agent, and `agentName` in an agent credential reset, and the Console token catalog offers both. |
