@@ -13,6 +13,8 @@ export interface RevocationResultProps {
   sessions: Session[];
   /** Whether each participant's row says how many of the sessions it was in, as after revoking several. */
   grouped: boolean;
+  /** Whether these are an agent's sessions, so the hints say a participant may keep the agent signed in. */
+  agentSessions?: boolean;
 }
 
 /** What revoking did for one participant, across the sessions it was in. */
@@ -72,7 +74,15 @@ function outcomesByParticipant(sessions: Session[]): ParticipantOutcome[] {
  * One way a participant was asked to sign out, with the number of sessions when its row shows more than one
  * way. A status that needs attention carries a hint, shown on hover or focus.
  */
-function StatusChip({status, count = undefined}: {status: SessionNotificationStatus; count?: number}): JSX.Element {
+function StatusChip({
+  status,
+  count = undefined,
+  agentSessions = false,
+}: {
+  status: SessionNotificationStatus;
+  count?: number;
+  agentSessions?: boolean;
+}): JSX.Element {
   const {t} = useTranslation('sessions');
   const theme = useTheme();
   const labels: Record<SessionNotificationStatus, string> = {
@@ -80,16 +90,27 @@ function StatusChip({status, count = undefined}: {status: SessionNotificationSta
     not_supported: t('revoke.result.notSupported', 'Not supported'),
     failed: t('revoke.result.failed', 'Sign-out request failed'),
   };
-  const hints: Partial<Record<SessionNotificationStatus, string>> = {
-    not_supported: t(
-      'revoke.result.notSupportedHint',
-      "Doesn't accept sign-out requests. It may keep the user signed in until its own session ends.",
-    ),
-    failed: t(
-      'revoke.result.failedHint',
-      "The sign-out request couldn't be sent. It may keep the user signed in until its own session ends.",
-    ),
-  };
+  const hints: Partial<Record<SessionNotificationStatus, string>> = agentSessions
+    ? {
+        not_supported: t(
+          'revoke.result.agentNotSupportedHint',
+          "Doesn't accept sign-out requests. It may keep the agent signed in until its own session ends.",
+        ),
+        failed: t(
+          'revoke.result.agentFailedHint',
+          "The sign-out request couldn't be sent. It may keep the agent signed in until its own session ends.",
+        ),
+      }
+    : {
+        not_supported: t(
+          'revoke.result.notSupportedHint',
+          "Doesn't accept sign-out requests. It may keep the user signed in until its own session ends.",
+        ),
+        failed: t(
+          'revoke.result.failedHint',
+          "The sign-out request couldn't be sent. It may keep the user signed in until its own session ends.",
+        ),
+      };
   const label =
     count === undefined
       ? labels[status]
@@ -133,10 +154,14 @@ function StatusChip({status, count = undefined}: {status: SessionNotificationSta
 
 /**
  * What revoking did for each participant of the revoked sessions: its access, once for all of them, and per
- * participant how it was asked to sign the user out. It never says "signed out", since each participant decides
- * how to act on a sign-out request.
+ * participant how it was asked to sign the user or agent out. It never says "signed out", since each participant
+ * decides how to act on a sign-out request.
  */
-export default function RevocationResult({sessions, grouped}: RevocationResultProps): JSX.Element | null {
+export default function RevocationResult({
+  sessions,
+  grouped,
+  agentSessions = false,
+}: RevocationResultProps): JSX.Element | null {
   const {t} = useTranslation('sessions');
   const outcomes = outcomesByParticipant(sessions);
   if (outcomes.length === 0) {
@@ -208,6 +233,7 @@ export default function RevocationResult({sessions, grouped}: RevocationResultPr
                     key={status}
                     status={status}
                     count={shown.length > 1 ? outcome.statuses[status] : undefined}
+                    agentSessions={agentSessions}
                   />
                 ))}
               </Stack>

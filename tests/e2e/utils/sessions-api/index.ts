@@ -4,8 +4,8 @@
 /**
  * Sessions API Helper
  *
- * Gives a user sessions by signing them in, and reads the sessions back, for E2E setup and
- * verification.
+ * Gives a user or an agent sessions by signing them in, and reads the sessions back, for E2E setup
+ * and verification.
  *
  * Used two ways, with no duplicated logic:
  * - directly (`new SessionsApi(request)`) from `beforeAll`/`afterAll`, because Playwright
@@ -15,7 +15,7 @@
 
 import type { APIRequestContext } from "@playwright/test";
 import { sendOk } from "../api-request";
-import { signInThroughNativeApp } from "../authentication/admin-api-auth";
+import { signInThroughApp, signInThroughNativeApp } from "../authentication/admin-api-auth";
 
 export type ApiSession = {
   id: string;
@@ -32,9 +32,23 @@ export class SessionsApi {
     await signInThroughNativeApp(this.request, username, password);
   }
 
+  /** Sign an agent in as itself through a backend app that admits its agent type, which records a new session. */
+  async signInAgent(applicationId: string, flowSecret: string, username: string, password: string): Promise<void> {
+    await signInThroughApp(this.request, applicationId, flowSecret, username, password);
+  }
+
   /** The user's active sessions, as an administrator lists them. */
   async listForUser(userId: string): Promise<ApiSession[]> {
-    const response = await sendOk(this.request, "GET", `/sessions?userId=${encodeURIComponent(userId)}`);
+    return this.list(`userId=${encodeURIComponent(userId)}`);
+  }
+
+  /** The active sessions an agent signed in to as itself, as an administrator lists them. */
+  async listForAgent(agentId: string): Promise<ApiSession[]> {
+    return this.list(`agentId=${encodeURIComponent(agentId)}`);
+  }
+
+  private async list(query: string): Promise<ApiSession[]> {
+    const response = await sendOk(this.request, "GET", `/sessions?${query}`);
     const body = (await response.json()) as { sessions?: ApiSession[] };
     return body.sessions ?? [];
   }

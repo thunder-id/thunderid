@@ -19,8 +19,8 @@ export interface SessionItemProps {
   session: Session;
   expanded: boolean;
   onToggle: () => void;
-  /** Whether to name the session's user, as on an application's panel. */
-  showUser: boolean;
+  /** Whether to name the session's user or agent, as on an application's panel. */
+  showSubject: boolean;
   /** Starts revoking this session. Without it, the details offer no revoke action. */
   onRevoke?: () => void;
 }
@@ -116,7 +116,7 @@ function DeviceAvatar({
  * When the session was last active, relative to now, such as "5 minutes ago". It is its own component so
  * that its once-a-minute refresh re-renders only this line.
  */
-function LastActive({session, showUser}: {session: Session; showUser: boolean}): JSX.Element {
+function LastActive({session, showSubject}: {session: Session; showSubject: boolean}): JSX.Element {
   const {t, i18n} = useTranslation('sessions');
   // Re-renders every minute, so the relative time keeps moving.
   useNow(60 * 1000);
@@ -125,7 +125,7 @@ function LastActive({session, showUser}: {session: Session; showUser: boolean}):
   // No UTC tooltip here: the line is inside the card's button, so it can't take focus. The details have it.
   return (
     <Typography variant="caption" color="text.secondary" component="div" noWrap>
-      {showUser
+      {showSubject
         ? t('item.userLastActive', '{{user}}, last active {{time}}', {
             user: session.subjectDisplayName ?? session.subjectId,
             time,
@@ -143,7 +143,7 @@ export default function SessionItem({
   session,
   expanded,
   onToggle,
-  showUser,
+  showSubject,
   onRevoke = undefined,
 }: SessionItemProps): JSX.Element {
   const {t, i18n} = useTranslation('sessions');
@@ -151,7 +151,8 @@ export default function SessionItem({
   const notRecorded = t('details.notRecorded', 'Not recorded');
   const {browser, os, device: model, app} = describeUserAgent(session.userAgent);
   const device = useSessionDevice(session);
-  const userName = session.subjectDisplayName ?? session.subjectId;
+  const subjectName = session.subjectDisplayName ?? session.subjectId;
+  const isAgent = session.subjectType === 'agent';
 
   const formatDateTime = (value: string): string =>
     new Date(value).toLocaleString(i18n.language, {dateStyle: 'medium', timeStyle: 'short'});
@@ -218,7 +219,7 @@ export default function SessionItem({
               <Typography variant="subtitle2" noWrap>
                 {device}
               </Typography>
-              <LastActive session={session} showUser={showUser} />
+              <LastActive session={session} showSubject={showSubject} />
             </Box>
           </Stack>
           <Box
@@ -292,15 +293,15 @@ export default function SessionItem({
             <DetailField label={t('details.sessionEnds', 'Session ends')}>
               {dateTime(session.absoluteExpiresAt)}
             </DetailField>
-            {showUser && (
-              <DetailField label={t('details.user', 'User')}>
+            {showSubject && (
+              <DetailField label={isAgent ? t('details.agent', 'Agent') : t('details.user', 'User')}>
                 <Link
                   component={RouterLink}
-                  to={routes.users.detail(session.subjectId)}
+                  to={isAgent ? routes.agents.detail(session.subjectId) : routes.users.detail(session.subjectId)}
                   underline="hover"
                   variant="body2"
                 >
-                  {userName}
+                  {subjectName}
                 </Link>
               </DetailField>
             )}
