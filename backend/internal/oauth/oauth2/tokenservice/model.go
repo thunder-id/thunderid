@@ -6,6 +6,7 @@ package tokenservice
 
 import (
 	"encoding/json"
+	"time"
 
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -78,6 +79,12 @@ type AccessTokenBuildContext struct {
 	SubjectCategory string
 	// AuthorizationDetails, when set, is emitted as the RFC 9396 `authorization_details` claim.
 	AuthorizationDetails json.RawMessage
+	// SessionDeadline, when set, is the absolute deadline of the session the token is issued under. The token
+	// expires no later than it.
+	SessionDeadline time.Time
+	// SubjectTokenExpiry, when set, is the exp of the access token this one is exchanged from. The token expires
+	// no later than it.
+	SubjectTokenExpiry time.Time
 }
 
 // RefreshTokenBuildContext contains all the information needed to build a refresh token.
@@ -114,6 +121,9 @@ type RefreshTokenBuildContext struct {
 	// already knows it. Left empty the subject claim is used, which may be a mapped attribute that names
 	// no entity. The builder checks the entity with the identity governance authority before issuing.
 	SubjectEntityID string
+	// SessionDeadline, when set, is the absolute deadline of the session the grant was issued under. The token,
+	// rotated or not, expires no later than it.
+	SessionDeadline time.Time
 }
 
 // IDJAGBuildContext contains all the information needed to build an ID-JAG (Identity Assertion
@@ -257,6 +267,11 @@ type SubjectTokenClaims struct {
 	// TokenFamilyID is the subject token's token family id (tfid), if any. Token exchange may inherit
 	// it onto the exchanged token so the two share a revocation family.
 	TokenFamilyID string
+	// SessionID is the sid of an auth assertion or ID token this server issued. Empty for any other token.
+	SessionID string
+	// AccessTokenExpiry is the exp of an access token this server issued, which a token exchanged from it may
+	// not outlive. Zero for any other token.
+	AccessTokenExpiry time.Time
 	// AuthTime is the Unix time the subject authenticated, set only for a token or auth assertion this server issued.
 	AuthTime int64
 	// AttributeCacheID is the attribute cache entry (aci) a self-issued token references, which names

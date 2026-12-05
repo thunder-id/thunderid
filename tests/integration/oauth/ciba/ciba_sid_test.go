@@ -21,6 +21,8 @@ const (
 	cibaClientInfoClientSecret = "ciba_test_secret_client_info"
 	cibaSignOutClientID        = "ciba_test_client_sign_out"
 	cibaSignOutClientSecret    = "ciba_test_secret_sign_out"
+	cibaCapClientID            = "ciba_test_client_cap"
+	cibaCapClientSecret        = "ciba_test_secret_cap"
 )
 
 // cibaSessionFlowNodes is the suite's CIBA flow with a Session node between credential
@@ -163,6 +165,27 @@ func (ts *CIBATestSuite) TestSigningOutRevokesCIBATokens() {
 	active, err = testutils.IntrospectActive(tokens.accessToken, cibaSignOutClientID, cibaSignOutClientSecret)
 	ts.Require().NoError(err)
 	ts.False(active, "signing out must revoke the CIBA tokens")
+}
+
+// TestCIBATokensCappedAtSessionDeadline verifies a CIBA access token expires no later than the absolute deadline of
+// the session the approval started, which a five-minute session brings well inside the token's hour.
+func (ts *CIBATestSuite) TestCIBATokensCappedAtSessionDeadline() {
+	original, err := testutils.MergeWritableServerConfig("session", map[string]interface{}{
+		"idleTimeoutSeconds": 300, "absoluteTimeoutSeconds": 300})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { ts.NoError(testutils.PutWritableServerConfig("session", original)) })
+	ts.createCIBASessionAppAs("CIBACapTestApp", "auth_flow_ciba_cap_test", cibaCapClientID, cibaCapClientSecret)
+
+	tokens, _ := ts.cibaTokensFor(cibaCapClientID, cibaCapClientSecret)
+	sid := ts.assertCarriesTheParticipantsFamily(tokens)
+	listed, err := testutils.ListedSession(testutils.GetHTTPClient(),
+		"/sessions?userId="+url.QueryEscape(ts.userID), sid)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(listed, "the session must be listed for the user")
+	claims, err := testutils.DecodeJWT(tokens.accessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(claims.Exp), listed.AbsoluteExpiresAt.Unix(),
+		"the access token must expire no later than the session's absolute deadline")
 }
 
 // TestCIBASessionRecordsTheRequestingClient verifies a CIBA session records the client that sent the request, not

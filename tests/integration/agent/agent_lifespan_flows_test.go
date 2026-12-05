@@ -60,10 +60,9 @@ func (ts *AgentOAuthFlowsTestSuite) requireCapped(token string, end time.Time, w
 	return claims
 }
 
-// requireRefusedAfter polls the request until it stops succeeding and checks it is refused, no earlier
-// than a second before end. In the final second the token builder refuses with invalid_grant; once end
-// passes, an expired agent authenticating as the client is refused with invalid_client instead, and the
-// poll may land in either phase.
+// requireRefusedAfter polls the request until it stops succeeding and checks it is refused, and not before
+// end. From end on, an expired agent authenticating as the client is refused with invalid_client, and the
+// token builder refuses with invalid_grant, so the poll may land on either.
 func (ts *AgentOAuthFlowsTestSuite) requireRefusedAfter(end time.Time, request func() (int, string)) {
 	status, body := request()
 	for status == http.StatusOK && time.Now().Before(end.Add(5*time.Second)) {
@@ -78,7 +77,7 @@ func (ts *AgentOAuthFlowsTestSuite) requireRefusedAfter(end time.Time, request f
 	default:
 		ts.Failf("not refused", "status %d: %s", status, body)
 	}
-	ts.False(time.Now().Before(end.Add(-time.Second)), "refused more than a second before validUntil")
+	ts.False(time.Now().Before(end), "refused before validUntil")
 }
 
 func ccAgentSpec(ouID, authFlowID, name, clientID string, validUntil *string) Agent {

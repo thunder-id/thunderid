@@ -239,6 +239,50 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_ApprovedReturnsThe
 	suite.Equal("device-secret", response.DeviceSecret.Token)
 }
 
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	ssoSessions := sessionmock.NewServiceMock(suite.T())
+	ssoSessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(deadline, true, nil).Once()
+	suite.handler = newDeviceCodeGrantHandler(
+		suite.deviceService, suite.tokenBuilder, suite.attributeCache, suite.resourceService, nil, ssoSessions)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+	suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "access-token", TokenType: "Bearer", ExpiresIn: 1800}, nil)
+	suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil)
+	suite.deviceService.EXPECT().MarkConsumed(mock.Anything, "device-request-1").Return(true, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+
+	suite.Nil(errResp)
+	suite.Require().NotNil(response)
+	suite.Equal(deadline, response.SessionDeadline)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_EndedSessionRefusesTokens() {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	ssoSessions := sessionmock.NewServiceMock(suite.T())
+	ssoSessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	suite.handler = newDeviceCodeGrantHandler(
+		suite.deviceService, suite.tokenBuilder, suite.attributeCache, suite.resourceService, nil, ssoSessions)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+
+	suite.Nil(response)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.tokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
 // A handler built without a session service, as an embedded engine may build it, issues the tokens and
 // no device secret.
 func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_NoDeviceSecretWithoutASessionService() {

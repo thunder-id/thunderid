@@ -220,6 +220,11 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 
 	accessTokenScopes = compactPermissionScopes(accessTokenScopes, oidcScopes, targetRS)
 
+	sessionDeadline, err := loginSessionDeadline(ctx, h.ssoSession, authCode.SessionID)
+	if err != nil {
+		return nil, tokenBuildErrorResponse(ctx, logger, err, "Session state could not be verified")
+	}
+
 	// Generate access token using tokenBuilder (attributes will be filtered in BuildAccessToken)
 	userSubConfig := oauthApp.UserAccessTokenConfig()
 	accessTokenCtx := &tokenservice.AccessTokenBuildContext{
@@ -240,6 +245,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		SubjectCategory:      authCode.SubjectCategory,
 		AuthorizationDetails: authorizationDetails,
 		AuthTime:             resolveAuthTime(authCode),
+		SessionDeadline:      sessionDeadline,
 	}
 	if oauthApp.ShouldAppendActorClaim() {
 		accessTokenCtx.ActorClaims = &tokenservice.SubjectTokenClaims{Sub: oauthApp.ID}
@@ -264,6 +270,7 @@ func (h *authorizationCodeGrantHandler) issueTokens(ctx context.Context, tokenRe
 		AccessToken:                     *accessToken,
 		CorrelationID:                   authCode.CorrelationID,
 		SessionID:                       authCode.SessionID,
+		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
 	}
 
