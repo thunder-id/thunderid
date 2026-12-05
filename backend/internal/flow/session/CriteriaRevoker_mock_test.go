@@ -6,6 +6,7 @@ package session
 
 import (
 	"context"
+	"time"
 
 	mock "github.com/stretchr/testify/mock"
 )
@@ -108,6 +109,69 @@ func (_c *CriteriaRevokerMock_IsTokenFamilyRevoked_Call) Return(b bool, err erro
 }
 
 func (_c *CriteriaRevokerMock_IsTokenFamilyRevoked_Call) RunAndReturn(run func(ctx context.Context, tokenFamilyID string) (bool, error)) *CriteriaRevokerMock_IsTokenFamilyRevoked_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RevokeCompromisedSubject provides a mock function for the type CriteriaRevokerMock
+func (_mock *CriteriaRevokerMock) RevokeCompromisedSubject(ctx context.Context, subjectID string, cutoff time.Time) error {
+	ret := _mock.Called(ctx, subjectID, cutoff)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RevokeCompromisedSubject")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) error); ok {
+		r0 = returnFunc(ctx, subjectID, cutoff)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// CriteriaRevokerMock_RevokeCompromisedSubject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RevokeCompromisedSubject'
+type CriteriaRevokerMock_RevokeCompromisedSubject_Call struct {
+	*mock.Call
+}
+
+// RevokeCompromisedSubject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - subjectID string
+//   - cutoff time.Time
+func (_e *CriteriaRevokerMock_Expecter) RevokeCompromisedSubject(ctx any, subjectID any, cutoff any) *CriteriaRevokerMock_RevokeCompromisedSubject_Call {
+	return &CriteriaRevokerMock_RevokeCompromisedSubject_Call{Call: _e.mock.On("RevokeCompromisedSubject", ctx, subjectID, cutoff)}
+}
+
+func (_c *CriteriaRevokerMock_RevokeCompromisedSubject_Call) Run(run func(ctx context.Context, subjectID string, cutoff time.Time)) *CriteriaRevokerMock_RevokeCompromisedSubject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *CriteriaRevokerMock_RevokeCompromisedSubject_Call) Return(err error) *CriteriaRevokerMock_RevokeCompromisedSubject_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *CriteriaRevokerMock_RevokeCompromisedSubject_Call) RunAndReturn(run func(ctx context.Context, subjectID string, cutoff time.Time) error) *CriteriaRevokerMock_RevokeCompromisedSubject_Call {
 	_c.Call.Return(run)
 	return _c
 }

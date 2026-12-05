@@ -15,7 +15,9 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/clientauth"
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	serviceerror "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -92,6 +94,99 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RevokesTokenFamily() {
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// clientContext carries the client the revocation endpoint authenticated, which application app-1 owns.
+func clientContext() context.Context {
+	return context.WithValue(context.Background(), clientauth.OAuthClientKey, &clientauth.OAuthClientInfo{
+		ClientID: testClientID,
+		OAuthApp: &providers.OAuthClient{ID: "app-1", ClientID: testClientID,
+			EntityCategory: providers.EntityCategoryApp},
+	})
+}
+
+// expectFamilyRevoked sets up the revocation of a token of the test client that carries tfid-77, and returns it.
+func (s *RevocationServiceTestSuite) expectFamilyRevoked() string {
+	token := buildToken(map[string]interface{}{
+		"jti": "jti-fam", "client_id": testClientID, "tfid": "tfid-77",
+		"exp": float64(time.Now().Add(time.Hour).Unix()),
+	})
+	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.storeMock.On("insertCriterion", mock.Anything, mock.Anything).Return(nil).Maybe()
+	s.obsMock.On("IsEnabled").Return(false)
+	return token
+}
+
+// Revoking a token family takes the revoking application's participant out of its session, with the client as the
+// actor.
+func (s *RevocationServiceTestSuite) TestRevokeToken_RemovesTheRevokingApplicationsParticipant() {
+	token := s.expectFamilyRevoked()
+	sessions := newParticipantRemoverMock(s.T())
+	sessions.EXPECT().RemoveParticipant(mock.Anything, "tfid-77", "app-1",
+		audit.Actor{Type: audit.ActorTypeApplication, ID: "app-1"}).Return(nil).Once()
+	s.Require().NoError(SetParticipantRemover(s.service, sessions))
+
+	revokeOutcome, err := s.service.RevokeToken(clientContext(), token, "", testClientID)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// The token is revoked whether or not its participant can be removed, so a failed removal still succeeds.
+func (s *RevocationServiceTestSuite) TestRevokeToken_AFailedParticipantRemovalStillSucceeds() {
+	token := s.expectFamilyRevoked()
+	sessions := newParticipantRemoverMock(s.T())
+	sessions.EXPECT().RemoveParticipant(mock.Anything, "tfid-77", "app-1", mock.Anything).
+		Return(errors.New("db down")).Once()
+	s.Require().NoError(SetParticipantRemover(s.service, sessions))
+
+	revokeOutcome, err := s.service.RevokeToken(clientContext(), token, "", testClientID)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// Without a session service, nothing tracks the participant to remove.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutSessionsRemovesNoParticipant() {
+	token := s.expectFamilyRevoked()
+
+	revokeOutcome, err := s.service.RevokeToken(clientContext(), token, "", testClientID)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// Without an authenticated client there is no application whose participant to remove.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutAClientRemovesNoParticipant() {
+	token := s.expectFamilyRevoked()
+	// No expectation is set, so a removal fails the case.
+	s.Require().NoError(SetParticipantRemover(s.service, newParticipantRemoverMock(s.T())))
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// With family revocation off, a revocation revokes only its token, so it leaves the participant in its session.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutFamilyRevocationRemovesNoParticipant() {
+	s.service = newRevocationService(s.jwtServiceMock, s.storeMock, time.Hour, 0, false, true, s.obsMock,
+		testMaxEntriesPerChange)
+	token := s.expectFamilyRevoked()
+	s.Require().NoError(SetParticipantRemover(s.service, newParticipantRemoverMock(s.T())))
+
+	revokeOutcome, err := s.service.RevokeToken(clientContext(), token, "", testClientID)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+	s.storeMock.AssertNotCalled(s.T(), "insertCriterion", mock.Anything, mock.Anything)
+}
+
+func TestSetParticipantRemover_RejectsAnotherService(t *testing.T) {
+	err := SetParticipantRemover(NewRevocationServiceInterfaceMock(t), newParticipantRemoverMock(t))
+
+	assert.ErrorContains(t, err, "does not support participant remover injection")
 }
 
 func (s *RevocationServiceTestSuite) TestRevokeToken_PublishesAuditEvent() {

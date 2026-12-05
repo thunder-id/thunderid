@@ -87,8 +87,21 @@ type sessionStore interface {
 	DeleteBySessionID(ctx context.Context, sessionID string) ([]Participant, error)
 	// ListByAppID returns every participation of the application, across sessions, oldest first.
 	ListByAppID(ctx context.Context, appID string) ([]Participant, error)
-	// DeleteParticipant removes one application's participation in one session under one organization unit.
-	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error
+	// DeleteParticipant removes one application's participation in one session under one organization unit, and
+	// returns the participants it removed.
+	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error)
+	// DeleteParticipantByTokenFamily removes the session's participant while it holds the token family, and returns
+	// the participants it removed.
+	DeleteParticipantByTokenFamily(ctx context.Context, sessionID, tokenFamilyID string) ([]Participant, error)
+	// GetParticipantByTokenFamily returns the participant that holds the token family, in a session of any subject,
+	// or nil when none does.
+	GetParticipantByTokenFamily(ctx context.Context, tokenFamilyID string) (*Participant, error)
+	// LockSession locks the session row for the rest of the transaction ctx carries and reports whether the session
+	// still exists, so a termination can't delete the session while a participant is written to it.
+	LockSession(ctx context.Context, sessionID string) (bool, error)
+	// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx
+	// carries, and returns the session, or nil when it is gone.
+	LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error)
 }
 
 // NotificationRecorderInterface takes, for one terminated session, how each participating application was asked to sign

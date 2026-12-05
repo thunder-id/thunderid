@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -13,7 +14,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
+	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -97,6 +100,9 @@ func (e *preRevocationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 		}
 	default:
 		plan.Criteria = []revocation.Criterion{{Type: revocation.CriterionTypeSubject, Value: entityID}}
+		if ctx.ExecutorMode == ExecutorModeCredentialUpdate {
+			plan.KeepTokenFamily = ownTokenFamily(ctx.Context, entityID)
+		}
 	}
 
 	encoded, err := encodeRevocationPlan(plan)
@@ -110,6 +116,16 @@ func (e *preRevocationExecutor) Execute(ctx *providers.NodeContext) (*providers.
 // setActorProvider injects the actor provider. See SetActorProvider.
 func (e *preRevocationExecutor) setActorProvider(provider providers.ActorProvider) {
 	e.actors = provider
+}
+
+// ownTokenFamily returns the token family of the caller's grant when the caller is the entity itself, signed in, so
+// a change it makes to its own credential keeps the session it made it from. It returns an empty string otherwise.
+func ownTokenFamily(ctx context.Context, entityID string) string {
+	if security.GetSubject(ctx) != entityID {
+		return ""
+	}
+	tokenFamilyID, _ := security.GetAttribute(ctx, oauth2const.ClaimTokenFamilyID).(string)
+	return tokenFamilyID
 }
 
 // planForClient points the plan at the entity's OAuth client, kept for as long as an artifact issued to it can

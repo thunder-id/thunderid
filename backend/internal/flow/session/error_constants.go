@@ -17,6 +17,15 @@ var (
 	// errSessionContextTooLarge is returned when a serialized session context exceeds
 	// MaxSessionContextBytes. The bounded snapshot keeps the sibling row small.
 	errSessionContextTooLarge = errors.New("session context exceeds maximum size")
+
+	// errSessionEnded is returned when a session ended before a participant could be recorded in it.
+	errSessionEnded = errors.New("session ended before the participant was recorded")
+
+	// errNilEventBus is returned by Initialize when it is given no event bus to audit on.
+	errNilEventBus = errors.New("the session service needs an event bus")
+
+	// errNoRevoker is returned when a termination that must revoke the subject's tokens has no revoker to do it.
+	errNoRevoker = errors.New("no token revoker is configured")
 )
 
 var (

@@ -45,6 +45,8 @@ var allReasons = map[Reason]bool{
 	ReasonClientRemoved:           true,
 	ReasonClientSecretRotated:     true,
 	ReasonResourceUnshared:        true,
+	// A compromise revokes what was issued before it, so a credential reset lets the subject sign in again.
+	ReasonCredentialCompromised: true,
 }
 
 func (s *RevocationModelTestSuite) TestIsBoundaryReason() {
@@ -67,7 +69,7 @@ func (s *RevocationModelTestSuite) TestIsBoundaryReasonUnknownIsTerminal() {
 // the former while the Resource Server cache classifies entries with the latter.
 func (s *RevocationModelTestSuite) TestBoundaryReasonsMatchesPredicate() {
 	boundary := BoundaryReasons()
-	s.Len(boundary, 16)
+	s.Len(boundary, 17)
 
 	for _, reason := range boundary {
 		s.True(IsBoundaryReason(reason), "%q is listed as boundary but not classified as one", reason)

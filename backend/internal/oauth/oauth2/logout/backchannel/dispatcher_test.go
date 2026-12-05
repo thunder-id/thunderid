@@ -25,6 +25,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -43,6 +45,8 @@ type DispatcherTestSuite struct {
 	tokens  *tokenservicemock.TokenBuilderInterfaceMock
 	clients *actorprovidermock.ActorProviderMock
 	events  *observabilityprovidermock.ObservabilityProviderMock
+	bus     eventbus.EventBusInterface
+	audits  *auditSink
 	d       *dispatcher
 	// rejectPrivate builds the dispatcher's client as server.allow_private_addresses: false does. Off,
 	// the tests reach their loopback test servers.
@@ -72,12 +76,55 @@ func (s *DispatcherTestSuite) SetupTest() {
 	s.d = nil
 	s.rejectPrivate = false
 	s.published = nil
+	bus, registry, stopper := eventbus.Initialize()
+	s.T().Cleanup(stopper.Stop)
+	s.audits = &auditSink{}
+	s.Require().NoError(audit.Subscribe(registry, "backchannel-dispatcher-test", s.audits))
+	s.bus = bus
 	s.events.On("IsEnabled").Return(true).Maybe()
 	s.events.On("PublishEvent", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.published = append(s.published, args.Get(1).(*providers.Event))
 	}).Return().Maybe()
+}
+
+// auditSink keeps every audit event the dispatcher publishes, in the order the bus delivers them.
+type auditSink struct {
+	mu     sync.Mutex
+	events []auditedEvent
+}
+
+// auditedEvent is one audit event, with the trace id of the request it was published under.
+type auditedEvent struct {
+	name    string
+	traceID string
+	payload audit.Payload
+}
+
+func (a *auditSink) Handle(_ context.Context, env eventbus.Envelope, payload audit.Payload) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.events = append(a.events, auditedEvent{name: env.Name, traceID: env.TraceID, payload: payload})
+	return nil
+}
+
+// waitForAudits blocks until n audit events were published and returns them by participant.
+func (s *DispatcherTestSuite) waitForAudits(n int) map[string]auditedEvent {
+	s.T().Helper()
+	s.Require().Eventually(func() bool {
+		s.audits.mu.Lock()
+		defer s.audits.mu.Unlock()
+		return len(s.audits.events) >= n
+	}, 5*time.Second, 5*time.Millisecond, "expected %d audit events", n)
+	s.audits.mu.Lock()
+	defer s.audits.mu.Unlock()
+	byParticipant := make(map[string]auditedEvent, len(s.audits.events))
+	for _, e := range s.audits.events {
+		byParticipant[e.payload.Details()[audit.DetailParticipant]] = e
+	}
+	s.Len(byParticipant, len(s.audits.events), "each participant is audited once")
+	return byParticipant
 }
 
 // snapshot returns the events published so far.
@@ -114,7 +161,7 @@ func (s *DispatcherTestSuite) build(cfg engineconfig.BackchannelLogoutConfig) {
 func (s *DispatcherTestSuite) buildWithTokens(cfg engineconfig.BackchannelLogoutConfig) {
 	httpClient := syshttp.Initialize(!s.rejectPrivate).NewHTTPClientWithoutRedirects(
 		time.Duration(cfg.RequestTimeout) * time.Second)
-	s.d = newDispatcher(cfg, s.tokens, s.clients, httpClient, s.events)
+	s.d = newDispatcher(cfg, s.tokens, s.clients, httpClient, s.events, s.bus)
 	s.d.retryDelay = 10 * time.Millisecond
 	s.d.shutdownBudget = time.Second
 }
@@ -701,6 +748,251 @@ func (s *DispatcherTestSuite) TestQueueFullLogsOncePerTermination() {
 	assert.Len(s.T(), s.waitFor(3), 3, "one event per dropped participant")
 }
 
+// Each participating application gets one audit event with its outcome, linked to its termination by the session
+// and the terminating request's trace id: delivered, failed with its reason, or not supported with no channel. The
+// deployment is the actor, and no event names the subject.
+func (s *DispatcherTestSuite) TestAuditsEachParticipantsOutcome() {
+	accepting, _ := s.statusServer(http.StatusOK)
+	rejecting, _ := s.statusServer(http.StatusBadRequest)
+	s.build(testConfig())
+	s.withClient("app-ok", accepting.URL+"/bcl")
+	s.withClient("app-rejects", rejecting.URL+"/bcl")
+	s.withClient("no-uri", "")
+	s.clients.On("GetOAuthClientByID", mock.Anything, "gone").
+		Return((*providers.OAuthClient)(nil), (*tidcommon.ServiceError)(nil))
+	s.clients.On("GetInboundClientByID", mock.Anything, "gone").Return((*providers.InboundClient)(nil),
+		&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "ACP-1001"})
+	s.start()
+
+	s.d.OnEvent(syscontext.WithTraceID(context.Background(), "trace-1"),
+		terminated("app-ok", "app-rejects", "no-uri", "gone"))
+
+	audits := s.waitForAudits(4)
+	for participant, want := range map[string]struct {
+		notification string
+		outcome      audit.Outcome
+	}{
+		"app-ok":      {"delivered", audit.OutcomeSucceeded},
+		"app-rejects": {"failed", audit.OutcomeFailed(string(reasonRejected))},
+		"gone":        {"failed", audit.OutcomeFailed(string(reasonClientNotFound))},
+		"no-uri":      {"not_supported", audit.OutcomeSucceeded},
+	} {
+		got := audits[participant]
+		s.Equal(audit.EventSessionParticipantNotify, got.name, participant)
+		s.Equal("trace-1", got.traceID, participant)
+		s.Equal(audit.Ref{Type: audit.TargetTypeSession, ID: "session-1"}, got.payload.Target(), participant)
+		s.Equal(audit.ActionNotify, got.payload.Action(), participant)
+		s.Equal(audit.Actor{Type: audit.ActorTypeSystem}, got.payload.Actor(), participant)
+		s.Equal(audit.Ref{}, got.payload.Subject(), "%s: the subject is never named", participant)
+		s.Equal(want.outcome, got.payload.Outcome(), participant)
+		details := map[string]string{"trigger": "sign_out", "participant": participant,
+			"notification": want.notification}
+		if want.notification != "not_supported" {
+			details["channel"] = "backchannel_logout"
+		}
+		s.Equal(details, got.payload.Details(), participant)
+	}
+}
+
+// A revocation audits an application that takes no sign-out request when it reads its client, since it is never
+// queued, under the termination's trigger.
+func (s *DispatcherTestSuite) TestRevocationAuditsAnApplicationWithoutAURIOnTheRequest() {
+	s.build(testConfig())
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	s.withClient("no-uri", "")
+	recorder := sessionmock.NewNotificationRecorderInterfaceMock(s.T())
+	recorder.EXPECT().Record("no-uri", session.NotificationStatusNotSupported, session.NotificationChannel("")).Once()
+
+	ended := terminated("no-uri")
+	ended.Reason = session.TerminationReasonSessionRevocation
+	ended.Notifications = recorder
+	s.d.OnEvent(context.Background(), ended)
+
+	got := s.waitForAudits(1)["no-uri"]
+	s.Equal(map[string]string{"trigger": "session_revocation", "participant": "no-uri",
+		"notification": "not_supported"}, got.payload.Details())
+	s.Empty(s.d.intake)
+}
+
+// A termination dropped on a full queue is audited as failed for each of its applications.
+func (s *DispatcherTestSuite) TestAuditsADroppedTerminationAsFailed() {
+	cfg := testConfig()
+	cfg.QueueSize = 1
+	s.build(cfg)
+	// Mark the dispatcher started without workers, so nothing drains the queue.
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	s.d.OnEvent(context.Background(), terminated("app-1"))
+
+	s.d.OnEvent(context.Background(), terminated("app-2", "app-3"))
+
+	audits := s.waitForAudits(2)
+	for _, participant := range []string{"app-2", "app-3"} {
+		s.Equal(audit.OutcomeFailed(string(reasonQueueFull)), audits[participant].payload.Outcome(), participant)
+		s.Equal("failed", audits[participant].payload.Details()[audit.DetailNotification], participant)
+	}
+}
+
+// A bulk termination goes to the backlog and OnEvent returns at once, so the bulk call never takes the place a
+// sign-out needs on the queue, however many sessions it ends, and nothing is dropped.
+func (s *DispatcherTestSuite) TestBulkTerminationGoesToTheBacklog() {
+	cfg := testConfig()
+	cfg.QueueSize = 1
+	s.build(cfg)
+	// Started without workers, so the test sees where each termination went.
+	s.d.started = true
+	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+	defer s.d.cancel()
+	bulk := terminated("app-2", "app-3")
+	bulk.Bulk = true
+
+	s.d.OnEvent(context.Background(), bulk)
+	s.d.OnEvent(context.Background(), bulk)
+	s.d.OnEvent(context.Background(), terminated("app-1"))
+
+	s.Require().Len(s.d.intake, 1, "the sign-out takes the queue's one place")
+	s.Equal("app-1", (<-s.d.intake).jobs[0].appID)
+	s.Len(s.d.backlog, 2, "the backlog holds more than the queue does")
+	s.Empty(s.snapshot(), "nothing was dropped")
+}
+
+// A worker takes from the backlog only once the queues are empty, so a sign-out, or a retry, that arrives after a
+// bulk call is delivered first.
+func (s *DispatcherTestSuite) TestWorkersTakeTheBacklogOnlyOnceTheQueuesAreEmpty() {
+	for _, tc := range []struct {
+		name  string
+		first func(d *dispatcher, uri string)
+	}{
+		{"a sign-out", func(d *dispatcher, _ string) {
+			d.OnEvent(context.Background(), terminated("app-first"))
+		}},
+		{"a retry", func(d *dispatcher, uri string) {
+			d.outstanding.Add(1)
+			d.retries <- &job{sessionID: "session-1", subjectID: "user-1", appID: "app-first", trigger: "sign_out",
+				attempt: 2, client: &providers.OAuthClient{ID: "app-first", BackchannelLogoutURI: uri}}
+		}},
+	} {
+		s.Run(tc.name, func() {
+			var (
+				mu    sync.Mutex
+				order []string
+			)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				mu.Lock()
+				order = append(order, r.URL.Path)
+				mu.Unlock()
+				w.WriteHeader(http.StatusOK)
+			}))
+			s.T().Cleanup(srv.Close)
+			cfg := testConfig()
+			cfg.MaxInFlight = 1
+			s.build(cfg)
+			s.withClient("app-bulk", srv.URL+"/bulk")
+			s.withClient("app-first", srv.URL+"/first")
+			// Started without workers, so both are waiting when the one worker runs.
+			s.d.started = true
+			s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+			bulk := terminated("app-bulk")
+			bulk.Bulk = true
+			s.d.OnEvent(context.Background(), bulk)
+			tc.first(s.d, srv.URL+"/first")
+
+			s.d.workers.Add(1)
+			go s.d.work()
+			defer func() {
+				s.d.cancel()
+				s.d.workers.Wait()
+			}()
+
+			s.waitForAudits(2)
+			mu.Lock()
+			defer mu.Unlock()
+			s.Equal([]string{"/first", "/bulk"}, order)
+		})
+	}
+}
+
+// A job back from a wait returns to where it came from: a bulk job to the backlog, so it never takes a sign-out's turn
+// on the retry queue, and any other job to the retry queue.
+func (s *DispatcherTestSuite) TestAJobBackFromAWaitReturnsToItsQueue() {
+	for _, tc := range []struct {
+		name string
+		bulk bool
+	}{{"a bulk job", true}, {"a sign-out's job", false}} {
+		s.Run(tc.name, func() {
+			s.build(testConfig())
+			s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
+			defer s.d.cancel()
+			j := &job{sessionID: "session-1", appID: "app-1", attempt: 1, bulk: tc.bulk}
+			s.d.pending[j] = nil
+			s.d.outstanding.Add(1)
+
+			s.d.retry(j)
+
+			if tc.bulk {
+				s.Empty(s.d.retries)
+				s.Require().Len(s.d.backlog, 1)
+				s.Same(j, s.d.backlog[0].jobs[0])
+				return
+			}
+			s.Empty(s.d.backlog)
+			s.Require().Len(s.d.retries, 1)
+			s.Same(j, <-s.d.retries)
+		})
+	}
+}
+
+// A bulk job back from a wait is launched from the backlog as it is: its client is not read again, and it keeps its
+// attempt.
+func (s *DispatcherTestSuite) TestABulkJobBackFromAWaitIsLaunchedAsItIs() {
+	srv, calls := s.statusServer(http.StatusOK)
+	s.build(testConfig())
+	j := &job{traceID: "trace-1", sessionID: "session-1", subjectID: "user-1", appID: "app-bulk",
+		trigger: "subject_revocation", attempt: 2, bulk: true,
+		client: &providers.OAuthClient{ID: "app-bulk", ClientID: "client-app-bulk", BackchannelLogoutURI: srv.URL}}
+	s.d.outstanding.Add(1)
+	s.d.hold(termination{traceID: j.traceID, sessionID: j.sessionID, jobs: []*job{j}})
+
+	s.start()
+
+	events := s.waitFor(1)
+	s.Equal(string(event.EventTypeBackchannelLogoutDelivered), events[0].Type)
+	s.Equal(2, events[0].Data[event.DataKey.AttemptNumber])
+	s.EqualValues(1, calls.Load())
+	s.clients.AssertNotCalled(s.T(), "GetOAuthClientByID", mock.Anything, "app-bulk")
+}
+
+// Stop records what the backlog still holds as dropped, and audits it as failed, like the termination left on the
+// queue.
+func (s *DispatcherTestSuite) TestStopDropsWhatTheBacklogStillHolds() {
+	cfg := testConfig()
+	cfg.QueueSize = 1
+	s.build(cfg)
+	// No workers, so the queue and the backlog keep what they hold until Stop gives up on them.
+	s.d.workerCount = 0
+	s.d.shutdownBudget = 20 * time.Millisecond
+	s.d.Start(context.Background())
+	s.d.OnEvent(context.Background(), terminated("app-1"))
+	bulk := terminated("app-2")
+	bulk.Bulk = true
+	s.d.OnEvent(context.Background(), bulk)
+
+	s.d.Stop()
+
+	for _, evt := range s.waitFor(2) {
+		s.Equal(string(reasonShutdown), evt.Data[event.DataKey.Error])
+	}
+	audits := s.waitForAudits(2)
+	for _, participant := range []string{"app-1", "app-2"} {
+		s.Equal(audit.OutcomeFailed(string(reasonShutdown)), audits[participant].payload.Outcome(), participant)
+	}
+	s.Empty(s.d.intake)
+	s.Empty(s.d.backlog)
+}
+
 func (s *DispatcherTestSuite) TestEventBeforeStartOrAfterStopIsRecorded() {
 	s.build(testConfig())
 	s.d.OnEvent(context.Background(), terminated("app-1"))
@@ -881,7 +1173,7 @@ func (s *DispatcherTestSuite) TestTimeoutBoundsEachAttempt() {
 	s.tokens.On("BuildLogoutToken", mock.Anything, mock.Anything).
 		Return(&oauth2model.TokenDTO{Token: "logout-token"}, nil)
 	s.d = newDispatcher(testConfig(), s.tokens, s.clients,
-		syshttp.Initialize(true).NewHTTPClientWithoutRedirects(50*time.Millisecond), s.events)
+		syshttp.Initialize(true).NewHTTPClientWithoutRedirects(50*time.Millisecond), s.events, s.bus)
 	s.d.retryDelay = time.Millisecond
 	s.withClient("app-1", srv.URL)
 	s.start()
@@ -903,7 +1195,7 @@ func (s *DispatcherTestSuite) TestResponseBodyIsDrainedToCapAndIgnored() {
 	httpClient.On("Do", mock.Anything).Return(&http.Response{StatusCode: http.StatusOK, Body: body}, nil)
 	s.tokens.On("BuildLogoutToken", mock.Anything, mock.Anything).
 		Return(&oauth2model.TokenDTO{Token: "logout-token"}, nil)
-	s.d = newDispatcher(testConfig(), s.tokens, s.clients, httpClient, s.events)
+	s.d = newDispatcher(testConfig(), s.tokens, s.clients, httpClient, s.events, s.bus)
 	s.withClient("app-1", "https://rp.example.com/bcl")
 	s.start()
 
@@ -1023,26 +1315,30 @@ func (s *DispatcherTestSuite) TestStopRecordsQueuedEventsAtDeadline() {
 // The shutdown paths below are exercised directly rather than through timing, so each runs on
 // every test run.
 
-// abandonQueued records whatever is left on both queues once the workers are gone.
-func (s *DispatcherTestSuite) TestAbandonQueuedRecordsBothQueues() {
+// abandonQueued records whatever is left on both queues and in the backlog once the workers are gone.
+func (s *DispatcherTestSuite) TestAbandonQueuedRecordsTheQueuesAndTheBacklog() {
 	s.build(testConfig())
 	s.d.ctx, s.d.cancel = context.WithCancel(context.Background())
 	s.d.cancel()
-	s.d.outstanding.Add(2)
+	s.d.outstanding.Add(4)
 	s.d.intake <- termination{sessionID: "session-1", jobs: []*job{{sessionID: "session-1", appID: "app-1"}}}
 	s.d.retries <- &job{sessionID: "session-1", appID: "app-2", attempt: 2}
+	s.d.hold(termination{sessionID: "session-2", jobs: []*job{{sessionID: "session-2", appID: "app-3"}}})
+	s.d.hold(termination{sessionID: "session-3", jobs: []*job{{sessionID: "session-3", appID: "app-4"}}})
 
 	s.d.abandonQueued()
 
 	events := s.snapshot()
-	s.Require().Len(events, 2)
+	s.Require().Len(events, 4)
 	reasons := map[string]any{}
 	for _, evt := range events {
 		reasons[evt.Data[event.DataKey.EntityID].(string)] = evt.Data[event.DataKey.Error]
 	}
-	assert.Equal(s.T(), map[string]any{"app-1": string(reasonShutdown), "app-2": string(reasonShutdown)}, reasons)
+	assert.Equal(s.T(), map[string]any{"app-1": string(reasonShutdown), "app-2": string(reasonShutdown),
+		"app-3": string(reasonShutdown), "app-4": string(reasonShutdown)}, reasons)
 	assert.Empty(s.T(), s.d.intake)
 	assert.Empty(s.T(), s.d.retries)
+	assert.Empty(s.T(), s.d.backlog)
 	assert.True(s.T(), s.d.waitIdle(time.Second), "every abandoned item is accounted for")
 }
 
@@ -1130,7 +1426,7 @@ func (s *DispatcherTestSuite) TestNextDelay() {
 func (s *DispatcherTestSuite) TestNextDelayAtConfigBounds() {
 	d := newDispatcher(engineconfig.BackchannelLogoutConfig{
 		RequestTimeout: 30, MaxAttempts: 10, RetryDelay: 60, MaxInFlight: 1, QueueSize: 1,
-	}, s.tokens, s.clients, nil, s.events)
+	}, s.tokens, s.clients, nil, s.events, s.bus)
 
 	assert.Equal(s.T(), 60*time.Second<<8, d.nextDelay(9, 0), "the last wait of the schedule")
 	assert.Equal(s.T(), 60*time.Second<<8, d.nextDelay(1, 1000*time.Hour), "Retry-After is bounded by it")
@@ -1159,7 +1455,7 @@ func (s *DispatcherTestSuite) TestNewDispatcherReadsDeploymentConfig() {
 		RetryDelay:     2,
 		MaxInFlight:    16,
 		QueueSize:      1024,
-	}, s.tokens, s.clients, nil, s.events)
+	}, s.tokens, s.clients, nil, s.events, s.bus)
 
 	assert.Equal(s.T(), 2*time.Second, d.retryDelay)
 	assert.Equal(s.T(), defaultWorkers, d.workerCount)

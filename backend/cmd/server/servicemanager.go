@@ -467,7 +467,12 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// The termination hook is kept for the back-channel logout dispatcher, which OAuth builds and which
 	// is added to the hook once OAuth is initialized.
 	sessionService, terminationHook := initSessionService(ctx, mux, serverConfigService, flowConfig,
-		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, logger)
+		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, auditBus,
+		logger)
+	// Two-phase initialization: a revocation that revokes a token family takes its participant out of the session,
+	// through the session service, which is built after the revocation service.
+	fatalOnError(ctx, logger, revocation.SetParticipantRemover(revocationSvc, sessionService),
+		"Failed to inject the session service into the revocation service")
 	flowFactory, execRegistry, interceptorRegistry, graphBuilder := initializeFlowCoreAndExecutor(ctx, logger,
 		cacheManager, executor.ExecutorDependencies{
 			OUService:              ouProvider,
@@ -792,15 +797,15 @@ func unregisterServices() {
 }
 
 // initSessionService builds the SSO session service, which reads its timeouts from the "session"
-// server-config section on every use, registers its management routes, and returns it with its
-// termination hook.
+// server-config section on every use and audits on auditBus, registers its management routes, and returns it with
+// its termination hook.
 func initSessionService(ctx context.Context, mux *http.ServeMux, svc serverconfig.ServerConfigService,
 	flowConfig flowconfig.Config, deploymentID string, criteriaRevoker flowsession.CriteriaRevoker,
 	ouEligibility flowsession.OUEligibility, entities entity.EntityServiceInterface,
-	entityTypes entitytype.EntityTypeServiceInterface, logger *log.Logger,
+	entityTypes entitytype.EntityTypeServiceInterface, auditBus eventbus.EventBusInterface, logger *log.Logger,
 ) (flowsession.Service, flowsession.TerminationHook) {
 	sessionService, terminationHook, err := flowsession.Initialize(mux, dbprovider.GetDBProvider(), deploymentID,
-		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes)
+		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize SSO session service")
 	return sessionService, terminationHook
 }
@@ -818,6 +823,20 @@ func (a sessionCriteriaRevoker) RevokeTokenFamily(ctx context.Context, tokenFami
 // IsTokenFamilyRevoked reports whether the given token family is revoked.
 func (a sessionCriteriaRevoker) IsTokenFamilyRevoked(ctx context.Context, tokenFamilyID string) (bool, error) {
 	return a.revoker.IsTokenFamilyRevoked(ctx, tokenFamilyID)
+}
+
+// RevokeCompromisedSubject revokes every token issued to the subject at or before cutoff, with the compromise reason.
+func (a sessionCriteriaRevoker) RevokeCompromisedSubject(ctx context.Context, subjectID string,
+	cutoff time.Time) error {
+	if svcErr := a.revoker.RevokeCriteriaBatch(ctx, []revocation.CriteriaRevocation{{
+		Criterion: revocation.Criterion{Type: revocation.CriterionTypeSubject, Value: subjectID},
+		Mode:      revocation.RevocationModeBeforeAction,
+		Cutoff:    cutoff,
+		Reason:    revocation.RevocationReasonCredentialCompromised,
+	}}); svcErr != nil {
+		return fmt.Errorf("failed to revoke the compromised subject's tokens: %s", svcErr.Code)
+	}
+	return nil
 }
 
 // initConsentService initializes the consent service backed by the inbound client service, which
