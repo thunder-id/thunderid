@@ -503,7 +503,6 @@ export default function ApplyPanel({
         }
         onClick={() => void deploy()}
         disabled={!canDeploy}
-        sx={{borderRadius: 100}}
       >
         {submitLabel}
       </Button>

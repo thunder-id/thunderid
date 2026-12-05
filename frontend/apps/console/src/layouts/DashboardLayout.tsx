@@ -57,7 +57,6 @@ const ICON_BUTTON_SX = {
 
 const FULL_BUTTON_SX = {
   height: 40,
-  borderRadius: 40,
   wordBreak: 'keep-all',
   whiteSpace: 'nowrap',
   px: 2,

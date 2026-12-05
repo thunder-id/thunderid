@@ -14,7 +14,6 @@ import {ProtectedRoute} from '@thunderid/react-router';
 import {lazy, Suspense, type JSX} from 'react';
 import {BrowserRouter, Navigate, Outlet, Route, Routes} from 'react-router';
 import AdministratorsScope from './components/AdministratorsScope';
-import DefaultProjectRedirect from './components/DefaultProjectRedirect';
 import RouteProjectScope from './components/RouteProjectScope';
 import RouteConfig, {ROUTE_SEGMENTS} from './configs/RouteConfig';
 import DashboardLayout from './layouts/DashboardLayout';
@@ -572,8 +571,8 @@ export default function App(): JSX.Element {
                     </ProtectedRoute>
                   }
                 >
-                  {/* Opening the console leads into the default project. */}
-                  <Route index element={<DefaultProjectRedirect />} />
+                  {/* Opening the console leads to the organization's home; no project is opened for the user. */}
+                  <Route index element={<Navigate to={RouteConfig.home.list()} replace />} />
                   <Route path={ROUTE_SEGMENTS.home} element={<OrganizationHomePage />} />
                   <Route path={ROUTE_SEGMENTS.userTypes} element={<UserTypesListPage />} />
                   <Route path={`${ROUTE_SEGMENTS.userTypes}/:id`} element={<ViewUserTypePage />} />
