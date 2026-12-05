@@ -103,7 +103,7 @@ A data plane, such as the all-in-one server, has no projects. It keeps a `projec
 3. Click the **Delete** button in the top-right corner and confirm the deletion.
 
 :::warning
-You cannot delete a theme that is currently assigned to an application. Remove the theme from all applications before deleting it.
+You cannot delete a theme that an application or agent uses. The Console lists them and disables **Delete**, and the API answers `409` (`THM-1021`). Remove the theme from them before deleting it.
 :::
 
 ## Next Steps

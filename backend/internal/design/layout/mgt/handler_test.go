@@ -373,6 +373,25 @@ func (suite *LayoutHandlerTestSuite) TestHandleLayoutDeleteRequest_NotFound() {
 }
 
 // Test HandleLayoutDeleteRequest - Conflict (layout in use)
+// Test HandleLayoutDeleteRequest - In use returns 409
+func (suite *LayoutHandlerTestSuite) TestHandleLayoutDeleteRequest_InUse() {
+	mockSvc := &mockLayoutService{
+		deleteLayoutFunc: func(id string) *tidcommon.ServiceError {
+			return ErrorLayoutInUse.WithParams(map[string]string{"dependencies": "1 application(s)"})
+		},
+	}
+
+	handler := newLayoutMgtHandler(mockSvc)
+	mux := http.NewServeMux()
+	mux.HandleFunc("DELETE /design/layouts/{id}", handler.HandleLayoutDeleteRequest)
+
+	req := httptest.NewRequest(http.MethodDelete, "/design/layouts/layout-123", nil)
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+
+	assert.Equal(suite.T(), http.StatusConflict, w.Code)
+}
+
 func (suite *LayoutHandlerTestSuite) TestHandleLayoutDeleteRequest_Conflict() {
 	mockSvc := &mockLayoutService{
 		deleteLayoutFunc: func(id string) *tidcommon.ServiceError {

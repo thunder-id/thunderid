@@ -248,6 +248,21 @@ var (
 			DefaultValue: "The theme was deployed by the control plane and can only be changed there",
 		},
 	}
+
+	// ErrorThemeInUse is returned when deleting a theme that applications or agents still use.
+	ErrorThemeInUse = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "THM-1021",
+		Error: tidcommon.I18nMessage{
+			Key:          "theme.error.in_use",
+			DefaultValue: "Theme in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "theme.error.in_use_description",
+			DefaultValue: "The theme cannot be deleted because {{param(dependencies)}} use it. " +
+				"Remove it from them first.",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

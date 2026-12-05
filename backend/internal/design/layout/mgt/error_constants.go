@@ -262,6 +262,20 @@ var (
 			DefaultValue: "The layout was deployed by the control plane and can only be changed there",
 		},
 	}
+	// ErrorLayoutInUse is returned when deleting a layout that applications or agents still use.
+	ErrorLayoutInUse = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "LAY-1022",
+		Error: tidcommon.I18nMessage{
+			Key:          "layout.error.in_use",
+			DefaultValue: "Layout in use",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "layout.error.in_use_description",
+			DefaultValue: "The layout cannot be deleted because {{param(dependencies)}} use it. " +
+				"Remove it from them first.",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

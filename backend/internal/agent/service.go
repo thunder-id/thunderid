@@ -1773,7 +1773,8 @@ func (s *agentService) publishAgentEvent(ctx context.Context, name string, actio
 // Agents reference a user through their owner attribute and an agent type through their type, both
 // of which live on the agent entity rather than in the inbound-client store, so these dependencies
 // are resolved separately. All other reference types, and the agent types an agent allows to sign in,
-// are resolved via the inbound-client store, which decides what is tracked. An agent type target is
+// are resolved via the inbound-client store, which decides what is tracked. A theme or layout an agent
+// uses blocks its delete, since the agent's update refuses one that is gone. An agent type target is
 // named by its handle, which is what agents hold, while the dependencies reported for it carry the
 // agents' IDs. The number of referencing entities is bounded by MaxCompositeStoreRecords.
 func (s *agentService) GetResourceDependencies(
@@ -1785,6 +1786,8 @@ func (s *agentService) GetResourceDependencies(
 		return s.getAgentTypeUsages(ctx, id)
 	case resourcedependency.ResourceTypeOU:
 		return s.getAgentsInOU(ctx, id)
+	case resourcedependency.ResourceTypeTheme, resourcedependency.ResourceTypeLayout:
+		return s.getAgentsByReference(ctx, resourceType, id, resourcedependency.BehaviorRestrict)
 	}
 	return s.getAgentsByReference(ctx, resourceType, id, resourcedependency.BehaviorFallback)
 }

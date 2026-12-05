@@ -444,9 +444,10 @@ func (ls *layoutMgtService) deleteLayout(ctx context.Context, id string) *tidcom
 		return errLayoutNotFoundNoop
 	}
 
-	// A layout can be deleted even while applications reference it: those applications keep their
-	// reference and fall back to the system default layout at read time (see the design resolve
-	// service). References are surfaced informationally through GetLayoutUsages.
+	if svcErr := ls.refuseInUse(ctx, id); svcErr != nil {
+		return svcErr
+	}
+
 	if err := ls.layoutMgtStore.DeleteLayout(ctx, id); err != nil {
 		ls.logger.Error(ctx, "Failed to delete layout", log.String("id", id), log.Error(err))
 		return &tidcommon.InternalServerError
@@ -480,6 +481,30 @@ func (ls *layoutMgtService) IsLayoutExist(ctx context.Context, id string) (bool,
 	}
 
 	return exists, nil
+}
+
+// refuseInUse refuses deleting a layout while a resource uses it, or when its usages cannot be determined.
+func (ls *layoutMgtService) refuseInUse(ctx context.Context, id string) *tidcommon.ServiceError {
+	if ls.dependencyRegistry == nil {
+		ls.logger.Error(ctx, "Dependency registry not set; refusing to delete layout", log.String("id", id))
+		return &tidcommon.InternalServerError
+	}
+	deps, err := ls.dependencyRegistry.GetDependencies(ctx, resourcedependency.ResourceTypeLayout, id)
+	if err != nil {
+		ls.logger.Error(ctx, "Failed to get layout usages", log.String("id", id), log.Error(err))
+		return &tidcommon.InternalServerError
+	}
+	if deps == nil || deps.TotalResults == nil {
+		ls.logger.Error(ctx, "Layout usages unavailable; refusing to delete", log.String("id", id))
+		return &tidcommon.InternalServerError
+	}
+	blocking := resourcedependency.BlockingUsages(deps)
+	if len(blocking) == 0 {
+		return nil
+	}
+	return ErrorLayoutInUse.WithParams(map[string]string{
+		"dependencies": resourcedependency.SummarizeBlockingUsages(blocking),
+	})
 }
 
 // SetDependencyRegistry injects the dependency registry. Called by servicemanager after the

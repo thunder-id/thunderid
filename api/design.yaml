@@ -280,10 +280,9 @@ paths:
         - Themes
       summary: Delete theme
       description: |
-        Delete a theme configuration. A theme can be deleted even while applications
-        or agents still reference it; those consumers keep their reference and resolve
-        it to the system default theme at read time. Use the usages endpoint to inspect
-        references before deleting.
+        Delete a theme configuration. A theme that applications or agents still use is not
+        deleted: the request fails with `409` (`THM-1021`) until it is removed from them. Use the
+        usages endpoint to see what uses it.
       parameters:
         - $ref: '#/components/parameters/idPathParam'
       responses:
@@ -323,6 +322,20 @@ paths:
                 description:
                   key: "theme.error.not_found_description"
                   defaultValue: "The requested theme configuration was not found"
+        "409":
+          description: 'Conflict: Applications or agents still use the theme'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "THM-1021"
+                message:
+                  key: "theme.error.in_use"
+                  defaultValue: "Theme in use"
+                description:
+                  key: "theme.error.in_use_description"
+                  defaultValue: "The theme cannot be deleted because 1 application(s) use it. Remove it from them first."
         "500":
           $ref: '#/components/responses/InternalServerError'
 
@@ -333,11 +346,11 @@ paths:
       summary: Get theme usages
       description: |
         Returns the resources that reference this theme, aggregated across all
-        resource types. This endpoint is informational only — it drives the
-        pre-delete confirmation dialog in the UI and does not gate deletion on the server.
+        resource types. It drives the pre-delete confirmation dialog in the UI.
 
         Each usage entry includes a `behaviorOnDelete` field describing what happens
         to the referencing resource if the theme is deleted:
+        - `restrict`: the theme cannot be deleted while the resource uses it.
         - `fallback`: the reference is kept as-is and resolved to the system default theme at read time.
         - `cascade`: the resource is permanently deleted along with the theme.
 
@@ -365,15 +378,15 @@ paths:
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000001"
                     displayName: "Customer Portal"
-                    behaviorOnDelete: fallback
+                    behaviorOnDelete: restrict
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000002"
                     displayName: "Admin Console"
-                    behaviorOnDelete: fallback
+                    behaviorOnDelete: restrict
                   - resourceType: agent
                     id: "a1b2c3d4-0000-0000-0000-000000000003"
                     displayName: "Support Agent"
-                    behaviorOnDelete: fallback
+                    behaviorOnDelete: restrict
         "400":
           $ref: '#/components/responses/BadRequest'
         "401":
@@ -763,10 +776,9 @@ paths:
         - Layouts
       summary: Delete layout
       description: |
-        Delete a layout configuration. A layout can be deleted even while applications
-        or agents still reference it; those consumers keep their reference and resolve
-        it to the system default layout at read time. Use the usages endpoint to inspect
-        references before deleting.
+        Delete a layout configuration. A layout that applications or agents still use is not
+        deleted: the request fails with `409` (`LAY-1022`) until it is removed from them. Use the
+        usages endpoint to see what uses it.
       parameters:
         - $ref: '#/components/parameters/idPathParam'
       responses:
@@ -806,6 +818,20 @@ paths:
                 description:
                   key: "layout.error.not_found_description"
                   defaultValue: "The requested layout configuration was not found"
+        "409":
+          description: 'Conflict: Applications or agents still use the layout'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "LAY-1022"
+                message:
+                  key: "layout.error.in_use"
+                  defaultValue: "Layout in use"
+                description:
+                  key: "layout.error.in_use_description"
+                  defaultValue: "The layout cannot be deleted because 1 application(s) use it. Remove it from them first."
         "500":
           $ref: '#/components/responses/InternalServerError'
 
@@ -816,11 +842,11 @@ paths:
       summary: Get layout usages
       description: |
         Returns the resources that reference this layout, aggregated across all
-        resource types. This endpoint is informational only — it drives the
-        pre-delete confirmation dialog in the UI and does not gate deletion on the server.
+        resource types. It drives the pre-delete confirmation dialog in the UI.
 
         Each usage entry includes a `behaviorOnDelete` field describing what happens
         to the referencing resource if the layout is deleted:
+        - `restrict`: the layout cannot be deleted while the resource uses it.
         - `fallback`: the reference is kept as-is and resolved to the system default layout at read time.
         - `cascade`: the resource is permanently deleted along with the layout.
 
@@ -847,11 +873,11 @@ paths:
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000001"
                     displayName: "Customer Portal"
-                    behaviorOnDelete: fallback
+                    behaviorOnDelete: restrict
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000002"
                     displayName: "Admin Console"
-                    behaviorOnDelete: fallback
+                    behaviorOnDelete: restrict
         "400":
           $ref: '#/components/responses/BadRequest'
         "401":
@@ -1197,10 +1223,11 @@ components:
           type: string
           description: |
             What happens to this resource when the target resource is deleted.
+            - `restrict`: the target cannot be deleted while this resource uses it.
             - `fallback`: the reference is kept and resolved to the system default at read time.
             - `cascade`: the resource is permanently deleted.
-          enum: [fallback, cascade]
-          example: fallback
+          enum: [restrict, fallback, cascade]
+          example: restrict
 
     ResourceUsagesSummary:
       type: object

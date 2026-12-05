@@ -99,7 +99,7 @@ export interface ThemeUsage {
   resourceType: string;
   id: string;
   displayName: string;
-  behaviorOnDelete: 'fallback' | 'cascade';
+  behaviorOnDelete: 'fallback' | 'cascade' | 'restrict';
 }
 
 /**
