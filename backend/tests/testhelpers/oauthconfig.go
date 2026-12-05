@@ -23,7 +23,7 @@ func OAuthConfig() oauthconfig.Config {
 		},
 		OAuth: engineconfig.OAuthConfig{
 			RefreshToken: engineconfig.RefreshTokenConfig{
-				RenewOnGrant:   false,
+				RenewOnGrant:   new(false),
 				ValidityPeriod: 86400,
 			},
 			AuthorizationCode: engineconfig.AuthorizationCodeConfig{

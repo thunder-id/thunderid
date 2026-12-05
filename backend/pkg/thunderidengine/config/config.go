@@ -334,11 +334,19 @@ type AuthClassConfig struct {
 
 // RefreshTokenConfig holds the refresh token configuration details.
 type RefreshTokenConfig struct {
-	RenewOnGrant bool `yaml:"renew_on_grant"           json:"renew_on_grant"`
+	// RenewOnGrant uses a pointer so an explicit false in deployment.yaml overrides the
+	// default.json default of true; a nil pointer means "not set" and keeps the default.
+	RenewOnGrant *bool `yaml:"renew_on_grant"           json:"renew_on_grant"`
 	// RevokePreviousOnRenew uses a pointer so an explicit false in deployment.yaml overrides
 	// the default.json default of true; a nil pointer means "not set" and keeps the default.
 	RevokePreviousOnRenew *bool `yaml:"revoke_previous_on_renew" json:"revoke_previous_on_renew"`
 	ValidityPeriod        int64 `yaml:"validity_period"          json:"validity_period"`
+}
+
+// RenewOnGrantEnabled reports whether a new refresh token is issued on each refresh grant,
+// defaulting to false when unset (an explicit default lives in default.json).
+func (c RefreshTokenConfig) RenewOnGrantEnabled() bool {
+	return c.RenewOnGrant != nil && *c.RenewOnGrant
 }
 
 // RevokePreviousOnRenewEnabled reports whether the previous refresh token is revoked on renewal,
