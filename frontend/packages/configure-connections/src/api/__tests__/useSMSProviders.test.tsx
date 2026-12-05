@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import ConnectionQueryKeys from '../../constants/query-keys';
 import type {ConnectionInstance, ConnectionListResponse} from '../../models/connection';
@@ -21,16 +22,6 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
 });
 
 // Mock useThunderID
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({
-    http: {
-      request: mockHttpRequest,
-    },
-  }),
-}));
-
 /** Builds a GET /connections envelope response for the mock HTTP client. */
 const connectionsResponse = (connections: ConnectionInstance[]): {data: ConnectionListResponse} => ({
   data: {totalResults: connections.length, startIndex: 1, count: connections.length, connections, links: []},

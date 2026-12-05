@@ -2,15 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {act, renderHook, waitFor} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import AuthorizationDetailTypeQueryKeys from '../../constants/authorization-detail-type-query-keys';
 import type {AuthorizationDetailType, AuthorizationDetailTypeRequest} from '../../models/authorization-detail-type';
 import useCreateAuthorizationDetailType from '../useCreateAuthorizationDetailType';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 const mockShowToast = vi.fn();
 vi.mock('@thunderid/contexts', async (importOriginal) => {

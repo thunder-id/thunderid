@@ -3,17 +3,13 @@
 
 import {QueryClient} from '@tanstack/react-query';
 import {waitFor, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import UserTypeQueryKeys from '../../constants/userTypeQueryKeys';
 import type {ApiUserType, UserTypeListResponse} from '../../types/user-types';
 import useGetUserTypeAttributes from '../useGetUserTypeAttributes';
 
-const mockHttpRequest = vi.fn();
 const mockLoggerWarn = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 vi.mock('@thunderid/logger/react', () => ({
   useLogger: () => ({

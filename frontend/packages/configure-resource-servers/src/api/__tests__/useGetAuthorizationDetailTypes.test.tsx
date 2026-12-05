@@ -3,14 +3,10 @@
 
 import {waitFor} from '@testing-library/react';
 import {renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {AuthorizationDetailTypeListResponse} from '../../models/authorization-detail-type';
 import useGetAuthorizationDetailTypes from '../useGetAuthorizationDetailTypes';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 vi.mock('@thunderid/contexts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/contexts')>();
