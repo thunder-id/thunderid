@@ -15968,8 +15968,8 @@ packages:
     peerDependencies:
       webpack: 5.105.0
 
-  websocket-driver@0.8.2:
-    resolution: {integrity: sha512-ibgpDbtuNYeh1AAm5iJvtGDMKMFGytmQ5wT7Ti6idUI/qbuITYxkyrHVEYNpl58VBbjvlGz3eNFKStiuZGuLNg==}
+  websocket-driver@0.8.3:
+    resolution: {integrity: sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==}
     engines: {node: '>=0.10.0'}
 
   websocket-extensions@0.3.0:
@@ -24410,7 +24410,7 @@ snapshots:
 
   faye-websocket@0.11.4:
     dependencies:
-      websocket-driver: 0.8.2
+      websocket-driver: 0.8.3
 
   fdir@6.5.0(picomatch@4.0.4):
     optionalDependencies:
@@ -28412,7 +28412,7 @@ snapshots:
     dependencies:
       faye-websocket: 0.11.4
       uuid: 11.1.1
-      websocket-driver: 0.8.2
+      websocket-driver: 0.8.3
 
   sort-css-media-queries@2.2.0: {}
 
@@ -29395,7 +29395,7 @@ snapshots:
       webpack: 5.105.0(@swc/core@1.16.21(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier-terser@7.2.0)(lightningcss@1.32.0)(postcss@8.5.23)(uglify-js@3.19.3)
       wrap-ansi: 7.0.0
 
-  websocket-driver@0.8.2:
+  websocket-driver@0.8.3:
     dependencies:
       http-parser-js: 0.5.10
       safe-buffer: 5.2.1
