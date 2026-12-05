@@ -77,6 +77,8 @@ Call `DELETE /sessions/<session-id>` to revoke one session, or `DELETE /sessions
 </TabItem>
 </Tabs>
 
+The audit log records sessions as they start and end. A sign-in that records a direct session or establishes an SSO session writes `session.create`, and one that joins an existing SSO session writes none. A sign-out or a revocation writes `session.terminate` once for each application in the session, with the `trigger` that ended it, such as `sign_out` or `session_revocation`, the application as `participant`, and its `credentials`, `revoked` or `none_held`. An application taken out of a session because it was deleted writes `session.participant.remove`, and a session it leaves with no application ends, with one `session.terminate` that names none. Each application in a session that ends also gets `session.participant.notify`, with whether it was told: `delivered`, `failed` or `not_supported`, which every application gets while back-channel logout is turned off. A session that expires writes nothing. The events name the session by its ID, and never record its device details or a token.
+
 ## Organization Units
 
 One session can hold applications from more than one organization unit. For example, a user who switches organization in an application shared between two units stays in the same session, and the application appears once for each unit, with its `ouId`.
