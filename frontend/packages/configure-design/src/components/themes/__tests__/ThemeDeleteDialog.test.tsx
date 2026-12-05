@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
+import {useGetThemeUsages} from '@thunderid/design';
 import {fireEvent, render, screen, waitFor} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import ThemeDeleteDialog from '../ThemeDeleteDialog';
@@ -29,6 +30,9 @@ describe('ThemeDeleteDialog', () => {
     mockReset.mockReset();
     mockUseDeleteTheme.isPending = false;
     mockUseDeleteTheme.isError = false;
+    vi.mocked(useGetThemeUsages).mockReturnValue({data: undefined, isLoading: false} as unknown as ReturnType<
+      typeof useGetThemeUsages
+    >);
   });
 
   describe('Rendering', () => {
@@ -85,6 +89,23 @@ describe('ThemeDeleteDialog', () => {
   });
 
   describe('Delete behaviour', () => {
+    it('lists the resources using the theme and disables delete while it is in use', () => {
+      vi.mocked(useGetThemeUsages).mockReturnValue({
+        data: {
+          totalResults: 1,
+          count: 1,
+          summary: {application: 1},
+          usages: [{resourceType: 'application', id: 'app-1', displayName: 'Shop', behaviorOnDelete: 'restrict'}],
+        },
+        isLoading: false,
+      } as unknown as ReturnType<typeof useGetThemeUsages>);
+
+      render(<ThemeDeleteDialog open themeId="theme-1" themeName="My Theme" onClose={vi.fn()} />);
+
+      expect(screen.getByText('Shop')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Delete'})).toBeDisabled();
+    });
+
     it('calls mutate with the themeId when delete is confirmed', async () => {
       const user = userEvent.setup();
       render(<ThemeDeleteDialog open themeId="theme-abc" themeName="My Theme" onClose={vi.fn()} />);

@@ -4139,8 +4139,9 @@ func (ts *ApplicationAPITestSuite) TestApplicationUpdateWithInvalidThemeAndLayou
 	ts.Assert().Equal("APP-1026", errResp["code"])
 }
 
-// TestThemeAndLayoutCannotDeleteWhenAssociatedWithApplication tests that theme/layout cannot be deleted when associated with an application
-func (ts *ApplicationAPITestSuite) TestThemeAndLayoutDeletableWhenAssociatedWithApplication() {
+// TestThemeAndLayoutCannotBeDeletedWhenAssociatedWithApplication tests that a theme or layout an
+// application uses cannot be deleted, and stays in place.
+func (ts *ApplicationAPITestSuite) TestThemeAndLayoutCannotBeDeletedWhenAssociatedWithApplication() {
 	// Create a theme configuration
 	themePreferences := []byte(`{
 		"activeColorScheme": "dark",
@@ -4191,31 +4192,19 @@ func (ts *ApplicationAPITestSuite) TestThemeAndLayoutDeletableWhenAssociatedWith
 
 	client := testutils.GetHTTPClient()
 
-	// Deleting the theme while associated with an application succeeds; the application falls back
-	// to the default theme at read time.
-	ts.Require().NoError(deleteThemeForTest(themeID))
+	for _, refused := range []struct{ resourceType, id, code string }{
+		{"theme", themeID, "THM-1021"}, {"layout", layoutID, "LAY-1022"}} {
+		item, err := testutils.DeleteImportedResourceOutcome(refused.resourceType, refused.id)
+		ts.Require().NoError(err)
+		ts.Assert().Equal(refused.code, item.Code, "a %s an application uses was deleted", refused.resourceType)
 
-	// Deleting the layout while associated with an application succeeds similarly.
-	ts.Require().NoError(deleteLayoutForTest(layoutID))
-
-	// The theme and layout are gone.
-	themeGetReq, err := http.NewRequest("GET", testServerURL+"/design/themes/"+themeID, nil)
-	ts.Require().NoError(err)
-	themeGetResp, err := client.Do(themeGetReq)
-	ts.Require().NoError(err)
-	themeGetResp.Body.Close()
-	ts.Assert().Equal(http.StatusNotFound, themeGetResp.StatusCode)
-
-	layoutGetReq, err := http.NewRequest("GET", testServerURL+"/design/layouts/"+layoutID, nil)
-	ts.Require().NoError(err)
-	layoutGetResp, err := client.Do(layoutGetReq)
-	ts.Require().NoError(err)
-	layoutGetResp.Body.Close()
-	ts.Assert().Equal(http.StatusNotFound, layoutGetResp.StatusCode)
-
-	// The application remains retrievable after its theme and layout are removed.
-	_, err = getApplicationByID(appID)
-	ts.Require().NoError(err)
+		getReq, err := http.NewRequest("GET", testServerURL+"/design/"+refused.resourceType+"s/"+refused.id, nil)
+		ts.Require().NoError(err)
+		getResp, err := client.Do(getReq)
+		ts.Require().NoError(err)
+		getResp.Body.Close()
+		ts.Assert().Equal(http.StatusOK, getResp.StatusCode)
+	}
 }
 
 // TestApplicationWithAllowedUserTypes tests creating an application with valid allowed_user_types

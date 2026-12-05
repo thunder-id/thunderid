@@ -5936,7 +5936,8 @@ const translations = {
     'themes.delete.error': 'Failed to delete theme. Please try again.',
     'themes.delete.usages.loading': 'Checking affected resources…',
     'themes.delete.usages.none': 'No applications are currently using this theme.',
-    'themes.delete.usages.title': 'The following applications will revert to the default theme:',
+    'themes.delete.usages.title':
+      'This theme cannot be deleted while these resources use it. Remove it from them first:',
     'themes.delete.usages.more': '+{{count}} more',
     'layouts.section.title': 'Layouts',
     'layouts.errors.create_failed.message': 'Failed to create layout. Please try again.',

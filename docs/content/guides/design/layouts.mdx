@@ -84,7 +84,7 @@ curl -X DELETE https://localhost:8090/design/layouts/{id} \
 ```
 
 :::warning
-You cannot delete a layout that is currently assigned to an application. Remove the layout from all applications before deleting it.
+You cannot delete a layout that an application or agent uses. The request fails with `409` (`LAY-1022`). Remove the layout from them before deleting it.
 :::
 
 ## Layouts in Projects

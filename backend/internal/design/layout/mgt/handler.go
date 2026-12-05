@@ -251,7 +251,7 @@ func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.S
 		switch svcErr.Code {
 		case ErrorLayoutNotFound.Code:
 			statusCode = http.StatusNotFound
-		case ErrorLayoutAlreadyExists.Code:
+		case ErrorLayoutAlreadyExists.Code, ErrorLayoutInUse.Code:
 			statusCode = http.StatusConflict
 		case tidcommon.ErrorUnauthorized.Code:
 			statusCode = http.StatusForbidden

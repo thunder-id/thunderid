@@ -4577,7 +4577,7 @@ func (suite *ServiceTestSuite) TestGetResourceDependencies_Success() {
 	assert.NoError(suite.T(), err)
 	require.Len(suite.T(), result, 2)
 	assert.Equal(suite.T(), resourcedependency.ResourceTypeApplication, result[0].ResourceType)
-	assert.Equal(suite.T(), resourcedependency.BehaviorFallback, result[0].BehaviorOnDelete)
+	assert.Equal(suite.T(), resourcedependency.BehaviorRestrict, result[0].BehaviorOnDelete)
 	assert.Equal(suite.T(), "app-1", result[0].ID)
 	assert.Equal(suite.T(), "Portal App", result[0].DisplayName)
 	assert.Equal(suite.T(), "app-2", result[1].ID)

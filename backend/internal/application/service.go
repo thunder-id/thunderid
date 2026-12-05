@@ -1342,10 +1342,10 @@ func clientIDFromEntity(e *providers.Entity) (string, error) {
 // GetResourceDependencies returns the applications that reference the resource identified
 // by (resourceType, id). It implements the resourcedependency.Provider interface. The
 // inbound-client store resolves which reference types are tracked. An application falls back from
-// a reference it loses, except from an agent type it allows: a deleted handle could be recreated
-// in another organization unit and inherit the allowance, so that reference blocks the delete. The
-// number of referencing entities is bounded by MaxCompositeStoreRecords (the inbound-client store
-// limit).
+// a reference it loses, except from an agent type it allows, since a deleted handle could be recreated
+// in another organization unit and inherit the allowance, and from its theme or layout, which its
+// update refuses once gone: those references block the delete. The number of referencing entities is
+// bounded by MaxCompositeStoreRecords (the inbound-client store limit).
 func (as *applicationService) GetResourceDependencies(
 	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
 	if resourceType == resourcedependency.ResourceTypeOU {
@@ -1368,7 +1368,9 @@ func (as *applicationService) GetResourceDependencies(
 	}
 
 	behavior := resourcedependency.BehaviorFallback
-	if resourceType == resourcedependency.ResourceTypeAgentType {
+	switch resourceType {
+	case resourcedependency.ResourceTypeAgentType, resourcedependency.ResourceTypeTheme,
+		resourcedependency.ResourceTypeLayout:
 		behavior = resourcedependency.BehaviorRestrict
 	}
 	usages := make([]resourcedependency.ResourceDependency, 0, len(entities))

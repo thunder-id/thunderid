@@ -267,26 +267,30 @@ func (suite *ResolveAPITestSuite) TestResolveDesign_OnlyLayout() {
 	suite.Empty(resolved.Theme)
 }
 
-// Test Resolve Design - Referenced Theme Deleted
-// Deleting a theme an application still references is allowed; resolve degrades to omitting the
-// theme (falling back to the default) instead of failing.
-func (suite *ResolveAPITestSuite) TestResolveDesign_ReferencedThemeDeleted() {
-	themeID := suite.createResolveTheme("resolve-theme-deleted")
-	layoutID := suite.createResolveLayout("resolve-theme-deleted")
-	defer suite.deleteDesignResource(layoutBasePath, layoutID)
+// Test Resolve Design - Referenced Theme And Layout Cannot Be Deleted
+// Deleting a theme or layout an application still uses is refused, so the application keeps resolving
+// them. Once the application is gone, both can be deleted.
+func (suite *ResolveAPITestSuite) TestResolveDesign_ReferencedThemeAndLayoutCannotBeDeleted() {
+	themeID := suite.createResolveTheme("resolve-theme-in-use")
+	layoutID := suite.createResolveLayout("resolve-theme-in-use")
+	appID := suite.createResolveApplication("Resolve Theme In Use", themeID, layoutID)
 
-	appID := suite.createResolveApplication("Resolve Theme Deleted", themeID, layoutID)
-	defer suite.deleteResolveApplication(appID)
-
-	suite.deleteDesignResource(themeBasePath, themeID)
+	for _, refused := range []struct{ resourceType, id, code string }{
+		{"theme", themeID, "THM-1021"}, {"layout", layoutID, "LAY-1022"}} {
+		item, err := testutils.DeleteImportedResourceOutcome(refused.resourceType, refused.id)
+		suite.Require().NoError(err)
+		suite.Equal(refused.code, item.Code, "a %s an application uses was deleted", refused.resourceType)
+	}
 
 	resolved, statusCode, err := suite.resolveDesign("APP", appID)
 	suite.Require().NoError(err)
 	suite.Equal(http.StatusOK, statusCode)
-
-	suite.Empty(resolved.Theme)
-	suite.Require().NotEmpty(resolved.Layout)
+	suite.JSONEq(string(testTheme), string(resolved.Theme))
 	suite.JSONEq(string(testLayout), string(resolved.Layout))
+
+	suite.Require().NoError(testutils.DeleteApplication(appID))
+	suite.deleteDesignResource(themeBasePath, themeID)
+	suite.deleteDesignResource(layoutBasePath, layoutID)
 }
 
 // Test Resolve Design - Lowercase Type Is Accepted

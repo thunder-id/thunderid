@@ -171,36 +171,6 @@ func (suite *InboundClientValidationSuite) TestUpdateToUnknownLayoutIsRejected()
 	suite.Equal("APP-1027", suite.errorCode(updateBody))
 }
 
-// TestDeletingReferencedLayoutThenUpdatingIsRejected pins that a dangling reference cannot be
-// re-saved: layouts may be deleted while referenced, but a later update revalidates the FK.
-func (suite *InboundClientValidationSuite) TestDeletingReferencedLayoutThenUpdatingIsRejected() {
-	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	throwawayLayoutID := suite.createDesignResource("/design/layouts", map[string]interface{}{
-		"handle":      "inbound-client-throwaway-" + suffix,
-		"displayName": "Throwaway Layout",
-		"layout":      map[string]interface{}{"type": "centered"},
-	})
-
-	status, body := suite.createApplication(map[string]interface{}{
-		"name":     suite.appName("dangling-layout"),
-		"layoutId": throwawayLayoutID,
-	})
-	suite.Require().Equal(http.StatusCreated, status, "body: %s", body)
-
-	appID := suite.idOf(body)
-	defer suite.deleteApplication(appID)
-
-	suite.deleteDesignResource("/design/layouts", throwawayLayoutID)
-
-	updateStatus, updateBody := suite.updateApplication(appID, map[string]interface{}{
-		"name":     suite.appName("dangling-layout"),
-		"layoutId": throwawayLayoutID,
-	})
-
-	suite.Equal(http.StatusBadRequest, updateStatus)
-	suite.Equal("APP-1027", suite.errorCode(updateBody))
-}
-
 // Allowed user type validation (APP-1025) is covered by the application suite, on create, on
 // update, and for a mixed valid/invalid list; it is deliberately not repeated here.
 
