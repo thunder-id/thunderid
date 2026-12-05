@@ -24,6 +24,8 @@ When users authenticate with an application that requires specific profile attri
 
 Attribute consent requirements are driven by the requested attributes during application configuration. If an application requires specific user attributes (e.g., username, email), the user will be asked to grant consent before the login process completes.
 
+Only attributes the user actually holds are included in the prompt, and attributes the user has already consented to are not prompted again, except where <ProductName /> [asks for consent every time](#configure-validity-period-for-granted-consent). Requested attributes that are not present in the user's profile are omitted, so if the profile holds no attributes, no attribute consent is prompted. Attributes that <ProductName /> derives from the authenticated user context, such as user type, organization unit, groups, and roles, count as present when that context exists. Where the attribute set cannot be determined, for example, when the attributes cannot be loaded from the provider, profile filtering is skipped and every requested attribute without active consent is prompted for.
+
 ## Configuring Consent in Flows
 
 The **User Consent** widget adds a pre-wired consent executor and consent screen and connects them into your flow automatically:
