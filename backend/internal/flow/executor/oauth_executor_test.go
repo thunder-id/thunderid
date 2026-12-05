@@ -172,6 +172,34 @@ func assertIDPRetrievalFailsClosed(t *testing.T, authnProvider *managermock.Auth
 	idpService.AssertExpectations(t)
 }
 
+// runWithUnreadableSignedInUser runs processResponse for a flow that already holds a user whose attributes
+// the read fails with readErr, and asserts the federated sign-in never runs.
+func runWithUnreadableSignedInUser(t *testing.T, authnProvider *managermock.AuthnProviderManagerMock,
+	processResponse func(*providers.NodeContext, *providers.ExecutorResponse) error,
+	readErr *tidcommon.ServiceError) (*providers.ExecutorResponse, error) {
+	t.Helper()
+	ctx := &providers.NodeContext{
+		ExecutionID:    "flow-123",
+		FlowType:       providers.FlowTypeAuthentication,
+		UserInputs:     map[string]string{"code": "auth_code_123"},
+		NodeProperties: map[string]interface{}{"idpId": "idp-123"},
+	}
+	execResp := &providers.ExecutorResponse{
+		AdditionalData: make(map[string]string),
+		RuntimeData:    make(map[string]string),
+		AuthUser:       newOAuthAuthenticatedUser(),
+	}
+	expectEntityReferenceResolved(authnProvider, newOAuthAuthenticatedUser())
+	authnProvider.On("GetUserAttributes", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, (*providers.AttributesResponse)(nil), readErr)
+
+	err := processResponse(ctx, execResp)
+
+	authnProvider.AssertNotCalled(t, "AuthenticateUser", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
+	return execResp, err
+}
+
 func newOAuthAuthenticatedUser() providers.AuthUser {
 	var authUser providers.AuthUser
 	_ = authUser.UnmarshalJSON([]byte(`{"default":{"entityReferenceToken":"tok","attributeToken":"tok"}}`))
@@ -313,8 +341,9 @@ func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_EmailMismatch_F
 	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{
-			"sub":   "user-sub-123",
-			"email": "authenticated@example.com",
+			"sub":                              "user-sub-123",
+			"email":                            "authenticated@example.com",
+			authnprovidercm.ClaimSessionValues: &authnprovidercm.SessionValues{RoleIDs: []string{"role-1"}},
 		}, (*tidcommon.ServiceError)(nil))
 
 	suite.mockIDPService.On("GetIdentityProvider", mock.Anything, "idp-123").Return(&providers.IDPDTO{
@@ -329,6 +358,7 @@ func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_EmailMismatch_F
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), providers.ExecFailure, execResp.Status)
 	assert.Equal(suite.T(), ErrInvalidFederatedUser.Error.DefaultValue, execResp.Error.Error.DefaultValue)
+	assert.NotContains(suite.T(), execResp.RuntimeData, common.RuntimeKeySessionRoleIDs)
 	suite.mockAuthnProvider.AssertExpectations(suite.T())
 }
 
@@ -373,6 +403,22 @@ func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_SubMismatch_Fai
 func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_IDPRetrievalFails_FailsClosed() {
 	assertIDPRetrievalFailsClosed(suite.T(), suite.mockAuthnProvider, suite.mockIDPService,
 		suite.executor.ProcessAuthFlowResponse)
+}
+
+func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_AttributeReadClientError_FailsStep() {
+	execResp, err := runWithUnreadableSignedInUser(suite.T(), suite.mockAuthnProvider,
+		suite.executor.ProcessAuthFlowResponse, &authnprovidermgr.ErrorGetAttributesClientError)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, execResp.Status)
+	suite.Equal(&ErrAttributeRetrievalFailed, execResp.Error)
+}
+
+func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_AttributeReadServerError_ReturnsError() {
+	_, err := runWithUnreadableSignedInUser(suite.T(), suite.mockAuthnProvider,
+		suite.executor.ProcessAuthFlowResponse, &tidcommon.InternalServerError)
+
+	suite.EqualError(err, "failed to read the signed-in user's attributes: "+tidcommon.InternalServerError.Code)
 }
 
 func (suite *OAuthExecutorTestSuite) TestBuildAuthorizeFlow_BuildURLClientError() {

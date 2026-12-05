@@ -4,6 +4,8 @@
 package federated
 
 import (
+	"strings"
+
 	"github.com/thunder-id/thunderid/tests/integration/flow/common"
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
@@ -101,11 +103,45 @@ func emailThenSignInFlow(handle, idpID string) testutils.Flow {
 	}
 }
 
-// signInAfterPassword signs username in with the password of a linked local user and then signs in at the identity provider
-// as sub, returning the step the federated callback leads to.
-func (s *FederatedMappingSuite) signInAfterPassword(appID, username, sub string) *common.FlowStep {
+// passwordThenSignInAuthorizedFlow is passwordThenSignInFlow over OIDC with an authorization check
+// before the assertion. A refused federated sign-in fails into a prompt whose action goes on to the
+// same check.
+func passwordThenSignInAuthorizedFlow(handle, idpID string) testutils.Flow {
+	flow := passwordThenSignInFlow(handle, idpID, "OIDCAuthExecutor")
+	nodes := flow.Nodes.([]map[string]interface{})
+	for _, node := range nodes {
+		if node["id"] == "federated_auth" {
+			node["onSuccess"] = "authorization_check"
+			node["onFailure"] = "prompt_after_refusal"
+		}
+	}
+	flow.Nodes = append(nodes,
+		map[string]interface{}{
+			"id":   "prompt_after_refusal",
+			"type": "PROMPT",
+			"prompts": []map[string]interface{}{
+				{
+					"inputs": []map[string]interface{}{},
+					"action": map[string]interface{}{"ref": "action_continue", "nextNode": "authorization_check"},
+				},
+			},
+		},
+		map[string]interface{}{
+			"id":        "authorization_check",
+			"type":      "TASK_EXECUTION",
+			"executor":  map[string]interface{}{"name": "AuthorizationExecutor"},
+			"onSuccess": "auth_assert",
+		})
+	return flow
+}
+
+// signInAfterPassword starts the flow with inputs, signs username in with the password of a linked local
+// user and then signs in at the identity provider as sub, returning the step the federated callback
+// leads to.
+func (s *FederatedMappingSuite) signInAfterPassword(appID, username, sub string,
+	inputs map[string]string) *common.FlowStep {
 	s.T().Helper()
-	step, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
+	step, err := common.InitiateAuthenticationFlow(appID, false, inputs, "")
 	s.Require().NoError(err, "failed to initiate the authentication flow")
 	step, err = common.CompleteFlow(step.ExecutionID,
 		map[string]string{"username": username, "password": linkPassword}, "action_credentials",
@@ -138,7 +174,7 @@ func (s *FederatedMappingSuite) TestSignInAfterPasswordAsTheSameUserCompletes() 
 		passwordThenSignInFlow("auth_flow_fed_pwd_same", s.idpID, "OIDCAuthExecutor"), "fed_pwd_same")
 	user := s.knownOIDCIdentity()
 
-	step := s.signInAfterPassword(appID, user.Email, user.Sub)
+	step := s.signInAfterPassword(appID, user.Email, user.Sub, nil)
 
 	s.Equal("COMPLETE", step.FlowStatus, "got %+v %+v", step, step.Error)
 	s.NotEmpty(step.Assertion, "a completed authentication should carry an assertion")
@@ -153,7 +189,7 @@ func (s *FederatedMappingSuite) TestSignInAfterPasswordWithAnotherEmailIsRejecte
 	user.Email = "other-" + user.Email
 	s.mockOIDC.AddUser(user)
 
-	s.assertRejectedAsAnotherIdentity(s.signInAfterPassword(appID, username, user.Sub))
+	s.assertRejectedAsAnotherIdentity(s.signInAfterPassword(appID, username, user.Sub, nil))
 }
 
 // The generic OAuth executor applies the same comparison.
@@ -163,7 +199,40 @@ func (s *FederatedMappingSuite) TestOAuthSignInAfterPasswordWithAnotherEmailIsRe
 	user := s.knownOAuthIdentity()
 	s.mockOAuth.AddUser(&testutils.OAuthUserInfo{Sub: user.Sub, Email: "other-" + user.Email, Name: "OAuth User"})
 
-	s.assertRejectedAsAnotherIdentity(s.signInAfterPassword(appID, user.Email, user.Sub))
+	s.assertRejectedAsAnotherIdentity(s.signInAfterPassword(appID, user.Email, user.Sub, nil))
+}
+
+// A refused sign-in keeps nothing to the session, so a failure branch that goes on to authorize the user
+// who signed in with a password grants none of the role the refused account's mapping keeps for its session.
+func (s *FederatedMappingSuite) TestRefusedSignInGrantsNoSessionRoleOnFailure() {
+	const resource = "federated-authz-mapping-api"
+	refused := s.baseUser(s.nextSubject())
+	refused.Custom["groups"] = []interface{}{"platform-admins"}
+	config := authzMapping("groups", "", map[string][]testutils.AuthorizationTarget{
+		"platform-admins": {roleTarget(s.authzMappedRoleID)},
+	})
+	s.Require().Contains(s.authorizeFederated(config, refused, "read", resource), "read",
+		"the account's own sign-in should be granted the mapped role for its session")
+
+	email := s.nextSubject() + "@example.com"
+	userID := s.createLocalUser(map[string]interface{}{"username": email, "email": email, "password": linkPassword})
+	appID := s.createScenarioApp(
+		passwordThenSignInAuthorizedFlow("auth_flow_fed_pwd_refused_authz", s.idpID), "fed_pwd_refused_authz")
+
+	step := s.signInAfterPassword(appID, email, refused.Sub,
+		map[string]string{"requested_permissions": "read", "resource_server_identifier": resource})
+	s.Require().Equal("INCOMPLETE", step.FlowStatus,
+		"the refused sign-in should fail into the prompt, got %+v %+v", step, step.Error)
+	step, err := common.CompleteFlow(step.ExecutionID, nil, "action_continue", step.ChallengeToken)
+	s.Require().NoError(err, "failed to continue past the refused sign-in")
+
+	s.Require().Equal("COMPLETE", step.FlowStatus,
+		"the flow should go on to the authorization check, got %+v %+v", step, step.Error)
+	claims, err := testutils.DecodeJWT(step.Assertion)
+	s.Require().NoError(err, "failed to decode the assertion")
+	s.Equal(userID, claims.Sub, "the assertion should be issued for the user who signed in with a password")
+	authorized, _ := claims.Additional["authorized_permissions"].(string)
+	s.NotContains(strings.Fields(authorized), "read", "the refused account's session role should grant nothing")
 }
 
 // An email the user entered earlier in the flow has to match the email the identity provider asserts.

@@ -106,6 +106,11 @@ func (n *taskExecutionNode) Execute(ctx *providers.NodeContext) (*common.NodeRes
 	}
 
 	nodeResp := n.buildNodeResponse(execResp)
+	// A failed step keeps the flow's user, so an account the step matched before failing never reaches a
+	// later node, whether the failure forwards to onFailure or ends a called flow.
+	if nodeResp.Status == common.NodeStatusFailure {
+		nodeResp.AuthUser = ctx.AuthUser
+	}
 
 	// Set the next node ID based on execution outcome
 	if nodeResp.Status == common.NodeStatusComplete {
