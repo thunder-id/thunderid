@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -66,6 +67,55 @@ func (d *flowSharingDeclaration) Fields() []sharing.FieldDeclaration {
 			Default: &sharing.OverlayRule{Editable: true},
 		},
 	}
+}
+
+// OverlayValuesNaming lists the values organization unit ouID holds for the connection variables of flows that name
+// the connection connectionID, so the framework can delete them once the unit can no longer see the connection. Only a
+// connection is looked for: nothing else is a value a variable can take from another resource.
+//
+// The unit's own values are read first, and a flow is loaded only when one of them names the connection, since a unit
+// holds none for most flows.
+func (d *flowSharingDeclaration) OverlayValuesNaming(
+	ctx context.Context, rt sharing.ResourceType, connectionID, ouID string,
+) ([]sharing.OverlayValueRef, error) {
+	if rt != connection.ConnectionSharingType {
+		return nil, nil
+	}
+	held, err := d.sharingSvc.ListOverlayValuesForOU(security.WithRuntimeContext(ctx), FlowSharingType, ouID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the values saved by %s: %w", ouID, err)
+	}
+
+	naming := map[string][]string{}
+	for _, entry := range held {
+		if slices.Contains(entry.Value, connectionID) {
+			naming[entry.ResourceID] = append(naming[entry.ResourceID], entry.FieldKey)
+		}
+	}
+
+	var refs []sharing.OverlayValueRef
+	for flowID, keys := range naming {
+		flow, err := d.store.GetFlowByID(ctx, flowID)
+		if err != nil {
+			if errors.Is(err, errFlowNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		connectionKeys := map[string]struct{}{}
+		for _, def := range declaredVariables(flow) {
+			if def.Type == providers.InputTypeConnectionSelect {
+				connectionKeys[sharingKey(def.Identifier)] = struct{}{}
+			}
+		}
+		for _, key := range keys {
+			if _, isConnection := connectionKeys[key]; isConnection {
+				refs = append(refs, sharing.OverlayValueRef{
+					ResourceType: FlowSharingType, ResourceID: flowID, FieldKey: key})
+			}
+		}
+	}
+	return refs, nil
 }
 
 // OwningOUID returns the organization unit that owns a flow.

@@ -4221,6 +4221,79 @@ func (s *SharingVariablesTestSuite) TestOnlyConnectionVariablesAreCheckedForVisi
 	s.Nil(decl.ValidateMembers(context.Background(), flowIDVar, "variables.gone", "child-ou", []string{"x"}))
 }
 
+func (s *SharingVariablesTestSuite) TestAUnitLosingAConnectionLosesItsValuesNamingIt() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	noConnection := &providers.CompleteFlowDefinition{ID: "f-plain", Nodes: []providers.NodeDefinition{
+		{ID: "start", Type: "START", OnSuccess: "end"}, {ID: "end", Type: "END"}}}
+	s.sharing.EXPECT().ListOverlayValuesForOU(mock.Anything, FlowSharingType, "child-ou").
+		Return([]sharing.OverlayValueEntry{
+			{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-lost"}},
+			{ResourceID: flowIDVar, FieldKey: "variables.supportEmail", Value: []string{"c-lost"}},
+			{ResourceID: "f-plain", FieldKey: "variables.social", Value: []string{"c-lost"}},
+		}, nil)
+	s.store.EXPECT().GetFlowByID(mock.Anything, flowIDVar).Return(s.flow, nil)
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-plain").Return(noConnection, nil)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", "child-ou")
+
+	s.Require().NoError(err)
+	s.Equal([]sharing.OverlayValueRef{
+		{ResourceType: FlowSharingType, ResourceID: flowIDVar, FieldKey: "variables.social"},
+	}, refs, "only the unit's own value of a connection variable that names the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueNamingAnotherConnectionIsKept() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	s.sharing.EXPECT().ListOverlayValuesForOU(mock.Anything, FlowSharingType, "child-ou").
+		Return([]sharing.OverlayValueEntry{
+			{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-kept"}},
+		}, nil)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", "child-ou")
+
+	s.Require().NoError(err)
+	s.Empty(refs, "no flow is loaded for a value that does not name the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueOfAFlowThatIsGoneIsSkipped() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	s.sharing.EXPECT().ListOverlayValuesForOU(mock.Anything, FlowSharingType, "child-ou").
+		Return([]sharing.OverlayValueEntry{
+			{ResourceID: "f-gone", FieldKey: "variables.social", Value: []string{"c-lost"}},
+		}, nil)
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-gone").Return(nil, errFlowNotFound)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", "child-ou")
+
+	s.Require().NoError(err)
+	s.Empty(refs)
+}
+
+func (s *SharingVariablesTestSuite) TestOnlyTheLossOfAConnectionIsLookedFor() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), applicationSharingType, "app-1", "child-ou")
+
+	s.Require().NoError(err)
+	s.Empty(refs, "a flow has no value that names an application, so no value is read")
+}
+
+func (s *SharingVariablesTestSuite) TestAFailureToReadValuesIsReturned() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	s.sharing.EXPECT().ListOverlayValuesForOU(mock.Anything, FlowSharingType, "child-ou").
+		Return(nil, errors.New("store down")).Once()
+	_, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", "child-ou")
+	s.Require().Error(err)
+
+	s.sharing.EXPECT().ListOverlayValuesForOU(mock.Anything, FlowSharingType, "child-ou").
+		Return([]sharing.OverlayValueEntry{
+			{ResourceID: "f-down", FieldKey: "variables.social", Value: []string{"c-lost"}},
+		}, nil).Once()
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-down").Return(nil, errors.New("store down"))
+	_, err = decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", "child-ou")
+	s.Require().Error(err)
+}
+
 func (s *SharingVariablesTestSuite) TestVisibilityCheckFailuresAreNotRefusals() {
 	decl := newFlowSharingDeclaration(s.store, s.sharing)
 	s.sharing.EXPECT().IsVisible(mock.Anything, connection.ConnectionSharingType, "c1", "child-ou").
