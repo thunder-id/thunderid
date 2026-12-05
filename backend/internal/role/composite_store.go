@@ -67,6 +67,36 @@ func (c *compositeRoleStore) GetRoleListCount(ctx context.Context) (int, error) 
 
 // GetRoleList retrieves roles from both stores and merges them.
 func (c *compositeRoleStore) GetRoleList(ctx context.Context, limit, offset int) ([]Role, error) {
+	return c.mergeRoleLists(ctx, c.dbStore.GetRoleListCount, c.fileStore.GetRoleListCount,
+		c.dbStore.GetRoleList, c.fileStore.GetRoleList, limit, offset)
+}
+
+// GetRoleListCountOutsideProjects retrieves the total count of unique roles that belong to no project
+// across both stores.
+func (c *compositeRoleStore) GetRoleListCountOutsideProjects(ctx context.Context) (int, error) {
+	roles, err := c.GetRoleListOutsideProjects(ctx, serverconst.MaxCompositeStoreRecords+1, 0)
+	if err != nil {
+		return 0, err
+	}
+	return len(roles), nil
+}
+
+// GetRoleListOutsideProjects retrieves the roles that belong to no project from both stores and
+// merges them.
+func (c *compositeRoleStore) GetRoleListOutsideProjects(ctx context.Context, limit, offset int) ([]Role, error) {
+	return c.mergeRoleLists(ctx, c.dbStore.GetRoleListCountOutsideProjects,
+		c.fileStore.GetRoleListCountOutsideProjects, c.dbStore.GetRoleListOutsideProjects,
+		c.fileStore.GetRoleListOutsideProjects, limit, offset)
+}
+
+// mergeRoleLists merges a page of roles from the given database and file store functions, refusing a
+// listing past the composite record limit.
+func (c *compositeRoleStore) mergeRoleLists(
+	ctx context.Context,
+	dbCount, fileCount func(context.Context) (int, error),
+	dbList, fileList func(context.Context, int, int) ([]Role, error),
+	limit, offset int,
+) ([]Role, error) {
 	capCount := func(fn func(context.Context) (int, error)) func() (int, error) {
 		return func() (int, error) {
 			count, err := fn(ctx)
@@ -77,10 +107,10 @@ func (c *compositeRoleStore) GetRoleList(ctx context.Context, limit, offset int)
 		}
 	}
 	roles, limitExceeded, err := declarativeresource.CompositeMergeListHelperWithLimit(
-		capCount(c.dbStore.GetRoleListCount),
-		capCount(c.fileStore.GetRoleListCount),
-		func(count int) ([]Role, error) { return c.dbStore.GetRoleList(ctx, count, 0) },
-		func(count int) ([]Role, error) { return c.fileStore.GetRoleList(ctx, count, 0) },
+		capCount(dbCount),
+		capCount(fileCount),
+		func(count int) ([]Role, error) { return dbList(ctx, count, 0) },
+		func(count int) ([]Role, error) { return fileList(ctx, count, 0) },
 		mergeRoles,
 		limit,
 		offset,

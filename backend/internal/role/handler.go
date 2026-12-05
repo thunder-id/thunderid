@@ -59,7 +59,13 @@ func (rh *roleHandler) HandleRoleListRequest(w http.ResponseWriter, r *http.Requ
 		roleList, svcErr = rh.roleService.GetRoleListByProject(
 			ctx, sysutils.SanitizeString(query.Get(projectIDQueryParam)), limit, offset, filters)
 	} else {
-		roleList, svcErr = rh.roleService.GetRoleList(ctx, limit, offset, filters)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		roleList, svcErr = rh.roleService.GetOrganizationRoleList(
+			ctx, limit, offset, filters, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)
@@ -340,7 +346,8 @@ func handleError(ctx context.Context, w http.ResponseWriter,
 			ErrorEmptyAssignments.Code,
 			ErrorInvalidAssignmentID.Code,
 			ErrorSharedRoleCannotMove.Code, ErrorAssigneeNotInOU.Code, ErrorSharedRoleFieldNotEditable.Code,
-			ErrorRoleWithAssignmentsCannotMove.Code, ErrorInvalidFilter.Code, ErrorSharedRoleNotEditable.Code,
+			ErrorRoleWithAssignmentsCannotMove.Code, ErrorInvalidFilter.Code, ErrorInvalidIncludeAll.Code,
+			ErrorSharedRoleNotEditable.Code,
 			ErrorInvalidProject.Code, ErrorOUNotInProject.Code, ErrorPersonalAgentNotAssignable.Code:
 			statusCode = http.StatusBadRequest
 		case tidcommon.ErrorUnauthorized.Code, sysauthz.ErrorGrantNotPermitted.Code, ErrorSharedRoleReadOnly.Code:
