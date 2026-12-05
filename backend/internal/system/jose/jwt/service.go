@@ -255,7 +255,11 @@ func (js *jwtService) resolveSigningKey(ctx context.Context, alg string) (
 		return providers.KeyRef{}, "", "", &ErrorUnsupportedJWSAlgorithm
 	}
 
-	key := keys[0]
+	// Several keys can share an algorithm, for example during key rotation. Pick the one with the
+	// lowest key ID so every token is signed by the same key, regardless of provider order.
+	key := slices.MinFunc(keys, func(a, b providers.PublicKeyInfo) int {
+		return strings.Compare(a.KeyID, b.KeyID)
+	})
 	return providers.KeyRef{KeyID: key.KeyID}, key.Algorithm, key.Thumbprint, nil
 }
 
