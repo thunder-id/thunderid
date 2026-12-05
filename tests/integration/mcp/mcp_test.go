@@ -572,17 +572,13 @@ func (ts *MCPTestSuite) TestInitialize_ExpiredToken_Rejected() {
 	_ = resp.Body.Close()
 	ts.Require().Equal(http.StatusOK, resp.StatusCode, "the token must work before it expires")
 
-	// The guard may refuse the token from exp on, or only past the server's leeway; by the deadline
-	// both apply.
-	deadline := time.Until(time.Unix(int64(exp)+jwtLeewaySeconds+5, 0))
-	ts.Require().Eventually(func() bool {
-		resp, err := ts.tryInitializeMCPSession(tokenResp.AccessToken)
-		if err != nil {
-			return false
-		}
-		defer resp.Body.Close()
-		return resp.StatusCode == http.StatusUnauthorized
-	}, deadline, 500*time.Millisecond, "an expired token must be rejected")
+	// A token this server issued is refused from its exp, while still inside the leeway.
+	time.Sleep(time.Until(time.Unix(int64(exp)+1, 0)))
+	ts.Require().Less(time.Now().Unix(), int64(exp)+jwtLeewaySeconds, "the check must run inside the leeway")
+	resp, err = ts.tryInitializeMCPSession(tokenResp.AccessToken)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Equal(http.StatusUnauthorized, resp.StatusCode, "an expired token must be rejected")
 }
 
 // foreignIssuerClientID names this suite's own mock issuer on the shared OIDC mock service.

@@ -152,6 +152,13 @@ func extractAudiences(claims map[string]interface{}) ([]string, error) {
 	}
 }
 
+// isPastSelfIssuedExp reports whether a token this server issued has reached its exp. The issuer and
+// the validator share one clock, so no clock-skew leeway applies.
+func isPastSelfIssuedExp(claims map[string]interface{}) bool {
+	exp, err := extractInt64Claim(claims, constants.ClaimExp)
+	return err == nil && time.Now().Unix() >= exp
+}
+
 // extractInt64Claim safely extracts an int64 claim from a claims map.
 func extractInt64Claim(claims map[string]interface{}, key string) (int64, error) {
 	value, ok := claims[key]
