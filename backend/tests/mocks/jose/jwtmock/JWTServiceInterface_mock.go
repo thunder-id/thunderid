@@ -152,6 +152,74 @@ func (_c *JWTServiceInterfaceMock_GenerateJWT_Call) RunAndReturn(run func(ctx co
 	return _c
 }
 
+// GenerateSecurityEventToken provides a mock function for the type JWTServiceInterfaceMock
+func (_mock *JWTServiceInterfaceMock) GenerateSecurityEventToken(ctx context.Context, claims map[string]interface{}) (string, *common.ServiceError) {
+	ret := _mock.Called(ctx, claims)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GenerateSecurityEventToken")
+	}
+
+	var r0 string
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}) (string, *common.ServiceError)); ok {
+		return returnFunc(ctx, claims)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}) string); ok {
+		r0 = returnFunc(ctx, claims)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, map[string]interface{}) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, claims)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// JWTServiceInterfaceMock_GenerateSecurityEventToken_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GenerateSecurityEventToken'
+type JWTServiceInterfaceMock_GenerateSecurityEventToken_Call struct {
+	*mock.Call
+}
+
+// GenerateSecurityEventToken is a helper method to define mock.On call
+//   - ctx context.Context
+//   - claims map[string]interface{}
+func (_e *JWTServiceInterfaceMock_Expecter) GenerateSecurityEventToken(ctx any, claims any) *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call {
+	return &JWTServiceInterfaceMock_GenerateSecurityEventToken_Call{Call: _e.mock.On("GenerateSecurityEventToken", ctx, claims)}
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call) Run(run func(ctx context.Context, claims map[string]interface{})) *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 map[string]interface{}
+		if args[1] != nil {
+			arg1 = args[1].(map[string]interface{})
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call) Return(s string, serviceError *common.ServiceError) *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call {
+	_c.Call.Return(s, serviceError)
+	return _c
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call) RunAndReturn(run func(ctx context.Context, claims map[string]interface{}) (string, *common.ServiceError)) *JWTServiceInterfaceMock_GenerateSecurityEventToken_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // VerifyJWT provides a mock function for the type JWTServiceInterfaceMock
 func (_mock *JWTServiceInterfaceMock) VerifyJWT(ctx context.Context, jwtToken string, expectedAud string, expectedIss string) *common.ServiceError {
 	ret := _mock.Called(ctx, jwtToken, expectedAud, expectedIss)

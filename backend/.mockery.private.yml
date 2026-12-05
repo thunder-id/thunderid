@@ -233,6 +233,16 @@ packages:
     interfaces:
       Subscriber:
 
+  github.com/thunder-id/thunderid/internal/system/eventbus/dispatch:
+    config:
+      dir: internal/system/eventbus/dispatch
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: dispatch
+      filename: "{{.InterfaceName}}_mock_test.go"
+    interfaces:
+      AdapterInterface:
+      RendererInterface:
+
   github.com/thunder-id/thunderid/internal/flow/session:
     config:
       # Every interface except TerminationHook, which is only ever the real eventlistener hook.

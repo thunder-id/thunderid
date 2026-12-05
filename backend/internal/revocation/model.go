@@ -92,6 +92,19 @@ type Criterion struct {
 	Value string
 }
 
+// CriterionClaims are the token claim values behind a criterion's digest Value, for a scope or organization
+// unit criterion, so a recorded revocation can be published in claim terms. The deny list and enforcement never
+// use them.
+type CriterionClaims struct {
+	Subject   string `json:"subject,omitempty"`
+	ClientID  string `json:"clientId,omitempty"`
+	Audience  string `json:"audience,omitempty"`
+	Scope     string `json:"scope,omitempty"`
+	Delimiter string `json:"delimiter,omitempty"`
+	// OUID is the organization unit an organization unit criterion confines the revocation to.
+	OUID string `json:"ouId,omitempty"`
+}
+
 // Identity contains trusted attributes evaluated against revocation criteria.
 type Identity struct {
 	JTI           string
@@ -109,6 +122,9 @@ type CriteriaRevocation struct {
 	// artifacts its criterion matches. It only raises the row's lifetime: the service writes the longer of
 	// this and its own default, so zero keeps the default.
 	TTL time.Duration
+	// Claims are the claim values behind a scope criterion's digest, when the writer knows them. Without
+	// them a scope criterion is still written but not published.
+	Claims CriterionClaims
 }
 
 // boundaryReasons is the single source of truth for reasons that revoke only the artifacts

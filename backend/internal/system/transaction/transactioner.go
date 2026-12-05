@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package transaction
@@ -53,11 +53,18 @@ func (t *dbTransactioner) Transact(ctx context.Context, txFunc func(context.Cont
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}
 
-	// The end hooks run once the transaction has committed or rolled back.
+	// The end hooks run once the transaction has committed or rolled back, the commit hooks only once it
+	// has committed. This runs after the deferred commit or rollback below, which sets err.
 	ctx, hooks := withEndHooks(ctx)
+	ctx, commitHooks := withCommitHooks(ctx, t.dbName)
 	defer func() {
 		for _, hook := range *hooks {
 			hook()
+		}
+		if err == nil {
+			for _, hook := range *commitHooks {
+				hook()
+			}
 		}
 	}()
 

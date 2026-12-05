@@ -1,0 +1,161 @@
+---
+title: Receive Token Revocations in a Gateway
+docType: guide
+sidebar_position: 3
+description: Build a gateway endpoint that receives {{ProductName}} token revocations as signed Security Event Tokens and rejects revoked access tokens before they expire.
+---
+
+# Receive Token Revocations in a Gateway
+
+A gateway that validates <ProductName /> access tokens locally, with the JWKS endpoint, keeps accepting a token until it expires, even after <ProductName /> has revoked it. With event dispatch, <ProductName /> pushes revocations to your gateway as signed Security Event Tokens (SETs, [RFC 8417](https://www.rfc-editor.org/rfc/rfc8417)), so the gateway can reject revoked tokens within seconds.
+
+This guide explains what your endpoint receives, how to verify it, and how to apply it so that your gateway rejects the same tokens <ProductName /> rejects.
+
+```mermaid
+sequenceDiagram
+    participant Admin as Administrator or client
+    participant IdP as ThunderID
+    participant GW as Your gateway
+    participant API as Client calling your API
+    Admin->>IdP: Revoke a token, delete a user, remove a permission
+    IdP->>GW: POST signed SET with revoked entries
+    GW->>GW: Verify the SET, store its entries
+    GW-->>IdP: 202 Accepted
+    API->>GW: Request with an access token
+    GW->>GW: Validate the token, check it against the stored entries
+    GW-->>API: 401 when an entry matches
+```
+
+## Prerequisites
+
+- A running <ProductName /> installation. Follow [Get <ProductName />](../../../../getting-started/get-thunderid) for download, setup, and start commands.
+- An HTTPS endpoint on your gateway, or beside it, that <ProductName /> can reach.
+- A dispatcher with the `set` adapter that points at that endpoint. See [Event Dispatch Configuration](../../../../deployment/configuration#event-dispatch-configuration).
+
+## How Delivery Works
+
+- <ProductName /> sends each revocation as one or more `POST` requests to your endpoint, with the content type `application/secevent+jwt` and the SET as the body, as in [RFC 8935](https://www.rfc-editor.org/rfc/rfc8935).
+- One change can revoke many entries. A SET carries at most 1,000 entries, or the dispatcher's `chunk_size`, so a large change arrives as several SETs, sent in order. Every SET of one change has the same `txn` claim.
+- Answer with any `2xx` status, such as `202`, once you have stored the entries. A `4xx` or `5xx` answer is logged in <ProductName />, and the next request is still sent.
+- Each request is sent once and never retried. If your endpoint doesn't answer within the dispatcher's `request_timeout`, <ProductName /> skips the rest of that change's SETs for your endpoint.
+- An event is lost if <ProductName /> stops with it queued, its queue is full, or its one request fails. Nothing replays it. If your gateway can't miss an event while it is slow or down, have <ProductName /> send to a message broker or hub with an HTTP endpoint, and consume from it. The broker keeps only the events it accepts, so an event lost before it reaches the broker is still lost.
+- One request reaches one endpoint. If your gateway runs as several replicas, configure one dispatcher per replica, or share the entries between replicas yourself.
+
+## Verify Each SET
+
+Before you store anything from a request, check the SET:
+
+1. The signature verifies with a key from the <ProductName /> JWKS endpoint, `/oauth2/jwks`, the same keys that sign access tokens.
+2. The `typ` header is `secevent+jwt`. An access token has `typ` `at+jwt`, so a SET is never accepted as an access token, and the other way round.
+3. The `iss` claim is the <ProductName /> issuer.
+4. The `aud` claim is your endpoint URL, as the dispatcher is configured.
+5. The `events` claim has the key `urn:thunderid:secevent:token-revocation:v1`, or the value of `event_dispatch.token_revocation_event_type` if your deployment changed it, holding a `revoked` list.
+6. Each entry's `iss` equals the SET's `iss`. Drop an entry that names another issuer, so that a receiver trusting several issuers never lets one revoke another's tokens.
+
+A SET has no `exp` claim: it states that something happened. Each SET has its own `jti`, so you can recognize one you have already applied, though applying it again gives the same result.
+
+## Read the Entries
+
+Each entry in `revoked` names the access token claims it matches with `format`:
+
+```json
+{
+  "iss": "https://idp.example.com",
+  "aud": "https://gateway.example.com/revocations",
+  "iat": 1764570000,
+  "jti": "01a2303c-5d2e-7b11-9f3e-2c4b6a8d0e1f",
+  "txn": "01a2303c-5d2d-7c4a-8e21-4f6a1b3c5d7e",
+  "events": {
+    "urn:thunderid:secevent:token-revocation:v1": {
+      "revoked": [
+        {"format": "jwt_id", "iss": "https://idp.example.com", "jti": "01a2303a-1f4b-7e2c-9d3a-6b8c0e2f4a6b",
+         "expires_at": 1764573600},
+        {"format": "client_id", "iss": "https://idp.example.com", "client_id": "orders-app",
+         "revoked_at": 1764570000, "expires_at": 1764656400},
+        {"format": "subject", "iss": "https://idp.example.com", "sub": "01a22f90-6c1d-7a3b-8e4f-0d2c4b6a8e1f",
+         "ou_id": "01a22e10-3b5d-7f2a-9c4e-6a8b0d2f4c6e", "revoked_at": 1764570000, "expires_at": 1764656400},
+        {"format": "subject_scope", "iss": "https://idp.example.com", "sub": "01a22f90-6c1d-7a3b-8e4f-0d2c4b6a8e1f",
+         "aud": "https://orders.example.com", "scope": "write", "revoked_at": 1764570000, "expires_at": 1764656400}
+      ]
+    }
+  }
+}
+```
+
+| `format` | Fields | Matches an access token whose |
+|----------|--------|-------------------------------|
+| `jwt_id` | `jti` | `jti` claim equals `jti` |
+| `token_family` | `tfid` | `tfid` claim equals `tfid`, so every token of one sign-in |
+| `subject` | `sub` | `sub` claim equals `sub` |
+| `client_id` | `client_id` | `client_id` claim equals `client_id` |
+| `subject_scope` | `sub`, `aud`, `scope` | `sub` claim equals `sub`, `aud` claim contains `aud`, and `scope` claim contains `scope` |
+| `subject_scope_tree` | `sub`, `aud`, `scope`, `scope_delimiter` | `sub` claim equals `sub`, `aud` claim contains `aud`, and `scope` claim contains `scope` or a scope that starts with `scope` followed by `scope_delimiter`. For example, `orders` with `:` covers `orders` and `orders:read` |
+| `scope` | `aud`, `scope` | `aud` claim contains `aud` and `scope` claim contains `scope`, whatever its subject |
+
+Every entry also has these fields:
+
+| Field | Meaning |
+|-------|---------|
+| `iss` | The issuer of the revoked tokens |
+| `ou_id` | Present only when the revocation is limited to one organization unit. The entry then matches only tokens whose `ouId` claim equals it. When it is absent, the entry matches in every unit |
+| `revoked_at` | Present only when the entry covers tokens issued up to a point in time. It matches only tokens whose `iat` claim is at or before it, so tokens issued after the change keep working |
+| `expires_at` | When you can forget the entry. No token it matches is still valid after this time |
+
+All times are in seconds since the epoch. A token's `aud` claim can be a string or a list, and its `scope` claim is a space-separated list. To see which change sends which entries, see [Token Revocation](../../../protocols/oauth-oidc/token-revocation).
+
+## Apply the Entries
+
+Apply these rules to every access token your gateway accepts, after you have validated its signature and expiry:
+
+1. Use an entry only for tokens whose `iss` claim equals the entry's `iss`.
+2. Reject a token that matches an entry's format, as in the table above.
+3. When the entry has `ou_id`, reject the token only when its `ouId` claim equals `ou_id`. A token without an `ouId` claim never matches an entry with `ou_id`.
+4. When the entry has `revoked_at`, reject the token only when its `iat` claim is at or before `revoked_at`. Treat a token without `iat` as issued before it.
+5. Keep an entry until `expires_at`, then drop it.
+6. Merge entries with the same `format`, `iss`, field values and `ou_id`: an entry without `revoked_at` wins over one with it, and otherwise the later `revoked_at` and the later `expires_at` win. Applying a SET twice, or SETs out of order, then gives the same result.
+7. Ignore an entry whose `format` you don't recognize, so that new formats don't break your gateway.
+
+A scope entry rejects the whole token, not only the scope, as <ProductName /> does. The client then needs a new token, which carries only the scopes it still holds.
+
+Use `revoked_at` as sent, even when it is later than the SET's `iat`. Suspending a user or agent sets it up to `jwt.leeway` seconds ahead, so that tokens issued while the suspension takes effect are rejected too. Don't reject or clamp a `revoked_at` in the future.
+
+Expect the same entry more than once. A change such as an application deletion sends its entries twice, once before the change and once after it with a later `revoked_at`. Rule 6 merges them.
+
+The following JavaScript function applies these rules to a token's decoded claims, given the stored entries:
+
+```javascript
+const TOKEN_CLAIMS = new Map([
+  ['jwt_id', ['jti']], ['token_family', ['tfid']], ['subject', ['sub']], ['client_id', ['client_id']],
+  ['subject_scope', ['sub']], ['subject_scope_tree', ['sub']], ['scope', []],
+]);
+const SCOPE_FORMATS = new Set(['subject_scope', 'subject_scope_tree', 'scope']);
+
+function isRevoked(token, entries, now = Date.now() / 1000) {
+  return entries.some((entry) => {
+    const claims = TOKEN_CLAIMS.get(entry.format);
+    if (!claims || entry.iss !== token.iss || entry.expires_at < now) return false;
+    if (!claims.every((claim) => token[claim] !== undefined && token[claim] === entry[claim])) return false;
+    if (SCOPE_FORMATS.has(entry.format) && !carriesScope(token, entry)) return false;
+    if (entry.ou_id !== undefined && token.ouId !== entry.ou_id) return false;
+    return entry.revoked_at === undefined || token.iat === undefined || token.iat <= entry.revoked_at;
+  });
+}
+
+function carriesScope(token, entry) {
+  const audiences = Array.isArray(token.aud) ? token.aud : [token.aud];
+  if (!audiences.includes(entry.aud)) return false;
+  return String(token.scope ?? '').split(' ').some((scope) => scope === entry.scope ||
+    (entry.format === 'subject_scope_tree' && scope.startsWith(entry.scope + entry.scope_delimiter)));
+}
+```
+
+## Limitations
+
+- A `2xx` answer tells <ProductName /> that your endpoint accepted the SET, not that your gateway enforces it.
+- An application that maps the `sub` claim to another attribute gets `subject` and `subject_scope` entries that carry its entity ID, so they don't match its tokens. <ProductName /> has the same limitation in its own checks.
+- A token from token exchange names the acting agent only in its `act` claim. Suspending or deleting that agent sends entries for the agent's `sub` and `client_id`, which don't match such a token.
+
+## Next Steps
+
+- [Event Dispatch Configuration](../../../../deployment/configuration#event-dispatch-configuration): configure a dispatcher for your endpoint.
+- [Token Revocation](../../../protocols/oauth-oidc/token-revocation): what each change revokes.

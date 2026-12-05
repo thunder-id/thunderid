@@ -33,6 +33,9 @@ const (
 	// TokenTypeDeviceSecret is the JWT type header value for a device secret, which carries a subject's SSO
 	// sessions. Its own type keeps it from being accepted where an access or subject token is expected.
 	TokenTypeDeviceSecret = "sso-session+jwt" //nolint:gosec // JWT typ header value, not a credential
+
+	// TokenTypeSecurityEvent is the JWT type header value for a Security Event Token (RFC 8417 §2.3).
+	TokenTypeSecurityEvent = "secevent+jwt" //nolint:gosec // JWT typ header value, not a credential
 )
 
 // jwksFetchTimeout bounds the retrieval of a JWKS.

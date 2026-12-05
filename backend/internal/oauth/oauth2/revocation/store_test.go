@@ -109,11 +109,26 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_Success() {
 		testDeploymentID).
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), inserted)
 
 	suite.mockdbProvider.AssertExpectations(suite.T())
 	suite.mockDBClient.AssertExpectations(suite.T())
+}
+
+func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ReportsAJTIAlreadyThere() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("ExecuteContext", mock.Anything, queryInsertRevokedToken,
+		suite.testToken.ID, suite.testToken.JTI,
+		string(suite.testToken.RevocationReason), suite.testToken.RevokedAt, suite.testToken.ExpiryTime,
+		testDeploymentID).
+		Return(int64(0), nil)
+
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), inserted)
 }
 
 func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmpty() {
@@ -127,8 +142,9 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmp
 		testDeploymentID).
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	inserted, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), inserted)
 
 	suite.mockDBClient.AssertExpectations(suite.T())
 }
@@ -136,7 +152,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_GeneratesIDWhenEmp
 func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_DBClientError() {
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(nil, errors.New("db client error"))
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "db client error")
 
@@ -152,7 +168,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ExecError() {
 		testDeploymentID).
 		Return(int64(0), errors.New("execute error"))
 
-	err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(context.Background(), suite.testToken)
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "error inserting revoked token")
 
@@ -679,7 +695,7 @@ func (suite *RevocationStoreTestSuite) TestInsertRevokedToken_ScopesByTheRequest
 		"acme").
 		Return(int64(1), nil)
 
-	err := suite.store.InsertRevokedToken(deployment.WithID(context.Background(), "acme"), suite.testToken)
+	_, err := suite.store.InsertRevokedToken(deployment.WithID(context.Background(), "acme"), suite.testToken)
 
 	assert.NoError(suite.T(), err)
 	suite.mockDBClient.AssertExpectations(suite.T())

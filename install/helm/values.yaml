@@ -748,6 +748,24 @@ configuration:
   # audit:
   #   enabled: true
 
+  # Event dispatch sends selected events, such as token revocations, to HTTP receivers like API gateways.
+  # Off by default. Keys are written as in deployment.yaml (snake_case), since they are passed through.
+  # Keep receiver credentials out of this file: add the Secret to both deployment.secretEnv and
+  # setup.secretEnv, since the setup job loads the same deployment.yaml and fails on a variable it
+  # does not have, and reference the variable, as GATEWAY_REVOCATION_KEY below.
+  # eventDispatch:
+  #   enabled: true
+  #   request_timeout: 10
+  #   dispatchers:
+  #     - id: gateway
+  #       event: token.revocation
+  #       adapter: set
+  #       url: https://gateway.example.com/revocations
+  #       authentication:
+  #         type: api_key
+  #         properties:
+  #           X-Revocation-Key: "{{.GATEWAY_REVOCATION_KEY}}"
+
   # Storage mode per resource type: "mutable", "declarative", or "composite".
   # Only set these when declarativeResources.enabled=true and the resource should be
   # sourced from mounted files. An unset key inherits the global setting.

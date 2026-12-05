@@ -45,7 +45,7 @@ func (s *RevocationServiceTestSuite) SetupTest() {
 	s.storeMock = newRevocationStoreInterfaceMock(s.T())
 	s.obsMock = observabilitymock.NewObservabilityServiceInterfaceMock(s.T())
 	s.service = newRevocationService(s.jwtServiceMock, s.storeMock, time.Hour, 0, true, true, s.obsMock,
-		testMaxEntriesPerChange)
+		testMaxEntriesPerChange, nil)
 }
 
 // buildToken constructs a JWT-shaped string with the given claims. DecodeJWT only base64-decodes the
@@ -66,7 +66,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_Success() {
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
 		return rt.JTI == "jti-123" && rt.RevocationReason == RevocationReasonExplicit
-	})).Return(nil)
+	})).Return(true, nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
@@ -82,7 +82,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RevokesTokenFamily() {
 		"exp":       float64(time.Now().Add(time.Hour).Unix()),
 	})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(true, nil)
 	s.storeMock.On("insertCriterion", mock.Anything, mock.MatchedBy(func(c revocationCriterion) bool {
 		return c.Type == CriterionTypeTokenFamily && c.Value == "tfid-77" &&
 			c.Reason == RevocationReasonExplicitTokenFamily
@@ -97,7 +97,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RevokesTokenFamily() {
 func (s *RevocationServiceTestSuite) TestRevokeToken_PublishesAuditEvent() {
 	token := buildToken(map[string]interface{}{"jti": "jti-evt", "client_id": testClientID})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(true, nil)
 	s.obsMock.On("IsEnabled").Return(true)
 	s.obsMock.On("PublishEvent", mock.Anything, mock.Anything).Return()
 
@@ -125,7 +125,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiredTokenStillRevocable(
 		"exp":       float64(time.Now().Add(-time.Hour).Unix()),
 	})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(true, nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
@@ -159,7 +159,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RefreshTokenNotOwnedByClien
 func (s *RevocationServiceTestSuite) TestRevokeToken_RefreshTokenOwnedBySubjectSucceeds() {
 	token := buildToken(map[string]interface{}{"jti": "rt-jti", "sub": testClientID})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(true, nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
@@ -180,7 +180,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_NoJtiIsNoOp() {
 func (s *RevocationServiceTestSuite) TestRevokeToken_StoreErrorReturnsError() {
 	token := buildToken(map[string]interface{}{"jti": "jti-123", "client_id": testClientID})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(errors.New("db error"))
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(false, errors.New("db error"))
 
 	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
 	assert.Error(s.T(), err)
@@ -195,7 +195,7 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_RecordsWithRotationR
 		return rt.JTI == "rotated-jti" &&
 			rt.RevocationReason == RevocationReasonRefreshRotation &&
 			rt.ExpiryTime.Equal(expiry)
-	})).Return(nil)
+	})).Return(true, nil)
 
 	err := revoker.RevokeRefreshToken(context.Background(), "rotated-jti", expiry)
 	assert.NoError(s.T(), err)
@@ -212,7 +212,7 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_EmptyJTIIsNoOp() {
 func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_StoreErrorPropagates() {
 	revoker := s.service.(RefreshTokenRevokerInterface)
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).
-		Return(errors.New("runtime persistent database unavailable"))
+		Return(false, errors.New("runtime persistent database unavailable"))
 
 	err := revoker.RevokeRefreshToken(context.Background(), "jti-x", time.Now().UTC())
 	assert.Error(s.T(), err)
@@ -221,13 +221,14 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_StoreErrorPropagates
 func TestRevokeTokenFamily_WritesTokenFamilyCriterion(t *testing.T) {
 	store := newRevocationStoreInterfaceMock(t)
 	var captured revocationCriterion
+	store.On("areCriteriaRevoked", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
 	store.On("insertCriterion", mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
 			captured = args.Get(1).(revocationCriterion)
 		}).
 		Return(nil)
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	err := revoker.RevokeTokenFamily(context.Background(), "tfid-abc", RevocationReasonSessionLogout)
 
 	assert.NoError(t, err)
@@ -240,7 +241,7 @@ func TestRevokeTokenFamily_WritesTokenFamilyCriterion(t *testing.T) {
 func TestRevokeTokenFamily_EmptyIDIsNoOp(t *testing.T) {
 	store := newRevocationStoreInterfaceMock(t)
 	// No insertCriterion expectation: an empty tfid must not write.
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 
 	err := revoker.RevokeTokenFamily(context.Background(), "", RevocationReasonSessionLogout)
 	assert.NoError(t, err)
@@ -263,7 +264,7 @@ func TestIsTokenFamilyRevoked_ReadsTheDenyList(t *testing.T) {
 			store.On("areCriteriaRevoked", mock.Anything,
 				[]Criterion{{Type: CriterionTypeTokenFamily, Value: "tfid-1"}}, mock.Anything).
 				Return(tc.revoked, tc.storeErr)
-			revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+			revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 
 			revoked, err := revoker.IsTokenFamilyRevoked(context.Background(), "tfid-1")
 
@@ -287,7 +288,7 @@ func TestIsTokenFamilyRevoked_SkipsTheDenyList(t *testing.T) {
 			// No areCriteriaRevoked expectation: the check must not read the deny list.
 			store := newRevocationStoreInterfaceMock(t)
 			revoker := newRevocationService(nil, store, time.Hour, 0, false, tc.denyListEnforced, nil,
-				testMaxEntriesPerChange)
+				testMaxEntriesPerChange, nil)
 
 			revoked, err := revoker.IsTokenFamilyRevoked(context.Background(), tc.tokenFamilyID)
 
@@ -307,7 +308,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_UsesCutoffAsRevoked
 			rows[0].RevokedAt.Equal(cutoff)
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeApplicationID, Value: "app-123"},
 		Mode:      RevocationModeBeforeAction,
@@ -343,16 +344,17 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_WritesTheOrganizati
 		})
 	}
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 
 	s.Nil(revoker.RevokeCriteriaBatch(context.Background(), revocations))
 }
 
 func TestRevokeTokenFamily_PropagatesStoreError(t *testing.T) {
 	store := newRevocationStoreInterfaceMock(t)
+	store.On("areCriteriaRevoked", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
 	store.On("insertCriterion", mock.Anything, mock.Anything).Return(errors.New("db down"))
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	err := revoker.RevokeTokenFamily(context.Background(), "tfid-abc", RevocationReasonRefreshReplay)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "db down")
@@ -361,13 +363,14 @@ func TestRevokeTokenFamily_PropagatesStoreError(t *testing.T) {
 func TestRevokeTokenFamily_NonPositiveTTLFallsBack(t *testing.T) {
 	store := newRevocationStoreInterfaceMock(t)
 	var captured revocationCriterion
+	store.On("areCriteriaRevoked", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
 	store.On("insertCriterion", mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) {
 			captured = args.Get(1).(revocationCriterion)
 		}).
 		Return(nil)
 
-	revoker := newRevocationService(nil, store, 0, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, 0, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	err := revoker.RevokeTokenFamily(context.Background(), "tfid-abc", RevocationReasonCodeReplay)
 	assert.NoError(t, err)
 	assert.WithinDuration(t, captured.RevokedAt.Add(defaultTokenFamilyRevocationTTL), captured.ExpiryTime, time.Second)
@@ -382,7 +385,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_RequestedTTLExtends
 			rows[0].ExpiryTime.Before(before.Add(requested+time.Minute))
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeApplicationKey, Value: "client-long-lived"},
 		Mode:      RevocationModeAll,
@@ -401,7 +404,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ShorterRequestedTTL
 		return len(rows) == 1 && rows[0].ExpiryTime.After(before.Add(configured-time.Minute))
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, configured, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, configured, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeApplicationKey, Value: "client-short-lived"},
 		Mode:      RevocationModeAll,
@@ -421,7 +424,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ZeroTTLUsesTheConfi
 			rows[0].ExpiryTime.Before(before.Add(configured+time.Minute))
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, configured, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, configured, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeSubject, Value: "user-1"},
 		Mode:      RevocationModeAll,
@@ -435,7 +438,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ZeroTTLUsesTheConfi
 func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_EmptySliceSkipsTheStore() {
 	store := newRevocationStoreInterfaceMock(s.T())
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), nil)
 
 	s.Nil(svcErr)
@@ -445,7 +448,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_EmptySliceSkipsTheS
 func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_EmptyValuesAreFilteredNotWritten() {
 	store := newRevocationStoreInterfaceMock(s.T())
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeSubject, Value: ""}, Mode: RevocationModeAll,
 			Reason: RevocationReasonUserDeleted},
@@ -458,7 +461,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_EmptyValuesAreFilte
 func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_OneInvalidEntryWritesNothing() {
 	store := newRevocationStoreInterfaceMock(s.T())
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeEntityScope, Value: "digest-1"},
 			Mode: RevocationModeBeforeAction, Cutoff: time.Now().UTC(),
@@ -487,7 +490,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_WritesEveryEntryInO
 			rows[1].RevokedAt.Equal(boundaryCutoff)
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeApplicationKey, Value: "client-1"},
 			Mode: RevocationModeAll, Reason: RevocationReasonUserDeleted},
@@ -503,7 +506,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_PropagatesStoreErro
 	store := newRevocationStoreInterfaceMock(s.T())
 	store.On("insertCriteria", mock.Anything, mock.Anything).Return(errors.New("db down"))
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeSubject, Value: "user-1"}, Mode: RevocationModeAll,
 			Reason: RevocationReasonUserDeleted},
@@ -517,7 +520,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_OverTheCapWritesNot
 	store := newRevocationStoreInterfaceMock(s.T())
 	cutoff := time.Now().UTC()
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeEntityScope, Value: "digest-1"},
 			Mode: RevocationModeBeforeAction, Cutoff: cutoff, Reason: RevocationReasonRoleDeleted},
@@ -540,7 +543,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ExactlyTheCapIsWrit
 	})).Return(nil)
 	cutoff := time.Now().UTC()
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 2)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 2, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeEntityScope, Value: "digest-1"},
 			Mode: RevocationModeBeforeAction, Cutoff: cutoff, Reason: RevocationReasonRoleDeleted},
@@ -554,7 +557,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ExactlyTheCapIsWrit
 func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ZeroCapRefusesEveryRevocation() {
 	store := newRevocationStoreInterfaceMock(s.T())
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 0)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 0, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{
 		{Criterion: Criterion{Type: CriterionTypeSubject, Value: "user-1"}, Mode: RevocationModeAll,
 			Reason: RevocationReasonUserDeleted},
@@ -574,7 +577,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_RepeatedCriterionIs
 	repeated := CriteriaRevocation{Criterion: Criterion{Type: CriterionTypeEntityScope, Value: "digest-1"},
 		Mode: RevocationModeBeforeAction, Cutoff: cutoff, Reason: RevocationReasonRolePermissionRemoved}
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{repeated, repeated})
 
 	s.Nil(svcErr)
@@ -591,7 +594,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_DifferingRepeatsAre
 		return len(rows) == 1 && rows[0].Value == boundary.Criterion.Value && rows[0].RevokedAt.Equal(cutoff)
 	})).Return(nil).Once()
 
-	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1)
+	revoker := newRevocationService(nil, store, time.Hour, 0, false, true, nil, 1, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{boundary, later})
 
 	s.Nil(svcErr)
@@ -609,7 +612,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_ExpiryCountsFromACu
 			rows[0].ExpiryTime.Equal(cutoff.Add(configured+leeway))
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, configured, leeway, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, configured, leeway, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeSubject, Value: "user-1"},
 		Mode:      RevocationModeBeforeAction,
@@ -639,7 +642,8 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_StoreFailureIsPubli
 			obsMock.On("PublishEvent", mock.Anything, mock.Anything).
 				Run(func(args mock.Arguments) { published = args.Get(1).(*providers.Event) }).Once()
 
-			revoker := newRevocationService(nil, store, time.Hour, 0, false, true, obsMock, testMaxEntriesPerChange)
+			revoker := newRevocationService(nil, store, time.Hour, 0, false, true, obsMock,
+				testMaxEntriesPerChange, nil)
 			svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 				Criterion: tc.criterion,
 				Mode:      RevocationModeBeforeAction,
@@ -670,7 +674,7 @@ func (s *RevocationServiceTestSuite) TestRevokeCriteriaBatch_TerminalExpiryAddsT
 			rows[0].ExpiryTime.Before(before.Add(configured+leeway+time.Minute))
 	})).Return(nil)
 
-	revoker := newRevocationService(nil, store, configured, leeway, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, store, configured, leeway, false, true, nil, testMaxEntriesPerChange, nil)
 	svcErr := revoker.RevokeCriteriaBatch(context.Background(), []CriteriaRevocation{{
 		Criterion: Criterion{Type: CriterionTypeSubject, Value: "user-1"},
 		Mode:      RevocationModeAll,
@@ -689,11 +693,11 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiryAddsTheLeeway() {
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
 		return rt.JTI == "jti-leeway" && rt.ExpiryTime.Equal(exp.Add(leeway))
-	})).Return(nil)
+	})).Return(true, nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
 	revoker := newRevocationService(s.jwtServiceMock, s.storeMock, time.Hour, leeway, false, true, s.obsMock,
-		testMaxEntriesPerChange)
+		testMaxEntriesPerChange, nil)
 	revokeOutcome, err := revoker.RevokeToken(context.Background(), token, "", testClientID)
 
 	s.NoError(err)
@@ -705,9 +709,9 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_ExpiryAddsTheLeeway(
 	expiry := time.Now().Add(time.Hour).UTC()
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.MatchedBy(func(rt RevokedToken) bool {
 		return rt.JTI == "rotated-jti" && rt.ExpiryTime.Equal(expiry.Add(leeway))
-	})).Return(nil)
+	})).Return(true, nil)
 
-	revoker := newRevocationService(nil, s.storeMock, time.Hour, leeway, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, s.storeMock, time.Hour, leeway, false, true, nil, testMaxEntriesPerChange, nil)
 	err := revoker.(RefreshTokenRevokerInterface).RevokeRefreshToken(context.Background(), "rotated-jti", expiry)
 
 	s.NoError(err)
@@ -717,10 +721,11 @@ func (s *RevocationServiceTestSuite) TestRevokeRefreshToken_ExpiryAddsTheLeeway(
 func (s *RevocationServiceTestSuite) TestRevokeTokenFamily_ExpiryAddsTheLeeway() {
 	leeway := 30 * time.Second
 	var captured revocationCriterion
+	s.storeMock.On("areCriteriaRevoked", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
 	s.storeMock.On("insertCriterion", mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) { captured = args.Get(1).(revocationCriterion) }).Return(nil)
 
-	revoker := newRevocationService(nil, s.storeMock, time.Hour, leeway, false, true, nil, testMaxEntriesPerChange)
+	revoker := newRevocationService(nil, s.storeMock, time.Hour, leeway, false, true, nil, testMaxEntriesPerChange, nil)
 	err := revoker.RevokeTokenFamily(context.Background(), "tfid-1", RevocationReasonExplicitTokenFamily)
 
 	s.Require().NoError(err)
@@ -728,6 +733,7 @@ func (s *RevocationServiceTestSuite) TestRevokeTokenFamily_ExpiryAddsTheLeeway()
 }
 
 func (s *RevocationServiceTestSuite) TestRevokeTokenFamily_StoreFailureIsPublished() {
+	s.storeMock.On("areCriteriaRevoked", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
 	s.storeMock.On("insertCriterion", mock.Anything, mock.Anything).Return(errors.New("db unavailable"))
 	s.obsMock.On("IsEnabled").Return(true)
 	var published *providers.Event

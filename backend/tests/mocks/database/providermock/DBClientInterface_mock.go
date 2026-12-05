@@ -312,6 +312,52 @@ func (_c *DBClientInterfaceMock_GetTransactioner_Call) RunAndReturn(run func() (
 	return _c
 }
 
+// OnCommit provides a mock function for the type DBClientInterfaceMock
+func (_mock *DBClientInterfaceMock) OnCommit(ctx context.Context, fn func()) {
+	_mock.Called(ctx, fn)
+	return
+}
+
+// DBClientInterfaceMock_OnCommit_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OnCommit'
+type DBClientInterfaceMock_OnCommit_Call struct {
+	*mock.Call
+}
+
+// OnCommit is a helper method to define mock.On call
+//   - ctx context.Context
+//   - fn func()
+func (_e *DBClientInterfaceMock_Expecter) OnCommit(ctx any, fn any) *DBClientInterfaceMock_OnCommit_Call {
+	return &DBClientInterfaceMock_OnCommit_Call{Call: _e.mock.On("OnCommit", ctx, fn)}
+}
+
+func (_c *DBClientInterfaceMock_OnCommit_Call) Run(run func(ctx context.Context, fn func())) *DBClientInterfaceMock_OnCommit_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 func()
+		if args[1] != nil {
+			arg1 = args[1].(func())
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *DBClientInterfaceMock_OnCommit_Call) Return() *DBClientInterfaceMock_OnCommit_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *DBClientInterfaceMock_OnCommit_Call) RunAndReturn(run func(ctx context.Context, fn func())) *DBClientInterfaceMock_OnCommit_Call {
+	_c.Run(run)
+	return _c
+}
+
 // Query provides a mock function for the type DBClientInterfaceMock
 func (_mock *DBClientInterfaceMock) Query(query model.DBQuery, args ...interface{}) ([]map[string]interface{}, error) {
 	var _ca []any

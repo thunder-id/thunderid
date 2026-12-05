@@ -102,6 +102,9 @@ const (
 // Criterion identifies one value in a criteria-based revocation dimension.
 type Criterion = sharedrevocation.Criterion
 
+// CriterionClaims are the token claim values behind a scope criterion's digest.
+type CriterionClaims = sharedrevocation.CriterionClaims
+
 // RevocationIdentity contains the trusted attributes used to evaluate an artifact against the deny lists.
 type RevocationIdentity = sharedrevocation.Identity
 

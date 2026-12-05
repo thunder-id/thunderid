@@ -271,7 +271,7 @@ A revoked token normally stops being accepted by a resource server within `serve
 
 Authorization-server enforcement **fails closed**. If the denylist cannot be read, token validation fails rather than assuming the token is good. Resource-server enforcement keeps serving its last good snapshot across a transient refresh failure.
 
-Resource-server enforcement covers services that share this deployment's database. An external resource server with no access to it should use [Token Introspection](../token-introspection) instead.
+Resource-server enforcement covers services that share this deployment's database. An external resource server with no access to it should use [Token Introspection](../token-introspection) instead, or, for a gateway that validates tokens locally, receive the revocations that event dispatch pushes. See [Receive Token Revocations in a Gateway](../../../integrations/apim-gateways/receive-token-revocations).
 
 ## Configuration
 

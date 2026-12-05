@@ -36,8 +36,9 @@ type revocationCriterion struct {
 // service on the AS hot path. The constructor is unexported so neither write path can be reached from
 // outside the package, bypassing the revocation service's and revoker's validation and ownership.
 type revocationStoreInterface interface {
-	// InsertRevokedToken writes a JTI to the deny list. The write is idempotent.
-	InsertRevokedToken(ctx context.Context, token RevokedToken) error
+	// InsertRevokedToken writes a JTI to the deny list and reports whether it was not there yet. The write
+	// is idempotent.
+	InsertRevokedToken(ctx context.Context, token RevokedToken) (bool, error)
 	// IsTokenRevoked reports whether a non-expired deny-list entry exists for the given JTI.
 	IsTokenRevoked(ctx context.Context, jti string) (bool, error)
 	// insertCriterion records a criteria-based revocation. The write is idempotent per
@@ -48,6 +49,9 @@ type revocationStoreInterface interface {
 	// areCriteriaRevoked reports whether a non-expired criteria entry exists for any of the supplied
 	// (type, value) pairs, in a single round trip. An empty slice is not revoked.
 	areCriteriaRevoked(ctx context.Context, criteria []Criterion, establishedAt time.Time) (bool, error)
+	// onCommit runs fn once the deny-list writes made with ctx have taken effect: after the runtime
+	// persistent transaction ctx carries commits, never when it rolls back, and at once when it carries none.
+	onCommit(ctx context.Context, fn func()) error
 }
 
 // revocationStore implements revocationStoreInterface against the runtime persistent database.
@@ -73,27 +77,27 @@ func newRevocationStore() revocationStoreInterface {
 
 // InsertRevokedToken writes a JTI to the deny list. A duplicate (deployment, jti) is a no-op.
 // A UUID v7 surrogate primary key is generated when the token has no ID.
-func (s *revocationStore) InsertRevokedToken(ctx context.Context, token RevokedToken) error {
+func (s *revocationStore) InsertRevokedToken(ctx context.Context, token RevokedToken) (bool, error) {
 	dbClient, err := s.dbProvider.GetRuntimePersistentDBClient()
 	if err != nil {
-		return fmt.Errorf("failed to get runtime persistent database client: %w", err)
+		return false, fmt.Errorf("failed to get runtime persistent database client: %w", err)
 	}
 
 	id := token.ID
 	if id == "" {
 		id, err = utils.GenerateUUIDv7()
 		if err != nil {
-			return fmt.Errorf("failed to generate revoked token id: %w", err)
+			return false, fmt.Errorf("failed to generate revoked token id: %w", err)
 		}
 	}
 
-	_, err = dbClient.ExecuteContext(ctx, queryInsertRevokedToken, id, token.JTI,
+	rows, err := dbClient.ExecuteContext(ctx, queryInsertRevokedToken, id, token.JTI,
 		string(token.RevocationReason), token.RevokedAt, token.ExpiryTime, s.scope(ctx))
 	if err != nil {
-		return fmt.Errorf("error inserting revoked token: %w", err)
+		return false, fmt.Errorf("error inserting revoked token: %w", err)
 	}
 
-	return nil
+	return rows > 0, nil
 }
 
 // IsTokenRevoked reports whether a non-expired deny-list entry exists for the given JTI.
@@ -207,4 +211,14 @@ func (s *revocationStore) areCriteriaRevoked(ctx context.Context, criteria []Cri
 		}
 	}
 	return false, nil
+}
+
+// onCommit implements revocationStoreInterface.
+func (s *revocationStore) onCommit(ctx context.Context, fn func()) error {
+	dbClient, err := s.dbProvider.GetRuntimePersistentDBClient()
+	if err != nil {
+		return fmt.Errorf("failed to get runtime persistent database client: %w", err)
+	}
+	dbClient.OnCommit(ctx, fn)
+	return nil
 }

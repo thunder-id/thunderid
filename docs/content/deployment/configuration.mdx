@@ -955,6 +955,47 @@ observability:
         - observability.all
 ```
 
+## Event Dispatch Configuration
+
+Event dispatch sends selected events to HTTP receivers outside <ProductName />, such as API gateways. Each dispatcher sends one event to one receiver, in the request format its adapter defines. Delivery is best effort: each request is sent once, and a restart or an overloaded dispatcher can lose an event. If a receiver doesn't answer a request, the dispatcher skips the rest of that event's requests and moves on to the next event. So that a receiver that is slow or down misses nothing, send events to a message broker or hub with an HTTP endpoint, and have your receivers consume from it. The broker keeps only the events it accepts: an event lost before it reaches the broker is still lost. A client that issues and revokes many tokens can fill a dispatcher's queue while its receiver is slow, so limit the rate of the token and revocation endpoints at your edge. Only the data plane server dispatches. Event dispatch is off by default.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `event_dispatch.enabled` | `false` | If `true`, the configured dispatchers start |
+| `event_dispatch.request_timeout` | `10` | Timeout of one request to a receiver, in seconds. The value must be from 1 to 30 |
+| `event_dispatch.token_revocation_event_type` | `urn:thunderid:secevent:token-revocation:v1` | The event type URI that names the token revocation event in the Security Event Tokens the `set` adapter sends. Receivers match on this value, so every deployment that feeds a receiver must use the same one. The value must be an absolute URI |
+| `event_dispatch.dispatchers` | `[]` | The dispatchers. Each has the settings below |
+| `event_dispatch.dispatchers[].id` | | Required. Names the dispatcher in logs. Lowercase letters, digits, `-` and `_`, at most 64 characters, unique |
+| `event_dispatch.dispatchers[].event` | | Required. The event to send. `token.revocation` is sent when an access token, the tokens of one sign-in, the tokens of a user, application or agent, or a scope in tokens is revoked, including in one organization unit. Nothing is sent while `oauth.token_revocation.enabled` is `false` |
+| `event_dispatch.dispatchers[].adapter` | | Required. `set` sends signed Security Event Tokens, described in [Receive Token Revocations in a Gateway](../../guides/integrations/apim-gateways/receive-token-revocations) |
+| `event_dispatch.dispatchers[].url` | | Required. The receiver's endpoint. Must be `https`, or `http` to a loopback host |
+| `event_dispatch.dispatchers[].authentication.type` | `none` | How the dispatcher authenticates: `none`, `basic`, `bearer` or `api_key` |
+| `event_dispatch.dispatchers[].authentication.properties` | | The method's values: `username` and `password` for `basic`, `token` for `bearer`, or the header name and value for `api_key` |
+| `event_dispatch.dispatchers[].tls.ca_file` | | A PEM file of certificate authorities to trust, in addition to the system roots, for a receiver with a private certificate. Relative to the installation directory |
+| `event_dispatch.dispatchers[].settings` | | The adapter's settings. `set`: `chunk_size`, the most entries per token, from 1 to 1000, default 1000 |
+
+Any value can be read from an environment variable or a file, as for every setting. A mistake in a dispatcher stops the server from starting.
+
+The following `deployment.yaml` snippet sends token revocations to a gateway that accepts the `set` adapter's requests:
+
+```yaml
+event_dispatch:
+  enabled: true
+  dispatchers:
+    - id: gateway
+      event: token.revocation
+      adapter: set
+      url: https://gateway.example.com/revocations
+      authentication:
+        type: api_key
+        properties:
+          X-Revocation-Key: "{{.GATEWAY_REVOCATION_KEY}}"
+```
+
+### Receiving Token Revocations with the `set` Adapter
+
+A `set` dispatcher sends each token revocation as one or more signed Security Event Tokens ([RFC 8417](https://www.rfc-editor.org/rfc/rfc8417)), each in its own `POST` request with the content type `application/secevent+jwt`, as in [RFC 8935](https://www.rfc-editor.org/rfc/rfc8935). To verify them, read their entries, and reject the tokens they revoke in your gateway, see [Receive Token Revocations in a Gateway](../../guides/integrations/apim-gateways/receive-token-revocations).
+
 ## Crypto Configuration
 
 Cryptographic settings for encryption and signing.

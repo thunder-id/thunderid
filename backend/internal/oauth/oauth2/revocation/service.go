@@ -6,15 +6,20 @@ package revocation
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/security"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -86,7 +91,9 @@ type revocationService struct {
 	observabilitySvc  providers.ObservabilityProvider
 	// maxEntriesPerChange bounds one RevokeCriteriaBatch call.
 	maxEntriesPerChange int
-	logger              *log.Logger
+	// bus carries the token.revocation event of each call, published once its writes have taken effect.
+	bus    eventbus.EventBusInterface
+	logger *log.Logger
 }
 
 // newRevocationService creates a new revocationService (internal use). It returns
@@ -97,6 +104,7 @@ type revocationService struct {
 // each token-family deny-list entry (revoked_at + tokenFamilyLifetime); a non-positive value falls back
 // to defaultTokenFamilyRevocationTTL. validationLeeway extends every deny-list row by the JWT leeway.
 // denyListEnforced reports whether OAuth enforces the deny list, which it does while token revocation is enabled.
+// bus receives the token.revocation event of every call that wrote an entry a receiver can enforce.
 func newRevocationService(
 	jwtService jwt.JWTServiceInterface,
 	store revocationStoreInterface,
@@ -106,6 +114,7 @@ func newRevocationService(
 	denyListEnforced bool,
 	observabilitySvc providers.ObservabilityProvider,
 	maxEntriesPerChange int,
+	bus eventbus.EventBusInterface,
 ) RevocationServiceInterface {
 	if tokenFamilyLifetime <= 0 {
 		tokenFamilyLifetime = defaultTokenFamilyRevocationTTL
@@ -119,6 +128,7 @@ func newRevocationService(
 		denyListEnforced:    denyListEnforced,
 		observabilitySvc:    observabilitySvc,
 		maxEntriesPerChange: maxEntriesPerChange,
+		bus:                 bus,
 		logger:              log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RevocationService")),
 	}
 }
@@ -173,21 +183,43 @@ func (s *revocationService) RevokeToken(
 		RevokedAt:        time.Now().UTC(),
 		ExpiryTime:       extractExpiryTime(payload).Add(s.validationLeeway),
 	}
-	if err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
+	inserted, err := s.store.InsertRevokedToken(ctx, revoked)
+	if err != nil {
 		return RevokeOutcomeRevoked, fmt.Errorf("failed to record token revocation: %w", err)
+	}
+
+	// A token already on the deny list is not announced again. A refresh token names its user in
+	// access_token_sub; receivers enforce access tokens only, so its jti is not announced.
+	subject, _ := payload[constants.ClaimAccessTokenSubject].(string)
+	isRefreshToken := subject != ""
+	if !isRefreshToken {
+		subject, _ = payload[constants.ClaimSub].(string)
+	}
+	var entries []security.RevocationEntry
+	if inserted && !isRefreshToken {
+		entries = append(entries, security.RevocationEntry{Kind: security.EntryKindToken, JTI: jti,
+			Subject: subject, ClientID: tokenClientID, ExpiresAt: revoked.ExpiryTime})
 	}
 
 	// When the revoked token carries a token family id, drop the whole family so revoking a login's
 	// refresh token also invalidates the access tokens issued from that same login (RFC 7009 §2.1).
 	if s.revokeTokenFamily {
 		if tokenFamilyID, _ := payload[constants.ClaimTokenFamilyID].(string); tokenFamilyID != "" {
-			if err := s.RevokeTokenFamily(ctx, tokenFamilyID,
-				RevocationReasonExplicitTokenFamily); err != nil {
+			announceFamily := inserted || !s.isFamilyRecorded(ctx, tokenFamilyID)
+			row, err := s.recordTokenFamily(ctx, tokenFamilyID, RevocationReasonExplicitTokenFamily)
+			if err != nil {
+				s.publishRevocation(ctx, entries)
 				return RevokeOutcomeRevoked, fmt.Errorf("failed to revoke token family: %w", err)
+			}
+			if row != nil && announceFamily {
+				entry := criterionEntry(*row, CriterionClaims{})
+				entry.Subject, entry.ClientID = subject, tokenClientID
+				entries = append(entries, entry)
 			}
 		}
 	}
 
+	s.publishRevocation(ctx, entries)
 	s.publishTokenRevokedEvent(ctx, authenticatedClientID, jti)
 	return RevokeOutcomeRevoked, nil
 }
@@ -205,7 +237,7 @@ func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, 
 		RevokedAt:        time.Now().UTC(),
 		ExpiryTime:       expiryTime.Add(s.validationLeeway),
 	}
-	if err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
+	if _, err := s.store.InsertRevokedToken(ctx, revoked); err != nil {
 		return fmt.Errorf("failed to record refresh token revocation: %w", err)
 	}
 	s.logger.Debug(ctx, "Revoked refresh token")
@@ -218,28 +250,20 @@ func (s *revocationService) RevokeRefreshToken(ctx context.Context, jti string, 
 // (code replay), and session sign-out (logout) revoke families through this same method that backs the
 // RFC 7009 endpoint's explicit-revoke family cascade. An empty tokenFamilyID is a no-op; the write is
 // idempotent.
+//
+// A family already on the deny list is written again but not announced again: a replayed refresh token or
+// authorization code reaches this method on every attempt, and must not fill the dispatchers' queues.
 func (s *revocationService) RevokeTokenFamily(ctx context.Context, tokenFamilyID string,
 	reason RevocationReason) error {
-	revocation := CriteriaRevocation{
-		Criterion: Criterion{Type: CriterionTypeTokenFamily, Value: tokenFamilyID},
-		Mode:      RevocationModeAll,
-		Reason:    reason,
-	}
-	row, err := s.validatedCriterionRow(revocation, time.Now().UTC())
-	if err != nil {
-		return err
-	}
-	if row == nil {
+	if tokenFamilyID == "" {
 		return nil
 	}
-	if err := s.store.insertCriterion(ctx, *row); err != nil {
-		s.publishCriteriaRevocationFailedEvent(ctx, revocation)
-		return fmt.Errorf("failed to revoke tokens by criteria: %w", err)
+	announce := !s.isFamilyRecorded(ctx, tokenFamilyID)
+	row, err := s.recordTokenFamily(ctx, tokenFamilyID, reason)
+	if err != nil || row == nil || !announce {
+		return err
 	}
-
-	s.logger.Debug(ctx, "Revoked tokens by criteria",
-		log.String("criterionType", string(CriterionTypeTokenFamily)),
-		log.String("reason", string(reason)))
+	s.publishRevocation(ctx, []security.RevocationEntry{criterionEntry(*row, CriterionClaims{})})
 	return nil
 }
 
@@ -267,6 +291,8 @@ func (s *revocationService) RevokeCriteriaBatch(ctx context.Context,
 	}
 	now := time.Now().UTC()
 	rows := make([]revocationCriterion, 0, len(revocations))
+	entries := make([]security.RevocationEntry, 0, len(revocations))
+	var withoutClaims []string
 	for _, revocation := range revocations {
 		row, err := s.validatedCriterionRow(revocation, now)
 		if err != nil {
@@ -275,6 +301,12 @@ func (s *revocationService) RevokeCriteriaBatch(ctx context.Context,
 		}
 		if row != nil {
 			rows = append(rows, *row)
+			switch {
+			case isPublishedCriterion(row.Type, revocation.Claims):
+				entries = append(entries, criterionEntry(*row, revocation.Claims))
+			case needsClaims(row.Type):
+				withoutClaims = append(withoutClaims, string(row.Type))
+			}
 		}
 	}
 	if len(rows) == 0 {
@@ -288,8 +320,81 @@ func (s *revocationService) RevokeCriteriaBatch(ctx context.Context,
 		return &tidcommon.InternalServerError
 	}
 
-	s.logger.Debug(ctx, "Revoked tokens by criteria batch", log.Int("count", len(rows)))
+	s.publishRevocation(ctx, entries)
+	if len(withoutClaims) > 0 {
+		// ThunderID enforces these rows, but receivers never hear of them, so the writer must be fixed.
+		s.logger.Warn(ctx, "Revoked tokens by criteria that cannot be announced, as their writer gave no claims",
+			log.Int("count", len(withoutClaims)), log.String("criterionTypes", strings.Join(slices.Compact(
+				slices.Sorted(slices.Values(withoutClaims))), ",")))
+	}
+	s.logger.Debug(ctx, "Revoked tokens by criteria batch", log.Int("count", len(rows)),
+		log.Int("announced", len(entries)))
 	return nil
+}
+
+// isFamilyRecorded reports whether the token family is already on the deny list, so revoking a token whose
+// jti is already there still announces its family when nothing revoked the family before: refresh rotation
+// deny-lists the old refresh token without announcing anything. A failed read counts as not recorded, since
+// a repeated announcement is harmless to receivers.
+func (s *revocationService) isFamilyRecorded(ctx context.Context, tokenFamilyID string) bool {
+	recorded, err := s.store.areCriteriaRevoked(ctx,
+		[]Criterion{{Type: CriterionTypeTokenFamily, Value: tokenFamilyID}}, time.Now().UTC())
+	if err != nil {
+		s.logger.Debug(ctx, "Could not read whether the token family is revoked", log.Error(err))
+		return false
+	}
+	return recorded
+}
+
+// recordTokenFamily writes the terminal token family criterion and returns the row written, or nil when
+// there is no family to revoke.
+func (s *revocationService) recordTokenFamily(ctx context.Context, tokenFamilyID string,
+	reason RevocationReason) (*revocationCriterion, error) {
+	revocation := CriteriaRevocation{
+		Criterion: Criterion{Type: CriterionTypeTokenFamily, Value: tokenFamilyID},
+		Mode:      RevocationModeAll,
+		Reason:    reason,
+	}
+	row, err := s.validatedCriterionRow(revocation, time.Now().UTC())
+	if err != nil || row == nil {
+		return nil, err
+	}
+	if err := s.store.insertCriterion(ctx, *row); err != nil {
+		s.publishCriteriaRevocationFailedEvent(ctx, revocation)
+		return nil, fmt.Errorf("failed to revoke tokens by criteria: %w", err)
+	}
+
+	s.logger.Debug(ctx, "Revoked tokens by criteria",
+		log.String("criterionType", string(CriterionTypeTokenFamily)),
+		log.String("reason", string(reason)))
+	return row, nil
+}
+
+// publishRevocation publishes the token.revocation event of one call's entries once its writes have
+// taken effect: a caller can write inside its own transaction, which may still roll back. Nothing is published
+// while OAuth does not enforce the deny list, so receivers never reject a token ThunderID accepts.
+func (s *revocationService) publishRevocation(ctx context.Context, entries []security.RevocationEntry) {
+	if !s.denyListEnforced || len(entries) == 0 || s.bus == nil {
+		return
+	}
+	transactionID, err := sysutils.GenerateUUIDv7()
+	if err != nil {
+		s.logger.Error(ctx, "Failed to generate a transaction id; the revocation is not published",
+			log.Error(err))
+		return
+	}
+	payload := security.TokenRevocation{TransactionID: transactionID, Entries: entries}
+	// The publish can run after the request has ended, so it keeps the request's values, not its cancellation.
+	detached := context.WithoutCancel(ctx)
+	publish := func() {
+		eventbus.TryPublish(detached, s.bus,
+			eventbus.NewEvent(detached, security.EventTokenRevocation).With(payload))
+	}
+	if err := s.store.onCommit(detached, publish); err != nil {
+		s.logger.Error(ctx, "Failed to wait for the revocation to take effect; publishing it now",
+			log.Error(err))
+		publish()
+	}
 }
 
 // validatedCriterionRow validates a revocation and builds its deny-list row, or nil when it has no value.

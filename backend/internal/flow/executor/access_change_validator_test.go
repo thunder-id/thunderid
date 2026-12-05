@@ -232,6 +232,10 @@ func (s *AccessChangeValidatorTestSuite) TestRoleAssignmentRemoval_PlansOneCrite
 		Type:  revocation.CriterionTypeEntityScope,
 		Value: revocation.EntityScopeCriterionValue(testAssigneeID, testOhioAud, testLicenceScope),
 	})
+	// The plan keeps the claims behind each digest, so the revocation can be published in claim terms.
+	s.Len(plan.Claims, 4)
+	s.Equal(revocation.CriterionClaims{Subject: testAssigneeID, Audience: testOhioAud, Scope: testLicenceScope},
+		plan.Claims[revocation.EntityScopeCriterionValue(testAssigneeID, testOhioAud, testLicenceScope)])
 }
 
 // An assignment made in an organization unit the role is shared with is validated there, and the
@@ -517,6 +521,10 @@ func (s *AccessChangeValidatorTestSuite) TestActionDeletion_PlansInTheScopeDimen
 		Type:  revocation.CriterionTypeScope,
 		Value: revocation.ScopeCriterionValue(testCaliforniaAud, testLicenceScope),
 	}}, plan.Criteria)
+	s.Equal(map[string]revocation.CriterionClaims{
+		revocation.ScopeCriterionValue(testCaliforniaAud, testLicenceScope): {
+			Audience: testCaliforniaAud, Scope: testLicenceScope},
+	}, plan.Claims)
 	s.Equal(testRSID, plan.TargetID)
 	s.Equal(testActionID, plan.ActionArgs[revocationInputAction])
 	s.Equal(testResourceID, plan.ActionArgs[revocationInputResource])
@@ -741,9 +749,12 @@ func (s *AccessChangeValidatorTestSuite) TestMandateRemoval_PlansTheAssigneesSco
 	plan := s.planFrom(resp)
 	s.Equal(revocation.ReasonRoleAssignmentRemoved, plan.Reason)
 	s.Equal(testAssigneeID, plan.AssigneeID)
-	s.Equal([]revocation.Criterion{{Type: revocation.CriterionTypeEntityScopeOU,
-		Value: revocation.EntityScopeOUCriterionValue(testAssigneeID, testCaliforniaAud, testLicenceScope,
-			testUnsharedOUID)}}, plan.Criteria)
+	criterionValue := revocation.EntityScopeOUCriterionValue(testAssigneeID, testCaliforniaAud, testLicenceScope,
+		testUnsharedOUID)
+	s.Equal([]revocation.Criterion{{Type: revocation.CriterionTypeEntityScopeOU, Value: criterionValue}},
+		plan.Criteria)
+	s.Equal(map[string]revocation.CriterionClaims{criterionValue: {Subject: testAssigneeID,
+		Audience: testCaliforniaAud, Scope: testLicenceScope, OUID: testUnsharedOUID}}, plan.Claims)
 }
 
 func (s *AccessChangeValidatorTestSuite) TestMandateRemoval_AnAssigneeKeepingTheRoleLosesNothing() {

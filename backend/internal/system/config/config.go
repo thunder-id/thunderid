@@ -730,6 +730,58 @@ func (c AuditConfig) IsEnabled() bool {
 	return derefBool(c.Enabled)
 }
 
+// EventDispatchConfig holds the settings of event dispatch, which sends selected event bus events to
+// HTTP receivers outside the server. Durations are in seconds; the defaults live in default.json.
+type EventDispatchConfig struct {
+	// Enabled turns event dispatch on. Off, no dispatcher is built.
+	Enabled *bool `yaml:"enabled" json:"enabled"`
+	// RequestTimeout bounds one request, in seconds, from 1 to 30.
+	RequestTimeout int64 `yaml:"request_timeout" json:"request_timeout"`
+	// TokenRevocationEventType is the event type URI of the token revocation event in the SETs the "set"
+	// adapter sends. Receivers match on it, so it must be the same in every deployment that feeds a receiver.
+	TokenRevocationEventType string `yaml:"token_revocation_event_type" json:"token_revocation_event_type"`
+	// Dispatchers each send one event to one receiver through an adapter.
+	Dispatchers []EventDispatcherConfig `yaml:"dispatchers" json:"dispatchers"`
+}
+
+// IsEnabled reports whether event dispatch is on.
+func (c EventDispatchConfig) IsEnabled() bool {
+	return derefBool(c.Enabled)
+}
+
+// EventDispatcherConfig is one dispatcher: one event, one adapter, one receiver.
+type EventDispatcherConfig struct {
+	// ID names the dispatcher in logs and in its event bus subscription. It must not change across restarts.
+	ID string `yaml:"id" json:"id"`
+	// Event is the name of the event the dispatcher sends, for example token.revocation.
+	Event string `yaml:"event" json:"event"`
+	// Adapter names the adapter that builds the receiver's requests.
+	Adapter string `yaml:"adapter" json:"adapter"`
+	// URL is the receiver's endpoint: https, or http to a loopback host only.
+	URL string `yaml:"url" json:"url"`
+	// Authentication is how the dispatcher authenticates to the receiver.
+	Authentication EventDispatcherAuthentication `yaml:"authentication" json:"authentication"`
+	// TLS holds the trust settings for the receiver's certificate.
+	TLS EventDispatcherTLS `yaml:"tls" json:"tls"`
+	// Settings are the adapter's own settings.
+	Settings map[string]interface{} `yaml:"settings" json:"settings"`
+}
+
+// EventDispatcherAuthentication is an outbound authentication method and its field values.
+type EventDispatcherAuthentication struct {
+	// Type is none, basic, bearer or api_key. Empty means none.
+	Type string `yaml:"type" json:"type"`
+	// Properties are the method's field values, keyed by field name or, for api_key, by header name.
+	Properties map[string]string `yaml:"properties" json:"properties"`
+}
+
+// EventDispatcherTLS holds the trust settings for a receiver's certificate.
+type EventDispatcherTLS struct {
+	// CAFile is a PEM file of certificate authorities trusted in addition to the system roots, for a
+	// receiver with a private certificate. A relative path is resolved under the server home.
+	CAFile string `yaml:"ca_file" json:"ca_file"`
+}
+
 // LogAccessConfig holds the access log settings.
 type LogAccessConfig struct {
 	// ExcludePaths lists extra path prefixes whose requests are served without an access log line.
@@ -957,6 +1009,7 @@ type Config struct {
 	HTTPConnection             HTTPConnectionConfig              `yaml:"http_connection"       json:"http_connection"`
 	Log                        LogConfig                         `yaml:"log"                   json:"log"`
 	Audit                      AuditConfig                       `yaml:"audit"                 json:"audit"`
+	EventDispatch              EventDispatchConfig               `yaml:"event_dispatch"        json:"event_dispatch"`
 	GateClient                 engineconfig.GateClientConfig     `yaml:"gate_client"           json:"gate_client"`
 	TLS                        TLSConfig                         `yaml:"tls"                   json:"tls"`
 	Database                   DatabaseConfig                    `yaml:"database"              json:"database"`
