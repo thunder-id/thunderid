@@ -6,6 +6,7 @@ package users
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -206,7 +207,7 @@ func mapToCoreAttrs(rawAttrs json.RawMessage) map[string]json.RawMessage {
 	parentObjs := make(map[scim.CoreField]map[string]json.RawMessage)
 	// multiComplexObjs accumulates every scim.KindMultiComplex field's entries, and
 	// multiPartAdds accumulates the scim.KindMultiComplexPart values that roll into
-	// entry 0, so both sources merge instead of overwriting each other.
+	// the primary entry, so both sources merge instead of overwriting each other.
 	multiComplexObjs := make(map[scim.CoreField][]map[string]interface{})
 	multiPartAdds := make(map[scim.CoreField]map[string]interface{})
 	for _, rule := range scim.CoreAttrRules {
@@ -253,10 +254,12 @@ func mapToCoreAttrs(rawAttrs json.RawMessage) map[string]json.RawMessage {
 		if len(multiComplexObjs[field]) == 0 {
 			multiComplexObjs[field] = []map[string]interface{}{{}}
 		}
+		// Parts are read from the primary entry, so they go back into it.
+		target := primaryFirst(multiComplexObjs[field])[0]
 		for k, v := range adds {
-			multiComplexObjs[field][0][k] = v
+			target[k] = v
 		}
-		multiComplexObjs[field][0][scimPrimaryKey] = true
+		target[scimPrimaryKey] = true
 	}
 	for field, arr := range multiComplexObjs {
 		b, _ := json.Marshal(arr)
@@ -582,9 +585,10 @@ func reverseMapMultiComplex(rule scim.CoreAttrRule, rawVal json.RawMessage, prop
 		b, _ := json.Marshal(normalized)
 		return b, true
 	case propType == entitytypemodel.TypeArray:
-		// Schema wants a plain array (string/number items) — project every entry's value.
+		// Schema wants a plain array (string/number items) — project every entry's value,
+		// primary first, since the first value reads back as primary.
 		vals := make([]string, 0, len(normalized))
-		for _, obj := range normalized {
+		for _, obj := range primaryFirst(normalized) {
 			if v, ok := obj[rule.ValueKey].(string); ok && v != "" {
 				vals = append(vals, v)
 			}
@@ -595,17 +599,18 @@ func reverseMapMultiComplex(rule scim.CoreAttrRule, rawVal json.RawMessage, prop
 		b, _ := json.Marshal(vals)
 		return b, true
 	case propType == entitytypemodel.TypeObject:
-		// Schema wants a single object — first entry, value/type/primary included, no array wrapper.
-		b, _ := json.Marshal(normalized[0])
+		// Schema wants a single object — primary entry, value/type/primary included, no array wrapper.
+		b, _ := json.Marshal(primaryFirst(normalized)[0])
 		return b, true
 	default:
-		// Scalar schema — first entry's value only.
-		v, ok := normalized[0][rule.ValueKey].(string)
-		if !ok || v == "" {
-			return nil, false
+		// Scalar schema, such as an email or mobile attribute — the primary value, else the first non-empty one.
+		for _, obj := range primaryFirst(normalized) {
+			if v, ok := obj[rule.ValueKey].(string); ok && v != "" {
+				b, _ := json.Marshal(v)
+				return b, true
+			}
 		}
-		b, _ := json.Marshal(v)
-		return b, true
+		return nil, false
 	}
 }
 
@@ -651,17 +656,22 @@ func reverseMapSubAttr(rule scim.CoreAttrRule, rawVal json.RawMessage) (json.Raw
 	return b, true
 }
 
-// reverseMapMultiComplexPart extracts a specific address part from a multi-complex entry.
+// reverseMapMultiComplexPart extracts a specific address part from the primary multi-complex entry.
 func reverseMapMultiComplexPart(rule scim.CoreAttrRule, rawVal json.RawMessage) (json.RawMessage, bool) {
-	var entryArr []map[string]json.RawMessage
-	if err := json.Unmarshal(rawVal, &entryArr); err != nil || len(entryArr) == 0 {
+	var entryArr []map[string]interface{}
+	if err := json.Unmarshal(rawVal, &entryArr); err != nil {
 		return nil, false
 	}
-	subVal, exists := entryArr[0][rule.SubAttr]
+	entries := normalizeMultiComplexObjectArray(entryArr, scimValueKey)
+	if len(entries) == 0 {
+		return nil, false
+	}
+	subVal, exists := primaryFirst(entries)[0][rule.SubAttr]
 	if !exists {
 		return nil, false
 	}
-	sv := extractStringValue(subVal, "")
+	subRaw, _ := json.Marshal(subVal)
+	sv := extractStringValue(subRaw, "")
 	if sv == "" {
 		return nil, false
 	}
@@ -735,7 +745,7 @@ func normalizeToMultiComplex(raw json.RawMessage, valueKey string) []map[string]
 	// Case 1: Plain string -> wrap in array
 	var s string
 	if err := json.Unmarshal(raw, &s); err == nil {
-		return []map[string]interface{}{{valueKey: s, "primary": true}}
+		return []map[string]interface{}{{valueKey: s, scimPrimaryKey: true}}
 	}
 
 	// Case 2: Array of strings
@@ -743,7 +753,7 @@ func normalizeToMultiComplex(raw json.RawMessage, valueKey string) []map[string]
 	if err := json.Unmarshal(raw, &strArr); err == nil {
 		var out []map[string]interface{}
 		for i, val := range strArr {
-			out = append(out, map[string]interface{}{valueKey: val, "primary": i == 0})
+			out = append(out, map[string]interface{}{valueKey: val, scimPrimaryKey: i == 0})
 		}
 		return out
 	}
@@ -762,18 +772,38 @@ func normalizeToMultiComplex(raw json.RawMessage, valueKey string) []map[string]
 	return nil
 }
 
-// multiComplexValue returns the string value and the count of non-meta keys in a multi-valued complex object.
+// multiComplexValue returns the string value and the count of non-meta keys that hold a non-empty value
+// in a multi-valued complex object.
 func multiComplexValue(obj map[string]interface{}, valueKey string) (valStr string, nonMetaCount int) {
 	valStr, _ = obj[valueKey].(string)
 	if valStr == "" && valueKey != scimValueKey {
 		valStr, _ = obj[scimValueKey].(string)
 	}
-	for k := range obj {
+	for k, v := range obj {
+		if s, isString := v.(string); isString && s == "" {
+			continue
+		}
 		if k != scimTypeKey && k != scimPrimaryKey {
 			nonMetaCount++
 		}
 	}
 	return valStr, nonMetaCount
+}
+
+// canonicalMetaKeys copies obj with the "value", "type" and "primary" keys in lower case, since SCIM
+// attribute names are case-insensitive (RFC 7643 §2.1).
+func canonicalMetaKeys(obj map[string]interface{}) map[string]interface{} {
+	out := make(map[string]interface{}, len(obj))
+	for k, v := range obj {
+		for _, meta := range []string{scimValueKey, scimTypeKey, scimPrimaryKey} {
+			if strings.EqualFold(k, meta) {
+				k = meta
+				break
+			}
+		}
+		out[k] = v
+	}
+	return out
 }
 
 // normalizeMultiComplexEntry copies obj, sets valueKey when valStr is non-empty, and drops an empty "type" key.
@@ -798,6 +828,7 @@ func normalizeMultiComplexObjectArray(objArr []map[string]interface{}, valueKey 
 		if len(obj) == 0 {
 			continue
 		}
+		obj = canonicalMetaKeys(obj)
 		valStr, nonMetaCount := multiComplexValue(obj, valueKey)
 		if valStr == "" && nonMetaCount == 0 {
 			// Object only has a "type" or "primary" field with no content keys — skip it.
@@ -806,7 +837,7 @@ func normalizeMultiComplexObjectArray(objArr []map[string]interface{}, valueKey 
 		out = append(out, normalizeMultiComplexEntry(obj, valueKey, valStr))
 	}
 	if len(out) > 0 && !hasPrimary(out) {
-		out[0]["primary"] = true
+		out[0][scimPrimaryKey] = true
 	}
 	return out
 }
@@ -816,20 +847,42 @@ func normalizeMultiComplexSingleObject(singleObj map[string]interface{}, valueKe
 	if len(singleObj) == 0 {
 		return nil
 	}
+	singleObj = canonicalMetaKeys(singleObj)
 	valStr, nonMetaCount := multiComplexValue(singleObj, valueKey)
 	if valStr == "" && nonMetaCount == 0 {
 		return nil
 	}
 	newObj := normalizeMultiComplexEntry(singleObj, valueKey, valStr)
-	newObj["primary"] = true
+	newObj[scimPrimaryKey] = true
 	return []map[string]interface{}{newObj}
 }
 
 // hasPrimary reports whether any map in arr has a primary boolean property set to true.
 func hasPrimary(arr []map[string]interface{}) bool {
-	for _, obj := range arr {
-		if p, ok := obj["primary"].(bool); ok && p {
-			return true
+	return slices.ContainsFunc(arr, isPrimary)
+}
+
+// primaryFirst returns arr with the entry marked primary moved to the front, the others in order.
+func primaryFirst(arr []map[string]interface{}) []map[string]interface{} {
+	for i, obj := range arr {
+		if isPrimary(obj) {
+			out := make([]map[string]interface{}, 0, len(arr))
+			out = append(out, obj)
+			out = append(out, arr[:i]...)
+			return append(out, arr[i+1:]...)
+		}
+	}
+	return arr
+}
+
+// isPrimary reports whether a multi-valued attribute entry is marked primary. The key is matched
+// case-insensitively (RFC 7643 §2.1).
+func isPrimary(obj map[string]interface{}) bool {
+	for k, v := range obj {
+		if strings.EqualFold(k, scimPrimaryKey) {
+			if p, ok := v.(bool); ok && p {
+				return true
+			}
 		}
 	}
 	return false
