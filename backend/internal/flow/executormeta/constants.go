@@ -14,6 +14,7 @@ const (
 	ExecutorNameMagicLink       = "MagicLinkExecutor"
 	// nolint:gosec // G101: This is an executor name, not a credential
 	ExecutorNamePasskeyAuth                  = "PasskeyAuthExecutor"
+	ExecutorNameTOTPAuth                     = "TOTPAuthExecutor"
 	ExecutorNameOAuth                        = "OAuthExecutor"
 	ExecutorNameOIDCAuth                     = "OIDCAuthExecutor"
 	ExecutorNameGitHubAuth                   = "GithubOAuthExecutor"

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"testing"
 	"time"
 
@@ -610,5 +611,58 @@ func (s *RuntimeStoreTestSuite) TestClearAccessSuspensionWritesTheHoldInTheSameS
 
 		s.Require().NoError(err)
 		s.False(cleared, "that suspension is no longer there")
+	})
+}
+
+// Without a revision the time step is written unguarded; with one, the guarded statement carries it.
+func (s *RuntimeStoreTestSuite) TestSetTOTPTimeStep() {
+	s.Run("unguarded", func() {
+		s.SetupTest()
+		s.expectClient()
+		s.client.On("ExecuteContext", s.ctx, querySetTOTPTimeStep, "e1", int64(37037037),
+			mock.AnythingOfType("time.Time"), testDeploymentID).Return(int64(1), nil).Once()
+
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 37037037, nil)
+
+		s.Require().NoError(err)
+		s.True(written)
+	})
+	for rowsAffected, written := range map[int64]bool{1: true, 0: false} {
+		s.Run(fmt.Sprintf("guarded/%t", written), func() {
+			s.SetupTest()
+			revision := int64(7)
+			s.expectClient()
+			s.client.On("ExecuteContext", s.ctx, querySetTOTPTimeStepIfUnchanged, "e1", int64(37037037),
+				mock.AnythingOfType("time.Time"), revision, testDeploymentID).Return(rowsAffected, nil).Once()
+
+			got, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 37037037, &revision)
+
+			s.Require().NoError(err)
+			s.Equal(written, got, "a row with another revision is not written")
+		})
+	}
+}
+
+func (s *RuntimeStoreTestSuite) TestSetTOTPTimeStepFailures() {
+	s.Run("out of range", func() {
+		s.SetupTest()
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", math.MaxUint64, nil)
+		s.Error(err)
+		s.False(written)
+	})
+	s.Run("client", func() {
+		s.SetupTest()
+		s.expectClientError()
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 1, nil)
+		s.Error(err)
+		s.False(written)
+	})
+	s.Run("write", func() {
+		s.SetupTest()
+		s.expectClient()
+		s.client.On("ExecuteContext", anyArgs(6)...).Return(int64(0), s.testErr).Once()
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 1, nil)
+		s.Error(err)
+		s.False(written)
 	})
 }

@@ -109,6 +109,13 @@ type entityRuntimeData struct {
 	Revision   int64
 }
 
+// totpRuntimeAttributes is the authenticator app member of an entity's runtime attributes.
+type totpRuntimeAttributes struct {
+	TOTP struct {
+		LastTimeStep uint64 `json:"lastTimeStep"`
+	} `json:"totp"`
+}
+
 // clearedVerification names a verified attribute a write invalidated.
 type clearedVerification struct {
 	attribute string

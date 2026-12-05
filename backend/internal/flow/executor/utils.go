@@ -160,6 +160,7 @@ func getAuthnServiceName(executorName string) string {
 		ExecutorNameGitHubAuth:      authncm.AuthenticatorGithub,
 		ExecutorNameGoogleAuth:      authncm.AuthenticatorGoogle,
 		ExecutorNameMagicLink:       authncm.AuthenticatorMagicLink,
+		ExecutorNameTOTPAuth:        authncm.AuthenticatorTOTP,
 	}
 	return executorToAuthnServiceMap[executorName]
 }

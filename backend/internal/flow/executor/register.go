@@ -21,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/oidc"
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	"github.com/thunder-id/thunderid/internal/connection/httpconnection"
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/entitytype"
@@ -228,6 +229,7 @@ type ExecutorDependencies struct {
 	ConsentEnforcer        providers.ConsentProvider
 	AuthnProvider          providers.AuthnProviderManager
 	OTPService             otp.OTPAuthnServiceInterface
+	TOTPService            totp.TOTPServiceInterface
 	MagicLinkService       magiclink.MagicLinkAuthnServiceInterface
 	AuthZService           providers.AuthorizationProvider
 	EntityTypeService      entitytype.EntityTypeServiceInterface
@@ -282,6 +284,10 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 		ExecutorNamePasskeyAuth: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNamePasskeyAuth, newPasskeyAuthExecutor(
 				deps.FlowFactory, deps.AuthnProvider, newAccessGuard(deps.IdentityGovernance), deps.gateHostname))
+		},
+		ExecutorNameTOTPAuth: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
+			reg.RegisterExecutor(ExecutorNameTOTPAuth, newTOTPAuthExecutor(
+				deps.FlowFactory, deps.AuthnProvider, deps.TOTPService, newAccessGuard(deps.IdentityGovernance)))
 		},
 		ExecutorNameMagicLink: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameMagicLink, newMagicLinkExecutor(

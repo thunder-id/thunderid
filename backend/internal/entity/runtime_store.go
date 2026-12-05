@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -44,6 +45,7 @@ type entityRuntimeStoreInterface interface {
 	RecordAccessLogin(ctx context.Context, entityID string, at, notBefore time.Time) error
 	ClearAccessSuspension(ctx context.Context, entityID string, hold *identitygovernance.AccountHold,
 		suspendedAt string) (bool, error)
+	SetTOTPTimeStep(ctx context.Context, entityID string, step uint64, revision *int64) (bool, error)
 }
 
 // entityRuntimeDBStore is the runtime persistent database implementation of
@@ -358,6 +360,33 @@ func (rs *entityRuntimeDBStore) ClearAccessCascadeSuspension(ctx context.Context
 		entityID, time.Now().UTC(), deployment.Resolve(ctx))
 	if err != nil {
 		return false, fmt.Errorf("failed to execute clear access cascade suspension query: %w", err)
+	}
+	return rowsAffected > 0, nil
+}
+
+// SetTOTPTimeStep records the last accepted authenticator app time step. With a revision, it writes only while
+// the row still has that revision. It reports whether a row was updated.
+func (rs *entityRuntimeDBStore) SetTOTPTimeStep(ctx context.Context, entityID string, step uint64,
+	revision *int64) (bool, error) {
+	if step > math.MaxInt64 {
+		return false, fmt.Errorf("time step %d is out of range", step)
+	}
+	dbClient, err := rs.client()
+	if err != nil {
+		return false, fmt.Errorf("failed to get database client: %w", err)
+	}
+
+	query := querySetTOTPTimeStep
+	args := []interface{}{entityID, int64(step), time.Now().UTC()}
+	if revision != nil {
+		query = querySetTOTPTimeStepIfUnchanged
+		args = append(args, *revision)
+	}
+	args = append(args, deployment.Resolve(ctx))
+
+	rowsAffected, err := dbClient.ExecuteContext(ctx, query, args...)
+	if err != nil {
+		return false, fmt.Errorf("failed to execute set TOTP time step query: %w", err)
 	}
 	return rowsAffected > 0, nil
 }

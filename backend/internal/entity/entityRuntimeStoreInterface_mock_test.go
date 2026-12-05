@@ -1115,3 +1115,81 @@ func (_c *entityRuntimeStoreInterfaceMock_SetAccessSuspension_Call) RunAndReturn
 	_c.Call.Return(run)
 	return _c
 }
+
+// SetTOTPTimeStep provides a mock function for the type entityRuntimeStoreInterfaceMock
+func (_mock *entityRuntimeStoreInterfaceMock) SetTOTPTimeStep(ctx context.Context, entityID string, step uint64, revision *int64) (bool, error) {
+	ret := _mock.Called(ctx, entityID, step, revision)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetTOTPTimeStep")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, uint64, *int64) (bool, error)); ok {
+		return returnFunc(ctx, entityID, step, revision)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, uint64, *int64) bool); ok {
+		r0 = returnFunc(ctx, entityID, step, revision)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, uint64, *int64) error); ok {
+		r1 = returnFunc(ctx, entityID, step, revision)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetTOTPTimeStep'
+type entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call struct {
+	*mock.Call
+}
+
+// SetTOTPTimeStep is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - step uint64
+//   - revision *int64
+func (_e *entityRuntimeStoreInterfaceMock_Expecter) SetTOTPTimeStep(ctx any, entityID any, step any, revision any) *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call {
+	return &entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call{Call: _e.mock.On("SetTOTPTimeStep", ctx, entityID, step, revision)}
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call) Run(run func(ctx context.Context, entityID string, step uint64, revision *int64)) *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 uint64
+		if args[2] != nil {
+			arg2 = args[2].(uint64)
+		}
+		var arg3 *int64
+		if args[3] != nil {
+			arg3 = args[3].(*int64)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call) Return(b bool, err error) *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call) RunAndReturn(run func(ctx context.Context, entityID string, step uint64, revision *int64) (bool, error)) *entityRuntimeStoreInterfaceMock_SetTOTPTimeStep_Call {
+	_c.Call.Return(run)
+	return _c
+}

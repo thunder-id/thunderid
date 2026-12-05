@@ -23,6 +23,7 @@ import (
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
@@ -33,6 +34,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/authn/openid4vpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/authn/otpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/authn/passkeymock"
+	"github.com/thunder-id/thunderid/tests/mocks/authn/totpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/identitygovernancemock"
 )
@@ -57,7 +59,8 @@ func (suite *DefaultAuthnProviderTestSuite) SetupTest() {
 	suite.mockVerification = attributeverificationmock.NewAttributeVerificationServiceInterfaceMock(suite.T())
 	suite.mockVerification.On("GetVerifiedAttributes", mock.Anything, mock.Anything).
 		Return(map[string]providers.VerifiedAttribute{}).Maybe()
-	suite.provider = Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	suite.provider = Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 }
 
 func TestDefaultAuthnProviderTestSuite(t *testing.T) {
@@ -435,7 +438,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Provisioning_GetEnt
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_IdentifyEntity_ServerError() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -463,7 +467,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_IdentifyEntity_Serv
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_IdentifyEntity_Success_ThenGetEntity() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -502,7 +507,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_IdentifyEntity_Succ
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_IdentifyEntity_GetEntityFails() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -737,7 +743,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_Success_Filtered()
 func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_MarksVerifiedContacts() {
 	svc := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	verification := attributeverificationmock.NewAttributeVerificationServiceInterfaceMock(suite.T())
-	provider := Initialize(svc, nil, nil, nil, nil, nil, suite.admitAll(), verification)
+	provider := Initialize(svc, nil, nil, nil, nil, nil, nil, suite.admitAll(), verification)
 	entityObj := &providers.Entity{
 		ID:               "user123",
 		Category:         providers.EntityCategoryUser,
@@ -760,7 +766,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_MarksVerifiedConta
 func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_Consented_MarksVerifiedContacts() {
 	svc := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	verification := attributeverificationmock.NewAttributeVerificationServiceInterfaceMock(suite.T())
-	provider := Initialize(svc, nil, nil, nil, nil, nil, suite.admitAll(), verification)
+	provider := Initialize(svc, nil, nil, nil, nil, nil, nil, suite.admitAll(), verification)
 	entityObj := &providers.Entity{
 		ID:         "user123",
 		Category:   providers.EntityCategoryUser,
@@ -782,7 +788,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_Consented_MarksVer
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MarksVerifiedContacts() {
 	svc := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	verification := attributeverificationmock.NewAttributeVerificationServiceInterfaceMock(suite.T())
-	provider := Initialize(svc, nil, nil, nil, nil, nil, suite.admitAll(), verification)
+	provider := Initialize(svc, nil, nil, nil, nil, nil, nil, suite.admitAll(), verification)
 	identifiers := map[string]interface{}{"username": "testuser"}
 	credentials := map[string]interface{}{"password": "password123"}
 	entityObj := &providers.Entity{
@@ -910,7 +916,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestGetAttributes_InvalidTokenFormat
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_IncorrectOTP() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -931,7 +938,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_IncorrectOTP() 
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_InvalidPayload() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": "not-a-map",
@@ -946,7 +954,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_InvalidPayload(
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_MissingSessionToken() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -963,7 +972,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_MissingSessionT
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_MissingOTPValue() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -980,7 +990,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_MissingOTPValue
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_ClientError_NonIncorrectOTP() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -1006,7 +1017,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_ClientError_Non
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_ServerError() {
 	mockOTP := otpmock.NewOTPAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+		suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"otp": map[string]interface{}{
@@ -1034,7 +1046,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OTP_ServerError() {
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_AuthenticationFailed() {
 	mockML := magiclinkmock.NewMagicLinkAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"magiclink": map[string]interface{}{
@@ -1059,7 +1071,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_Authentic
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_ServerError() {
 	mockML := magiclinkmock.NewMagicLinkAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"magiclink": map[string]interface{}{
@@ -1084,7 +1096,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_ServerErr
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_InvalidPayload() {
 	mockML := magiclinkmock.NewMagicLinkAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"magiclink": "not-a-map",
@@ -1099,7 +1111,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_InvalidPa
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_MagicLink_MissingToken() {
 	mockML := magiclinkmock.NewMagicLinkAuthnServiceInterfaceMock(suite.T())
-	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"magiclink": map[string]interface{}{},
@@ -1129,7 +1141,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TokenizedAuth_Entit
 				"otp":          "123456",
 			},
 		}
-		return Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification),
+		return Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+				suite.mockVerification),
 			creds, token
 	}
 
@@ -1147,7 +1160,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TokenizedAuth_Entit
 				"subjectAttribute": "",
 			},
 		}
-		return Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification),
+		return Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification),
 			creds, token
 	}
 
@@ -1200,7 +1213,8 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TokenizedAuth_Ident
 				"otp":          "123456",
 			},
 		}
-		return Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, suite.admitAll(), suite.mockVerification),
+		return Initialize(suite.mockService, nil, mockOTP, nil, nil, nil, nil, suite.admitAll(),
+				suite.mockVerification),
 			creds, token
 	}
 
@@ -1218,7 +1232,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TokenizedAuth_Ident
 				"subjectAttribute": "email",
 			},
 		}
-		return Initialize(suite.mockService, nil, nil, mockML, nil, nil, suite.admitAll(), suite.mockVerification),
+		return Initialize(suite.mockService, nil, nil, mockML, nil, nil, nil, suite.admitAll(), suite.mockVerification),
 			creds, token
 	}
 
@@ -1253,7 +1267,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TokenizedAuth_Ident
 // --- Passkey authentication tests ---
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Passkey_InvalidPayload() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"passkey": "not-a-passkey-struct",
@@ -1267,7 +1281,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Passkey_InvalidPayl
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Passkey_NilPayload() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"passkey": (*passkey.PasskeyAuthenticationFinishRequest)(nil),
@@ -1297,7 +1311,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_OpenID4VP_InvalidPa
 // --- Federated authentication tests ---
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_InvalidPayload() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"federated": "not-a-struct",
@@ -1311,7 +1325,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_InvalidPa
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_NilPayload() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"federated": (*authncommon.FederatedAuthCredential)(nil),
@@ -1325,7 +1339,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_NilPayloa
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_MissingIDPID() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"federated": &authncommon.FederatedAuthCredential{
@@ -1342,7 +1356,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_MissingID
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_MissingCode() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, nil, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
 		"federated": &authncommon.FederatedAuthCredential{
@@ -1359,7 +1373,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_MissingCo
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_UnsupportedIDPType() {
-	provider := Initialize(suite.mockService, nil, nil, nil, nil,
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil,
 		map[providers.IDPType]authncommon.FederatedAuthenticator{}, suite.admitAll(), suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1386,7 +1400,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Passkey_Success() {
 			Token:               passkeyToken,
 			AuthenticatedClaims: map[string]interface{}{"userID": "pk-user-1"},
 		}, nil).Once()
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1422,7 +1436,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Passkey_AuthFailed(
 			Error:            tidcommon.I18nMessage{DefaultValue: "Passkey auth failed"},
 			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "Invalid passkey credential"},
 		}).Once()
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1451,7 +1465,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_Success()
 	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
 		providers.IDPType("google"): suite.mockFederated,
 	}
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
 		suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1495,7 +1509,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ClientErr
 	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
 		providers.IDPType("google"): suite.mockFederated,
 	}
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
 		suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1525,7 +1539,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ServerErr
 	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
 		providers.IDPType("google"): suite.mockFederated,
 	}
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
 		suite.mockVerification)
 
 	credentials := map[string]interface{}{
@@ -1544,7 +1558,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ServerErr
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestInitiateAuthentication_Passkey() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 	req := &passkey.PasskeyAuthenticationStartRequest{UserID: "user123", RelyingPartyID: "example.com"}
 	startData := &passkey.PasskeyAuthenticationStartData{SessionToken: "sess-1"}
@@ -1565,7 +1579,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestInitiateAuthentication_Unsupport
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestInitiateAuthentication_InvalidPayload() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 
 	result, err := provider.InitiateAuthentication(context.Background(), passkey.CredentialType, "bad", nil)
@@ -1576,7 +1590,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestInitiateAuthentication_InvalidPa
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_Passkey() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 	req := &passkey.PasskeyRegistrationStartRequest{UserID: "user123", RelyingPartyID: "example.com"}
 	startData := &passkey.PasskeyRegistrationStartData{SessionToken: "sess-1"}
@@ -1589,7 +1603,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_Passkey() {
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_InvalidPayload() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 
 	result, err := provider.InitiateEnrollment(context.Background(), passkey.CredentialType, 42, nil)
@@ -1600,7 +1614,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_InvalidPayloa
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestEnroll_PasskeyKeepsAStatedSuspension() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 	startReq := &passkey.PasskeyRegistrationStartRequest{UserID: "user123", RelyingPartyID: "example.com"}
 	finishReq := &passkey.PasskeyRegistrationFinishRequest{CredentialID: "cred-1"}
@@ -1624,7 +1638,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_PasskeyKeepsAStatedSuspen
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestEnroll_Passkey_Success() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 	req := &passkey.PasskeyRegistrationFinishRequest{CredentialID: "cred-1"}
 	credentials := map[string]interface{}{"passkey": req}
@@ -1659,7 +1673,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_NilCredentials() {
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestEnroll_Passkey_InvalidPayload() {
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.admitAll(),
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.admitAll(),
 		suite.mockVerification)
 	credentials := map[string]interface{}{"passkey": "not-a-request-struct"}
 
@@ -1860,7 +1874,7 @@ func (suite *DefaultAuthnProviderTestSuite) federatedAuthResult(
 ) (*providers.AuthnResult, *tidcommon.ServiceError) {
 	suite.mockFederated.On("Authenticate", mock.Anything, "idp-a", mock.Anything).
 		Return(&authncommon.AuthnResult{Token: token}, nil)
-	provider := Initialize(suite.mockService, nil, nil, nil, nil,
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, nil,
 		map[providers.IDPType]authncommon.FederatedAuthenticator{providers.IDPTypeOAuth: suite.mockFederated},
 		suite.admitAll(), suite.mockVerification)
 
@@ -2056,7 +2070,7 @@ func (suite *DefaultAuthnProviderTestSuite) admitAll() *identitygovernancemock.I
 
 // governedProvider builds the provider over the suite's entity, OTP and governance mocks.
 func (suite *DefaultAuthnProviderTestSuite) governedProvider() providers.AuthnProviderInterface {
-	return Initialize(suite.mockService, nil, suite.mockOTP, nil, nil, nil, suite.mockGovernance,
+	return Initialize(suite.mockService, nil, suite.mockOTP, nil, nil, nil, nil, suite.mockGovernance,
 		suite.mockVerification)
 }
 
@@ -2457,7 +2471,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_ChecksTheDispatched
 			suite.SetupTest()
 			mockML := magiclinkmock.NewMagicLinkAuthnServiceInterfaceMock(suite.T())
 			mockVP := openid4vpmock.NewOpenID4VPServiceInterfaceMock(suite.T())
-			provider := Initialize(suite.mockService, suite.mockPasskey, nil, mockML, mockVP,
+			provider := Initialize(suite.mockService, suite.mockPasskey, nil, mockML, mockVP, nil,
 				map[providers.IDPType]authncommon.FederatedAuthenticator{providers.IDPTypeOAuth: suite.mockFederated},
 				suite.mockGovernance, suite.mockVerification)
 			tc.expect(mockML, mockVP)
@@ -2711,7 +2725,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_IsNeitherCountedNorChecke
 	suite.mockService.On("GetEntityProfile", mock.Anything, "enrolled-1").
 		Return(&providers.Entity{ID: "enrolled-1", Category: providers.EntityCategoryUser,
 			Attributes: json.RawMessage(`{}`)}, nil).Once()
-	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, suite.mockGovernance,
+	provider := Initialize(suite.mockService, suite.mockPasskey, nil, nil, nil, nil, nil, suite.mockGovernance,
 		suite.mockVerification)
 	credentials := map[string]interface{}{
 		authnprovidercm.CredentialTypePasskey: &passkey.PasskeyRegistrationFinishRequest{CredentialID: "cred-1"},
@@ -2727,4 +2741,222 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_IsNeitherCountedNorChecke
 	suite.assertNothingChecked()
 	suite.mockGovernance.AssertNotCalled(suite.T(), "EvaluateAccess",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+// --- Authenticator app (TOTP) tests ---
+
+// totpProvider builds the provider over the suite's entity and governance mocks and the given TOTP service.
+func (suite *DefaultAuthnProviderTestSuite) totpProvider(
+	svc *totpmock.TOTPServiceInterfaceMock) providers.AuthnProviderInterface {
+	return Initialize(suite.mockService, nil, nil, nil, nil, svc, nil, suite.mockGovernance,
+		suite.mockVerification)
+}
+
+// totpUser stubs the profile read that builds the result for an authenticated or enrolled user.
+func (suite *DefaultAuthnProviderTestSuite) totpUser(userID string) {
+	suite.mockService.On("GetEntityProfile", mock.Anything, userID).Return(&providers.Entity{
+		ID: userID, Category: providers.EntityCategoryUser, Type: "customer", OUID: "ou1",
+		Attributes: json.RawMessage(`{}`),
+	}, nil).Once()
+}
+
+func totpResult(userID string) *authncommon.AuthnResult {
+	return &authncommon.AuthnResult{
+		Token:               map[string]interface{}{"userID": userID},
+		AuthenticatedClaims: map[string]interface{}{"userID": userID},
+	}
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_Success() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.VerifyRequest{UserID: "u1", Code: "123456"}
+	svc.On("Verify", mock.Anything, req).Return(totpResult("u1"), nil).Once()
+	suite.totpUser("u1")
+	suite.mockGovernance.On("AdmitAuthenticationStep", mock.Anything, "u1", providers.AuthenticationMethodTOTP).
+		Return(providers.AccessDecision{Admitted: true}, nil).Once()
+
+	result, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+	suite.Require().Nil(err)
+	suite.Equal("u1", result.EntityReference.EntityID)
+}
+
+// A wrong or reused code is recorded as a failure of the totp method for the user who presented it.
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_WrongCodeCountsTowardTheLock() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.VerifyRequest{UserID: "u1", Code: "000000"}
+	svc.On("Verify", mock.Anything, req).Return(nil, &totp.ErrorInvalidCode).Once()
+	suite.mockGovernance.On("RecordFailure", mock.MatchedBy(security.IsRuntimeContext), "u1",
+		providers.AccessPlaneAuthentication, providers.AuthenticationMethodTOTP).
+		Return(providers.AccessDecision{Admitted: true}, nil).Once()
+
+	_, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+	suite.Require().NotNil(err)
+	suite.Equal(authnprovidercm.ErrorCodeAuthenticationFailed, err.Code)
+}
+
+// The failure that locks the method answers with the lock.
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_WrongCodeThatLocks() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.VerifyRequest{UserID: "u1", Code: "000000"}
+	held := providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}
+	svc.On("Verify", mock.Anything, req).Return(nil, &totp.ErrorInvalidCode).Once()
+	suite.mockGovernance.On("RecordFailure", mock.Anything, "u1", providers.AccessPlaneAuthentication,
+		providers.AuthenticationMethodTOTP).Return(held, nil).Once()
+
+	_, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+	suite.Require().NotNil(err)
+	suite.Equal(refusal(held).Code, err.Code)
+}
+
+// A correct code is refused while the totp method is locked.
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_LockedMethodRefusesACorrectCode() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.VerifyRequest{UserID: "u1", Code: "123456"}
+	held := providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}
+	svc.On("Verify", mock.Anything, req).Return(totpResult("u1"), nil).Once()
+	suite.totpUser("u1")
+	suite.mockGovernance.On("AdmitAuthenticationStep", mock.Anything, "u1", providers.AuthenticationMethodTOTP).
+		Return(held, nil).Once()
+
+	_, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+	suite.Require().NotNil(err)
+	suite.Equal(refusal(held).Code, err.Code)
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_ErrorsThatAreNotWrongCodes() {
+	for name, tc := range map[string]struct {
+		svcErr   *tidcommon.ServiceError
+		wantCode string
+	}{
+		"not enrolled":   {&totp.ErrorNotEnrolled, authnprovidercm.ErrorCodeInvalidRequest},
+		"unknown user":   {&totp.ErrorUserNotFound, authnprovidercm.ErrorCodeUserNotFound},
+		"server failure": {&tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+			req := &totp.VerifyRequest{UserID: "u1", Code: "123456"}
+			svc.On("Verify", mock.Anything, req).Return(nil, tc.svcErr).Once()
+
+			_, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+				map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+			suite.Require().NotNil(err)
+			suite.Equal(tc.wantCode, err.Code)
+			suite.mockGovernance.AssertNotCalled(suite.T(), "RecordFailure", mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything)
+		})
+	}
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_TOTP_InvalidPayload() {
+	for name, raw := range map[string]interface{}{
+		"wrong type": map[string]interface{}{"code": "123456"},
+		"nil":        (*totp.VerifyRequest)(nil),
+	} {
+		suite.Run(name, func() {
+			svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+			_, err := suite.totpProvider(svc).Authenticate(context.Background(), nil,
+				map[string]interface{}{authnprovidercm.CredentialTypeTOTP: raw}, nil)
+			suite.Require().NotNil(err)
+			suite.Equal(authnprovidercm.ErrorCodeInvalidRequest, err.Code)
+		})
+	}
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_TOTP() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.EnrollmentStartRequest{UserID: "u1"}
+	data := &totp.EnrollmentStartData{SessionToken: "sess-1", ExpiresIn: 300}
+	svc.On("StartEnrollment", mock.Anything, req).Return(data, nil).Once()
+
+	result, err := suite.totpProvider(svc).InitiateEnrollment(context.Background(),
+		authnprovidercm.CredentialTypeTOTP, req, nil)
+
+	suite.Nil(err)
+	suite.Equal(data, result)
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestInitiateEnrollment_TOTP_Refusals() {
+	for name, tc := range map[string]struct {
+		initData any
+		svcErr   *tidcommon.ServiceError
+		wantCode string
+	}{
+		"invalid payload": {42, nil, authnprovidercm.ErrorCodeInvalidRequest},
+		"already enrolled": {&totp.EnrollmentStartRequest{UserID: "u1"}, &totp.ErrorAlreadyEnrolled,
+			authnprovidercm.ErrorCodeInvalidRequest},
+		"unknown user": {&totp.EnrollmentStartRequest{UserID: "u1"}, &totp.ErrorUserNotFound,
+			authnprovidercm.ErrorCodeUserNotFound},
+		"server failure": {&totp.EnrollmentStartRequest{UserID: "u1"}, &tidcommon.InternalServerError,
+			tidcommon.InternalServerError.Code},
+	} {
+		suite.Run(name, func() {
+			svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+			if tc.svcErr != nil {
+				svc.On("StartEnrollment", mock.Anything, tc.initData).Return(nil, tc.svcErr).Once()
+			}
+			result, err := suite.totpProvider(svc).InitiateEnrollment(context.Background(),
+				authnprovidercm.CredentialTypeTOTP, tc.initData, nil)
+			suite.Nil(result)
+			suite.Require().NotNil(err)
+			suite.Equal(tc.wantCode, err.Code)
+		})
+	}
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestEnroll_TOTP_Success() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+	req := &totp.EnrollmentFinishRequest{UserID: "u1", SessionToken: "sess-1", Code: "123456"}
+	svc.On("FinishEnrollment", mock.Anything, req).Return(totpResult("u1"), nil).Once()
+	suite.totpUser("u1")
+
+	result, err := suite.totpProvider(svc).Enroll(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+	suite.Require().Nil(err)
+	suite.Equal("u1", result.EntityReference.EntityID)
+}
+
+// A wrong code asks for the code again; an invalid session or an existing enrollment starts over.
+func (suite *DefaultAuthnProviderTestSuite) TestEnroll_TOTP_Refusals() {
+	for name, tc := range map[string]struct {
+		svcErr   *tidcommon.ServiceError
+		wantCode string
+	}{
+		"wrong code":       {&totp.ErrorInvalidCode, authnprovidercm.ErrorCodeEnrollmentFailed},
+		"invalid session":  {&totp.ErrorInvalidEnrollmentSession, authnprovidercm.ErrorCodeInvalidRequest},
+		"already enrolled": {&totp.ErrorAlreadyEnrolled, authnprovidercm.ErrorCodeInvalidRequest},
+		"server failure":   {&tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
+	} {
+		suite.Run(name, func() {
+			svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+			req := &totp.EnrollmentFinishRequest{UserID: "u1", SessionToken: "sess-1", Code: "000000"}
+			svc.On("FinishEnrollment", mock.Anything, req).Return(nil, tc.svcErr).Once()
+
+			_, err := suite.totpProvider(svc).Enroll(context.Background(), nil,
+				map[string]interface{}{authnprovidercm.CredentialTypeTOTP: req}, nil)
+
+			suite.Require().NotNil(err)
+			suite.Equal(tc.wantCode, err.Code)
+		})
+	}
+}
+
+func (suite *DefaultAuthnProviderTestSuite) TestEnroll_TOTP_InvalidPayload() {
+	svc := totpmock.NewTOTPServiceInterfaceMock(suite.T())
+
+	_, err := suite.totpProvider(svc).Enroll(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeTOTP: "not-a-request"}, nil)
+
+	suite.Require().NotNil(err)
+	suite.Equal(authnprovidercm.ErrorCodeInvalidRequest, err.Code)
 }

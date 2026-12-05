@@ -1879,6 +1879,49 @@ var (
 			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
 		},
 	}
+
+	// ErrInvalidTOTPCode is returned when an authenticator app code is wrong or was already used.
+	ErrInvalidTOTPCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code",
+			DefaultValue: "Invalid code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invalid_totp_code_desc",
+			DefaultValue: "The code is incorrect. Enter the current code from your authenticator app",
+		},
+	}
+	// ErrTOTPFirstFactorRequired is returned when the authenticator app step runs before another step has
+	// authenticated the user.
+	ErrTOTPFirstFactorRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1146",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required",
+			DefaultValue: "First factor required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_first_factor_required_desc",
+			DefaultValue: "An authenticator app code can only be used after the user signs in with another method",
+		},
+	}
+	// ErrTOTPEnrollmentRestarted is returned with a new QR code when the previous enrollment expired or ran
+	// out of attempts, so the user replaces the entry they added for the old one.
+	ErrTOTPEnrollmentRestarted = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.totp_enrollment_restarted",
+			DefaultValue: "Rescan the QR code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.totp_enrollment_restarted_desc",
+			DefaultValue: "The previous QR code can no longer be used. Delete the entry you added for it " +
+				"from your authenticator app, then scan this one",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

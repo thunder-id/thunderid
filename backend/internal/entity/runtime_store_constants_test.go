@@ -252,6 +252,14 @@ func (s *RuntimeStoreConstantsTestSuite) TestStatementsGuardTheirWrites() {
 			[]string{`WHERE ENTITY_ID = $2 AND REVISION = $3 AND DEPLOYMENT_ID = $4`}},
 		{"guarded clear, sqlite", guardedClearQuery.SQLiteQuery,
 			[]string{`WHERE ENTITY_ID = $2 AND REVISION = $3 AND DEPLOYMENT_ID = $4`}},
+		{"totp time step, postgres", querySetTOTPTimeStep.PostgresQuery,
+			[]string{`jsonb_build_object('lastTimeStep', $2::bigint)`, `WHERE ENTITY_ID = $1 AND DEPLOYMENT_ID = $4`}},
+		{"totp time step, sqlite", querySetTOTPTimeStep.SQLiteQuery,
+			[]string{`'$.totp.lastTimeStep', $2)`, `WHERE ENTITY_ID = $1 AND DEPLOYMENT_ID = $4`}},
+		{"guarded totp time step, postgres", querySetTOTPTimeStepIfUnchanged.PostgresQuery,
+			[]string{`WHERE ENTITY_ID = $1 AND REVISION = $4 AND DEPLOYMENT_ID = $5`}},
+		{"guarded totp time step, sqlite", querySetTOTPTimeStepIfUnchanged.SQLiteQuery,
+			[]string{`WHERE ENTITY_ID = $1 AND REVISION = $4 AND DEPLOYMENT_ID = $5`}},
 	}...)
 	for _, entry := range methodStatements {
 		increment, err := buildIncrementAccessFailureQuery(entry.method)

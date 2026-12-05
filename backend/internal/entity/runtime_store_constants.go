@@ -536,3 +536,33 @@ var (
 			`json_extract(RUNTIME_ATTRIBUTES, '$.accessState.cascadeSuspend') IS NOT NULL AND DEPLOYMENT_ID = $3`,
 	}
 )
+
+// The last accepted authenticator app (TOTP) time step sits in its own member, totp.lastTimeStep, apart from the
+// access state.
+var (
+	// querySetTOTPTimeStep writes totp.lastTimeStep. $2 is the time step.
+	querySetTOTPTimeStep = model.DBQuery{
+		ID: "ERD-ENTITY_MGT-17",
+		PostgresQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = ` +
+			`RUNTIME_ATTRIBUTES || jsonb_build_object('totp', ` +
+			`COALESCE(RUNTIME_ATTRIBUTES->'totp', '{}'::jsonb) || jsonb_build_object('lastTimeStep', $2::bigint)), ` +
+			`REVISION = REVISION + 1, UPDATED_AT = $3 ` +
+			`WHERE ENTITY_ID = $1 AND DEPLOYMENT_ID = $4`,
+		SQLiteQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = json_set(RUNTIME_ATTRIBUTES, ` +
+			`'$.totp.lastTimeStep', $2), REVISION = REVISION + 1, UPDATED_AT = $3 ` +
+			`WHERE ENTITY_ID = $1 AND DEPLOYMENT_ID = $4`,
+	}
+
+	// querySetTOTPTimeStepIfUnchanged writes totp.lastTimeStep only while the row still has the revision in $4.
+	querySetTOTPTimeStepIfUnchanged = model.DBQuery{
+		ID: "ERD-ENTITY_MGT-18",
+		PostgresQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = ` +
+			`RUNTIME_ATTRIBUTES || jsonb_build_object('totp', ` +
+			`COALESCE(RUNTIME_ATTRIBUTES->'totp', '{}'::jsonb) || jsonb_build_object('lastTimeStep', $2::bigint)), ` +
+			`REVISION = REVISION + 1, UPDATED_AT = $3 ` +
+			`WHERE ENTITY_ID = $1 AND REVISION = $4 AND DEPLOYMENT_ID = $5`,
+		SQLiteQuery: `UPDATE "ENTITY_RUNTIME_DATA" SET RUNTIME_ATTRIBUTES = json_set(RUNTIME_ATTRIBUTES, ` +
+			`'$.totp.lastTimeStep', $2), REVISION = REVISION + 1, UPDATED_AT = $3 ` +
+			`WHERE ENTITY_ID = $1 AND REVISION = $4 AND DEPLOYMENT_ID = $5`,
+	}
+)
