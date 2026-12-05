@@ -63,6 +63,44 @@ func (s *importService) resolveImportOUHandle(
 	return ouID, nil
 }
 
+// writtenKey keys the record of what a request writes on its context.
+type writtenKey struct{}
+
+// written is what a request has written so far, in the order it writes: the users and agents, by ID with
+// the resource type each was written as, and the client IDs its agents took. A dry run checks a document
+// against it as the real import would find it.
+type written struct {
+	identities map[string]string
+	clientIDs  map[string]string
+}
+
+// withWritten starts the record of what a request writes.
+func withWritten(ctx context.Context) context.Context {
+	return context.WithValue(ctx, writtenKey{},
+		&written{identities: map[string]string{}, clientIDs: map[string]string{}})
+}
+
+// writtenOf returns the record on ctx, or an empty one.
+func writtenOf(ctx context.Context) *written {
+	if record, ok := ctx.Value(writtenKey{}).(*written); ok {
+		return record
+	}
+	return &written{identities: map[string]string{}, clientIDs: map[string]string{}}
+}
+
+// markWritten records a user or agent the request has written.
+func markWritten(ctx context.Context, doc parsedDocument) {
+	if doc.ResourceType != resourceTypeUser && doc.ResourceType != resourceTypeAgent {
+		return
+	}
+	var head struct {
+		ID string `yaml:"id"`
+	}
+	if err := doc.Node.Decode(&head); err == nil && head.ID != "" {
+		writtenOf(ctx).identities[head.ID] = doc.ResourceType
+	}
+}
+
 // documentState returns a document's top-level state and whether it has a non-empty one.
 func documentState(doc parsedDocument) (string, bool) {
 	for i := 0; i+1 < len(doc.Node.Content); i += 2 {
@@ -831,6 +869,17 @@ func credentialsToWrite(credentials map[string]interface{}, update bool) (json.R
 	return encoded, nil
 }
 
+// hasEmptyCredential reports whether credentials name one with no value, which a create of the user refuses
+// once it writes the credentials, so the user is not kept.
+func hasEmptyCredential(credentials map[string]interface{}) bool {
+	for _, value := range credentials {
+		if text, ok := value.(string); value == nil || (ok && text == "") {
+			return true
+		}
+	}
+	return false
+}
+
 // withDeclaredCredentials moves the credentials the type declares into the attributes, so a create
 // that requires them finds them. The rest are returned to write after the create.
 func (s *importService) withDeclaredCredentials(
@@ -979,6 +1028,10 @@ func (s *importService) importUser(
 	if dryRun {
 		if exists {
 			return successOutcome(resourceTypeUser, req.ID, "", operationUpdate)
+		}
+		// The create writes every credential the document names, and refuses one with no value.
+		if hasEmptyCredential(req.Credentials) {
+			return serviceErrorOutcome(resourceTypeUser, req.ID, "", operationCreate, &user.ErrorInvalidCredential)
 		}
 		return successOutcome(resourceTypeUser, req.ID, "", operationCreate)
 	}
@@ -1660,7 +1713,8 @@ func (s *importService) importAgent(
 }
 
 // dryRunAgent predicts the outcome of importing an agent, refusing what the import refuses about a personal agent's
-// credentials so that a dry run does not report success for a document the real import would reject.
+// credentials, its owner and its client ID, so that a dry run does not report success for a document the real
+// import would reject.
 func (s *importService) dryRunAgent(
 	ctx context.Context, req *agentmodel.AgentRequestWithID, options *ImportOptions, credentials json.RawMessage,
 ) ImportItemOutcome {
@@ -1670,7 +1724,12 @@ func (s *importService) dryRunAgent(
 			if refused := refusePersonalAgentCredentialUpdate(existing, credentials); refused != nil {
 				return serviceErrorOutcome(resourceTypeAgent, req.ID, "", operationUpdate, refused)
 			}
-			return successOutcome(resourceTypeAgent, req.ID, "", operationUpdate)
+			var currentOwner *providers.AgentOwner
+			var currentKind providers.AgentKind
+			if existing != nil {
+				currentOwner, currentKind = existing.Owner, existing.Kind
+			}
+			return s.checkAgentWrite(ctx, req, currentOwner, currentKind, req.ID, operationUpdate)
 		}
 
 		if !isNotFoundServiceError(svcErr) {
@@ -1681,7 +1740,71 @@ func (s *importService) dryRunAgent(
 	if svcErr := s.refusePersonalAgentCredentials(ctx, req); svcErr != nil {
 		return serviceErrorOutcome(resourceTypeAgent, req.ID, "", operationCreate, svcErr)
 	}
-	return successOutcome(resourceTypeAgent, req.ID, "", operationCreate)
+	return s.checkAgentWrite(ctx, req, nil, "", "", operationCreate)
+}
+
+// checkAgentWrite refuses, for a dry run, what a write of the agent would be refused for that the
+// target and the request decide: a malformed owner, a changed owner for a personal agent, an owner
+// neither holds, and a client ID another entity holds. An owner counts as held when the request has
+// written it already, as the real import would have; one it writes later does not. Such an owner is
+// matched by its ID as the write stores it and is not looked up, but what it states is still checked
+// as the write checks it. A create of a personal agent is checked as checkPersonalAgentOwner describes.
+// A client ID another agent of the request took is refused as the real import would refuse it.
+// currentOwner and currentKind are the agent's owner and kind for an update and nil and empty for a
+// create; excludeID is the agent's ID for an update and empty for a create.
+func (s *importService) checkAgentWrite(
+	ctx context.Context, req *agentmodel.AgentRequestWithID, currentOwner *providers.AgentOwner,
+	currentKind providers.AgentKind, excludeID, operation string,
+) ImportItemOutcome {
+	id := req.ID
+	record := writtenOf(ctx)
+	if operation == operationCreate && req.Kind == providers.AgentKindPersonalAssistant {
+		if svcErr := s.checkPersonalAgentOwner(ctx, req.Owner, record); svcErr != nil {
+			return serviceErrorOutcome(resourceTypeAgent, id, "", operation, svcErr)
+		}
+	} else if owner := req.Owner; owner != nil {
+		normalized, svcErr := s.agentService.NormalizeOwner(owner, currentOwner, currentKind)
+		if svcErr == nil && (normalized == nil || !normalized.Local() || record.identities[normalized.ID] == "") {
+			svcErr = s.agentService.CheckOwner(ctx, owner, currentOwner, currentKind)
+		}
+		if svcErr != nil {
+			return serviceErrorOutcome(resourceTypeAgent, id, "", operation, svcErr)
+		}
+	}
+	oauth := getAgentOAuthConfigForImport(req)
+	if oauth == nil || oauth.ClientID == "" {
+		return successOutcome(resourceTypeAgent, id, "", operation)
+	}
+	clientID := oauth.ClientID
+	if svcErr := s.agentService.CheckClientID(ctx, clientID, excludeID); svcErr != nil {
+		return serviceErrorOutcome(resourceTypeAgent, id, "", operation, svcErr)
+	}
+	// A document without an ID creates an agent of its own, so any earlier claim on the client ID is another
+	// agent's, even one from a document that has no ID either.
+	if holder, taken := record.clientIDs[clientID]; taken && (id == "" || holder != id) {
+		return serviceErrorOutcome(resourceTypeAgent, id, "", operation, &agent.ErrorAgentAlreadyExistsWithClientID)
+	}
+	record.clientIDs[clientID] = id
+	return successOutcome(resourceTypeAgent, id, "", operation)
+}
+
+// checkPersonalAgentOwner refuses, for a dry run, an owner the create of a personal agent would refuse: none, a
+// malformed one, one that is not local, and one that is not an active user. The owner is looked up first, since a
+// user the request updates keeps its state. One the target lacks still counts when the request wrote it earlier
+// as a user, which the real import would have created active; an agent the request wrote does not, since it is
+// not a user.
+func (s *importService) checkPersonalAgentOwner(
+	ctx context.Context, owner *providers.AgentOwner, record *written,
+) *tidcommon.ServiceError {
+	svcErr := s.agentService.CheckPersonalAgentOwner(ctx, owner)
+	if svcErr == nil || svcErr.Code != agent.ErrorOwnerNotFound.Code || owner == nil {
+		return svcErr
+	}
+	normalized, normErr := s.agentService.NormalizeOwner(owner, nil, "")
+	if normErr == nil && normalized != nil && record.identities[normalized.ID] == resourceTypeUser {
+		return nil
+	}
+	return svcErr
 }
 
 func getAgentOAuthConfigForImport(req *agentmodel.AgentRequestWithID) *providers.OAuthConfigWithSecret {
@@ -1856,7 +1979,18 @@ func serviceErrorOutcome(
 		Status:       statusFailed,
 		Code:         svcErr.Code,
 		Message:      svcErr.Error.DefaultValue,
+		Description:  describeServiceError(svcErr),
 	}
+}
+
+// describeServiceError is a refusal's description with its parameters filled in, or empty when it says no
+// more than the refusal's message.
+func describeServiceError(svcErr *tidcommon.ServiceError) string {
+	description := svcErr.ErrorDescription.String()
+	if description == svcErr.Error.String() {
+		return ""
+	}
+	return description
 }
 
 func successOutcome(resourceType, id, name, operation string) ImportItemOutcome {
