@@ -6,6 +6,7 @@ package vcverifierprovidermock
 
 import (
 	"context"
+	"encoding/json"
 
 	mock "github.com/stretchr/testify/mock"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -38,8 +39,54 @@ func (_m *VCVerifierProviderMock) EXPECT() *VCVerifierProviderMock_Expecter {
 	return &VCVerifierProviderMock_Expecter{mock: &_m.Mock}
 }
 
+// VPFormatParams provides a mock function for the type VCVerifierProviderMock
+func (_mock *VCVerifierProviderMock) VPFormatParams() map[string]interface{} {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for VPFormatParams")
+	}
+
+	var r0 map[string]interface{}
+	if returnFunc, ok := ret.Get(0).(func() map[string]interface{}); ok {
+		r0 = returnFunc()
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string]interface{})
+		}
+	}
+	return r0
+}
+
+// VCVerifierProviderMock_VPFormatParams_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'VPFormatParams'
+type VCVerifierProviderMock_VPFormatParams_Call struct {
+	*mock.Call
+}
+
+// VPFormatParams is a helper method to define mock.On call
+func (_e *VCVerifierProviderMock_Expecter) VPFormatParams() *VCVerifierProviderMock_VPFormatParams_Call {
+	return &VCVerifierProviderMock_VPFormatParams_Call{Call: _e.mock.On("VPFormatParams")}
+}
+
+func (_c *VCVerifierProviderMock_VPFormatParams_Call) Run(run func()) *VCVerifierProviderMock_VPFormatParams_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *VCVerifierProviderMock_VPFormatParams_Call) Return(stringToIfaceVal map[string]interface{}) *VCVerifierProviderMock_VPFormatParams_Call {
+	_c.Call.Return(stringToIfaceVal)
+	return _c
+}
+
+func (_c *VCVerifierProviderMock_VPFormatParams_Call) RunAndReturn(run func() map[string]interface{}) *VCVerifierProviderMock_VPFormatParams_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // Verify provides a mock function for the type VCVerifierProviderMock
-func (_mock *VCVerifierProviderMock) Verify(ctx context.Context, presentation string, params providers.VCVerifierParams) (providers.VerifiedCredential, error) {
+func (_mock *VCVerifierProviderMock) Verify(ctx context.Context, presentation json.RawMessage, params providers.VCVerifierParams) (providers.VerifiedCredential, error) {
 	ret := _mock.Called(ctx, presentation, params)
 
 	if len(ret) == 0 {
@@ -48,15 +95,15 @@ func (_mock *VCVerifierProviderMock) Verify(ctx context.Context, presentation st
 
 	var r0 providers.VerifiedCredential
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.VCVerifierParams) (providers.VerifiedCredential, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, json.RawMessage, providers.VCVerifierParams) (providers.VerifiedCredential, error)); ok {
 		return returnFunc(ctx, presentation, params)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, providers.VCVerifierParams) providers.VerifiedCredential); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, json.RawMessage, providers.VCVerifierParams) providers.VerifiedCredential); ok {
 		r0 = returnFunc(ctx, presentation, params)
 	} else {
 		r0 = ret.Get(0).(providers.VerifiedCredential)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, providers.VCVerifierParams) error); ok {
+	if returnFunc, ok := ret.Get(1).(func(context.Context, json.RawMessage, providers.VCVerifierParams) error); ok {
 		r1 = returnFunc(ctx, presentation, params)
 	} else {
 		r1 = ret.Error(1)
@@ -71,21 +118,21 @@ type VCVerifierProviderMock_Verify_Call struct {
 
 // Verify is a helper method to define mock.On call
 //   - ctx context.Context
-//   - presentation string
+//   - presentation json.RawMessage
 //   - params providers.VCVerifierParams
 func (_e *VCVerifierProviderMock_Expecter) Verify(ctx interface{}, presentation interface{}, params interface{}) *VCVerifierProviderMock_Verify_Call {
 	return &VCVerifierProviderMock_Verify_Call{Call: _e.mock.On("Verify", ctx, presentation, params)}
 }
 
-func (_c *VCVerifierProviderMock_Verify_Call) Run(run func(ctx context.Context, presentation string, params providers.VCVerifierParams)) *VCVerifierProviderMock_Verify_Call {
+func (_c *VCVerifierProviderMock_Verify_Call) Run(run func(ctx context.Context, presentation json.RawMessage, params providers.VCVerifierParams)) *VCVerifierProviderMock_Verify_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 string
+		var arg1 json.RawMessage
 		if args[1] != nil {
-			arg1 = args[1].(string)
+			arg1 = args[1].(json.RawMessage)
 		}
 		var arg2 providers.VCVerifierParams
 		if args[2] != nil {
@@ -105,7 +152,7 @@ func (_c *VCVerifierProviderMock_Verify_Call) Return(verifiedCredential provider
 	return _c
 }
 
-func (_c *VCVerifierProviderMock_Verify_Call) RunAndReturn(run func(ctx context.Context, presentation string, params providers.VCVerifierParams) (providers.VerifiedCredential, error)) *VCVerifierProviderMock_Verify_Call {
+func (_c *VCVerifierProviderMock_Verify_Call) RunAndReturn(run func(ctx context.Context, presentation json.RawMessage, params providers.VCVerifierParams) (providers.VerifiedCredential, error)) *VCVerifierProviderMock_Verify_Call {
 	_c.Call.Return(run)
 	return _c
 }

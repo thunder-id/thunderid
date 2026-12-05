@@ -6,6 +6,7 @@ package common
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -82,7 +83,10 @@ type OpenID4VPCredential struct {
 	Subject              string
 	Claims               map[string]interface{}
 	KeyBindingThumbprint string
-	ValidatedVP          string
+	// ValidatedVP is the presentation that passed verification, as the JSON value the wallet sent: a
+	// JSON string or a JSON object, depending on Format. Whitespace between tokens and character escaping
+	// may differ from the bytes the wallet sent.
+	ValidatedVP json.RawMessage `json:",omitempty"`
 }
 
 // FederatedAuthResult is the result of a federated authentication attempt.
