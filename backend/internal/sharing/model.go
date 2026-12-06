@@ -517,8 +517,9 @@ type PolicyRequest struct {
 	ID string `json:"id,omitempty" yaml:"id,omitempty"`
 	// InitiatingOUID is the organization unit making the decision; empty means the resource's owner.
 	InitiatingOUID string `json:"initiatingOuId,omitempty" yaml:"initiatingOuId,omitempty"`
-	// AllUnits reaches every organization unit in the deployment.
-	AllUnits *AllUnitsRequest `json:"allUnits,omitempty" yaml:"allUnits,omitempty"`
+	// AllUnits reaches every organization unit in the deployment. An export writes it as {} when it
+	// states nothing else, since a bare key would read back as no section at all.
+	AllUnits *AllUnitsRequest `json:"allUnits,omitempty" yaml:"allUnits,omitempty" yamlfmt:"keepempty"`
 	// ChildUnits reaches organization units beneath the initiator.
 	ChildUnits *ChildUnitsRequest `json:"childUnits,omitempty" yaml:"childUnits,omitempty"`
 	// OtherTreeRoots reaches the root organization units of other trees.
