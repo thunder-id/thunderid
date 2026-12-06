@@ -49,6 +49,7 @@ func (s *UtilsTestSuite) TestBuildApplication_Success() {
 		ID: "app-1",
 		Properties: map[string]interface{}{
 			"metadata": map[string]interface{}{"key": "value"},
+			"logo_url": "https://app.example/logo.png",
 		},
 	}
 	attrs, _ := json.Marshal(map[string]interface{}{"name": "My App", "clientId": "public-client"})
@@ -63,6 +64,7 @@ func (s *UtilsTestSuite) TestBuildApplication_Success() {
 	s.Equal("app-1", app.ID)
 	s.Equal("My App", app.Name)
 	s.Equal("value", app.Metadata["key"])
+	s.Equal("https://app.example/logo.png", app.LogoURL)
 	s.Require().Len(app.InboundAuthConfig, 1)
 	s.Equal("public-client", app.InboundAuthConfig[0].OAuthConfig.ClientID)
 }

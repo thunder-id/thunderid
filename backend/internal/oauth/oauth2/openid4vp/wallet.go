@@ -9,10 +9,12 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"math/big"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -44,13 +46,15 @@ const (
 	DefaultResponseEncValue = "A128GCM"
 	defaultRequestValidity  = 5 * time.Minute
 	requestObjectType       = "oauth-authz-req+jwt"
-	formatSDJWTVC           = "dc+sd-jwt"
 	keyThumbprintURNPrefix  = "urn:ietf:params:oauth:jwk-thumbprint:sha-256:"
 )
 
 // metadataClaims are the SD-JWT VC claims about the credential itself rather than its holder; they
 // are left out of the verified claims.
 var metadataClaims = []string{"iss", "vct", "cnf", "iat", "exp", "nbf", "status", "_sd_alg"}
+
+// i18nRefPattern matches an i18n template reference such as {{t(custom:app.123.name)}}.
+var i18nRefPattern = regexp.MustCompile(`^\{\{\s*t\([^)]+\)\s*\}\}$`)
 
 // GetRequestObject builds and signs the request object (JAR) for state. The request object can be
 // fetched again until the wallet responds, since the wallet may retry the fetch; every fetch carries
@@ -66,7 +70,12 @@ func (s *openid4vpService) GetRequestObject(ctx context.Context, state string) (
 	}
 	verifierClientConfig, err := s.resolveVerifierClientConfig(ctx, rs.VerifierID)
 	if err != nil {
-		return "", toServiceError(err)
+		return "", toServiceError(s.failOnInvalidConfig(ctx, rs, err))
+	}
+	vcVerifier, err := s.resolveVCVerifier(ctx, verifierClientConfig)
+	if err != nil {
+		// Mark the request failed so the browser polling it does not wait until the state expires.
+		return "", toServiceError(s.fail(ctx, rs, err))
 	}
 	responseMode := responseModeOf(verifierClientConfig)
 	if responseMode == providers.ResponseModeDirectPostJWT && rs.EphemeralKey == nil {
@@ -79,11 +88,14 @@ func (s *openid4vpService) GetRequestObject(ctx context.Context, state string) (
 
 	claims, err := buildRequestObject(requestConfig{
 		ClientID:          rs.ClientID,
+		ClientName:        rs.ClientName,
+		LogoURI:           rs.ClientLogoURI,
 		ResponseURI:       s.responseURI(state),
 		ResponseMode:      responseMode,
 		Audience:          s.cfg.RequestAudience,
 		Validity:          time.Duration(s.cfg.RequestValiditySeconds) * time.Second,
 		DCQL:              verifierClientConfig.DCQL,
+		VPFormatParams:    vcVerifier.VPFormatParams(),
 		ResponseEncValues: s.cfg.ResponseEncValues,
 		VerifierInfo:      verifierClientConfig.VerifierInfo,
 	}, requestParams{
@@ -131,7 +143,7 @@ func (s *openid4vpService) SubmitResponse(
 	}
 	verifierClientConfig, err := s.resolveVerifierClientConfig(ctx, rs.VerifierID)
 	if err != nil {
-		return nil, "", toServiceError(err)
+		return nil, "", toServiceError(s.failOnInvalidConfig(ctx, rs, err))
 	}
 
 	// Claim the request before verifying, so a concurrent or repeated response is rejected.
@@ -160,40 +172,25 @@ func (s *openid4vpService) SubmitResponse(
 		return nil, "", toServiceError(s.fail(ctx, rs, ErrStateMismatch))
 	}
 
-	var vp *VerifiedPresentation
-	var validatedPresentation string
-	var lastErr error
-
-	// For now only the first credential query of the DCQL query is considered: its presentations are
+	// For now only the first credential query of the DCQL query is considered: its presentation is
 	// verified and any other credential queries are ignored. resolveVerifierClientConfig ensures
 	// there is at least one.
 	credentialQuery := verifierClientConfig.DCQL.Credentials[0]
 
-	presentationCandidates, err := resp.presentationsFor(credentialQuery.ID)
+	presentation, err := resp.presentationFor(credentialQuery.ID)
 	if err != nil {
 		return nil, "", toServiceError(s.fail(ctx, rs, err))
 	}
 
-	vcVerifier, err := s.verifierRegistry.GetVerifier(credentialQuery.Format)
+	vcVerifier, err := s.resolveVCVerifier(ctx, verifierClientConfig)
 	if err != nil {
-		return nil, "", toServiceError(s.fail(ctx, rs, fmt.Errorf("%w: %w", ErrPolicy, err)))
+		return nil, "", toServiceError(s.fail(ctx, rs, err))
 	}
 
-	// Verify each presentation candidate until one succeeds. If none succeed, the last error is returned.
-	for _, presentation := range presentationCandidates {
-		verifiedPresentation, verr := verifyPresentation(ctx, vcVerifier, presentation, rs.Nonce, rs.ClientID,
-			credentialQuery, s.cfg, verifierClientConfig)
-		if verr != nil {
-			lastErr = verr
-			continue
-		}
-		vp = verifiedPresentation
-		validatedPresentation = presentation
-		break
-	}
-
-	if vp == nil {
-		return nil, "", toServiceError(s.fail(ctx, rs, lastErr))
+	vp, err := verifyPresentation(ctx, vcVerifier, presentation, rs.Nonce, rs.ClientID,
+		credentialQuery, s.cfg, verifierClientConfig)
+	if err != nil {
+		return nil, "", toServiceError(s.fail(ctx, rs, err))
 	}
 
 	rs.Status = StatusCompleted
@@ -209,12 +206,12 @@ func (s *openid4vpService) SubmitResponse(
 		rs.ResponseCodeExpiresAt = time.Now().Add(time.Duration(s.cfg.ResponseCodeTTLSeconds) * time.Second)
 	}
 	rs.Result = vp
-	rs.ValidatedVP = validatedPresentation
+	rs.ValidatedVP = presentation
 	swapped, err = s.store.CompareAndSwapRequestState(ctx, rs)
 	if err != nil {
 		// Mark the request failed so the browser polling it does not wait until the state expires.
 		rs.Result = nil
-		rs.ValidatedVP = ""
+		rs.ValidatedVP = nil
 		return nil, "", toServiceError(s.fail(ctx, rs,
 			fmt.Errorf("failed to persist verification result: %w", err)))
 	}
@@ -354,13 +351,13 @@ func buildRequestObject(cfg requestConfig, params requestParams) (map[string]int
 		return nil, fmt.Errorf("%w: ephemeral encryption key is required", ErrPolicy)
 	}
 
+	if len(cfg.DCQL.Credentials) == 0 {
+		return nil, fmt.Errorf("%w: dcql_query requires at least one credential query", ErrPolicy)
+	}
+
 	clientMetadata, err := buildClientMetadata(cfg, params, responseMode)
 	if err != nil {
 		return nil, err
-	}
-
-	if len(cfg.DCQL.Credentials) == 0 {
-		return nil, fmt.Errorf("%w: dcql_query requires at least one credential query", ErrPolicy)
 	}
 
 	validity := cfg.Validity
@@ -395,19 +392,31 @@ func buildRequestObject(cfg requestConfig, params requestParams) (map[string]int
 	return request, nil
 }
 
-// buildClientMetadata advertises the supported credential formats and, for direct_post.jwt, the
-// ephemeral encryption key and supported response enc algorithms.
+// buildClientMetadata advertises the requested credential format, the display name and logo of the
+// requesting application and, for direct_post.jwt, the ephemeral encryption key and supported
+// response enc algorithms.
 func buildClientMetadata(
 	cfg requestConfig, params requestParams, responseMode providers.ResponseMode,
 ) (map[string]interface{}, error) {
-	// TODO - This should be dynamic based on the registered VC verifiers. For now, only the built-in format is listed.
+	formatParams := cfg.VPFormatParams
+	if formatParams == nil {
+		// A nil map would be sent as null instead of an empty object.
+		formatParams = map[string]interface{}{}
+	}
+	// This version supports a single credential query only. SubmitResponse verifies just the first one, so
+	// only its format is advertised, even though dcql_query carries every configured query. Supporting
+	// several queries requires advertising the format of each of them here.
 	metadata := map[string]interface{}{
-		"vp_formats_supported": map[string]interface{}{
-			formatSDJWTVC: map[string]interface{}{
-				"kb-jwt_alg_values": []string{"ES256", "EdDSA"},
-				"sd-jwt_alg_values": []string{"ES256", "EdDSA"},
-			},
-		},
+		"vp_formats_supported": map[string]interface{}{cfg.DCQL.Credentials[0].Format: formatParams},
+	}
+	// An application with localized names stores an i18n reference as its name, which a wallet cannot resolve.
+	if cfg.ClientName != "" && !i18nRefPattern.MatchString(cfg.ClientName) {
+		metadata["client_name"] = cfg.ClientName
+	}
+	// Application logos may also be relative paths or Console-only schemes such as emoji, which a
+	// wallet cannot load.
+	if logo, err := url.Parse(cfg.LogoURI); err == nil && logo.Scheme == "https" {
+		metadata["logo_uri"] = cfg.LogoURI
 	}
 	if responseMode != providers.ResponseModeDirectPostJWT {
 		return metadata, nil
@@ -537,7 +546,7 @@ func parseAuthorizationResponse(body []byte) (*authorizationResponse, error) {
 	if err := json.Unmarshal(raw.VPToken, &byID); err != nil {
 		return nil, fmt.Errorf("%w: vp_token must be a DCQL object keyed by credential id: %w", ErrInvalidResponse, err)
 	}
-	presentations := make(map[string][]string, len(byID))
+	presentations := make(map[string][]json.RawMessage, len(byID))
 	for id, val := range byID {
 		list, err := decodePresentationValue(val)
 		if err != nil {
@@ -548,26 +557,39 @@ func parseAuthorizationResponse(body []byte) (*authorizationResponse, error) {
 	return &authorizationResponse{State: raw.State, Presentations: presentations}, nil
 }
 
-// decodePresentationValue accepts either a single presentation string or an array of them.
-func decodePresentationValue(raw json.RawMessage) ([]string, error) {
-	var single string
-	if err := json.Unmarshal(raw, &single); err == nil {
-		return []string{single}, nil
+// decodePresentationValue parses the vp_token value of one credential query and always returns a list of
+// presentations, each a JSON string or object depending on the credential format. OpenID4VP 1.0 requires a
+// non-empty array; a bare string, as sent by wallets built on earlier drafts, is returned as a list of one.
+// The presentations are left undecoded for the format verifier.
+// Ref - https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#name-response-parameters
+func decodePresentationValue(raw json.RawMessage) ([]json.RawMessage, error) {
+	if raw[0] == '"' {
+		return []json.RawMessage{raw}, nil
 	}
-	var list []string
-	if err := json.Unmarshal(raw, &list); err == nil {
-		return list, nil
+	var list []json.RawMessage
+	if err := json.Unmarshal(raw, &list); err != nil || len(list) == 0 {
+		return nil, errors.New("presentations must be a string or a non-empty array of strings or objects")
 	}
-	return nil, fmt.Errorf("presentation must be a string or array of strings")
+	for _, presentation := range list {
+		if presentation[0] != '"' && presentation[0] != '{' {
+			return nil, errors.New("each presentation must be a string or an object")
+		}
+	}
+	return list, nil
 }
 
-// presentationsFor returns the wallet-supplied presentations for credentialID.
-func (r *authorizationResponse) presentationsFor(credentialID string) ([]string, error) {
+// presentationFor returns the single wallet-supplied presentation for credentialID.
+func (r *authorizationResponse) presentationFor(credentialID string) (json.RawMessage, error) {
 	list, ok := r.Presentations[credentialID]
 	if !ok || len(list) == 0 {
 		return nil, fmt.Errorf("%w: no presentation for credential %q", ErrInvalidResponse, credentialID)
 	}
-	return list, nil
+	// The credential query never sets multiple, so exactly one presentation is allowed (OpenID4VP 1.0 §8.1).
+	if len(list) > 1 {
+		return nil, fmt.Errorf("%w: %d presentations for credential %q, expected one",
+			ErrInvalidResponse, len(list), credentialID)
+	}
+	return list[0], nil
 }
 
 // verifyPresentation verifies one wallet presentation with the format verifier and applies the claim policy.
@@ -576,7 +598,8 @@ func (r *authorizationResponse) presentationsFor(credentialID string) ([]string,
 // claims are keyed by dotted path, without the credential metadata claims, and renamed by the claim
 // mappings. Identifying the holder is left to the authn provider.
 func verifyPresentation(
-	ctx context.Context, vcVerifier providers.VCVerifierProvider, presentation, nonce, audience string,
+	ctx context.Context, vcVerifier providers.VCVerifierProvider, presentation json.RawMessage,
+	nonce, audience string,
 	credentialQuery providers.DCQLCredentialQuery,
 	cfg engineconfig.OpenID4VPConfig,
 	clientConfig *providers.VCVerifierClientConfig,

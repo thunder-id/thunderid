@@ -6,6 +6,7 @@ package providers
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -319,6 +320,11 @@ type VCVerifierClientConfigProvider interface {
 // VCVerifierProvider represents the common interface for all VC format verifiers
 type VCVerifierProvider interface {
 	// Verify parses and verifies a verifiable credential presentation, returning the verified claims and metadata.
+	// The presentation is a single vp_token entry: a JSON string or a JSON object, depending on the credential format.
 	// The params argument provides additional context for the verification process.
-	Verify(ctx context.Context, presentation string, params VCVerifierParams) (VerifiedCredential, error)
+	Verify(ctx context.Context, presentation json.RawMessage, params VCVerifierParams) (VerifiedCredential, error)
+
+	// VPFormatParams returns the format-specific parameters advertised to wallets for this verifier's format in
+	// vp_formats_supported, such as the accepted algorithms. It may be empty.
+	VPFormatParams() map[string]interface{}
 }

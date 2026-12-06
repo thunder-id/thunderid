@@ -74,9 +74,10 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleTrustAnchors() {
 
 func (suite *OpenID4VPHandlerTestSuite) TestHandleInitiateSuccess() {
 	expiresAt := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	suite.svc.EXPECT().Initiate(mock.Anything, "pid", false).Return(&vpprotocol.Initiation{
-		State: "txn-1", WalletURI: "openid4vp://?request_uri=x", ExpiresAt: expiresAt,
-	}, nil)
+	suite.svc.EXPECT().Initiate(mock.Anything, vpprotocol.InitiateRequest{VerifierID: "pid"}).
+		Return(&vpprotocol.Initiation{
+			State: "txn-1", WalletURI: "openid4vp://?request_uri=x", ExpiresAt: expiresAt,
+		}, nil)
 
 	rec := suite.serve(http.MethodPost, "/openid4vp/initiate", `{"definition_id":"pid"}`)
 
@@ -102,7 +103,8 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleInitiateMalformedBody() {
 func (suite *OpenID4VPHandlerTestSuite) TestHandleInitiateServiceErrors() {
 	suite.Run("client error", func() {
 		suite.SetupTest()
-		suite.svc.EXPECT().Initiate(mock.Anything, "pid", false).Return(nil, &vpprotocol.ErrorInvalidRequest)
+		suite.svc.EXPECT().Initiate(mock.Anything, vpprotocol.InitiateRequest{VerifierID: "pid"}).
+			Return(nil, &vpprotocol.ErrorInvalidRequest)
 		rec := suite.serve(http.MethodPost, "/openid4vp/initiate", `{"definition_id":"pid"}`)
 		suite.Equal(http.StatusBadRequest, rec.Code)
 		suite.Equal(vpprotocol.ErrorInvalidRequest.Code, suite.decode(rec)["code"])
@@ -110,9 +112,10 @@ func (suite *OpenID4VPHandlerTestSuite) TestHandleInitiateServiceErrors() {
 
 	suite.Run("server error", func() {
 		suite.SetupTest()
-		suite.svc.EXPECT().Initiate(mock.Anything, "pid", false).Return(nil, &tidcommon.ServiceError{
-			Type: tidcommon.ServerErrorType, Code: "SSE-1",
-		})
+		suite.svc.EXPECT().Initiate(mock.Anything, vpprotocol.InitiateRequest{VerifierID: "pid"}).
+			Return(nil, &tidcommon.ServiceError{
+				Type: tidcommon.ServerErrorType, Code: "SSE-1",
+			})
 		rec := suite.serve(http.MethodPost, "/openid4vp/initiate", `{"definition_id":"pid"}`)
 		suite.Equal(http.StatusInternalServerError, rec.Code)
 	})

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -34,12 +35,25 @@ func newSDJWTVCVerifier(trust truststore.TrustStoreInterface, cfg Config) *sdjwt
 	return &sdjwtVCVerifier{trust: trust, cfg: cfg}
 }
 
+// VPFormatParams returns the signature algorithms advertised for the issuer-signed and key binding JWTs.
+func (v *sdjwtVCVerifier) VPFormatParams() map[string]interface{} {
+	return map[string]interface{}{
+		"sd-jwt_alg_values": []string{"ES256", "EdDSA"},
+		"kb-jwt_alg_values": []string{"ES256", "EdDSA"},
+	}
+}
+
 // Verify parses and verifies an SD-JWT VC presentation: issuer trust and signature,
 // disclosures, key binding against params.Nonce, that the credential's vct is one of the
 // credential query's vct_values when set, and that every disclosure was requested by the query.
 func (v *sdjwtVCVerifier) Verify(
-	_ context.Context, credential string, params providers.VCVerifierParams,
+	_ context.Context, presentation json.RawMessage, params providers.VCVerifierParams,
 ) (providers.VerifiedCredential, error) {
+	var credential string
+	if err := json.Unmarshal(presentation, &credential); err != nil {
+		return providers.VerifiedCredential{}, fmt.Errorf("%w: SD-JWT VC presentation must be a JSON string",
+			ErrInvalidCredential)
+	}
 	p, err := sdjwt.Parse(credential)
 	if err != nil {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)

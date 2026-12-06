@@ -12,6 +12,7 @@ import (
 	"crypto/subtle"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"math/big"
 	"time"
@@ -28,9 +29,7 @@ import (
 // OpenID4VPServiceInterface is the external contract for the OpenID4VP verifier.
 type OpenID4VPServiceInterface interface {
 	// Initiate creates a new presentation request.
-	// When requireUserCodeConfirmation is true, a successful wallet response ends in StatusVerified.
-	Initiate(ctx context.Context, verifierID string, requireUserCodeConfirmation bool) (
-		*Initiation, *tidcommon.ServiceError)
+	Initiate(ctx context.Context, req InitiateRequest) (*Initiation, *tidcommon.ServiceError)
 	// GetResult returns the current state of a request, consuming terminal states from the store.
 	GetResult(ctx context.Context, state string) (*RequestState, *tidcommon.ServiceError)
 	// ConfirmUserCode checks the user code entered in the browser that started the request. On a
@@ -127,9 +126,9 @@ func newOpenID4VPService(
 }
 
 func (s *openid4vpService) Initiate(
-	ctx context.Context, verifierID string, requireUserCodeConfirmation bool,
+	ctx context.Context, req InitiateRequest,
 ) (*Initiation, *tidcommon.ServiceError) {
-	init, err := s.initiate(ctx, verifierID, requireUserCodeConfirmation)
+	init, err := s.initiate(ctx, req)
 	if err != nil {
 		return nil, toServiceError(err)
 	}
@@ -138,10 +137,14 @@ func (s *openid4vpService) Initiate(
 
 // Initiate creates a fresh request for definitionID.
 func (s *openid4vpService) initiate(
-	ctx context.Context, verifierID string, requireUserCodeConfirmation bool,
+	ctx context.Context, req InitiateRequest,
 ) (*Initiation, error) {
-	verifierClientConfig, err := s.resolveVerifierClientConfig(ctx, verifierID)
+	verifierClientConfig, err := s.resolveVerifierClientConfig(ctx, req.VerifierID)
 	if err != nil {
+		return nil, err
+	}
+	// Fail before the user shares a credential that could not be verified.
+	if _, err := s.resolveVCVerifier(ctx, verifierClientConfig); err != nil {
 		return nil, err
 	}
 
@@ -166,7 +169,7 @@ func (s *openid4vpService) initiate(
 	// The wallet must be redirected to a page that exchanges the response_code, so user code
 	// confirmation needs the result redirect URI.
 	var binding, bindingHash string
-	if requireUserCodeConfirmation {
+	if req.RequireUserCodeConfirmation {
 		if s.cfg.ResultRedirectURI == "" {
 			return nil, fmt.Errorf("%w: result_redirect_uri is required for user code confirmation", ErrPolicy)
 		}
@@ -182,7 +185,7 @@ func (s *openid4vpService) initiate(
 	expiresAt := time.Now().Add(time.Duration(s.cfg.StateTTLSeconds) * time.Second)
 	rs := &RequestState{
 		State:                       state,
-		VerifierID:                  verifierID,
+		VerifierID:                  req.VerifierID,
 		Nonce:                       nonce,
 		EphemeralKey:                key,
 		ClientID:                    clientID,
@@ -190,12 +193,14 @@ func (s *openid4vpService) initiate(
 		WalletURI:                   walletURI,
 		Status:                      StatusPending,
 		ExpiresAt:                   expiresAt,
-		RequireUserCodeConfirmation: requireUserCodeConfirmation,
+		RequireUserCodeConfirmation: req.RequireUserCodeConfirmation,
 		BindingHash:                 bindingHash,
+		ClientName:                  req.Client.Name,
+		ClientLogoURI:               req.Client.LogoURI,
 	}
 	if err := s.store.SaveRequestState(ctx, rs); err != nil {
 		s.logger.Error(ctx, "Failed to store OpenID4VP request state",
-			log.String("verifierClientConfigID", verifierID), log.String("error", err.Error()))
+			log.String("verifierClientConfigID", req.VerifierID), log.String("error", err.Error()))
 		return nil, fmt.Errorf("failed to store request state: %w", err)
 	}
 
@@ -383,6 +388,20 @@ func (s *openid4vpService) resolveVerifierClientConfig(
 	return cfg, nil
 }
 
+// resolveVCVerifier returns the VC verifier for the credential format requested by cfg, which must have
+// been returned by resolveVerifierClientConfig.
+func (s *openid4vpService) resolveVCVerifier(
+	ctx context.Context, cfg *providers.VCVerifierClientConfig,
+) (providers.VCVerifierProvider, error) {
+	vcVerifier, err := s.verifierRegistry.GetVerifier(cfg.DCQL.Credentials[0].Format)
+	if err != nil {
+		s.logger.Error(ctx, "No VC verifier available for the requested credential format",
+			log.String("verifierClientConfigID", cfg.VerifierID), log.Error(err))
+		return nil, fmt.Errorf("%w: %w", ErrPolicy, err)
+	}
+	return vcVerifier, nil
+}
+
 // load fetches non-expired state, deleting and rejecting expired entries.
 func (s *openid4vpService) load(ctx context.Context, state string) (*RequestState, error) {
 	rs, ok := s.store.GetRequestState(ctx, state)
@@ -411,6 +430,16 @@ func (s *openid4vpService) fail(ctx context.Context, rs *RequestState, reason er
 			log.String("state", rs.State))
 	}
 	return reason
+}
+
+// failOnInvalidConfig marks rs failed when err, returned by resolveVerifierClientConfig, means the
+// verifier client configuration was removed or is invalid, so the browser polling it does not wait
+// until the state expires. Other errors may be transient and leave rs unchanged for the wallet to retry.
+func (s *openid4vpService) failOnInvalidConfig(ctx context.Context, rs *RequestState, err error) error {
+	if errors.Is(err, ErrUnknownDefinition) || errors.Is(err, ErrPolicy) {
+		return s.fail(ctx, rs, err)
+	}
+	return err
 }
 
 // expiredCodeReason returns why rs failed when the code it is waiting for has expired, or "".

@@ -6,6 +6,7 @@ package openid4vp
 
 import (
 	"crypto/ecdsa"
+	"encoding/json"
 	"time"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -20,14 +21,33 @@ type VerifiedPresentation struct {
 	KeyBindingThumbprint string
 }
 
+// InitiateRequest is the input for starting a presentation request.
+type InitiateRequest struct {
+	VerifierID string
+	// RequireUserCodeConfirmation makes a successful wallet response end in StatusVerified.
+	RequireUserCodeConfirmation bool
+	// Client is the application shown to the wallet user; it is empty when no application is involved.
+	Client RequestingClient
+}
+
+// RequestingClient describes the application that started the flow, for display in the wallet.
+type RequestingClient struct {
+	Name    string
+	LogoURI string
+}
+
 // requestConfig is the static (config-driven) part of the OpenID4VP request.
 type requestConfig struct {
-	ClientID          string
-	ResponseURI       string
-	ResponseMode      providers.ResponseMode
-	Audience          string
-	Validity          time.Duration
-	DCQL              providers.DCQLQuery
+	ClientID     string
+	ClientName   string
+	LogoURI      string
+	ResponseURI  string
+	ResponseMode providers.ResponseMode
+	Audience     string
+	Validity     time.Duration
+	DCQL         providers.DCQLQuery
+	// VPFormatParams is the vp_formats_supported entry of the requested credential format.
+	VPFormatParams    map[string]interface{}
 	ResponseEncValues []string
 	// VerifierInfo is passed through opaquely; obtaining it is part of RP onboarding.
 	VerifierInfo []interface{}
@@ -52,8 +72,9 @@ type walletResponse struct {
 
 // authorizationResponse is the authorization response body returned by the wallet.
 type authorizationResponse struct {
-	State         string
-	Presentations map[string][]string
+	State string
+	// Presentations maps each credential query id to its presentations, each a JSON string or object.
+	Presentations map[string][]json.RawMessage
 }
 
 // Initiation is what the client needs to render the QR / deep link.
@@ -116,8 +137,9 @@ type RequestState struct {
 	ExpiresAt     time.Time
 	// ResultToken is a signed JWT result token, set by GetResult when Status==StatusCompleted.
 	ResultToken string
-	// ValidatedVP is the validated presentation, set by SubmitResponse after successful validation of the presentation.
-	ValidatedVP string
+	// ValidatedVP is the presentation that passed verification, set by SubmitResponse. It is the same JSON
+	// string or object value the wallet sent, but whitespace between tokens and character escaping may differ.
+	ValidatedVP json.RawMessage
 	// RequireUserCodeConfirmation makes a successful wallet response end in StatusVerified instead of
 	// StatusCompleted, so the flow can confirm a user code before completing.
 	RequireUserCodeConfirmation bool
@@ -134,4 +156,7 @@ type RequestState struct {
 	// Revision changes on every conditional write. CompareAndSwapRequestState succeeds only when the
 	// stored revision still equals this value, so concurrent writers cannot overwrite each other.
 	Revision string
+	// ClientName and ClientLogoURI describe the application that started the flow, not the verifier.
+	ClientName    string
+	ClientLogoURI string
 }

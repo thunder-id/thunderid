@@ -1592,9 +1592,11 @@ type PublicKeyInfo struct {
 type VCVerifierClientConfig struct {
 	VerifierID string
 	// DCQL is the credential query sent to the wallet. The engine derives the expected credential
-	// type, the requested claims and their allowed values from it. Every claim listed is treated as
-	// mandatory; claim_sets and credential_sets are not supported, and exactly one credential query
-	// with one vct value is accepted.
+	// type, the requested claims and their allowed values from its first credential query. Every claim
+	// listed there is mandatory unless claim_sets or ClaimsOptional says otherwise; credential_sets is
+	// not supported. At least one credential query is required, and only one is supported: additional
+	// queries are not rejected and still reach the wallet, but their formats are not advertised in
+	// vp_formats_supported and their presentations are not verified.
 	DCQL DCQLQuery
 	// ClaimsOptional accepts a presentation that discloses none of the DCQL query's claims. Its
 	// claim_sets still guide the wallet, since DCQL cannot express a set with no required claims.
@@ -1674,7 +1676,12 @@ type DCQLCredentialQuery struct {
 
 // DCQLMeta carries format-specific credential matching metadata.
 type DCQLMeta struct {
+	// VCTValues lists the accepted credential types of an SD-JWT VC.
 	VCTValues []string `json:"vct_values,omitempty"`
+	// DoctypeValue is the accepted document type of an ISO mdoc.
+	DoctypeValue string `json:"doctype_value,omitempty"`
+	// TypeValues lists the accepted combinations of fully expanded types of a W3C verifiable credential.
+	TypeValues [][]string `json:"type_values,omitempty"`
 }
 
 // DCQLClaimsQuery selects a single claim by its path, optionally constrained to a set of values.
