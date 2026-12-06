@@ -52,10 +52,10 @@ func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID 
 	return appID
 }
 
-// createDelegatedAgent creates an agent in the suite's organization unit that signs the suite's users in with the
-// authorization code grant through the sign-in flow, with a logo, and an agent type of the suite's own for it whose
-// display attribute is the agent's name. Both are deleted when the test ends.
-func (ts *SessionAPITestSuite) createDelegatedAgent() string {
+// createDelegatedAgent creates an agent in the suite's organization unit that signs the suite's users in as the
+// client with the authorization code grant through the sign-in flow, with a logo, and an agent type of the suite's
+// own for it whose display attribute is the agent's name. Both are deleted when the test ends.
+func (ts *SessionAPITestSuite) createDelegatedAgent(cID string) string {
 	agentTypeID, err := testutils.CreateNewAgentType(testutils.UserType{
 		Handle:           "session-api-agent",
 		DisplayName:      "Session API Agent",
@@ -79,7 +79,7 @@ func (ts *SessionAPITestSuite) createDelegatedAgent() string {
 		InboundAuthConfig: []testutils.AgentInboundAuthConfig{{
 			Type: "oauth2",
 			Config: &testutils.AgentOAuthConfig{
-				ClientID:                agentClientID,
+				ClientID:                cID,
 				ClientSecret:            agentClientSecret,
 				GrantTypes:              []string{"authorization_code"},
 				ResponseTypes:           []string{"code"},

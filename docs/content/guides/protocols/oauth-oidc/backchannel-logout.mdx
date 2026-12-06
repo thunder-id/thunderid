@@ -37,20 +37,20 @@ sequenceDiagram
 6. Application B validates the token and ends the local session the token names.
 7. Application B answers `200`. A delivery that fails with a retryable response is tried again with a fresh token. A delivery that is rejected is recorded and not retried.
 
-RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Execution API, and an administrative action such as revoking a user's sessions or deleting the user, end the session in the same way and send the same notifications from step 5 on.
+RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Execution API, and an administrative action such as revoking a user's sessions or deleting the user, end the session in the same way and send the same notifications from step 5 on. Suspending an application or an agent takes it out of every session it took part in. The sessions continue for the other applications, and a session it was the only application in ends. If it registered a back-channel logout URI, it gets a logout token for each. An owner who suspends their own agent revokes the tokens issued through its client, but its sessions continue, with the agent still in them, and no logout token is sent.
 
 <details>
 <summary>How <ProductName /> Implements It</summary>
 
 | Aspect | Behavior |
 |---|---|
-| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
+| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as deleting or suspending a user or an agent, or a password change. Suspending an application or an agent also notifies that application for each session it took part in, without notifying the others in a session that continues. An owner suspending their own agent ends no session and sends no notification. A deleted application isn't notified, and neither is an application that revokes its grant through [Token Revocation](../token-revocation), even when that ends a direct session. Session expiry does not send a notification |
 | Who is notified | Every application that joined the session and has a `backchannelLogoutUri`. An application without one is skipped |
 | Ordering | <ProductName /> does not wait for deliveries before redirecting the browser after RP-Initiated Logout |
 | Discovery | Advertised as `backchannel_logout_supported` and `backchannel_logout_session_supported`, both `true` while the feature is enabled, see [Server Metadata](../server-metadata) |
 | Encrypted tokens | A client configured for ID token encryption receives an encrypted logout token, with `iss` replicated in the JWE header |
 | Observability | One `BACKCHANNEL_LOGOUT_DELIVERED` or `BACKCHANNEL_LOGOUT_FAILED` event per participant, carrying the client id, the session id, the attempt number and the HTTP status. The token, the subject and the request body are never recorded |
-| Audit | One `session.participant.notify` event per application in the session, `delivered`, `failed` or `not_supported`, under the trace ID of the request that ended the session |
+| Audit | One `session.participant.notify` event per application still in a session when it ends, and per session a suspended application leaves, `delivered`, `failed` or `not_supported`, under the trace ID of the request that ended the session or suspended the application |
 
 </details>
 
@@ -174,7 +174,7 @@ Answer `5xx` only when the logout could not be recorded, for example because a s
 
 A failing endpoint affects nobody else: deliveries to other applications proceed, and the session termination itself never waits for a delivery. Every outcome is published as an observability event and, on failure, written as a warning log line with the client id, the session id and a reason code: `unreachable`, `server_error`, `rejected`, `private_address`, `client_not_found`, `queue_full` or `shutdown`.
 
-The audit log records the outcome for each application in the session as a `session.participant.notify` event. It shares the trace ID and the session ID of the `session.terminate` events that record the session ending. Its `notification` is one of these values:
+The audit log records the outcome as a `session.participant.notify` event for each application still in a session when it ends, and for a suspended application, for each session it leaves. It shares the trace ID and the session ID of the `session.terminate` events that record the session ending, or, when a suspended application leaves a session that continues, of the `session.participant.remove` event that records it leaving. Its `notification` is one of these values:
 
 - `delivered`: the endpoint answered `200` or `204`.
 - `failed`: the delivery failed, with the reason code as the outcome's reason.
