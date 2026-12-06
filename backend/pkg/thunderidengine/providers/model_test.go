@@ -400,3 +400,23 @@ func (s *AuthorizationRuleMappingModelTestSuite) TestIsMultiValued() {
 	s.False(AuthorizationRuleMapping{ValueType: AuthorizationValueTypeBoolean}.IsMultiValued(),
 		"a boolean is always a single value, delimiter is not applicable to it")
 }
+
+// ----- DCQLMeta JSON -----
+
+func (suite *ModelTestSuite) TestDCQLMeta_MarshalJSON() {
+	for name, tc := range map[string]struct {
+		meta DCQLMeta
+		want string
+	}{
+		"sd-jwt vc": {DCQLMeta{VCTValues: []string{"urn:eudi:pid:1"}}, `{"vct_values":["urn:eudi:pid:1"]}`},
+		"mdoc":      {DCQLMeta{DoctypeValue: "org.iso.18013.5.1.mDL"}, `{"doctype_value":"org.iso.18013.5.1.mDL"}`},
+		"w3c vc": {DCQLMeta{TypeValues: [][]string{{"https://example.org/PID"}}},
+			`{"type_values":[["https://example.org/PID"]]}`},
+	} {
+		suite.Run(name, func() {
+			data, err := json.Marshal(tc.meta)
+			suite.Require().NoError(err)
+			suite.JSONEq(tc.want, string(data))
+		})
+	}
+}

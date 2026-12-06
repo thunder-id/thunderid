@@ -5,6 +5,7 @@ package executor
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
@@ -30,13 +31,15 @@ type fakeOpenID4VPService struct {
 	confirm   func(ctx context.Context, state, userCode string) (*openid4vp.RequestState, *tidcommon.ServiceError)
 
 	requireUserCodeConfirmation bool
+	client                      openid4vp.RequestingClient
 }
 
 func (f *fakeOpenID4VPService) Initiate(
-	ctx context.Context, definitionID string, requireUserCodeConfirmation bool,
+	ctx context.Context, req openid4vp.InitiateRequest,
 ) (*openid4vp.Initiation, *tidcommon.ServiceError) {
-	f.requireUserCodeConfirmation = requireUserCodeConfirmation
-	return f.initiate(ctx, definitionID)
+	f.requireUserCodeConfirmation = req.RequireUserCodeConfirmation
+	f.client = req.Client
+	return f.initiate(ctx, req.VerifierID)
 }
 
 func (f *fakeOpenID4VPService) GetResult(
@@ -122,9 +125,12 @@ func TestOpenID4VPExecutorInitiates(t *testing.T) {
 	exec := newTestOpenID4VPExecutor(t, svc)
 
 	props := map[string]interface{}{propertyKeyPresentationDefinitionID: "custom-def"}
-	resp, err := exec.Execute(openid4vpNodeContext(nil, props))
+	nodeCtx := openid4vpNodeContext(nil, props)
+	nodeCtx.Application = providers.Application{Name: "Shop", LogoURL: "https://shop.example/logo.png"}
+	resp, err := exec.Execute(nodeCtx)
 	require.NoError(t, err)
 	assert.Equal(t, "custom-def", seenDefID, "executor must pass the configured definition id")
+	assert.Equal(t, openid4vp.RequestingClient{Name: "Shop", LogoURI: "https://shop.example/logo.png"}, svc.client)
 	assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
 	assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
 	assert.Equal(t, "x509_hash:abc", resp.AdditionalData[common.DataOpenID4VPClientID])
@@ -321,7 +327,7 @@ func TestOpenID4VPExecutorPollCompletedPassesCredential(t *testing.T) {
 		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
 			return &openid4vp.RequestState{
 				Status:      openid4vp.StatusCompleted,
-				ValidatedVP: "vp-token",
+				ValidatedVP: json.RawMessage(`"vp-token"`),
 				Result: &openid4vp.VerifiedPresentation{
 					Format:               "dc+sd-jwt",
 					Type:                 []string{"urn:eudi:pid:1"},
@@ -337,7 +343,7 @@ func TestOpenID4VPExecutorPollCompletedPassesCredential(t *testing.T) {
 		mock.MatchedBy(func(credentials map[string]interface{}) bool {
 			cred, ok := credentials[authnprovidercm.CredentialTypeOpenID4VP].(*authncommon.OpenID4VPCredential)
 			return ok && cred.Format == "dc+sd-jwt" && len(cred.Type) == 1 && cred.Type[0] == "urn:eudi:pid:1" &&
-				cred.KeyBindingThumbprint == "jkt-1" && cred.ValidatedVP == "vp-token"
+				cred.KeyBindingThumbprint == "jkt-1" && string(cred.ValidatedVP) == `"vp-token"`
 		}), mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "sub-1"}, nil)
 
@@ -360,7 +366,7 @@ func TestOpenID4VPExecutorPollCompletedPassesProviderMetadata(t *testing.T) {
 		getResult: func(_ context.Context, _ string) (*openid4vp.RequestState, *tidcommon.ServiceError) {
 			return &openid4vp.RequestState{
 				Status:      openid4vp.StatusCompleted,
-				ValidatedVP: "vp-token",
+				ValidatedVP: json.RawMessage(`"vp-token"`),
 				Result:      &openid4vp.VerifiedPresentation{Subject: "holder-1"},
 			}, nil
 		},
@@ -452,7 +458,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedConfirmsUserCode(t *testing.T) {
 			return &openid4vp.RequestState{
 				Status:      openid4vp.StatusCompleted,
 				Result:      &openid4vp.VerifiedPresentation{KeyBindingThumbprint: "jkt-1"},
-				ValidatedVP: "vp-token",
+				ValidatedVP: json.RawMessage(`"vp-token"`),
 			}, nil
 		},
 	}
@@ -460,7 +466,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedConfirmsUserCode(t *testing.T) {
 	mockAuthnProvider.On("AuthenticateUser",
 		mock.Anything, mock.Anything, mock.MatchedBy(func(creds map[string]interface{}) bool {
 			cred, ok := creds["openid4vp"].(*authncommon.OpenID4VPCredential)
-			return ok && cred.KeyBindingThumbprint == "jkt-1" && cred.ValidatedVP == "vp-token"
+			return ok && cred.KeyBindingThumbprint == "jkt-1" && string(cred.ValidatedVP) == `"vp-token"`
 		}), mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{userAttributeSub: "sub-1"}, nil)
 	exec := newTestOpenID4VPExecutorWithProvider(t, svc, mockAuthnProvider)

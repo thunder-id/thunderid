@@ -315,7 +315,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateStoresPendingState() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	suite.NotEmpty(init.State)
@@ -333,7 +333,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectBuildsSignedJAR() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
@@ -355,6 +355,32 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectBuildsSignedJAR() {
 	suite.Contains(claims, "client_metadata")
 }
 
+// The request object names the application that started the flow, not the verifier.
+func (suite *OpenID4VPServiceTestSuite) TestRequestObjectCarriesRequestingClient() {
+	b := newPIDBuilder(suite.T())
+	svc, _ := newTestService(suite.T(), b)
+
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{
+		VerifierID: testDefinitionID,
+		Client:     RequestingClient{Name: "Shop", LogoURI: "https://shop.example/logo.png"},
+	})
+	suite.Require().Nil(svcErr)
+
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	suite.Require().Nil(svcErr)
+
+	parts := strings.Split(jar, ".")
+	suite.Require().Len(parts, 3)
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(parts[1])
+	suite.Require().NoError(err)
+	var claims map[string]interface{}
+	suite.Require().NoError(json.Unmarshal(payloadJSON, &claims))
+
+	meta := claims["client_metadata"].(map[string]interface{})
+	suite.Equal("Shop", meta["client_name"])
+	suite.Equal("https://shop.example/logo.png", meta["logo_uri"])
+}
+
 func (suite *OpenID4VPServiceTestSuite) TestRequestObjectUnknownState() {
 	b := newPIDBuilder(suite.T())
 	svc, _ := newTestService(suite.T(), b)
@@ -369,7 +395,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseHappyPath() {
 	svc.jwtSvc = stubResultTokenIssuer(suite.T())
 	svc.issuerURL = testIssuerURL
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -404,7 +430,8 @@ func (suite *OpenID4VPServiceTestSuite) verifyWithUserCode(
 	svc *openid4vpService, store map[string]*RequestState, b *pidBuilder,
 ) (*Initiation, string) {
 	svc.cfg.ResultRedirectURI = resultRedirectURIBase
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, true)
+	init, svcErr := svc.Initiate(context.Background(),
+		InitiateRequest{VerifierID: testDefinitionID, RequireUserCodeConfirmation: true})
 	suite.Require().Nil(svcErr)
 	suite.Require().NotEmpty(init.Binding)
 	store[init.State].Status = StatusStarted
@@ -459,7 +486,8 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateUserCodeConfirmationRequires
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, true)
+	init, svcErr := svc.Initiate(context.Background(),
+		InitiateRequest{VerifierID: testDefinitionID, RequireUserCodeConfirmation: true})
 	suite.Nil(init)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -470,7 +498,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateWithoutUserCodeConfirmationH
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	suite.Empty(init.Binding)
 	suite.Empty(store[init.State].BindingHash)
@@ -484,7 +512,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRejectsNonStartedState
 		suite.Run(string(status), func() {
 			b := newPIDBuilder(suite.T())
 			svc, store := newTestService(suite.T(), b)
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 			store[init.State].Status = status
 
@@ -803,11 +831,12 @@ func (suite *OpenID4VPServiceTestSuite) TestSecretMatches() {
 	suite.False(secretMatches(hashSecret(""), ""))
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseAcceptsFirstValidOfMany() {
+// The credential query never sets multiple, so a second presentation is rejected even when one is valid.
+func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRejectsMultiplePresentations() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -817,15 +846,17 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseAcceptsFirstValidOfMan
 	})
 	body, err := json.Marshal(map[string]interface{}{
 		"state":    init.State,
-		"vp_token": map[string]interface{}{credentialID: []string{"not-a-valid-sd-jwt", valid}},
+		"vp_token": map[string]interface{}{credentialID: []string{valid, valid}},
 	})
 	suite.Require().NoError(err)
 	jweToken := fabricateResponseJWE(suite.T(), &rs.EphemeralKey.PublicKey, body)
 
-	pid, _, svcErr := svc.SubmitResponse(context.Background(), init.State, walletResponse{Response: jweToken})
-	suite.Require().Nil(svcErr)
-	suite.Equal("Erika", pid.Claims["given_name"])
-	suite.Equal(StatusCompleted, store[init.State].Status)
+	_, _, svcErr = svc.SubmitResponse(context.Background(), init.State, walletResponse{Response: jweToken})
+	suite.Require().NotNil(svcErr)
+	suite.Equal(ErrorVerificationFailed.Code, svcErr.Code)
+	suite.Equal(StatusFailed, store[init.State].Status)
+	suite.Nil(store[init.State].Result)
+	suite.Empty(store[init.State].ValidatedVP)
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRestrictsTrustedAuthority() {
@@ -839,7 +870,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRestrictsTrustedAuthor
 	def.TrustedAuthorities = newPIDBuilder(suite.T()).rootAnchors()
 	byHandle[testDefinitionID] = def
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -871,7 +902,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseAcceptsCorrectTrustedA
 	def.TrustedAuthorities = b.rootAnchors()
 	byHandle[testDefinitionID] = def
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -901,7 +932,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectEmitsTrustedAuthorityAK
 	def.DCQL.Credentials[0].TrustedAuthorities = []providers.DCQLTrustedAuthority{{Type: "aki", Values: []string{ski}}}
 	byHandle[testDefinitionID] = def
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
@@ -927,7 +958,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseWrongNonceMarksFailed(
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -950,18 +981,16 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseWrongNonceMarksFailed(
 	suite.NotEmpty(store[init.State].FailureReason)
 }
 
-// A definition whose format has no registered verifier fails the request with an internal error.
+// A definition changed to a format with no registered verifier after initiation fails the request with an
+// internal error.
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseUnsupportedFormat() {
 	b := newPIDBuilder(suite.T())
 	svc, store, byHandle := newTestServiceWithDefs(suite.T(), b)
 
-	def := byHandle[testDefinitionID]
-	def.DCQL.Credentials[0].Format = "mso_mdoc"
-	byHandle[testDefinitionID] = def
-
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
+	byHandle[testDefinitionID].DCQL.Credentials[0].Format = "mso_mdoc"
 	rs := store[init.State]
 
 	presentation := b.build(rs.Nonce, map[string]interface{}{
@@ -985,7 +1014,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseStateMismatch() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -1009,7 +1038,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseUndecryptable() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 
@@ -1035,7 +1064,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitErrorMarksFailed() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	svcErr = svc.SubmitError(context.Background(), init.State,
@@ -1060,7 +1089,7 @@ func (suite *OpenID4VPServiceTestSuite) TestExpiredStateRejected() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	// Force expiry.
@@ -1085,7 +1114,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRedirectURI() {
 	submitVP := func(svc *openid4vpService, store map[string]*RequestState, b *pidBuilder) (
 		string, *tidcommon.ServiceError,
 	) {
-		init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+		init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 		suite.Require().Nil(svcErr)
 		store[init.State].Status = StatusStarted
 		rs := store[init.State]
@@ -1131,7 +1160,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateRejectsUnknownDefinition() {
 	b := newPIDBuilder(suite.T())
 	svc, _ := newTestService(suite.T(), b)
 
-	_, err := svc.Initiate(context.Background(), "no-such-def", false)
+	_, err := svc.Initiate(context.Background(), InitiateRequest{VerifierID: "no-such-def"})
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorUnknownDefinition.Code, err.Code)
 }
@@ -1156,7 +1185,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateVerifierConfigProviderFailur
 				Return(tc.cfg, tc.svcErr)
 			svc.verifierConfigProvider = cfgProvider
 
-			_, err := svc.Initiate(context.Background(), testDefinitionID, false)
+			_, err := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().NotNil(err)
 			suite.Equal(tc.wantCode, err.Code)
 		})
@@ -1227,7 +1256,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetResultDeletesOnCompleted() {
 	svc.jwtSvc = stubResultTokenIssuer(suite.T())
 	svc.issuerURL = testIssuerURL
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusCompleted
 	store[init.State].Result = &VerifiedPresentation{Claims: map[string]interface{}{"sub": "sub-1"}}
@@ -1244,7 +1273,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetResultDeletesOnFailed() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusFailed
 	store[init.State].FailureReason = "nonce mismatch"
@@ -1313,8 +1342,10 @@ func (suite *OpenID4VPServiceTestSuite) TestBuildRequestObjectClientMetadata() {
 	meta := req["client_metadata"].(map[string]interface{})
 	suite.Equal([]string{DefaultResponseEncValue}, meta["encrypted_response_enc_values_supported"])
 
-	formats := meta["vp_formats_supported"].(map[string]interface{})
-	suite.Contains(formats, verifier.FormatSDJWTVC)
+	// Without format parameters the format is still advertised, as an empty object.
+	formats, err := json.Marshal(meta["vp_formats_supported"])
+	suite.Require().NoError(err)
+	suite.JSONEq(`{"dc+sd-jwt":{}}`, string(formats))
 
 	jwks := meta["jwks"].(map[string]interface{})
 	keys := jwks["keys"].([]interface{})
@@ -1329,6 +1360,54 @@ func (suite *OpenID4VPServiceTestSuite) TestBuildRequestObjectClientMetadata() {
 	suite.Equal(expectedKid, jwk["kid"])
 	suite.NotEmpty(jwk["x"])
 	suite.NotEmpty(jwk["y"])
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestBuildRequestObjectClientDisplayMetadata() {
+	for _, mode := range []providers.ResponseMode{
+		providers.ResponseModeDirectPostJWT, providers.ResponseModeDirectPost,
+	} {
+		for logoURI, sent := range map[string]bool{
+			"https://shop.example/logo.png": true,
+			"http://shop.example/logo.png":  false,
+			"emoji:🛒":                       false,
+			"/logo.png":                     false,
+			"":                              false,
+		} {
+			suite.Run(string(mode)+" "+logoURI, func() {
+				cfg := testRequestConfig()
+				cfg.ResponseMode = mode
+				cfg.ClientName = "Shop"
+				cfg.LogoURI = logoURI
+				req, err := buildRequestObject(cfg, testRequestParams(suite.T()))
+				suite.Require().NoError(err)
+
+				meta := req["client_metadata"].(map[string]interface{})
+				suite.Equal("Shop", meta["client_name"])
+				if sent {
+					suite.Equal(logoURI, meta["logo_uri"])
+				} else {
+					suite.NotContains(meta, "logo_uri")
+				}
+			})
+		}
+	}
+
+	req, err := buildRequestObject(testRequestConfig(), testRequestParams(suite.T()))
+	suite.Require().NoError(err)
+	suite.NotContains(req["client_metadata"], "client_name")
+}
+
+// A wallet cannot resolve an i18n reference, so it must not be shown as the application name.
+func (suite *OpenID4VPServiceTestSuite) TestBuildRequestObjectOmitsI18nRefClientName() {
+	for _, name := range []string{"{{t(custom:app.123.name)}}", "{{ t(custom:app.123.name) }}"} {
+		suite.Run(name, func() {
+			cfg := testRequestConfig()
+			cfg.ClientName = name
+			req, err := buildRequestObject(cfg, testRequestParams(suite.T()))
+			suite.Require().NoError(err)
+			suite.NotContains(req["client_metadata"], "client_name")
+		})
+	}
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestBuildRequestObjectEphemeralKeyMatchesInput() {
@@ -1617,14 +1696,11 @@ func (v *testVerifier) verifyResponse(body []byte, credID, nonce string) (*Verif
 	if err != nil {
 		return nil, err
 	}
-	presentations, err := resp.presentationsFor(credID)
+	presentation, err := resp.presentationFor(credID)
 	if err != nil {
 		return nil, err
 	}
-	if len(presentations) == 0 {
-		return nil, fmt.Errorf("no presentations found for %q", credID)
-	}
-	return verifyPresentation(context.Background(), v.vcVerifier, presentations[0], nonce, testAudience,
+	return verifyPresentation(context.Background(), v.vcVerifier, presentation, nonce, testAudience,
 		v.query, testEngineConfig(), &providers.VCVerifierClientConfig{})
 }
 
@@ -1644,17 +1720,21 @@ func responseBody(t *testing.T, presentation, state string) []byte {
 	return body
 }
 
-func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_ArrayAndStringForms() {
-	arrayForm := []byte(`{"state":"st","vp_token":{"pid-sd-jwt":["pres-a"]}}`)
-	resp, err := parseAuthorizationResponse(arrayForm)
+func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_StringAndObjectPresentations() {
+	resp, err := parseAuthorizationResponse(
+		[]byte(`{"state":"st","vp_token":{"pid-sd-jwt":["pres-a", {"id":9007199254740993}]}}`))
 	suite.Require().NoError(err)
 	suite.Equal("st", resp.State)
-	suite.Equal([]string{"pres-a"}, resp.Presentations[credentialID])
+	suite.Equal([]json.RawMessage{
+		json.RawMessage(`"pres-a"`), json.RawMessage(`{"id":9007199254740993}`),
+	}, resp.Presentations[credentialID])
+}
 
-	stringForm := []byte(`{"vp_token":{"pid-sd-jwt":"pres-b"}}`)
-	resp, err = parseAuthorizationResponse(stringForm)
+// Wallets built on earlier OpenID4VP drafts send a single presentation string without the array.
+func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_BareStringBecomesList() {
+	resp, err := parseAuthorizationResponse([]byte(`{"vp_token":{"pid-sd-jwt":"pres"}}`))
 	suite.Require().NoError(err)
-	suite.Equal([]string{"pres-b"}, resp.Presentations[credentialID])
+	suite.Equal([]json.RawMessage{json.RawMessage(`"pres"`)}, resp.Presentations[credentialID])
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_Errors() {
@@ -1662,6 +1742,12 @@ func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_Errors() 
 		"not json":         []byte(`{not-json`),
 		"missing vp_token": []byte(`{"state":"st"}`),
 		"bad presentation": []byte(`{"vp_token":{"pid-sd-jwt":123}}`),
+		"bare object":      []byte(`{"vp_token":{"pid-sd-jwt":{"proof":{}}}}`),
+		"null":             []byte(`{"vp_token":{"pid-sd-jwt":null}}`),
+		"empty array":      []byte(`{"vp_token":{"pid-sd-jwt":[]}}`),
+		"number element":   []byte(`{"vp_token":{"pid-sd-jwt":["pres",123]}}`),
+		"null element":     []byte(`{"vp_token":{"pid-sd-jwt":[null]}}`),
+		"array element":    []byte(`{"vp_token":{"pid-sd-jwt":[["pres"]]}}`),
 		"vp_token number":  []byte(`{"vp_token":123}`),
 	}
 	for name, body := range cases {
@@ -1684,25 +1770,24 @@ func (suite *OpenID4VPServiceTestSuite) TestParseAuthorizationResponse_RejectsNo
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestPresentationLookup() {
-	resp := &authorizationResponse{Presentations: map[string][]string{
-		credentialID: {"only-one"},
-		"ambiguous":  {"a", "b"},
+	resp := &authorizationResponse{Presentations: map[string][]json.RawMessage{
+		credentialID: {json.RawMessage(`"only-one"`)},
+		"ambiguous":  {json.RawMessage(`"a"`), json.RawMessage(`"b"`)},
 		"empty":      {},
 	}}
 
-	got, err := resp.presentationsFor(credentialID)
+	got, err := resp.presentationFor(credentialID)
 	suite.Require().NoError(err)
-	suite.Equal([]string{"only-one"}, got)
+	suite.Equal(json.RawMessage(`"only-one"`), got)
 
-	// Multiple matching credentials are returned as-is; the verifier tries each.
-	multi, err := resp.presentationsFor("ambiguous")
-	suite.Require().NoError(err)
-	suite.Equal([]string{"a", "b"}, multi)
-
-	_, err = resp.presentationsFor("missing")
+	// The query never sets multiple, so more than one presentation is rejected.
+	_, err = resp.presentationFor("ambiguous")
 	suite.ErrorIs(err, ErrInvalidResponse)
 
-	_, err = resp.presentationsFor("empty")
+	_, err = resp.presentationFor("missing")
+	suite.ErrorIs(err, ErrInvalidResponse)
+
+	_, err = resp.presentationFor("empty")
 	suite.ErrorIs(err, ErrInvalidResponse)
 }
 
@@ -1842,7 +1927,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusPending() {
 	b := newPIDBuilder(suite.T())
 	svc, _ := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	ts, svcErr := svc.GetResult(context.Background(), init.State)
@@ -1855,7 +1940,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusFailed() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].Status = StatusFailed
@@ -1871,7 +1956,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusExpired() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].ExpiresAt = time.Now().Add(-time.Minute)
@@ -1888,7 +1973,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusCompletedWithIssuer() {
 	svc.jwtSvc = stubResultTokenIssuer(t)
 	svc.issuerURL = testIssuerURL
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].Status = StatusCompleted
@@ -1913,7 +1998,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusCompletedNoIssuer() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].Status = StatusCompleted
@@ -1931,7 +2016,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusCompletedIssuerError() {
 	svc.jwtSvc = failingResultTokenIssuer(t)
 	svc.issuerURL = testIssuerURL
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].Status = StatusCompleted
@@ -1946,7 +2031,7 @@ func (suite *OpenID4VPServiceTestSuite) TestGetStatusUnknownStatusValue() {
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	store[init.State].Status = Status("BOGUS")
@@ -1964,7 +2049,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateSaveRequestStateFails() {
 	store.EXPECT().SaveRequestState(mock.Anything, mock.Anything).Return(errors.New("store down"))
 	svc.store = store
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Nil(init)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -2044,7 +2129,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectRejectsAnsweredState() 
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusReceived
 
@@ -2057,7 +2142,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectCanBeFetchedAgainWhileS
 	b := newPIDBuilder(suite.T())
 	svc, store := newTestService(suite.T(), b)
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	first, svcErr := svc.GetRequestObject(context.Background(), init.State)
 	suite.Require().Nil(svcErr)
@@ -2089,7 +2174,7 @@ func (suite *OpenID4VPServiceTestSuite) TestRequestObjectMarkStartedFailures() {
 		suite.Run(tc.name, func() {
 			b := newPIDBuilder(suite.T())
 			svc, entries := newTestService(suite.T(), b)
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 
 			store := newSingleStateStore(suite.T(), entries[init.State])
@@ -2145,7 +2230,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponsePersistFailures() {
 		suite.Run(tc.name, func() {
 			b := newPIDBuilder(suite.T())
 			svc, entries := newTestService(suite.T(), b)
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 			rs := entries[init.State]
 
@@ -2183,7 +2268,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponsePersistFailures() {
 func (suite *OpenID4VPServiceTestSuite) TestFailDoesNotOverwriteConcurrentWrite() {
 	b := newPIDBuilder(suite.T())
 	svc, entries := newTestService(suite.T(), b)
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 
 	stale := *entries[init.State]
@@ -2200,7 +2285,7 @@ func (suite *OpenID4VPServiceTestSuite) TestFailDoesNotOverwriteConcurrentWrite(
 func (suite *OpenID4VPServiceTestSuite) TestRequestObjectAdvancesRevision() {
 	b := newPIDBuilder(suite.T())
 	svc, entries := newTestService(suite.T(), b)
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	stale := *entries[init.State]
 
@@ -2229,7 +2314,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseClaimFailures() {
 		suite.Run(tc.name, func() {
 			b := newPIDBuilder(suite.T())
 			svc, entries := newTestService(suite.T(), b)
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 			rs := entries[init.State]
 			rs.Status = StatusStarted
@@ -2254,7 +2339,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitErrorRejectsAnsweredState() {
 		suite.Run(string(status), func() {
 			b := newPIDBuilder(suite.T())
 			svc, store := newTestService(suite.T(), b)
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 			store[init.State].Status = status
 
@@ -2283,7 +2368,7 @@ func decodeJWTPayload(t *testing.T, token string) map[string]interface{} {
 func (suite *OpenID4VPServiceTestSuite) submitPresentation(
 	svc *openid4vpService, store map[string]*RequestState, b *pidBuilder, claims map[string]interface{},
 ) (*Initiation, *VerifiedPresentation, *tidcommon.ServiceError) {
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	store[init.State].Status = StatusStarted
 	rs := store[init.State]
@@ -2327,7 +2412,9 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseReturnsOnlyHolderClaim
 
 func (suite *OpenID4VPServiceTestSuite) TestVerifyPresentationFlattensAndMapsClaims() {
 	vcVerifier := vcverifierprovidermock.NewVCVerifierProviderMock(suite.T())
-	vcVerifier.EXPECT().Verify(mock.Anything, "presentation", mock.Anything).Return(providers.VerifiedCredential{
+	vcVerifier.EXPECT().Verify(
+		mock.Anything, json.RawMessage(`"presentation"`), mock.Anything,
+	).Return(providers.VerifiedCredential{
 		Subject: "s-1",
 		Claims: map[string]interface{}{
 			"iss": "https://issuer", "vct": testVCT, "iat": 1, "exp": 2, "cnf": map[string]interface{}{},
@@ -2337,8 +2424,8 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifyPresentationFlattensAndMapsCla
 		},
 	}, nil)
 
-	vp, err := verifyPresentation(context.Background(), vcVerifier, "presentation", testNonce, testAudience,
-		providers.DCQLCredentialQuery{}, testEngineConfig(), &providers.VCVerifierClientConfig{
+	vp, err := verifyPresentation(context.Background(), vcVerifier, json.RawMessage(`"presentation"`),
+		testNonce, testAudience, providers.DCQLCredentialQuery{}, testEngineConfig(), &providers.VCVerifierClientConfig{
 			ClaimMappings: map[string]string{"address.locality": "locality", "given_name": "first_name"},
 		})
 	suite.Require().NoError(err)
@@ -2369,14 +2456,14 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifyPresentationKeyBindingSetting(
 	} {
 		suite.Run(tc.name, func() {
 			vcVerifier := vcverifierprovidermock.NewVCVerifierProviderMock(suite.T())
-			vcVerifier.EXPECT().Verify(mock.Anything, "presentation",
+			vcVerifier.EXPECT().Verify(mock.Anything, json.RawMessage(`"presentation"`),
 				mock.MatchedBy(func(p providers.VCVerifierParams) bool { return p.EnforceKeyBinding == tc.expected }),
 			).Return(providers.VerifiedCredential{
 				Subject: "s-1", Claims: map[string]interface{}{"sub": "s-1"},
 			}, nil)
 
-			_, err := verifyPresentation(context.Background(), vcVerifier, "presentation", testNonce,
-				testAudience, providers.DCQLCredentialQuery{}, testEngineConfig(),
+			_, err := verifyPresentation(context.Background(), vcVerifier, json.RawMessage(`"presentation"`),
+				testNonce, testAudience, providers.DCQLCredentialQuery{}, testEngineConfig(),
 				&providers.VCVerifierClientConfig{EnforceKeyBinding: tc.override})
 			suite.Require().NoError(err)
 		})
@@ -2390,7 +2477,7 @@ func (suite *OpenID4VPServiceTestSuite) TestDirectPostResponseMode() {
 	cfg.ResponseMode = providers.ResponseModeDirectPost
 	defs[testDefinitionID] = cfg
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
 	suite.Require().Nil(svcErr)
@@ -2399,7 +2486,12 @@ func (suite *OpenID4VPServiceTestSuite) TestDirectPostResponseMode() {
 	metadata := claims["client_metadata"].(map[string]interface{})
 	suite.NotContains(metadata, "jwks")
 	suite.NotContains(metadata, "encrypted_response_enc_values_supported")
-	suite.Contains(metadata, "vp_formats_supported")
+	suite.Equal(map[string]interface{}{
+		verifier.FormatSDJWTVC: map[string]interface{}{
+			"sd-jwt_alg_values": []interface{}{"ES256", "EdDSA"},
+			"kb-jwt_alg_values": []interface{}{"ES256", "EdDSA"},
+		},
+	}, metadata["vp_formats_supported"])
 
 	vpToken, err := json.Marshal(map[string]interface{}{
 		credentialID: []string{b.build(store[init.State].Nonce, map[string]interface{}{"given_name": "Erika"})},
@@ -2409,6 +2501,126 @@ func (suite *OpenID4VPServiceTestSuite) TestDirectPostResponseMode() {
 	suite.Require().Nil(svcErr)
 	suite.Equal("Erika", vp.Claims["given_name"])
 	suite.Equal(StatusCompleted, store[init.State].Status)
+}
+
+// A custom verifier's format is the one advertised to the wallet, and an object presentation reaches that
+// verifier unchanged and is kept as the validated presentation.
+func (suite *OpenID4VPServiceTestSuite) TestCustomVerifierWithObjectPresentation() {
+	const format = "ldp_vc"
+	svc, store, defs := newTestServiceWithDefs(suite.T(), newPIDBuilder(suite.T()))
+	cfg := testVerifierConfig("given_name")
+	cfg.ResponseMode = providers.ResponseModeDirectPost
+	cfg.DCQL.Credentials[0].Format = format
+	cfg.DCQL.Credentials[0].Meta = &providers.DCQLMeta{TypeValues: [][]string{{"https://example.org/PID"}}}
+	defs[testDefinitionID] = cfg
+
+	presentation := json.RawMessage(`{"type":["VerifiablePresentation"],"id":9007199254740993}`)
+	vcVerifier := vcverifierprovidermock.NewVCVerifierProviderMock(suite.T())
+	vcVerifier.EXPECT().Verify(mock.Anything, presentation, mock.Anything).Return(providers.VerifiedCredential{
+		Format: format, Subject: "s-1", Claims: map[string]interface{}{"given_name": "Erika"},
+	}, nil).Once()
+	vcVerifier.EXPECT().VPFormatParams().Return(map[string]interface{}{
+		"cryptosuite_values": []string{"ecdsa-rdfc-2019"},
+	}).Once()
+	suite.Require().NoError(svc.verifierRegistry.Register(format, vcVerifier))
+
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
+	suite.Require().Nil(svcErr)
+
+	jar, svcErr := svc.GetRequestObject(context.Background(), init.State)
+	suite.Require().Nil(svcErr)
+	claims := decodeJWTPayload(suite.T(), jar)
+	suite.Equal(map[string]interface{}{
+		format: map[string]interface{}{"cryptosuite_values": []interface{}{"ecdsa-rdfc-2019"}},
+	}, claims["client_metadata"].(map[string]interface{})["vp_formats_supported"])
+	query := claims["dcql_query"].(map[string]interface{})["credentials"].([]interface{})[0].(map[string]interface{})
+	suite.Equal(map[string]interface{}{
+		"type_values": []interface{}{[]interface{}{"https://example.org/PID"}},
+	}, query["meta"])
+
+	_, _, svcErr = svc.SubmitResponse(context.Background(), init.State,
+		walletResponse{VPToken: `{"` + credentialID + `":[` + string(presentation) + `]}`})
+	suite.Require().Nil(svcErr)
+	suite.Equal(StatusCompleted, store[init.State].Status)
+	suite.Equal(string(presentation), string(store[init.State].ValidatedVP))
+}
+
+func (suite *OpenID4VPServiceTestSuite) TestInitiateRejectsFormatWithoutVerifier() {
+	svc, store, defs := newTestServiceWithDefs(suite.T(), newPIDBuilder(suite.T()))
+	defs[testDefinitionID].DCQL.Credentials[0].Format = "ldp_vc"
+
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
+	suite.Nil(init)
+	suite.Equal(&tidcommon.InternalServerError, svcErr)
+	suite.Empty(store, "no request is created")
+}
+
+// The verifier configuration can change to an unsupported format after the request was initiated.
+func (suite *OpenID4VPServiceTestSuite) TestGetRequestObjectRejectsFormatWithoutVerifier() {
+	svc, store, defs := newTestServiceWithDefs(suite.T(), newPIDBuilder(suite.T()))
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
+	suite.Require().Nil(svcErr)
+	defs[testDefinitionID].DCQL.Credentials[0].Format = "ldp_vc"
+
+	_, svcErr = svc.GetRequestObject(context.Background(), init.State)
+	suite.Equal(&tidcommon.InternalServerError, svcErr)
+	suite.Equal(StatusFailed, store[init.State].Status, "the polling browser sees the failure")
+	suite.NotEmpty(store[init.State].FailureReason)
+}
+
+// The verifier configuration can be removed or become invalid after the request was initiated. Only a
+// provider server error leaves the request open, since it may be transient.
+func (suite *OpenID4VPServiceTestSuite) TestWalletEndpointsVerifierConfigFailures() {
+	endpoints := []struct {
+		name   string
+		status Status
+		call   func(svc *openid4vpService, state string) *tidcommon.ServiceError
+	}{
+		{"GetRequestObject", StatusPending, func(svc *openid4vpService, state string) *tidcommon.ServiceError {
+			_, svcErr := svc.GetRequestObject(context.Background(), state)
+			return svcErr
+		}},
+		{"SubmitResponse", StatusStarted, func(svc *openid4vpService, state string) *tidcommon.ServiceError {
+			_, _, svcErr := svc.SubmitResponse(context.Background(), state, walletResponse{Response: "x"})
+			return svcErr
+		}},
+	}
+	for _, tc := range []struct {
+		name       string
+		cfg        *providers.VCVerifierClientConfig
+		svcErr     *tidcommon.ServiceError
+		wantCode   string
+		wantFailed bool
+	}{
+		{"removed", nil, &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "NOT-FOUND"},
+			ErrorUnknownDefinition.Code, true},
+		{"invalid", &providers.VCVerifierClientConfig{VerifierID: testDefinitionID}, nil,
+			tidcommon.InternalServerError.Code, true},
+		{"server error", nil, &tidcommon.InternalServerError, tidcommon.InternalServerError.Code, false},
+	} {
+		for _, endpoint := range endpoints {
+			suite.Run(endpoint.name+" "+tc.name, func() {
+				svc, store := newTestService(suite.T(), newPIDBuilder(suite.T()))
+				init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
+				suite.Require().Nil(svcErr)
+				store[init.State].Status = endpoint.status
+				cfgProvider := vcverifierclientconfigprovidermock.NewVCVerifierClientConfigProviderMock(suite.T())
+				cfgProvider.EXPECT().GetVCVerifierClientConfigByID(mock.Anything, testDefinitionID).
+					Return(tc.cfg, tc.svcErr)
+				svc.verifierConfigProvider = cfgProvider
+
+				svcErr = endpoint.call(svc, init.State)
+				suite.Require().NotNil(svcErr)
+				suite.Equal(tc.wantCode, svcErr.Code)
+				if tc.wantFailed {
+					suite.Equal(StatusFailed, store[init.State].Status)
+					suite.NotEmpty(store[init.State].FailureReason)
+				} else {
+					suite.Equal(endpoint.status, store[init.State].Status)
+				}
+			})
+		}
+	}
 }
 
 func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRejectsOtherResponseMode() {
@@ -2430,7 +2642,7 @@ func (suite *OpenID4VPServiceTestSuite) TestSubmitResponseRejectsOtherResponseMo
 			cfg.ResponseMode = tc.mode
 			defs[testDefinitionID] = cfg
 
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Require().Nil(svcErr)
 			store[init.State].Status = StatusStarted
 
@@ -2465,7 +2677,7 @@ func (suite *OpenID4VPServiceTestSuite) TestResolveVerifierClientConfigValidatio
 			suite.ErrorIs(err, ErrPolicy)
 			suite.ErrorContains(err, tc.errMsg)
 
-			init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+			init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 			suite.Nil(init)
 			suite.Require().NotNil(svcErr)
 		})
@@ -2479,7 +2691,7 @@ func (suite *OpenID4VPServiceTestSuite) TestInitiateUsesConfiguredWalletURI() {
 	cfg.WalletURI = "haip://"
 	defs[testDefinitionID] = cfg
 
-	init, svcErr := svc.Initiate(context.Background(), testDefinitionID, false)
+	init, svcErr := svc.Initiate(context.Background(), InitiateRequest{VerifierID: testDefinitionID})
 	suite.Require().Nil(svcErr)
 	suite.True(strings.HasPrefix(init.WalletURI, "haip://?client_id="))
 	suite.Equal(init.WalletURI, store[init.State].WalletURI)

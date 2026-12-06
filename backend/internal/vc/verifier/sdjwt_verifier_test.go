@@ -177,6 +177,11 @@ func signES256(key *ecdsa.PrivateKey, input string) ([]byte, error) {
 	return sig, nil
 }
 
+// jsonString returns s as the JSON string a vp_token carries it as.
+func jsonString(s string) json.RawMessage {
+	return json.RawMessage(`"` + s + `"`)
+}
+
 func defaultParams() providers.VCVerifierParams {
 	return providers.VCVerifierParams{
 		CredentialQuery:      providers.DCQLCredentialQuery{Meta: &providers.DCQLMeta{VCTValues: []string{testVCT}}},
@@ -187,11 +192,19 @@ func defaultParams() providers.VCVerifierParams {
 	}
 }
 
+func (suite *SDJWTVerifierTestSuite) TestVPFormatParams() {
+	v := newSDJWTVCVerifier(newCredentialBuilder(suite.T()).trustStore(), Config{})
+	suite.Equal(map[string]interface{}{
+		"sd-jwt_alg_values": []string{"ES256", "EdDSA"},
+		"kb-jwt_alg_values": []string{"ES256", "EdDSA"},
+	}, v.VPFormatParams())
+}
+
 func (suite *SDJWTVerifierTestSuite) TestVerifyHappyPath() {
 	b := newCredentialBuilder(suite.T())
 	v := newSDJWTVCVerifier(b.trustStore(), Config{})
 
-	cred, err := v.Verify(context.Background(), b.build(), defaultParams())
+	cred, err := v.Verify(context.Background(), jsonString(b.build()), defaultParams())
 	suite.Require().NoError(err)
 	suite.Equal(FormatSDJWTVC, cred.Format)
 	suite.Equal(testIssuer, cred.Issuer)
@@ -218,7 +231,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifySubjectClaim() {
 		suite.Run(tc.name, func() {
 			params := defaultParams()
 			params.SubjectClaim = tc.subjectClaim
-			cred, err := v.Verify(context.Background(), b.build(), params)
+			cred, err := v.Verify(context.Background(), jsonString(b.build()), params)
 			suite.Require().NoError(err)
 			suite.Equal(tc.want, cred.Subject)
 		})
@@ -234,7 +247,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifySubjectClaimMissing() {
 		suite.Run(subjectClaim, func() {
 			params := defaultParams()
 			params.SubjectClaim = subjectClaim
-			_, err := v.Verify(context.Background(), b.build(), params)
+			_, err := v.Verify(context.Background(), jsonString(b.build()), params)
 			suite.ErrorIs(err, ErrMissingSubjectClaim)
 		})
 	}
@@ -252,13 +265,13 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyRejectsUnrequestedDisclosure() {
 
 	params := defaultParams()
 	params.CredentialQuery.Claims = []providers.DCQLClaimsQuery{{Path: []interface{}{"given_name"}}}
-	_, err := v.Verify(context.Background(), b.build(), params)
+	_, err := v.Verify(context.Background(), jsonString(b.build()), params)
 	suite.ErrorIs(err, ErrUnrequestedClaim)
 	suite.ErrorContains(err, "family_name")
 
 	params.CredentialQuery.Claims = append(params.CredentialQuery.Claims,
 		providers.DCQLClaimsQuery{Path: []interface{}{"family_name"}})
-	_, err = v.Verify(context.Background(), b.build(), params)
+	_, err = v.Verify(context.Background(), jsonString(b.build()), params)
 	suite.NoError(err)
 }
 
@@ -353,7 +366,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyAllowedTrustedAuthority() {
 
 	params := defaultParams()
 	params.TrustedAuthorities = map[string]*x509.Certificate{"test-root-ski": b.rootCert}
-	_, err := v.Verify(context.Background(), b.build(), params)
+	_, err := v.Verify(context.Background(), jsonString(b.build()), params)
 	suite.NoError(err)
 }
 
@@ -441,8 +454,20 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyFailures() {
 			if tc.params != nil {
 				tc.params(&params)
 			}
-			_, err := v.Verify(context.Background(), cred, params)
+			_, err := v.Verify(context.Background(), jsonString(cred), params)
 			suite.ErrorIs(err, tc.wantErr)
+		})
+	}
+}
+
+func (suite *SDJWTVerifierTestSuite) TestVerifyRejectsNonStringPresentation() {
+	b := newCredentialBuilder(suite.T())
+	v := newSDJWTVCVerifier(b.trustStore(), Config{})
+
+	for _, presentation := range []string{`{"proof":{}}`, `null`, ``} {
+		suite.Run(presentation, func() {
+			_, err := v.Verify(context.Background(), json.RawMessage(presentation), defaultParams())
+			suite.ErrorIs(err, ErrInvalidCredential)
 		})
 	}
 }
@@ -452,13 +477,13 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyUntrustedIssuer() {
 	other := newCredentialBuilder(suite.T())
 	v := newSDJWTVCVerifier(other.trustStore(), Config{})
 
-	_, err := v.Verify(context.Background(), b.build(), defaultParams())
+	_, err := v.Verify(context.Background(), jsonString(b.build()), defaultParams())
 	suite.ErrorIs(err, truststore.ErrUntrustedIssuer)
 
 	// Without trust enforcement the x5c leaf key is still used to check the signature.
 	params := defaultParams()
 	params.EnforceTrustedIssuer = false
-	_, err = v.Verify(context.Background(), b.build(), params)
+	_, err = v.Verify(context.Background(), jsonString(b.build()), params)
 	suite.NoError(err)
 }
 
@@ -469,7 +494,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyOptionalKeyBinding() {
 	params := defaultParams()
 	params.EnforceKeyBinding = false
 	params.Nonce = ""
-	cred, err := v.Verify(context.Background(), b.issue(b.defaultHeader()), params)
+	cred, err := v.Verify(context.Background(), jsonString(b.issue(b.defaultHeader())), params)
 	suite.Require().NoError(err)
 	suite.Equal(testIssuer, cred.Issuer)
 }
@@ -480,7 +505,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyNoVCTValuesSkipsTypeCheck() {
 
 	params := defaultParams()
 	params.CredentialQuery.Meta = nil
-	cred, err := v.Verify(context.Background(), b.build(), params)
+	cred, err := v.Verify(context.Background(), jsonString(b.build()), params)
 	suite.Require().NoError(err)
 	suite.Equal([]string{testVCT}, cred.Type)
 }
@@ -532,7 +557,7 @@ func (suite *SDJWTVerifierTestSuite) TestVerifyIssuerJWTFailures() {
 		suite.Run(tc.name, func() {
 			params := defaultParams()
 			params.EnforceKeyBinding = false
-			_, err := v.Verify(context.Background(), tc.cred, params)
+			_, err := v.Verify(context.Background(), jsonString(tc.cred), params)
 			suite.ErrorIs(err, ErrInvalidCredential)
 		})
 	}

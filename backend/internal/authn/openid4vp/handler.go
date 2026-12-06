@@ -63,7 +63,7 @@ func (h *openID4VPHandler) HandleInitiate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	init, svcErr := h.verifySvc.Initiate(ctx, req.DefinitionID, false)
+	init, svcErr := h.verifySvc.Initiate(ctx, vpprotocol.InitiateRequest{VerifierID: req.DefinitionID})
 	if svcErr != nil {
 		writeServiceErrorResponse(ctx, w, svcErr)
 		return
