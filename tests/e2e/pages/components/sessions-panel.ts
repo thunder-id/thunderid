@@ -7,7 +7,7 @@ import { UIMessages } from "../../constants/ui-messages";
 const copy = UIMessages.sessions;
 
 /**
- * The Sessions tab a user or application details page shows: the list of sessions, the revoke
+ * The Sessions tab a user or agent details page shows: the list of sessions, the revoke
  * actions, and the dialog that confirms a revocation and then reports what it did for each
  * participant. Each details page object composes one, as it does AccountStatusControls.
  */

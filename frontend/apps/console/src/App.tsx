@@ -238,18 +238,7 @@ export default function App(): JSX.Element {
                   element={<VerifiableCredentialEditPage />}
                 />
                 <Route path={ROUTE_SEGMENTS.applications} element={<ApplicationsListPage />} />
-                <Route
-                  path={`${ROUTE_SEGMENTS.applications}/:applicationId`}
-                  element={
-                    <ApplicationEditPage
-                      renderSessions={(appId) => (
-                        <Suspense fallback={<PageLoadingAnimation />}>
-                          <SessionsPanel key={appId} filter={{appId}} />
-                        </Suspense>
-                      )}
-                    />
-                  }
-                />
+                <Route path={`${ROUTE_SEGMENTS.applications}/:applicationId`} element={<ApplicationEditPage />} />
                 <Route path={ROUTE_SEGMENTS.agents} element={<AgentsListPage />} />
                 <Route
                   path={`${ROUTE_SEGMENTS.agents}/:agentId`}
