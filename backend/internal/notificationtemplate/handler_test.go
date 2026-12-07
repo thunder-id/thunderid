@@ -44,7 +44,7 @@ func errorCode(body []byte) string {
 func (s *HandlerTestSuite) TestHandleTemplateList_OK_DefaultsLimit() {
 	// The handler applies the default page size of 30 and offset 0 when none are supplied; the
 	// expectation below matching 30/0 is what proves it.
-	s.mockService.On("ListTemplates", mock.Anything, ChannelTypeEmail, 30, 0).
+	s.mockService.On("ListOrganizationTemplates", mock.Anything, ChannelTypeEmail, 30, 0, false).
 		Return(&TemplateListResponse{
 			TotalResults: 1,
 			Count:        1,
@@ -60,7 +60,7 @@ func (s *HandlerTestSuite) TestHandleTemplateList_OK_DefaultsLimit() {
 }
 
 func (s *HandlerTestSuite) TestHandleTemplateList_PassesPagination() {
-	s.mockService.On("ListTemplates", mock.Anything, ChannelTypeEmail, 5, 10).
+	s.mockService.On("ListOrganizationTemplates", mock.Anything, ChannelTypeEmail, 5, 10, false).
 		Return(&TemplateListResponse{Templates: []TemplateSummary{}}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/notification-templates/email/templates?limit=5&offset=10", nil)
@@ -69,6 +69,44 @@ func (s *HandlerTestSuite) TestHandleTemplateList_PassesPagination() {
 	s.handler.HandleTemplateListRequest(w, req)
 
 	s.Require().Equal(http.StatusOK, w.Code)
+}
+
+func (s *HandlerTestSuite) TestHandleTemplateList_IncludeAll() {
+	cases := []struct {
+		query      string
+		includeAll bool
+	}{
+		{"?includeAll=true", true},
+		{"?includeAll=false", false},
+		{"?includeAll=TRUE", true},
+		{"?includeAll=1", true},
+		{"", false},
+	}
+	for _, tc := range cases {
+		s.SetupTest()
+		s.mockService.On("ListOrganizationTemplates", mock.Anything, ChannelTypeEmail, 30, 0, tc.includeAll).
+			Return(&TemplateListResponse{Templates: []TemplateSummary{}}, nil).Once()
+
+		req := httptest.NewRequest(http.MethodGet, "/notification-templates/email/templates"+tc.query, nil)
+		req.SetPathValue("channel", string(ChannelTypeEmail))
+		w := httptest.NewRecorder()
+		s.handler.HandleTemplateListRequest(w, req)
+
+		s.Equal(http.StatusOK, w.Code, tc.query)
+		s.mockService.AssertExpectations(s.T())
+	}
+}
+
+func (s *HandlerTestSuite) TestHandleTemplateList_InvalidIncludeAll() {
+	req := httptest.NewRequest(http.MethodGet, "/notification-templates/email/templates?includeAll=yes", nil)
+	req.SetPathValue("channel", string(ChannelTypeEmail))
+	w := httptest.NewRecorder()
+	s.handler.HandleTemplateListRequest(w, req)
+
+	s.Require().Equal(http.StatusBadRequest, w.Code)
+	s.Require().Equal(ErrorInvalidIncludeAll.Code, errorCode(w.Body.Bytes()))
+	s.mockService.AssertNotCalled(s.T(), "ListOrganizationTemplates", mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
 }
 
 func (s *HandlerTestSuite) TestHandleTemplateList_BadLimit() {
@@ -209,7 +247,7 @@ func (s *HandlerTestSuite) TestHandleTemplateDelete_InUse() {
 }
 
 func (s *HandlerTestSuite) TestHandleTemplateList_ServiceError_500() {
-	s.mockService.On("ListTemplates", mock.Anything, ChannelTypeEmail, 30, 0).
+	s.mockService.On("ListOrganizationTemplates", mock.Anything, ChannelTypeEmail, 30, 0, false).
 		Return(nil, &tidcommon.InternalServerError)
 
 	req := httptest.NewRequest(http.MethodGet, "/notification-templates/email/templates", nil)

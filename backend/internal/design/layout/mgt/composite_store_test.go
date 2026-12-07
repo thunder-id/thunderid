@@ -479,3 +479,41 @@ func (suite *CompositeLayoutStoreTestSuite) TestGetLayoutListByProject_StoreErro
 
 	suite.ErrorIs(err, storeErr)
 }
+
+func (suite *CompositeLayoutStoreTestSuite) TestGetLayoutListOutsideProjects() {
+	suite.mockDBStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(2, nil)
+	suite.mockFileStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockDBStore.On("GetLayoutListOutsideProjects", testCtx(), 2, 0).
+		Return([]Layout{{ID: "db-1"}, {ID: "db-2"}}, nil)
+	suite.mockFileStore.On("GetLayoutListOutsideProjects", testCtx(), 1, 0).
+		Return([]Layout{{ID: "file-1"}}, nil)
+
+	layouts, err := suite.store.GetLayoutListOutsideProjects(testCtx(), 10, 0)
+	suite.NoError(err)
+	suite.Require().Len(layouts, 3)
+	suite.Equal("file-1", layouts[0].ID)
+	suite.True(layouts[0].IsReadOnly)
+
+	count, err := suite.store.GetLayoutListCountOutsideProjects(testCtx())
+	suite.NoError(err)
+	suite.Equal(3, count)
+}
+
+func (suite *CompositeLayoutStoreTestSuite) TestGetLayoutListOutsideProjects_LimitExceeded() {
+	suite.mockDBStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(1001, nil)
+	suite.mockFileStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(1, nil)
+
+	_, err := suite.store.GetLayoutListOutsideProjects(testCtx(), 10, 0)
+
+	suite.ErrorIs(err, errResultLimitExceededInCompositeMode)
+}
+
+func (suite *CompositeLayoutStoreTestSuite) TestGetLayoutListOutsideProjects_StoreError() {
+	storeErr := errors.New("db error")
+	suite.mockDBStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(0, storeErr)
+
+	_, err := suite.store.GetLayoutListOutsideProjects(testCtx(), 10, 0)
+	suite.ErrorIs(err, storeErr)
+	_, err = suite.store.GetLayoutListCountOutsideProjects(testCtx())
+	suite.ErrorIs(err, storeErr)
+}

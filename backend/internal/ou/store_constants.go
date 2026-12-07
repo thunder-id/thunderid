@@ -100,10 +100,19 @@ func buildOUFilterGroup(g *tidcommon.FilterGroup, startParamIdx int) (cond strin
 	return cond, args, nil
 }
 
-// buildRootOUCountQuery constructs a count query for root-level OUs with an optional filter group.
+// outsideProjectsCondition keeps the organization units that belong to no project.
+const outsideProjectsCondition = " AND PROJECT_ID IS NULL"
+
+// buildRootOUCountQuery constructs a count query for root-level OUs with an optional filter group, counting only
+// the ones that belong to no project when outsideProjects is set.
 // Args order: deploymentID=$1 [, filterArgs...]
-func buildRootOUCountQuery(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interface{}, error) {
+func buildRootOUCountQuery(g *tidcommon.FilterGroup, outsideProjects bool) (dbmodel.DBQuery, []interface{}, error) {
+	queryID := "OUQ-OU_MGT-01"
 	query := `SELECT COUNT(*) as total FROM "ORGANIZATION_UNIT" WHERE PARENT_ID IS NULL AND DEPLOYMENT_ID = $1`
+	if outsideProjects {
+		queryID = "OUQ-OU_MGT-27"
+		query += outsideProjectsCondition
+	}
 
 	filterArgs := []interface{}{}
 	if g != nil {
@@ -115,15 +124,21 @@ func buildRootOUCountQuery(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interfa
 		filterArgs = append(filterArgs, args...)
 	}
 
-	return dbmodel.DBQuery{ID: "OUQ-OU_MGT-01", Query: query}, filterArgs, nil
+	return dbmodel.DBQuery{ID: queryID, Query: query}, filterArgs, nil
 }
 
-// buildRootOUListQuery constructs the paginated root-OU list query with an optional filter group.
+// buildRootOUListQuery constructs the paginated root-OU list query with an optional filter group, listing only
+// the ones that belong to no project when outsideProjects is set.
 // Args order: limit=$1, offset=$2, deploymentID=$3 [, filterArgs...]
-func buildRootOUListQuery(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interface{}, error) {
+func buildRootOUListQuery(g *tidcommon.FilterGroup, outsideProjects bool) (dbmodel.DBQuery, []interface{}, error) {
+	queryID := "OUQ-OU_MGT-02"
 	query := `SELECT OU_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, PARENT_ID, METADATA, CREATED_AT, UPDATED_AT ` +
 		`FROM "ORGANIZATION_UNIT" ` +
 		`WHERE PARENT_ID IS NULL AND DEPLOYMENT_ID = $3`
+	if outsideProjects {
+		queryID = "OUQ-OU_MGT-28"
+		query += outsideProjectsCondition
+	}
 
 	filterArgs := []interface{}{}
 	if g != nil {
@@ -138,7 +153,7 @@ func buildRootOUListQuery(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interfac
 	// OU_ID breaks a tie between siblings sharing a name, so a listing, and an export built from one,
 	// comes back in the same order every time.
 	query += " ORDER BY NAME, OU_ID LIMIT $1 OFFSET $2"
-	return dbmodel.DBQuery{ID: "OUQ-OU_MGT-02", Query: query}, filterArgs, nil
+	return dbmodel.DBQuery{ID: queryID, Query: query}, filterArgs, nil
 }
 
 // projectTopOUCondition keeps the organization units of a project whose parent is not in the project: its

@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -48,16 +49,16 @@ func (_m *projectOUValidatorMock) EXPECT() *projectOUValidatorMock_Expecter {
 }
 
 // ValidateProjectOU provides a mock function for the type projectOUValidatorMock
-func (_mock *projectOUValidatorMock) ValidateProjectOU(ctx context.Context, projectID string, ouID string) *common.ServiceError {
-	ret := _mock.Called(ctx, projectID, ouID)
+func (_mock *projectOUValidatorMock) ValidateProjectOU(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType) *common.ServiceError {
+	ret := _mock.Called(ctx, projectID, ouID, resourceType)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ValidateProjectOU")
 	}
 
 	var r0 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *common.ServiceError); ok {
-		r0 = returnFunc(ctx, projectID, ouID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, security.ResourceType) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, projectID, ouID, resourceType)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*common.ServiceError)
@@ -75,11 +76,12 @@ type projectOUValidatorMock_ValidateProjectOU_Call struct {
 //   - ctx context.Context
 //   - projectID string
 //   - ouID string
-func (_e *projectOUValidatorMock_Expecter) ValidateProjectOU(ctx any, projectID any, ouID any) *projectOUValidatorMock_ValidateProjectOU_Call {
-	return &projectOUValidatorMock_ValidateProjectOU_Call{Call: _e.mock.On("ValidateProjectOU", ctx, projectID, ouID)}
+//   - resourceType security.ResourceType
+func (_e *projectOUValidatorMock_Expecter) ValidateProjectOU(ctx any, projectID any, ouID any, resourceType any) *projectOUValidatorMock_ValidateProjectOU_Call {
+	return &projectOUValidatorMock_ValidateProjectOU_Call{Call: _e.mock.On("ValidateProjectOU", ctx, projectID, ouID, resourceType)}
 }
 
-func (_c *projectOUValidatorMock_ValidateProjectOU_Call) Run(run func(ctx context.Context, projectID string, ouID string)) *projectOUValidatorMock_ValidateProjectOU_Call {
+func (_c *projectOUValidatorMock_ValidateProjectOU_Call) Run(run func(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType)) *projectOUValidatorMock_ValidateProjectOU_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -93,10 +95,15 @@ func (_c *projectOUValidatorMock_ValidateProjectOU_Call) Run(run func(ctx contex
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 security.ResourceType
+		if args[3] != nil {
+			arg3 = args[3].(security.ResourceType)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -107,7 +114,7 @@ func (_c *projectOUValidatorMock_ValidateProjectOU_Call) Return(serviceError *co
 	return _c
 }
 
-func (_c *projectOUValidatorMock_ValidateProjectOU_Call) RunAndReturn(run func(ctx context.Context, projectID string, ouID string) *common.ServiceError) *projectOUValidatorMock_ValidateProjectOU_Call {
+func (_c *projectOUValidatorMock_ValidateProjectOU_Call) RunAndReturn(run func(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType) *common.ServiceError) *projectOUValidatorMock_ValidateProjectOU_Call {
 	_c.Call.Return(run)
 	return _c
 }

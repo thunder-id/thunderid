@@ -192,7 +192,8 @@ type resourceService struct {
 
 // projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // systemFlowProvider runs a system flow to completion. The flow engine implements it.
@@ -898,6 +899,7 @@ func (rs *resourceService) ProjectHasResourceServers(ctx context.Context, projec
 // validateProjectOU checks that a resource server's organization unit belongs to its project. It returns
 // ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
 // outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -905,7 +907,7 @@ func (rs *resourceService) validateProjectOU(ctx context.Context, projectID, ouI
 	if rs.projectValidator == nil {
 		return nil
 	}
-	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeResourceServer)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -913,6 +915,8 @@ func (rs *resourceService) validateProjectOU(ctx context.Context, projectID, ouI
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}

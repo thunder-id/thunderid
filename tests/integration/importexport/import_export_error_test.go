@@ -393,6 +393,16 @@ func (suite *ImportExportErrorSuite) TestExportUnknownIDReturnsError() {
 	suite.Equal("EXP-1002", suite.errorCode(body))
 }
 
+// TestExportLimitedToAProjectReturns400 asserts a server that serves no projects refuses an export limited to
+// one.
+func (suite *ImportExportErrorSuite) TestExportLimitedToAProjectReturns400() {
+	status, body := suite.postJSON(suite.client, "/export",
+		`{"applications":["*"],"projectId":"019a0000-0000-7000-8000-00000000dead"}`)
+
+	suite.Equal(http.StatusBadRequest, status)
+	suite.Equal("EXP-1004", suite.errorCode(body))
+}
+
 // --- Auth gate ---
 
 // TestImportEndpointsRequireAuth asserts both import routes reject unauthenticated callers. They

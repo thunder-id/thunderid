@@ -145,7 +145,7 @@ func (s *DeclarativeResourceTestSuite) TestInitialize_LoadsDeclarativeTypes() {
 	s.T().Cleanup(func() { _ = newTypeFileBasedStore().ClearByType() })
 	authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T())
 	authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
-	service, exporter, err := Initialize(http.NewServeMux(), nil, nil, authz, nil)
+	service, exporter, err := Initialize(http.NewServeMux(), nil, nil, authz, nil, false)
 	s.Require().NoError(err)
 	s.Equal(resourceTypeAuthorizationDetailType, exporter.GetResourceType())
 
@@ -185,7 +185,7 @@ func (s *DeclarativeResourceTestSuite) TestInitialize_RegistersWriteToolsOnlyUnd
 			authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: tc.boundary})
 			server := mcp.NewServer(&mcp.Implementation{Name: "test"}, nil)
 
-			_, _, err := Initialize(http.NewServeMux(), server, nil, authz, nil)
+			_, _, err := Initialize(http.NewServeMux(), server, nil, authz, nil, false)
 
 			s.Require().NoError(err)
 			s.ElementsMatch(tc.want, toolNames(s.T(), connectMCP(s.T(), server)))
@@ -195,20 +195,20 @@ func (s *DeclarativeResourceTestSuite) TestInitialize_RegistersWriteToolsOnlyUnd
 
 // A deployment that serves projects requires one for every type, and refuses to start on a declared type
 // without one.
-func (s *DeclarativeResourceTestSuite) TestInitialize_RequiresAProjectWhereProjectsAreServed() {
+// Where projects are served, a type can still be declared at the organization level, in no project.
+func (s *DeclarativeResourceTestSuite) TestInitialize_AllowsNoProjectWhereProjectsAreServed() {
 	s.setupConfig("", "mutable", false)
-	service, _, err := Initialize(http.NewServeMux(), nil, nil, nil, newProjectCheckerMock(s.T()))
+	service, _, err := Initialize(http.NewServeMux(), nil, nil, nil, newProjectCheckerMock(s.T()), false)
 	s.Require().NoError(err)
-	s.True(service.(*authorizationDetailMgtService).projectRequired)
+	s.False(service.(*authorizationDetailMgtService).projectRequired)
 
 	home := s.T().TempDir()
 	s.writeResource(home, declarativeTypeYAML)
 	s.setupConfig(home, "declarative", false)
 	s.Require().NoError(newTypeFileBasedStore().ClearByType())
 	s.T().Cleanup(func() { _ = newTypeFileBasedStore().ClearByType() })
-	_, _, err = Initialize(http.NewServeMux(), nil, nil, nil, newProjectCheckerMock(s.T()))
-	s.Require().Error(err)
-	s.Contains(err.Error(), "must belong to a project")
+	_, _, err = Initialize(http.NewServeMux(), nil, nil, nil, newProjectCheckerMock(s.T()), false)
+	s.Require().NoError(err)
 }
 
 func (s *DeclarativeResourceTestSuite) TestInitialize_FailsOnInvalidFile() {
@@ -217,7 +217,7 @@ func (s *DeclarativeResourceTestSuite) TestInitialize_FailsOnInvalidFile() {
 	s.setupConfig(home, "declarative", false)
 	s.Require().NoError(newTypeFileBasedStore().ClearByType())
 
-	_, _, err := Initialize(http.NewServeMux(), nil, nil, nil, nil)
+	_, _, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, false)
 	s.Require().Error(err)
 	s.Contains(err.Error(), "failed to load authorization details type resources")
 }
@@ -394,6 +394,37 @@ func (s *DeclarativeResourceTestSuite) TestExporter() {
 	s.NotNil(exportErr)
 	_, exportErr = exporter.ValidateResource(s.ctx, &typeDeclarativeResource{}, "x", logger)
 	s.NotNil(exportErr, "a type without a name cannot be exported")
+}
+
+func (s *DeclarativeResourceTestSuite) TestExporterProjectResources() {
+	service := NewAuthorizationDetailMgtServiceInterfaceMock(s.T())
+	exporter := newTypeExporter(service)
+
+	fullPage := make([]providers.AuthorizationDetailType, serverconst.MaxPageSize)
+	fullPage[0] = flightType()
+	for i := 1; i < len(fullPage); i++ {
+		fullPage[i] = paymentType()
+	}
+	service.EXPECT().ListAuthorizationDetailTypesByProject(mock.Anything, testProjectID, serverconst.MaxPageSize, 0).
+		Return(&AuthorizationDetailTypePage{Types: fullPage}, nil).Once()
+	service.EXPECT().ListAuthorizationDetailTypesByProject(mock.Anything, testProjectID, serverconst.MaxPageSize,
+		serverconst.MaxPageSize).Return(&AuthorizationDetailTypePage{}, nil).Once()
+	service.EXPECT().IsAuthorizationDetailTypeDeclarative(mock.Anything, "type-1").Return(false, nil).Once()
+	service.EXPECT().IsAuthorizationDetailTypeDeclarative(mock.Anything, paymentType().ID).Return(true, nil).
+		Times(serverconst.MaxPageSize - 1)
+	ids, svcErr := exporter.GetProjectResourceIDs(s.ctx, testProjectID)
+	s.Nil(svcErr)
+	s.Equal([]string{"type-1"}, ids, "declarative types are not exported")
+
+	service.EXPECT().ListAuthorizationDetailTypesByProject(mock.Anything, testProjectID, serverconst.MaxPageSize, 0).
+		Return(nil, &ErrorInvalidPagination).Once()
+	ids, svcErr = exporter.GetProjectResourceIDs(s.ctx, testProjectID)
+	s.Nil(ids)
+	s.Equal(&ErrorInvalidPagination, svcErr)
+
+	s.Equal(testProjectID, exporter.GetResourceProjectID(&typeDeclarativeResource{ProjectID: testProjectID}))
+	s.Empty(exporter.GetResourceProjectID(&typeDeclarativeResource{}))
+	s.Empty(exporter.GetResourceProjectID("not a type"))
 }
 
 func (s *DeclarativeResourceTestSuite) TestExportRoundTrip() {

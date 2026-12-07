@@ -15,7 +15,8 @@ func RegisterMCPTools(server *mcp.Server, service ExportServiceInterface) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "export_configuration",
 		Description: `Export resources as declarative YAML, as POST /export does: the resources named by ID, or ` +
-			`"*" for every resource of a type. On a control plane values are written as references; elsewhere ` +
+			`"*" for every resource of a type, or with projectId every resource of that type in the project. ` +
+			`On a control plane values are written as references; elsewhere ` +
 			`environment_variables carries the values the YAML refers to, secrets included, so do not repeat it ` +
 			`back to the user.`,
 		// It changes nothing, but it is not marked read-only: a client runs read-only tools without asking,
@@ -24,9 +25,9 @@ func RegisterMCPTools(server *mcp.Server, service ExportServiceInterface) {
 		*mcp.CallToolResult, *JSONExportResponse, error) {
 		exported, svcErr := service.ExportResources(ctx, &in)
 		if svcErr != nil {
-			reason := svcErr.ErrorDescription.DefaultValue
+			reason := svcErr.ErrorDescription.String()
 			if reason == "" {
-				reason = svcErr.Error.DefaultValue
+				reason = svcErr.Error.String()
 			}
 			return nil, nil, fmt.Errorf("failed to export: %s (%s)", reason, svcErr.Code)
 		}

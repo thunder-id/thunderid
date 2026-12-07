@@ -101,11 +101,42 @@ func (s *DefinitionAuthzTestSuite) TestListSummaries_OwnOUOnly() {
 			{ID: "cfg-own", OUID: authzOwnOU},
 		}, nil)
 
-	summaries, svcErr := s.svc.ListPresentationDefinitionSummaries(context.Background())
+	summaries, svcErr := s.svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
 	s.Require().Nil(svcErr)
 	s.Require().Len(summaries, 1)
 	s.Equal("cfg-own", summaries[0].ID)
 	s.store.AssertNotCalled(s.T(), "ListPresentationDefinitionSummaries", mock.Anything)
+}
+
+// A caller limited to some organization units lists what those units hold, project definitions included.
+func (s *DefinitionAuthzTestSuite) TestListOrganizationSummaries_LimitedCallerKeepsProjectDefinitions() {
+	s.svc = newPresentationDefinitionService(s.store, nil, s.authz, newProjectOUValidatorMock(s.T()), true)
+	s.authz.On("GetAccessibleResources", mock.Anything, security.ActionListVCs, security.ResourceTypeOU).
+		Return(&sysauthz.AccessibleResources{IDs: []string{authzOwnOU, "ou-parent"}}, nil)
+	s.store.On("ListPresentationDefinitionSummaries", mock.Anything).
+		Return([]PresentationDefinitionList{
+			{ID: "cfg-own", OUID: authzOwnOU, ProjectID: "proj-1"},
+			{ID: "cfg-other", OUID: authzOtherOU},
+		}, nil)
+
+	summaries, svcErr := s.svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(summaries, 1)
+	s.Equal("cfg-own", summaries[0].ID)
+	s.store.AssertNotCalled(s.T(), "ListPresentationDefinitionSummariesOutsideProjects", mock.Anything)
+}
+
+// An organization unit filter lists what that unit holds, project definitions included.
+func (s *DefinitionAuthzTestSuite) TestListOrganizationSummaries_SingleOUKeepsProjectDefinitions() {
+	s.svc = newPresentationDefinitionService(s.store, nil, s.authz, newProjectOUValidatorMock(s.T()), true)
+	expectOwnOUOnly(s.authz, security.ActionListVCs)
+	s.store.On("ListPresentationDefinitionSummariesByOUID", mock.Anything, authzOwnOU).
+		Return([]PresentationDefinitionList{{ID: "cfg-own", OUID: authzOwnOU, ProjectID: "proj-1"}}, nil)
+
+	summaries, svcErr := s.svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(summaries, 1)
+	s.Equal("proj-1", summaries[0].ProjectID)
 }
 
 func (s *DefinitionAuthzTestSuite) TestGetByHandle_OtherOU() {
@@ -138,7 +169,7 @@ func (s *DefinitionAuthzTestSuite) TestListSummaries_OwnAndParentOUs() {
 			{ID: "cfg-other", OUID: authzOtherOU},
 		}, nil)
 
-	summaries, svcErr := s.svc.ListPresentationDefinitionSummaries(context.Background())
+	summaries, svcErr := s.svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
 	s.Require().Nil(svcErr)
 	s.Require().Len(summaries, 2)
 	s.Equal("cfg-own", summaries[0].ID)

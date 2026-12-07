@@ -933,6 +933,20 @@ var (
 			DefaultValue: "Only the organization unit that owns the application can change or delete it",
 		},
 	}
+	// ErrorInvalidIncludeAll is returned when an application listing carries an includeAll value that is not a
+	// boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "APP-1071",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.applicationservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.

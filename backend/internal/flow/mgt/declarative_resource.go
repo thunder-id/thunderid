@@ -32,6 +32,8 @@ type flowGraphExporter struct {
 	sharingSvc sharing.SharingServiceInterface
 }
 
+var _ declarativeresource.ProjectScopedExporter = (*flowGraphExporter)(nil)
+
 // FlowUnitValues are the values one organization unit saved for the variables of a flow, as a document carries them,
 // keyed by the identifier of each variable.
 type FlowUnitValues struct {
@@ -96,6 +98,35 @@ func (e *flowGraphExporter) GetAllResourceIDs(ctx context.Context) ([]string, *t
 		ids = append(ids, flow.ID)
 	}
 	return ids, nil
+}
+
+// GetProjectResourceIDs returns the IDs of the project's flow graphs, paging through them.
+func (e *flowGraphExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	ids := []string{}
+	for offset := 0; ; {
+		flows, err := e.service.ListFlowsByProject(ctx, projectID, "", providers.FlowType(""), maxPageSize, offset)
+		if err != nil {
+			return nil, &tidcommon.InternalServerError
+		}
+		if len(flows.Flows) == 0 {
+			break
+		}
+		for _, flow := range flows.Flows {
+			ids = append(ids, flow.ID)
+		}
+		offset += len(flows.Flows)
+	}
+	return ids, nil
+}
+
+// GetResourceProjectID returns the project an exported flow graph belongs to.
+func (e *flowGraphExporter) GetResourceProjectID(resource interface{}) string {
+	flow, ok := flowOf(resource)
+	if !ok {
+		return ""
+	}
+	return flow.ProjectID
 }
 
 // GetResourceByID retrieves a flow graph by its ID, with the sharing policies recorded for it and the values the

@@ -49,7 +49,12 @@ func (th *themeMgtHandler) HandleThemeListRequest(w http.ResponseWriter, r *http
 		themeList, svcErr = th.themeMgtService.GetThemeListByProject(
 			ctx, sysutils.SanitizeString(query.Get(projectIDQueryParam)), limit, offset)
 	} else {
-		themeList, svcErr = th.themeMgtService.GetThemeList(ctx, limit, offset)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		themeList, svcErr = th.themeMgtService.GetOrganizationThemeList(ctx, limit, offset, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)

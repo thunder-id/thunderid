@@ -78,10 +78,11 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Success() {
 		},
 	}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(&model.ApplicationListResponse{
-		TotalResults: 2,
-		Applications: expectedApps,
-	}, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(&model.ApplicationListResponse{
+			TotalResults: 2,
+			Applications: expectedApps,
+		}, nil)
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -101,9 +102,10 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Error() {
 	mockService := NewApplicationServiceInterfaceMock(suite.T())
 	tools := &applicationTools{appService: mockService}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(nil, &tidcommon.ServiceError{
-		ErrorDescription: tidcommon.I18nMessage{DefaultValue: "database error"},
-	})
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(nil, &tidcommon.ServiceError{
+			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "database error"},
+		})
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -132,7 +134,14 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_Scoped() {
 		"an organization unit": {
 			input: model.ApplicationListInput{OUID: "ou-1"},
 			expect: func(m *ApplicationServiceInterfaceMock) {
-				m.On("GetApplicationList", mock.Anything, ouFilter).Return(listed, nil)
+				m.On("GetOrganizationApplicationList", mock.Anything, ouFilter, false).Return(listed, nil)
+			},
+		},
+		"every application, the ones of projects too": {
+			input: model.ApplicationListInput{IncludeAll: true},
+			expect: func(m *ApplicationServiceInterfaceMock) {
+				m.On("GetOrganizationApplicationList", mock.Anything, map[string]interface{}(nil), true).
+					Return(listed, nil)
 			},
 		},
 		"a project": {
@@ -179,12 +188,13 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_ProjectError() {
 
 func (suite *ApplicationToolsTestSuite) TestCallTool_ListApplicationsHasNoSignOutEnabledFlag() {
 	mockService := NewApplicationServiceInterfaceMock(suite.T())
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(&model.ApplicationListResponse{
-		TotalResults: 1,
-		Applications: []model.BasicApplicationResponse{
-			{ID: "app1", Name: "App 1", SignOutFlowID: "signout-flow-1"},
-		},
-	}, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).
+		Return(&model.ApplicationListResponse{
+			TotalResults: 1,
+			Applications: []model.BasicApplicationResponse{
+				{ID: "app1", Name: "App 1", SignOutFlowID: "signout-flow-1"},
+			},
+		}, nil)
 	session := suite.toolSession(mockService)
 	ctx := context.Background()
 

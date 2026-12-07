@@ -129,6 +129,48 @@ func (s *ApplicationExporterTestSuite) TestGetResourceByID_Success() {
 }
 
 // An exported application keeps its project, so an import places it in the same project.
+// A project's export lists its applications, leaving out declarative ones.
+func (s *ApplicationExporterTestSuite) TestGetProjectResourceIDs() {
+	s.mockService.EXPECT().GetApplicationListByProject(mock.Anything, "project-1", mock.Anything).Return(
+		&model.ApplicationListResponse{Applications: []model.BasicApplicationResponse{
+			{ID: "app1"}, {ID: "app2", IsReadOnly: true}}}, nil)
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).GetProjectResourceIDs(
+		context.Background(), "project-1")
+
+	s.Nil(err)
+	s.Equal([]string{"app1"}, ids)
+}
+
+// A failure to list a project's applications fails the export.
+func (s *ApplicationExporterTestSuite) TestGetProjectResourceIDs_Error() {
+	s.mockService.EXPECT().GetApplicationListByProject(mock.Anything, "project-1", mock.Anything).Return(
+		nil, &tidcommon.ServiceError{Code: "ERR_CODE"})
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).GetProjectResourceIDs(
+		context.Background(), "project-1")
+
+	s.Nil(ids)
+	s.Equal(&tidcommon.InternalServerError, err)
+}
+
+// An exported application names its project, whether or not it carries sharing policies; anything else
+// names none.
+func (s *ApplicationExporterTestSuite) TestGetResourceProjectID() {
+	s.sharingMock.EXPECT().ExportPolicies(mock.Anything, application.ApplicationSharingType, "app1").
+		Return(nil, nil)
+	s.expectNoFlowSecretHeld("app1")
+	s.mockService.EXPECT().GetApplication(mock.Anything, "app1").Return(
+		&providers.Application{ID: "app1", ProjectID: "project-1"}, nil)
+	exported, _, svcErr := s.exporter.GetResourceByID(context.Background(), "app1")
+	s.Require().Nil(svcErr)
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	s.Equal("project-1", exporter.GetResourceProjectID(exported))
+	s.Equal("project-2", exporter.GetResourceProjectID(&providers.Application{ProjectID: "project-2"}))
+	s.Empty(exporter.GetResourceProjectID("not an application"))
+}
+
 func (s *ApplicationExporterTestSuite) TestGetResourceByID_ExportsProject() {
 	s.mockService.EXPECT().GetApplication(mock.Anything, "app1").Return(
 		&providers.Application{ID: "app1", Name: "Test App", ProjectID: "project-1"}, nil)

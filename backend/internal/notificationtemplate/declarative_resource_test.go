@@ -397,6 +397,42 @@ func (s *ExporterTestSuite) TestGetAllResourceIDs() {
 	assert.ElementsMatch(s.T(), []string{"welcome-email", "reset-email", "otp-sms"}, ids)
 }
 
+func (s *ExporterTestSuite) TestGetProjectResourceIDs() {
+	s.service.On("ListTemplatesByProject", mock.Anything, ChannelTypeEmail, "project-1", serverconst.MaxPageSize, 0).
+		Return(&TemplateListResponse{Templates: []TemplateSummary{{ID: "welcome-email"}, {ID: "declared-email"}}}, nil)
+	s.service.On("ListTemplatesByProject", mock.Anything, ChannelTypeSMS, "project-1", serverconst.MaxPageSize, 0).
+		Return(&TemplateListResponse{Templates: []TemplateSummary{{ID: "otp-sms"}}}, nil)
+	s.service.On("GetTemplate", mock.Anything, ChannelTypeEmail, "welcome-email").
+		Return(&Template{ID: "welcome-email"}, nil)
+	s.service.On("GetTemplate", mock.Anything, ChannelTypeEmail, "declared-email").
+		Return(&Template{ID: "declared-email", IsReadOnly: true}, nil)
+	s.service.On("GetTemplate", mock.Anything, ChannelTypeSMS, "otp-sms").
+		Return(&Template{ID: "otp-sms"}, nil)
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).GetProjectResourceIDs(s.ctx, "project-1")
+	s.Require().Nil(err)
+	assert.ElementsMatch(s.T(), []string{"welcome-email", "otp-sms"}, ids)
+}
+
+func (s *ExporterTestSuite) TestGetProjectResourceIDs_ListError() {
+	s.service.On("ListTemplatesByProject", mock.Anything, mock.Anything, "project-1", serverconst.MaxPageSize, 0).
+		Return(nil, &tidcommon.InternalServerError)
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).GetProjectResourceIDs(s.ctx, "project-1")
+	s.Require().NotNil(err)
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (s *ExporterTestSuite) TestGetResourceProjectID() {
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	assert.Equal(s.T(), "project-1",
+		exporter.GetResourceProjectID(&declaredNotificationTemplate{ProjectID: "project-1"}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&declaredNotificationTemplate{}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&Template{ProjectID: "project-1"}))
+}
+
 // TestExportMultilineBodyRoundTrips drives the real exporter through the real export service, then
 // loads the exported YAML back through this package's parser. It guards the GetResourceRules()==nil
 // contract: a multi-line body containing ": " must survive export as valid YAML and re-parse intact.
@@ -412,7 +448,7 @@ func (s *ExporterTestSuite) TestExportMultilineBodyRoundTrips() {
 
 	exportSvc, err := export.Initialize(http.NewServeMux(),
 		[]declarativeresource.ResourceExporter{s.exporter}, export.TemplatePlaceholders,
-		eventbusmock.NewEventBusInterfaceMock(s.T()))
+		eventbusmock.NewEventBusInterfaceMock(s.T()), nil)
 	s.Require().NoError(err)
 	result, svcErr := exportSvc.ReadResources(s.ctx,
 		&export.ExportRequest{NotificationTemplates: []string{"welcome-email"}})

@@ -77,6 +77,44 @@ func (s *DefinitionExporterTestSuite) TestGetAllResourceIDs_EmptyList() {
 	s.Len(ids, 0)
 }
 
+func (s *DefinitionExporterTestSuite) TestGetProjectResourceIDs() {
+	store := newDefinitionStoreInterfaceMock(s.T())
+	store.EXPECT().ListPresentationDefinitions(mock.Anything).Return([]PresentationDefinitionDTO{
+		{ID: "def-org"},
+		{ID: "def-project", ProjectID: "project-1"},
+		{ID: "def-declared", ProjectID: "project-1"},
+	}, nil)
+	store.EXPECT().IsPresentationDefinitionDeclarative(mock.Anything, "def-project").Return(false, nil)
+	store.EXPECT().IsPresentationDefinitionDeclarative(mock.Anything, "def-declared").Return(true, nil)
+	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(s.T()), nil, false)
+	exporter := newDefinitionExporter(svc)
+
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(err)
+	s.Equal([]string{"def-project"}, ids)
+}
+
+func (s *DefinitionExporterTestSuite) TestGetProjectResourceIDs_ListError() {
+	store := newDefinitionStoreInterfaceMock(s.T())
+	store.EXPECT().ListPresentationDefinitions(mock.Anything).Return(nil, errors.New("db boom"))
+	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(s.T()), nil, false)
+	exporter := newDefinitionExporter(svc)
+
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+	s.Nil(ids)
+	s.Require().NotNil(err)
+	s.Equal(tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (s *DefinitionExporterTestSuite) TestGetResourceProjectID() {
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	s.Equal("project-1", exporter.GetResourceProjectID(&PresentationDefinitionDTO{ProjectID: "project-1"}))
+	s.Empty(exporter.GetResourceProjectID(&PresentationDefinitionDTO{}))
+	s.Empty(exporter.GetResourceProjectID("not a presentation definition"))
+}
+
 func (s *DefinitionExporterTestSuite) TestGetResourceByID_Success() {
 	s.seed("def1", "handle-1", "urn:eudi:pid:1")
 

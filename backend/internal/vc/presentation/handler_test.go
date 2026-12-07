@@ -119,7 +119,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleCreateServiceError() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleListSuccess() {
-	s.service.EXPECT().ListPresentationDefinitionSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, false).
 		Return([]PresentationDefinitionList{{ID: "def-1", Handle: "h"}}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, definitionsPath, nil)
@@ -131,7 +131,7 @@ func (s *DefinitionHandlerTestSuite) TestHandleListSuccess() {
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleListServiceError() {
-	s.service.EXPECT().ListPresentationDefinitionSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, false).
 		Return(nil, &tidcommon.InternalServerError)
 
 	req := httptest.NewRequest(http.MethodGet, definitionsPath, nil)
@@ -139,6 +139,40 @@ func (s *DefinitionHandlerTestSuite) TestHandleListServiceError() {
 	s.handler.HandleList(rec, req)
 
 	s.Equal(http.StatusInternalServerError, rec.Code)
+}
+
+func (s *DefinitionHandlerTestSuite) TestHandleListIncludeAll() {
+	cases := []struct {
+		query      string
+		includeAll bool
+	}{
+		{"?includeAll=true", true},
+		{"?includeAll=false", false},
+		{"?includeAll=TRUE", true},
+		{"?includeAll=1", true},
+		{"", false},
+	}
+	for _, tc := range cases {
+		s.SetupTest()
+		s.service.EXPECT().ListOrganizationPresentationDefinitionSummaries(mock.Anything, tc.includeAll).
+			Return([]PresentationDefinitionList{}, nil).Once()
+
+		rec := httptest.NewRecorder()
+		s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, definitionsPath+tc.query, nil))
+
+		s.Equal(http.StatusOK, rec.Code, tc.query)
+		s.service.AssertExpectations(s.T())
+	}
+}
+
+func (s *DefinitionHandlerTestSuite) TestHandleListInvalidIncludeAll() {
+	rec := httptest.NewRecorder()
+	s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, definitionsPath+"?includeAll=yes", nil))
+
+	s.Equal(http.StatusBadRequest, rec.Code)
+	s.Contains(rec.Body.String(), ErrorInvalidIncludeAll.Code)
+	s.service.AssertNotCalled(s.T(), "ListOrganizationPresentationDefinitionSummaries", mock.Anything,
+		mock.Anything)
 }
 
 func (s *DefinitionHandlerTestSuite) TestHandleGetSuccess() {

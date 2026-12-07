@@ -42,6 +42,7 @@ paths:
         - $ref: '#/components/parameters/agentFilterParam'
         - $ref: '#/components/parameters/includeQueryParam'
         - $ref: '#/components/parameters/projectIdQueryParam'
+        - $ref: '#/components/parameters/agentIncludeAllQueryParam'
       responses:
         "200":
           description: List of agents
@@ -121,6 +122,16 @@ paths:
                     description:
                       key: "error.agentservice.invalid_filter_description"
                       defaultValue: "The filter format is invalid"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "AGT-1070"
+                    message:
+                      key: "error.agentservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.agentservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "500":
@@ -448,7 +459,7 @@ paths:
                       key: "error.agentservice.agent_flow_mismatch_description"
                       defaultValue: "The {{param(sourceFlowType)}} flow references a different {{param(flowType)}} flow than the one configured on the agent. Both must point to the same {{param(flowType)}} flow."
                 project-required:
-                  summary: No project was given on a deployment that requires one, such as the Control Plane
+                  summary: No project was given on a Control Plane where `project.required` is set
                   value:
                     code: "AGT-1050"
                     message:
@@ -477,6 +488,16 @@ paths:
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
                       defaultValue: "The organization unit must belong to the project"
+                type-not-managed:
+                  summary: The project does not manage agents
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 ou-mismatch:
                   summary: The organization unit is outside the agent type's organization unit tree
                   value:
@@ -1194,6 +1215,16 @@ paths:
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
                       defaultValue: "The organization unit must belong to the project"
+                type-not-managed:
+                  summary: The project does not manage agents
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 ou-mismatch:
                   summary: The organization unit is outside the agent type's organization unit tree
                   value:
@@ -2406,6 +2437,18 @@ components:
           - display
       description: |
         Pass `display` to populate the `display` and `ouHandle` fields in the response.
+    agentIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the agents that belong to
+        no project when the caller can list the agents of every organization unit. An `ouId` filter, or a caller limited to some
+        organization units, lists the agents of those units, project agents included, as does a filter on
+        `kind` or `owner`. Set to `true` to list the agents of every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+      schema:
+        type: boolean
+        default: false
     projectIdQueryParam:
       in: query
       name: projectId
@@ -2597,10 +2640,10 @@ components:
         projectId:
           type: string
           description: |
-            The ID of the project the agent belongs to. On a deployment that serves projects, such
-            as the Control Plane, creating an agent without one is refused (`AGT-1050`). The agent's
-            organization unit, the given `ouId` or the
-            default one, must belong to the project.
+            The ID of the project the agent belongs to. On a Control Plane where `project.required`
+            is set, creating an agent without one is refused (`AGT-1050`). On a Control Plane, the
+            project must manage agents (`PRJ-1017`). The agent's organization unit, the given `ouId`
+            or the default one, must belong to the project.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:
           type: string
@@ -2735,7 +2778,8 @@ components:
             The ID of the project the agent belongs to. Leaving it out keeps the agent in its project,
             and an agent can't be taken out of a project.
             The agent's organization unit, the new one when `ouId` is given or the current one
-            otherwise, must belong to the project. A project never moves the agent on its own.
+            otherwise, must belong to the project. A project never moves the agent on its own. On a
+            Control Plane, the project must manage agents (`PRJ-1017`).
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:
           type: string

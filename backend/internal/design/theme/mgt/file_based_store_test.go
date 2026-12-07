@@ -386,6 +386,19 @@ func (suite *ThemeFileBasedStoreTestSuite) TestThemesByProject() {
 	none, err := suite.store.GetThemeListCountByProject(ctx, "project-3")
 	suite.NoError(err)
 	suite.Zero(none)
+
+	outside, err := suite.store.GetThemeListCountOutsideProjects(ctx)
+	suite.NoError(err)
+	suite.Equal(1, outside)
+
+	outsideThemes, err := suite.store.GetThemeListOutsideProjects(ctx, 10, 0)
+	suite.NoError(err)
+	suite.Require().Len(outsideThemes, 1)
+	suite.Equal("theme-3", outsideThemes[0].ID)
+
+	outsidePast, err := suite.store.GetThemeListOutsideProjects(ctx, 10, 1)
+	suite.NoError(err)
+	suite.Empty(outsidePast)
 }
 
 // The loader hands a parsed theme to the store with its project.

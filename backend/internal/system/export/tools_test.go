@@ -91,6 +91,8 @@ func (s *ExportToolsTestSuite) TestExportToolReportsAServiceError() {
 			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "No such application"}},
 		"failed to export: Export failed (EXP-1003)": {Code: "EXP-1003",
 			Error: tidcommon.I18nMessage{DefaultValue: "Export failed"}},
+		"failed to export: The application app-1 does not belong to the project the export is limited to " +
+			"(EXP-1006)": ErrorResourceNotInProject.WithParams(map[string]string{"type": "application", "id": "app-1"}),
 	} {
 		s.Run(want, func() {
 			result, err := s.session(&fixedExport{err: svcErr}).CallTool(context.Background(),

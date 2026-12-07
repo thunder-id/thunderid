@@ -214,6 +214,16 @@ paths:
                     description:
                       key: "error.resourceservice.organization_unit_not_found_description"
                       defaultValue: "The specified organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage resource servers
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-delimiter:
                   summary: Invalid delimiter
                   value:
@@ -438,6 +448,16 @@ paths:
                     description:
                       key: "error.resourceservice.organization_unit_not_found_description"
                       defaultValue: "The specified organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage resource servers
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 immutable-resource-server:
                   summary: Cannot modify declarative resource server
                   value:
@@ -3297,7 +3317,7 @@ components:
             ID of the project this resource server belongs to. A resource server in a project without
             `ouId` is placed in the system organization unit. Any organization unit other than the system
             one or one of the project's is refused. Without `projectId`, the resource server belongs to no
-            project.
+            project. On a Control Plane, the project must manage resource servers (`PRJ-1017`).
         delimiter:
           type: string
           description: Optional delimiter character for permission hierarchy (defaults to ":", immutable after creation)
@@ -3329,7 +3349,8 @@ components:
           description: |
             ID of the project this resource server belongs to. A resource server in a project must be in
             the system organization unit or in an organization unit of the project. Leaving it out keeps the resource server in its current
-            project, and a different project moves it.
+            project, and a different project moves it. On a Control Plane, the project must manage
+            resource servers (`PRJ-1017`).
         authorizationEngine:
           $ref: '#/components/schemas/AuthorizationEngineConfig'
 

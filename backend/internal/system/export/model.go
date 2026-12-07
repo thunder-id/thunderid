@@ -28,6 +28,9 @@ type ExportRequest struct {
 	PresentationDefinitions  []string `json:"presentationDefinitions,omitempty"`
 	NotificationTemplates    []string `json:"notificationTemplates,omitempty"`
 
+	//nolint:lll
+	ProjectID string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to limit the export to it: the project's own document and its resources. A wildcard lists only the project's resources of that type. A resource named by ID that belongs to no project is let through; one in another project refuses the export. Control Plane only."`
+
 	Options *ExportOptions `json:"options,omitempty"`
 }
 

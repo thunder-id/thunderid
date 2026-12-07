@@ -25,6 +25,8 @@ type typeStoreInterface interface {
 	ListTypes(ctx context.Context) ([]providers.AuthorizationDetailType, error)
 	CountTypes(ctx context.Context) (int, error)
 	ListTypePage(ctx context.Context, limit, offset int) ([]providers.AuthorizationDetailType, error)
+	CountTypesOutsideProjects(ctx context.Context) (int, error)
+	ListTypePageOutsideProjects(ctx context.Context, limit, offset int) ([]providers.AuthorizationDetailType, error)
 	CountTypesByProject(ctx context.Context, projectID string) (int, error)
 	ListTypePageByProject(ctx context.Context, projectID string, limit, offset int) (
 		[]providers.AuthorizationDetailType, error)
@@ -115,6 +117,27 @@ func (s *typeStore) CountTypes(ctx context.Context) (int, error) {
 func (s *typeStore) ListTypePage(ctx context.Context, limit, offset int) ([]providers.AuthorizationDetailType,
 	error) {
 	return s.queryTypes(ctx, queryListTypePage, limit, offset, deployment.Resolve(ctx))
+}
+
+// CountTypesOutsideProjects counts the authorization details types that belong to no project.
+func (s *typeStore) CountTypesOutsideProjects(ctx context.Context) (int, error) {
+	var count int
+	err := s.withDBClient(func(dbClient provider.DBClientInterface) error {
+		results, err := dbClient.QueryContext(ctx, queryCountTypesOutsideProjects, deployment.Resolve(ctx))
+		if err != nil {
+			return fmt.Errorf("failed to count authorization details types: %w", err)
+		}
+		count, err = parseCount(results)
+		return err
+	})
+	return count, err
+}
+
+// ListTypePageOutsideProjects lists one page of the authorization details types that belong to no project,
+// ordered by type value.
+func (s *typeStore) ListTypePageOutsideProjects(ctx context.Context, limit, offset int) (
+	[]providers.AuthorizationDetailType, error) {
+	return s.queryTypes(ctx, queryListTypePageOutsideProjects, limit, offset, deployment.Resolve(ctx))
 }
 
 // CountTypesByProject counts the authorization details types of a project.

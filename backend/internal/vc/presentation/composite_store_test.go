@@ -289,6 +289,35 @@ func (s *CompositeDefinitionStoreTestSuite) TestListSummariesByProject() {
 	s.Error(err)
 }
 
+// The definitions outside projects merge across both stores, and a failing store fails the list.
+func (s *CompositeDefinitionStoreTestSuite) TestListSummariesOutsideProjects() {
+	s.Require().NoError(s.dbStore.CreatePresentationDefinition(s.ctx,
+		PresentationDefinitionDTO{ID: "db-1", Handle: "db-1", VCT: "v", OUID: "ou-1"}))
+	s.Require().NoError(s.dbStore.CreatePresentationDefinition(s.ctx,
+		PresentationDefinitionDTO{ID: "db-2", Handle: "db-2", VCT: "v", OUID: "ou-1", ProjectID: "proj-1"}))
+	for _, dto := range []PresentationDefinitionDTO{
+		{ID: "file-1", Handle: "file-1", VCT: "v", OUID: "ou-1"},
+		{ID: "file-2", Handle: "file-2", VCT: "v", OUID: "ou-1", ProjectID: "proj-1"},
+	} {
+		s.Require().NoError((&definitionStorer{store: s.fileStore}).Create(dto.ID, &dto))
+	}
+
+	summaries, err := s.composite.ListPresentationDefinitionSummariesOutsideProjects(s.ctx)
+	s.Require().NoError(err)
+	s.Require().Len(summaries, 2)
+	s.ElementsMatch([]string{"db-1", "file-1"}, []string{summaries[0].ID, summaries[1].ID})
+
+	failing := newDefinitionStoreInterfaceMock(s.T())
+	failing.EXPECT().ListPresentationDefinitionSummariesOutsideProjects(mock.Anything).
+		Return(nil, errors.New("boom")).Twice()
+	_, err = newCompositeDefinitionStore(s.fileStore, failing).
+		ListPresentationDefinitionSummariesOutsideProjects(s.ctx)
+	s.Error(err)
+	_, err = newCompositeDefinitionStore(failing, s.dbStore).
+		ListPresentationDefinitionSummariesOutsideProjects(s.ctx)
+	s.Error(err)
+}
+
 // A project's definitions are counted across both stores, and a failing store fails the count.
 func (s *CompositeDefinitionStoreTestSuite) TestCountByProject() {
 	s.Require().NoError(s.dbStore.CreatePresentationDefinition(s.ctx,

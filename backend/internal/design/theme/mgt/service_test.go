@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -49,7 +50,7 @@ func (suite *ThemeServiceTestSuite) SetupTest() {
 
 	suite.mockStore = newThemeMgtStoreInterfaceMock(suite.T())
 	suite.mockProjects = newProjectCheckerMock(suite.T())
-	suite.service = newThemeMgtService(suite.mockStore, discardingBus{}, suite.mockProjects,
+	suite.service = newThemeMgtService(suite.mockStore, discardingBus{}, suite.mockProjects, false,
 		allowAllAuthz(suite.T()))
 }
 
@@ -139,7 +140,7 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_Success() {
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), "new-theme", "").Return(false, nil)
 	suite.mockStore.On("CreateTheme", testCtx(), mock.AnythingOfType("string"), storeReq).Return(nil)
 
-	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, allowAllAuthz(suite.T()))
+	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
 	result, err := service.CreateTheme(testCtx(), themeRequest)
 
 	assert.Nil(suite.T(), err)
@@ -256,7 +257,7 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_StoreError() {
 	suite.mockStore.On("CreateTheme", testCtx(), mock.AnythingOfType("string"),
 		storeReq).Return(errors.New("database error"))
 
-	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, allowAllAuthz(suite.T()))
+	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
 	result, err := service.CreateTheme(testCtx(), themeRequest)
 
 	assert.Nil(suite.T(), result)
@@ -724,7 +725,7 @@ func projectThemeRequest() CreateThemeRequestWithID {
 func (suite *ThemeServiceTestSuite) TestCreateTheme_InProject() {
 	req := projectThemeRequest()
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
-	suite.mockProjects.On("ProjectExists", testCtx(), testProjectID).Return(true, nil)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).Return(nil)
 	suite.mockStore.On("CreateTheme", testCtx(), mock.AnythingOfType("string"),
 		mock.MatchedBy(func(r CreateThemeRequest) bool { return r.ProjectID == testProjectID })).Return(nil)
 
@@ -738,7 +739,8 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_InProject() {
 func (suite *ThemeServiceTestSuite) TestCreateTheme_UnknownProject() {
 	req := projectThemeRequest()
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
-	suite.mockProjects.On("ProjectExists", testCtx(), testProjectID).Return(false, nil)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), testProjectID,
+		security.ResourceTypeDesign).Return(notFoundProject())
 
 	result, err := suite.service.CreateTheme(testCtx(), req)
 
@@ -747,12 +749,26 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_UnknownProject() {
 	suite.mockStore.AssertNotCalled(suite.T(), "CreateTheme", mock.Anything, mock.Anything, mock.Anything)
 }
 
+// A theme created in a project that does not manage design is refused, and nothing is stored.
+func (suite *ThemeServiceTestSuite) TestCreateTheme_DesignNotManaged() {
+	req := projectThemeRequest()
+	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).
+		Return(typeNotManaged())
+
+	result, err := suite.service.CreateTheme(testCtx(), req)
+
+	suite.Nil(result)
+	suite.Equal(typeNotManaged(), err)
+	suite.mockStore.AssertNotCalled(suite.T(), "CreateTheme", mock.Anything, mock.Anything, mock.Anything)
+}
+
 // A failure to check the project is a server error.
 func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectCheckFailure() {
 	req := projectThemeRequest()
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
-	suite.mockProjects.On("ProjectExists", testCtx(), testProjectID).
-		Return(false, &tidcommon.InternalServerError)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).
+		Return(&tidcommon.InternalServerError)
 
 	result, err := suite.service.CreateTheme(testCtx(), req)
 
@@ -762,7 +778,7 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectCheckFailure() {
 
 // A deployment that serves no projects keeps the project ID without checking it.
 func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectWithoutChecker() {
-	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, allowAllAuthz(suite.T()))
+	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
 	req := projectThemeRequest()
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
 	suite.mockStore.On("CreateTheme", testCtx(), mock.AnythingOfType("string"),
@@ -774,11 +790,12 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectWithoutChecker() {
 	suite.Equal(testProjectID, result.ProjectID)
 }
 
-// A deployment that serves projects refuses a theme in none, and nothing is stored.
+// A deployment that requires projects refuses a theme in none, and nothing is stored.
 func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectRequired() {
+	suite.service.(*themeMgtService).projectRequired = true
 	req := projectThemeRequest()
 	req.ProjectID = ""
-	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
+	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil).Once()
 
 	result, err := suite.service.CreateTheme(testCtx(), req)
 
@@ -787,20 +804,35 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectRequired() {
 	suite.mockStore.AssertNotCalled(suite.T(), "CreateTheme", mock.Anything, mock.Anything, mock.Anything)
 }
 
+// Where projects are optional, a theme can still be created at the organization level, in no project.
+func (suite *ThemeServiceTestSuite) TestCreateTheme_AtOrganizationLevel() {
+	req := projectThemeRequest()
+	req.ProjectID = ""
+	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
+	suite.mockStore.On("CreateTheme", testCtx(), mock.AnythingOfType("string"),
+		mock.MatchedBy(func(r CreateThemeRequest) bool { return r.ProjectID == "" })).Return(nil)
+
+	result, err := suite.service.CreateTheme(testCtx(), req)
+
+	suite.Nil(err)
+	suite.Empty(result.ProjectID)
+	suite.mockProjects.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
+}
+
 // A project ID longer than the column is refused before anything is checked, with or without projects.
 func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectIDTooLong() {
 	req := projectThemeRequest()
 	req.ProjectID = strings.Repeat("p", maxProjectIDLength+1)
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
 
-	unchecked := newThemeMgtService(suite.mockStore, discardingBus{}, nil, allowAllAuthz(suite.T()))
+	unchecked := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
 	for _, service := range []ThemeMgtServiceInterface{suite.service, unchecked} {
 		result, err := service.CreateTheme(testCtx(), req)
 
 		suite.Nil(result)
 		suite.Equal(&ErrorInvalidProject, err)
 	}
-	suite.mockProjects.AssertNotCalled(suite.T(), "ProjectExists", mock.Anything, mock.Anything)
+	suite.mockProjects.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
 	suite.mockStore.AssertNotCalled(suite.T(), "CreateTheme", mock.Anything, mock.Anything, mock.Anything)
 }
 
@@ -853,13 +885,13 @@ func (suite *ThemeServiceTestSuite) TestUpdateTheme_KeepsProject() {
 		suite.Nil(err)
 		suite.Equal(testProjectID, result.ProjectID)
 	}
-	suite.mockProjects.AssertNotCalled(suite.T(), "ProjectExists", mock.Anything, mock.Anything)
+	suite.mockProjects.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
 }
 
 // An update that names another project moves the theme there once the project is found.
 func (suite *ThemeServiceTestSuite) TestUpdateTheme_MovesProject() {
 	suite.expectThemeUpdate("")
-	suite.mockProjects.On("ProjectExists", testCtx(), testProjectID).Return(true, nil)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).Return(nil)
 	suite.mockStore.On("UpdateTheme", testCtx(), "theme-123", projectThemeUpdate(testProjectID)).Return(nil)
 
 	result, err := suite.service.UpdateTheme(testCtx(), "theme-123", projectThemeUpdate(testProjectID))
@@ -871,8 +903,10 @@ func (suite *ThemeServiceTestSuite) TestUpdateTheme_MovesProject() {
 // An update that names a project that does not exist, or one that cannot be checked, is refused.
 func (suite *ThemeServiceTestSuite) TestUpdateTheme_ProjectErrors() {
 	suite.expectThemeUpdate("")
-	suite.mockProjects.On("ProjectExists", testCtx(), "missing").Return(false, nil)
-	suite.mockProjects.On("ProjectExists", testCtx(), "broken").Return(false, &tidcommon.InternalServerError)
+	suite.mockProjects.On("ValidateProjectType", testCtx(), "missing",
+		security.ResourceTypeDesign).Return(notFoundProject())
+	suite.mockProjects.On("ValidateProjectType", testCtx(), "broken",
+		security.ResourceTypeDesign).Return(&tidcommon.InternalServerError)
 
 	_, err := suite.service.UpdateTheme(testCtx(), "theme-123", projectThemeUpdate("missing"))
 	suite.Equal(&ErrorInvalidProject, err)
@@ -924,6 +958,78 @@ func (suite *ThemeServiceTestSuite) TestGetThemeListByProject_Errors() {
 	suite.Equal(&tidcommon.InternalServerError, err)
 }
 
+// On a deployment that serves projects, the organization listing leaves out the themes of a project.
+func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_ExcludesProjectThemes() {
+	themes := []Theme{{ID: "theme-1"}}
+	suite.mockStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(3, nil)
+	suite.mockStore.On("GetThemeListOutsideProjects", testCtx(), 1, 1).Return(themes, nil)
+
+	result, err := suite.service.GetOrganizationThemeList(testCtx(), 1, 1, false)
+
+	suite.Nil(err)
+	suite.Equal(3, result.TotalResults)
+	suite.Equal(themes, result.Themes)
+	suite.Equal("/design/themes?offset=2&limit=1", result.Links[2].Href)
+	suite.mockStore.AssertNotCalled(suite.T(), "GetThemeList", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// includeAll lists every theme, and the pagination links carry it.
+func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_IncludeAll() {
+	themes := []Theme{{ID: "theme-1", ProjectID: testProjectID}}
+	suite.mockStore.On("GetThemeListCount", testCtx()).Return(3, nil)
+	suite.mockStore.On("GetThemeList", testCtx(), 1, 1).Return(themes, nil)
+
+	result, err := suite.service.GetOrganizationThemeList(testCtx(), 1, 1, true)
+
+	suite.Nil(err)
+	suite.Equal(themes, result.Themes)
+	suite.Equal([]Link{
+		{Href: "/design/themes?offset=0&limit=1&includeAll=true", Rel: "first"},
+		{Href: "/design/themes?offset=0&limit=1&includeAll=true", Rel: "prev"},
+		{Href: "/design/themes?offset=2&limit=1&includeAll=true", Rel: "next"},
+		{Href: "/design/themes?offset=2&limit=1&includeAll=true", Rel: "last"},
+	}, result.Links)
+}
+
+// Where projects are required, every theme is in one, so the organization list holds them all.
+func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_ProjectsRequired() {
+	suite.service.(*themeMgtService).projectRequired = true
+	suite.mockStore.On("GetThemeListCount", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetThemeList", testCtx(), 10, 0).Return([]Theme{{ID: "theme-1", ProjectID: testProjectID}}, nil)
+
+	result, err := suite.service.GetOrganizationThemeList(testCtx(), 10, 0, false)
+
+	suite.Nil(err)
+	suite.Equal(1, result.TotalResults)
+	suite.mockStore.AssertNotCalled(suite.T(), "GetThemeListCountOutsideProjects", testCtx())
+}
+
+// A deployment that serves no projects lists every theme.
+func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_NoProjectChecker() {
+	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
+	suite.mockStore.On("GetThemeListCount", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetThemeList", testCtx(), 10, 0).Return([]Theme{{ID: "theme-1"}}, nil)
+
+	result, err := service.GetOrganizationThemeList(testCtx(), 10, 0, false)
+
+	suite.Nil(err)
+	suite.Equal(1, result.TotalResults)
+}
+
+func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_Errors() {
+	_, err := suite.service.GetOrganizationThemeList(testCtx(), 0, 0, false)
+	suite.Equal(ErrorInvalidLimitValue.Code, err.Code)
+
+	suite.mockStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(0, errors.New("db")).Once()
+	_, err = suite.service.GetOrganizationThemeList(testCtx(), 10, 0, false)
+	suite.Equal(&tidcommon.InternalServerError, err)
+
+	suite.mockStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetThemeListOutsideProjects", testCtx(), 10, 0).Return(nil, errors.New("db"))
+	_, err = suite.service.GetOrganizationThemeList(testCtx(), 10, 0, false)
+	suite.Equal(&tidcommon.InternalServerError, err)
+}
+
 func (suite *ThemeServiceTestSuite) TestWritesRefusedWithoutWriteAccess() {
 	tests := []struct {
 		name     string
@@ -943,7 +1049,7 @@ func (suite *ThemeServiceTestSuite) TestWritesRefusedWithoutWriteAccess() {
 					&sysauthz.ActionContext{ResourceType: security.ResourceTypeDesign}).
 					Return(false, tt.authzErr).Once()
 			}
-			service := newThemeMgtService(newThemeMgtStoreInterfaceMock(suite.T()), discardingBus{}, nil, authz)
+			service := newThemeMgtService(newThemeMgtStoreInterfaceMock(suite.T()), discardingBus{}, nil, false, authz)
 
 			_, err := service.CreateTheme(testCtx(), CreateThemeRequestWithID{})
 			suite.Equal(tt.want, err)
@@ -959,4 +1065,14 @@ func allowAllAuthz(t *testing.T) *sysauthzmock.SystemAuthorizationServiceInterfa
 	authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(t)
 	authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Maybe()
 	return authz
+}
+
+// notFoundProject is the error the project service returns for a project that does not exist.
+func notFoundProject() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode}
+}
+
+// typeNotManaged is the error the project service returns for a project that does not manage the type.
+func typeNotManaged() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode}
 }

@@ -148,7 +148,7 @@ func (s *ServiceTestSuite) TestACapturedSecretIsNamedAsTheExportNamesIt() {
 		Return((*providers.IDPDTO)(nil), &idp.ErrorIDPNotFound)
 	exporter := newConnectionExporter(s.mockIDP, s.mockNotif, nil, nil)
 	values, initErr := export.Initialize(http.NewServeMux(), []declarativeresource.ResourceExporter{exporter},
-		export.ValueReferences, eventbusmock.NewEventBusInterfaceMock(s.T()))
+		export.ValueReferences, eventbusmock.NewEventBusInterfaceMock(s.T()), nil)
 	s.Require().NoError(initErr)
 
 	variables, secrets, err := values.PlaceholderValues(context.Background(), resourceTypeConnection,
@@ -178,7 +178,7 @@ func (s *ServiceTestSuite) TestHTTPWritesCaptureTheConnectionAsTheExportNamesIt(
 	s.svc.valueCapturer = capturer
 	values, initErr := export.Initialize(http.NewServeMux(),
 		[]declarativeresource.ResourceExporter{newConnectionExporter(s.mockIDP, s.mockNotif, nil, mockHTTP)},
-		export.ValueReferences, eventbusmock.NewEventBusInterfaceMock(s.T()))
+		export.ValueReferences, eventbusmock.NewEventBusInterfaceMock(s.T()), nil)
 	s.Require().NoError(initErr)
 	var stored *httpconnection.HTTPConnection
 	write := func(connection httpconnection.HTTPConnection) *httpconnection.HTTPConnection {

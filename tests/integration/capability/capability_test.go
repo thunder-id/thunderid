@@ -64,6 +64,7 @@ func (ts *CapabilityAPITestSuite) TestRootAdminGetsEveryActionButImportOnlyWrite
 		}
 	}
 	ts.Equal(map[string]bool{"view": true, "update": false}, body.Resources["serverconfig"])
+	ts.False(body.Projects.Required, "a data plane serves no projects, so it never requires one")
 }
 
 func (ts *CapabilityAPITestSuite) TestUnauthenticatedCallerIsRejected() {
