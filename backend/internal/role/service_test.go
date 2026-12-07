@@ -3756,7 +3756,8 @@ func (suite *RoleServiceTestSuite) arrangeRoleCreateIn(ouID string) {
 func (suite *RoleServiceTestSuite) TestCreateRole_InProject() {
 	validator := suite.newProjectAwareService()
 	suite.mockOUService.On("GetSystemOUID", mock.Anything).Return(testSystemOUID, nil)
-	validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID).Return(nil)
+	validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID,
+		security.ResourceTypeRole).Return(nil)
 	suite.arrangeRoleCreateIn(testSystemOUID)
 	suite.mockStore.On("CreateRole", mock.Anything, mock.AnythingOfType("string"),
 		mock.MatchedBy(func(r RoleCreationDetail) bool {
@@ -3815,6 +3816,11 @@ func (suite *RoleServiceTestSuite) TestCreateRole_ProjectValidationErrors() {
 				Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode,
 			},
 			expectedCode: ErrorOUNotInProject.Code},
+		{name: "TypeNotManaged",
+			validatorErr: &tidcommon.ServiceError{
+				Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode,
+			},
+			expectedCode: projectscope.TypeNotManagedErrorCode},
 		{name: "ServerError",
 			validatorErr: &tidcommon.ServiceError{Type: tidcommon.ServerErrorType, Code: "SSE-5000"},
 			expectedCode: tidcommon.InternalServerError.Code},
@@ -3824,7 +3830,8 @@ func (suite *RoleServiceTestSuite) TestCreateRole_ProjectValidationErrors() {
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			validator := suite.newProjectAwareService()
-			validator.On("ValidateProjectOU", mock.Anything, testProjectID, "ou-child").Return(tc.validatorErr)
+			validator.On("ValidateProjectOU", mock.Anything, testProjectID, "ou-child",
+				security.ResourceTypeRole).Return(tc.validatorErr)
 
 			result, err := suite.service.CreateRole(context.Background(), RoleCreationDetail{
 				Name: "Shop Admin", OUID: "ou-child", ProjectID: testProjectID,
@@ -3880,7 +3887,8 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_KeepsOUAndProjectWhenOmitted()
 	suite.Require().NotNil(result)
 	suite.Equal(testProjectID, result.ProjectID)
 	suite.Equal(testSystemOUID, result.OUID)
-	validator.AssertNotCalled(suite.T(), "ValidateProjectOU", mock.Anything, mock.Anything, mock.Anything)
+	validator.AssertNotCalled(suite.T(), "ValidateProjectOU",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 // An update that moves a role in a project to another organization unit checks the project again.
@@ -3890,7 +3898,7 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_OUChangeInProjectIsChecked() {
 		ID: "role1", OUID: testSystemOUID, ProjectID: testProjectID,
 	}, nil)
 	suite.mockSharingService.EXPECT().IsVisible(mock.Anything, RoleSharingType, "role1", "ou-child").Return(false, nil)
-	validator.On("ValidateProjectOU", mock.Anything, testProjectID, "ou-child").
+	validator.On("ValidateProjectOU", mock.Anything, testProjectID, "ou-child", security.ResourceTypeRole).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode})
 
 	result, err := suite.service.UpdateRoleWithPermissions(context.Background(), "role1",
@@ -3921,7 +3929,8 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_MovesToProject() {
 			suite.mockStore.On("GetRole", mock.Anything, "role1").Return(RoleWithPermissions{
 				ID: "role1", OUID: testSystemOUID,
 			}, nil)
-			validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID).Return(nil)
+			validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID,
+				security.ResourceTypeRole).Return(nil)
 			suite.arrangeRoleUpdateIn(testSystemOUID)
 			suite.mockSharingService.EXPECT().ListPolicies(mock.Anything, RoleSharingType, "role1").
 				Return(tc.policies, tc.lookupErr)
@@ -3958,7 +3967,8 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_MovesOUAndProjectChecksSharing
 	suite.mockStore.On("GetRole", mock.Anything, "role1").Return(RoleWithPermissions{ID: "role1", OUID: "ou1"}, nil)
 	suite.mockSharingService.EXPECT().IsVisible(mock.Anything, RoleSharingType, "role1", testSystemOUID).
 		Return(false, nil)
-	validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID).Return(nil)
+	validator.On("ValidateProjectOU", mock.Anything, testProjectID, testSystemOUID,
+		security.ResourceTypeRole).Return(nil)
 	suite.arrangeRoleUpdateIn(testSystemOUID)
 	suite.mockSharingService.EXPECT().ListPolicies(mock.Anything, RoleSharingType, "role1").
 		Return([]sharing.Policy{{ID: "policy-1"}}, nil).Once()
@@ -3977,7 +3987,7 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_InvalidProject() {
 	suite.mockStore.On("GetRole", mock.Anything, "role1").Return(RoleWithPermissions{
 		ID: "role1", OUID: testSystemOUID,
 	}, nil)
-	validator.On("ValidateProjectOU", mock.Anything, "missing", testSystemOUID).
+	validator.On("ValidateProjectOU", mock.Anything, "missing", testSystemOUID, security.ResourceTypeRole).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode})
 
 	result, err := suite.service.UpdateRoleWithPermissions(context.Background(), "role1",
@@ -4104,7 +4114,8 @@ func (suite *RoleServiceTestSuite) TestUpdateRole_DeclarativeRoleRefusedBeforePr
 	suite.Nil(result)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorImmutableRole.Code, err.Code)
-	validator.AssertNotCalled(suite.T(), "ValidateProjectOU", mock.Anything, mock.Anything, mock.Anything)
+	validator.AssertNotCalled(suite.T(), "ValidateProjectOU",
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 // A role that grants a parent permission authorizes a request for anything beneath it. The store is

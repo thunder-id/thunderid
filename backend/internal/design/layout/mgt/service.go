@@ -20,6 +20,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -37,6 +38,10 @@ const maxProjectIDLength = 36
 // LayoutMgtServiceInterface defines the interface for the layout management service.
 type LayoutMgtServiceInterface interface {
 	GetLayoutList(ctx context.Context, limit, offset int) (*LayoutList, *tidcommon.ServiceError)
+	// GetOrganizationLayoutList lists the layouts for the organization view. Where projects are optional it leaves out
+	// the layouts of a project unless includeAll is set.
+	GetOrganizationLayoutList(ctx context.Context, limit, offset int, includeAll bool) (*LayoutList,
+		*tidcommon.ServiceError)
 	GetLayoutListByProject(ctx context.Context, projectID string, limit, offset int) (*LayoutList,
 		*tidcommon.ServiceError)
 	ProjectHasLayouts(ctx context.Context, projectID string) (bool, *tidcommon.ServiceError)
@@ -73,9 +78,10 @@ func setManagedStore(service LayoutMgtServiceInterface, managed managedresource.
 	}
 }
 
-// projectChecker reports whether the project a layout names exists.
+// projectChecker checks that the project a layout names exists and manages design.
 type projectChecker interface {
-	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+	ValidateProjectType(ctx context.Context, projectID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newLayoutMgtService creates a new instance of LayoutMgtService with injected dependencies.
@@ -96,17 +102,43 @@ func newLayoutMgtService(layoutMgtStore layoutMgtStoreInterface, bus eventbus.Ev
 // GetLayoutList retrieves a list of layout configurations.
 func (ls *layoutMgtService) GetLayoutList(ctx context.Context, limit, offset int) (*LayoutList,
 	*tidcommon.ServiceError) {
+	return ls.listLayouts(ctx, limit, offset, false, "")
+}
+
+// GetOrganizationLayoutList retrieves the layouts for the organization view. Where projects are optional, the listing
+// leaves out the layouts of a project unless includeAll is set.
+func (ls *layoutMgtService) GetOrganizationLayoutList(ctx context.Context, limit, offset int, includeAll bool) (
+	*LayoutList, *tidcommon.ServiceError) {
+	return ls.listLayouts(ctx, limit, offset, !includeAll && ls.projectChecker != nil && !ls.projectRequired,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// listLayouts lists layouts, leaving the layouts of a project out when excludeProjects is set. extraQuery
+// is carried into the pagination links.
+func (ls *layoutMgtService) listLayouts(ctx context.Context, limit, offset int, excludeProjects bool,
+	extraQuery string) (*LayoutList, *tidcommon.ServiceError) {
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
 
-	totalCount, err := ls.layoutMgtStore.GetLayoutListCount(ctx)
+	var totalCount int
+	var err error
+	if excludeProjects {
+		totalCount, err = ls.layoutMgtStore.GetLayoutListCountOutsideProjects(ctx)
+	} else {
+		totalCount, err = ls.layoutMgtStore.GetLayoutListCount(ctx)
+	}
 	if err != nil {
 		ls.logger.Error(ctx, "Failed to get layout count", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	layouts, err := ls.layoutMgtStore.GetLayoutList(ctx, limit, offset)
+	var layouts []Layout
+	if excludeProjects {
+		layouts, err = ls.layoutMgtStore.GetLayoutListOutsideProjects(ctx, limit, offset)
+	} else {
+		layouts, err = ls.layoutMgtStore.GetLayoutList(ctx, limit, offset)
+	}
 	if err != nil {
 		ls.logger.Error(ctx, "Failed to list layouts", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -124,7 +156,7 @@ func (ls *layoutMgtService) GetLayoutList(ctx context.Context, limit, offset int
 		Layouts:      layouts,
 		StartIndex:   offset + 1,
 		Count:        len(layouts),
-		Links:        buildPaginationLinks(limit, offset, totalCount, ""),
+		Links:        buildPaginationLinks(limit, offset, totalCount, extraQuery),
 	}
 
 	return response, nil
@@ -528,8 +560,9 @@ func (ls *layoutMgtService) GetLayoutUsages(
 	return resourcedependency.PaginateUsages(result, limit, offset), nil
 }
 
-// validateProject checks that the project a layout names exists. It returns ErrorInvalidProject when it does
-// not.
+// validateProject checks that the project a layout names exists and manages design. It returns
+// ErrorInvalidProject when the project does not exist, and the project service's error as it is when the
+// project does not manage design.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project
 // ID as given so that imported configuration retains it.
@@ -541,14 +574,17 @@ func (ls *layoutMgtService) validateProject(ctx context.Context, projectID strin
 	if ls.projectChecker == nil {
 		return nil
 	}
-	exists, svcErr := ls.projectChecker.ProjectExists(ctx, projectID)
-	if svcErr != nil {
+	svcErr := ls.projectChecker.ValidateProjectType(ctx, projectID, security.ResourceTypeDesign)
+	switch {
+	case svcErr == nil:
+		return nil
+	case svcErr.Code == projectscope.ProjectNotFoundErrorCode:
+		return &ErrorInvalidProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
+	default:
 		return &tidcommon.InternalServerError
 	}
-	if !exists {
-		return &ErrorInvalidProject
-	}
-	return nil
 }
 
 // validateLayoutPreferences validates the layout JSON.

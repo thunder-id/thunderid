@@ -314,35 +314,35 @@ func (s *ServiceTestSuite) TestListTypes() {
 		Return([]providers.AuthorizationDetailType{flightType(), second}, nil).Once()
 	s.typeStore.EXPECT().ListTypePage(mock.Anything, 1, 1).
 		Return([]providers.AuthorizationDetailType{second}, nil).Once()
-	page, svcErr := s.service.ListAuthorizationDetailTypes(s.ctx, 30, 0)
+	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
 	s.Nil(svcErr)
 	s.Equal(2, page.TotalResults)
 	s.Len(page.Types, 2)
-	page, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, 1, 1)
+	page, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 1, 1, true)
 	s.Nil(svcErr)
 	s.Equal(2, page.TotalResults)
 	s.Equal([]providers.AuthorizationDetailType{second}, page.Types)
 
 	for _, bad := range [][2]int{{0, 0}, {101, 0}, {10, -1}} {
-		_, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, bad[0], bad[1])
+		_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, bad[0], bad[1], true)
 		s.Equal(ErrorInvalidPagination.Code, svcErr.Code)
 	}
 
 	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(0, errors.New("db down")).Once()
-	_, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, 30, 0)
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 
 	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(2, nil).Once()
 	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).Return(nil, errors.New("db down")).Once()
-	_, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, 30, 0)
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(0, errResultLimitExceededInCompositeMode).Once()
-	_, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, 30, 0)
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
 	s.Equal(ErrorResultLimitExceededInCompositeMode.Code, svcErr.Code)
 
 	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(2000, nil).Once()
 	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).Return(nil, errResultLimitExceededInCompositeMode).Once()
-	_, svcErr = s.service.ListAuthorizationDetailTypes(s.ctx, 30, 0)
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
 	s.Equal(ErrorResultLimitExceededInCompositeMode.Code, svcErr.Code)
 }
 

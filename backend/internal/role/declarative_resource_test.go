@@ -98,6 +98,40 @@ func (suite *RoleExporterTestSuite) TestGetAllResourceIDs_SinglePage() {
 	suite.mockService.AssertExpectations(suite.T())
 }
 
+func (suite *RoleExporterTestSuite) TestGetProjectResourceIDs_ExcludesDeclarativeRoles() {
+	suite.mockService.On("GetRoleListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 0, mock.Anything).
+		Return(&RoleList{Roles: []Role{{ID: "role1"}, {ID: "role-declarative"}}}, nil)
+	suite.mockService.On("GetRoleListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 2, mock.Anything).
+		Return(&RoleList{Roles: []Role{}}, nil)
+	suite.mockService.On("IsRoleDeclarative", suite.ctx, "role1").Return(false, nil)
+	suite.mockService.On("IsRoleDeclarative", suite.ctx, "role-declarative").Return(true, nil)
+
+	ids, err := suite.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(suite.ctx, "project-1")
+
+	suite.Nil(err)
+	suite.Equal([]string{"role1"}, ids)
+}
+
+func (suite *RoleExporterTestSuite) TestGetProjectResourceIDs_Error() {
+	suite.mockService.On("GetRoleListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 0, mock.Anything).
+		Return(nil, &ErrorInvalidFilter)
+
+	ids, err := suite.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(suite.ctx, "project-1")
+
+	suite.Nil(ids)
+	suite.Equal(&ErrorInvalidFilter, err)
+}
+
+func (suite *RoleExporterTestSuite) TestGetResourceProjectID() {
+	exporter := suite.exporter.(declarativeresource.ProjectScopedExporter)
+
+	suite.Equal("project-1", exporter.GetResourceProjectID(&roleDeclarativeResource{ProjectID: "project-1"}))
+	suite.Empty(exporter.GetResourceProjectID(&roleDeclarativeResource{}))
+	suite.Empty(exporter.GetResourceProjectID("not a role"))
+}
+
 // Test GetAllResourceIDs - multiple pages
 func (suite *RoleExporterTestSuite) TestGetAllResourceIDs_MultiplePages() {
 	page1 := &RoleList{

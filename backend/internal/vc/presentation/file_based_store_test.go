@@ -199,6 +199,20 @@ func (s *DefinitionFileBasedStoreTestSuite) TestListSummariesByProject() {
 	s.Equal("proj-1", summaries[0].ProjectID)
 }
 
+func (s *DefinitionFileBasedStoreTestSuite) TestListSummariesOutsideProjects() {
+	for _, dto := range []PresentationDefinitionDTO{
+		{ID: "id-1", Handle: "h1", VCT: "v1", OUID: "ou-1", ProjectID: "proj-1"},
+		{ID: "id-2", Handle: "h2", VCT: "v2", OUID: "ou-1"},
+	} {
+		s.Require().NoError(s.storer.Create(dto.ID, &dto))
+	}
+
+	summaries, err := s.store.ListPresentationDefinitionSummariesOutsideProjects(s.ctx)
+	s.Require().NoError(err)
+	s.Require().Len(summaries, 1)
+	s.Equal("id-2", summaries[0].ID)
+}
+
 func (s *DefinitionFileBasedStoreTestSuite) TestCountByProject() {
 	for _, dto := range []PresentationDefinitionDTO{
 		{ID: "id-1", Handle: "h1", VCT: "v1", OUID: "ou-1", ProjectID: "proj-1"},

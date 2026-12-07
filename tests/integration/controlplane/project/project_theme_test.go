@@ -36,8 +36,8 @@ func (ts *ProjectAPITestSuite) TestCreateThemeInProject() {
 	ts.Equal(1, shopList.TotalResults)
 	ts.Equal([]projectTheme{{ID: inShop.ID, ProjectID: shop.ID}}, shopList.Themes)
 	ts.Equal([]string{inOther.ID}, themeIDs(ts.listThemes("?limit=100&projectId="+url.QueryEscape(other.ID))))
-	ts.Subset(themeIDs(ts.listThemes("?limit=100")), []string{inShop.ID, inOther.ID},
-		"a list without a project lists every theme")
+	ts.Subset(themeIDs(ts.listThemes("?limit=100&includeAll=true")), []string{inShop.ID, inOther.ID},
+		"a list without a project, with includeAll, lists every theme")
 
 	var fetched projectTheme
 	ts.Require().Equal(http.StatusOK, ts.getJSON("/design/themes/"+inShop.ID, &fetched))

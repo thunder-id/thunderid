@@ -21,11 +21,12 @@ type projectTools struct {
 // projectMCPItem is the MCP project output. HTTP pagination fields are excluded, and the creation
 // time is serialized as a string to produce a stable JSON schema.
 type projectMCPItem struct {
-	ID          string `json:"id"`
-	Handle      string `json:"handle"`
-	DisplayName string `json:"displayName"`
-	Description string `json:"description,omitempty"`
-	CreatedAt   string `json:"createdAt"`
+	ID           string   `json:"id"`
+	Handle       string   `json:"handle"`
+	DisplayName  string   `json:"displayName"`
+	Description  string   `json:"description,omitempty"`
+	ManagedTypes []string `json:"managedTypes"`
+	CreatedAt    string   `json:"createdAt"`
 }
 
 // projectListMCPResponse is the MCP list tool output.
@@ -38,24 +39,27 @@ type projectListMCPResponse struct {
 //
 //nolint:lll
 type createProjectMCPInput struct {
-	ID          string `json:"id,omitempty" jsonschema:"Optional UUID to use as the project ID. Omit it to have one generated."`
-	Handle      string `json:"handle" jsonschema:"Immutable identifier of the project, unique across projects. Lowercase letters, numbers, hyphens and underscores, at most 100 characters."`
-	DisplayName string `json:"displayName" jsonschema:"Display name of the project, at most 100 characters"`
-	Description string `json:"description,omitempty" jsonschema:"Optional description, at most 255 characters"`
+	ID           string   `json:"id,omitempty" jsonschema:"Optional UUID to use as the project ID. Omit it to have one generated."`
+	Handle       string   `json:"handle" jsonschema:"Immutable identifier of the project, unique across projects. Lowercase letters, numbers, hyphens and underscores, at most 100 characters."`
+	DisplayName  string   `json:"displayName" jsonschema:"Display name of the project, at most 100 characters"`
+	Description  string   `json:"description,omitempty" jsonschema:"Optional description, at most 255 characters"`
+	ManagedTypes []string `json:"managedTypes,omitempty" jsonschema:"Resource types the project manages. Every other type stays with the organization. Omit it to manage none, or every type where projects are required."`
 }
 
 // updateProjectMCPInput is the input of the update_project tool.
 //
 //nolint:lll
 type updateProjectMCPInput struct {
-	ID          string `json:"id" jsonschema:"ID of the project to update"`
-	DisplayName string `json:"displayName" jsonschema:"New display name of the project, at most 100 characters"`
-	Description string `json:"description,omitempty" jsonschema:"New description, at most 255 characters. Omit it to clear the description."`
+	ID           string   `json:"id" jsonschema:"ID of the project to update"`
+	DisplayName  string   `json:"displayName" jsonschema:"New display name of the project, at most 100 characters"`
+	Description  string   `json:"description,omitempty" jsonschema:"New description, at most 255 characters. Omit it to clear the description."`
+	ManagedTypes []string `json:"managedTypes,omitempty" jsonschema:"Resource types the project manages, replacing the current ones. Omit it to keep them. A type the project still has resources of cannot be removed."`
 }
 
 // registerMCPTools registers all project MCP tools with the server.
 func registerMCPTools(server *mcp.Server, service ProjectServiceInterface) {
 	tools := &projectTools{service: service}
+	managedTypes := allManagedTypes()
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "list_projects",
@@ -79,6 +83,7 @@ func registerMCPTools(server *mcp.Server, service ProjectServiceInterface) {
 		Name: "create_project",
 		Description: `Create a project. Its resources are created in the system organization unit, and one ` +
 			`naming another organization unit is refused. A handle already used by another project is refused.`,
+		InputSchema: tool.GenerateSchema[createProjectMCPInput](tool.WithEnum("", "managedTypes", managedTypes)),
 		Annotations: &mcp.ToolAnnotations{
 			Title:           "Create Project",
 			DestructiveHint: new(false),
@@ -88,8 +93,9 @@ func registerMCPTools(server *mcp.Server, service ProjectServiceInterface) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "update_project",
-		Description: `Update the display name and description of a project (full replacement of both). ` +
-			`The handle cannot change.`,
+		Description: `Update the display name and description of a project (full replacement of both), and ` +
+			`the resource types it manages when given. The handle cannot change.`,
+		InputSchema: tool.GenerateSchema[updateProjectMCPInput](tool.WithEnum("", "managedTypes", managedTypes)),
 		Annotations: &mcp.ToolAnnotations{
 			Title:           "Update Project",
 			DestructiveHint: new(true),
@@ -166,8 +172,9 @@ func (t *projectTools) updateProject(
 	input updateProjectMCPInput,
 ) (*mcp.CallToolResult, *projectMCPItem, error) {
 	project, svcErr := t.service.UpdateProject(ctx, input.ID, sanitizeProjectRequest(ProjectRequest{
-		DisplayName: input.DisplayName,
-		Description: input.Description,
+		DisplayName:  input.DisplayName,
+		Description:  input.Description,
+		ManagedTypes: input.ManagedTypes,
 	}))
 	if svcErr != nil {
 		return nil, nil, fmt.Errorf("failed to update project: %s", svcErr.ErrorDescription)
@@ -179,10 +186,11 @@ func (t *projectTools) updateProject(
 // toProjectMCPItem converts a project to its MCP output.
 func toProjectMCPItem(project Project) projectMCPItem {
 	return projectMCPItem{
-		ID:          project.ID,
-		Handle:      project.Handle,
-		DisplayName: project.DisplayName,
-		Description: project.Description,
-		CreatedAt:   project.CreatedAt.Format(time.RFC3339Nano),
+		ID:           project.ID,
+		Handle:       project.Handle,
+		DisplayName:  project.DisplayName,
+		Description:  project.Description,
+		ManagedTypes: project.ManagedTypes,
+		CreatedAt:    project.CreatedAt.Format(time.RFC3339Nano),
 	}
 }

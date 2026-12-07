@@ -83,6 +83,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/mcp"
 	"github.com/thunder-id/thunderid/internal/system/observability"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/services"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/user"
@@ -171,8 +172,11 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize i18n service")
 	exporters = append(exporters, i18nExporter)
 
+	// Read once and handed to each service that keeps a resource type in a project.
+	projectsRequired := runtime.Config.Project.Required
+
 	ouService, ouHierarchyResolver, ouEnumerator, ouExporter, err := ou.Initialize(
-		mux, mcpServer, cacheManager, ouAuthzService, true, auditBus)
+		mux, mcpServer, cacheManager, ouAuthzService, true, projectsRequired, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize OrganizationUnitService")
 	exporters = append(exporters, ouExporter)
 
@@ -201,10 +205,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize EntityService")
 
 	projectService, projectExporter, err := project.Initialize(mux, mcpServer, ouService, entityService,
-		auditBus)
+		auditBus, projectsRequired)
 	fatalOnError(ctx, logger, err, "Failed to initialize ProjectService")
 	ouService.SetProjectChecker(projectService)
-	projectService.AddResourceCheck(ouService.ProjectHasOrganizationUnits)
+	projectService.AddResourceCheck(security.ResourceTypeOU, ouService.ProjectHasOrganizationUnits)
 	exporters = append(exporters, projectExporter)
 
 	entityProvider := entityprovider.InitializeEntityProvider(entityService, ouAuthzService)
@@ -223,15 +227,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	resourceService, resourceExporter, err := resource.Initialize(mux, ouService, authZENPDPService, valueCapture,
 		projectService, auditBus, ouAuthzService, sharingService, resource.KeepingValueReferences())
 	fatalOnError(ctx, logger, err, "Failed to initialize Resource Service")
-	projectService.AddResourceCheck(resourceService.ProjectHasResourceServers)
+	projectService.AddResourceCheck(security.ResourceTypeResourceServer, resourceService.ProjectHasResourceServers)
 	exporters = append(exporters, resourceExporter)
 
 	// Initialize authorization details type management.
 	authzDetailMgtService, authzDetailExporter, err := authzdetailmgt.Initialize(
-		mux, mcpServer, valueCapture, ouAuthzService, projectService)
+		mux, mcpServer, valueCapture, ouAuthzService, projectService, projectsRequired)
 	fatalOnError(ctx, logger, err, "Failed to initialize AuthorizationDetailMgtService")
 	exporters = append(exporters, authzDetailExporter)
-	projectService.AddResourceCheck(authzDetailMgtService.ProjectHasAuthorizationDetailTypes)
+	projectService.AddResourceCheck(security.ResourceTypeAuthorizationDetailType,
+		authzDetailMgtService.ProjectHasAuthorizationDetailTypes)
 
 	// Notification: only the sender-management (CRUD) service and the notification section handler are
 	// kept. The OTP and sender runtime services this returns are data plane concerns and are dropped.
@@ -287,7 +292,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		sharingService, auditBus, projectService,
 	)
 	fatalOnError(ctx, logger, err, "Failed to initialize GroupService")
-	projectService.AddResourceCheck(groupService.ProjectHasGroups)
+	projectService.AddResourceCheck(security.ResourceTypeGroup, groupService.ProjectHasGroups)
 	exporters = append(exporters, groupExporter)
 
 	httpConnectionService, err := httpconnection.Initialize(runtime.Config.HTTPConnection, ouService, auditBus)
@@ -297,7 +302,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		mux, entityService, groupService, ouService, resourceService, entityTypeService, ouAuthzService,
 		sharingService, auditBus, projectService)
 	fatalOnError(ctx, logger, err, "Failed to initialize RoleService")
-	projectService.AddResourceCheck(roleService.ProjectHasRoles)
+	projectService.AddResourceCheck(security.ResourceTypeRole, roleService.ProjectHasRoles)
 	// The control plane runs no flows, so the role and group tools write removals directly.
 	role.RegisterMCPTools(mcpServer, roleService, roleAssignmentService, resourceService, ouService, false)
 	group.RegisterMCPTools(mcpServer, groupService, entityService, ouService, false)
@@ -329,9 +334,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize IDPService")
 
 	notifTemplateSvc, _, notifTemplateExporter, err := notificationtemplate.Initialize(
-		mux, cacheManager, ouService, ouAuthzService, i18nService, projectService, auditBus)
+		mux, cacheManager, ouService, ouAuthzService, i18nService, projectService, projectsRequired, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize NotificationTemplateService")
-	projectService.AddResourceCheck(notifTemplateSvc.ProjectHasTemplates)
+	projectService.AddResourceCheck(security.ResourceTypeNotificationTemplate, notifTemplateSvc.ProjectHasTemplates)
 	exporters = append(exporters, notifTemplateExporter)
 
 	// Register the /connections API as a thin layer over the identity-provider and
@@ -345,16 +350,20 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Verifiable-credential DEFINITION management. Presentation definitions and credential
 	// configurations are authored here; the OpenID4VP verifier and OpenID4VCI issuer runtimes are
 	// data plane concerns and are dropped.
-	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, ouAuthzService, projectService)
+	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, ouAuthzService, projectService,
+		projectsRequired)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
-	projectService.AddResourceCheck(openid4vpDefSvc.ProjectHasPresentationDefinitions)
+	projectService.AddResourceCheck(security.ResourceTypeVerifiableCredential,
+		openid4vpDefSvc.ProjectHasPresentationDefinitions)
 	if vpDefExp != nil {
 		exporters = append(exporters, vpDefExp)
 	}
 
-	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, ouAuthzService, projectService)
+	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, ouAuthzService, projectService,
+		projectsRequired)
 	fatalOnError(ctx, logger, err, "Failed to initialize credential configuration service")
-	projectService.AddResourceCheck(openid4vciCredSvc.ProjectHasCredentialConfigurations)
+	projectService.AddResourceCheck(security.ResourceTypeVerifiableCredential,
+		openid4vciCredSvc.ProjectHasCredentialConfigurations)
 	if vciCredExp != nil {
 		exporters = append(exporters, vciCredExp)
 	}
@@ -366,23 +375,26 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	flowMgtService, flowMgtExporter, err := flowmgt.Initialize(
 		mux, mcpServer, cacheManager, flowFactory, execRegistry, interceptorRegistry, graphBuilder,
 		serverConfigService, ouService, notifTemplateSvc, httpConnectionService, flowConfigHandler, idpService,
-		groupService, roleService, false, sharingService, auditBus, projectService, ouAuthzService)
+		groupService, roleService, false, sharingService, auditBus, projectService, projectsRequired,
+		ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize FlowMgtService")
-	projectService.AddResourceCheck(flowMgtService.ProjectHasFlows)
+	projectService.AddResourceCheck(security.ResourceTypeFlow, flowMgtService.ProjectHasFlows)
 
 	exporters = append(exporters, flowMgtExporter)
 
 	certservice, err := cert.Initialize(cacheManager, dbprovider.GetDBProvider())
 	fatalOnError(ctx, logger, err, "Failed to initialize CertificateService")
 
-	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, projectService, ouAuthzService)
+	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, projectService,
+		projectsRequired, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize ThemeMgtService")
-	projectService.AddResourceCheck(themeMgtService.ProjectHasThemes)
+	projectService.AddResourceCheck(security.ResourceTypeDesign, themeMgtService.ProjectHasThemes)
 	exporters = append(exporters, themeExporter)
 
-	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, projectService, ouAuthzService)
+	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, projectService, projectsRequired,
+		ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize LayoutMgtService")
-	projectService.AddResourceCheck(layoutMgtService.ProjectHasLayouts)
+	projectService.AddResourceCheck(security.ResourceTypeDesign, layoutMgtService.ProjectHasLayouts)
 	exporters = append(exporters, layoutExporter)
 
 	cimdService := cimd.Initialize(mux, strictOutboundClients)
@@ -398,14 +410,14 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	applicationService, applicationExporter, err := application.Initialize(
 		mux, mcpServer, entityService, inboundClientService, ouService, i18nService,
 		runtimeCryptoSvc, serverConfigService, nil, sharingService, ouAuthzService, valueCapture,
-		governanceService, projectService, auditBus)
+		governanceService, projectService, projectsRequired, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize ApplicationService")
 	exporters = append(exporters, applicationExporter)
 
 	agentService, agentExporter, err := agent.Initialize(mux, mcpServer, entityService, sharingService,
 		inboundClientService, ouService, roleService, resourceService, flowMgtService, ouAuthzService,
 		governanceService, valueCapture, entityTypeService, dbprovider.GetDBProvider(), observabilitySvc,
-		projectService, auditBus, nil, nil, agent.KeepingValueReferences())
+		projectService, projectsRequired, auditBus, nil, nil, agent.KeepingValueReferences())
 	fatalOnError(ctx, logger, err, "Failed to initialize AgentService")
 	exporters = append(exporters, agentExporter)
 	// The application and agent services decide whether an entity's client secret may be regenerated.
@@ -440,12 +452,12 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		sharingService, notifTemplateSvc, ouDependencyProvider, openid4vpDefSvc, openid4vciCredSvc)
 
 	// Capabilities are answered by the authorization service the management APIs use.
-	capability.Initialize(mux, ouAuthzService)
+	capability.Initialize(mux, ouAuthzService, projectsRequired)
 
 	// Initialize export service with collected exporters
 	// This plane authors configuration and does not hold the values it refers to, so an export
 	// carries references naming where each value lives rather than the values themselves.
-	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus)
+	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus, projectService)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
 	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways,
@@ -484,6 +496,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		httpConnectionWriter,
 		// Declared projects are imported.
 		projectService,
+		projectsRequired,
 		// A control plane keeps configuration as references and holds no values, so none are resolved.
 		nil,
 		auditBus,

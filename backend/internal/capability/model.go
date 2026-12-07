@@ -12,6 +12,13 @@ import (
 type capabilitiesResponse struct {
 	Scope     capabilityScope                           `json:"scope"`
 	Resources map[security.ResourceType]map[string]bool `json:"resources"`
+	Projects  projectCapabilities                       `json:"projects"`
+}
+
+// projectCapabilities says how the deployment uses projects: whether every resource of the types that need
+// one must be created in a project.
+type projectCapabilities struct {
+	Required bool `json:"required"`
 }
 
 // capabilityScope says where the reported actions apply.

@@ -32,11 +32,12 @@ paths:
       tags:
         - Themes
       summary: List themes
-      description: Retrieve a list of all theme configurations, or of the themes of one project.
+      description: Retrieve a list of theme configurations, or of the themes of one project. Without `projectId`, a Control Plane where projects are optional leaves out the themes of a project unless `includeAll` is `true`.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/themeProjectIdQueryParam'
+        - $ref: '#/components/parameters/themeIncludeAllQueryParam'
       responses:
         "200":
           description: List of theme configurations
@@ -63,7 +64,22 @@ paths:
                     updatedAt: ""
                 links: []
         "400":
-          $ref: '#/components/responses/BadRequest'
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "THM-1021"
+                    message:
+                      key: "theme.error.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "theme.error.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "500":
@@ -400,11 +416,12 @@ paths:
       tags:
         - Layouts
       summary: List layouts
-      description: Retrieve a list of all layout configurations, or of the layouts of one project.
+      description: Retrieve a list of layout configurations, or of the layouts of one project. Without `projectId`, a Control Plane where projects are optional leaves out the layouts of a project unless `includeAll` is `true`.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/layoutProjectIdQueryParam'
+        - $ref: '#/components/parameters/layoutIncludeAllQueryParam'
       responses:
         "200":
           description: List of layout configurations
@@ -425,7 +442,22 @@ paths:
                     updatedAt: ""
                 links: []
         "400":
-          $ref: '#/components/responses/BadRequest'
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "LAY-1022"
+                    message:
+                      key: "layout.error.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "layout.error.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "500":
@@ -486,7 +518,7 @@ paths:
                       key: "layout.error.invalid_data_description"
                       defaultValue: "The provided layout data is invalid"
                 project-required:
-                  summary: No project on the Control Plane
+                  summary: No project on a Control Plane where `project.required` is set
                   value:
                     code: "LAY-1020"
                     message:
@@ -505,6 +537,16 @@ paths:
                     description:
                       key: "layout.error.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
+                type-not-managed:
+                  summary: The project does not manage themes and layouts
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -723,6 +765,16 @@ paths:
                     description:
                       key: "layout.error.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
+                type-not-managed:
+                  summary: The project does not manage themes and layouts
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -983,6 +1035,18 @@ components:
         minimum: 0
         default: 0
 
+    layoutIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the layouts that belong
+        to no project. Set to `true` to list the layouts of every project as well. A Control Plane where
+        `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter,
+        though a value that is not a boolean is still refused.
+      schema:
+        type: boolean
+        default: false
     layoutProjectIdQueryParam:
       name: projectId
       in: query
@@ -991,6 +1055,18 @@ components:
       schema:
         type: string
       example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+    themeIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the themes that belong
+        to no project. Set to `true` to list the themes of every project as well. A Control Plane where
+        `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter,
+        though a value that is not a boolean is still refused.
+      schema:
+        type: boolean
+        default: false
     themeProjectIdQueryParam:
       name: projectId
       in: query
@@ -1024,10 +1100,11 @@ components:
           type: string
           maxLength: 36
           description: |
-            ID of the project this theme belongs to. On the Control Plane every theme belongs to a project,
-            so a create without `projectId` fails with `THM-1019`. On update, leaving it out keeps the theme
-            in its project, and naming another one moves the theme there. On the Control Plane, a project
-            that does not exist fails the request with `THM-1018`. A deployment without projects, such as
+            ID of the project this theme belongs to. On a Control Plane where `project.required` is set,
+            every theme belongs to a project, so a create without `projectId` fails with `THM-1019`. On
+            update, leaving it out keeps the theme in its project, and naming another one moves the theme
+            there. On a Control Plane, a project that does not exist fails the request with `THM-1018`,
+            and the project must manage themes and layouts (`PRJ-1017`). A deployment without projects, such as
             the all-in-one server, keeps the ID without checking it. An ID longer than 36 characters fails
             with `THM-1018` on every deployment.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
@@ -1261,11 +1338,11 @@ components:
           type: string
           maxLength: 36
           description: |
-            ID of the project this layout belongs to. On a deployment that serves projects, a layout
-            must belong to one: a create without `projectId` fails with `LAY-1020`. On update, leaving
-            it out keeps the layout in its project, and naming another one moves the layout there. A
-            project that does not exist, or an ID longer than 36 characters, fails the request with
-            `LAY-1019`.
+            ID of the project this layout belongs to. On a Control Plane where `project.required` is set,
+            a layout must belong to one: a create without `projectId` fails with `LAY-1020`. On update,
+            leaving it out keeps the layout in its project, and naming another one moves the layout there.
+            A project that does not exist, or an ID longer than 36 characters, fails the request with
+            `LAY-1019`. On a Control Plane, the project must manage themes and layouts (`PRJ-1017`).
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         layout:
           type: object

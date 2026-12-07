@@ -497,6 +497,50 @@ func (suite *LayoutStoreTestSuite) TestGetLayoutListByProject_QueryError() {
 	suite.Nil(layouts)
 }
 
+func (suite *LayoutStoreTestSuite) TestGetLayoutListOutsideProjects() {
+	suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("connection error")).Once()
+	layouts, err := suite.store.GetLayoutListOutsideProjects(context.Background(), 10, 0)
+	suite.Error(err)
+	suite.Nil(layouts)
+
+	results := []map[string]interface{}{{
+		"id": "layout-1", "handle": "one", "display_name": "Layout 1",
+		"created_at": "2024-01-15T10:30:00Z", "updated_at": "2024-01-15T10:30:00Z",
+	}}
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("Query", queryGetLayoutListOutsideProjects, 10, 0, "test-deployment").
+		Return(results, nil).Once()
+	layouts, err = suite.store.GetLayoutListOutsideProjects(context.Background(), 10, 0)
+	suite.NoError(err)
+	suite.Require().Len(layouts, 1)
+	suite.Equal("layout-1", layouts[0].ID)
+	suite.Empty(layouts[0].ProjectID)
+
+	suite.mockDBClient.On("Query", queryGetLayoutListOutsideProjects, 10, 0, "test-deployment").
+		Return(nil, errors.New("query failed")).Once()
+	layouts, err = suite.store.GetLayoutListOutsideProjects(context.Background(), 10, 0)
+	suite.Error(err)
+	suite.Nil(layouts)
+}
+
+func (suite *LayoutStoreTestSuite) TestGetLayoutListCountOutsideProjects() {
+	suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("connection error")).Once()
+	_, err := suite.store.GetLayoutListCountOutsideProjects(context.Background())
+	suite.Error(err)
+
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("Query", queryGetLayoutListCountOutsideProjects, "test-deployment").
+		Return([]map[string]interface{}{{"total": int64(2)}}, nil).Once()
+	count, err := suite.store.GetLayoutListCountOutsideProjects(context.Background())
+	suite.NoError(err)
+	suite.Equal(2, count)
+
+	suite.mockDBClient.On("Query", queryGetLayoutListCountOutsideProjects, "test-deployment").
+		Return(nil, errors.New("query failed")).Once()
+	_, err = suite.store.GetLayoutListCountOutsideProjects(context.Background())
+	suite.Error(err)
+}
+
 func (suite *LayoutStoreTestSuite) TestUpdateLayout_StoresProject() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On("Execute", queryUpdateLayout, "Updated", "", mock.Anything, "proj-1", "layout-1",

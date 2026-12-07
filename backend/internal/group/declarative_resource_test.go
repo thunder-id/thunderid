@@ -97,6 +97,41 @@ func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_SinglePage() {
 	suite.mockService.AssertExpectations(suite.T())
 }
 
+func (suite *GroupExporterTestSuite) TestGetProjectResourceIDs() {
+	nilFilters := map[string]interface{}(nil)
+	suite.mockService.On("GetGroupListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 0,
+		nilFilters, false).Return(&GroupListResponse{Groups: []GroupBasic{{ID: "group1"}, {ID: "group2"}}}, nil)
+	suite.mockService.On("GetGroupListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 2,
+		nilFilters, false).Return(&GroupListResponse{Groups: []GroupBasic{}}, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group1").Return(false, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group2").Return(true, nil)
+
+	ids, err := suite.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(suite.ctx, "project-1")
+
+	suite.Nil(err)
+	suite.Equal([]string{"group1"}, ids, "a declarative group is left out")
+}
+
+func (suite *GroupExporterTestSuite) TestGetProjectResourceIDs_Error() {
+	suite.mockService.On("GetGroupListByProject", suite.ctx, "project-1", serverconst.MaxPageSize, 0,
+		map[string]interface{}(nil), false).Return(nil, &ErrorInvalidFilter)
+
+	ids, err := suite.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(suite.ctx, "project-1")
+
+	suite.Nil(ids)
+	suite.Equal(&ErrorInvalidFilter, err)
+}
+
+func (suite *GroupExporterTestSuite) TestGetResourceProjectID() {
+	exporter := suite.exporter.(declarativeresource.ProjectScopedExporter)
+
+	suite.Equal("project-1", exporter.GetResourceProjectID(&groupDeclarativeResource{ProjectID: "project-1"}))
+	suite.Empty(exporter.GetResourceProjectID(&groupDeclarativeResource{}))
+	suite.Empty(exporter.GetResourceProjectID("not a group"))
+}
+
 // Test GetAllResourceIDs - multiple pages of results
 func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_MultiplePages() {
 	page1 := &GroupListResponse{

@@ -23,6 +23,8 @@ type themeMgtStoreInterface interface {
 	GetThemeList(ctx context.Context, limit, offset int) ([]Theme, error)
 	GetThemeListCountByProject(ctx context.Context, projectID string) (int, error)
 	GetThemeListByProject(ctx context.Context, projectID string, limit, offset int) ([]Theme, error)
+	GetThemeListCountOutsideProjects(ctx context.Context) (int, error)
+	GetThemeListOutsideProjects(ctx context.Context, limit, offset int) ([]Theme, error)
 	CreateTheme(ctx context.Context, id string, theme CreateThemeRequest) error
 	GetTheme(ctx context.Context, id string) (Theme, error)
 	IsThemeExist(ctx context.Context, id string) (bool, error)
@@ -105,6 +107,36 @@ func (s *themeMgtStore) GetThemeListByProject(ctx context.Context, projectID str
 	}
 
 	results, err := dbClient.Query(queryGetThemeListByProject, limit, offset, projectID, s.scope(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute theme list query: %w", err)
+	}
+
+	return s.buildThemeListFromResultRows(results)
+}
+
+// GetThemeListCountOutsideProjects retrieves the number of themes that belong to no project.
+func (s *themeMgtStore) GetThemeListCountOutsideProjects(ctx context.Context) (int, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return 0, err
+	}
+
+	countResults, err := dbClient.Query(queryGetThemeListCountOutsideProjects, s.scope(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("failed to execute count query: %w", err)
+	}
+
+	return parseCountResult(countResults)
+}
+
+// GetThemeListOutsideProjects retrieves a page of the themes that belong to no project.
+func (s *themeMgtStore) GetThemeListOutsideProjects(ctx context.Context, limit, offset int) ([]Theme, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := dbClient.Query(queryGetThemeListOutsideProjects, limit, offset, s.scope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute theme list query: %w", err)
 	}

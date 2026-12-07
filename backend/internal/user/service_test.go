@@ -7019,7 +7019,7 @@ func newProjectCreateService(t *testing.T, validator projectOUValidator,
 
 func TestUserService_CreateUser_InProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := entitymock.NewEntityServiceInterfaceMock(t)
 	storeMock.On("CreateEntity", mock.Anything, mock.MatchedBy(func(e *providers.Entity) bool {
@@ -7079,6 +7079,10 @@ func TestUserService_CreateUser_InProjectRefused(t *testing.T) {
 			validatorErr: &tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode},
 			expected:     ErrorOUNotInProject.Code,
 		},
+		"type not managed by the project": {
+			validatorErr: &tidcommon.ServiceError{Code: projectscope.TypeNotManagedErrorCode},
+			expected:     projectscope.TypeNotManagedErrorCode,
+		},
 		"validator failure": {
 			validatorErr: &tidcommon.InternalServerError,
 			expected:     tidcommon.InternalServerError.Code,
@@ -7086,7 +7090,7 @@ func TestUserService_CreateUser_InProjectRefused(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			validator := newProjectOUValidatorMock(t)
-			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 				Return(tc.validatorErr).Once()
 			service := newProjectCreateService(t, validator, entitymock.NewEntityServiceInterfaceMock(t))
 
@@ -7148,7 +7152,7 @@ func TestUserService_UpdateUser_KeepsTheProject(t *testing.T) {
 
 func TestUserService_UpdateUser_MovesToAProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	service, storeMock := newProjectUpdateService(t, testProjectID, validator, unsharedSharing(t))
 	storeMock.On("UpdateEntity", mock.Anything, svcTestUserID1, mock.MatchedBy(func(e *providers.Entity) bool {
@@ -7164,7 +7168,7 @@ func TestUserService_UpdateUser_MovesToAProject(t *testing.T) {
 
 func TestUserService_UpdateUser_RefusesAMissingProject(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return(&tidcommon.ServiceError{Code: projectscope.ProjectNotFoundErrorCode}).Once()
 	service, _ := newProjectUpdateService(t, "", validator, unsharedSharing(t))
 
@@ -7464,7 +7468,7 @@ func TestUserService_GetOrganizationUserList_StoreErrors(t *testing.T) {
 // A user in a project that names no organization unit goes to the system organization unit.
 func TestUserService_CreateUser_InProjectWithoutOUGoesToTheSystemOU(t *testing.T) {
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOrgID, security.ResourceTypeUser).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := entitymock.NewEntityServiceInterfaceMock(t)
 	storeMock.On("CreateEntity", mock.Anything, mock.MatchedBy(func(e *providers.Entity) bool {

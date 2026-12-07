@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -734,13 +735,13 @@ func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectRequiredWhereProjec
 	suite.Nil(result)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorProjectRequired.Code, err.Code)
-	checker.AssertNotCalled(suite.T(), "ProjectExists", mock.Anything, mock.Anything)
+	checker.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
 	suite.mockStore.AssertNotCalled(suite.T(), "CreateLayout", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func (suite *LayoutServiceTestSuite) TestCreateLayout_InProject() {
 	service, checker := suite.projectAwareService()
-	checker.On("ProjectExists", testCtx(), testProjectID).Return(true, nil)
+	checker.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).Return(nil)
 	suite.mockStore.On("IsLayoutHandleConflict", testCtx(), "new-layout", "").Return(false, nil)
 	suite.mockStore.On("CreateLayout", testCtx(), mock.AnythingOfType("string"),
 		mock.MatchedBy(func(req CreateLayoutRequest) bool { return req.ProjectID == testProjectID })).Return(nil)
@@ -755,11 +756,11 @@ func (suite *LayoutServiceTestSuite) TestCreateLayout_InProject() {
 func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectCheckErrors() {
 	testCases := []struct {
 		name         string
-		exists       bool
 		checkErr     *tidcommon.ServiceError
 		expectedCode string
 	}{
-		{name: "UnknownProject", exists: false, expectedCode: ErrorInvalidProject.Code},
+		{name: "UnknownProject", checkErr: notFoundProject(), expectedCode: ErrorInvalidProject.Code},
+		{name: "DesignNotManaged", checkErr: typeNotManaged(), expectedCode: projectscope.TypeNotManagedErrorCode},
 		{name: "CheckFails", checkErr: &tidcommon.InternalServerError,
 			expectedCode: tidcommon.InternalServerError.Code},
 	}
@@ -768,7 +769,7 @@ func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectCheckErrors() {
 		suite.Run(tc.name, func() {
 			suite.SetupTest()
 			service, checker := suite.projectAwareService()
-			checker.On("ProjectExists", testCtx(), testProjectID).Return(tc.exists, tc.checkErr)
+			checker.On("ValidateProjectType", testCtx(), testProjectID, security.ResourceTypeDesign).Return(tc.checkErr)
 
 			result, err := service.CreateLayout(testCtx(), suite.newLayoutRequest(testProjectID))
 
@@ -816,7 +817,7 @@ func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectIDTooLong() {
 		suite.Nil(result)
 		suite.Require().NotNil(err)
 		suite.Equal(ErrorInvalidProject.Code, err.Code)
-		checker.AssertNotCalled(suite.T(), "ProjectExists", mock.Anything, mock.Anything)
+		checker.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
 	})
 }
 
@@ -855,7 +856,8 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_ProjectChanges() {
 			suite.SetupTest()
 			service, checker := suite.projectAwareService()
 			if tc.checksProject {
-				checker.On("ProjectExists", testCtx(), tc.expectedProjectID).Return(true, nil)
+				checker.On("ValidateProjectType", testCtx(), tc.expectedProjectID,
+					security.ResourceTypeDesign).Return(nil)
 			}
 			suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
 			suite.mockStore.On("GetLayout", testCtx(), "layout-123").
@@ -872,7 +874,7 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_ProjectChanges() {
 			suite.Require().NotNil(result)
 			suite.Equal(tc.expectedProjectID, result.ProjectID)
 			if !tc.checksProject {
-				checker.AssertNotCalled(suite.T(), "ProjectExists", mock.Anything, mock.Anything)
+				checker.AssertNotCalled(suite.T(), "ValidateProjectType", mock.Anything, mock.Anything, mock.Anything)
 			}
 		})
 	}
@@ -880,7 +882,7 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_ProjectChanges() {
 
 func (suite *LayoutServiceTestSuite) TestUpdateLayout_MoveToUnknownProject() {
 	service, checker := suite.projectAwareService()
-	checker.On("ProjectExists", testCtx(), "missing").Return(false, nil)
+	checker.On("ValidateProjectType", testCtx(), "missing", security.ResourceTypeDesign).Return(notFoundProject())
 	suite.mockStore.On("IsLayoutDeclarative", testCtx(), "layout-123").Return(false)
 	suite.mockStore.On("GetLayout", testCtx(), "layout-123").
 		Return(Layout{ID: "layout-123", Handle: "my-layout", ProjectID: testProjectID}, nil)
@@ -893,6 +895,87 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_MoveToUnknownProject() {
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorInvalidProject.Code, err.Code)
 	suite.mockStore.AssertNotCalled(suite.T(), "UpdateLayout", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// On a deployment that serves projects, the organization listing leaves out the layouts of a project.
+func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_ExcludesProjectLayouts() {
+	service := newLayoutMgtService(suite.mockStore, discardingBus{}, newProjectCheckerMock(suite.T()), false,
+		allowAllAuthz(suite.T()))
+	layouts := []Layout{{ID: "layout-1"}}
+	suite.mockStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(3, nil)
+	suite.mockStore.On("GetLayoutListOutsideProjects", testCtx(), 1, 1).Return(layouts, nil)
+
+	result, err := service.GetOrganizationLayoutList(testCtx(), 1, 1, false)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(3, result.TotalResults)
+	suite.Equal(layouts, result.Layouts)
+	for _, link := range result.Links {
+		suite.NotContains(link.Href, "includeAll")
+	}
+	suite.mockStore.AssertNotCalled(suite.T(), "GetLayoutList", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// includeAll lists every layout, and the pagination links carry it.
+func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_IncludeAll() {
+	service, _ := suite.projectAwareService()
+	layouts := []Layout{{ID: "layout-1", ProjectID: testProjectID}}
+	suite.mockStore.On("GetLayoutListCount", testCtx()).Return(3, nil)
+	suite.mockStore.On("GetLayoutList", testCtx(), 1, 1).Return(layouts, nil)
+
+	result, err := service.GetOrganizationLayoutList(testCtx(), 1, 1, true)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(layouts, result.Layouts)
+	suite.NotEmpty(result.Links)
+	for _, link := range result.Links {
+		suite.Contains(link.Href, "&includeAll=true")
+	}
+}
+
+// A deployment that serves no projects lists every layout.
+func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_NoProjectChecker() {
+	suite.mockStore.On("GetLayoutListCount", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetLayoutList", testCtx(), 10, 0).Return([]Layout{{ID: "layout-1"}}, nil)
+
+	result, err := suite.service.GetOrganizationLayoutList(testCtx(), 10, 0, false)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(1, result.TotalResults)
+}
+
+// Where projects are required, every layout is in one, so the organization list holds them all.
+func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_ProjectsRequiredListsEveryLayout() {
+	service, _ := suite.projectAwareService()
+	layouts := []Layout{{ID: "layout-1"}}
+	suite.mockStore.On("GetLayoutListCount", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetLayoutList", testCtx(), 10, 0).Return(layouts, nil)
+
+	result, err := service.GetOrganizationLayoutList(testCtx(), 10, 0, false)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(layouts, result.Layouts)
+	suite.mockStore.AssertNotCalled(suite.T(), "GetLayoutListCountOutsideProjects", testCtx())
+}
+
+func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_Errors() {
+	service := newLayoutMgtService(suite.mockStore, discardingBus{}, newProjectCheckerMock(suite.T()), false,
+		allowAllAuthz(suite.T()))
+	_, err := service.GetOrganizationLayoutList(testCtx(), 0, 0, false)
+	suite.Equal("LAY-1009", err.Code)
+
+	suite.mockStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(0, errors.New("db")).Once()
+	_, err = service.GetOrganizationLayoutList(testCtx(), 10, 0, false)
+	suite.Equal(&tidcommon.InternalServerError, err)
+
+	suite.mockStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetLayoutListOutsideProjects", testCtx(), 10, 0).Return(nil, errors.New("db"))
+	_, err = service.GetOrganizationLayoutList(testCtx(), 10, 0, false)
+	suite.Equal(&tidcommon.InternalServerError, err)
 }
 
 func (suite *LayoutServiceTestSuite) TestGetLayoutListByProject_Success() {
@@ -1024,4 +1107,14 @@ func allowAllAuthz(t *testing.T) *sysauthzmock.SystemAuthorizationServiceInterfa
 	authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(t)
 	authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Maybe()
 	return authz
+}
+
+// notFoundProject is the error the project service returns for a project that does not exist.
+func notFoundProject() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode}
+}
+
+// typeNotManaged is the error the project service returns for a project that does not manage the type.
+func typeNotManaged() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode}
 }

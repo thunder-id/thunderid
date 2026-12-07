@@ -79,6 +79,22 @@ func (c *compositeDefinitionStore) ListPresentationDefinitionSummaries(
 	return mergeSummaries(dbSummaries, fileSummaries)
 }
 
+// ListPresentationDefinitionSummariesOutsideProjects retrieves minimal listing data for the presentation
+// definitions that belong to no project from both stores and merges the results.
+func (c *compositeDefinitionStore) ListPresentationDefinitionSummariesOutsideProjects(
+	ctx context.Context,
+) ([]PresentationDefinitionList, error) {
+	dbSummaries, err := c.dbStore.ListPresentationDefinitionSummariesOutsideProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fileSummaries, err := c.fileStore.ListPresentationDefinitionSummariesOutsideProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return mergeSummaries(dbSummaries, fileSummaries)
+}
+
 // ListPresentationDefinitionSummariesByOUID retrieves minimal listing data for the presentation definitions an
 // organization unit owns from both stores and merges the results.
 func (c *compositeDefinitionStore) ListPresentationDefinitionSummariesByOUID(

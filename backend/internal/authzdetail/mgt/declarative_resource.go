@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
@@ -61,6 +62,39 @@ func (e *typeExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcom
 	if svcErr != nil {
 		return nil, svcErr
 	}
+	return e.mutableTypeIDs(ctx, types)
+}
+
+// GetProjectResourceIDs returns the ids of the project's types, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *typeExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	var types []providers.AuthorizationDetailType
+	for {
+		page, svcErr := e.service.ListAuthorizationDetailTypesByProject(ctx, projectID, serverconst.MaxPageSize,
+			len(types))
+		if svcErr != nil {
+			return nil, svcErr
+		}
+		types = append(types, page.Types...)
+		if len(page.Types) < serverconst.MaxPageSize {
+			break
+		}
+	}
+	return e.mutableTypeIDs(ctx, types)
+}
+
+// GetResourceProjectID returns the project an exported type belongs to.
+func (e *typeExporter) GetResourceProjectID(resource interface{}) string {
+	if t, ok := resource.(*typeDeclarativeResource); ok {
+		return t.ProjectID
+	}
+	return ""
+}
+
+// mutableTypeIDs returns the ids of the database-backed types in a list.
+func (e *typeExporter) mutableTypeIDs(ctx context.Context,
+	types []providers.AuthorizationDetailType) ([]string, *tidcommon.ServiceError) {
 	ids := make([]string, 0, len(types))
 	for _, t := range types {
 		isDeclarative, svcErr := e.service.IsAuthorizationDetailTypeDeclarative(ctx, t.ID)

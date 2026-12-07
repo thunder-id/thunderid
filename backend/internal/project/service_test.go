@@ -6,6 +6,7 @@ package project
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,9 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/managedresourcemock"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
@@ -52,14 +55,14 @@ func (suite *ProjectServiceTestSuite) SetupTest() {
 	mockTx.On("Transact", mock.Anything, mock.Anything).
 		Return(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
 	suite.service = newProjectService(suite.mockStore, mockTx, suite.mockOUService, suite.mockEntities,
-		discardingBus{})
+		discardingBus{}, false)
 }
 
 // project is the project the store holds in these tests.
 func (suite *ProjectServiceTestSuite) project() Project {
 	return Project{
 		ID: testProjectID, Handle: "shop", DisplayName: "Shop", Description: testDescription,
-		CreatedAt: testCreatedAt,
+		ManagedTypes: []string{string(security.ResourceTypeApplication)}, CreatedAt: testCreatedAt,
 	}
 }
 
@@ -78,6 +81,90 @@ func (suite *ProjectServiceTestSuite) TestCreateProject_StoresProject() {
 	suite.Equal("shop", created.Handle)
 	suite.Equal("Shop", created.DisplayName)
 	suite.Equal(testDescription, created.Description)
+}
+
+// The types a project manages are stored once each, in a fixed order, and a project created without
+// any manages none.
+func (suite *ProjectServiceTestSuite) TestCreateProject_ManagedTypes() {
+	for name, tc := range map[string]struct {
+		requested []string
+		stored    []string
+	}{
+		"ordered once each": {[]string{"flow", "app", "flow", "role"}, []string{"app", "role", "flow"}},
+		"none":              {nil, []string{}},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.mockStore.On("GetProjectByHandle", mock.Anything, "shop").Return(Project{}, errProjectNotFound)
+			suite.mockStore.On("CreateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+				return slices.Equal(r.ManagedTypes, tc.stored)
+			})).Return(nil)
+
+			created, svcErr := suite.service.CreateProject(context.Background(),
+				ProjectRequest{Handle: "shop", DisplayName: "Shop", ManagedTypes: tc.requested})
+
+			suite.Nil(svcErr)
+			suite.Equal(tc.stored, created.ManagedTypes)
+		})
+	}
+}
+
+// On a deployment that requires projects, every project manages every type, whatever was requested.
+func (suite *ProjectServiceTestSuite) TestCreateProject_ManagedTypesWhenProjectsRequired() {
+	for name, requested := range map[string][]string{"some": {"app"}, "none": nil} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.service.projectsRequired = true
+			suite.mockStore.On("GetProjectByHandle", mock.Anything, "shop").Return(Project{}, errProjectNotFound)
+			suite.mockStore.On("CreateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+				return slices.Equal(r.ManagedTypes, allManagedTypes())
+			})).Return(nil)
+
+			created, svcErr := suite.service.CreateProject(context.Background(),
+				ProjectRequest{Handle: "shop", DisplayName: "Shop", ManagedTypes: requested})
+
+			suite.Nil(svcErr)
+			suite.Equal(allManagedTypes(), created.ManagedTypes)
+		})
+	}
+}
+
+// On a deployment that requires projects, a project stored with no types, as one created while projects were
+// optional, is reported with every type it manages, by itself and in a list.
+func (suite *ProjectServiceTestSuite) TestGetProject_EffectiveTypesWhenProjectsRequired() {
+	suite.service.projectsRequired = true
+	stored := Project{ID: testProjectID, Handle: "shop", DisplayName: "Shop", ManagedTypes: []string{}}
+	suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(stored, nil)
+	suite.mockStore.On("GetProjectListCount", mock.Anything).Return(1, nil)
+	suite.mockStore.On("GetProjectList", mock.Anything, 10, 0).Return([]Project{stored}, nil)
+
+	project, svcErr := suite.service.GetProject(context.Background(), testProjectID)
+	suite.Require().Nil(svcErr)
+	suite.Equal(allManagedTypes(), project.ManagedTypes)
+
+	list, svcErr := suite.service.GetProjectList(context.Background(), 10, 0)
+	suite.Require().Nil(svcErr)
+	suite.Equal(allManagedTypes(), list.Projects[0].ManagedTypes)
+}
+
+// Where projects are optional, a project is reported with the types it stored.
+func (suite *ProjectServiceTestSuite) TestGetProject_StoredTypesWhenProjectsOptional() {
+	stored := Project{ID: testProjectID, Handle: "shop", DisplayName: "Shop", ManagedTypes: []string{"app"}}
+	suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(stored, nil)
+
+	project, svcErr := suite.service.GetProject(context.Background(), testProjectID)
+
+	suite.Require().Nil(svcErr)
+	suite.Equal([]string{"app"}, project.ManagedTypes)
+}
+
+// A type a project cannot manage, such as connections, is refused, and nothing is stored.
+func (suite *ProjectServiceTestSuite) TestCreateProject_UnknownManagedType() {
+	_, svcErr := suite.service.CreateProject(context.Background(),
+		ProjectRequest{Handle: "shop", DisplayName: "Shop", ManagedTypes: []string{"app", "connection"}})
+
+	suite.Equal(ErrorInvalidManagedTypes, *svcErr)
+	suite.mockStore.AssertNotCalled(suite.T(), "CreateProject", mock.Anything, mock.Anything)
 }
 
 func (suite *ProjectServiceTestSuite) TestCreateProject_KeepsSuppliedID() {
@@ -224,7 +311,8 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU() {
 		suite.SetupTest()
 		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
 
-		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, testSystemOUID))
+		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, testSystemOUID,
+			security.ResourceTypeApplication))
 	})
 	suite.Run("an organization unit of the project", func() {
 		suite.SetupTest()
@@ -232,7 +320,8 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU() {
 		suite.mockOUService.On("GetOrganizationUnitProjectID", mock.Anything, "project-ou").
 			Return(testProjectID, nil).Once()
 
-		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, "project-ou"))
+		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, "project-ou",
+			security.ResourceTypeApplication))
 	})
 }
 
@@ -280,12 +369,58 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
 					Return(tc.ouProjectID, tc.ouLookupErr).Once()
 			}
 
-			svcErr := suite.service.ValidateProjectOU(context.Background(), testProjectID, tc.ouID)
+			svcErr := suite.service.ValidateProjectOU(context.Background(), testProjectID, tc.ouID,
+				security.ResourceTypeApplication)
 
 			suite.Require().NotNil(svcErr)
 			suite.Equal(tc.expected, *svcErr)
 		})
 	}
+}
+
+// A resource can be placed in a project only when the project manages its type, or when every project
+// manages every type because projects are required.
+func (suite *ProjectServiceTestSuite) TestValidateProjectType() {
+	for name, tc := range map[string]struct {
+		resourceType     security.ResourceType
+		projectsRequired bool
+		storeErr         error
+		expected         *tidcommon.ServiceError
+	}{
+		"a managed type":    {resourceType: security.ResourceTypeApplication},
+		"an unmanaged type": {resourceType: security.ResourceTypeFlow, expected: &ErrorTypeNotManaged},
+		"an unmanaged type when projects are required": {
+			resourceType: security.ResourceTypeFlow, projectsRequired: true,
+		},
+		"an unknown project": {
+			resourceType: security.ResourceTypeApplication, storeErr: errProjectNotFound,
+			expected: &ErrorProjectNotFound,
+		},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.service.projectsRequired = tc.projectsRequired
+			if tc.storeErr != nil {
+				suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, tc.storeErr)
+			} else {
+				suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+			}
+
+			suite.Equal(tc.expected, suite.service.ValidateProjectType(context.Background(), testProjectID,
+				tc.resourceType))
+		})
+	}
+}
+
+// An organization unit is not looked up for a type the project does not manage.
+func (suite *ProjectServiceTestSuite) TestValidateProjectOU_TypeNotManaged() {
+	suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+
+	svcErr := suite.service.ValidateProjectOU(context.Background(), testProjectID, "project-ou",
+		security.ResourceTypeFlow)
+
+	suite.Equal(&ErrorTypeNotManaged, svcErr)
+	suite.mockOUService.AssertNotCalled(suite.T(), "GetOrganizationUnitProjectID", mock.Anything, mock.Anything)
 }
 
 func (suite *ProjectServiceTestSuite) TestProjectNames() {
@@ -366,6 +501,138 @@ func (suite *ProjectServiceTestSuite) TestUpdateProject() {
 		suite.Equal("Renamed", updated.Description)
 		suite.Equal("shop", updated.Handle)
 	})
+	suite.Run("keeps the managed types the request leaves out", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+			return slices.Equal(r.ManagedTypes, []string{"app"})
+		})).Return(nil)
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop"})
+
+		suite.Nil(svcErr)
+	})
+	suite.Run("replaces the managed types", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+		suite.mockStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+			return slices.Equal(r.ManagedTypes, []string{"app", "flow"})
+		})).Return(nil)
+
+		updated, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"flow", "app"}})
+
+		suite.Nil(svcErr)
+		suite.Equal([]string{"app", "flow"}, updated.ManagedTypes)
+	})
+	suite.Run("removes a type the project has no resources of", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "flow"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) { return false, nil })
+		suite.mockStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+			return slices.Equal(r.ManagedTypes, []string{"app"})
+		})).Return(nil)
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Nil(svcErr)
+		suite.mockEntities.AssertNotCalled(suite.T(), "GetEntityListCountByProject",
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	})
+	suite.Run("refuses to remove a type the project still has resources of", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "flow"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.service.AddResourceCheck(security.ResourceTypeRole,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) { return true, nil })
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(_ context.Context, projectID string) (bool, *tidcommon.ServiceError) {
+				return projectID == testProjectID, nil
+			})
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Equal(ErrorManagedTypeNotEmpty.Code, svcErr.Code)
+		suite.Equal(map[string]string{"type": "flow"}, svcErr.ErrorDescription.Params)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("refuses to remove an entity type the project still has entities of", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "user"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockEntities.On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryUser,
+			testProjectID, []string(nil)).Return(1, nil)
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Equal(ErrorManagedTypeNotEmpty.Code, svcErr.Code)
+		suite.Equal(map[string]string{"type": "user"}, svcErr.ErrorDescription.Params)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("removes an entity type the project has no entities of", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"app", "user"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockEntities.On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryUser,
+			testProjectID, []string(nil)).Return(0, nil)
+		suite.mockStore.On("UpdateProject", mock.Anything, mock.Anything).Return(nil)
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"app"}})
+
+		suite.Nil(svcErr)
+	})
+	suite.Run("counting the entities of a removed type fails", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"agent"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.mockEntities.On("GetEntityListCountByProject", mock.Anything, providers.EntityCategoryAgent,
+			testProjectID, []string(nil)).Return(0, errors.New("db"))
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{}})
+
+		suite.Equal(tidcommon.InternalServerError, *svcErr)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
+	suite.Run("a resource check of a removed type fails", func() {
+		suite.SetupTest()
+		existing := suite.project()
+		existing.ManagedTypes = []string{"design"}
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(existing, nil)
+		suite.service.AddResourceCheck(security.ResourceTypeDesign,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, &tidcommon.InternalServerError
+			})
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{}})
+
+		suite.Equal(tidcommon.InternalServerError, *svcErr)
+	})
+	suite.Run("refuses a type a project cannot manage", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+
+		_, svcErr := suite.service.UpdateProject(context.Background(), testProjectID,
+			ProjectRequest{DisplayName: "Shop", ManagedTypes: []string{"usertype"}})
+
+		suite.Equal(ErrorInvalidManagedTypes, *svcErr)
+		suite.mockStore.AssertNotCalled(suite.T(), "UpdateProject", mock.Anything, mock.Anything)
+	})
 	suite.Run("handle change refused", func() {
 		suite.SetupTest()
 		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
@@ -420,12 +687,14 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("refused while a resource check finds resources", func() {
 		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, nil
-		})
-		suite.service.AddResourceCheck(func(_ context.Context, projectID string) (bool, *tidcommon.ServiceError) {
-			return projectID == testProjectID, nil
-		})
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, nil
+			})
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(_ context.Context, projectID string) (bool, *tidcommon.ServiceError) {
+				return projectID == testProjectID, nil
+			})
 
 		suite.Equal(ErrorProjectNotEmpty, *suite.service.DeleteProject(context.Background(), testProjectID))
 		suite.mockEntities.AssertNotCalled(suite.T(), "ProjectHasEntities", mock.Anything, mock.Anything)
@@ -433,9 +702,10 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("deletes once no resource check finds resources", func() {
 		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, nil
-		})
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, nil
+			})
 		suite.mockEntities.On("ProjectHasEntities", mock.Anything, testProjectID).Return(false, nil)
 		suite.mockStore.On("DeleteProject", mock.Anything, testProjectID).Return(nil)
 
@@ -443,9 +713,10 @@ func (suite *ProjectServiceTestSuite) TestDeleteProject() {
 	})
 	suite.Run("a registered resource check fails", func() {
 		suite.SetupTest()
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return false, &tidcommon.InternalServerError
-		})
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return false, &tidcommon.InternalServerError
+			})
 
 		suite.Equal(tidcommon.InternalServerError, *suite.service.DeleteProject(context.Background(), testProjectID))
 		suite.mockStore.AssertNotCalled(suite.T(), "DeleteProject", mock.Anything, mock.Anything)
@@ -479,9 +750,10 @@ func (suite *ProjectServiceTestSuite) TestCheckProjectDeletion() {
 	suite.Run("refused while a resource check finds resources", func() {
 		suite.SetupTest()
 		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
-		suite.service.AddResourceCheck(func(context.Context, string) (bool, *tidcommon.ServiceError) {
-			return true, nil
-		})
+		suite.service.AddResourceCheck(security.ResourceTypeFlow,
+			func(context.Context, string) (bool, *tidcommon.ServiceError) {
+				return true, nil
+			})
 
 		suite.Equal(ErrorProjectNotEmpty, *suite.service.CheckProjectDeletion(context.Background(), testProjectID))
 		suite.mockEntities.AssertNotCalled(suite.T(), "ProjectHasEntities", mock.Anything, mock.Anything)
@@ -550,18 +822,19 @@ func (suite *ProjectServiceTestSuite) TestProjectExists() {
 
 // importProject calls ImportProject with the test project's ID and details.
 func (suite *ProjectServiceTestSuite) importProject(handle string, upsert bool) (bool, *tidcommon.ServiceError) {
-	return suite.service.ImportProject(context.Background(), testProjectID, handle, "Shop", testDescription, upsert)
+	return suite.service.ImportProject(context.Background(), testProjectID, handle, "Shop", testDescription, nil,
+		upsert)
 }
 
 func (suite *ProjectServiceTestSuite) TestImportProject_Validation() {
-	_, svcErr := suite.service.ImportProject(context.Background(), "not-a-uuid", "shop", "Shop", "", true)
+	_, svcErr := suite.service.ImportProject(context.Background(), "not-a-uuid", "shop", "Shop", "", nil, true)
 	suite.Equal(ErrorInvalidProjectID, *svcErr)
 
 	suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, errProjectNotFound)
-	_, svcErr = suite.service.ImportProject(context.Background(), testProjectID, "", "Shop", "", true)
+	_, svcErr = suite.service.ImportProject(context.Background(), testProjectID, "", "Shop", "", nil, true)
 	suite.Equal(ErrorInvalidHandle, *svcErr)
 
-	_, svcErr = suite.service.ImportProject(context.Background(), testProjectID, "shop", " ", "", true)
+	_, svcErr = suite.service.ImportProject(context.Background(), testProjectID, "shop", " ", "", nil, true)
 	suite.Equal(ErrorInvalidDisplayName, *svcErr)
 }
 
@@ -577,6 +850,45 @@ func (suite *ProjectServiceTestSuite) TestImportProject_CreatesProject() {
 
 	suite.Nil(svcErr)
 	suite.True(created)
+}
+
+// An imported project brings the types it manages, such as the default project a hosting platform imports
+// when it sets up a deployment. An unknown type is refused, and an upsert that names none keeps the old ones.
+func (suite *ProjectServiceTestSuite) TestImportProject_ManagedTypes() {
+	suite.Run("a new project gets the declared types", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(Project{}, errProjectNotFound)
+		suite.mockStore.On("GetProjectByHandle", mock.Anything, "shop").Return(Project{}, errProjectNotFound)
+		suite.mockStore.On("CreateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+			return slices.Equal(r.ManagedTypes, []string{"app", "flow"})
+		})).Return(nil)
+
+		created, svcErr := suite.service.ImportProject(context.Background(), testProjectID, "shop", "Shop", "",
+			[]string{"flow", "app"}, true)
+
+		suite.Nil(svcErr)
+		suite.True(created)
+	})
+	suite.Run("an unknown type is refused", func() {
+		suite.SetupTest()
+
+		_, svcErr := suite.service.ImportProject(context.Background(), testProjectID, "shop", "Shop", "",
+			[]string{"gateway"}, true)
+
+		suite.Equal(ErrorInvalidManagedTypes, *svcErr)
+	})
+	suite.Run("an upsert without types keeps the project's own", func() {
+		suite.SetupTest()
+		suite.mockStore.On("GetProject", mock.Anything, testProjectID).
+			Return(Project{ID: testProjectID, Handle: "shop", DisplayName: "Old", ManagedTypes: []string{"role"}}, nil)
+		suite.mockStore.On("UpdateProject", mock.Anything, mock.MatchedBy(func(r Project) bool {
+			return slices.Equal(r.ManagedTypes, []string{"role"})
+		})).Return(nil)
+
+		_, svcErr := suite.importProject("shop", true)
+
+		suite.Nil(svcErr)
+	})
 }
 
 func (suite *ProjectServiceTestSuite) TestImportProject_ExistingProject() {

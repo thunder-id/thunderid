@@ -22,7 +22,7 @@ import (
 // projectChecker is nil on a deployment that serves no projects, where a layout needs no project and a
 // project ID is kept unchecked.
 func Initialize(mux *http.ServeMux, bus eventbus.EventBusInterface, projectChecker projectChecker,
-	authzService sysauthz.SystemAuthorizationServiceInterface) (
+	projectsRequired bool, authzService sysauthz.SystemAuthorizationServiceInterface) (
 	LayoutMgtServiceInterface, declarativeresource.ResourceExporter, error) {
 	if bus == nil {
 		return nil, nil, errNilEventBus
@@ -30,7 +30,8 @@ func Initialize(mux *http.ServeMux, bus eventbus.EventBusInterface, projectCheck
 
 	// A deployment that serves projects keeps every layout in one, whether it is loaded from a file or
 	// created through the API.
-	requireProject := projectChecker != nil && projectscope.ProjectRequired(security.ResourceTypeDesign)
+	requireProject := projectChecker != nil && projectsRequired &&
+		projectscope.RequiredInProject(security.ResourceTypeDesign)
 
 	// Step 1: Initialize store based on configuration
 	layoutMgtStore, err := initializeStore(requireProject)

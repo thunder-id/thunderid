@@ -102,4 +102,21 @@ var (
 			ORDER BY TYPE
 			LIMIT $1 OFFSET $2`,
 	}
+
+	// queryCountTypesOutsideProjects counts the authorization details types that belong to no project.
+	queryCountTypesOutsideProjects = dbmodel.DBQuery{
+		ID: "ADQ-ADT_MGT-11",
+		Query: `SELECT COUNT(*) AS total FROM "AUTHORIZATION_DETAIL_TYPE"
+			WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $1`,
+	}
+
+	// queryListTypePageOutsideProjects lists one page of the authorization details types that belong to no project.
+	queryListTypePageOutsideProjects = dbmodel.DBQuery{
+		ID: "ADQ-ADT_MGT-12",
+		Query: `SELECT ID, TYPE, NAME, DESCRIPTION, VERSION, SCHEMA_DEFINITION, PROPERTIES, PROJECT_ID
+			FROM "AUTHORIZATION_DETAIL_TYPE"
+			WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $3
+			ORDER BY TYPE
+			LIMIT $1 OFFSET $2`,
+	}
 )

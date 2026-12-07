@@ -92,6 +92,38 @@ func (c *compositeThemeStore) GetThemeListByProject(ctx context.Context, project
 	return items, nil
 }
 
+// GetThemeListCountOutsideProjects retrieves the number of themes that belong to no project from both
+// stores.
+func (c *compositeThemeStore) GetThemeListCountOutsideProjects(ctx context.Context) (int, error) {
+	return declarativeresource.CompositeMergeCountHelper(
+		func() (int, error) { return c.dbStore.GetThemeListCountOutsideProjects(ctx) },
+		func() (int, error) { return c.fileStore.GetThemeListCountOutsideProjects(ctx) },
+	)
+}
+
+// GetThemeListOutsideProjects retrieves a page of the themes that belong to no project from both stores,
+// applying the same record limit as GetThemeList.
+func (c *compositeThemeStore) GetThemeListOutsideProjects(ctx context.Context, limit, offset int) (
+	[]Theme, error) {
+	items, limitExceeded, err := declarativeresource.CompositeMergeListHelperWithLimit(
+		func() (int, error) { return c.dbStore.GetThemeListCountOutsideProjects(ctx) },
+		func() (int, error) { return c.fileStore.GetThemeListCountOutsideProjects(ctx) },
+		func(count int) ([]Theme, error) { return c.dbStore.GetThemeListOutsideProjects(ctx, count, 0) },
+		func(count int) ([]Theme, error) { return c.fileStore.GetThemeListOutsideProjects(ctx, count, 0) },
+		mergeAndDeduplicateThemes,
+		limit,
+		offset,
+		serverconst.MaxCompositeStoreRecords,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if limitExceeded {
+		return nil, errResultLimitExceededInCompositeMode
+	}
+	return items, nil
+}
+
 // CreateTheme creates a new theme in the database store only.
 // Conflict checking is handled at the service layer.
 func (c *compositeThemeStore) CreateTheme(ctx context.Context, id string, theme CreateThemeRequest) error {

@@ -302,7 +302,8 @@ func (s *ResourceServiceAuditTestSuite) TestAProjectRefusalPublishesOneFailedEve
 		s.Run("a create where "+tc.name, func() {
 			bus, published := newRecordingBus(s.T())
 			service := s.newService(bus)
-			s.project.On("ValidateProjectOU", mock.Anything, "project-1", "ou-1").Return(tc.validated)
+			s.project.On("ValidateProjectOU", mock.Anything, "project-1", "ou-1",
+				security.ResourceTypeResourceServer).Return(tc.validated)
 			server := auditedServer()
 			server.ProjectID = "project-1"
 
@@ -316,7 +317,8 @@ func (s *ResourceServiceAuditTestSuite) TestAProjectRefusalPublishesOneFailedEve
 			bus, published := newRecordingBus(s.T())
 			service := s.newService(bus)
 			s.store.On("GetResourceServer", mock.Anything, testAuditServerID).Return(storedServer(), nil)
-			s.project.On("ValidateProjectOU", mock.Anything, "project-1", "ou-1").Return(tc.validated)
+			s.project.On("ValidateProjectOU", mock.Anything, "project-1", "ou-1",
+				security.ResourceTypeResourceServer).Return(tc.validated)
 			server := auditedServer()
 			server.ProjectID = "project-1"
 

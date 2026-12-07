@@ -1617,6 +1617,59 @@ func (s *FlowStoreTestSuite) TestListFlowsByOUReportsEitherQueryFailing() {
 	s.ErrorContains(err, "failed to list the flows of an organization unit")
 }
 
+func (s *FlowStoreTestSuite) TestListFlowsOutsideProjectsReadsOnlyThePageOfThoseFlows() {
+	s.mockDBProvider.EXPECT().GetConfigDBClient().Return(s.mockDBClient, nil)
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryCountFlowsOutsideProjects, "test-deployment").
+		Return([]map[string]interface{}{{colCount: int64(3)}}, nil).Once()
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryListFlowsOutsideProjects, "test-deployment", 2, 1).
+		Return([]map[string]interface{}{flowRow("flow-2", "AUTHENTICATION"),
+			flowRow("flow-3", "REGISTRATION")}, nil).Once()
+
+	flows, count, err := s.store.ListFlowsOutsideProjects(context.Background(), 2, 1, "")
+
+	s.NoError(err)
+	s.Equal(3, count)
+	s.Require().Len(flows, 2)
+	s.Equal("flow-2", flows[0].ID)
+}
+
+func (s *FlowStoreTestSuite) TestListFlowsOutsideProjectsOfOneType() {
+	s.mockDBProvider.EXPECT().GetConfigDBClient().Return(s.mockDBClient, nil)
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryCountFlowsOutsideProjectsWithType, "AUTHENTICATION",
+		"test-deployment").Return([]map[string]interface{}{{colCount: int64(1)}}, nil).Once()
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryListFlowsOutsideProjectsWithType, "AUTHENTICATION",
+		"test-deployment", 10, 0).
+		Return([]map[string]interface{}{flowRow("flow-1", "AUTHENTICATION")}, nil).Once()
+
+	flows, count, err := s.store.ListFlowsOutsideProjects(context.Background(), 10, 0, "AUTHENTICATION")
+
+	s.NoError(err)
+	s.Equal(1, count)
+	s.Len(flows, 1)
+}
+
+func (s *FlowStoreTestSuite) TestListFlowsOutsideProjectsReportsEitherQueryFailing() {
+	s.mockDBProvider.EXPECT().GetConfigDBClient().Return(s.mockDBClient, nil).Twice()
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryCountFlowsOutsideProjects, "test-deployment").
+		Return(nil, errors.New("count failed")).Once()
+	_, _, err := s.store.ListFlowsOutsideProjects(context.Background(), 10, 0, "")
+	s.ErrorContains(err, "failed to count the flows outside projects")
+
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryCountFlowsOutsideProjects, "test-deployment").
+		Return([]map[string]interface{}{{colCount: int64(1)}}, nil).Once()
+	s.mockDBClient.EXPECT().QueryContext(mock.Anything, queryListFlowsOutsideProjects, "test-deployment", 10, 0).
+		Return(nil, errors.New("list failed")).Once()
+	_, _, err = s.store.ListFlowsOutsideProjects(context.Background(), 10, 0, "")
+	s.ErrorContains(err, "failed to list the flows outside projects")
+}
+
+func (s *FlowStoreTestSuite) TestListFlowsOutsideProjectsQueriesLeaveOutProjectFlows() {
+	s.Contains(queryListFlowsOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.Contains(queryListFlowsOutsideProjectsWithType.Query, "PROJECT_ID IS NULL")
+	s.Contains(queryCountFlowsOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.Contains(queryCountFlowsOutsideProjectsWithType.Query, "PROJECT_ID IS NULL")
+}
+
 func (s *FlowStoreTestSuite) TestListFlowsByIDsNamesTheIDsAndTheType() {
 	query, args := buildListFlowsByIDsQuery([]string{"a", "b"}, "REGISTRATION", "dep")
 

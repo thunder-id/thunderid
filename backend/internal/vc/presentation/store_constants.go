@@ -65,4 +65,9 @@ var (
 		Query: `SELECT COUNT(*) AS total FROM "PRESENTATION_DEFINITION" ` +
 			`WHERE PROJECT_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+	queryListDefinitionSummariesOutsideProjects = dbmodel.DBQuery{
+		ID: "OVPQ-PD_MGT-11",
+		Query: `SELECT ID, HANDLE, OU_ID, PROJECT_ID, NAME, VCT, FORMAT ` +
+			`FROM "PRESENTATION_DEFINITION" WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $1`,
+	}
 )

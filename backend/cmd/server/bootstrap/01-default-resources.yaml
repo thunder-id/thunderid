@@ -5,12 +5,6 @@ name: Default
 description: Default organization unit
 logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=pavilion,colors=0"
 ---
-resource_type: project
-id: 01900000-0000-7000-8000-000000000002
-handle: default
-displayName: Default
-description: Default project
----
 resource_type: user_type
 id: 01900000-0000-7000-8000-000000000010
 category: user
@@ -216,7 +210,6 @@ resources:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000061
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Authentication Flow
 handle: default-flow
 flowType: AUTHENTICATION
@@ -382,7 +375,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000092
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Personal Agent Authentication Flow
 handle: default-personal-agent-auth-flow
 flowType: AUTHENTICATION
@@ -577,7 +569,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000093
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: User and Personal Assistant Registration Flow
 handle: user-and-personal-assistant-registration-flow
 flowType: REGISTRATION
@@ -986,7 +977,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000068
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Authentication Flow
 handle: console-app-flow
 flowType: AUTHENTICATION
@@ -1100,7 +1090,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000070
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Recovery Flow
 handle: console-app-flow
 flowType: RECOVERY
@@ -1297,7 +1286,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000006a
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Sign Out Flow
 handle: default-flow
 flowType: SIGNOUT
@@ -1355,7 +1343,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000067
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Recovery Flow
 handle: default-flow
 flowType: RECOVERY
@@ -1659,7 +1646,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000064
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Registration Flow
 handle: default-flow
 flowType: REGISTRATION
@@ -1902,7 +1888,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000069
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Registration Flow
 handle: console-app-flow
 flowType: REGISTRATION
@@ -2063,7 +2048,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000066
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Onboarding Flow
 handle: default-flow
 flowType: USER_ONBOARDING
@@ -2655,7 +2639,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000007b
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Onboarding Flow
 handle: default-agent-onboarding-flow
 flowType: ADMINISTRATION
@@ -2974,7 +2957,6 @@ nodes:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000071
 handle: acrylic-orange
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Acrylic Orange
 description: A vibrant theme with warm orange accents and translucent acrylic surfaces.
 theme:
@@ -3477,7 +3459,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000072
 handle: acrylic-purple
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Acrylic Purple
 description: A modern theme with bold purple accents and translucent acrylic surfaces.
 theme:
@@ -3980,7 +3961,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000073
 handle: classic
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Classic
 description: A timeless theme with warm accents and readable contrast for programming.
 theme:
@@ -4481,7 +4461,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000074
 handle: high-contrast
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: High Contrast
 description: A high contrast theme optimized for accessibility with bold colors and maximum readability.
 theme:
@@ -4982,7 +4961,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000075
 handle: pale-gray
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Pale Gray
 description: A minimalist theme with neutral charcoal and gray tones for a distraction-free interface.
 theme:
@@ -5485,7 +5463,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000076
 handle: pale-indigo
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Pale Indigo
 description: A soft theme with gentle indigo accents and clean neutral backgrounds.
 theme:
@@ -5990,7 +5967,6 @@ id: 01900000-0000-7000-8000-000000000078
 handle: centered
 displayName: Centered
 description: A centered card layout for authentication screens.
-projectId: 01900000-0000-7000-8000-000000000002
 layout: {}
 ---
 resource_type: application
@@ -5999,7 +5975,6 @@ name: Console
 description: Management application for ThunderID
 type: browser
 ouId: 01900000-0000-7000-8000-000000000001
-projectId: 01900000-0000-7000-8000-000000000002
 url: "{{ .PUBLIC_URL }}/console"
 logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=cube,colors=0"
 authFlowId: 01900000-0000-7000-8000-000000000068
@@ -6710,7 +6685,6 @@ translations:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000087
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Unlock Flow
 handle: default-user-unlock-flow
 flowType: ADMINISTRATION
@@ -6787,7 +6761,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000086
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Unlock Flow
 handle: default-agent-unlock-flow
 flowType: ADMINISTRATION
@@ -6844,7 +6817,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000088
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Suspend Flow
 handle: default-user-suspend-flow
 flowType: ADMINISTRATION
@@ -6957,7 +6929,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000089
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Unsuspend Flow
 handle: default-user-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7034,7 +7005,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000082
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Suspend Flow
 handle: default-agent-suspend-flow
 flowType: ADMINISTRATION
@@ -7147,7 +7117,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000083
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Unsuspend Flow
 handle: default-agent-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7204,7 +7173,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000084
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Application Suspend Flow
 handle: default-application-suspend-flow
 flowType: ADMINISTRATION
@@ -7317,7 +7285,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000085
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Application Unsuspend Flow
 handle: default-application-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7376,7 +7343,6 @@ id: 01900000-0000-7000-8000-0000000000a0
 channel: email
 handle: user-invite
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: User Invitation Email
 description: Sent to invite a new user to complete their registration.
 content:
@@ -7401,7 +7367,6 @@ id: 01900000-0000-7000-8000-0000000000b1
 channel: email
 handle: invitation
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Invitation Email
 description: Sent to invite a user into an organization unit through an invitation flow.
 content:
@@ -7426,7 +7391,6 @@ id: 01900000-0000-7000-8000-0000000000a1
 channel: sms
 handle: user-invite
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: User Invitation SMS
 description: Sent to invite a new user to complete their registration.
 content:
@@ -7437,7 +7401,6 @@ id: 01900000-0000-7000-8000-0000000000a2
 channel: email
 handle: self-registration
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Registration Invite Email
 description: Sent to complete a self-service registration.
 content:
@@ -7462,7 +7425,6 @@ id: 01900000-0000-7000-8000-0000000000a3
 channel: sms
 handle: self-registration
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Registration Invite SMS
 description: Sent to complete a self-service registration.
 content:
@@ -7473,7 +7435,6 @@ id: 01900000-0000-7000-8000-0000000000a4
 channel: email
 handle: magic-link
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Magic Link Sign-In Email
 description: Sent to let a user sign in through a secure link.
 content:
@@ -7499,7 +7460,6 @@ id: 01900000-0000-7000-8000-0000000000a5
 channel: email
 handle: password-recovery
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Password Recovery Email
 description: Sent to let a user reset their account password.
 content:
@@ -7532,7 +7492,6 @@ id: 01900000-0000-7000-8000-0000000000a6
 channel: email
 handle: ciba-notification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: CIBA Authentication Notification Email
 description: Sent to approve a backchannel authentication request.
 content:
@@ -7560,7 +7519,6 @@ id: 01900000-0000-7000-8000-0000000000a7
 channel: sms
 handle: ciba-notification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: CIBA Authentication Notification SMS
 description: Sent to approve a backchannel authentication request.
 content:
@@ -7571,7 +7529,6 @@ id: 01900000-0000-7000-8000-0000000000a8
 channel: email
 handle: otp
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Email OTP Verification
 description: Sent to verify a user's email address with a one-time passcode.
 content:
@@ -7597,7 +7554,6 @@ id: 01900000-0000-7000-8000-0000000000a9
 channel: sms
 handle: otp
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: SMS OTP Verification
 description: Sent to verify a user's phone number with a one-time passcode.
 content:
@@ -7608,7 +7564,6 @@ id: 01900000-0000-7000-8000-0000000000aa
 channel: email
 handle: authentication-method-locked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Temporarily Locked Email
 description: Sent when repeated failed sign-ins lock one sign-in method for a limited time.
 content:
@@ -7630,7 +7585,6 @@ id: 01900000-0000-7000-8000-0000000000ab
 channel: email
 handle: authentication-method-locked-permanent
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Locked Email
 description: Sent when repeated failed sign-ins lock one sign-in method until it is released.
 content:
@@ -7652,7 +7606,6 @@ id: 01900000-0000-7000-8000-0000000000ac
 channel: email
 handle: account-locked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Sign-in Temporarily Locked Email
 description: Sent when repeated failed sign-ins lock every sign-in method on the account for a limited time.
 content:
@@ -7674,7 +7627,6 @@ id: 01900000-0000-7000-8000-0000000000ad
 channel: email
 handle: account-locked-permanent
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Sign-in Locked Email
 description: Sent when repeated failed sign-ins lock every sign-in method on the account until it is released.
 content:
@@ -7696,7 +7648,6 @@ id: 01900000-0000-7000-8000-0000000000ae
 channel: email
 handle: account-suspended
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Suspended Email
 description: Sent when an administrator suspends an account.
 content:
@@ -7716,7 +7667,6 @@ id: 01900000-0000-7000-8000-0000000000af
 channel: email
 handle: account-unsuspended
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Suspension Lifted Email
 description: Sent when an administrator lifts a suspension. The account stays locked until it is recovered or unlocked.
 content:
@@ -7736,7 +7686,6 @@ id: 01900000-0000-7000-8000-0000000000b0
 channel: email
 handle: account-unlocked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Unlocked Email
 description: Sent when an administrator unlocks an account.
 content:
@@ -7755,7 +7704,6 @@ id: 01900000-0000-7000-8000-0000000000b2
 channel: email
 handle: self-email-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Email Verification Email
 description: Sent when a user asks to verify their own email address.
 content:
@@ -7780,7 +7728,6 @@ id: 01900000-0000-7000-8000-0000000000b3
 channel: email
 handle: admin-initiated-email-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Administrator Initiated Email Verification
 description: Sent when an administrator asks a user to verify their email address.
 content:
@@ -7805,7 +7752,6 @@ id: 01900000-0000-7000-8000-0000000000b4
 channel: email
 handle: admin-user-credential-reset
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Administrator Initiated User Credential Reset
 description: Sent when an administrator asks a user to set a new sign-in credential.
 content:
@@ -7836,7 +7782,6 @@ id: 01900000-0000-7000-8000-0000000000b6
 channel: email
 handle: agent-owner-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Agent Owner Verification Email
 description: Sent when an administrator asks an agent's external owner to verify their email address.
 content:
@@ -7861,7 +7806,6 @@ id: 01900000-0000-7000-8000-0000000000b7
 channel: sms
 handle: agent-owner-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Agent Owner Verification SMS
 description: Sent when an administrator asks an agent's external owner to verify their mobile number.
 content:
@@ -7870,7 +7814,6 @@ content:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008a
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Device Grant Flow
 handle: default-device-grant-flow
 flowType: DEVICE_GRANT
@@ -7959,7 +7902,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008b
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Self Attribute Verification Flow
 handle: default-self-attribute-verification-flow
 flowType: SELF
@@ -8232,7 +8174,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008c
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Admin Attribute Verification Flow
 handle: default-admin-attribute-verification-flow
 flowType: ADMIN_INITIATED
@@ -8437,7 +8378,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008d
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Admin User Credential Reset Flow
 handle: default-admin-user-credential-reset-flow
 flowType: ADMIN_INITIATED
@@ -8669,7 +8609,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000094
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Admin Agent Owner Verification Flow
 handle: default-admin-agent-owner-verification-flow
 flowType: ADMIN_INITIATED

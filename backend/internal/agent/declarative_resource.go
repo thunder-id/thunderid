@@ -80,12 +80,30 @@ func (e *agentExporter) GetParameterizerType() string {
 // GetAllResourceIDs returns IDs of all mutable (non-declarative) agents.
 // In composite mode declarative agents are excluded so they are not re-exported.
 func (e *agentExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return mutableAgentIDs(func(limit, offset int) (*model.AgentListResponse, *tidcommon.ServiceError) {
+		return e.service.GetAgentList(ctx, limit, offset, nil, false)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's agents, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *agentExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return mutableAgentIDs(func(limit, offset int) (*model.AgentListResponse, *tidcommon.ServiceError) {
+		return e.service.GetAgentListByProject(ctx, projectID, limit, offset, nil, false)
+	})
+}
+
+// mutableAgentIDs pages through an agent list and returns the IDs of its database-backed agents.
+func mutableAgentIDs(
+	list func(limit, offset int) (*model.AgentListResponse, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
 	ids := []string{}
 
 	for {
-		agents, err := e.service.GetAgentList(ctx, limit, offset, nil, false)
+		agents, err := list(limit, offset)
 		if err != nil {
 			return nil, err
 		}
@@ -103,6 +121,14 @@ func (e *agentExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidco
 	}
 
 	return ids, nil
+}
+
+// GetResourceProjectID returns the project an exported agent belongs to.
+func (e *agentExporter) GetResourceProjectID(resource interface{}) string {
+	if a, ok := resource.(*model.AgentGetResponse); ok {
+		return a.ProjectID
+	}
+	return ""
 }
 
 // GetResourceByID retrieves an agent by its ID for export.

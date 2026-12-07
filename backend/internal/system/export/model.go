@@ -28,6 +28,8 @@ type ExportRequest struct {
 	PresentationDefinitions  []string `json:"presentationDefinitions,omitempty"`
 	NotificationTemplates    []string `json:"notificationTemplates,omitempty"`
 
+	ProjectID string `json:"projectId,omitempty"`
+
 	Options *ExportOptions `json:"options,omitempty"`
 }
 

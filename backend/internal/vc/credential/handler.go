@@ -44,8 +44,8 @@ func (h *configurationHandler) HandleCreate(w http.ResponseWriter, r *http.Reque
 	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusCreated, toResponse(*created))
 }
 
-// HandleList returns a minimal summary of all credential configurations, or of a project's when the projectId
-// query parameter names one.
+// HandleList returns a minimal summary of the credential configurations for the organization view, or of a
+// project's when the projectId query parameter names one.
 func (h *configurationHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	var summaries []CredentialConfigurationList
 	var svcErr *tidcommon.ServiceError
@@ -53,7 +53,12 @@ func (h *configurationHandler) HandleList(w http.ResponseWriter, r *http.Request
 		summaries, svcErr = h.service.ListCredentialConfigurationSummariesByProject(r.Context(),
 			sysutils.SanitizeString(query.Get(projectIDQueryParam)))
 	} else {
-		summaries, svcErr = h.service.ListCredentialConfigurationSummaries(r.Context())
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			writeConfigurationError(r.Context(), w, &ErrorInvalidIncludeAll)
+			return
+		}
+		summaries, svcErr = h.service.ListOrganizationCredentialConfigurationSummaries(r.Context(), includeAll)
 	}
 	if svcErr != nil {
 		writeConfigurationError(r.Context(), w, svcErr)

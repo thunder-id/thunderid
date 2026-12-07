@@ -60,12 +60,37 @@ func (e *roleExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all role IDs from the database store.
 // In composite mode, this excludes declarative (YAML-based) roles.
 func (e *roleExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.mutableRoleIDs(ctx, func(limit, offset int) (*RoleList, *tidcommon.ServiceError) {
+		return e.service.GetRoleList(ctx, limit, offset, nil)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's roles, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *roleExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.mutableRoleIDs(ctx, func(limit, offset int) (*RoleList, *tidcommon.ServiceError) {
+		return e.service.GetRoleListByProject(ctx, projectID, limit, offset, nil)
+	})
+}
+
+// GetResourceProjectID returns the project an exported role belongs to.
+func (e *roleExporter) GetResourceProjectID(resource interface{}) string {
+	if role, ok := resource.(*roleDeclarativeResource); ok {
+		return role.ProjectID
+	}
+	return ""
+}
+
+// mutableRoleIDs pages through a role list and returns the IDs of its database-backed roles.
+func (e *roleExporter) mutableRoleIDs(ctx context.Context,
+	list func(limit, offset int) (*RoleList, *tidcommon.ServiceError)) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
 	ids := []string{}
 
 	for {
-		roles, err := e.service.GetRoleList(ctx, limit, offset, nil)
+		roles, err := list(limit, offset)
 		if err != nil {
 			return nil, err
 		}

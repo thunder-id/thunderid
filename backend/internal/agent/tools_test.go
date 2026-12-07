@@ -247,8 +247,9 @@ func (s *AgentToolsTestSuite) TestListAgents() {
 	}}}
 
 	s.Run("by name", func() {
-		s.agents.On("GetAgentList", mock.Anything, mock.Anything, 0,
-			map[string]interface{}{"name": "support-agent"}, true).Return(page, (*tidcommon.ServiceError)(nil)).Once()
+		s.agents.On("GetOrganizationAgentList", mock.Anything, mock.Anything, 0,
+			map[string]interface{}{"name": "support-agent"}, true, false).
+			Return(page, (*tidcommon.ServiceError)(nil)).Once()
 		var out agentListMCPResponse
 		s.structured(s.call("list_agents", map[string]any{"name": "support-agent"}), &out)
 		s.Equal(1, out.TotalResults)
@@ -312,9 +313,15 @@ func (s *AgentToolsTestSuite) TestListAgents() {
 			"failed to list agents")
 	})
 
+	s.Run("every agent, the ones of projects too", func() {
+		s.agents.On("GetOrganizationAgentList", mock.Anything, mock.Anything, 0, map[string]interface{}{}, true,
+			true).Return(&model.AgentListResponse{}, (*tidcommon.ServiceError)(nil)).Once()
+		s.False(s.call("list_agents", map[string]any{"includeAll": true}).IsError)
+	})
+
 	s.Run("service error", func() {
-		s.agents.On("GetAgentList", mock.Anything, mock.Anything, 0, map[string]interface{}{}, true).
-			Return((*model.AgentListResponse)(nil), &ErrorInvalidLimit).Once()
+		s.agents.On("GetOrganizationAgentList", mock.Anything, mock.Anything, 0, map[string]interface{}{}, true,
+			false).Return((*model.AgentListResponse)(nil), &ErrorInvalidLimit).Once()
 		s.Contains(s.errorText(s.call("list_agents", map[string]any{})), "failed to list agents")
 	})
 }

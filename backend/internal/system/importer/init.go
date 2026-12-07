@@ -64,6 +64,7 @@ func Initialize(
 	authorizationDetailService authzdetailmgt.AuthorizationDetailMgtServiceInterface,
 	httpConnectionService connection.HTTPConnectionWriterInterface,
 	projectService ProjectAdapter,
+	projectsRequired bool,
 	references *secretresolver.Resolver,
 	bus eventbus.EventBusInterface,
 ) (ImportServiceInterface, error) {
@@ -100,6 +101,7 @@ func Initialize(
 	service.(*importService).authorizationDetailTypeService = authorizationDetailService
 	service.(*importService).httpConnectionService = httpConnectionService
 	service.(*importService).projectService = projectService
+	service.(*importService).projectsRequired = projectsRequired
 	service.(*importService).managed = managedresource.GetStore()
 	importHandler := newImportHandler(service)
 

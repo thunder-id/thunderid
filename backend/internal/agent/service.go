@@ -59,6 +59,10 @@ type AgentServiceInterface interface {
 		*tidcommon.ServiceError)
 	GetAgentList(ctx context.Context, limit, offset int, filters map[string]interface{},
 		includeDisplay bool) (*model.AgentListResponse, *tidcommon.ServiceError)
+	// GetOrganizationAgentList lists the agents for the organization view. Where projects are optional it leaves out
+	// the agents of a project unless includeAll is set.
+	GetOrganizationAgentList(ctx context.Context, limit, offset int, filters map[string]interface{},
+		includeDisplay, includeAll bool) (*model.AgentListResponse, *tidcommon.ServiceError)
 	GetAgentListByProject(ctx context.Context, projectID string, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*model.AgentListResponse, *tidcommon.ServiceError)
 	GetAgentListByOwner(ctx context.Context, ownerID string, limit, offset int,
@@ -96,7 +100,8 @@ type AgentServiceInterface interface {
 
 // projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 type agentService struct {
@@ -165,7 +170,6 @@ func newAgentService(
 		transactioner:        transactioner,
 		observabilitySvc:     observabilitySvc,
 		projectValidator:     projectValidator,
-		projectRequired:      projectValidator != nil && projectscope.ProjectRequired(security.ResourceTypeAgent),
 		bus:                  bus,
 		revoker:              revoker,
 		resolveLifetime:      artifactLifetime,
@@ -847,6 +851,24 @@ func (s *agentService) sharedReadOU(ctx context.Context, agentID, ownerOUID stri
 func (s *agentService) GetAgentList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay bool) (
 	*model.AgentListResponse, *tidcommon.ServiceError) {
+	return s.listAgents(ctx, limit, offset, filters, includeDisplay, false, "")
+}
+
+// GetOrganizationAgentList returns the agents for the organization view. Where projects are optional, the
+// organization-wide listing leaves out the agents of a project unless includeAll is set. An organization unit filter,
+// or a caller limited to some organization units, lists what those units hold as GetAgentList does.
+func (s *agentService) GetOrganizationAgentList(ctx context.Context, limit, offset int,
+	filters map[string]interface{}, includeDisplay, includeAll bool) (
+	*model.AgentListResponse, *tidcommon.ServiceError) {
+	excludeProjects := !includeAll && s.projectValidator != nil && !s.projectRequired
+	return s.listAgents(ctx, limit, offset, filters, includeDisplay, excludeProjects,
+		sysutils.IncludeAllQueryParam(includeAll))
+}
+
+// listAgents lists agents as GetAgentList does, leaving the agents of a project out of the organization-wide
+// listing when excludeProjects is set, and adding extraQuery to the pagination links.
+func (s *agentService) listAgents(ctx context.Context, limit, offset int, filters map[string]interface{},
+	includeDisplay, excludeProjects bool, extraQuery string) (*model.AgentListResponse, *tidcommon.ServiceError) {
 	if svcErr := validatePaginationParams(limit, offset); svcErr != nil {
 		return nil, svcErr
 	}
@@ -854,7 +876,7 @@ func (s *agentService) GetAgentList(ctx context.Context, limit, offset int,
 		limit = 30
 	}
 
-	listQuery := sysutils.FilterQueryParam(filters) + sysutils.DisplayQueryParam(includeDisplay)
+	listQuery := sysutils.FilterQueryParam(filters) + sysutils.DisplayQueryParam(includeDisplay) + extraQuery
 	ouID, filters, err := filter.SplitOUIDFilter(filters)
 	if err != nil {
 		return nil, &ErrorInvalidFilter
@@ -879,7 +901,7 @@ func (s *agentService) GetAgentList(ctx context.Context, limit, offset int,
 
 	// Unfiltered path: system-level caller — return all agents.
 	if accessible.AllAllowed {
-		return s.listAllAgents(ctx, limit, offset, filters, includeDisplay, listQuery)
+		return s.listAllAgents(ctx, limit, offset, filters, includeDisplay, excludeProjects, listQuery)
 	}
 
 	// A caller that may list one organization unit lists what that unit sees: the agents it owns, then the
@@ -1064,17 +1086,31 @@ func (s *agentService) listAgentsInOU(ctx context.Context, ouID string, limit, o
 		page.TotalResults, limit, offset, includeDisplay, listQuery), nil
 }
 
-// listAllAgents retrieves agents without OU filtering.
+// listAllAgents retrieves agents without OU filtering, leaving out the agents of projects when
+// excludeProjects is set.
 func (s *agentService) listAllAgents(ctx context.Context, limit, offset int,
-	filters map[string]interface{}, includeDisplay bool, listQuery string) (
+	filters map[string]interface{}, includeDisplay, excludeProjects bool, listQuery string) (
 	*model.AgentListResponse, *tidcommon.ServiceError) {
-	totalCount, err := s.entityService.GetEntityListCount(ctx, providers.EntityCategoryAgent, filters)
+	var totalCount int
+	var err error
+	if excludeProjects {
+		totalCount, err = s.entityService.GetEntityListCountOutsideProjects(
+			ctx, providers.EntityCategoryAgent, filters)
+	} else {
+		totalCount, err = s.entityService.GetEntityListCount(ctx, providers.EntityCategoryAgent, filters)
+	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to get agent list count", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	entities, err := s.entityService.GetEntityList(ctx, providers.EntityCategoryAgent, limit, offset, filters)
+	var entities []providers.Entity
+	if excludeProjects {
+		entities, err = s.entityService.GetEntityListOutsideProjects(
+			ctx, providers.EntityCategoryAgent, limit, offset, filters)
+	} else {
+		entities, err = s.entityService.GetEntityList(ctx, providers.EntityCategoryAgent, limit, offset, filters)
+	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to get agent list", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -2393,6 +2429,7 @@ func (s *agentService) checkProjectGiven(projectID string) *tidcommon.ServiceErr
 // validateProjectOU checks that an agent's organization unit belongs to its project. It returns
 // ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
 // outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -2400,7 +2437,7 @@ func (s *agentService) validateProjectOU(ctx context.Context, projectID, ouID st
 	if s.projectValidator == nil {
 		return nil
 	}
-	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeAgent)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -2408,6 +2445,8 @@ func (s *agentService) validateProjectOU(ctx context.Context, projectID, ouID st
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}
@@ -2438,13 +2477,14 @@ func (s *agentService) resolveUpdateOUID(
 		}
 	}
 	// A project checks that the agent stays in it; it never moves the agent on its own. An update that
-	// names no project keeps the agent in its project.
+	// names no project keeps the agent in its project. The project is checked only when the agent moves,
+	// so a project that has stopped managing agents keeps the ones it has.
 	projectID := req.ProjectID
 	if projectID == "" {
 		projectID = existingProjectID
 	}
-	if projectID == "" {
-		return ouID, "", nil
+	if projectID == "" || (projectID == existingProjectID && ouID == existingOUID) {
+		return ouID, projectID, nil
 	}
 	if svcErr := s.validateProjectOU(ctx, projectID, ouID); svcErr != nil {
 		return "", "", svcErr

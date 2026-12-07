@@ -238,6 +238,35 @@ func (e *notificationTemplateExporter) GetParameterizerType() string {
 
 // GetAllResourceIDs returns every mutable template id across all channels, for wildcard export.
 func (e *notificationTemplateExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.mutableTemplateIDs(ctx, func(channel ChannelType, limit, offset int) (
+		*TemplateListResponse, *tidcommon.ServiceError) {
+		return e.service.ListTemplates(ctx, channel, limit, offset)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's templates across all channels, leaving out
+// declarative ones as GetAllResourceIDs does.
+func (e *notificationTemplateExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.mutableTemplateIDs(ctx, func(channel ChannelType, limit, offset int) (
+		*TemplateListResponse, *tidcommon.ServiceError) {
+		return e.service.ListTemplatesByProject(ctx, channel, projectID, limit, offset)
+	})
+}
+
+// GetResourceProjectID returns the project an exported template belongs to.
+func (e *notificationTemplateExporter) GetResourceProjectID(resource interface{}) string {
+	if declared, ok := resource.(*declaredNotificationTemplate); ok {
+		return declared.ProjectID
+	}
+	return ""
+}
+
+// mutableTemplateIDs pages through a template list of every channel and returns the IDs of its
+// database-backed templates.
+func (e *notificationTemplateExporter) mutableTemplateIDs(ctx context.Context,
+	listPage func(channel ChannelType, limit, offset int) (*TemplateListResponse, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	ids := []string{}
 	limit := serverconst.MaxPageSize
 	// Iterate channels in a fixed order: map iteration is random, and gateway Capture hashes the
@@ -245,7 +274,7 @@ func (e *notificationTemplateExporter) GetAllResourceIDs(ctx context.Context) ([
 	for _, channel := range sortedChannels() {
 		offset := 0
 		for {
-			list, svcErr := e.service.ListTemplates(ctx, channel, limit, offset)
+			list, svcErr := listPage(channel, limit, offset)
 			if svcErr != nil {
 				return nil, svcErr
 			}

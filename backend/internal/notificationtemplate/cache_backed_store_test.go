@@ -347,3 +347,22 @@ func (s *CacheBackedStoreTestSuite) TestCountTemplatesByProject_Delegates() {
 	s.Equal(3, n)
 	s.mockStore.AssertExpectations(s.T())
 }
+
+func (s *CacheBackedStoreTestSuite) TestListTemplatesOutsideProjects_Delegates() {
+	s.mockStore.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, 10, 0).
+		Return([]templateDAO{emailDAO("t1", "A")}, nil).Once()
+
+	out, err := s.store.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 10, 0)
+	s.NoError(err)
+	s.Len(out, 1)
+	s.mockStore.AssertExpectations(s.T())
+}
+
+func (s *CacheBackedStoreTestSuite) TestCountTemplatesOutsideProjects_Delegates() {
+	s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(3, nil).Once()
+
+	n, err := s.store.CountTemplatesOutsideProjects(s.ctx, ChannelTypeEmail)
+	s.NoError(err)
+	s.Equal(3, n)
+	s.mockStore.AssertExpectations(s.T())
+}

@@ -479,3 +479,38 @@ func (suite *CompositeThemeStoreTestSuite) TestThemesByProject_Errors() {
 	_, err = suite.store.GetThemeListCountByProject(testCtx(), "broken")
 	suite.Error(err)
 }
+
+// The themes in no project come from both stores, the file store's first.
+func (suite *CompositeThemeStoreTestSuite) TestThemesOutsideProjects() {
+	suite.mockDBStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockFileStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockDBStore.On("GetThemeListOutsideProjects", testCtx(), 1, 0).
+		Return([]Theme{{ID: "db-theme"}}, nil)
+	suite.mockFileStore.On("GetThemeListOutsideProjects", testCtx(), 1, 0).
+		Return([]Theme{{ID: "file-theme"}}, nil)
+
+	count, err := suite.store.GetThemeListCountOutsideProjects(testCtx())
+	suite.NoError(err)
+	suite.Equal(2, count)
+
+	themes, err := suite.store.GetThemeListOutsideProjects(testCtx(), 10, 0)
+	suite.NoError(err)
+	suite.Require().Len(themes, 2)
+	suite.Equal("file-theme", themes[0].ID)
+	suite.True(themes[0].IsReadOnly)
+	suite.Equal("db-theme", themes[1].ID)
+	suite.False(themes[1].IsReadOnly)
+}
+
+func (suite *CompositeThemeStoreTestSuite) TestThemesOutsideProjects_Errors() {
+	suite.mockDBStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(1001, nil).Once()
+	suite.mockFileStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(0, nil).Once()
+	_, err := suite.store.GetThemeListOutsideProjects(testCtx(), 10, 0)
+	suite.Equal(errResultLimitExceededInCompositeMode, err)
+
+	suite.mockDBStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(0, errors.New("db error"))
+	_, err = suite.store.GetThemeListOutsideProjects(testCtx(), 10, 0)
+	suite.Error(err)
+	_, err = suite.store.GetThemeListCountOutsideProjects(testCtx())
+	suite.Error(err)
+}

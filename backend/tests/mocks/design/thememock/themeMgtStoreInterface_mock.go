@@ -513,6 +513,140 @@ func (_c *themeMgtStoreInterfaceMock_GetThemeListCountByProject_Call) RunAndRetu
 	return _c
 }
 
+// GetThemeListCountOutsideProjects provides a mock function for the type themeMgtStoreInterfaceMock
+func (_mock *themeMgtStoreInterfaceMock) GetThemeListCountOutsideProjects(ctx context.Context) (int, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetThemeListCountOutsideProjects")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetThemeListCountOutsideProjects'
+type themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetThemeListCountOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *themeMgtStoreInterfaceMock_Expecter) GetThemeListCountOutsideProjects(ctx any) *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call {
+	return &themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call{Call: _e.mock.On("GetThemeListCountOutsideProjects", ctx)}
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call) Run(run func(ctx context.Context)) *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call) Return(n int, err error) *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *themeMgtStoreInterfaceMock_GetThemeListCountOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetThemeListOutsideProjects provides a mock function for the type themeMgtStoreInterfaceMock
+func (_mock *themeMgtStoreInterfaceMock) GetThemeListOutsideProjects(ctx context.Context, limit int, offset int) ([]thememgt.Theme, error) {
+	ret := _mock.Called(ctx, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetThemeListOutsideProjects")
+	}
+
+	var r0 []thememgt.Theme
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) ([]thememgt.Theme, error)); ok {
+		return returnFunc(ctx, limit, offset)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) []thememgt.Theme); ok {
+		r0 = returnFunc(ctx, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]thememgt.Theme)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int) error); ok {
+		r1 = returnFunc(ctx, limit, offset)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetThemeListOutsideProjects'
+type themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetThemeListOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+func (_e *themeMgtStoreInterfaceMock_Expecter) GetThemeListOutsideProjects(ctx any, limit any, offset any) *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call {
+	return &themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call{Call: _e.mock.On("GetThemeListOutsideProjects", ctx, limit, offset)}
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call) Run(run func(ctx context.Context, limit int, offset int)) *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call) Return(themes []thememgt.Theme, err error) *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call {
+	_c.Call.Return(themes, err)
+	return _c
+}
+
+func (_c *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int) ([]thememgt.Theme, error)) *themeMgtStoreInterfaceMock_GetThemeListOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IsThemeDeclarative provides a mock function for the type themeMgtStoreInterfaceMock
 func (_mock *themeMgtStoreInterfaceMock) IsThemeDeclarative(ctx context.Context, id string) bool {
 	ret := _mock.Called(ctx, id)

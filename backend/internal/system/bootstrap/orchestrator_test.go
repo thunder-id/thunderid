@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	"github.com/thunder-id/thunderid/internal/system/importer"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -137,5 +140,28 @@ func TestRun_PropagatesServiceError(t *testing.T) {
 
 	if err := Run(context.Background(), stub, Options{DefaultsDir: dir}); err == nil {
 		t.Fatal("expected Run to fail when the import service returns an error")
+	}
+}
+
+// The bootstrap creates its resources in the default project only when asked to.
+func TestRun_DefaultProject(t *testing.T) {
+	for name, required := range map[string]bool{"required": true, "optional": false} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeFile(t, dir, "a.yaml", testBundle)
+			stub := &stubImportService{response: okResponse(5)}
+
+			opts := Options{DefaultsDir: dir, PlaceInDefaultProject: required}
+			require.NoError(t, Run(context.Background(), stub, opts))
+
+			docs := documentsByID(t, stub.lastRequest.Content)
+			_, hasDefault := docs["01900000-0000-7000-8000-000000000002"]
+			assert.Equal(t, required, hasDefault)
+			if required {
+				assert.Equal(t, "01900000-0000-7000-8000-000000000002", docs["flow-1"][projectIDField])
+			} else {
+				assert.Empty(t, docs["flow-1"][projectIDField])
+			}
+		})
 	}
 }

@@ -48,6 +48,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/user"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 
@@ -2433,35 +2434,47 @@ func newFlowImportService(flowSvc *fakeFlowService) ImportServiceInterface {
 		discardingBus{})
 }
 
-// A dry run takes a project the same import creates as there, as the real import finds it; a project it does not
-// create is refused.
+// A dry run takes a project the same import creates as there, as the real import finds it, and refuses the flow as
+// the real import would when the project would not manage flows; a project it does not create is refused.
 func TestImportResources_FlowDryRunTakesAPlannedProject(t *testing.T) {
-	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n"
-	flow := "resource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
+	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n"
+	flow := "---\nresource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
 		"ouId: ou-1\nprojectId: project-1\nnodes: []\n"
 	for name, tc := range map[string]struct {
-		content string
-		status  string
+		content          string
+		projectsRequired bool
+		status           string
+		code             string
 	}{
-		"planned":     {project + flow, statusSuccess},
-		"not planned": {flow, statusFailed},
+		"planned managing flows": {project + "managedTypes:\n  - flow\n" + flow, false, statusSuccess, ""},
+		"planned managing other types": {project + "managedTypes:\n  - app\n" + flow, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing nothing where projects are optional": {project + flow, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing everything where projects are required": {project + flow, true, statusSuccess, ""},
+		"not planned": {flow[len("---\n"):], false, statusFailed, flowmgt.ErrorInvalidProject.Code},
 	} {
 		flowSvc := &fakeFlowService{missingProject: true,
 			byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{}}
 		svc := newImportServiceWithProjects(nil, &fakeProjectService{})
 		svc.(*importService).flowService = flowSvc
+		svc.(*importService).projectsRequired = tc.projectsRequired
 
 		resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: tc.content, DryRun: true})
 
 		require.Nil(t, err, name)
-		assert.Equal(t, tc.status, resp.Results[len(resp.Results)-1].Status, name)
+		last := resp.Results[len(resp.Results)-1]
+		assert.Equal(t, resourceTypeFlow, last.ResourceType, name)
+		assert.Equal(t, tc.status, last.Status, name)
+		assert.Equal(t, tc.code, last.Code, name)
 		assert.Empty(t, flowSvc.created, name)
 	}
 }
 
 // A flow that names only a planned project is owned by the system unit, as the real import resolves it.
 func TestImportResources_FlowDryRunTakesSystemUnitForAPlannedProjectOnlyFlow(t *testing.T) {
-	content := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n" +
+	content := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n" +
+		"managedTypes:\n  - flow\n---\n" +
 		"resource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
 		"projectId: project-1\nnodes: []\n"
 	flowSvc := &fakeFlowService{missingProject: true,
@@ -6730,21 +6743,31 @@ func TestImportAuthorizationDetailType_DryRunCreateIgnoresTheStoredType(t *testi
 	assert.Empty(t, adtSvc.validated[0].ID)
 }
 
-// A dry run takes a project the same import creates as there, as the real import finds it; a project it does not
+// A dry run takes a project the same import creates as there, as the real import finds it, and refuses the type as
+// the real import would when the project would not manage authorization details types; a project it does not
 // create is refused as before.
 func TestImportAuthorizationDetailType_DryRunTakesAPlannedProject(t *testing.T) {
 	withAuthorizationDetailTypeStore(t, "")
-	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n"
+	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n"
+	adt := "---\n" + authorizationDetailTypeDocument + "projectId: project-1\n"
 	for name, tc := range map[string]struct {
-		content string
-		status  string
+		content          string
+		projectsRequired bool
+		status           string
+		code             string
 	}{
-		"planned":     {project + authorizationDetailTypeDocument + "projectId: project-1\n", statusSuccess},
-		"not planned": {authorizationDetailTypeDocument + "projectId: project-1\n", statusFailed},
+		"planned managing the type": {project + "managedTypes:\n  - authzdetail\n" + adt, false, statusSuccess, ""},
+		"planned managing other types": {project + "managedTypes:\n  - flow\n" + adt, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing nothing where projects are optional": {project + adt, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing everything where projects are required": {project + adt, true, statusSuccess, ""},
+		"not planned": {adt[len("---\n"):], false, statusFailed, authzdetailmgt.ErrorInvalidProject.Code},
 	} {
 		adtSvc := &fakeAuthorizationDetailTypeService{validateErr: &authzdetailmgt.ErrorInvalidProject}
 		svc := newImportServiceWithProjects(nil, &fakeProjectService{})
 		svc.(*importService).authorizationDetailTypeService = adtSvc
+		svc.(*importService).projectsRequired = tc.projectsRequired
 
 		resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: tc.content, DryRun: true})
 
@@ -6752,6 +6775,7 @@ func TestImportAuthorizationDetailType_DryRunTakesAPlannedProject(t *testing.T) 
 		last := resp.Results[len(resp.Results)-1]
 		assert.Equal(t, resourceTypeAuthorizationDetailType, last.ResourceType, name)
 		assert.Equal(t, tc.status, last.Status, name)
+		assert.Equal(t, tc.code, last.Code, name)
 		assert.Empty(t, adtSvc.created, name)
 	}
 }
@@ -7299,7 +7323,7 @@ func (f *fakeProjectService) ProjectExists(_ context.Context, id string) (bool, 
 }
 
 func (f *fakeProjectService) ImportProject(_ context.Context, id, handle, displayName,
-	description string, upsert bool) (bool, *tidcommon.ServiceError) {
+	description string, managedTypes []string, upsert bool) (bool, *tidcommon.ServiceError) {
 	if f.importErr != nil {
 		return false, f.importErr
 	}
@@ -7308,7 +7332,7 @@ func (f *fakeProjectService) ImportProject(_ context.Context, id, handle, displa
 		f.projects = map[string]projectDocument{}
 	}
 	f.projects[id] = projectDocument{
-		ID: id, Handle: handle, DisplayName: displayName, Description: description,
+		ID: id, Handle: handle, DisplayName: displayName, Description: description, ManagedTypes: managedTypes,
 	}
 	f.imported = append(f.imported, id)
 	f.upserts = append(f.upserts, upsert)
@@ -7321,6 +7345,21 @@ func newImportServiceWithProjects(ouSvc *fakeOUService, projectSvc *fakeProjectS
 		discardingBus{})
 	svc.(*importService).projectService = projectSvc
 	return svc
+}
+
+// A declared project brings the resource types it manages.
+func TestImportResources_ProjectBringsItsManagedTypes(t *testing.T) {
+	projectSvc := &fakeProjectService{}
+	content := "resource_type: project\nid: project-1\nhandle: default\ndisplayName: Default\n" +
+		"managedTypes:\n  - app\n  - flow\n"
+
+	resp, err := newImportServiceWithProjects(nil, projectSvc).ImportResources(context.Background(),
+		&ImportRequest{Content: content})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, []string{"app", "flow"}, projectSvc.projects["project-1"].ManagedTypes)
 }
 
 func TestImportResources_RootOrganizationUnitIsImportedWithoutAProject(t *testing.T) {

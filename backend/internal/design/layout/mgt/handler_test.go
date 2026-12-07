@@ -33,6 +33,7 @@ func TestLayoutHandlerTestSuite(t *testing.T) {
 type mockLayoutService struct {
 	getLayoutListFunc   func(limit, offset int) (*LayoutList, *tidcommon.ServiceError)
 	getByProjectFunc    func(projectID string, limit, offset int) (*LayoutList, *tidcommon.ServiceError)
+	getOrgListFunc      func(limit, offset int, includeAll bool) (*LayoutList, *tidcommon.ServiceError)
 	createLayoutFunc    func(layout CreateLayoutRequestWithID) (*Layout, *tidcommon.ServiceError)
 	getLayoutFunc       func(id string) (*Layout, *tidcommon.ServiceError)
 	updateLayoutFunc    func(id string, layout UpdateLayoutRequest) (*Layout, *tidcommon.ServiceError)
@@ -45,6 +46,11 @@ type mockLayoutService struct {
 func (m *mockLayoutService) GetLayoutList(
 	_ context.Context, limit, offset int) (*LayoutList, *tidcommon.ServiceError) {
 	return m.getLayoutListFunc(limit, offset)
+}
+
+func (m *mockLayoutService) GetOrganizationLayoutList(
+	_ context.Context, limit, offset int, includeAll bool) (*LayoutList, *tidcommon.ServiceError) {
+	return m.getOrgListFunc(limit, offset, includeAll)
 }
 
 func (m *mockLayoutService) GetLayoutListByProject(
@@ -100,7 +106,7 @@ func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_Success() {
 	}
 
 	mockSvc := &mockLayoutService{
-		getLayoutListFunc: func(limit, offset int) (*LayoutList, *tidcommon.ServiceError) {
+		getOrgListFunc: func(limit, offset int, _ bool) (*LayoutList, *tidcommon.ServiceError) {
 			return layoutList, nil
 		},
 	}
@@ -145,7 +151,7 @@ func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_InvalidOffset()
 // Test HandleLayoutListRequest - Service error
 func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_ServiceError() {
 	mockSvc := &mockLayoutService{
-		getLayoutListFunc: func(limit, offset int) (*LayoutList, *tidcommon.ServiceError) {
+		getOrgListFunc: func(limit, offset int, _ bool) (*LayoutList, *tidcommon.ServiceError) {
 			return nil, &tidcommon.InternalServerError
 		},
 	}
@@ -529,6 +535,41 @@ func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_ByProject() {
 	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
 	suite.Require().Len(response.Layouts, 1)
 	suite.Equal("proj-1", response.Layouts[0].ProjectID)
+}
+
+// A list without a projectId passes includeAll to the organization listing, false when it is absent.
+func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_IncludeAll() {
+	for url, want := range map[string]bool{
+		"/design/layouts":                  false,
+		"/design/layouts?includeAll=true":  true,
+		"/design/layouts?includeAll=false": false,
+	} {
+		var gotIncludeAll *bool
+		mockSvc := &mockLayoutService{
+			getOrgListFunc: func(limit, offset int, includeAll bool) (*LayoutList, *tidcommon.ServiceError) {
+				gotIncludeAll = &includeAll
+				return &LayoutList{Layouts: []Layout{}, Links: []Link{}}, nil
+			},
+		}
+		w := httptest.NewRecorder()
+
+		newLayoutMgtHandler(mockSvc).HandleLayoutListRequest(w, httptest.NewRequest(http.MethodGet, url, nil))
+
+		suite.Equal(http.StatusOK, w.Code, url)
+		suite.Require().NotNil(gotIncludeAll, url)
+		suite.Equal(want, *gotIncludeAll, url)
+	}
+}
+
+// An includeAll value that is not a boolean fails the list before it reaches the service.
+func (suite *LayoutHandlerTestSuite) TestHandleLayoutListRequest_InvalidIncludeAll() {
+	w := httptest.NewRecorder()
+
+	newLayoutMgtHandler(&mockLayoutService{}).HandleLayoutListRequest(w,
+		httptest.NewRequest(http.MethodGet, "/design/layouts?includeAll=maybe", nil))
+
+	suite.Equal(http.StatusBadRequest, w.Code)
+	suite.Contains(w.Body.String(), ErrorInvalidIncludeAll.Code)
 }
 
 func (suite *LayoutHandlerTestSuite) TestHandleLayoutPostRequest_WithProject() {

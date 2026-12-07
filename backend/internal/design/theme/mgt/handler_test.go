@@ -34,6 +34,7 @@ func TestThemeHandlerTestSuite(t *testing.T) {
 type mockThemeService struct {
 	getThemeListFunc          func(limit, offset int) (*ThemeList, *tidcommon.ServiceError)
 	getThemeListByProjectFunc func(projectID string, limit, offset int) (*ThemeList, *tidcommon.ServiceError)
+	getOrgThemeListFunc       func(limit, offset int, includeAll bool) (*ThemeList, *tidcommon.ServiceError)
 	createThemeFunc           func(theme CreateThemeRequestWithID) (*Theme, *tidcommon.ServiceError)
 	getThemeFunc              func(id string) (*Theme, *tidcommon.ServiceError)
 	updateThemeFunc           func(id string, theme UpdateThemeRequest) (*Theme, *tidcommon.ServiceError)
@@ -45,6 +46,11 @@ type mockThemeService struct {
 
 func (m *mockThemeService) GetThemeList(_ context.Context, limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
 	return m.getThemeListFunc(limit, offset)
+}
+
+func (m *mockThemeService) GetOrganizationThemeList(
+	_ context.Context, limit, offset int, includeAll bool) (*ThemeList, *tidcommon.ServiceError) {
+	return m.getOrgThemeListFunc(limit, offset, includeAll)
 }
 
 func (m *mockThemeService) GetThemeListByProject(
@@ -103,7 +109,7 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_Success() {
 	}
 
 	mockSvc := &mockThemeService{
-		getThemeListFunc: func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		getOrgThemeListFunc: func(limit, offset int, _ bool) (*ThemeList, *tidcommon.ServiceError) {
 			return themeList, nil
 		},
 	}
@@ -146,7 +152,7 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_ColorFieldsPopula
 	}
 
 	mockSvc := &mockThemeService{
-		getThemeListFunc: func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		getOrgThemeListFunc: func(limit, offset int, _ bool) (*ThemeList, *tidcommon.ServiceError) {
 			return themeList, nil
 		},
 	}
@@ -180,7 +186,7 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_EmptyColorFieldsW
 	}
 
 	mockSvc := &mockThemeService{
-		getThemeListFunc: func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		getOrgThemeListFunc: func(limit, offset int, _ bool) (*ThemeList, *tidcommon.ServiceError) {
 			return themeList, nil
 		},
 	}
@@ -226,7 +232,7 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_InvalidOffset() {
 // Test HandleThemeListRequest - Service error
 func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_ServiceError() {
 	mockSvc := &mockThemeService{
-		getThemeListFunc: func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		getOrgThemeListFunc: func(limit, offset int, _ bool) (*ThemeList, *tidcommon.ServiceError) {
 			return nil, &tidcommon.InternalServerError
 		},
 	}
@@ -647,6 +653,42 @@ func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_ByProject() {
 	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
 	suite.Require().Len(response.Themes, 1)
 	suite.Equal("project-1", response.Themes[0].ProjectID)
+}
+
+// A list without a projectId passes includeAll to the organization listing, false when it is absent.
+func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_IncludeAll() {
+	for url, want := range map[string]bool{
+		"/design/themes":                 false,
+		"/design/themes?includeAll=true": true,
+		"/design/themes?includeAll=0":    false,
+	} {
+		var gotIncludeAll *bool
+		mockSvc := &mockThemeService{
+			getOrgThemeListFunc: func(limit, offset int, includeAll bool) (*ThemeList,
+				*tidcommon.ServiceError) {
+				gotIncludeAll = &includeAll
+				return &ThemeList{Themes: []Theme{}}, nil
+			},
+		}
+		w := httptest.NewRecorder()
+
+		newThemeMgtHandler(mockSvc).HandleThemeListRequest(w, httptest.NewRequest(http.MethodGet, url, nil))
+
+		suite.Equal(http.StatusOK, w.Code, url)
+		suite.Require().NotNil(gotIncludeAll, url)
+		suite.Equal(want, *gotIncludeAll, url)
+	}
+}
+
+// An includeAll value that is not a boolean fails the list before it reaches the service.
+func (suite *ThemeHandlerTestSuite) TestHandleThemeListRequest_InvalidIncludeAll() {
+	w := httptest.NewRecorder()
+
+	newThemeMgtHandler(&mockThemeService{}).HandleThemeListRequest(w,
+		httptest.NewRequest(http.MethodGet, "/design/themes?includeAll=maybe", nil))
+
+	suite.Equal(http.StatusBadRequest, w.Code)
+	suite.Contains(w.Body.String(), ErrorInvalidIncludeAll.Code)
 }
 
 // A create and an update pass the project ID to the service, and the response carries it.

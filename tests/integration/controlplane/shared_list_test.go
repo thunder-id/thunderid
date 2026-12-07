@@ -93,8 +93,13 @@ func (ts *ControlPlaneTestSuite) TestListsShowWhatEachUnitOwnsAndIsShared() {
 func (ts *ControlPlaneTestSuite) sharedListRead(client *http.Client, tc sharedListType, ouID string) map[string]bool {
 	ts.T().Helper()
 	query := ""
-	if ouID != "" {
+	switch {
+	case ouID != "":
 		query = "&filter=" + url.QueryEscape(fmt.Sprintf("ouId eq %q", ouID))
+	case tc.name != "connections":
+		// Without a filter, an organization list leaves out the resources of a project unless includeAll
+		// is set. Connections belong to no project.
+		query = "&includeAll=true"
 	}
 	listed := map[string]bool{}
 	for offset := 0; ; offset += sharedListPageSize {

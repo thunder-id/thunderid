@@ -277,6 +277,43 @@ func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetAllResourceIDs()
 	assert.Equal(s.T(), "flow-002", ids[1])
 }
 
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetProjectResourceIDs() {
+	mockService := NewFlowMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 0).
+		Return(&FlowListResponse{Flows: []BasicFlowDefinition{{ID: "flow-001"}, {ID: "flow-002"}}}, nil)
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 2).
+		Return(&FlowListResponse{Flows: []BasicFlowDefinition{}}, nil)
+
+	exporter := newFlowGraphExporter(mockService, exportSharing(s.T()))
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"flow-001", "flow-002"}, ids)
+}
+
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetProjectResourceIDs_Error() {
+	mockService := NewFlowMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 0).
+		Return(nil, &ErrorInvalidFlowType)
+
+	exporter := newFlowGraphExporter(mockService, exportSharing(s.T()))
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), &tidcommon.InternalServerError, err)
+}
+
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetResourceProjectID() {
+	exporter := newFlowGraphExporter(NewFlowMgtServiceInterfaceMock(s.T()), exportSharing(s.T()))
+	inProject := providers.CompleteFlowDefinition{ProjectID: "project-1"}
+
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&flowDeclarativeResource{
+		CompleteFlowDefinition: inProject}))
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&inProject))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&flowDeclarativeResource{}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID("not a flow"))
+}
+
 // TestFlowGraphExporter_GetAllResourceIDs_Error tests error handling
 func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetAllResourceIDs_Error() {
 	mockService := NewFlowMgtServiceInterfaceMock(s.T())

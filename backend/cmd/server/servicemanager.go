@@ -206,7 +206,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize variable store")
 
 	ouService, ouHierarchyResolver, ouEnumerator, ouExporter, err := ou.Initialize(
-		mux, mcpServer, cacheManager, ouAuthzService, false, auditBus)
+		mux, mcpServer, cacheManager, ouAuthzService, false, false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize OrganizationUnitService")
 	exporters = append(exporters, ouExporter)
 
@@ -251,7 +251,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	notifTemplateSvc, notifTemplateRenderer, notifTemplateExporter, err :=
 		notificationtemplate.Initialize(mux, cacheManager, ouService, ouAuthzService, i18nService, nil,
-			auditBus)
+			false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize NotificationTemplateService")
 	exporters = append(exporters, notifTemplateExporter)
 
@@ -301,7 +301,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	// Initialize authorization details type management and processing.
 	authzDetailMgtService, authzDetailExporter, err := authzdetailmgt.Initialize(
-		mux, mcpServer, nil, ouAuthzService, nil)
+		mux, mcpServer, nil, ouAuthzService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize AuthorizationDetailMgtService")
 	exporters = append(exporters, authzDetailExporter)
 	authzDetailService := authzdetailexec.Initialize(authzDetailMgtService,
@@ -522,7 +522,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	flowMgtService, flowMgtExporter, err := flowmgt.Initialize(
 		mux, mcpServer, cacheManager, flowFactory, execRegistry, interceptorRegistry, graphBuilder,
 		serverConfigService, ouService, notifTemplateSvc, httpConnectionService, flowConfigHandler, idpService,
-		groupService, roleService, true, sharingService, auditBus, nil, ouAuthzService)
+		groupService, roleService, true, sharingService, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize FlowMgtService")
 
 	exporters = append(exporters, flowMgtExporter)
@@ -530,11 +530,11 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize CertificateService")
 
 	// Initialize theme and layout services
-	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, nil, ouAuthzService)
+	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize ThemeMgtService")
 	exporters = append(exporters, themeExporter)
 
-	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, ouAuthzService)
+	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize LayoutMgtService")
 	exporters = append(exporters, layoutExporter)
 
@@ -557,7 +557,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	applicationService, applicationExporter, err := application.Initialize(
 		mux, mcpServer, entityService, inboundClientService, ouService, i18nService,
 		runtimeCryptoSvc, serverConfigService, artifactLifetime, sharingService, ouAuthzService, nil,
-		governanceService, nil, auditBus)
+		governanceService, nil, false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize ApplicationService")
 	// Two-phase initialization: inject the application service into the executors that act on it.
 	fatalOnError(ctx, logger, executor.SetApplicationProvider(execRegistry, applicationService),
@@ -571,8 +571,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	agentService, agentExporter, err := agent.Initialize(mux, mcpServer, entityService, sharingService,
 		inboundClientService, ouService, roleService, resourceService, flowMgtService, ouAuthzService,
-		governanceService, nil, entityTypeService, dbprovider.GetDBProvider(), observabilitySvc, nil, auditBus,
-		revocationSvc, artifactLifetime)
+		governanceService, nil, entityTypeService, dbprovider.GetDBProvider(), observabilitySvc, nil, false,
+		auditBus, revocationSvc, artifactLifetime)
 	fatalOnError(ctx, logger, err, "Failed to initialize AgentService")
 	exporters = append(exporters, agentExporter)
 	// The application and agent services decide whether an entity's client secret may be regenerated.
@@ -631,10 +631,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	_ = flowmeta.Initialize(mux, actorProvider, ouProvider, designResolveService, i18nService, serverConfigService)
 
 	// Capabilities are answered by the authorization service the management APIs use.
-	capability.Initialize(mux, ouAuthzService)
+	capability.Initialize(mux, ouAuthzService, false)
 
 	// Initialize export service with collected exporters
-	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus)
+	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus, nil)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
 	// The gateways this control plane administers. Registration is bounded by server.max_gateways,
@@ -673,6 +673,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		httpConnectionWriter,
 		// Only the Control Plane serves projects, so project documents are skipped.
 		nil,
+		false,
 		// References in imported configuration are replaced with what this deployment's store holds. A
 		// secret is put only where an export of the resource keeps one, which its exporter names.
 		secretresolver.New(variablestore.Lookup(references)).
@@ -881,7 +882,7 @@ func initializeVCServices(
 	exporters []declarativeresource.ResourceExporter,
 ) (openid4vp.OpenID4VPServiceInterface, presentation.PresentationDefinitionServiceInterface,
 	credential.CredentialConfigurationServiceInterface, []declarativeresource.ResourceExporter) {
-	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, authzService, nil)
+	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, authzService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
 	if vpDefExp != nil {
 		exporters = append(exporters, vpDefExp)
@@ -891,7 +892,7 @@ func initializeVCServices(
 		runtimeStoreProvider)
 	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VP verifier service")
 
-	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, authzService, nil)
+	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, authzService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize credential configuration service")
 	if vciCredExp != nil {
 		exporters = append(exporters, vciCredExp)

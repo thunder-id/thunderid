@@ -19,13 +19,15 @@ CREATE INDEX idx_ou_handle_parent ON "ORGANIZATION_UNIT" (DEPLOYMENT_ID, HANDLE,
 -- Composite index for listing the root organization units a project owns
 CREATE INDEX idx_ou_project ON "ORGANIZATION_UNIT" (DEPLOYMENT_ID, PROJECT_ID);
 
--- Table to store Projects. Every project includes the system organization unit.
+-- Table to store Projects. Every project includes the system organization unit. MANAGED_TYPES is a JSON array
+-- of the resource types the project manages.
 CREATE TABLE "PROJECT" (
     DEPLOYMENT_ID   VARCHAR(255) NOT NULL,
     ID              VARCHAR(36)  NOT NULL,
     HANDLE          VARCHAR(100) NOT NULL,
     DISPLAY_NAME    VARCHAR(100) NOT NULL,
     DESCRIPTION     VARCHAR(255),
+    MANAGED_TYPES   JSONB NOT NULL DEFAULT '[]',
     CREATED_AT      TIMESTAMPTZ DEFAULT NOW(),
     PRIMARY KEY (DEPLOYMENT_ID, ID)
 );

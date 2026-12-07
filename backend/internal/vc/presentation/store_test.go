@@ -687,6 +687,27 @@ func (suite *DefinitionStoreTestSuite) TestListSummariesByProject() {
 	suite.Equal("proj-1", summaries[0].ProjectID)
 }
 
+func (suite *DefinitionStoreTestSuite) TestListSummariesOutsideProjects() {
+	suite.Contains(queryListDefinitionSummariesOutsideProjects.Query, "PROJECT_ID IS NULL")
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("QueryContext", mock.Anything, queryListDefinitionSummariesOutsideProjects,
+		testDeploymentID).
+		Return([]map[string]interface{}{
+			{"id": "id-1", "handle": "h1", "ou_id": "ou-1", "name": "N1", "vct": "v1"},
+		}, nil).Once()
+
+	summaries, err := suite.store.ListPresentationDefinitionSummariesOutsideProjects(context.Background())
+	suite.Require().NoError(err)
+	suite.Require().Len(summaries, 1)
+	suite.Equal("id-1", summaries[0].ID)
+	suite.Empty(summaries[0].ProjectID)
+
+	suite.mockDBClient.On("QueryContext", mock.Anything, queryListDefinitionSummariesOutsideProjects,
+		testDeploymentID).Return(nil, errors.New("query failed")).Once()
+	_, err = suite.store.ListPresentationDefinitionSummariesOutsideProjects(context.Background())
+	suite.Error(err)
+}
+
 func (suite *DefinitionStoreTestSuite) TestCountByProject() {
 	for name, tc := range map[string]struct {
 		rows    []map[string]interface{}

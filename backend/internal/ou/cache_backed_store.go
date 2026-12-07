@@ -144,6 +144,16 @@ func (s *cacheBackedOUStore) GetOrganizationUnitList(
 	return s.store.GetOrganizationUnitList(ctx, limit, offset, f)
 }
 
+func (s *cacheBackedOUStore) GetOrganizationUnitListCountOutsideProjects(
+	ctx context.Context, f *tidcommon.FilterGroup) (int, error) {
+	return s.store.GetOrganizationUnitListCountOutsideProjects(ctx, f)
+}
+
+func (s *cacheBackedOUStore) GetOrganizationUnitListOutsideProjects(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup) ([]OrganizationUnitBasic, error) {
+	return s.store.GetOrganizationUnitListOutsideProjects(ctx, limit, offset, f)
+}
+
 func (s *cacheBackedOUStore) GetOrganizationUnitListCountByProject(
 	ctx context.Context, projectID string, f *tidcommon.FilterGroup) (int, error) {
 	return s.store.GetOrganizationUnitListCountByProject(ctx, projectID, f)

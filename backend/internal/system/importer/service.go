@@ -42,7 +42,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/secretresolver"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
 )
@@ -160,8 +162,8 @@ type ouAdapter interface {
 // server passes none, skips project documents and imports organization units alone.
 type ProjectAdapter interface {
 	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
-	ImportProject(ctx context.Context, id, handle, displayName, description string, upsert bool) (
-		bool, *tidcommon.ServiceError)
+	ImportProject(ctx context.Context, id, handle, displayName, description string, managedTypes []string,
+		upsert bool) (bool, *tidcommon.ServiceError)
 }
 
 type entityTypeAdapter interface {
@@ -356,6 +358,7 @@ type importService struct {
 	flowService                    flowAdapter
 	ouService                      ouAdapter
 	projectService                 ProjectAdapter
+	projectsRequired               bool
 	entityTypeService              entityTypeAdapter
 	roleService                    roleAdapter
 	roleAssignmentService          roleAssignmentAdapter
@@ -537,7 +540,7 @@ func (s *importService) importResources(
 	var mandating []userSharingReplay
 	var links []linkedDocument
 	if request.DryRun {
-		ctx = withPlannedUnits(ctx, newPlannedUnits())
+		ctx = withPlannedUnits(ctx, newPlannedUnits(s.projectsRequired))
 	}
 
 	orderedDocs := orderDocumentsByDependencies(docs)
@@ -1251,13 +1254,16 @@ func (s *importService) updateImportedFlow(
 }
 
 // resolveFlowOU resolves the unit a flow is owned by. The same dry run creates the project first, as the real import
-// finds it, so a project it plans is left out of the check. A flow that names only the project is owned by the
-// system unit, which is then taken as the real resolution takes it.
+// finds it, so a project it plans is left out of the check, apart from whether it manages flows. A flow that names
+// only the project is owned by the system unit, which is then taken as the real resolution takes it.
 func (s *importService) resolveFlowOU(ctx context.Context, flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError {
 	svcErr := s.flowService.ResolveFlowOU(ctx, flowDef)
 	if svcErr == nil || svcErr.Code != flowmgt.ErrorInvalidProject.Code || s.ouService == nil ||
 		!plannedUnitsOf(ctx).hasProject(flowDef.ProjectID) {
 		return svcErr
+	}
+	if !plannedUnitsOf(ctx).projectManages(flowDef.ProjectID, security.ResourceTypeFlow) {
+		return &projectscope.ErrorTypeNotManaged
 	}
 	if flowDef.OUID == "" && flowDef.OUHandle == "" {
 		systemOUID, svcErr := s.ouService.GetSystemOUID(ctx)

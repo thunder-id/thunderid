@@ -74,14 +74,38 @@ func (e *applicationExporter) GetAllResourceIDs(ctx context.Context) ([]string, 
 	if err != nil {
 		return nil, &tidcommon.InternalServerError
 	}
+	return mutableApplicationIDs(apps), nil
+}
+
+// GetProjectResourceIDs returns the IDs of the project's applications, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *applicationExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	apps, err := e.service.GetApplicationListByProject(ctx, projectID, nil)
+	if err != nil {
+		return nil, &tidcommon.InternalServerError
+	}
+	return mutableApplicationIDs(apps), nil
+}
+
+// GetResourceProjectID returns the project an exported application belongs to.
+func (e *applicationExporter) GetResourceProjectID(resource interface{}) string {
+	app, ok := applicationOf(resource)
+	if !ok {
+		return ""
+	}
+	return app.ProjectID
+}
+
+// mutableApplicationIDs returns the IDs of the database-backed applications in a list.
+func mutableApplicationIDs(apps *model.ApplicationListResponse) []string {
 	ids := make([]string, 0, len(apps.Applications))
 	for _, app := range apps.Applications {
-		// Only include mutable (database-backed) applications
 		if !app.IsReadOnly {
 			ids = append(ids, app.ID)
 		}
 	}
-	return ids, nil
+	return ids
 }
 
 // applicationDeclarativeResource is an application as an export writes it, with the sharing

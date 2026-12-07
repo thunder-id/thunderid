@@ -11,8 +11,9 @@ import (
 )
 
 // Initialize registers the capabilities route, answered by the server's system authorization service.
-func Initialize(mux *http.ServeMux, authzService sysauthz.SystemAuthorizationServiceInterface) {
-	registerRoutes(mux, newCapabilityHandler(newCapabilityService(authzService)))
+func Initialize(mux *http.ServeMux, authzService sysauthz.SystemAuthorizationServiceInterface,
+	projectsRequired bool) {
+	registerRoutes(mux, newCapabilityHandler(newCapabilityService(authzService, projectsRequired)))
 }
 
 // registerRoutes registers the capabilities route and its CORS preflight.

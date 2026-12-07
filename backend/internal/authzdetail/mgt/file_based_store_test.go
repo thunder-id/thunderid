@@ -47,6 +47,23 @@ func (s *FileBasedStoreTestSuite) TestByProject() {
 	s.Empty(page)
 }
 
+// The types that belong to no project are counted and paged apart from the ones in a project.
+func (s *FileBasedStoreTestSuite) TestOutsideProjects() {
+	inProject := flightType()
+	inProject.ProjectID = testProjectID
+	fileStore := newTestFileStore(s.T(), inProject, paymentType())
+
+	count, err := fileStore.CountTypesOutsideProjects(s.ctx)
+	s.NoError(err)
+	s.Equal(1, count)
+	page, err := fileStore.ListTypePageOutsideProjects(s.ctx, 10, 0)
+	s.Require().NoError(err)
+	s.Equal([]string{paymentType().ID}, []string{page[0].ID})
+	page, err = fileStore.ListTypePageOutsideProjects(s.ctx, 10, 1)
+	s.NoError(err)
+	s.Empty(page)
+}
+
 func (s *FileBasedStoreTestSuite) TestStore() {
 	second := flightType()
 	second.ID, second.Type = "type-3", "a_first"

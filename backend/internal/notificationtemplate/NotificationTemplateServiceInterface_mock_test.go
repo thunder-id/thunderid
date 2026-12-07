@@ -415,6 +415,94 @@ func (_c *NotificationTemplateServiceInterfaceMock_GetTemplateByHandle_Call) Run
 	return _c
 }
 
+// ListOrganizationTemplates provides a mock function for the type NotificationTemplateServiceInterfaceMock
+func (_mock *NotificationTemplateServiceInterfaceMock) ListOrganizationTemplates(ctx context.Context, channel ChannelType, limit int, offset int, includeAll bool) (*TemplateListResponse, *common.ServiceError) {
+	ret := _mock.Called(ctx, channel, limit, offset, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListOrganizationTemplates")
+	}
+
+	var r0 *TemplateListResponse
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType, int, int, bool) (*TemplateListResponse, *common.ServiceError)); ok {
+		return returnFunc(ctx, channel, limit, offset, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType, int, int, bool) *TemplateListResponse); ok {
+		r0 = returnFunc(ctx, channel, limit, offset, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*TemplateListResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ChannelType, int, int, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, channel, limit, offset, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListOrganizationTemplates'
+type NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call struct {
+	*mock.Call
+}
+
+// ListOrganizationTemplates is a helper method to define mock.On call
+//   - ctx context.Context
+//   - channel ChannelType
+//   - limit int
+//   - offset int
+//   - includeAll bool
+func (_e *NotificationTemplateServiceInterfaceMock_Expecter) ListOrganizationTemplates(ctx any, channel any, limit any, offset any, includeAll any) *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call {
+	return &NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call{Call: _e.mock.On("ListOrganizationTemplates", ctx, channel, limit, offset, includeAll)}
+}
+
+func (_c *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call) Run(run func(ctx context.Context, channel ChannelType, limit int, offset int, includeAll bool)) *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ChannelType
+		if args[1] != nil {
+			arg1 = args[1].(ChannelType)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call) Return(templateListResponse *TemplateListResponse, serviceError *common.ServiceError) *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call {
+	_c.Call.Return(templateListResponse, serviceError)
+	return _c
+}
+
+func (_c *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call) RunAndReturn(run func(ctx context.Context, channel ChannelType, limit int, offset int, includeAll bool) (*TemplateListResponse, *common.ServiceError)) *NotificationTemplateServiceInterfaceMock_ListOrganizationTemplates_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListTemplates provides a mock function for the type NotificationTemplateServiceInterfaceMock
 func (_mock *NotificationTemplateServiceInterfaceMock) ListTemplates(ctx context.Context, channel ChannelType, limit int, offset int) (*TemplateListResponse, *common.ServiceError) {
 	ret := _mock.Called(ctx, channel, limit, offset)

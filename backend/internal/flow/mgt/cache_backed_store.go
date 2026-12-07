@@ -48,6 +48,12 @@ func (s *cacheBackedFlowStore) ListFlows(ctx context.Context, limit, offset int,
 	return s.store.ListFlows(ctx, limit, offset, flowType)
 }
 
+// ListFlowsOutsideProjects lists one page of the flows that belong to no project. Like ListFlows, it is not cached.
+func (s *cacheBackedFlowStore) ListFlowsOutsideProjects(ctx context.Context, limit, offset int, flowType string) (
+	[]BasicFlowDefinition, int, error) {
+	return s.store.ListFlowsOutsideProjects(ctx, limit, offset, flowType)
+}
+
 // ListFlowsByOU lists one page of the flows an organization unit owns. Like ListFlows, it is not cached.
 func (s *cacheBackedFlowStore) ListFlowsByOU(ctx context.Context, ouID string, limit, offset int, flowType string) (
 	[]BasicFlowDefinition, int, error) {

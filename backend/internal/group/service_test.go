@@ -4151,7 +4151,7 @@ func newProjectGroupService(t *testing.T, storeMock *groupStoreInterfaceMock,
 func (suite *GroupServiceTestSuite) TestCreateGroup_InProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newGroupStoreInterfaceMock(t)
 	storeMock.On("CheckGroupNameConflictForCreate", mock.Anything, "Shoppers", testOUID1).Return(nil).Once()
@@ -4171,7 +4171,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProject() {
 func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectWithoutOUGoesToTheSystemOU() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newGroupStoreInterfaceMock(t)
 	storeMock.On("CheckGroupNameConflictForCreate", mock.Anything, "Shoppers", testOUID2).Return(nil).Once()
@@ -4223,6 +4223,10 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectRefused() {
 			validatorErr: &tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode},
 			expected:     ErrorOUNotInProject.Code,
 		},
+		"type not managed by the project": {
+			validatorErr: &tidcommon.ServiceError{Code: projectscope.TypeNotManagedErrorCode},
+			expected:     projectscope.TypeNotManagedErrorCode,
+		},
 		"validator failure": {
 			validatorErr: &tidcommon.InternalServerError,
 			expected:     tidcommon.InternalServerError.Code,
@@ -4231,7 +4235,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectRefused() {
 		suite.Run(name, func() {
 			t := suite.T()
 			validator := newProjectOUValidatorMock(t)
-			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 				Return(tc.validatorErr).Once()
 			service, _ := newProjectGroupService(t, newGroupStoreInterfaceMock(t), validator)
 
@@ -4288,7 +4292,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_KeepsTheProject() {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesToAProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOUID1, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newProjectUpdateStore(t, testProjectID)
 	storeMock.On("UpdateGroup", mock.Anything, mock.MatchedBy(func(g GroupDAO) bool {
@@ -4306,7 +4310,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesToAProject() {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_RefusesAMissingProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 		Return(&tidcommon.ServiceError{Code: projectscope.ProjectNotFoundErrorCode}).Once()
 	service, _ := newProjectGroupService(t, newProjectUpdateStore(t, ""), validator)
 
@@ -4446,7 +4450,7 @@ func newOUMoveStore(t *testing.T) *groupStoreInterfaceMock {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_ChecksTheProjectWhenOnlyTheOUChanges() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return(&tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode}).Once()
 	resolver := NewRoleAssignmentResolverMock(t)
 	resolver.On("HasGroupRoleAssignments", mock.Anything, "grp-001").
@@ -4464,7 +4468,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_ChecksTheProjectWhenOnlyTheO
 func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesOUWithinTheProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	resolver := NewRoleAssignmentResolverMock(t)
 	resolver.On("HasGroupRoleAssignments", mock.Anything, "grp-001").

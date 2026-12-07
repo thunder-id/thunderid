@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -47,47 +48,39 @@ func (_m *projectCheckerMock) EXPECT() *projectCheckerMock_Expecter {
 	return &projectCheckerMock_Expecter{mock: &_m.Mock}
 }
 
-// ProjectExists provides a mock function for the type projectCheckerMock
-func (_mock *projectCheckerMock) ProjectExists(ctx context.Context, id string) (bool, *common.ServiceError) {
-	ret := _mock.Called(ctx, id)
+// ValidateProjectType provides a mock function for the type projectCheckerMock
+func (_mock *projectCheckerMock) ValidateProjectType(ctx context.Context, projectID string, resourceType security.ResourceType) *common.ServiceError {
+	ret := _mock.Called(ctx, projectID, resourceType)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ProjectExists")
+		panic("no return value specified for ValidateProjectType")
 	}
 
-	var r0 bool
-	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (bool, *common.ServiceError)); ok {
-		return returnFunc(ctx, id)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) bool); ok {
-		r0 = returnFunc(ctx, id)
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, security.ResourceType) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, projectID, resourceType)
 	} else {
-		r0 = ret.Get(0).(bool)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, id)
-	} else {
-		if ret.Get(1) != nil {
-			r1 = ret.Get(1).(*common.ServiceError)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
 		}
 	}
-	return r0, r1
+	return r0
 }
 
-// projectCheckerMock_ProjectExists_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ProjectExists'
-type projectCheckerMock_ProjectExists_Call struct {
+// projectCheckerMock_ValidateProjectType_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateProjectType'
+type projectCheckerMock_ValidateProjectType_Call struct {
 	*mock.Call
 }
 
-// ProjectExists is a helper method to define mock.On call
+// ValidateProjectType is a helper method to define mock.On call
 //   - ctx context.Context
-//   - id string
-func (_e *projectCheckerMock_Expecter) ProjectExists(ctx any, id any) *projectCheckerMock_ProjectExists_Call {
-	return &projectCheckerMock_ProjectExists_Call{Call: _e.mock.On("ProjectExists", ctx, id)}
+//   - projectID string
+//   - resourceType security.ResourceType
+func (_e *projectCheckerMock_Expecter) ValidateProjectType(ctx any, projectID any, resourceType any) *projectCheckerMock_ValidateProjectType_Call {
+	return &projectCheckerMock_ValidateProjectType_Call{Call: _e.mock.On("ValidateProjectType", ctx, projectID, resourceType)}
 }
 
-func (_c *projectCheckerMock_ProjectExists_Call) Run(run func(ctx context.Context, id string)) *projectCheckerMock_ProjectExists_Call {
+func (_c *projectCheckerMock_ValidateProjectType_Call) Run(run func(ctx context.Context, projectID string, resourceType security.ResourceType)) *projectCheckerMock_ValidateProjectType_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -97,20 +90,25 @@ func (_c *projectCheckerMock_ProjectExists_Call) Run(run func(ctx context.Contex
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 security.ResourceType
+		if args[2] != nil {
+			arg2 = args[2].(security.ResourceType)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
 }
 
-func (_c *projectCheckerMock_ProjectExists_Call) Return(b bool, serviceError *common.ServiceError) *projectCheckerMock_ProjectExists_Call {
-	_c.Call.Return(b, serviceError)
+func (_c *projectCheckerMock_ValidateProjectType_Call) Return(serviceError *common.ServiceError) *projectCheckerMock_ValidateProjectType_Call {
+	_c.Call.Return(serviceError)
 	return _c
 }
 
-func (_c *projectCheckerMock_ProjectExists_Call) RunAndReturn(run func(ctx context.Context, id string) (bool, *common.ServiceError)) *projectCheckerMock_ProjectExists_Call {
+func (_c *projectCheckerMock_ValidateProjectType_Call) RunAndReturn(run func(ctx context.Context, projectID string, resourceType security.ResourceType) *common.ServiceError) *projectCheckerMock_ValidateProjectType_Call {
 	_c.Call.Return(run)
 	return _c
 }

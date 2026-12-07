@@ -190,6 +190,23 @@ func (s *TemplateAuthzTestSuite) TestListTemplates_OwnOUOnly() {
 	s.Equal("t1", resp.Templates[0].ID)
 }
 
+// A caller limited to some organization units keeps listing what those units hold, project templates
+// included.
+func (s *TemplateAuthzTestSuite) TestListOrganizationTemplates_OwnOUOnlyIsUnchanged() {
+	s.svc = newNotificationTemplateService(s.mockStore, executingTransactioner(s.T()), nil, s.authz,
+		newProjectOUValidatorMock(s.T()), false, discardingBus{})
+	s.accessible(&sysauthz.AccessibleResources{IDs: []string{authzOwnOUID}})
+	s.mockStore.On("CountTemplatesByOUIDs", mock.Anything, ChannelTypeEmail, []string{authzOwnOUID}).Return(1, nil)
+	s.mockStore.On("ListTemplatesByOUIDs", mock.Anything, ChannelTypeEmail, []string{authzOwnOUID}, 10, 0).
+		Return([]templateDAO{{ID: "t1", OUID: authzOwnOUID, ProjectID: "proj-1"}}, nil)
+
+	resp, svcErr := s.svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(resp.Templates, 1)
+	s.Equal("proj-1", resp.Templates[0].ProjectID)
+	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
+}
+
 func (s *TemplateAuthzTestSuite) TestListTemplates_NoAccessibleOU() {
 	s.accessible(&sysauthz.AccessibleResources{IDs: []string{}})
 

@@ -133,7 +133,12 @@ func (ah *applicationHandler) HandleApplicationListRequest(w http.ResponseWriter
 	if query.Has(projectIDQueryParam) {
 		listResponse, svcErr = ah.service.GetApplicationListByProject(ctx, query.Get(projectIDQueryParam), filters)
 	} else {
-		listResponse, svcErr = ah.service.GetApplicationList(ctx, filters)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			ah.handleError(ctx, w, r, &ErrorInvalidIncludeAll)
+			return
+		}
+		listResponse, svcErr = ah.service.GetOrganizationApplicationList(ctx, filters, includeAll)
 	}
 	if svcErr != nil {
 		ah.handleError(ctx, w, r, svcErr)

@@ -19,10 +19,11 @@ const (
 
 // projectDocument is a project as it is exported and imported.
 type projectDocument struct {
-	ID          string `json:"id" yaml:"id"`
-	Handle      string `json:"handle" yaml:"handle"`
-	DisplayName string `json:"displayName" yaml:"displayName"`
-	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+	ID           string   `json:"id" yaml:"id"`
+	Handle       string   `json:"handle" yaml:"handle"`
+	DisplayName  string   `json:"displayName" yaml:"displayName"`
+	Description  string   `json:"description,omitempty" yaml:"description,omitempty"`
+	ManagedTypes []string `json:"managedTypes" yaml:"managedTypes"`
 }
 
 // projectExporter implements declarativeresource.ResourceExporter for projects.
@@ -63,6 +64,21 @@ func (e *projectExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tid
 	}
 }
 
+// GetProjectResourceIDs returns the project itself, the only project an export limited to it holds.
+func (e *projectExporter) GetProjectResourceIDs(_ context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return []string{projectID}, nil
+}
+
+// GetResourceProjectID returns the ID of an exported project, which belongs to itself.
+func (e *projectExporter) GetResourceProjectID(resource interface{}) string {
+	project, ok := resource.(*projectDocument)
+	if !ok {
+		return ""
+	}
+	return project.ID
+}
+
 // GetResourceByID returns the project with the given ID as it is exported.
 func (e *projectExporter) GetResourceByID(
 	ctx context.Context, id string) (interface{}, string, *tidcommon.ServiceError) {
@@ -71,10 +87,11 @@ func (e *projectExporter) GetResourceByID(
 		return nil, "", svcErr
 	}
 	return &projectDocument{
-		ID:          project.ID,
-		Handle:      project.Handle,
-		DisplayName: project.DisplayName,
-		Description: project.Description,
+		ID:           project.ID,
+		Handle:       project.Handle,
+		DisplayName:  project.DisplayName,
+		Description:  project.Description,
+		ManagedTypes: project.ManagedTypes,
 	}, project.DisplayName, nil
 }
 

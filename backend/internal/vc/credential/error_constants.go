@@ -266,6 +266,21 @@ var (
 				"changed there",
 		},
 	}
+
+	// ErrorInvalidIncludeAll is returned when a credential configuration listing carries an includeAll value that
+	// is not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VCI-2017",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vci.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.vci.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )
 
 // configurationClientErrorStatus maps a client-facing error to its HTTP status.

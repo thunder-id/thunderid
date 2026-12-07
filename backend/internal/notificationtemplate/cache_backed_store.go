@@ -74,6 +74,17 @@ func (s *cacheBackedStore) CountTemplates(ctx context.Context, channel ChannelTy
 	return s.inner.CountTemplates(ctx, channel)
 }
 
+// ListTemplatesOutsideProjects always delegates; the list is not cached.
+func (s *cacheBackedStore) ListTemplatesOutsideProjects(ctx context.Context, channel ChannelType,
+	limit, offset int) ([]templateDAO, error) {
+	return s.inner.ListTemplatesOutsideProjects(ctx, channel, limit, offset)
+}
+
+// CountTemplatesOutsideProjects always delegates; the count is not cached.
+func (s *cacheBackedStore) CountTemplatesOutsideProjects(ctx context.Context, channel ChannelType) (int, error) {
+	return s.inner.CountTemplatesOutsideProjects(ctx, channel)
+}
+
 // ListTemplatesByOUIDs always delegates; the list is not cached.
 func (s *cacheBackedStore) ListTemplatesByOUIDs(ctx context.Context, channel ChannelType, ouIDs []string,
 	limit, offset int) ([]templateDAO, error) {

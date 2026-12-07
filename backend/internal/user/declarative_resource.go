@@ -66,12 +66,37 @@ func (e *userExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all user IDs from the database store.
 // In composite mode, this excludes declarative (YAML-based) users.
 func (e *userExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.mutableUserIDs(ctx, func(limit, offset int) (*UserListResponse, *tidcommon.ServiceError) {
+		return e.service.GetUserList(ctx, limit, offset, nil, false)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's users, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *userExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.mutableUserIDs(ctx, func(limit, offset int) (*UserListResponse, *tidcommon.ServiceError) {
+		return e.service.GetUserListByProject(ctx, projectID, limit, offset, nil, false)
+	})
+}
+
+// GetResourceProjectID returns the project an exported user belongs to.
+func (e *userExporter) GetResourceProjectID(resource interface{}) string {
+	if user, ok := resource.(*userDeclarativeResource); ok {
+		return user.ProjectID
+	}
+	return ""
+}
+
+// mutableUserIDs pages through a user list and returns the IDs of its database-backed users.
+func (e *userExporter) mutableUserIDs(ctx context.Context,
+	list func(limit, offset int) (*UserListResponse, *tidcommon.ServiceError)) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
 	ids := []string{}
 
 	for {
-		users, err := e.service.GetUserList(ctx, limit, offset, nil, false)
+		users, err := list(limit, offset)
 		if err != nil {
 			return nil, err
 		}

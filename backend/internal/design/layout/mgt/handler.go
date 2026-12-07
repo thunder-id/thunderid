@@ -43,13 +43,18 @@ func (lh *layoutMgtHandler) HandleLayoutListRequest(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// With a project, the list is of the project's layouts. Without one, it is of every layout.
+	// With a project, the list is of the project's layouts. Without one, it is of the organization's layouts.
 	var layoutList *LayoutList
 	if query := r.URL.Query(); query.Has(projectIDQueryParam) {
 		layoutList, svcErr = lh.layoutMgtService.GetLayoutListByProject(
 			ctx, sysutils.SanitizeString(query.Get(projectIDQueryParam)), limit, offset)
 	} else {
-		layoutList, svcErr = lh.layoutMgtService.GetLayoutList(ctx, limit, offset)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		layoutList, svcErr = lh.layoutMgtService.GetOrganizationLayoutList(ctx, limit, offset, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)
@@ -255,7 +260,7 @@ func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.S
 			statusCode = http.StatusConflict
 		case tidcommon.ErrorUnauthorized.Code:
 			statusCode = http.StatusForbidden
-		case ErrorInvalidLayoutID.Code, ErrorInvalidLayoutData.Code:
+		case ErrorInvalidLayoutID.Code, ErrorInvalidLayoutData.Code, ErrorInvalidIncludeAll.Code:
 			statusCode = http.StatusBadRequest
 		default:
 			statusCode = http.StatusBadRequest

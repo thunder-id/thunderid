@@ -88,6 +88,39 @@ paths:
                     description:
                       key: "error.exportservice.no_resources_found_description"
                       defaultValue: "No valid resources found for the provided identifiers"
+                projects-not-served:
+                  summary: An export limited to a project on a Data Plane
+                  value:
+                    code: "EXP-1004"
+                    message:
+                      key: "error.exportservice.projects_not_served"
+                      defaultValue: "Projects are not served"
+                    description:
+                      key: "error.exportservice.projects_not_served_description"
+                      defaultValue: "Only a control plane can limit an export to a project"
+                project-not-found:
+                  summary: The project the export is limited to does not exist
+                  value:
+                    code: "EXP-1005"
+                    message:
+                      key: "error.exportservice.project_not_found"
+                      defaultValue: "Project not found"
+                    description:
+                      key: "error.exportservice.project_not_found_description"
+                      defaultValue: "No project exists with the ID the export is limited to"
+                resource-not-in-project:
+                  summary: A resource named by ID belongs to another project
+                  value:
+                    code: "EXP-1006"
+                    message:
+                      key: "error.exportservice.resource_not_in_project"
+                      defaultValue: "Resource not in the project"
+                    description:
+                      key: "error.exportservice.resource_not_in_project_description"
+                      defaultValue: "The application 550e8400-e29b-41d4-a716-446655440000 does not belong to the project the export is limited to"
+                      params:
+                        type: "application"
+                        id: "550e8400-e29b-41d4-a716-446655440000"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "500":
@@ -229,6 +262,18 @@ components:
           items:
             type: string
           description: IDs of notification templates to export, or ["*"] for all.
+        projectId:
+          type: string
+          description: >
+            Limits the export to one project: the project's own document, which is always included
+            whether or not `projects` is in the request, and the resources whose `projectId` names it.
+            A wildcard lists only the project's resources of that type, and a type that cannot belong
+            to a project exports nothing. A resource named by ID that belongs to no project, such as a
+            sign-in flow of the organization that the project's applications use, is let through. A
+            resource named by ID whose `projectId` names a different project refuses the export with
+            `EXP-1006`, which names the resource.
+            A project that does not exist is refused with `EXP-1005`. Served by the Control Plane only:
+            a Data Plane refuses it with `EXP-1004`.
         options:
           $ref: '#/components/schemas/ExportOptions'
 

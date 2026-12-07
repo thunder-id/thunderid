@@ -22,6 +22,8 @@ import (
 	i18nmgt "github.com/thunder-id/thunderid/internal/system/i18n/mgt"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -49,6 +51,7 @@ func Initialize(
 	valueCapturer declarativeresource.ValueCapturer,
 	governance identitygovernance.IdentityGovernanceServiceInterface,
 	projectValidator projectOUValidator,
+	projectsRequired bool,
 	bus eventbus.EventBusInterface,
 ) (ApplicationServiceInterface, declarativeresource.ResourceExporter, error) {
 	if bus == nil {
@@ -60,6 +63,8 @@ func Initialize(
 		valueCapturer, sharingService, authzService, governance, projectValidator, bus,
 	)
 	appService.(*applicationService).managed = managedresource.GetStore()
+	appService.(*applicationService).projectRequired = projectValidator != nil && projectsRequired &&
+		projectscope.RequiredInProject(security.ResourceTypeApplication)
 
 	// Registered before declarative resources load, because loading seeds the sharing policies those
 	// files declare and the framework refuses a type it does not know.

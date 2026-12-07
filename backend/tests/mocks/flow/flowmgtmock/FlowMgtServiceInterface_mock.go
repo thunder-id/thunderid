@@ -1901,6 +1901,94 @@ func (_c *FlowMgtServiceInterfaceMock_ListFlowsForOU_Call) RunAndReturn(run func
 	return _c
 }
 
+// ListOrganizationFlows provides a mock function for the type FlowMgtServiceInterfaceMock
+func (_mock *FlowMgtServiceInterfaceMock) ListOrganizationFlows(ctx context.Context, limit int, offset int, flowType providers.FlowType, includeAll bool) (*flowmgt.FlowListResponse, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, flowType, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListOrganizationFlows")
+	}
+
+	var r0 *flowmgt.FlowListResponse
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, providers.FlowType, bool) (*flowmgt.FlowListResponse, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, flowType, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, providers.FlowType, bool) *flowmgt.FlowListResponse); ok {
+		r0 = returnFunc(ctx, limit, offset, flowType, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*flowmgt.FlowListResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, providers.FlowType, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, flowType, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListOrganizationFlows'
+type FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call struct {
+	*mock.Call
+}
+
+// ListOrganizationFlows is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - flowType providers.FlowType
+//   - includeAll bool
+func (_e *FlowMgtServiceInterfaceMock_Expecter) ListOrganizationFlows(ctx any, limit any, offset any, flowType any, includeAll any) *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call {
+	return &FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call{Call: _e.mock.On("ListOrganizationFlows", ctx, limit, offset, flowType, includeAll)}
+}
+
+func (_c *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call) Run(run func(ctx context.Context, limit int, offset int, flowType providers.FlowType, includeAll bool)) *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 providers.FlowType
+		if args[3] != nil {
+			arg3 = args[3].(providers.FlowType)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call) Return(flowListResponse *flowmgt.FlowListResponse, serviceError *common.ServiceError) *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call {
+	_c.Call.Return(flowListResponse, serviceError)
+	return _c
+}
+
+func (_c *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, flowType providers.FlowType, includeAll bool) (*flowmgt.FlowListResponse, *common.ServiceError)) *FlowMgtServiceInterfaceMock_ListOrganizationFlows_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListSharingPolicies provides a mock function for the type FlowMgtServiceInterfaceMock
 func (_mock *FlowMgtServiceInterfaceMock) ListSharingPolicies(ctx context.Context, flowID string, limit int, offset int) (sharing.PolicyList, *common.ServiceError) {
 	ret := _mock.Called(ctx, flowID, limit, offset)

@@ -12,7 +12,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/mcp/tool"
+	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
 // typeTools provides MCP tools for managing authorization details types.
@@ -40,7 +42,8 @@ type typeListMCPResponse struct {
 
 // listTypesInput is the input of the list tool.
 type listTypesInput struct {
-	ProjectID string `json:"projectId,omitempty" jsonschema:"Project ID. Lists only its authorization details types."`
+	ProjectID  string `json:"projectId,omitempty" jsonschema:"Project ID. Lists only its authorization details types."`
+	IncludeAll bool   `json:"includeAll,omitempty" jsonschema:"Without projectId, also list the types of projects."`
 }
 
 // updateTypeInput is the input of the update tool.
@@ -58,7 +61,8 @@ func registerMCPTools(server *mcp.Server, service AuthorizationDetailMgtServiceI
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_authorization_detail_types",
 		Description: `List the registered RFC 9396 authorization details types. ` +
-			`Pass projectId to list only the types of a project.`,
+			`Pass projectId to list only the types of a project. Without it, a Control Plane where projects are ` +
+			`optional leaves out the types of projects, unless includeAll is set.`,
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Authorization Detail Types",
 			ReadOnlyHint: true,
@@ -190,18 +194,29 @@ func withSchemaObject(description string) func(*jsonschema.Schema) {
 // listTypes handles the list_authorization_detail_types tool call.
 func (t *typeTools) listTypes(ctx context.Context, _ *mcp.CallToolRequest,
 	input listTypesInput) (*mcp.CallToolResult, *typeListMCPResponse, error) {
-	types, svcErr := t.service.ListAllAuthorizationDetailTypes(ctx)
-	if svcErr != nil {
-		return nil, nil, fmt.Errorf("failed to list authorization details types: %s", svcErr.ErrorDescription)
-	}
-	items := make([]typeMCPItem, 0, len(types))
-	for _, typ := range types {
-		if input.ProjectID != "" && typ.ProjectID != input.ProjectID {
-			continue
+	items := []typeMCPItem{}
+	for offset := 0; ; {
+		var page *AuthorizationDetailTypePage
+		var svcErr *tidcommon.ServiceError
+		if input.ProjectID != "" {
+			page, svcErr = t.service.ListAuthorizationDetailTypesByProject(ctx, input.ProjectID,
+				serverconst.MaxPageSize, offset)
+		} else {
+			page, svcErr = t.service.ListOrganizationAuthorizationDetailTypes(ctx, serverconst.MaxPageSize, offset,
+				input.IncludeAll)
 		}
-		items = append(items, typeMCPItem{ID: typ.ID, Type: typ.Type, Name: typ.Name,
-			Description: typ.Description, Version: typ.Version, Reuse: typ.Reuse, IsReadOnly: typ.IsReadOnly,
-			ProjectID: typ.ProjectID})
+		if svcErr != nil {
+			return nil, nil, fmt.Errorf("failed to list authorization details types: %s", svcErr.ErrorDescription)
+		}
+		for _, typ := range page.Types {
+			items = append(items, typeMCPItem{ID: typ.ID, Type: typ.Type, Name: typ.Name,
+				Description: typ.Description, Version: typ.Version, Reuse: typ.Reuse, IsReadOnly: typ.IsReadOnly,
+				ProjectID: typ.ProjectID})
+		}
+		offset += len(page.Types)
+		if offset >= page.TotalResults || len(page.Types) == 0 {
+			break
+		}
 	}
 	return nil, &typeListMCPResponse{TotalResults: len(items), Types: items}, nil
 }

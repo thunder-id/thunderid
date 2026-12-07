@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // newProjectEntityReaderMock creates a new instance of projectEntityReaderMock. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -44,6 +45,84 @@ type projectEntityReaderMock_Expecter struct {
 
 func (_m *projectEntityReaderMock) EXPECT() *projectEntityReaderMock_Expecter {
 	return &projectEntityReaderMock_Expecter{mock: &_m.Mock}
+}
+
+// GetEntityListCountByProject provides a mock function for the type projectEntityReaderMock
+func (_mock *projectEntityReaderMock) GetEntityListCountByProject(ctx context.Context, category providers.EntityCategory, projectID string, ouIDs []string) (int, error) {
+	ret := _mock.Called(ctx, category, projectID, ouIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEntityListCountByProject")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, []string) (int, error)); ok {
+		return returnFunc(ctx, category, projectID, ouIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.EntityCategory, string, []string) int); ok {
+		r0 = returnFunc(ctx, category, projectID, ouIDs)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.EntityCategory, string, []string) error); ok {
+		r1 = returnFunc(ctx, category, projectID, ouIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// projectEntityReaderMock_GetEntityListCountByProject_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEntityListCountByProject'
+type projectEntityReaderMock_GetEntityListCountByProject_Call struct {
+	*mock.Call
+}
+
+// GetEntityListCountByProject is a helper method to define mock.On call
+//   - ctx context.Context
+//   - category providers.EntityCategory
+//   - projectID string
+//   - ouIDs []string
+func (_e *projectEntityReaderMock_Expecter) GetEntityListCountByProject(ctx any, category any, projectID any, ouIDs any) *projectEntityReaderMock_GetEntityListCountByProject_Call {
+	return &projectEntityReaderMock_GetEntityListCountByProject_Call{Call: _e.mock.On("GetEntityListCountByProject", ctx, category, projectID, ouIDs)}
+}
+
+func (_c *projectEntityReaderMock_GetEntityListCountByProject_Call) Run(run func(ctx context.Context, category providers.EntityCategory, projectID string, ouIDs []string)) *projectEntityReaderMock_GetEntityListCountByProject_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.EntityCategory
+		if args[1] != nil {
+			arg1 = args[1].(providers.EntityCategory)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 []string
+		if args[3] != nil {
+			arg3 = args[3].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *projectEntityReaderMock_GetEntityListCountByProject_Call) Return(n int, err error) *projectEntityReaderMock_GetEntityListCountByProject_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *projectEntityReaderMock_GetEntityListCountByProject_Call) RunAndReturn(run func(ctx context.Context, category providers.EntityCategory, projectID string, ouIDs []string) (int, error)) *projectEntityReaderMock_GetEntityListCountByProject_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // ProjectHasEntities provides a mock function for the type projectEntityReaderMock

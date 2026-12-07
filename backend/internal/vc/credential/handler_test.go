@@ -104,7 +104,7 @@ func (s *ConfigurationHandlerTestSuite) TestHandleCreate_ServiceError() {
 }
 
 func (s *ConfigurationHandlerTestSuite) TestHandleList_Success() {
-	s.service.EXPECT().ListCredentialConfigurationSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationCredentialConfigurationSummaries(mock.Anything, false).
 		Return([]CredentialConfigurationList{{ID: "cfg-1", Handle: "h"}}, nil)
 
 	req := httptest.NewRequest(http.MethodGet, configurationsPath, nil)
@@ -115,7 +115,7 @@ func (s *ConfigurationHandlerTestSuite) TestHandleList_Success() {
 }
 
 func (s *ConfigurationHandlerTestSuite) TestHandleList_ServiceError() {
-	s.service.EXPECT().ListCredentialConfigurationSummaries(mock.Anything).
+	s.service.EXPECT().ListOrganizationCredentialConfigurationSummaries(mock.Anything, false).
 		Return(nil, &tidcommon.InternalServerError)
 
 	req := httptest.NewRequest(http.MethodGet, configurationsPath, nil)
@@ -123,6 +123,40 @@ func (s *ConfigurationHandlerTestSuite) TestHandleList_ServiceError() {
 	s.handler.HandleList(rec, req)
 
 	s.Equal(http.StatusInternalServerError, rec.Code)
+}
+
+func (s *ConfigurationHandlerTestSuite) TestHandleList_IncludeAll() {
+	cases := []struct {
+		query      string
+		includeAll bool
+	}{
+		{"?includeAll=true", true},
+		{"?includeAll=false", false},
+		{"?includeAll=TRUE", true},
+		{"?includeAll=1", true},
+		{"", false},
+	}
+	for _, tc := range cases {
+		s.SetupTest()
+		s.service.EXPECT().ListOrganizationCredentialConfigurationSummaries(mock.Anything, tc.includeAll).
+			Return([]CredentialConfigurationList{}, nil).Once()
+
+		rec := httptest.NewRecorder()
+		s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, configurationsPath+tc.query, nil))
+
+		s.Equal(http.StatusOK, rec.Code, tc.query)
+		s.service.AssertExpectations(s.T())
+	}
+}
+
+func (s *ConfigurationHandlerTestSuite) TestHandleList_InvalidIncludeAll() {
+	rec := httptest.NewRecorder()
+	s.handler.HandleList(rec, httptest.NewRequest(http.MethodGet, configurationsPath+"?includeAll=yes", nil))
+
+	s.Equal(http.StatusBadRequest, rec.Code)
+	s.Contains(rec.Body.String(), ErrorInvalidIncludeAll.Code)
+	s.service.AssertNotCalled(s.T(), "ListOrganizationCredentialConfigurationSummaries", mock.Anything,
+		mock.Anything)
 }
 
 func (s *ConfigurationHandlerTestSuite) TestHandleGet_Success() {

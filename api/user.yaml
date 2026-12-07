@@ -286,6 +286,16 @@ paths:
                     description:
                       key: "error.userservice.ou_not_in_project_description"
                       defaultValue: "A user in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage users
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-credential:
                   summary: Invalid credential fields
                   value:
@@ -538,6 +548,16 @@ paths:
                     description:
                       key: "error.userservice.ou_not_in_project_description"
                       defaultValue: "A user in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage users
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-credential:
                   summary: Invalid credential fields
                   value:
@@ -4925,7 +4945,7 @@ components:
           description: "The organization unit ID where the user will be created. Required unless projectId is given, which places the user in the system organization unit when ouId is left out."
         projectId:
           type: string
-          description: "ID of the project the user belongs to. Leave it out for a user of the organization. A user in a project must be in the system organization unit or in an organization unit of the project."
+          description: "ID of the project the user belongs to. Leave it out for a user of the organization. A user in a project must be in the system organization unit or in an organization unit of the project. On a Control Plane, the project must manage users (`PRJ-1017`)."
         type:
           type: string
           description: "The handle of the user type"
@@ -4944,7 +4964,7 @@ components:
           description: "The organization unit ID where the user belongs"
         projectId:
           type: string
-          description: "ID of the project the user belongs to. An update that leaves it out keeps the user's project."
+          description: "ID of the project the user belongs to. An update that leaves it out keeps the user's project. On a Control Plane, the project must manage users (`PRJ-1017`)."
         type:
           type: string
           description: "The handle of the user type"
