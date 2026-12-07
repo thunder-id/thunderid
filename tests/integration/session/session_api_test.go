@@ -289,6 +289,7 @@ func (ts *SessionAPITestSuite) TestAdminListsUserSessions() {
 	ts.Require().Len(list.Sessions, 1)
 	got := list.Sessions[0]
 	ts.Equal("SSO", got.Type, "a sign-in through the session step records an SSO session")
+	ts.Equal("user", got.SubjectType)
 	ts.Equal(userID, got.SubjectID)
 	ts.Equal("session_api_admin_user", got.SubjectDisplayName, "the user's display attribute is resolved")
 	ts.NotEmpty(got.UserAgent, "the sign-in's User-Agent is recorded")
@@ -418,6 +419,7 @@ func (ts *SessionAPITestSuite) TestSelfListMarksCurrentSession() {
 	current := 0
 	for _, s := range list.Sessions {
 		ts.Equal(userID, s.SubjectID, "a userId parameter can't widen /users/me/sessions")
+		ts.Equal("user", s.SubjectType, "own sessions show the caller's type")
 		ts.Empty(s.SubjectDisplayName, "own sessions don't resolve the user's name")
 		ts.Require().NotNil(s.IsCurrent, "own sessions always say whether they are current")
 		if *s.IsCurrent {
