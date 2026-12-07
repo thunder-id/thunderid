@@ -18,8 +18,9 @@ hide_table_of_contents: false
 | iOS | [ios-sdks](https://github.com/thunder-id/ios-sdks) | The `ThunderID` Swift SDK and the `ThunderIDSwiftUI` component library |
 | Android | [android-sdks](https://github.com/thunder-id/android-sdks) | The `dev.thunderid.android` Kotlin SDK and the `dev.thunderid.compose` Jetpack Compose component library |
 | Flutter | [flutter-sdks](https://github.com/thunder-id/flutter-sdks) | The `thunderid_flutter` plugin, bridging to the native iOS and Android SDKs |
+| Python | [python-sdks](https://github.com/thunder-id/python-sdks) | The `thunderid` package, an async client for Python back ends |
 
-Each repository ships a Quickstart sample app that exercises the full authentication lifecycle. The samples are what the end-to-end suites drive, so they are the fastest way to see an SDK working against a live server.
+The JavaScript, iOS, Android, and Flutter SDKs each have Quickstart sample apps, kept in the [samples repository](https://github.com/thunder-id/samples), that exercise the full authentication lifecycle. The samples are what the end-to-end suites drive, so they are the fastest way to see an SDK working against a live server. The Python SDK has no sample app. Its repository has runnable examples instead, and its end-to-end suite calls a real server through the SDK.
 
 ## How the Product Uses the SDKs
 
@@ -40,6 +41,7 @@ Each SDK also has its own development and testing guide:
 - [iOS SDKs](../ios/overview)
 - [Android SDKs](../android/overview)
 - [Flutter SDKs](../flutter/overview)
+- [Python SDKs](https://github.com/thunder-id/python-sdks#development), in its repository README
 
 ## Feature Parity Across the SDKs
 

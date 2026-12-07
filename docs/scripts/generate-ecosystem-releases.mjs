@@ -71,6 +71,15 @@ const RELEASE_SOURCES = [
     packageName: 'thunderid_flutter',
   },
   {
+    id: 'python',
+    name: 'Python SDK',
+    type: 'sdk',
+    fullName: 'thunder-id/python-sdks',
+    strategy: 'single',
+    packageId: 'python',
+    packageName: 'thunderid',
+  },
+  {
     id: 'samples',
     name: 'Samples',
     type: 'sample',
