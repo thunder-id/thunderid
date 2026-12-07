@@ -171,7 +171,7 @@ Wait for the interval (or a longer interval after a `slow_down` response), then 
 }
 ```
 
-The tokens are bound to the session the user signed in with to approve the request, so ending that session revokes them, as it does for any other sign-in. The session records the IP address and User-Agent of the client that sent the backchannel authentication request, not those of the device the user approved it on, so the user's session list shows the client they signed in to. A sign-in that recorded no session, for example with session tracking off, has no session to end, and its tokens get a token family of their own instead. See [Sessions and Single Sign-On](../../../../key-concepts/authentication/sessions) and [Where `tfid` Comes From](../token-revocation#where-tfid-comes-from).
+The tokens are bound to the session the user signed in with to approve the request, so ending that session revokes them, as it does for any other sign-in. The access and refresh tokens also expire no later than that session's absolute deadline. The session records the IP address and User-Agent of the client that sent the backchannel authentication request, not those of the device the user approved it on, so the user's session list shows the client they signed in to. A sign-in that recorded no session, for example with session tracking off, has no session to end, and its tokens get a token family of their own instead. See [Sessions and Single Sign-On](../../../../key-concepts/authentication/sessions) and [Where `tfid` Comes From](../token-revocation#where-tfid-comes-from).
 
 ## Actor on the Issued Token
 
@@ -204,7 +204,7 @@ When the client also holds the `refresh_token` grant, the refresh token records 
 | `slow_down` | Client is polling too frequently. | Increase the interval permanently by 5 seconds, then retry. |
 | `expired_token` | The `auth_req_id` has expired. | Stop polling; the request cannot be recovered. |
 | `access_denied` | The user denied the request, or the requested authorization details were not approved. | Stop polling; restart the flow if appropriate. |
-| `invalid_grant` | The `auth_req_id` has already been consumed. | Stop polling; the flow is complete. |
+| `invalid_grant` | The `auth_req_id` has already been consumed, or the session the user's approval started has ended or expired. | Stop polling. A consumed request is complete; for an ended session, send a new request. |
 
 ## Related Guides
 

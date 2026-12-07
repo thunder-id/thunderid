@@ -176,22 +176,24 @@ func (ts *SSOLogoutTestSuite) TestSSOSession_IdleTimeoutForcesReauthentication()
 // by continued use is still retired once it is old enough, and its refresh tokens stop working with it.
 func (ts *SSOLogoutTestSuite) TestSSOSession_AbsoluteTimeoutForcesReauthentication() {
 	// Idle equals absolute so that refreshing activity mid-way slides the idle deadline beyond the
-	// absolute one, leaving the absolute cap as the only reason the session can expire.
-	ts.applySessionTimeouts(4, 4)
+	// absolute one, leaving the absolute cap as the only reason the session can expire. Ten seconds leaves
+	// a slow run time to exchange the code and use the session before the deadline.
+	ts.applySessionTimeouts(10, 10)
 
 	client := ts.newSessionClient()
 	tokens := ts.loginTokens(client, ssoReuseUsername, "absolute_timeout_state_1")
 	ts.Require().NotEmpty(tokens.RefreshToken, "a refresh token should be issued")
+	deadline := ts.sessionDeadline(tokens)
 
 	// Use the session inside the idle window. This slides the idle deadline forward but must not move
 	// the absolute one.
-	time.Sleep(2 * time.Second)
+	time.Sleep(3 * time.Second)
 	ts.Require().True(ts.sessionSurvives(client, "absolute_timeout_state_2"),
 		"the session should still be live within both deadlines")
 
-	// Now past the absolute cap (about 5s since login) but inside the refreshed idle window (about 6s
-	// from the activity above), so only the absolute timeout can end the session.
-	time.Sleep(3 * time.Second)
+	// Wait until a second past the absolute deadline, still inside the idle window the activity above
+	// moved (at least 13s from login), so only the absolute timeout can end the session.
+	time.Sleep(time.Until(time.Unix(deadline+1, 0)))
 
 	ts.False(ts.sessionSurvives(client, "absolute_timeout_state_3"),
 		"a session past its absolute timeout must not skip authentication even when recently used")
@@ -243,4 +245,66 @@ func (ts *SSOLogoutTestSuite) TestSSOSession_TokenRefreshDoesNotReviveASessionAS
 
 	ts.False(ts.ssoSatisfies(client, refreshPeerClientID, "refresh_revive_state_2"),
 		"a token refresh must not revive a session the current idle timeout has ended")
+}
+
+// No access or refresh token outlives its session's absolute deadline: both are capped at sign-in, and once a shorter
+// timeout moves the deadline earlier, a refresh gets an access token and a rotated refresh token that end by the new
+// one.
+func (ts *SSOLogoutTestSuite) TestSSOSession_TokensCappedAtAbsoluteDeadline() {
+	ts.applySessionTimeouts(30, 30)
+
+	client := ts.newSessionClient()
+	tokens := ts.loginTokens(client, ssoReuseUsername, "token_cap_state_1")
+	deadline := ts.sessionDeadline(tokens)
+	ts.Require().NotEmpty(tokens.RefreshToken, "a refresh token should be issued")
+	ts.LessOrEqual(ts.expiry(tokens.AccessToken), deadline, "the access token must be capped at the deadline")
+	ts.LessOrEqual(ts.expiry(tokens.RefreshToken), deadline, "the refresh token must be capped at the deadline")
+
+	// A 20 second absolute timeout moves the deadline 10 seconds earlier, before the refresh token's exp.
+	ts.applySessionTimeouts(20, 20)
+	earlier := deadline - 10
+	refreshed, err := testutils.RefreshAccessToken(clientID, clientSecret, tokens.RefreshToken)
+	ts.Require().NoError(err, "a refresh before the new deadline should succeed")
+	ts.Positive(refreshed.ExpiresIn)
+	ts.LessOrEqual(ts.expiry(refreshed.AccessToken), earlier,
+		"the refreshed access token must be capped at the new deadline")
+	ts.Require().NotEmpty(refreshed.RefreshToken, "the refresh token should be rotated")
+	ts.LessOrEqual(ts.expiry(refreshed.RefreshToken), earlier,
+		"the rotated refresh token must be capped at the new deadline, not keep the original exp")
+}
+
+// A code redeemed after its session has expired gets no tokens, though the code itself is still valid.
+func (ts *SSOLogoutTestSuite) TestSSOSession_CodeRefusedOnceItsSessionExpired() {
+	ts.applySessionTimeouts(3, 3)
+
+	client := ts.newSessionClient()
+	code := ts.loginCode(client, ssoReuseUsername, "code_after_expiry_state_1")
+	time.Sleep(4 * time.Second)
+
+	result, err := testutils.RequestTokenWithResource(clientID, clientSecret, code, redirectURI,
+		"authorization_code", resourceIdentifier)
+	ts.Require().NoError(err)
+	ts.Equal(http.StatusBadRequest, result.StatusCode, string(result.Body))
+	ts.Contains(string(result.Body), "invalid_grant")
+}
+
+// sessionDeadline returns the absolute deadline of the session the tokens were issued under, as its user's own
+// session list shows it.
+func (ts *SSOLogoutTestSuite) sessionDeadline(tokens *testutils.TokenResponse) int64 {
+	claims, err := testutils.DecodeJWTPayloadMap(tokens.IDToken)
+	ts.Require().NoError(err)
+	sid, _ := claims["sid"].(string)
+	ts.Require().NotEmpty(sid, "the ID token must name the session")
+	listed, err := testutils.ListedSession(testutils.GetHTTPClientWithToken(tokens.AccessToken),
+		"/users/me/sessions", sid)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(listed, "the session must be listed for its user")
+	return listed.AbsoluteExpiresAt.Unix()
+}
+
+// expiry returns the token's exp claim.
+func (ts *SSOLogoutTestSuite) expiry(token string) int64 {
+	claims, err := testutils.DecodeJWT(token)
+	ts.Require().NoError(err, "decode the token")
+	return int64(claims.Exp)
 }

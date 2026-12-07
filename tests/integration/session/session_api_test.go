@@ -6,10 +6,12 @@
 package session
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/suite"
 
@@ -41,12 +43,20 @@ const (
 	refreshClientID = "session_api_refresh_client"
 	// nativeClientID is an app-native application on a flow without a session step.
 	nativeClientID = "session_api_native_client"
+	// nativeCapClientID and nativeEndedClientID are app-native applications for the session deadline tests.
+	nativeCapClientID   = "session_api_native_cap_client"
+	nativeEndedClientID = "session_api_native_ended_client"
 
 	// ouRevokeClientID is an application shared into a child organization unit, for the revocation tests.
 	ouRevokeClientID = "session_api_ou_revoke_client"
 
 	// delegateClientID is an application that exchanges a user's token for a delegated one.
 	delegateClientID = "session_api_delegate_client"
+	// idTokenExchangeClientID is a backend that exchanges a user's ID token for an access token.
+	idTokenExchangeClientID = "session_api_id_token_exchange_client"
+	// idjagClientID is an application that requests an ID-JAG with the ID token it was issued.
+	idjagClientID = "session_api_idjag_client"
+	idjagAudience = "https://idjag.session-api.example.com"
 
 	// agentClientID is a delegated agent on the suite's flow, which signs a user in with its own OAuth client.
 	agentClientID     = "session_api_agent_client"
@@ -58,6 +68,8 @@ const (
 	tokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
 	jwtTokenType       = "urn:ietf:params:oauth:token-type:jwt"
 	accessTokenType    = "urn:ietf:params:oauth:token-type:access_token"
+	idTokenType        = "urn:ietf:params:oauth:token-type:id_token"
+	idjagTokenType     = "urn:ietf:params:oauth:token-type:id-jag"
 )
 
 var (
@@ -479,6 +491,159 @@ func (ts *SessionAPITestSuite) TestAppNativeDirectSessionIsListed() {
 	tokens := ts.signInAppNative(appID, nativeClientID, clientSecret, username)
 
 	ts.assertDirectSessionListed(appID, userID, tokens.AccessToken)
+}
+
+// An app-native sign-in's access token, and a token exchanged from it, expire by the session's absolute deadline.
+func (ts *SessionAPITestSuite) TestAppNativeTokensCappedAtSessionDeadline() {
+	ts.applySessionTimeouts(30, 30)
+	const username = "session_api_native_cap_user"
+	ts.createUser(username)
+	appID := ts.createAppNativeApplication("SessionAPINativeCapApp", nativeCapClientID, clientSecret, ts.directFlowID)
+	defer ts.logCleanup("application", appID, testutils.DeleteApplication)
+
+	tokens := ts.signInAppNative(appID, nativeCapClientID, clientSecret, username)
+
+	var byApp testutils.SessionListView
+	status, raw := ts.getSessions(testutils.GetHTTPClient(), "/sessions?appId="+url.QueryEscape(appID), &byApp)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	ts.Require().Len(byApp.Sessions, 1, "the sign-in recorded one session: %s", raw)
+	deadline := byApp.Sessions[0].AbsoluteExpiresAt.Unix()
+	claims, err := testutils.DecodeJWT(tokens.AccessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(claims.Exp), deadline,
+		"the access token must expire no later than the session's absolute deadline")
+
+	form := url.Values{}
+	form.Set("grant_type", tokenExchangeGrant)
+	form.Set("subject_token", tokens.AccessToken)
+	form.Set("subject_token_type", accessTokenType)
+	status, raw = ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", nativeCapClientID, clientSecret, form)
+	ts.Require().Equal(http.StatusOK, status, "the access token exchange failed: %s", raw)
+	var exchanged testutils.TokenResponse
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &exchanged))
+	exchangedClaims, err := testutils.DecodeJWT(exchanged.AccessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(exchangedClaims.Exp), deadline, "a token exchanged from it must expire by the same deadline")
+}
+
+// An assertion whose session has expired by the time the application exchanges it gets no token, and the exchange
+// answers invalid_request, as RFC 8693 does for a subject_token it can't accept.
+func (ts *SessionAPITestSuite) TestAppNativeAssertionRefusedOnceItsSessionExpired() {
+	ts.applySessionTimeouts(3, 3)
+	const username = "session_api_native_ended_user"
+	ts.createUser(username)
+	appID := ts.createAppNativeApplication("SessionAPINativeEndedApp", nativeEndedClientID, clientSecret,
+		ts.directFlowID)
+	defer ts.logCleanup("application", appID, testutils.DeleteApplication)
+
+	assertion := ts.appNativeAssertion(appID, username)
+	time.Sleep(4 * time.Second)
+
+	status, raw := ts.exchangeAssertion(nativeEndedClientID, clientSecret, assertion)
+	ts.Equal(http.StatusBadRequest, status, raw)
+	ts.Contains(raw, "invalid_request")
+	ts.Contains(raw, "The subject_token's session has ended")
+}
+
+// A token exchanged from an ID token expires by the deadline of the session the ID token names, and once that
+// session has ended, the exchange answers invalid_request.
+func (ts *SessionAPITestSuite) TestIDTokenExchangeCappedAtSessionDeadline() {
+	ts.applySessionTimeouts(30, 30)
+	const username = "session_api_id_token_cap_user"
+	userID := ts.createUser(username)
+	client := ts.newSessionClient()
+	tokens := ts.signIn(client, username, "openid", "id_token_cap_1")
+	appID := ts.createApplication("SessionAPIIDTokenExchangeApp", idTokenExchangeClientID, clientSecret,
+		ts.authFlowID, []string{"authorization_code", tokenExchangeGrant})
+	defer ts.logCleanup("application", appID, testutils.DeleteApplication)
+
+	var byUser testutils.SessionListView
+	status, raw := ts.getSessions(testutils.GetHTTPClient(), "/sessions?userId="+url.QueryEscape(userID), &byUser)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	ts.Require().Len(byUser.Sessions, 1, "the sign-in recorded one session: %s", raw)
+	deadline := byUser.Sessions[0].AbsoluteExpiresAt.Unix()
+
+	form := url.Values{}
+	form.Set("grant_type", tokenExchangeGrant)
+	form.Set("subject_token", tokens.IDToken)
+	form.Set("subject_token_type", idTokenType)
+	status, raw = ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", idTokenExchangeClientID,
+		clientSecret, form)
+	ts.Require().Equal(http.StatusOK, status, "the ID token exchange failed: %s", raw)
+	var exchanged testutils.TokenResponse
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &exchanged))
+	claims, err := testutils.DecodeJWT(exchanged.AccessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(claims.Exp), deadline, "the exchanged token must expire by the session's deadline")
+
+	ts.signOut(client, tokens.IDToken, "id_token_cap_2")
+	status, raw = ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", idTokenExchangeClientID,
+		clientSecret, form)
+	ts.Equal(http.StatusBadRequest, status, raw)
+	ts.Contains(raw, "invalid_request")
+	ts.Contains(raw, "The subject_token's session has ended")
+}
+
+// An ID-JAG requested with an ID token expires by the deadline of the session the ID token names, and once that
+// session has ended, the request answers invalid_request.
+func (ts *SessionAPITestSuite) TestIDJAGCappedAtSessionDeadline() {
+	ts.applySessionTimeouts(30, 30)
+	const username = "session_api_idjag_cap_user"
+	userID := ts.createUser(username)
+	appID, err := testutils.CreateApplication(testutils.Application{
+		Name:             "SessionAPIIDJAGApp",
+		Description:      "Application for session management API integration tests",
+		OUID:             testOUID,
+		AuthFlowID:       ts.authFlowID,
+		SignOutFlowID:    ts.signOutFlowID,
+		AllowedUserTypes: []string{testUserType.Handle},
+		InboundAuthConfig: []map[string]interface{}{{
+			"type": "oauth2",
+			"config": map[string]interface{}{
+				"clientId":                idjagClientID,
+				"clientSecret":            clientSecret,
+				"redirectUris":            []string{redirectURI},
+				"postLogoutRedirectUris":  []string{postLogoutRedirectURI},
+				"grantTypes":              []string{"authorization_code", tokenExchangeGrant},
+				"responseTypes":           []string{"code"},
+				"tokenEndpointAuthMethod": "client_secret_basic",
+				"scopes":                  []string{"openid"},
+				"token": map[string]interface{}{
+					"idJag": map[string]interface{}{"enabled": true, "allowedAudiences": []string{idjagAudience}},
+				},
+			},
+		}},
+	})
+	ts.Require().NoError(err, "Failed to create the ID-JAG application")
+	defer ts.logCleanup("application", appID, testutils.DeleteApplication)
+
+	client := ts.newSessionClient()
+	tokens := ts.signInAs(client, idjagClientID, clientSecret, username, "openid", "idjag_cap_1")
+	var byUser testutils.SessionListView
+	status, raw := ts.getSessions(testutils.GetHTTPClient(), "/sessions?userId="+url.QueryEscape(userID), &byUser)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	ts.Require().Len(byUser.Sessions, 1, "the sign-in recorded one session: %s", raw)
+	deadline := byUser.Sessions[0].AbsoluteExpiresAt.Unix()
+
+	form := url.Values{}
+	form.Set("grant_type", tokenExchangeGrant)
+	form.Set("subject_token", tokens.IDToken)
+	form.Set("subject_token_type", idTokenType)
+	form.Set("requested_token_type", idjagTokenType)
+	form.Set("audience", idjagAudience)
+	status, raw = ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", idjagClientID, clientSecret, form)
+	ts.Require().Equal(http.StatusOK, status, "the ID-JAG request failed: %s", raw)
+	var issued testutils.TokenResponse
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &issued))
+	claims, err := testutils.DecodeJWT(issued.AccessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(claims.Exp), deadline, "the ID-JAG must expire by the session's deadline")
+
+	ts.signOut(client, tokens.IDToken, "idjag_cap_2")
+	status, raw = ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", idjagClientID, clientSecret, form)
+	ts.Equal(http.StatusBadRequest, status, raw)
+	ts.Contains(raw, "invalid_request")
+	ts.Contains(raw, "The subject_token's session has ended")
 }
 
 // A session that has been signed out no longer appears in either listing.

@@ -78,11 +78,16 @@ type Service interface {
 	// is left as it is without an error.
 	RecordActivity(ctx context.Context, sessionID string) error
 
-	// IsLiveForApp reports whether the session with the given id, SSO or direct, is live and the application
-	// still takes part in it. A live session is active and within both the deadlines stored with it and the
-	// timeouts in effect at now. A terminated, expired or unknown session, or one the application has left, is
-	// not live for the application, and is not an error; only a store failure is.
-	IsLiveForApp(ctx context.Context, sessionID, appID string, now time.Time) (bool, error)
+	// AbsoluteDeadlineForApp returns the absolute deadline of the session with the given id, SSO or direct, and
+	// false when the session isn't live or the application no longer takes part in it. A live session is active
+	// and within both the deadlines stored with it and the timeouts in effect at now. A terminated, expired or
+	// unknown session, or one the application has left, is not an error; only a store failure is.
+	AbsoluteDeadlineForApp(ctx context.Context, sessionID, appID string, now time.Time) (time.Time, bool, error)
+
+	// AbsoluteDeadline returns the absolute deadline of the session with the given id, SSO or direct, under the
+	// timeouts in effect, and false when the session has ended, expired or is unknown. Only a store failure is
+	// an error.
+	AbsoluteDeadline(ctx context.Context, sessionID string, now time.Time) (time.Time, bool, error)
 
 	// Terminate ends the session referenced by handle: it revokes the token families of every
 	// participating application (when a revoker is wired) and hard-deletes the session along with its
@@ -614,22 +619,37 @@ func (s *service) RecordActivity(ctx context.Context, sessionID string) error {
 	return nil
 }
 
-// IsLiveForApp implements Service. It applies the resolver's liveness rules to a session looked up by id rather
-// than by handle, then checks that the application takes part in it. The application may take part under any
-// organization unit, since a token records its organization unit only when the application asks for it.
-func (s *service) IsLiveForApp(ctx context.Context, sessionID, appID string, now time.Time) (bool, error) {
+// AbsoluteDeadline implements Service. It applies the same liveness rules as the resolver, to a session looked up
+// by id rather than by handle.
+func (s *service) AbsoluteDeadline(ctx context.Context, sessionID string, now time.Time) (time.Time, bool, error) {
 	sess, err := s.store.GetByID(ctx, sessionID)
 	if err != nil {
-		return false, fmt.Errorf("failed to load session: %w", err)
+		return time.Time{}, false, fmt.Errorf("failed to load session: %w", err)
 	}
-	if sess == nil || !isLive(ctx, sess, s.timeouts, now) {
-		return false, nil
+	if sess == nil {
+		return time.Time{}, false, nil
+	}
+	deadline, live := liveDeadline(ctx, sess, s.timeouts, now)
+	return deadline, live, nil
+}
+
+// AbsoluteDeadlineForApp implements Service. It checks the session with AbsoluteDeadline, then checks that the
+// application takes part in it. The application may take part under any organization unit, since a token records
+// its organization unit only when the application asks for it.
+func (s *service) AbsoluteDeadlineForApp(ctx context.Context, sessionID, appID string,
+	now time.Time) (time.Time, bool, error) {
+	deadline, live, err := s.AbsoluteDeadline(ctx, sessionID, now)
+	if err != nil || !live {
+		return time.Time{}, false, err
 	}
 	participants, err := s.store.ListBySessionID(ctx, sessionID)
 	if err != nil {
-		return false, fmt.Errorf("failed to list session participants: %w", err)
+		return time.Time{}, false, fmt.Errorf("failed to list session participants: %w", err)
 	}
-	return slices.ContainsFunc(participants, func(p Participant) bool { return p.AppID == appID }), nil
+	if !slices.ContainsFunc(participants, func(p Participant) bool { return p.AppID == appID }) {
+		return time.Time{}, false, nil
+	}
+	return deadline, true, nil
 }
 
 // Terminate implements Service.

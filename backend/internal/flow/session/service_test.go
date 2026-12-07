@@ -191,9 +191,9 @@ func (suite *ServiceTestSuite) TestResolve_StoreError() {
 	suite.Contains(err.Error(), "failed to resolve SSO session")
 }
 
-// --- IsLiveForApp ---
+// --- AbsoluteDeadlineForApp ---
 
-func (suite *ServiceTestSuite) TestIsLiveForApp() {
+func (suite *ServiceTestSuite) TestAbsoluteDeadlineForApp() {
 	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	withDeadlines := func(idle, absolute time.Time) *Session {
 		s := liveStoreSession()
@@ -211,16 +211,20 @@ func (suite *ServiceTestSuite) TestIsLiveForApp() {
 		stored       *Session
 		participants []Participant
 		expLive      bool
+		expDeadline  time.Time
 	}{
-		{"within both deadlines", withDeadlines(now.Add(time.Hour), now.Add(8*time.Hour)), joined, true},
-		{"no deadlines set", liveStoreSession(), joined, true},
+		{"within both deadlines", withDeadlines(now.Add(time.Hour), now.Add(8*time.Hour)), joined, true,
+			now.Add(8 * time.Hour)},
+		{"no deadlines set", liveStoreSession(), joined, true, time.Time{}},
 		{"application left the session", liveStoreSession(), []Participant{{SessionID: "sess-1", AppID: "app-2"}},
-			false},
-		{"past the idle deadline", withDeadlines(now.Add(-time.Second), now.Add(8*time.Hour)), nil, false},
-		{"at the idle deadline", withDeadlines(now, now.Add(8*time.Hour)), nil, false},
-		{"past the absolute deadline", withDeadlines(now.Add(time.Hour), now.Add(-time.Second)), nil, false},
-		{"not active", ended, nil, false},
-		{"unknown session", nil, nil, false},
+			false, time.Time{}},
+		{"past the idle deadline", withDeadlines(now.Add(-time.Second), now.Add(8*time.Hour)), nil, false,
+			time.Time{}},
+		{"at the idle deadline", withDeadlines(now, now.Add(8*time.Hour)), nil, false, time.Time{}},
+		{"past the absolute deadline", withDeadlines(now.Add(time.Hour), now.Add(-time.Second)), nil, false,
+			time.Time{}},
+		{"not active", ended, nil, false, time.Time{}},
+		{"unknown session", nil, nil, false, time.Time{}},
 	}
 	for _, tc := range cases {
 		suite.Run(tc.name, func() {
@@ -230,16 +234,17 @@ func (suite *ServiceTestSuite) TestIsLiveForApp() {
 				m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(tc.participants, nil)
 			}
 
-			live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", now)
+			deadline, live, err := svc.AbsoluteDeadlineForApp(context.Background(), "sess-1", "app-1", now)
 
 			suite.Require().NoError(err)
 			suite.Equal(tc.expLive, live)
+			suite.Equal(tc.expDeadline, deadline)
 		})
 	}
 }
 
 // A session within its stored deadlines is still not live once the timeouts in effect have ended it.
-func (suite *ServiceTestSuite) TestIsLiveForApp_TimeoutsInEffect() {
+func (suite *ServiceTestSuite) TestAbsoluteDeadlineForApp_TimeoutsInEffect() {
 	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
 	timeouts := newTimeouts(Config{}, deploymentLimits{})
 	timeouts.Idle, timeouts.Absolute = 30*time.Minute, time.Hour
@@ -250,13 +255,17 @@ func (suite *ServiceTestSuite) TestIsLiveForApp_TimeoutsInEffect() {
 	}
 
 	cases := []struct {
-		name    string
-		stored  *Session
-		expLive bool
+		name        string
+		stored      *Session
+		expLive     bool
+		expDeadline time.Time
 	}{
-		{"within both timeouts", withTimes(now.Add(-time.Minute), now.Add(-59*time.Minute)), true},
-		{"idle longer than the idle timeout", withTimes(now.Add(-31*time.Minute), now.Add(-31*time.Minute)), false},
-		{"older than the absolute timeout", withTimes(now.Add(-time.Minute), now.Add(-61*time.Minute)), false},
+		{"within both timeouts", withTimes(now.Add(-time.Minute), now.Add(-59*time.Minute)), true,
+			now.Add(time.Minute)},
+		{"idle longer than the idle timeout", withTimes(now.Add(-31*time.Minute), now.Add(-31*time.Minute)), false,
+			time.Time{}},
+		{"older than the absolute timeout", withTimes(now.Add(-time.Minute), now.Add(-61*time.Minute)), false,
+			time.Time{}},
 	}
 	for _, tc := range cases {
 		suite.Run(tc.name, func() {
@@ -270,35 +279,94 @@ func (suite *ServiceTestSuite) TestIsLiveForApp_TimeoutsInEffect() {
 					Return([]Participant{{SessionID: "sess-1", AppID: "app-1"}}, nil)
 			}
 
-			live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", now)
+			deadline, live, err := svc.AbsoluteDeadlineForApp(context.Background(), "sess-1", "app-1", now)
 
 			suite.Require().NoError(err)
 			suite.Equal(tc.expLive, live)
+			suite.Equal(tc.expDeadline, deadline)
 		})
 	}
 }
 
-func (suite *ServiceTestSuite) TestIsLiveForApp_StoreError() {
+func (suite *ServiceTestSuite) TestAbsoluteDeadlineForApp_StoreError() {
 	svc, m := suite.newService()
 	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(nil, errors.New("store down"))
 
-	live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
+	_, live, err := svc.AbsoluteDeadlineForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
 
 	suite.Require().Error(err)
 	suite.False(live)
 	suite.Contains(err.Error(), "failed to load session")
 }
 
-func (suite *ServiceTestSuite) TestIsLiveForApp_ParticipantStoreError() {
+func (suite *ServiceTestSuite) TestAbsoluteDeadlineForApp_ParticipantStoreError() {
 	svc, m := suite.newService()
 	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(liveStoreSession(), nil)
 	m.store.EXPECT().ListBySessionID(mock.Anything, "sess-1").Return(nil, errors.New("store down"))
 
-	live, err := svc.IsLiveForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
+	_, live, err := svc.AbsoluteDeadlineForApp(context.Background(), "sess-1", "app-1", time.Now().UTC())
 
 	suite.Require().Error(err)
 	suite.False(live)
 	suite.Contains(err.Error(), "failed to list session participants")
+}
+
+// --- AbsoluteDeadline ---
+
+func (suite *ServiceTestSuite) TestAbsoluteDeadline() {
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	timeouts := newTimeouts(Config{}, deploymentLimits{})
+	timeouts.Idle, timeouts.Absolute = 30*time.Minute, time.Hour
+	withTimes := func(created, absolute time.Time) *Session {
+		s := liveStoreSession()
+		s.CreatedAt, s.LastActiveAt, s.AbsoluteExpiresAt = created, now, absolute
+		return s
+	}
+	ended := liveStoreSession()
+	ended.State = StateEnded
+
+	cases := []struct {
+		name          string
+		stored        *Session
+		readsTimeouts bool
+		expLive       bool
+		expDeadline   time.Time
+	}{
+		{"stored deadline first", withTimes(now.Add(-10*time.Minute), now.Add(20*time.Minute)), true, true,
+			now.Add(20 * time.Minute)},
+		{"absolute timeout first", withTimes(now.Add(-50*time.Minute), now.Add(8*time.Hour)), true, true,
+			now.Add(10 * time.Minute)},
+		{"not active", ended, false, false, time.Time{}},
+		{"unknown session", nil, false, false, time.Time{}},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			svc, m := suite.newService()
+			if tc.readsTimeouts {
+				source := newTimeoutsSourceMock(suite.T())
+				source.EXPECT().current(mock.Anything).Return(timeouts).Once()
+				svc.timeouts = source
+			}
+			m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(tc.stored, nil)
+
+			deadline, live, err := svc.AbsoluteDeadline(context.Background(), "sess-1", now)
+
+			suite.Require().NoError(err)
+			suite.Equal(tc.expLive, live)
+			suite.Equal(tc.expDeadline, deadline)
+		})
+	}
+}
+
+func (suite *ServiceTestSuite) TestAbsoluteDeadline_StoreError() {
+	svc, m := suite.newService()
+	m.store.EXPECT().GetByID(mock.Anything, "sess-1").Return(nil, errors.New("store down"))
+
+	_, live, err := svc.AbsoluteDeadline(context.Background(), "sess-1", time.Now().UTC())
+
+	suite.Require().Error(err)
+	suite.False(live)
+	suite.Contains(err.Error(), "failed to load session")
 }
 
 // --- FindCheckpoint ---

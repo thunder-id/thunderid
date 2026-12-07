@@ -40,21 +40,35 @@ func (r *resolver) Resolve(ctx context.Context, handleID string, now time.Time) 
 	if err != nil {
 		return nil, err
 	}
-	if s == nil || !isLive(ctx, s, r.timeouts, now) {
+	if s == nil {
+		return nil, nil
+	}
+	if _, live := liveDeadline(ctx, s, r.timeouts, now); !live {
 		return nil, nil
 	}
 
 	return s, nil
 }
 
-// isLive reports whether the session is active and within both the deadlines stored with it and the timeouts in
-// effect at now. The timeouts are read only for a session its state and stored deadlines leave live.
-func isLive(ctx context.Context, s *Session, timeouts timeoutsSource, now time.Time) bool {
+// liveDeadline reports whether the session is active and within both the deadlines stored with it and the timeouts
+// in effect at now. When it is, it also returns the session's absolute deadline: the stored one or its start plus the
+// absolute timeout, whichever comes first. The timeouts are read only for a session its state and stored deadlines
+// leave live.
+func liveDeadline(ctx context.Context, s *Session, timeouts timeoutsSource, now time.Time) (time.Time, bool) {
 	if !s.live(now) {
-		return false
+		return time.Time{}, false
 	}
 	current := timeouts.current(ctx)
-	return !expiredAfter(s.LastActiveAt, current.Idle, now) && !expiredAfter(s.CreatedAt, current.Absolute, now)
+	if expiredAfter(s.LastActiveAt, current.Idle, now) || expiredAfter(s.CreatedAt, current.Absolute, now) {
+		return time.Time{}, false
+	}
+	deadline := s.AbsoluteExpiresAt
+	if !s.CreatedAt.IsZero() {
+		if byTimeout := s.CreatedAt.Add(current.Absolute); deadline.IsZero() || byTimeout.Before(deadline) {
+			deadline = byTimeout
+		}
+	}
+	return deadline, true
 }
 
 // expired reports whether a deadline is set and has been reached at now. A zero deadline
