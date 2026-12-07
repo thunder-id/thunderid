@@ -85,11 +85,8 @@ var rtBranchAuthFlow = testutils.Flow{
 // refresh-token rotation and replay-detection (oauth.refresh_token.renew_on_grant is enabled
 // server-wide by default), and DPoP binding continuity across refresh for a public client.
 //
-// Reuse with rotation explicitly disabled is not covered here: oauth.refresh_token.renew_on_grant is
-// a plain bool (unlike its sibling settings, which use *bool for exactly this reason), so the config
-// merge cannot distinguish an explicit `false` in deployment.yaml from "not set" and silently keeps
-// the default enabled. A test exercising renew_on_grant: false would currently just document that
-// bug rather than the intended reuse behavior.
+// Reuse with rotation explicitly disabled is not covered here: it needs a server started with
+// oauth.refresh_token.renew_on_grant set to false, while this suite runs against the default (enabled).
 type RefreshTokenBranchesTestSuite struct {
 	suite.Suite
 	client            *http.Client

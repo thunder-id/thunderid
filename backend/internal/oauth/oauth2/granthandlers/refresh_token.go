@@ -365,7 +365,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		tokenResponse.IDToken = *idToken
 	}
 
-	renewRefreshToken := h.cfg.OAuth.RefreshToken.RenewOnGrant
+	renewRefreshToken := h.cfg.OAuth.RefreshToken.RenewOnGrantEnabled()
 
 	// Issue a new refresh token if renew_on_grant is enabled; otherwise reuse the existing one.
 	// The new refresh token carries the same single resource server audience.
