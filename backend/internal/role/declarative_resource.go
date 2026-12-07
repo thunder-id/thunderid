@@ -205,16 +205,17 @@ func (e *roleExporter) ViewResourceParts(_ context.Context, document *yaml.Node)
 // The service parameter is optional (can be nil) and is used to resolve ou_handle to ou_id.
 // The resourceService parameter is optional (can be nil) and is used to check that a role's organization unit may
 // use the resource servers it holds permissions of.
+// The projectValidator parameter is nil on a deployment that serves no projects, where a project ID is kept unchecked.
 func loadDeclarativeResources(
 	fileStore *fileBasedStore, dbStore roleStoreInterface, service RoleServiceInterface,
-	resourceService resourcepkg.ResourceServiceInterface,
+	resourceService resourcepkg.ResourceServiceInterface, projectValidator projectOUValidator,
 ) error {
 	resourceConfig := declarativeresource.ResourceConfig{
 		ResourceType:  "Role",
 		DirectoryName: "roles",
 		Parser:        parseToRoleWrapper,
 		Validator: func(data interface{}) error {
-			return validateRoleWrapper(data, fileStore, dbStore, service, resourceService)
+			return validateRoleWrapper(data, fileStore, dbStore, service, resourceService, projectValidator)
 		},
 		IDExtractor: func(data interface{}) string {
 			// Use safe type assertion to prevent panic
@@ -452,7 +453,7 @@ func parseToRole(data []byte) (*RoleWithPermissionsAndAssignments, error) {
 // When a service is provided, OU handles are resolved before validation runs.
 func validateRoleWrapper(
 	data interface{}, fileStore *fileBasedStore, dbStore roleStoreInterface, service RoleServiceInterface,
-	resourceService resourcepkg.ResourceServiceInterface,
+	resourceService resourcepkg.ResourceServiceInterface, projectValidator projectOUValidator,
 ) error {
 	role, ok := data.(*RoleWithPermissionsAndAssignments)
 	if !ok {
@@ -473,6 +474,13 @@ func validateRoleWrapper(
 	}
 	if role.OUID == "" {
 		return fmt.Errorf("ouId or ouHandle is required for role '%s'", role.Name)
+	}
+	if projectValidator != nil && role.ProjectID != "" {
+		svcErr := projectValidator.ValidateProjectOU(context.Background(), role.ProjectID, role.OUID)
+		if svcErr != nil {
+			return fmt.Errorf("project %q of role '%s' is refused: %s",
+				role.ProjectID, role.Name, svcErr.ErrorDescription.DefaultValue)
+		}
 	}
 
 	for _, assignment := range role.Assignments {

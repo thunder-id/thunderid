@@ -427,7 +427,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_ValidRole() {
 	}
 
 	// Pass nil for fileStore to skip duplicate check (for unit test purposes)
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.NoError(suite.T(), err)
 }
@@ -439,7 +439,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingID() {
 		OUID: "ou1",
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "role ID is required")
@@ -452,7 +452,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingName() {
 		OUID: "ou1",
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "role name is required")
@@ -465,7 +465,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingOUID() {
 		Name: "Admin",
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "ouId or ouHandle is required for role 'Admin'")
@@ -482,7 +482,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_InvalidAssignmentTyp
 		},
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "invalid assignment type")
@@ -499,7 +499,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingAssignmentID(
 		},
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "assignment ID is required")
@@ -516,7 +516,7 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_MissingResourceServe
 		},
 	}
 
-	err := validateRoleWrapper(role, nil, nil, nil, nil)
+	err := validateRoleWrapper(role, nil, nil, nil, nil, nil)
 
 	assert.Error(suite.T(), err)
 	assert.Contains(suite.T(), err.Error(), "resource server ID is required")
@@ -538,16 +538,16 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_ResourceServerAvaila
 	}
 
 	suite.Run("a resource server the unit may use", func() {
-		suite.NoError(validateRoleWrapper(role(), nil, nil, nil, answers(nil)))
+		suite.NoError(validateRoleWrapper(role(), nil, nil, nil, answers(nil), nil))
 	})
 	suite.Run("a resource server the unit may not use fails the file", func() {
-		err := validateRoleWrapper(role(), nil, nil, nil, answers(&resourcepkg.ErrorResourceServerNotSharedToOU))
+		err := validateRoleWrapper(role(), nil, nil, nil, answers(&resourcepkg.ErrorResourceServerNotSharedToOU), nil)
 
 		suite.ErrorContains(err, "role 'Admin' holds permissions of resource server 'rs-parent', which "+
 			"organization unit 'ou-child' neither owns nor has shared with it")
 	})
 	suite.Run("a failed check fails the file", func() {
-		err := validateRoleWrapper(role(), nil, nil, nil, answers(&tidcommon.InternalServerError))
+		err := validateRoleWrapper(role(), nil, nil, nil, answers(&tidcommon.InternalServerError), nil)
 
 		suite.ErrorContains(err, "failed to check the resource server 'rs-parent' of role 'Admin'")
 	})
@@ -556,7 +556,36 @@ func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_ResourceServerAvaila
 		noPermissions.Permissions[0].Permissions = nil
 
 		suite.NoError(validateRoleWrapper(noPermissions, nil, nil, nil,
-			resourcemock.NewResourceServiceInterfaceMock(suite.T())))
+			resourcemock.NewResourceServiceInterfaceMock(suite.T()), nil))
+	})
+}
+
+// A declared role in a project loads only when the project exists and holds the role's organization unit.
+func (suite *RoleExporterTestSuite) TestValidateRoleWrapper_Project() {
+	role := func() *RoleWithPermissionsAndAssignments {
+		return &RoleWithPermissionsAndAssignments{ID: "role1", Name: "Admin", OUID: "ou1", ProjectID: "project-1"}
+	}
+	answers := func(svcErr *tidcommon.ServiceError) *projectOUValidatorMock {
+		projects := newProjectOUValidatorMock(suite.T())
+		projects.EXPECT().ValidateProjectOU(mock.Anything, "project-1", "ou1").Return(svcErr)
+		return projects
+	}
+
+	suite.Run("a project that holds the organization unit", func() {
+		suite.NoError(validateRoleWrapper(role(), nil, nil, nil, nil, answers(nil)))
+	})
+	suite.Run("a refused project fails the file", func() {
+		err := validateRoleWrapper(role(), nil, nil, nil, nil, answers(&tidcommon.ServiceError{
+			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "No project exists with the given ID"},
+		}))
+
+		suite.ErrorContains(err, `project "project-1" of role 'Admin' is refused: No project exists with the given ID`)
+	})
+	suite.Run("a role in no project is not checked", func() {
+		noProject := role()
+		noProject.ProjectID = ""
+
+		suite.NoError(validateRoleWrapper(noProject, nil, nil, nil, nil, newProjectOUValidatorMock(suite.T())))
 	})
 }
 

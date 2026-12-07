@@ -188,6 +188,25 @@ type: service-agent
 	assert.Equal(s.T(), "ou-1", e.OUID)
 }
 
+// A declared agent whose project is refused fails the file, as a create would.
+func (s *MakeAgentEntityParserTestSuite) TestMakeAgentEntityParser_RefusedProject() {
+	yamlData := []byte(`
+id: project-agent
+ouId: ou-1
+projectId: project-1
+type: service-agent
+`)
+	mockSvc := agentmock.NewAgentServiceInterfaceMock(s.T())
+	mockSvc.EXPECT().ValidateAgent(mock.Anything, mock.Anything, "project-agent").
+		Return("", "", inboundmodel.InboundClient{}, &ErrorOUNotInProject).Once()
+
+	_, _, _, err := makeAgentEntityParser(mockSvc)(yamlData)
+
+	s.Require().Error(err)
+	assert.Contains(s.T(), err.Error(), "failed to validate agent 'project-agent'")
+	assert.Contains(s.T(), err.Error(), ErrorOUNotInProject.Code)
+}
+
 func (s *MakeAgentEntityParserTestSuite) TestMakeAgentEntityParser_WithOAuthPublicClient() {
 	yamlData := []byte(`
 id: public-agent

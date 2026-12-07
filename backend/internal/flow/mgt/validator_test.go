@@ -1421,7 +1421,7 @@ func (s *ValidatorTestSuite) TestValidateFlowDefinition_RejectsConstantPromptInp
 	s.Equal(ErrorInvalidInputConfig.Code, err.Code)
 	s.Equal("error.flowmgtservice.constant_input_not_allowed_on_prompt_description", err.ErrorDescription.Key)
 
-	declarativeErr := validateFlowGraphWrapper(s.v, newOuProviderMock(s.T()))(&providers.CompleteFlowDefinition{
+	declarativeErr := validateFlowGraphWrapper(s.v, newOuProviderMock(s.T()), nil)(&providers.CompleteFlowDefinition{
 		Handle: "test-flow", Name: "Test Flow", FlowType: providers.FlowTypeRecovery, Nodes: nodes,
 	})
 	s.Require().Error(declarativeErr)
@@ -1456,7 +1456,7 @@ func (s *ValidatorTestSuite) TestValidateFlowDefinition_RejectsPromptInputHeldCo
 	s.Equal(ErrorInvalidInputConfig.Code, err.Code)
 	s.Equal("error.flowmgtservice.prompt_input_held_constant_description", err.ErrorDescription.Key)
 
-	declarativeErr := validateFlowGraphWrapper(s.v, newOuProviderMock(s.T()))(&providers.CompleteFlowDefinition{
+	declarativeErr := validateFlowGraphWrapper(s.v, newOuProviderMock(s.T()), nil)(&providers.CompleteFlowDefinition{
 		Handle: "test-flow", Name: "Test Flow", FlowType: providers.FlowTypeRecovery, Nodes: nodes,
 	})
 	s.Require().Error(declarativeErr)

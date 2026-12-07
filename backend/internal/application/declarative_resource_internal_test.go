@@ -389,6 +389,25 @@ projectId: project-1
 	assert.Equal(s.T(), "ou-1", entityObj.OUID)
 }
 
+// A declared application whose project is refused fails the file, as a create would.
+func (s *ParseToApplicationDTOTestSuite) TestMakeAppEntityParser_RefusedProject() {
+	yamlData := []byte(`
+id: project-app
+name: Project Application
+ouId: ou-1
+projectId: project-1
+`)
+
+	mockAppService := NewApplicationServiceInterfaceMock(s.T())
+	mockAppService.EXPECT().ValidateApplication(mock.Anything, mock.Anything).Return(nil, nil, &ErrorInvalidProject)
+
+	_, _, _, err := makeAppEntityParser(mockAppService)(yamlData)
+
+	s.Require().Error(err)
+	assert.Contains(s.T(), err.Error(), "error validating application 'Project Application'")
+	assert.Contains(s.T(), err.Error(), ErrorInvalidProject.Code)
+}
+
 func (s *ParseToApplicationDTOTestSuite) TestMakeAppEntityParser_ConfidentialClientStoresSecretAndClientID() {
 	yamlData := []byte(`
 id: confidential-oauth-app

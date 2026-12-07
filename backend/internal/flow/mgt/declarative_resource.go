@@ -188,9 +188,11 @@ func (e *flowGraphExporter) ViewResource(_ context.Context, document *yaml.Node)
 	})
 }
 
-// loadDeclarativeResources loads immutable flow graph resources from files.
+// loadDeclarativeResources loads immutable flow graph resources from files. projectValidator is nil on a deployment
+// that serves no projects, where a project ID is kept unchecked.
 func loadDeclarativeResources(
 	flowStore, referenceStore flowStoreInterface, validator FlowValidatorInterface, ouSvc ouProvider,
+	projectValidator projectOUValidator,
 ) error {
 	// Type assert to access Storer interface for resource loading
 	fileBasedStore, ok := flowStore.(*fileBasedStore)
@@ -202,7 +204,7 @@ func loadDeclarativeResources(
 		ResourceType:  "Flow",
 		DirectoryName: "flows",
 		Parser:        parseToCompleteFlowDefinition,
-		Validator:     validateFlowGraphWrapper(validator, ouSvc),
+		Validator:     validateFlowGraphWrapper(validator, ouSvc, projectValidator),
 		IDExtractor: func(data interface{}) string {
 			flow, ok := data.(*providers.CompleteFlowDefinition)
 			if !ok || flow == nil {
@@ -253,8 +255,11 @@ func parseToCompleteFlowDefinition(data []byte) (interface{}, error) {
 // validateFlowGraphWrapper returns a validator closure that uses the flowValidator
 // to validate flow definitions, matching the ResourceConfig.Validator signature. A flow has to name its
 // organization unit by ouId or ouHandle. The handle is resolved to the unit's id, so the flow is stored with the id.
-// A flow in a project that names no organization unit is placed in the system organization unit.
-func validateFlowGraphWrapper(v FlowValidatorInterface, ouSvc ouProvider) func(interface{}) error {
+// A flow in a project that names no organization unit is placed in the system organization unit, and the project has to
+// exist and hold the flow's organization unit, as on create.
+func validateFlowGraphWrapper(
+	v FlowValidatorInterface, ouSvc ouProvider, projectValidator projectOUValidator,
+) func(interface{}) error {
 	return func(dto interface{}) error {
 		flowDef, ok := dto.(*providers.CompleteFlowDefinition)
 		if !ok {
@@ -276,13 +281,20 @@ func validateFlowGraphWrapper(v FlowValidatorInterface, ouSvc ouProvider) func(i
 
 		// Declarative resources load at startup with no authenticated subject, so the owner is resolved with the
 		// runtime context.
-		ouID, err := resolveDocumentOU(security.WithRuntimeContext(context.Background()), ouSvc,
-			flowDef.ID, flowDef.OUID, flowDef.OUHandle, flowDef.ProjectID)
+		ctx := security.WithRuntimeContext(context.Background())
+		ouID, err := resolveDocumentOU(ctx, ouSvc, flowDef.ID, flowDef.OUID, flowDef.OUHandle, flowDef.ProjectID)
 		if err != nil {
 			return err
 		}
 		flowDef.OUID = ouID
 		flowDef.OUHandle = ""
+
+		if projectValidator != nil && flowDef.ProjectID != "" {
+			if svcErr := projectValidator.ValidateProjectOU(ctx, flowDef.ProjectID, ouID); svcErr != nil {
+				return fmt.Errorf("project %q of flow resource %q is refused: %s",
+					flowDef.ProjectID, flowDef.ID, svcErr.ErrorDescription.DefaultValue)
+			}
+		}
 
 		return nil
 	}

@@ -1339,7 +1339,7 @@ func TestParseAndValidateResourceServerWrapper_InvalidYAML(t *testing.T) {
 }
 
 func TestValidateResourceServerWrapper_InvalidType(t *testing.T) {
-	err := validateResourceServerWrapper("invalid", newResourceStoreInterfaceMock(t), nil, nil)
+	err := validateResourceServerWrapper("invalid", newResourceStoreInterfaceMock(t), nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid type")
@@ -1348,7 +1348,7 @@ func TestValidateResourceServerWrapper_InvalidType(t *testing.T) {
 func TestValidateResourceServerWrapper_EmptyName(t *testing.T) {
 	fileStore := newResourceStoreInterfaceMock(t)
 
-	err := validateResourceServerWrapper(&providers.ResourceServer{ID: "rs1"}, fileStore, nil, nil)
+	err := validateResourceServerWrapper(&providers.ResourceServer{ID: "rs1"}, fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "name cannot be empty")
@@ -1357,7 +1357,7 @@ func TestValidateResourceServerWrapper_EmptyName(t *testing.T) {
 func TestValidateResourceServerWrapper_EmptyIdentifier(t *testing.T) {
 	fileStore := newResourceStoreInterfaceMock(t)
 
-	err := validateResourceServerWrapper(&providers.ResourceServer{ID: "rs1", Name: "Server"}, fileStore, nil, nil)
+	err := validateResourceServerWrapper(&providers.ResourceServer{ID: "rs1", Name: "Server"}, fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "identifier cannot be empty")
@@ -1368,7 +1368,7 @@ func TestValidateResourceServerWrapper_ProjectWithoutOU(t *testing.T) {
 
 	err := validateResourceServerWrapper(&providers.ResourceServer{
 		ID: "rs1", Name: "Server", Identifier: "server", ProjectID: "proj1",
-	}, fileStore, nil, nil)
+	}, fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "ou_id or ou_handle is required")
@@ -1379,10 +1379,40 @@ func TestValidateResourceServerWrapper_NoProjectNoOU(t *testing.T) {
 
 	err := validateResourceServerWrapper(&providers.ResourceServer{
 		ID: "rs1", Name: "Server", Identifier: "server",
-	}, fileStore, nil, nil)
+	}, fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "ou_id or ou_handle is required")
+}
+
+func TestValidateResourceServerWrapper_ProjectHoldsOU(t *testing.T) {
+	fileStore := newResourceStoreInterfaceMock(t)
+	fileStore.On("GetResourceServer", mock.Anything, "rs1").
+		Return(providers.ResourceServer{}, errResourceServerNotFound)
+	fileStore.On("CheckResourceServerIdentifierExists", mock.Anything, "server").Return(false, nil)
+	projectValidator := newProjectOUValidatorMock(t)
+	projectValidator.EXPECT().ValidateProjectOU(mock.Anything, "proj1", "ou1").Return(nil)
+
+	err := validateResourceServerWrapper(&providers.ResourceServer{
+		ID: "rs1", Name: "Server", Identifier: "server", OUID: "ou1", ProjectID: "proj1",
+	}, fileStore, nil, nil, projectValidator)
+
+	assert.NoError(t, err)
+}
+
+func TestValidateResourceServerWrapper_ProjectRefused(t *testing.T) {
+	fileStore := newResourceStoreInterfaceMock(t)
+	projectValidator := newProjectOUValidatorMock(t)
+	projectValidator.EXPECT().ValidateProjectOU(mock.Anything, "proj1", "ou1").Return(&tidcommon.ServiceError{
+		ErrorDescription: tidcommon.I18nMessage{DefaultValue: "No project exists with the given ID"},
+	})
+
+	err := validateResourceServerWrapper(&providers.ResourceServer{
+		ID: "rs1", Name: "Server", Identifier: "server", OUID: "ou1", ProjectID: "proj1",
+	}, fileStore, nil, nil, projectValidator)
+
+	assert.EqualError(t, err,
+		`project "proj1" of resource server 'Server' is refused: No project exists with the given ID`)
 }
 
 func TestValidateResourceServerWrapper_InvalidMCPIdentifier(t *testing.T) {
@@ -1390,7 +1420,7 @@ func TestValidateResourceServerWrapper_InvalidMCPIdentifier(t *testing.T) {
 
 	err := validateResourceServerWrapper(&providers.ResourceServer{
 		ID: "rs1", Name: "Server", Identifier: "my-mcp-server", Type: providers.ResourceServerTypeMCP, OUID: "ou1",
-	}, fileStore, nil, nil)
+	}, fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "must be an http or https URL")
@@ -1405,7 +1435,7 @@ func TestValidateResourceServerWrapper_MCPWithURIIdentifier(t *testing.T) {
 	err := validateResourceServerWrapper(&providers.ResourceServer{
 		ID: "rs1", Name: "Server", Identifier: "https://mcp.example.com/mcp",
 		Type: providers.ResourceServerTypeMCP, OUID: "ou1",
-	}, fileStore, nil, nil)
+	}, fileStore, nil, nil, nil)
 
 	assert.NoError(t, err)
 }
@@ -1419,7 +1449,7 @@ func TestValidateResourceServerWrapper_MCPIdentifierReferenceOnControlPlane(t *t
 	err := validateResourceServerWrapper(&providers.ResourceServer{
 		ID: "rs1", Name: "Server", Identifier: "var:RESOURCE_SERVER_SERVER_IDENTIFIER",
 		Type: providers.ResourceServerTypeMCP, OUID: "ou1",
-	}, fileStore, nil, &resourceService{keepsReferences: true})
+	}, fileStore, nil, &resourceService{keepsReferences: true}, nil)
 
 	assert.NoError(t, err)
 }
@@ -1430,7 +1460,7 @@ func TestValidateResourceServerWrapper_DuplicateInFileStore(t *testing.T) {
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "test-server", OUID: "ou1"},
-		fileStore, nil, nil)
+		fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate resource server ID")
@@ -1442,7 +1472,7 @@ func TestValidateResourceServerWrapper_FileStoreError(t *testing.T) {
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "test-server", OUID: "ou1"},
-		fileStore, nil, nil)
+		fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to check")
@@ -1458,7 +1488,7 @@ func TestValidateResourceServerWrapper_DuplicateInDBStore(t *testing.T) {
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "test-server", OUID: "ou1"},
-		fileStore, dbStore, nil)
+		fileStore, dbStore, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "database store")
@@ -1474,7 +1504,7 @@ func TestValidateResourceServerWrapper_DBStoreError(t *testing.T) {
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "test-server", OUID: "ou1"},
-		fileStore, dbStore, nil)
+		fileStore, dbStore, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "database store")
@@ -1488,7 +1518,7 @@ func TestValidateResourceServerWrapper_EquivalentIdentifierInFileStore(t *testin
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "https://API.example.com", OUID: "ou1"},
-		fileStore, nil, nil)
+		fileStore, nil, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate resource server identifier")
@@ -1506,7 +1536,7 @@ func TestValidateResourceServerWrapper_EquivalentIdentifierInDBStore(t *testing.
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "https://API.example.com", OUID: "ou1"},
-		fileStore, dbStore, nil)
+		fileStore, dbStore, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "duplicate resource server identifier")
@@ -1521,7 +1551,7 @@ func TestValidateResourceServerWrapper_Success(t *testing.T) {
 
 	err := validateResourceServerWrapper(
 		&providers.ResourceServer{ID: "rs1", Name: "Server", Identifier: "test-server", OUID: "ou1"},
-		fileStore, nil, nil)
+		fileStore, nil, nil, nil)
 
 	assert.NoError(t, err)
 }
@@ -1531,7 +1561,7 @@ func TestLoadDeclarativeResources_CompositeFileStoreTypeError(t *testing.T) {
 	dbStore := newResourceStoreInterfaceMock(t)
 	compositeStore := newCompositeResourceStore(fileStore, dbStore)
 
-	err := loadDeclarativeResources(compositeStore, nil)
+	err := loadDeclarativeResources(compositeStore, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to assert fileStore")
@@ -1540,7 +1570,7 @@ func TestLoadDeclarativeResources_CompositeFileStoreTypeError(t *testing.T) {
 func TestLoadDeclarativeResources_InvalidStoreType(t *testing.T) {
 	invalidStore := newResourceStoreInterfaceMock(t)
 
-	err := loadDeclarativeResources(invalidStore, nil)
+	err := loadDeclarativeResources(invalidStore, nil, nil)
 
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "invalid store type")
