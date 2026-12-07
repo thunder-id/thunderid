@@ -1,0 +1,416 @@
+---
+displayed_sidebar: null
+title: AsyncThunderIDClient
+docType: reference
+description: Methods of AsyncThunderIDClient, the async client in the {{ProductName}} Python SDK, for sign-in, sessions, agent tokens, delegation, and CIBA.
+---
+
+# `AsyncThunderIDClient`
+
+`AsyncThunderIDClient` is the client in the `thunderid` package. It manages initialization, sign-in, sessions, profile operations, agent tokens, delegation, and CIBA. Import it, and the rest of the supported surface, from `thunderid`.
+
+Every network and storage method is async. A client belongs to one event loop and one session context. Calls made before initialization raise `NOT_INITIALIZED`, except `is_loading()`, initialization, and closing.
+
+## Usage
+
+```python
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Any
+
+from thunderid import AsyncThunderIDClient, AuthorizationRequest, HttpOptions, ThunderIDConfig
+
+config = ThunderIDConfig(
+    base_url="https://localhost:8090",
+    client_id="<your-client-id>",
+    after_sign_in_url="https://app.example.com/callback",
+    # Trusts the self-signed certificate of a local install. Leave it out
+    # when a public certificate authority signed the server's certificate.
+    http=HttpOptions(verify="<THUNDERID_HOME>/config/certs/server.cert"),
+)
+
+
+async def sign_in_user(send_to_browser: Callable[[str], Awaitable[str]]) -> dict[str, Any]:
+    async with AsyncThunderIDClient(config) as client:
+        request = await client.sign_in()
+        assert isinstance(request, AuthorizationRequest)
+        # Your code sends the user to request.url and returns the full
+        # callback URL the browser comes back with. The deadline matches
+        # how long the SDK accepts the callback for a pending sign-in.
+        callback_url = await asyncio.wait_for(send_to_browser(request.url), timeout=600)
+        await client.handle_redirect_callback(callback_url)
+        return await client.get_user_profile()
+```
+
+Keep the same client open from `sign_in()` until `handle_redirect_callback()` returns. Closing a client discards its pending sign-in requests, so a callback handed to a closed client, or to a different one, fails. In a web application, keep one client for each user's sign-in until its callback arrives.
+
+The SDK's 10-minute expiry for a pending sign-in does not end your own wait for the browser. Give that wait a deadline, as `asyncio.wait_for` does here, so that if the user abandons the browser, the wait ends with `TimeoutError` and the client closes.
+
+By default the client keeps the session in `KeyringStorage`, which needs a supported OS credential store. Where there is none, as in most containers, entering `async with` raises `SECURE_STORAGE_UNAVAILABLE`. There, pass `storage=MemoryStorage()` to the configuration to keep tokens only in the process. See [Storage](./storage.mdx).
+
+`async with` initializes the client on entry and closes it on exit. Without it, call `await client.initialize()` before use and `await client.aclose()` when done.
+
+## Lifecycle
+
+### `AsyncThunderIDClient()`
+
+Creates a client for one configuration. See [Configuration](./configuration.mdx) for every option.
+
+```python
+AsyncThunderIDClient(config: ThunderIDConfig, *, transport: httpx.AsyncBaseTransport | None = None)
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `config` | `ThunderIDConfig` | - | **Required.** The client configuration. |
+| `transport` | `httpx.AsyncBaseTransport \| None` | `None` | A caller-owned transport, for tests. Closing the client does not close an injected transport. |
+
+### `initialize()`
+
+Validates the configuration and resolves the endpoints. When `discovery` is on, it fetches the discovery document and raises `ISSUER_MISMATCH` unless the issuer matches `base_url` exactly. It then reads this client's stored session, so with the default `KeyringStorage` and no supported credential store, it raises `SECURE_STORAGE_UNAVAILABLE`.
+
+When `instance_id` is set, it restores the session stored under it and verifies the session's ID token again, when it has one. If the ID token is rejected, the outcome depends on the stored session:
+
+- **With a refresh token**, the client refreshes the session and requires a new ID token that verifies. If the refresh fails, it raises and keeps the stored session.
+- **Without a refresh token, and an authentic but expired ID token**, the client deletes the stored session and starts signed out.
+- **Without a refresh token, and any other rejection**, it raises `INVALID_ID_TOKEN` and keeps the stored session.
+
+Other errors, such as a failed fetch of the signing keys, are raised and also keep the stored session. A kept session is read again the next time a client initializes with the same `instance_id`, so a lasting failure, such as a revoked refresh token, repeats. To start over, use a different `instance_id`.
+
+```python
+async def initialize() -> bool
+```
+
+**Returns:** `True` when the client is ready.
+
+### `re_initialize()`
+
+Applies validated changes to mutable configuration fields, then refreshes discovery and the HTTP transport.
+
+```python
+async def re_initialize(**changes: Any) -> bool
+```
+
+An unknown field raises `INVALID_CONFIG`. Changing `mode`, `grant_type`, `client_id`, `application_id`, or `instance_id` raises `IMMUTABLE_CONFIG`. Passing `base_url` or `storage` also raises `IMMUTABLE_CONFIG`, because trust and persistence changes always need a new client.
+
+It reads and checks the current session again, as `initialize()` does, so a successful call can refresh the session, or delete it when its ID token has expired and there is no refresh token. A successful call also invalidates pending authorization requests and delegation caches, then deletes cached agent tokens from storage. A sign-in started before the call can no longer complete.
+
+If the client fails to initialize with the new configuration, it returns to the previous configuration, endpoints, transport, and session, then raises. If deleting the cached agent tokens fails, the call raises with the new configuration already in place. An `http` setting whose CA file cannot be loaded raises `INVALID_CONFIG` before that rollback is in place and leaves the client uninitialized, so create a new client instead.
+
+### `get_configuration()`
+
+```python
+def get_configuration() -> ThunderIDConfig
+```
+
+**Returns:** The effective configuration.
+
+### `is_loading()`
+
+```python
+def is_loading() -> bool
+```
+
+**Returns:** `True` while initialization or refresh work is in progress.
+
+### `aclose()`
+
+Closes HTTP resources and invalidates pending requests and delegation context. `close()` is an alias.
+
+```python
+async def aclose() -> None
+async def close() -> None
+```
+
+Closing does not revoke the primary tokens or clear persisted session storage. Call [`sign_out()`](#sign_out) to end the session.
+
+## Sign-In, Session, and Profile
+
+### `sign_in()`
+
+Starts or advances authentication.
+
+```python
+async def sign_in(
+    *,
+    execution_id: str | None = None,
+    action: str | None = None,
+    inputs: dict[str, str] | None = None,
+    challenge_token: str | None = None,
+    flow_secret: str | None = None,
+    options: dict[str, Any] | None = None,
+) -> AuthorizationRequest | FlowResult
+```
+
+**Returns:** An `AuthorizationRequest` in redirect mode, or a `FlowResult` in embedded mode.
+
+In redirect mode, the request carries the authorization URL to send the user to and its `state`. `options` adds authorize parameters on top of `sign_in_options` from the configuration. Security parameters the SDK sets take precedence.
+
+In embedded mode, the parameters drive the flow:
+
+| Parameter | Description |
+| :--- | :--- |
+| `execution_id` | `None` starts a flow for the configured `application_id`. Later calls pass `FlowResult.execution_id`. |
+| `action` | The server-defined action to take at the current step. |
+| `inputs` | Field identifiers mapped to string values. |
+| `challenge_token` | The challenge token the current step requires, if any. |
+| `flow_secret` | Sent in the `Flow-Secret` header, only when starting a flow. |
+| `options` | Redirect mode only. Authorize parameters, added on top of `sign_in_options`. |
+
+Render the controls from `FlowResult.data`, using the server's field and action identifiers. A `COMPLETE` result carries a verified assertion whose audience is the application ID. It does not install an OAuth session. In embedded mode, the profile methods and `get_access_token()` use a session you import with [`set_session()`](#set_session), or one that `initialize()` restores under the same `instance_id`. If the session has an ID token, set `client_id` as well, because the client checks the token against it. Without a session, these methods raise `NO_SESSION`.
+
+### `sign_up()`
+
+Drives registration with the same parameters and return types as [`sign_in()`](#sign_in).
+
+```python
+async def sign_up(
+    *,
+    execution_id: str | None = None,
+    action: str | None = None,
+    inputs: dict[str, str] | None = None,
+    challenge_token: str | None = None,
+    flow_secret: str | None = None,
+    options: dict[str, Any] | None = None,
+) -> AuthorizationRequest | FlowResult
+```
+
+Registration works in embedded mode only. In redirect mode it raises `UNSUPPORTED_OPERATION`, because the current server's authorization endpoint has no supported registration selector.
+
+### `handle_redirect_callback()`
+
+Completes a browser sign-in.
+
+```python
+async def handle_redirect_callback(
+    callback_url: str | None = None,
+    *,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+) -> Session
+```
+
+Pass either the complete callback URL or the structured `code`, `state`, and `error` fields, not both. The structured form requires `state` and exactly one nonempty `code` or `error`, and uses the pending request's registered redirect URI. The URL form also checks the registered callback location and its fixed query parameters.
+
+Both forms consume a matching one-time `state`, exchange the code with PKCE, verify any ID token, and store the tokens. When `scopes` includes `openid`, as it does by default, the response must include an ID token, and its nonce must match the request. Pending requests expire after 10 minutes. A denial raises a sanitized authentication error.
+
+**Returns:** The new `Session`.
+
+### `get_access_token()`
+
+```python
+async def get_access_token() -> str
+```
+
+**Returns:** The current session's access token. The client refreshes it when it is near expiry or its lifetime is unknown. It refuses a cached user token with no known future expiry.
+
+With `grant_type="client_credentials"`, it returns a machine token for the configured scopes from the machine-token cache instead.
+
+### `is_signed_in()`
+
+```python
+async def is_signed_in() -> bool
+```
+
+**Returns:** `True` when there is a session with a known lifetime and a valid token or a way to refresh it, or a cached machine token with a known future expiry. This reports local availability, not an API authorization decision.
+
+### `set_session()`
+
+Validates a supplied session's token structure and any ID token, then stores it.
+
+```python
+async def set_session(session: Session) -> None
+```
+
+An imported session does not gain on-behalf-of provenance.
+
+### `clear_session()`
+
+Clears the local primary session and any pending or delegation context, and deletes the stored session and cached agent tokens, without revoking anything on the server. The in-memory session is cleared even when a deletion fails; the storage error is then raised.
+
+```python
+async def clear_session() -> None
+```
+
+### `sign_out()`
+
+```python
+async def sign_out() -> None
+```
+
+Discards pending sign-in requests and delegation state, then tries to revoke the primary session's refresh token, or its access token when there is no refresh token. With no primary session, it skips revocation. Either way, it then clears the in-memory session and deletes the stored session and cached agent tokens from storage.
+
+When revocation fails, this cleanup still runs and the revocation failure is raised afterward. When a deletion fails, that storage error is raised instead, replacing any revocation failure, and the session may still be in storage.
+
+### `get_user()`
+
+```python
+async def get_user() -> dict[str, Any]
+```
+
+**Returns:** The claims from the OIDC userinfo endpoint.
+
+### `get_user_profile()`
+
+```python
+async def get_user_profile() -> dict[str, Any]
+```
+
+**Returns:** The `attributes` dictionary from the current-user endpoint.
+
+### `update_user_profile()`
+
+Sends `{"attributes": attributes}` to the current-user endpoint.
+
+```python
+async def update_user_profile(attributes: dict[str, Any]) -> dict[str, Any]
+```
+
+**Returns:** The updated `attributes` dictionary.
+
+### `get_user_schema()`
+
+```python
+async def get_user_schema() -> dict[str, Any]
+```
+
+**Returns:** The current user's `schema` dictionary.
+
+### `decode_jwt_token()`
+
+```python
+def decode_jwt_token(token: str) -> dict[str, Any]
+```
+
+**Returns:** The token's payload, unverified.
+
+:::warning
+Decoding does not verify the signature, issuer, audience, or expiry. Never use the result to authenticate or authorize a request.
+:::
+
+## Agent Tokens, On-Behalf-Of, and Token Exchange
+
+None of these methods replace the primary session or change the configured grant.
+
+### `get_agent_token()`
+
+Gets a token for the client itself with the client credentials grant.
+
+```python
+async def get_agent_token(
+    resource: str | None = None,
+    scopes: tuple[str, ...] | list[str] | None = None,
+) -> TokenResponse
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `resource` | `str \| None` | `None` | The token's audience: an absolute URI without a fragment. The SDK does not contact it. |
+| `scopes` | `tuple[str, ...] \| list[str] \| None` | `None` | The permission scopes to request. `None` sends no scope parameter. This method does not use `config.scopes`. |
+
+The client keeps its own cache, keyed by the exact resource and the normalized scope set, and serializes concurrent fetches. Token values go to the configured storage adapter; the in-process index holds only opaque storage keys and expiry metadata. A cached token is reused until 30 seconds before it expires. A token with no known lifetime, or one already inside that margin, is returned without caching.
+
+### `exchange_token()`
+
+Performs an RFC 8693 token exchange.
+
+```python
+async def exchange_token(
+    subject_token: str,
+    *,
+    subject_token_type: str = "urn:ietf:params:oauth:token-type:jwt",
+    actor_token: str | None = None,
+    actor_token_type: str = "urn:ietf:params:oauth:token-type:jwt",
+    resource: str | None = None,
+    scopes: tuple[str, ...] | list[str] | None = None,
+    audience: str | None = None,
+    requested_token_type: str | None = None,
+) -> TokenResponse
+```
+
+**Returns:** A new `TokenResponse`, separate from the primary session.
+
+The server validates the subject and actor authority and the allowed targets. The SDK never infers exchange authorization by decoding a token.
+
+### `get_obo_token()`
+
+Gets a token that acts on behalf of a user, from authorization you hand it explicitly.
+
+```python
+async def get_obo_token(
+    *,
+    authorization: Session | TokenResponse | TokenExchangeAuthorization,
+    resource: str | None = None,
+    scopes: tuple[str, ...] | list[str] | None = None,
+) -> TokenResponse
+```
+
+`authorization` takes one of three forms:
+
+- **A `Session`**: the original session this client's browser sign-in returned, or its current session. The method returns that session's known-unexpired tokens, refreshing them when needed. It shares refresh serialization, deduplication, rotation, and secure storage with `get_access_token()`. The original object stays usable across refreshes. Passing `resource` or `scopes` raises `INVALID_AUTHORIZATION`, because this path never exchanges the token or changes its target.
+- **A `TokenResponse`**: one returned by this client's own successful CIBA operation. The method returns those tokens while their known expiry is in the future, and raises `TOKEN_EXPIRED` otherwise. A `resource` or scope set you pass must equal the original CIBA request's. Copies, and tokens from another client, are rejected.
+- **A `TokenExchangeAuthorization`**: the method calls [`exchange_token()`](#exchange_token) with its subject and actor tokens and the requested `resource` and `scopes`.
+
+Only the original callback-returned `Session` and the current session carry provenance. Copies, superseded intermediate refresh objects, and imported or restored sessions are rejected. A new browser sign-in, an imported session, sign-out, clearing, closing, or a successful reinitialization ends the old session family. The client checks provenance and lifecycle state before a refresh and again after asynchronous work. An expired session without a refresh token fails, as does a refresh response without a known valid lifetime. CIBA results never gain implicit refresh or exchange behavior.
+
+Do not construct a `Session` or decode a token to manufacture provenance.
+
+## CIBA
+
+The client supports CIBA in poll mode. Tokens from CIBA stay separate from the primary session.
+
+### `initiate_backchannel_authentication()`
+
+Starts a poll-mode CIBA request.
+
+```python
+async def initiate_backchannel_authentication(
+    *,
+    login_hint: str | None = None,
+    id_token_hint: str | None = None,
+    resource: str | None = None,
+    scopes: tuple[str, ...] | list[str] | None = None,
+    binding_message: str | None = None,
+    requested_expiry: int | None = None,
+    acr_values: str | None = None,
+) -> BackchannelAuthenticationRequest
+```
+
+| Parameter | Description |
+| :--- | :--- |
+| `login_hint`, `id_token_hint` | Supply exactly one, nonempty. |
+| `resource` | The token's audience. |
+| `scopes` | Defaults to the configured scopes and must include `openid`. |
+| `binding_message` | Text to show the user on the approving device. |
+| `requested_expiry` | A positive integer, in seconds. |
+| `acr_values` | Requested authentication context class references. |
+
+The client never retries initiation. `login_hint_token` and the push and ping delivery modes are not supported. The CIBA endpoint must be advertised in discovery or set as a trusted override in `endpoints`.
+
+### `poll_backchannel_authentication()`
+
+Waits until the earliest allowed polling time, then polls once.
+
+```python
+async def poll_backchannel_authentication(
+    request: BackchannelAuthenticationRequest,
+) -> BackchannelAuthenticationResult
+```
+
+`request` must be the same live object this client returned. The result's status is `authorization_pending`, `slow_down`, `access_denied`, `expired_token`, or `success`, and a `success` result includes `tokens`. `slow_down` adds 5 seconds to later intervals. Other API errors are raised. A request that ended, failed, or was canceled cannot be reused. Polling is serialized per request and bounded by a monotonic deadline.
+
+### `await_backchannel_authentication()`
+
+Polls until the user decides, without busy looping.
+
+```python
+async def await_backchannel_authentication(
+    request: BackchannelAuthenticationRequest,
+    timeout: float | None = None,
+) -> TokenResponse
+```
+
+It waits for the shorter of the request's lifetime and `timeout`, which must be positive and finite when set. When that wait runs out, it raises `AUTHENTICATION_TIMEOUT`. A denial from the server raises `ACCESS_DENIED`, and an expiry the server reports raises `EXPIRED_TOKEN`. Canceling the task raises `asyncio.CancelledError` and invalidates the local request state.
+
+Neither cancellation nor clearing the session cancels the approval on the server. Any ID token returned is verified. In poll mode the `urn:openid:params:jwt:claim:auth_req_id` claim is optional; when present, it must match the request. Sign-out, clearing, and closing end the client's ownership of the request, but CIBA tokens already returned are not revoked on the server.

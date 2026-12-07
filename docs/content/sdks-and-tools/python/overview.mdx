@@ -1,0 +1,102 @@
+---
+title: Python SDK Overview
+docType: concept
+displayed_sidebar: pythonSdkSidebar
+sidebar_position: 1
+sidebar_label: Overview
+description: Async Python SDK for {{ProductName}} that gets agent and machine tokens, signs users in, and acts on their behalf from Python back ends.
+---
+
+# Python SDK
+
+The <ProductName /> Python SDK (`thunderid`) is an async client for Python back ends, scripts, and AI agents. It gets tokens for agents and machines with client credentials, and signs users in through the browser or an embedded flow. It also acts for users through on-behalf-of tokens, token exchange, and CIBA. Sessions are kept in the operating system's credential store by default.
+
+The package requires Python 3.11 or later. Every network and storage method is async.
+
+## Installation
+
+<CodeGroup>
+  <CodeBlock lang="bash" label="pip">
+    python -m pip install thunderid
+  </CodeBlock>
+
+  <CodeBlock lang="bash" label="uv">
+    uv add thunderid
+  </CodeBlock>
+</CodeGroup>
+
+## Getting Started
+
+The [Python SDK page](/sdks-and-tools/python) walks through getting a token for an agent that acts under its own identity: registering the agent, supplying its configuration, and requesting the token. The [runnable examples](https://github.com/thunder-id/python-sdks/tree/main/examples) in the SDK repository cover machine identity, browser sign-in, embedded flows, token exchange, and CIBA.
+
+## Quick Example
+
+```python
+import asyncio
+import os
+
+from thunderid import AsyncThunderIDClient, HttpOptions, ThunderIDConfig, TokenRequestOptions
+
+
+async def main():
+    config = ThunderIDConfig(
+        base_url="https://localhost:8090",
+        client_id=os.environ["THUNDERID_CLIENT_ID"],
+        client_secret=os.environ["THUNDERID_CLIENT_SECRET"],
+        grant_type="client_credentials",
+        scopes=(),
+        token_request=TokenRequestOptions(auth_method="client_secret_basic"),
+        # Trusts the self-signed certificate of a local install. Leave it out
+        # when a public certificate authority signed the server's certificate.
+        http=HttpOptions(verify="<THUNDERID_HOME>/config/certs/server.cert"),
+    )
+    async with AsyncThunderIDClient(config) as client:
+        token = await client.get_agent_token(
+            resource="https://api.example.com",
+            scopes=["read:orders"],
+        )
+        # Send token.access_token to the API in an Authorization: Bearer header.
+
+
+asyncio.run(main())
+```
+
+The SDK never turns certificate verification off, and it ignores CA settings in the environment, so the `http` line is how a client trusts a local install. See [`HttpOptions`](./apis/configuration.mdx#httpoptions).
+
+By default the client stores tokens with `KeyringStorage`, which needs a supported OS credential store. Where there is none, as in most containers, entering `async with` raises `SECURE_STORAGE_UNAVAILABLE`. There, pass `storage=MemoryStorage()` to the configuration to keep tokens only in the process. See [Storage](./apis/storage.mdx).
+
+## Features
+
+| Task | Methods |
+|------|---------|
+| Get agent and machine tokens | [`get_agent_token()`](./apis/async-thunderid-client.mdx#get_agent_token) |
+| Sign users in through the browser | [`sign_in()`](./apis/async-thunderid-client.mdx#sign_in), [`handle_redirect_callback()`](./apis/async-thunderid-client.mdx#handle_redirect_callback) |
+| Run embedded sign-in and registration flows, which return a verified flow assertion | [`sign_in()`](./apis/async-thunderid-client.mdx#sign_in), [`sign_up()`](./apis/async-thunderid-client.mdx#sign_up) |
+| Get the signed-in user's access token, refreshed near expiry | [`get_access_token()`](./apis/async-thunderid-client.mdx#get_access_token) |
+| Act on behalf of a signed-in user | [`get_obo_token()`](./apis/async-thunderid-client.mdx#get_obo_token) |
+| Exchange a token (RFC 8693) | [`exchange_token()`](./apis/async-thunderid-client.mdx#exchange_token) |
+| Ask a user to approve a request on another device (CIBA, poll mode) | [`initiate_backchannel_authentication()`](./apis/async-thunderid-client.mdx#initiate_backchannel_authentication), [`await_backchannel_authentication()`](./apis/async-thunderid-client.mdx#await_backchannel_authentication) |
+| Read and update the signed-in user's profile | [`get_user()`](./apis/async-thunderid-client.mdx#get_user), [`get_user_profile()`](./apis/async-thunderid-client.mdx#get_user_profile), [`update_user_profile()`](./apis/async-thunderid-client.mdx#update_user_profile) |
+| Sign out, revoking the session's refresh token | [`sign_out()`](./apis/async-thunderid-client.mdx#sign_out) |
+
+## API Reference
+
+- [`AsyncThunderIDClient`](./apis/async-thunderid-client.mdx): the client and every operation it supports.
+- [Configuration](./apis/configuration.mdx): `ThunderIDConfig`, endpoint overrides, and the option classes for client authentication, HTTP, token validation, and refresh.
+- [Models](./apis/models.mdx): the immutable values the client returns and accepts.
+- [Storage](./apis/storage.mdx): the `Storage` protocol, `KeyringStorage`, and `MemoryStorage`.
+- [Errors](./apis/errors.mdx): the error classes, their stable codes, and what the SDK does not support.
+
+## Security
+
+The SDK runs inside your application's trust boundary, and <ProductName /> stays authoritative for issuing, exchanging, and revoking tokens. See [Security and Deployment](./security.mdx) for what the SDK checks, what it stores and where, and what remains the deployment's responsibility.
+
+## Not in This Release
+
+- A synchronous client. The client is async only.
+- Django, FastAPI, or Flask integrations, and middleware that validates incoming access tokens.
+- A session from an embedded flow. An embedded flow returns a verified assertion, not an access token, so in embedded mode the token and profile methods need a session imported with `set_session()`.
+- Revoking agent and CIBA tokens. Sign-out clears them locally but does not revoke them on the server.
+- Redirect sign-up. `sign_up()` works in embedded mode only.
+- CIBA push and ping modes. Poll mode only.
+- Organization switching, back-channel logout, DPoP, and encrypted ID tokens.
