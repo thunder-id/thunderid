@@ -367,6 +367,58 @@ func (ts *ControlPlaneTestSuite) TestADataPlaneRecordsTheSharingOfAResourceServe
 	ts.Equal([]string{"RES-1037"}, codes, "the data plane holds the policy, so the shared resource server stays")
 }
 
+// A resource server the Control Plane shares with every organization unit reaches the Data Plane still shared with
+// every organization unit. The policy states nothing but allUnits, so the export has to keep that section even though
+// it holds no fields.
+func (ts *ControlPlaneTestSuite) TestADataPlaneRecordsADeploymentWideSharingOfAResourceServer() {
+	ownerID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: unique("dp-rs-wide-ou"), Name: "Data Plane widely shared resource server owner",
+		ProjectID: defaultProjectID,
+	})
+	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(ownerID) }()
+
+	name := unique("DP Widely Shared Orders")
+	identifier := "https://" + unique("cp-wide-orders") + ".example.com"
+	var created struct {
+		ID string `json:"id"`
+	}
+	status, raw := ts.call(http.MethodPost, "/resource-servers", map[string]any{
+		"name": name, "identifier": identifier, "ouId": ownerID,
+	}, &created)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	defer func() { _ = testutils.DeleteResourceServerWithChildren(created.ID) }()
+
+	// The API leaves a deployment-wide reach to an import.
+	var imported importOutcome
+	status, raw = ts.call(http.MethodPost, "/import", map[string]any{
+		"content": fmt.Sprintf("resource_type: resource_server\nid: %s\nname: %s\nidentifier: %s\nouId: %s\n"+
+			"sharingPolicies:\n  - allUnits: {}\n", created.ID, name, identifier, ownerID),
+		"options": map[string]any{"target": "runtime", "upsert": true},
+	}, &imported)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Require().Equal(0, imported.Summary.Failed, "%+v", imported.Results)
+
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	status, raw = ts.call(http.MethodPost, "/export", map[string]any{
+		"organizationUnits": []string{ownerID},
+		"resourceServers":   []string{created.ID},
+	}, &exported)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Contains(exported.Resources, "allUnits: {}", "the export keeps the deployment-wide section")
+
+	variable := variableName("RESOURCE_SERVER", created.ID, "IDENTIFIER")
+	status, raw = ts.toDataPlane(http.MethodPut, "/variables/"+variable, map[string]any{
+		"value": "https://" + unique("dp-wide-orders") + ".example.com",
+	})
+	ts.Require().Less(status, http.StatusBadRequest, string(raw))
+
+	outcome := ts.importToDataPlane(exported.Resources)
+	ts.Equal(0, outcome.Summary.Failed, "%+v", outcome.Results)
+}
+
 // A Flow Secret regenerated on the Control Plane reaches the default gateway's store at once, but the
 // Data Plane accepts it only once the application is deployed again. Until then the project's status
 // counts the application as pending, like any other change, though no version changed: a deploy that
