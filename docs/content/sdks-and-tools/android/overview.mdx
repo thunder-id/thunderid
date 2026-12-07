@@ -109,8 +109,8 @@ fun ContentView() {
 | `handleRedirectCallback(url)` | Exchange an authorization code for tokens after redirect |
 | `getAccessToken()` | Retrieve the current access token, refreshing automatically if needed |
 | `getUser()` | Retrieve the authenticated user from the JWT or `/oauth2/userinfo` |
-| `getUserProfile()` | Fetch the full user profile from `/scim2/Me` |
-| `updateUserProfile(payload, userId)` | Update the user's profile |
+| `getUserProfile()` | Fetch the full user profile from `/users/me` |
+| `updateUserProfile(payload)` | Update the user's profile |
 | `signOut(options)` | Revoke the refresh token and clear the session |
 | `exchangeToken(config)` | Perform an OAuth 2.0 token exchange (STS) |
 | `decodeJwtToken(token)` | Decode a JWT string into a `Map<String, Any?>` |
@@ -138,7 +138,7 @@ fun ContentView() {
 | `BaseSignIn(applicationId, onComplete, onError, content)` | Builder variant; receives a `SignInState` for custom form UI |
 | `SignUp(modifier, onComplete, onError)` | Full embedded registration form |
 | `BaseSignUp(onComplete, onError, content)` | Builder variant for custom registration UI |
-| `UserProfile(modifier, onSaved, onError)` | Editable profile form; loads from `/scim2/Me` and saves via `updateUserProfile` |
+| `UserProfile(modifier, onSaved, onError)` | Editable profile form; loads from `/users/me` and saves via `updateUserProfile` |
 | `BaseUserProfile(onSaved, onError, content)` | Builder variant with full control over the form layout |
 | `OrganizationUnitSwitcher(modifier, scope, limit, switchOptions, onSelect, onSwitched, onSignInRequired, content)` | Dropdown that lists the user's organization units and switches the session to the one picked |
 | `BaseOrganizationUnitSwitcher(organizationUnits, current, onSwitch, ..., content)` | Unstyled dropdown drawn from the data you pass, with no SDK state |

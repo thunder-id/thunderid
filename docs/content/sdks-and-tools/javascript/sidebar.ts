@@ -105,7 +105,7 @@ const sidebar: SidebarsConfig = {
         {
           type: 'doc',
           id: 'sdks-and-tools/javascript/apis/user/schemas',
-          label: 'SCIM2 Schemas',
+          label: 'User Schemas',
         },
       ],
     },

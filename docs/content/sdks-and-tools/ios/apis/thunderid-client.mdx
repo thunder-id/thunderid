@@ -234,20 +234,20 @@ func getUser(options: [String: Any]? = nil) async throws -> User
 
 ### `getUserProfile(options:)`
 
-Fetches the full user profile from `/scim2/Me`.
+Fetches the full user profile from `GET /users/me`.
 
 ```swift
 func getUserProfile(options: [String: Any]? = nil) async throws -> UserProfile
 ```
 
-**Returns:** A `UserProfile` with `id` and a `claims` dictionary containing all SCIM attributes.
+**Returns:** A `UserProfile` with `id`, `ouId`, `type`, `display`, `isReadOnly`, `verifiedAttributes`, and an `attributes` dictionary.
 
-### `updateUserProfile(payload:userId:)`
+### `updateUserProfile(payload:)`
 
-Updates the user profile via `/scim2/Me` (or `/scim2/Users/<userId>` if `userId` is provided).
+Updates the user profile via `PUT /users/me`. The call replaces the user's attributes, so pass every attribute to keep.
 
 ```swift
-func updateUserProfile(payload: [String: Any], userId: String? = nil) async throws -> User
+func updateUserProfile(payload: [String: Any]) async throws -> UserProfile
 ```
 
 ## Organization Units

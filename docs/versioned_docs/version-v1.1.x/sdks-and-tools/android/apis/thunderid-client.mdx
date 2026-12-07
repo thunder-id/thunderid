@@ -231,18 +231,18 @@ suspend fun getUser(): User
 
 ### `getUserProfile()`
 
-Fetches the full user profile from `/scim2/Me`.
+Fetches the full user profile from `GET /users/me`.
 
 ```kotlin
 suspend fun getUserProfile(): UserProfile
 ```
 
-### `updateUserProfile(payload, userId)`
+### `updateUserProfile(payload)`
 
-Updates the user profile via `/scim2/Me` (or `/scim2/Users/<userId>` if `userId` is provided).
+Updates the user profile via `PUT /users/me`. The call replaces the user's attributes, so pass every attribute to keep.
 
 ```kotlin
-suspend fun updateUserProfile(payload: Map<String, Any>, userId: String? = null): User
+suspend fun updateUserProfile(payload: Map<String, Any>): UserProfile
 ```
 
 ## Error Handling
