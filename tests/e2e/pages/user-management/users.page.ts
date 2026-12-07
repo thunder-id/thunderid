@@ -482,13 +482,6 @@ export class UsersPage extends BasePage {
     });
   }
 
-  /** Click a tab on the edit page by its visible label */
-  async clickTab(tabName: string): Promise<void> {
-    const tab = this.page.getByRole("tab", { name: new RegExp(tabName, "i") });
-    await tab.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
-    await tab.click();
-  }
-
   /** Every editable schema attribute input on the currently active tab panel (Attributes tab). */
   private get attributeInputs(): Locator {
     return this.activeTabPanel.locator('input[type="text"], input[type="number"]');

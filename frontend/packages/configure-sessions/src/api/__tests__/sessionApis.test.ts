@@ -53,6 +53,17 @@ describe('session APIs', () => {
     );
   });
 
+  it('lists the sessions an agent signed in to as itself', async () => {
+    mockHttpRequest.mockResolvedValue({data: {totalResults: 0, startIndex: 1, count: 0, sessions: []}});
+
+    const {result} = renderHook(() => useGetSessions({agentId: 'agent-1'}, 10, 0));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/sessions?agentId=agent-1&limit=10&offset=0'}),
+    );
+  });
+
   it('stops re-reading the list once listing is refused', async () => {
     vi.useFakeTimers({shouldAdvanceTime: true});
     try {
@@ -104,6 +115,18 @@ describe('session APIs', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockHttpRequest).toHaveBeenCalledWith(
       expect.objectContaining({url: 'https://api.test.com/sessions?userId=user+1', method: 'DELETE'}),
+    );
+  });
+
+  it('revokes every session of an agent', async () => {
+    mockHttpRequest.mockResolvedValue({data: {sessions: []}});
+
+    const {result} = renderHook(() => useRevokeSessions());
+    act(() => result.current.mutate({agentId: 'agent 1'}));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/sessions?agentId=agent+1', method: 'DELETE'}),
     );
   });
 });

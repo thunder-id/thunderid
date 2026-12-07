@@ -1399,6 +1399,7 @@ const translations = {
     'edit.page.tabs.access': 'Access',
     'edit.page.tabs.flows': 'Flows',
     'edit.page.tabs.tokens': 'Tokens',
+    'edit.page.tabs.sessions': 'Sessions',
     'edit.page.tabs.advanced': 'Advanced',
     'edit.page.unsavedChanges': 'You have unsaved changes',
     'edit.page.unsavedChangesInvalid': 'Before saving, {{issues}}.',
@@ -7537,6 +7538,7 @@ const translations = {
   sessions: {
     'panel.title': 'Active sessions',
     'panel.userDescription': 'Where this user is signed in.',
+    'panel.agentDescription': 'Where this agent is signed in as itself.',
     'panel.appDescription': 'Sessions that signed in to this application.',
     'panel.loadError': 'Failed to load sessions',
     'panel.empty': 'No active sessions',
@@ -7549,6 +7551,7 @@ const translations = {
     'device.browserOnOs': '{{browser}} on {{os}}',
     'device.unknown': 'Unknown device',
     'details.user': 'User',
+    'details.agent': 'Agent',
     'details.device': 'Device',
     'details.osAndBrowser': 'OS and browser',
     'details.participants': 'Participants',
@@ -7570,6 +7573,8 @@ const translations = {
     'revoke.confirm.allTitle': 'Revoke all sessions',
     'revoke.confirm.sessionMessage': 'The session on {{device}} ends, and its participants lose their access.',
     'revoke.confirm.allMessage': 'Every session of the user ends, and the participants in them lose their access.',
+    'revoke.confirm.agentAllMessage':
+      'Every session of the agent ends, and the participants in them lose their access.',
     'revoke.confirm.userSessionMessage':
       "{{user}}'s session on {{device}} ends, and its participants lose their access.",
     'revoke.confirm.ownSession':
@@ -7577,6 +7582,7 @@ const translations = {
     'revoke.confirm.ownAll':
       "These include the session you're using the Console with, so the Console loses its access and you'll need to sign in again.",
     'revoke.confirm.disclaimer': "This can't be undone, though the user can sign in again.",
+    'revoke.confirm.agentDisclaimer': "This can't be undone, though the agent can sign in again.",
     'revoke.confirm.submit': 'Revoke',
     'revoke.confirm.submitAll': 'Revoke all',
     'revoke.confirm.pending': 'Revoking...',
@@ -7604,8 +7610,12 @@ const translations = {
     'revoke.result.withCount': '{{status}} ({{count}})',
     'revoke.result.notSupportedHint':
       "Doesn't accept sign-out requests. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentNotSupportedHint':
+      "Doesn't accept sign-out requests. It may keep the agent signed in until its own session ends.",
     'revoke.result.failedHint':
       "The sign-out request couldn't be sent. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentFailedHint':
+      "The sign-out request couldn't be sent. It may keep the agent signed in until its own session ends.",
     'revoke.result.footnote': 'Each participant decides how to act on a sign-out request.',
   },
 

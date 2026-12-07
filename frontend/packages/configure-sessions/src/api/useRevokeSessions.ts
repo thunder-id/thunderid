@@ -8,7 +8,7 @@ import SessionQueryKeys from '../constants/session-query-keys';
 import type {SessionRevocationResponse, SessionRevocationTarget} from '../models/session';
 
 /**
- * Custom hook to revoke one session, or every session of a user, through `DELETE /sessions`. The response
+ * Custom hook to revoke one session, or every session of a user or an agent, through `DELETE /sessions`. The response
  * reports, for each revoked session, what revoking it did for each application. It shows no toast: the caller
  * shows that report.
  *
@@ -28,7 +28,7 @@ export default function useRevokeSessions(): UseMutationResult<
       const url =
         'sessionId' in target
           ? `${getServerUrl()}/sessions/${encodeURIComponent(target.sessionId)}`
-          : `${getServerUrl()}/sessions?${new URLSearchParams({userId: target.userId}).toString()}`;
+          : `${getServerUrl()}/sessions?${new URLSearchParams(target).toString()}`;
       const response: {
         data?: SessionRevocationResponse | '';
       } = await http.request({
