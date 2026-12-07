@@ -4876,6 +4876,11 @@ const translations = {
     'core.executions.invite.mode.placeholder': 'Select a mode',
     'core.executions.invite.mode.generate': 'Generate',
     'core.executions.invite.mode.verify': 'Verify',
+    'core.executions.invite.exposeInviteLink.label': 'Include the invite link in the flow response',
+    'core.executions.invite.exposeInviteLink.hint':
+      "Adds the link to the flow's API response, so the application that runs the flow can share it instead of an email or SMS.",
+    'core.executions.invite.exposeInviteLink.warning':
+      'Anyone with the link can continue the flow. Turn this on only when the application that runs the flow is meant to have it, and not when the link confirms an email address or phone number.',
 
     // Email executor
     'core.executions.email.description': 'Configure the email executor settings.',
