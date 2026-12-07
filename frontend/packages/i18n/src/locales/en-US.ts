@@ -345,6 +345,7 @@ const translations = {
     // Header
     'header.notifications': 'Coming soon',
     'header.openNotifications': 'Open notifications',
+    'header.home': 'Home',
     'header.project': 'Project',
     'header.changesBehind_one': '{{count}} change behind',
     'header.changesBehind_other': '{{count}} changes behind',
@@ -7403,10 +7404,10 @@ const translations = {
       'This action cannot be undone. A project can be deleted only once it has no applications or agents.',
     'delete.success': 'Project deleted',
     'delete.error': 'Failed to delete the project. Please try again.',
-    'switcher.label': 'Project',
     'switcher.select': 'Select project',
     'switcher.create': 'Create a Project',
     'switcher.clear': 'Clear project selection',
+    'switcher.loadError': 'Could not load the projects.',
   },
 
   // ============================================================================

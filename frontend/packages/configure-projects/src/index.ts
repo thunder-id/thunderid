@@ -11,7 +11,6 @@ export {default as ProjectCard} from './components/ProjectCard';
 export type {ProjectCardProps} from './components/ProjectCard';
 export {default as ProjectDeleteDialog} from './components/ProjectDeleteDialog';
 export type {ProjectDeleteDialogProps} from './components/ProjectDeleteDialog';
-export {default as ProjectSwitcher} from './components/ProjectSwitcher';
 export {default as SelectedProjectScope} from './components/SelectedProjectScope';
 
 // Constants

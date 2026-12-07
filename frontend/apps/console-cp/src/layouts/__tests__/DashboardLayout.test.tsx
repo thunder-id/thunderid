@@ -57,8 +57,14 @@ const inShop = (): MockProjectSelection => projectSelection({projects: [shop], s
 
 vi.mock('@thunderid/configure-projects', () => ({
   PROJECT_HANDLE_PARAM: 'projectHandle',
-  ProjectSwitcher: () => <div data-testid="project-switcher" />,
   useProjectSelection: () => mockUseProjectSelection(),
+}));
+
+// The breadcrumb is tested on its own; here it is enough to see where it shows and whether it names the project.
+vi.mock('../components/ContextBreadcrumbs', () => ({
+  default: ({showProject = true}: {showProject?: boolean}) => (
+    <div data-testid="context-breadcrumbs" data-show-project={String(showProject)} />
+  ),
 }));
 
 let mockProjectChanges: Record<string, number> = {};
@@ -232,18 +238,12 @@ describe('DashboardLayout', () => {
     expect(parseFloat(page.minHeight)).toBe(0);
   });
 
-  it('offers no project selector while there are no projects', () => {
-    render(<DashboardLayout />);
-
-    expect(screen.queryByTestId('project-switcher')).not.toBeInTheDocument();
-  });
-
-  it('shows the project selector in the header', () => {
+  it('shows the organization and project breadcrumb in the header', () => {
     mockUseProjectSelection.mockReturnValue(inShop());
 
     render(<DashboardLayout />);
 
-    expect(screen.getByTestId('project-switcher')).toBeInTheDocument();
+    expect(screen.getByTestId('context-breadcrumbs')).toHaveAttribute('data-show-project', 'true');
   });
 
   it("lists the selected project's applications, agents, resource servers, flows, design and notifications under it, with what is not deployed yet", () => {
@@ -515,14 +515,14 @@ describe('DashboardLayout', () => {
     ).toBeTruthy();
   });
 
-  it("names the gateway open, and shows neither the project selector nor a read-only note on a gateway's pages", () => {
+  it("names the gateway open, ends the breadcrumb at the organization, and shows no read-only note on a gateway's pages", () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     mockPath = '/deploy/gateways/gw-dev';
     render(<DashboardLayout />);
 
     expect(screen.getByTestId('gateway-switcher')).toHaveTextContent('Development');
     expect(screen.queryByTestId('header-read-only')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('project-switcher')).not.toBeInTheDocument();
+    expect(screen.getByTestId('context-breadcrumbs')).toHaveAttribute('data-show-project', 'false');
   });
 
   it('lists Projects and Deployment after the overview, and keeps administrators and settings under Organization at the end', () => {
@@ -545,12 +545,12 @@ describe('DashboardLayout', () => {
     expect(administrators.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("leads out of a project from the header's project selector, not the navigation", () => {
+  it("leads out of a project from the header's breadcrumb, not the navigation", () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     render(<DashboardLayout />);
 
     expect(screen.queryByText('navigation:pages.organizationSettings')).not.toBeInTheDocument();
-    expect(screen.getByTestId('project-switcher')).toBeInTheDocument();
+    expect(screen.getByTestId('context-breadcrumbs')).toBeInTheDocument();
   });
 
   it("shows a gateway's own navigation on its pages in a project, back to the project", () => {
