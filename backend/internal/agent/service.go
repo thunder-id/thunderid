@@ -348,6 +348,15 @@ func (s *agentService) GetAgent(ctx context.Context, agentID string, includeDisp
 	// The organization unit an agent is shared into cannot change it until overlay rules are supported for
 	// agents.
 	resp.IsReadOnly = e.IsReadOnly || !owned
+	if !resp.IsReadOnly {
+		deployed, err := managedresource.IsDeployed(ctx, s.managed, agentID, managedresource.TypeAgent)
+		if err != nil {
+			// Every write to such an agent is refused whatever the read says, so it is served without the flag.
+			s.logger.Error(ctx, "Failed to read whether a control plane deployed the agent",
+				log.String("agentID", agentID), log.Error(err))
+		}
+		resp.IsReadOnly = deployed
+	}
 	if !owned {
 		// A shared agent is read under the organization unit it is shared into, as the agent list does.
 		resp.OUID, resp.OUHandle = ouID, ""
