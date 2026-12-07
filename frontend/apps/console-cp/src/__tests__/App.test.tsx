@@ -392,13 +392,13 @@ describe('App', () => {
     expect(window.location.pathname).toBe('/home');
   });
 
-  it("lands on the default project's home at the root once it is selected", async () => {
+  it("lands on the organization's home at the root, even with a default project", async () => {
     projectSelection.projects = [{id: 'p-default', handle: 'default', displayName: 'Default'}];
     projectSelection.selectedProject = {id: 'p-default'};
     window.history.pushState({}, '', '/');
     render(<App />);
-    expect(await screen.findByTestId('project-home-page')).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/project/default');
+    expect(await screen.findByTestId('organization-home-page')).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/home');
     projectSelection.projects = [];
     projectSelection.selectedProject = undefined;
   });
