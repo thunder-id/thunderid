@@ -62,3 +62,30 @@ func (s *UtilsTestSuite) TestReadRecordedAttributeVerificationsWithoutMetadata()
 		s.Empty(entries, raw)
 	}
 }
+
+func (s *UtilsTestSuite) TestReadCredentialMarker() {
+	for name, test := range map[string]struct {
+		raw    string
+		marker string
+	}{
+		"stamped":       {raw: `{"credentialUpdatedAt":"2026-11-24T10:00:00.5Z"}`, marker: "2026-11-24T10:00:00.5Z"},
+		"no attributes": {raw: ""},
+		"null":          {raw: `null`},
+		"not stamped":   {raw: `{}`},
+		"not a string":  {raw: `{"credentialUpdatedAt":5}`},
+	} {
+		s.Run(name, func() {
+			marker, err := ReadCredentialMarker(json.RawMessage(test.raw))
+
+			s.Require().NoError(err)
+			s.Equal(test.marker, marker)
+		})
+	}
+}
+
+func (s *UtilsTestSuite) TestReadCredentialMarkerRejectsMalformedAttributes() {
+	for _, raw := range []string{`{`, `[]`, `"marker"`} {
+		_, err := ReadCredentialMarker(json.RawMessage(raw))
+		s.Error(err, raw)
+	}
+}

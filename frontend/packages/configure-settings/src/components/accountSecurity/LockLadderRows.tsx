@@ -20,9 +20,10 @@ const HELD_FALLBACKS: Record<AccountLockCategory, {option: string; endLabel: str
       'Keep the lockout in place until the user completes account recovery or an administrator unlocks the account.',
   },
   agent: {
-    option: 'Until an administrator unlocks',
+    option: 'Until a credential reset or an administrator unlocks',
     endLabel: 'Require administrator intervention',
-    endHint: 'Keep the lockout in place until an administrator unlocks the agent.',
+    endHint:
+      "Keep the lockout in place until the agent's owner completes a credential reset or an administrator unlocks the agent.",
   },
 };
 

@@ -884,6 +884,35 @@ var (
 			DefaultValue: "A personal agent's credentials can only be set by its owner",
 		},
 	}
+
+	// errorOwnerAddressUnavailable is returned when a credential reset for an agent has no owner email address to
+	// send its link to.
+	errorOwnerAddressUnavailable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1070",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_address_unavailable",
+			DefaultValue: "Owner email address unavailable",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_address_unavailable_description",
+			DefaultValue: "The agent's owner has no email address to send the reset link to",
+		},
+	}
+	// errorOwnerHeld is the client error returned when the reset link of an agent's credential would go to an
+	// owner who is suspended or whose account has expired.
+	errorOwnerHeld = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1071",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_held",
+			DefaultValue: "Agent owner is suspended",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.owner_held_description",
+			DefaultValue: "The agent's owner is suspended or expired, so they cannot reset its credential",
+		},
+	}
 )
 
 // errInvalidDeclarativeLifespan is returned when a declarative agent's validUntil is not an RFC 3339

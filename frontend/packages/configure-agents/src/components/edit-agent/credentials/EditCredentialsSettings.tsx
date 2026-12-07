@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CredentialResetSection, type CredentialResetField} from '@thunderid/components';
+import {CredentialResetSection, type CredentialResetField, type CredentialResetLinkOption} from '@thunderid/components';
 import {getErrorMessage} from '@thunderid/utils';
 import {Stack} from '@wso2/oxygen-ui';
 import type {JSX} from 'react';
@@ -9,7 +9,9 @@ import {useTranslation} from 'react-i18next';
 import CertificateSection from './CertificateSection';
 import ClientIdSection from './ClientIdSection';
 import ClientSecretSection from './ClientSecretSection';
+import useSendAgentCredentialReset from '../../../api/useSendAgentCredentialReset';
 import useUpdateAgentCredentials from '../../../api/useUpdateAgentCredentials';
+import useAgentCredentialResetLink from '../../../hooks/useAgentCredentialResetLink';
 import {PERSONAL_AGENT_KIND, type Agent, type OAuthAgentConfig} from '../../../models/agent';
 
 interface EditCredentialsSettingsProps {
@@ -19,6 +21,10 @@ interface EditCredentialsSettingsProps {
   onFieldChange: (field: keyof Agent, value: unknown) => void;
   /** The credentials the agent type declares, such as a password. None, or a personal agent, shows no reset. */
   credentialFields?: CredentialResetField[];
+  /**
+   * Names of the credentials a reset link can reset: the text credentials of the agent's type.
+   */
+  resetLinkFieldNames?: string[];
   /**
    * Whether the agent can't be edited here
    */
@@ -31,10 +37,13 @@ export default function EditCredentialsSettings({
   oauth2Config = undefined,
   onFieldChange,
   credentialFields = [],
+  resetLinkFieldNames = [],
   readOnly = false,
 }: EditCredentialsSettingsProps): JSX.Element {
   const {t} = useTranslation();
   const updateCredentials = useUpdateAgentCredentials();
+  const sendReset = useSendAgentCredentialReset();
+  const {handle, heldReason} = useAgentCredentialResetLink(agent);
 
   const handleOAuth2ConfigChange = (updates: Partial<OAuthAgentConfig>) => {
     const currentInboundAuth = editedAgent.inboundAuthConfig ?? agent.inboundAuthConfig ?? [];
@@ -52,6 +61,43 @@ export default function EditCredentialsSettings({
   // The server refuses an administrator's secret regeneration (AGT-1059) and credential reset (AGT-1069) for a
   // personal agent, whose credentials its owner manages, so neither is offered for one.
   const isPersonalAgent = agent.kind === PERSONAL_AGENT_KIND;
+
+  // Resolves an error through the `agents` catalog, as the secret regeneration dialog does.
+  const agentsT = (key: string, options?: Record<string, unknown>) =>
+    t(key.includes(':') ? key : `agents:${key}`, options);
+
+  // The link goes to the agent's owner. A declarative or shared agent is read-only here; the server refuses a
+  // control plane deployed one (AGT-1063).
+  const getResetLink = (field: CredentialResetField): CredentialResetLinkOption | undefined => {
+    if (!handle || readOnly || !resetLinkFieldNames.includes(field.fieldName)) {
+      return undefined;
+    }
+
+    return {
+      onSend: () => sendReset.mutateAsync({agentId: agent.id, credential: field.fieldName, label: field.label, handle}),
+      getErrorMessage: (error) =>
+        getErrorMessage(
+          error,
+          agentsT,
+          'credentialResetLink.error',
+          'Could not send the reset link. Please try again.',
+        ),
+      heldReason,
+      label: t('agents:credentialResetLink.option', "Email the agent's owner a link to set a new {{label}}", {
+        label: field.label.toLowerCase(),
+      }),
+      message: t(
+        'agents:credentialResetLink.message',
+        "The agent's owner will receive an email with a link to set a new {{label}}. The link never goes to the agent.",
+        {label: field.label.toLowerCase()},
+      ),
+      warning: t(
+        'agents:credentialResetLink.warning',
+        "{{label}} stops working once the email is sent, and the agent's tokens are revoked. It stays unusable until the owner sets a new value from the link and gives it to the agent.",
+        {label: field.label},
+      ),
+    };
+  };
 
   return (
     <Stack spacing={3}>
@@ -80,12 +126,12 @@ export default function EditCredentialsSettings({
           getErrorMessage={(error) =>
             getErrorMessage(
               error,
-              // Resolves an error through the `agents` catalog, as the secret regeneration dialog does.
-              (key, options) => t(key.includes(':') ? key : `agents:${key}`, options),
+              agentsT,
               'updateCredentials.error',
               'Failed to update credentials. Please try again.',
             )
           }
+          getResetLink={getResetLink}
         />
       )}
     </Stack>

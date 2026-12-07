@@ -6,6 +6,7 @@ package agentmgtprovider
 
 import (
 	"context"
+	"encoding/json"
 
 	"github.com/thunder-id/thunderid/internal/agent"
 	"github.com/thunder-id/thunderid/internal/agent/model"
@@ -37,6 +38,36 @@ func (p *defaultAgentMgtProvider) CreateAgent(
 		return nil, svcErr
 	}
 	return toProviderAgent(created), nil
+}
+
+// UpdateAgentCredentials sets the agent's credentials through the agent service.
+func (p *defaultAgentMgtProvider) UpdateAgentCredentials(
+	ctx context.Context, agentID string, credentials json.RawMessage,
+) *tidcommon.ServiceError {
+	return p.agentSvc.UpdateAgentCredentials(ctx, agentID, credentials)
+}
+
+// ValidateRemoveAgentCredential checks the invalidation through the agent service, changing nothing, and returns
+// the owner, their email address and the agent's name.
+func (p *defaultAgentMgtProvider) ValidateRemoveAgentCredential(
+	ctx context.Context, agentID, credentialType string,
+) (providers.AgentCredentialReset, *tidcommon.ServiceError) {
+	return p.agentSvc.ValidateRemoveAgentCredential(ctx, agentID, credentialType)
+}
+
+// RemoveAgentCredential removes the agent's credential through the agent service.
+func (p *defaultAgentMgtProvider) RemoveAgentCredential(
+	ctx context.Context, agentID, credentialType string,
+) (string, *tidcommon.ServiceError) {
+	return p.agentSvc.RemoveAgentCredential(ctx, agentID, credentialType)
+}
+
+// IsAgentCredentialResetCurrent checks through the agent service whether the reset the removal that returned
+// marker started, with its link sent to ownerID, can still be completed.
+func (p *defaultAgentMgtProvider) IsAgentCredentialResetCurrent(
+	ctx context.Context, agentID, marker, ownerID string,
+) (bool, *tidcommon.ServiceError) {
+	return p.agentSvc.IsAgentCredentialResetCurrent(ctx, agentID, marker, ownerID)
 }
 
 // toProviderAgent converts the agent service's create response into the provider contract shape.

@@ -59,7 +59,9 @@ export const DESIGN_TOKENS: readonly TemplateToken[] = [
  *
  * Keys mirror the runtime data injected by the backend flow executors (OTP, magic-link, invite),
  * the authn service and the account-lock email; see `backend/internal/flow/executor/*`,
- * `backend/internal/authn` and `backend/internal/identitygovernance`.
+ * `backend/internal/authn` and `backend/internal/identitygovernance`. `userID` is set once a flow has
+ * identified the user or agent it is for, as an administrator-initiated flow does at its start, and `agentName`
+ * once an agent credential reset has checked the agent, so only templates those flows send can use them.
  * Hardcoded here until a context-placeholder catalog API exists; keep in sync with those keys so a
  * token the catalog offers actually resolves on send.
  *
@@ -71,6 +73,8 @@ export const CONTEXT_TOKENS: readonly TemplateToken[] = [
   {labelKey: 'editor.tokens.labels.context.expiryTime', label: 'Expiry time', insert: '{{ctx(expiryTime)}}'},
   {labelKey: 'editor.tokens.labels.context.magicLink', label: 'Magic link', insert: '{{ctx(magicLink)}}'},
   {labelKey: 'editor.tokens.labels.context.inviteLink', label: 'Invite link', insert: '{{ctx(inviteLink)}}'},
+  {labelKey: 'editor.tokens.labels.context.userID', label: 'User or agent ID', insert: '{{ctx(userID)}}'},
+  {labelKey: 'editor.tokens.labels.context.agentName', label: 'Agent name', insert: '{{ctx(agentName)}}'},
   {
     labelKey: 'editor.tokens.labels.context.lockedAuthenticationMethod',
     label: 'Locked sign-in method',

@@ -401,6 +401,12 @@ describe('useGetFlowsMeta', () => {
             'Administrator User Credential Reset with Email Link Flow',
             'admin-user-credential-reset-email-link-flow',
           ],
+          [
+            'ADMIN_AGENT_CREDENTIAL_RESET_EMAIL_LINK',
+            'Administrator Agent Credential Reset with Email Link',
+            'Administrator Agent Credential Reset with Email Link Flow',
+            'admin-agent-credential-reset-email-link-flow',
+          ],
         ]);
       });
 
@@ -479,6 +485,7 @@ describe('useGetFlowsMeta', () => {
           expect(node(template, 'validate_reset')?.executor?.inputs).toEqual([
             {identifier: 'credential', type: 'TEXT_INPUT', required: true},
           ]);
+          expect(node(template, 'validate_reset')?.properties).toEqual({subjectCategory: 'user'});
           // Not best effort: a link that was not sent must stop the flow before the credential is removed.
           expect(node(template, 'send_link')?.properties).toEqual({emailTemplate: 'admin-user-credential-reset'});
           // A refused value asks again rather than ending the reset.
@@ -505,6 +512,53 @@ describe('useGetFlowsMeta', () => {
             ['invalidate_credential', 'invalidate'],
             ['set_credential', undefined],
           ]);
+          expect(validateFlowGraph(saved)).toEqual([]);
+          expect([
+            ...computeValidationNotifications(
+              canvas.nodes,
+              VALIDATION_RULES,
+              ((key: string) => key) as TFunction,
+              COMMON_GRAPH_VALIDATION_RULES,
+              canvas.edges,
+            ).keys(),
+          ]).toEqual([]);
+        });
+
+        // The agent flow is the user flow for an agent: the link goes to the agent's owner, and its validate step
+        // names agents, so it refuses a user's ID.
+        it('should run the steps of the user flow with agent scopes, category and email template', () => {
+          const agentTemplate = adminTemplates().find(
+            (template) => template.type === 'ADMIN_AGENT_CREDENTIAL_RESET_EMAIL_LINK',
+          )!;
+          const userTemplate = resetTemplate();
+
+          expect(walk(agentTemplate, 'start')).toEqual(walk(userTemplate, 'start'));
+          expect(node(agentTemplate, 'permission_validator')?.properties).toEqual({
+            requiredScopes: ['system:agent:update', 'org:agent:update'],
+          });
+          expect(node(agentTemplate, 'validate_reset')?.properties).toEqual({subjectCategory: 'agent'});
+          expect(node(agentTemplate, 'send_link')?.properties).toEqual({emailTemplate: 'admin-agent-credential-reset'});
+
+          // The category survives a load and save in the flow builder.
+          const saved = transformReactFlow(
+            transformFlowToCanvas({nodes: structuredClone(agentTemplate.config.nodes)} as FlowDefinitionResponse),
+          );
+          expect((saved.nodes as TemplateNode[]).find((item) => item.id === 'validate_reset')?.properties).toEqual({
+            subjectCategory: 'agent',
+          });
+        });
+
+        it('should keep every link of the agent flow and need only an email sender through a load and save', () => {
+          const template = adminTemplates().find((item) => item.type === 'ADMIN_AGENT_CREDENTIAL_RESET_EMAIL_LINK')!;
+          const nodes = structuredClone(template.config.nodes).map((item) =>
+            item.id === 'send_link' ? {...item, properties: {...item.properties, senderId: 'sender-1'}} : item,
+          );
+
+          const canvas = transformFlowToCanvas({nodes} as FlowDefinitionResponse);
+          const saved = transformReactFlow(canvas);
+
+          expect(links(saved.nodes as TemplateNode[])).toEqual(links(template.config.nodes));
+          expect(node(template, 'set_credential')?.onIncomplete).toBe('prompt_new_credential');
           expect(validateFlowGraph(saved)).toEqual([]);
           expect([
             ...computeValidationNotifications(

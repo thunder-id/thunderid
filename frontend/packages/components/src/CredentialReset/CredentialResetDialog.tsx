@@ -39,6 +39,12 @@ export interface CredentialResetLinkOption {
   getErrorMessage: (error: Error) => string;
   /** Why a link cannot be sent now. The option is shown disabled with this reason. */
   heldReason?: string;
+  /** Label of the option, when the link goes to someone other than the user. */
+  label?: string;
+  /** What the dialog says about the link once the option is chosen, in place of the user wording. */
+  message?: string;
+  /** The warning shown with that message, in place of the user wording. */
+  warning?: string;
 }
 
 type ResetMethod = 'set' | 'link';
@@ -168,9 +174,12 @@ export default function CredentialResetDialog({
                   <FormControlLabel
                     value="link"
                     control={<Radio />}
-                    label={t('credentialReset.dialog.method.link', 'Email the user a link to set a new {{label}}', {
-                      label: lowerLabel,
-                    })}
+                    label={
+                      resetLink.label ??
+                      t('credentialReset.dialog.method.link', 'Email the user a link to set a new {{label}}', {
+                        label: lowerLabel,
+                      })
+                    }
                     disabled={isSubmitting || linkHeld}
                   />
                 </RadioGroup>
@@ -181,18 +190,20 @@ export default function CredentialResetDialog({
             {sendsLink ? (
               <>
                 <DialogContentText sx={{mb: 2}}>
-                  {t(
-                    'credentialReset.dialog.link.message',
-                    'The user will receive an email with a link to set a new {{label}}.',
-                    {label: lowerLabel},
-                  )}
+                  {resetLink?.message ??
+                    t(
+                      'credentialReset.dialog.link.message',
+                      'The user will receive an email with a link to set a new {{label}}.',
+                      {label: lowerLabel},
+                    )}
                 </DialogContentText>
                 <Alert severity="warning">
-                  {t(
-                    'credentialReset.dialog.link.warning',
-                    '{{label}} stops working once the email is sent, and the user is signed out everywhere. It stays unusable until the user sets a new value from the link.',
-                    {label},
-                  )}
+                  {resetLink?.warning ??
+                    t(
+                      'credentialReset.dialog.link.warning',
+                      '{{label}} stops working once the email is sent, and the user is signed out everywhere. It stays unusable until the user sets a new value from the link.',
+                      {label},
+                    )}
                 </Alert>
               </>
             ) : (

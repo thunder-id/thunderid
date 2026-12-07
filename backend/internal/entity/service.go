@@ -1573,14 +1573,11 @@ func (s *entityService) removeCredential(ctx context.Context, entityID, credenti
 // later than the stored one, so no write repeats the marker a reset recorded.
 func (s *entityService) stampCredentialMarker(txCtx context.Context, entityID string,
 	systemAttributes json.RawMessage) (string, error) {
-	var attrs map[string]any
-	if len(systemAttributes) > 0 {
-		if err := json.Unmarshal(systemAttributes, &attrs); err != nil {
-			return "", fmt.Errorf("failed to unmarshal system attributes: %w", err)
-		}
+	stored, err := ReadCredentialMarker(systemAttributes)
+	if err != nil {
+		return "", err
 	}
 	now := time.Now().UTC()
-	stored, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
 	if previous, err := time.Parse(time.RFC3339Nano, stored); err == nil && !now.After(previous) {
 		now = previous.Add(time.Nanosecond)
 	}

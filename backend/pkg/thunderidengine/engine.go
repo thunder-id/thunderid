@@ -550,9 +550,9 @@ func WithUserMgtProvider(provider providers.UserMgtProvider) Option {
 	return func(c *engineContext) { c.userMgtProvider = provider }
 }
 
-// WithAgentMgtProvider supplies the agent management provider. Omitting it leaves agent provisioning
-// disabled: runtime capabilities that provision agents then fail with ErrorAgentProvisioningDisabled
-// rather than the engine refusing to start.
+// WithAgentMgtProvider supplies the agent management provider. Omitting it leaves agent management
+// disabled: runtime capabilities that provision agents then fail with ErrorAgentProvisioningDisabled, and an
+// administrator-initiated reset of an agent's credential with AGP-1004, rather than the engine refusing to start.
 func WithAgentMgtProvider(provider providers.AgentMgtProvider) Option {
 	return func(c *engineContext) { c.agentMgtProvider = provider }
 }

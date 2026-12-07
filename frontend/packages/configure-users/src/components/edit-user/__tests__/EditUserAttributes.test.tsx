@@ -21,8 +21,9 @@ vi.mock('@/api/useGetUserType', () => ({
   default: (id?: string) => mockUseGetUserType(id),
 }));
 
-vi.mock('@/api/useGetAdministrationFlowHandle', () => ({
-  default: () => ({data: 'default-admin-attribute-verification-flow'}),
+vi.mock('@thunderid/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/hooks')>()),
+  useGetAdministrationFlowHandle: () => ({data: 'default-admin-attribute-verification-flow'}),
 }));
 
 vi.mock('@/utils/renderSchemaField', () => ({

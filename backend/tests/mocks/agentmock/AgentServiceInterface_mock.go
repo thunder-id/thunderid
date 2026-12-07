@@ -1230,6 +1230,86 @@ func (_c *AgentServiceInterfaceMock_GetResourceDependencies_Call) RunAndReturn(r
 	return _c
 }
 
+// IsAgentCredentialResetCurrent provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) IsAgentCredentialResetCurrent(ctx context.Context, agentID string, marker string, ownerID string) (bool, *common.ServiceError) {
+	ret := _mock.Called(ctx, agentID, marker, ownerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsAgentCredentialResetCurrent")
+	}
+
+	var r0 bool
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (bool, *common.ServiceError)); ok {
+		return returnFunc(ctx, agentID, marker, ownerID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) bool); ok {
+		r0 = returnFunc(ctx, agentID, marker, ownerID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, agentID, marker, ownerID)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsAgentCredentialResetCurrent'
+type AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call struct {
+	*mock.Call
+}
+
+// IsAgentCredentialResetCurrent is a helper method to define mock.On call
+//   - ctx context.Context
+//   - agentID string
+//   - marker string
+//   - ownerID string
+func (_e *AgentServiceInterfaceMock_Expecter) IsAgentCredentialResetCurrent(ctx any, agentID any, marker any, ownerID any) *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call {
+	return &AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call{Call: _e.mock.On("IsAgentCredentialResetCurrent", ctx, agentID, marker, ownerID)}
+}
+
+func (_c *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call) Run(run func(ctx context.Context, agentID string, marker string, ownerID string)) *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call) Return(b bool, serviceError *common.ServiceError) *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call {
+	_c.Call.Return(b, serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call) RunAndReturn(run func(ctx context.Context, agentID string, marker string, ownerID string) (bool, *common.ServiceError)) *AgentServiceInterfaceMock_IsAgentCredentialResetCurrent_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RegenerateAgentSecret provides a mock function for the type AgentServiceInterfaceMock
 func (_mock *AgentServiceInterfaceMock) RegenerateAgentSecret(ctx context.Context, agentID string) (*model.ClientSecretResponse, *common.ServiceError) {
 	ret := _mock.Called(ctx, agentID)
@@ -1296,6 +1376,80 @@ func (_c *AgentServiceInterfaceMock_RegenerateAgentSecret_Call) Return(clientSec
 }
 
 func (_c *AgentServiceInterfaceMock_RegenerateAgentSecret_Call) RunAndReturn(run func(ctx context.Context, agentID string) (*model.ClientSecretResponse, *common.ServiceError)) *AgentServiceInterfaceMock_RegenerateAgentSecret_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RemoveAgentCredential provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) RemoveAgentCredential(ctx context.Context, agentID string, credentialType string) (string, *common.ServiceError) {
+	ret := _mock.Called(ctx, agentID, credentialType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveAgentCredential")
+	}
+
+	var r0 string
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, *common.ServiceError)); ok {
+		return returnFunc(ctx, agentID, credentialType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
+		r0 = returnFunc(ctx, agentID, credentialType)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, agentID, credentialType)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AgentServiceInterfaceMock_RemoveAgentCredential_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveAgentCredential'
+type AgentServiceInterfaceMock_RemoveAgentCredential_Call struct {
+	*mock.Call
+}
+
+// RemoveAgentCredential is a helper method to define mock.On call
+//   - ctx context.Context
+//   - agentID string
+//   - credentialType string
+func (_e *AgentServiceInterfaceMock_Expecter) RemoveAgentCredential(ctx any, agentID any, credentialType any) *AgentServiceInterfaceMock_RemoveAgentCredential_Call {
+	return &AgentServiceInterfaceMock_RemoveAgentCredential_Call{Call: _e.mock.On("RemoveAgentCredential", ctx, agentID, credentialType)}
+}
+
+func (_c *AgentServiceInterfaceMock_RemoveAgentCredential_Call) Run(run func(ctx context.Context, agentID string, credentialType string)) *AgentServiceInterfaceMock_RemoveAgentCredential_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_RemoveAgentCredential_Call) Return(s string, serviceError *common.ServiceError) *AgentServiceInterfaceMock_RemoveAgentCredential_Call {
+	_c.Call.Return(s, serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_RemoveAgentCredential_Call) RunAndReturn(run func(ctx context.Context, agentID string, credentialType string) (string, *common.ServiceError)) *AgentServiceInterfaceMock_RemoveAgentCredential_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2003,6 +2157,80 @@ func (_c *AgentServiceInterfaceMock_ValidateClientSecretRegeneration_Call) Retur
 }
 
 func (_c *AgentServiceInterfaceMock_ValidateClientSecretRegeneration_Call) RunAndReturn(run func(ctx context.Context, agentID string) *common.ServiceError) *AgentServiceInterfaceMock_ValidateClientSecretRegeneration_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ValidateRemoveAgentCredential provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) ValidateRemoveAgentCredential(ctx context.Context, agentID string, credentialType string) (providers.AgentCredentialReset, *common.ServiceError) {
+	ret := _mock.Called(ctx, agentID, credentialType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ValidateRemoveAgentCredential")
+	}
+
+	var r0 providers.AgentCredentialReset
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (providers.AgentCredentialReset, *common.ServiceError)); ok {
+		return returnFunc(ctx, agentID, credentialType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) providers.AgentCredentialReset); ok {
+		r0 = returnFunc(ctx, agentID, credentialType)
+	} else {
+		r0 = ret.Get(0).(providers.AgentCredentialReset)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, agentID, credentialType)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateRemoveAgentCredential'
+type AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call struct {
+	*mock.Call
+}
+
+// ValidateRemoveAgentCredential is a helper method to define mock.On call
+//   - ctx context.Context
+//   - agentID string
+//   - credentialType string
+func (_e *AgentServiceInterfaceMock_Expecter) ValidateRemoveAgentCredential(ctx any, agentID any, credentialType any) *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call {
+	return &AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call{Call: _e.mock.On("ValidateRemoveAgentCredential", ctx, agentID, credentialType)}
+}
+
+func (_c *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call) Run(run func(ctx context.Context, agentID string, credentialType string)) *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call) Return(agentCredentialReset providers.AgentCredentialReset, serviceError *common.ServiceError) *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call {
+	_c.Call.Return(agentCredentialReset, serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call) RunAndReturn(run func(ctx context.Context, agentID string, credentialType string) (providers.AgentCredentialReset, *common.ServiceError)) *AgentServiceInterfaceMock_ValidateRemoveAgentCredential_Call {
 	_c.Call.Return(run)
 	return _c
 }
