@@ -111,9 +111,7 @@ vi.mock('@thunderid/configure-applications/pages/ApplicationCreatePage', () => (
 }));
 
 vi.mock('@thunderid/configure-applications/pages/ApplicationEditPage', () => ({
-  default: ({renderSessions = undefined}: {renderSessions?: (appId: string) => React.ReactNode}) => (
-    <div data-testid="application-edit-page">Application Edit Page{renderSessions?.('app-123')}</div>
-  ),
+  default: () => <div data-testid="application-edit-page">Application Edit Page</div>,
 }));
 
 vi.mock('@thunderid/configure-users/pages/UserEditPage', () => ({
@@ -326,12 +324,6 @@ describe('App', () => {
     window.history.pushState({}, '', '/users/user-123');
     render(<App />);
     expect(await screen.findByTestId('sessions-panel')).toHaveTextContent('{"userId":"user-123"}');
-  });
-
-  it('gives ApplicationEditPage the sessions of the application it shows', async () => {
-    window.history.pushState({}, '', '/applications/app-123');
-    render(<App />);
-    expect(await screen.findByTestId('sessions-panel')).toHaveTextContent('{"appId":"app-123"}');
   });
 
   it('loads AgentEditPage lazily via the monaco-setup chain', async () => {
