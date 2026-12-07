@@ -7,8 +7,199 @@ icon: PythonLogo
 category: backend
 type: sdk
 origin: official
-status: soon
+status: ga
 package:
   name: thunderid
   manager: pip
-description: Python SDK for Django, FastAPI, and Flask back ends.
+  url: https://pypi.org/project/thunderid/
+description: Async SDK for agent and machine tokens, delegation, and user sign-in in Python back ends.
+links:
+  github: https://github.com/thunder-id/python-sdks
+  package: https://pypi.org/project/thunderid/
+  changelog: https://github.com/thunder-id/python-sdks/releases
+
+hero:
+  description: >-
+    An async client for Python 3.11 or later. It gets tokens for agents and machines with client credentials, and
+    signs users in through the browser or an embedded flow. It also acts for users through on-behalf-of tokens,
+    token exchange, and CIBA. Sessions are kept in the operating system's credential store by default.
+  meta:
+    - icon: package
+      label: thunderid
+      mono: true
+    - icon: licence
+      label: Apache 2.0 licence
+  ctas:
+    - label: Get started
+      href: "#setup"
+      variant: primary
+    - label: API reference
+      href: https://github.com/thunder-id/python-sdks/blob/main/docs/reference.md
+      variant: secondary
+      external: true
+  aside:
+    type: install
+    title: Install
+    tabs:
+      - label: pip
+        code:
+          lang: bash
+          content: python -m pip install thunderid
+      - label: uv
+        code:
+          lang: bash
+          content: uv add thunderid
+
+sections:
+  - type: steps
+    id: setup
+    title: Get started
+    intro: >-
+      Gets a token for an agent that acts under its own identity. Requires Python 3.11 or later and a running
+      {{ProductName}} instance; the steps use https://localhost:8090, the default for a local install.
+    steps:
+      - title: Install the package
+        tabs:
+          - label: pip
+            code:
+              lang: bash
+              content: python -m pip install thunderid
+          - label: uv
+            code:
+              lang: bash
+              content: uv add thunderid
+      - title: Register the agent
+        description: >-
+          In the {{ProductName}} Console, create an agent and copy its client ID and client secret. The secret is
+          shown only once. Then assign the agent a role with permissions on the resource server it calls. An
+          application with the client credentials grant works the same way.
+      - title: Supply the configuration
+        description: >-
+          The example reads these from the process environment. Provide them through your deployment's secret
+          configuration, and keep the client secret out of shell history and committed files. `THUNDERID_RESOURCE`
+          is the resource server's identifier, which must be an absolute URI such as `https://api.example.com`.
+        code:
+          lang: text
+          content: |-
+            THUNDERID_BASE_URL=https://localhost:8090
+            THUNDERID_CLIENT_ID=<your-client-id>
+            THUNDERID_CLIENT_SECRET=<your-client-secret>
+            THUNDERID_RESOURCE=<your-resource-server-uri>
+            THUNDERID_PERMISSION_SCOPES=<space-separated-permissions>
+            THUNDERID_CA_FILE=<THUNDERID_HOME>/config/certs/server.cert
+        note: >-
+          THUNDERID_BASE_URL must match the issuer exactly, with no trailing slash, because the client checks it
+          against the discovery document. Set THUNDERID_CA_FILE only when a public certificate authority did not sign
+          the server's certificate, such as the self-signed one of a local install. Otherwise the SDK trusts the certifi
+          roots that ship with httpx, not the operating system's store or CA settings in the environment, and it never
+          turns certificate verification off.
+      - title: Request a token
+        description: >-
+          Keep one client open for the life of the process. `get_agent_token()` caches each token per resource and
+          scope set, and requests a new one once less than 30 seconds remain, so call it before each request instead
+          of keeping the token.
+        code:
+          file: main.py
+          lang: python
+          content: |-
+            import asyncio
+            import os
+
+            from thunderid import (
+                AsyncThunderIDClient,
+                HttpOptions,
+                ThunderIDConfig,
+                TokenRequestOptions,
+            )
+
+
+            async def main():
+                config = ThunderIDConfig(
+                    base_url=os.environ["THUNDERID_BASE_URL"],
+                    client_id=os.environ["THUNDERID_CLIENT_ID"],
+                    client_secret=os.environ["THUNDERID_CLIENT_SECRET"],
+                    grant_type="client_credentials",
+                    scopes=(),
+                    token_request=TokenRequestOptions(auth_method="client_secret_basic"),
+                    http=HttpOptions(verify=os.environ.get("THUNDERID_CA_FILE") or True),
+                )
+                async with AsyncThunderIDClient(config) as client:
+                    token = await client.get_agent_token(
+                        resource=os.environ["THUNDERID_RESOURCE"],
+                        scopes=os.environ["THUNDERID_PERMISSION_SCOPES"].split(),
+                    )
+                    # Send token.access_token to the API in an Authorization: Bearer header.
+                    # Never print or log the token.
+
+
+            asyncio.run(main())
+        note: >-
+          By default the client stores tokens in the operating system's credential store: Keychain on macOS,
+          Credential Manager on Windows, or Secret Service or KWallet on Linux. Where there is none, as in most
+          containers, it fails with SECURE_STORAGE_UNAVAILABLE. There, import MemoryStorage from thunderid and pass
+          storage=MemoryStorage() to the configuration; tokens then live only in the process.
+
+  - type: table
+    id: capabilities
+    title: What the SDK covers
+    intro: >-
+      Every network and storage call is async. The API reference on GitHub lists each method's parameters, return
+      types, and errors.
+    showHeader: true
+    columns:
+      - {label: Task, style: text}
+      - {label: Methods, style: code}
+    rows:
+      - cells: ["Get agent and machine tokens", "get_agent_token()"]
+      - cells: ["Sign users in through the browser", "sign_in(), handle_redirect_callback()"]
+      - cells: ["Run embedded sign-in and registration flows, which return a verified flow assertion", "sign_in(), sign_up()"]
+      - cells: ["Get the signed-in user's access token after a browser sign-in, refreshed near expiry", "get_access_token()"]
+      - cells: ["Act on behalf of a signed-in user", "get_obo_token()"]
+      - cells: ["Exchange a token (RFC 8693)", "exchange_token()"]
+      - cells: ["Ask a user to approve a request on another device (CIBA, poll mode)", "initiate_backchannel_authentication(), await_backchannel_authentication()"]
+      - cells: ["Read and update the signed-in user's profile", "get_user(), get_user_profile(), update_user_profile()"]
+      - cells: ["Sign out, revoking the session's refresh token", "sign_out()"]
+
+  - type: table
+    id: limits
+    title: Not in this release
+    columns:
+      - style: text
+      - style: muted
+    rows:
+      - cells: [Synchronous client, "The client is async only."]
+      - cells: [Framework integrations, "No Django, FastAPI, or Flask integration, and no middleware that validates incoming access tokens."]
+      - cells: [Session from an embedded flow, "An embedded flow returns a verified assertion, not an access token. Token and profile methods need a browser sign-in."]
+      - cells: [Revoking agent and CIBA tokens, "Sign-out clears them locally but does not revoke them on the server."]
+      - cells: [Redirect sign-up, "sign_up() works in embedded mode only."]
+      - cells: [CIBA push and ping, "Poll mode only."]
+      - cells: [Organization switching, "Not supported."]
+      - cells: [Back-channel logout, "No logout-token handler."]
+      - cells: [DPoP and encrypted ID tokens, "Not supported."]
+
+  - type: linkGrid
+    id: reference
+    title: Reference and help
+    items:
+      - label: API reference
+        href: https://github.com/thunder-id/python-sdks/blob/main/docs/reference.md
+      - label: Security notes
+        href: https://github.com/thunder-id/python-sdks/blob/main/docs/security.md
+      - label: Runnable examples
+        href: https://github.com/thunder-id/python-sdks/tree/main/examples
+      - label: Manage agents
+        href: /docs/next/guides/agents/manage-agents
+      - label: Release notes
+        href: https://github.com/thunder-id/python-sdks/releases
+      - label: "{{ProductName}} issues"
+        href: https://github.com/thunder-id/thunderid/issues
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: thunderid}
+    - {label: Registry, value: PyPI}
+    - {label: Python, value: "3.11+"}
+    - {label: Licence, value: Apache 2.0}
+  relatedTitle: Related SDKs
+  related: [node, express, spring-security]
