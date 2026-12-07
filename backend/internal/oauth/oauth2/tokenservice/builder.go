@@ -88,7 +88,7 @@ func (tb *tokenBuilder) BuildAccessToken(
 
 	now := time.Now()
 	tokenConfig := ResolveTokenConfig(tb.cfg, tokenCtx.OAuthApp, TokenTypeAccess, tokenCtx.ValidityPeriod)
-	validityPeriod, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod,
+	validityPeriod, lifespanEnds, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod,
 		accessTokenParties(tokenCtx, tokenConfig.Issuer)...)
 	if capErr != nil {
 		return nil, capErr
@@ -102,7 +102,7 @@ func (tb *tokenBuilder) BuildAccessToken(
 		return nil, ErrTokenExpired
 	}
 
-	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx)
+	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx, lifespanEnds)
 	if claimsErr != nil {
 		return nil, fmt.Errorf("failed to build access token claims: %w", claimsErr)
 	}
@@ -254,13 +254,16 @@ func (tb *tokenBuilder) lookupCategory(ctx context.Context, entityID string) str
 // lifespan end among them, for a token issued at now. A refused entity fails issuance with
 // ErrIssuanceRefused, without saying why; an authority fault fails it as a server error. An ID that names
 // no local entity, such as an external token's sub, is admitted by the authority. Every token is built
-// through here, so no grant can issue a token that outlives an entity it names.
+// through here, so no grant can issue a token that outlives an entity it names. It also returns the
+// lifespan end of each admitted entity that has one, keyed by entity ID, so a caller can surface it on
+// the token.
 func (tb *tokenBuilder) admitAndCap(ctx context.Context, now time.Time, validityPeriod int64,
-	entityIDs ...string) (int64, error) {
+	entityIDs ...string) (int64, map[string]time.Time, error) {
 	if tb.governance == nil {
-		return validityPeriod, nil
+		return validityPeriod, nil, nil
 	}
 	var notAfter time.Time
+	ends := make(map[string]time.Time)
 	seen := make(map[string]bool, len(entityIDs))
 	for _, entityID := range entityIDs {
 		if entityID == "" || seen[entityID] {
@@ -270,21 +273,24 @@ func (tb *tokenBuilder) admitAndCap(ctx context.Context, now time.Time, validity
 
 		decision, svcErr := tb.evaluateIssuance(ctx, entityID)
 		if svcErr != nil {
-			return 0, fmt.Errorf("failed to evaluate issuance for an entity involved in the token: %s",
+			return 0, nil, fmt.Errorf("failed to evaluate issuance for an entity involved in the token: %s",
 				svcErr.Error.DefaultValue)
 		}
 		if !decision.Admitted {
-			return 0, ErrIssuanceRefused
+			return 0, nil, ErrIssuanceRefused
 		}
-		if !decision.NotAfter.IsZero() && (notAfter.IsZero() || decision.NotAfter.Before(notAfter)) {
-			notAfter = decision.NotAfter
+		if !decision.NotAfter.IsZero() {
+			ends[entityID] = decision.NotAfter
+			if notAfter.IsZero() || decision.NotAfter.Before(notAfter) {
+				notAfter = decision.NotAfter
+			}
 		}
 	}
 	validityPeriod, live := capAtDeadline(now, validityPeriod, notAfter)
 	if !live {
-		return 0, ErrIssuanceRefused
+		return 0, nil, ErrIssuanceRefused
 	}
-	return validityPeriod, nil
+	return validityPeriod, ends, nil
 }
 
 // evaluateIssuance returns the issuance decision for entityID, served from the request's memo when
@@ -362,7 +368,7 @@ func (tb *tokenBuilder) BuildIDJAG(
 		validityPeriod = tokenCtx.OAuthApp.Token.IDJAG.ValidityPeriod
 	}
 	now := time.Now()
-	validityPeriod, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
 		tokenCtx.Subject)
 	if capErr != nil {
 		return nil, capErr
@@ -414,6 +420,7 @@ func (tb *tokenBuilder) BuildIDJAG(
 // buildAccessTokenClaims builds the claims map for an access token.
 func (tb *tokenBuilder) buildAccessTokenClaims(
 	ctx *AccessTokenBuildContext,
+	lifespanEnds map[string]time.Time,
 ) (map[string]interface{}, error) {
 	claims := make(map[string]interface{})
 
@@ -472,6 +479,13 @@ func (tb *tokenBuilder) buildAccessTokenClaims(
 
 	if ctx.ActorClaims != nil {
 		actClaim := tb.buildActorClaim(ctx.ActorClaims)
+		if end, ok := lifespanEnds[actorEntityID(ctx, tb.cfg.JWT.Issuer)]; ok && !end.IsZero() {
+			// The actor's lifespan end, so a resource server that sees only this token can tell when the
+			// actor stops acting. Informational, like sub_valid_until on an entity's own token: validity
+			// still comes from exp, which issuance caps at this instant. It sits in act, where sub is the
+			// actor, and is left out for an actor with no lifespan end or no local identity.
+			actClaim[constants.ClaimSubValidUntil] = end.Unix()
+		}
 		claims["act"] = actClaim
 	}
 
@@ -529,6 +543,26 @@ func clientSubjectType(oauthApp *providers.OAuthClient) string {
 	}
 }
 
+// actorEntityID returns the resource ID of the local entity acting for the subject, empty when the
+// grant did not resolve the actor to one. The client acting as the actor is named by its own ID, but
+// only when the actor was not issued by another issuer: an external sub never names a local entity,
+// even when it equals one's ID.
+func actorEntityID(ctx *AccessTokenBuildContext, serverIssuer string) string {
+	if ctx.ActorClaims == nil {
+		return ""
+	}
+	if ctx.ActorClaims.EntityID != "" {
+		return ctx.ActorClaims.EntityID
+	}
+	if iss := ctx.ActorClaims.Iss; iss != "" && iss != serverIssuer {
+		return ""
+	}
+	if ctx.OAuthApp != nil && ctx.ActorClaims.Sub == ctx.OAuthApp.ID {
+		return ctx.OAuthApp.ID
+	}
+	return ""
+}
+
 // buildActorClaim builds the actor claim for token exchange.
 func (tb *tokenBuilder) buildActorClaim(actorClaims *SubjectTokenClaims) map[string]interface{} {
 	actClaim := map[string]interface{}{
@@ -569,7 +603,7 @@ func (tb *tokenBuilder) BuildRefreshToken(
 			return nil, fmt.Errorf("refresh token grant has reached its expiry")
 		}
 	}
-	validityPeriod, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
 		tokenCtx.SubjectEntityID, tokenCtx.ActorSub)
 	if capErr != nil {
 		return nil, capErr
@@ -698,8 +732,8 @@ func (tb *tokenBuilder) BuildIDToken(
 
 	now := time.Now()
 	tokenConfig := ResolveTokenConfig(tb.cfg, tokenCtx.OAuthApp, TokenTypeID, 0)
-	validityPeriod, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod, clientEntityID(tokenCtx.OAuthApp),
-		tokenCtx.SubjectEntityID)
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod,
+		clientEntityID(tokenCtx.OAuthApp), tokenCtx.SubjectEntityID)
 	if capErr != nil {
 		return nil, capErr
 	}
