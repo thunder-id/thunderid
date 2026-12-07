@@ -1906,6 +1906,20 @@ var (
 			DefaultValue: "The email provider did not accept the email. Try again later",
 		},
 	}
+
+	// errSMSSendFailed is returned when the SMS provider fails to deliver the message.
+	errSMSSendFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed",
+			DefaultValue: "SMS could not be sent",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed_description",
+			DefaultValue: "The SMS provider could not deliver the message",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

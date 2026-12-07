@@ -74,6 +74,8 @@ const (
 	errCodeMaxOTPAttempts = "FET-1009"
 	// errCodeSMSProviderNotConfigured is the SMS step's refusal when its sender has no provider.
 	errCodeSMSProviderNotConfigured = "FET-1042"
+	// errCodeSMSSendFailed is the SMS step's refusal when its provider fails or does not answer.
+	errCodeSMSSendFailed = "FET-1147"
 	// errCodeVerificationRefused is the refusal to prepare or record a verification.
 	errCodeVerificationRefused = "FET-1112"
 	// errCodeAccountSuspended is the refusal that states a suspension.

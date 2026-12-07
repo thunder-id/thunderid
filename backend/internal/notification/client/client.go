@@ -11,8 +11,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/notification/common"
 )
 
-// httpClientTimeout is the timeout duration for the HTTP client.
-const httpClientTimeout = 10 * time.Second
+// httpClientTimeout bounds a provider call, kept under the default server write timeout so a failed send is reported.
+const httpClientTimeout = 5 * time.Second
 
 // NotificationClientInterface is the common contract every provider client satisfies. The
 // channel-specific interfaces below carry the send method, so a caller that resolved a sender

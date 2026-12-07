@@ -154,13 +154,19 @@ func (e *smsExecutor) Execute(ctx *providers.NodeContext) (*providers.ExecutorRe
 	notifSvcErr := e.notifSenderSvc.SendMessage(ctx.Context, notifcm.ChannelTypeSMS, senderID,
 		notifcm.MessageData{Recipient: recipient, Body: rendered.Body})
 	if notifSvcErr != nil {
-		if (ctx.FlowType == providers.FlowTypeUserOnboarding || ctx.FlowType == providers.FlowTypeSelf ||
-			ctx.FlowType == providers.FlowTypeAdminInitiated) && notifSvcErr.Type == tidcommon.ClientErrorType {
-			execResp.Status = providers.ExecFailure
-			execResp.Error = &ErrSMSProviderNotConfigured
-			return execResp, nil
+		var failure *tidcommon.ServiceError
+		switch {
+		case notifSvcErr.Type == tidcommon.ClientErrorType:
+			failure = &ErrSMSProviderNotConfigured
+		case notifSvcErr.Code == notification.ErrorMessageDeliveryFailed.Code:
+			failure = &errSMSSendFailed
+		default:
+			return nil, fmt.Errorf("SMS send failed: %s", notifSvcErr.Code)
 		}
-		return nil, fmt.Errorf("SMS send failed: %s", notifSvcErr.ErrorDescription)
+		logger.Debug(ctx.Context, "Failed to send SMS", log.String("errorCode", notifSvcErr.Code))
+		execResp.Status = providers.ExecFailure
+		execResp.Error = failure
+		return execResp, nil
 	}
 
 	logger.Debug(ctx.Context, "SMS sent successfully", log.MaskedString("recipient", recipient))

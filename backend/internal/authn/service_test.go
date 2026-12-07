@@ -24,6 +24,7 @@ import (
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	"github.com/thunder-id/thunderid/internal/notification"
 	notifcommon "github.com/thunder-id/thunderid/internal/notification/common"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
@@ -555,6 +556,24 @@ func (suite *AuthenticationServiceTestSuite) TestSendOTPSendError() {
 	suite.Empty(result)
 	suite.NotNil(err)
 	suite.Equal(svcErr.Code, err.Code)
+}
+
+func (suite *AuthenticationServiceTestSuite) TestSendOTPDeliveryFailed() {
+	recipient := "+1234567890"
+	suite.mockOTPService.On("GenerateOTP", mock.Anything, recipient, "mobile_number", mock.Anything).
+		Return(testSessionTkn, "123456", int64(300), nil)
+	suite.mockTemplateRenderer.On("Resolve",
+		mock.Anything, notificationtemplate.ChannelTypeSMS, otpTemplateHandle, mock.Anything).
+		Return(&notificationtemplate.ResolvedContent{Body: "Your OTP is 123456"}, nil)
+	suite.mockNotifSenderSvc.On("SendMessage",
+		mock.Anything, notifcommon.ChannelTypeSMS, testSenderID, mock.Anything).
+		Return(&notification.ErrorMessageDeliveryFailed)
+
+	result, err := suite.service.SendOTP(context.Background(), testSenderID, notifcommon.ChannelTypeSMS, recipient)
+
+	suite.Empty(result)
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
 
 func (suite *AuthenticationServiceTestSuite) TestVerifyOTP() {
