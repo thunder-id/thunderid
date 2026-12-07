@@ -1,0 +1,88 @@
+{
+  "react": {
+    "file": "react.svg",
+    "glow": "97,218,251",
+    "source": "repo-banners (official React mark)"
+  },
+  "vue": {
+    "file": "vue.svg",
+    "glow": "66,184,131",
+    "source": "repo-banners (official Vue mark)"
+  },
+  "nextjs": {
+    "file": "nextjs.svg",
+    "glow": "255,255,255",
+    "source": "repo-banners (official Next.js mark)"
+  },
+  "nuxt": {
+    "file": "nuxt.svg",
+    "glow": "0,220,130",
+    "source": "repo-banners (official Nuxt mark)"
+  },
+  "browser": {
+    "file": "browser.svg",
+    "glow": "66,133,244",
+    "source": "repo-banners (Chrome mark, as used on the @thunderid/browser banner)"
+  },
+  "express": {
+    "file": "express.svg",
+    "glow": "255,255,255",
+    "source": "repo-banners (official Express wordmark)"
+  },
+  "node": {
+    "file": "node.svg",
+    "glow": "95,160,78",
+    "source": "repo-banners (official Node.js mark)"
+  },
+  "ios": {
+    "file": "ios.svg",
+    "glow": "245,245,247",
+    "light": true,
+    "source": "Simple Icons 15.22.0 `apple` (CC0): https://cdn.jsdelivr.net/npm/simple-icons@15.22.0/icons/apple.svg"
+  },
+  "android": {
+    "file": "android.svg",
+    "glow": "61,220,132",
+    "source": "repo-banners (Android 2019 stacked logo, Wikipedia)"
+  },
+  "flutter": {
+    "file": "flutter.svg",
+    "glow": "84,197,248",
+    "source": "repo-banners (Flutter logo, Wikipedia)"
+  },
+  "better-auth": {
+    "file": "better-auth.svg",
+    "glow": "255,255,255",
+    "source": "repo-banners (official Better Auth mark)"
+  },
+  "javascript": {
+    "file": "javascript.svg",
+    "glow": "247,223,30",
+    "source": "Simple Icons 15.22.0 `javascript` (CC0): https://cdn.jsdelivr.net/npm/simple-icons@15.22.0/icons/javascript.svg"
+  },
+  "react-router": {
+    "file": "react-router.svg",
+    "glow": "244,66,80",
+    "source": "repo-banners (official React Router mark)"
+  },
+  "tanstack": {
+    "file": "tanstack.png",
+    "glow": "255,130,20",
+    "source": "Official TanStack logo, resized to 208px: https://tanstack.com/images/logos/logo-color-600.png"
+  },
+  "cli": {
+    "file": "cli.svg",
+    "glow": "74,222,128",
+    "source": "repo-banners (terminal window drawn for the npx thunderid banner)"
+  },
+  "skills": {
+    "file": "skills.svg",
+    "glow": "168,85,247",
+    "source": "repo-banners (sparkles drawn for the ThunderID Skills banner)"
+  },
+  "python": {
+    "file": "python.svg",
+    "glow": "75,139,190",
+    "source": "Simple Icons 15.22.0 `python` (CC0): https://cdn.jsdelivr.net/npm/simple-icons@15.22.0/icons/python.svg"
+  }
+}
