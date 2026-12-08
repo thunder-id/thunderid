@@ -181,7 +181,7 @@ func (s *openid4vpService) initiate(
 	}
 
 	requestURI := s.requestURI(state)
-	walletURI := WalletAuthorizationURI(verifierClientConfig.WalletURI, clientID, requestURI)
+	walletURI := WalletAuthorizationURI(verifierClientConfig.WalletURI, clientID, requestURI, s.cfg.RequestURIMethod)
 	expiresAt := time.Now().Add(time.Duration(s.cfg.StateTTLSeconds) * time.Second)
 	rs := &RequestState{
 		State:                       state,

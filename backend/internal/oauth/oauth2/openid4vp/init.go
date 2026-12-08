@@ -36,6 +36,11 @@ func Initialize(
 		return nil, err
 	}
 	config = applyDefaults(config)
+	requestURIMethod, err := normalizeRequestURIMethod(config.RequestURIMethod)
+	if err != nil {
+		return nil, err
+	}
+	config.RequestURIMethod = requestURIMethod
 
 	issuerURL = strings.TrimRight(issuerURL, "/")
 	requestURL := issuerURL + requestURIPath
@@ -57,7 +62,7 @@ func Initialize(
 		return nil, err
 	}
 
-	registerRoutes(mux, newOpenID4VPHandler(svc))
+	registerRoutes(mux, newOpenID4VPHandler(svc), requestURIMethod)
 
 	return svc, nil
 }
@@ -137,8 +142,9 @@ func applyDefaults(cfg engineconfig.OpenID4VPConfig) engineconfig.OpenID4VPConfi
 	return cfg
 }
 
-// registerRoutes registers the OpenID4VP HTTP routes on mux with CORS middleware.
-func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
+// registerRoutes registers the OpenID4VP HTTP routes on mux with CORS middleware. The request
+// object endpoint is registered only for the configured request_uri_method.
+func registerRoutes(mux *http.ServeMux, h *openID4VPHandler, requestURIMethod string) {
 	opts := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET", "POST"},
 		AllowedHeaders:   middleware.DefaultAllowedHeaders,
@@ -146,8 +152,13 @@ func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
 		MaxAge:           600,
 	}
 
-	mux.HandleFunc(middleware.WithCORS("GET "+requestURIPath,
-		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObject)).ServeHTTP, opts))
+	if requestURIMethod == RequestURIMethodPost {
+		mux.HandleFunc(middleware.WithCORS("POST "+requestURIPath,
+			middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObjectPost)).ServeHTTP, opts))
+	} else {
+		mux.HandleFunc(middleware.WithCORS("GET "+requestURIPath,
+			middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObject)).ServeHTTP, opts))
+	}
 	mux.HandleFunc(middleware.WithCORS("POST "+responseURIPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleResponse)).ServeHTTP, opts))
 	mux.HandleFunc(middleware.WithCORS("POST "+responseCodeURIPath,

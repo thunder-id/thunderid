@@ -5,6 +5,7 @@ package openid4vp
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
@@ -50,15 +51,43 @@ func newOpenID4VPHandler(walletSvc walletInterface) *openID4VPHandler {
 	}
 }
 
-// HandleRequestObject returns the signed authorization request JWT to the wallet.
+// HandleRequestObject returns the signed authorization request JWT to the wallet
+// (GET, request_uri_method=get).
 func (h *openID4VPHandler) HandleRequestObject(w http.ResponseWriter, r *http.Request) {
 	state := sysutils.SanitizeString(r.URL.Query().Get("state"))
 	if state == "" {
 		writeServiceErrorResponse(r.Context(), w, &ErrorInvalidRequest)
 		return
 	}
+	h.writeRequestObject(w, r, state, "")
+}
 
-	jar, svcErr := h.walletSvc.GetRequestObject(r.Context(), state)
+// HandleRequestObjectPost returns the signed authorization request JWT to the wallet
+// (POST, request_uri_method=post). state stays in the query; the optional form body may
+// carry wallet_metadata (a JSON object) and wallet_nonce, which is echoed in the JAR.
+func (h *openID4VPHandler) HandleRequestObjectPost(w http.ResponseWriter, r *http.Request) {
+	state := sysutils.SanitizeString(r.URL.Query().Get("state"))
+	if state == "" {
+		writeServiceErrorResponse(r.Context(), w, &ErrorInvalidRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		writeServiceErrorResponse(r.Context(), w, &ErrorInvalidRequest)
+		return
+	}
+	if walletMetadata := r.PostForm.Get("wallet_metadata"); walletMetadata != "" {
+		var metadata map[string]interface{}
+		if err := json.Unmarshal([]byte(walletMetadata), &metadata); err != nil || metadata == nil {
+			writeServiceErrorResponse(r.Context(), w, &ErrorInvalidRequest)
+			return
+		}
+	}
+	h.writeRequestObject(w, r, state, r.PostForm.Get("wallet_nonce"))
+}
+
+// writeRequestObject builds the request object for state and writes it as a JAR response.
+func (h *openID4VPHandler) writeRequestObject(w http.ResponseWriter, r *http.Request, state, walletNonce string) {
+	jar, svcErr := h.walletSvc.GetRequestObject(r.Context(), state, walletNonce)
 	if svcErr != nil {
 		writeServiceErrorResponse(r.Context(), w, svcErr)
 		return
