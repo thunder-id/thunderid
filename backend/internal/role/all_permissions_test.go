@@ -7,7 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,56 +41,57 @@ func TestBuildAllPermissionsForAssigneesQuery(t *testing.T) {
 
 		assert.Equal(t, "RLQ-ROLE_MGT-26", query.ID)
 		assert.Empty(t, args)
-		assert.Contains(t, query.PostgresQuery, "WHERE 1=0")
-		assert.Contains(t, query.SQLiteQuery, "WHERE 1=0")
+		assert.Contains(t, query.Query, "WHERE 1=0")
 	})
 
 	t.Run("ProjectsResourceServerAlongsidePermission", func(t *testing.T) {
 		query, _ := buildAllPermissionsForAssigneesQuery("user1", nil, deploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "ra.ASSIGNMENT_OU_ID")
-		assert.Contains(t, query.PostgresQuery, "rp.RESOURCE_SERVER_ID")
-		assert.Contains(t, query.PostgresQuery, "rp.PERMISSION")
+		assert.Contains(t, query.Query, "ra.ASSIGNMENT_OU_ID")
+		assert.Contains(t, query.Query, "rp.RESOURCE_SERVER_ID")
+		assert.Contains(t, query.Query, "rp.PERMISSION")
 	})
 
 	// The point of this query is to enumerate, so neither filter may appear.
 	t.Run("AppliesNoResourceServerOrPermissionFilter", func(t *testing.T) {
 		query, _ := buildAllPermissionsForAssigneesQuery("user1", []string{"grp1"}, deploymentID)
 
-		assert.NotContains(t, query.PostgresQuery, "rp.PERMISSION IN")
-		assert.NotContains(t, query.PostgresQuery, "rp.RESOURCE_SERVER_ID =")
-		assert.NotContains(t, query.SQLiteQuery, "rp.PERMISSION IN")
-		assert.NotContains(t, query.SQLiteQuery, "rp.RESOURCE_SERVER_ID =")
+		assert.NotContains(t, query.Query, "rp.PERMISSION IN")
+		assert.NotContains(t, query.Query, "rp.RESOURCE_SERVER_ID =")
 	})
 
 	t.Run("EntityOnly", func(t *testing.T) {
 		query, args := buildAllPermissionsForAssigneesQuery("user1", nil, deploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $2")
-		assert.NotContains(t, query.PostgresQuery, "ASSIGNEE_TYPE = 'group'")
-		assert.Equal(t, []interface{}{deploymentID, "user1"}, args)
+		assert.Contains(t, query.Query, "ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $1")
+		assert.Contains(t, query.Query, "AND rp.DEPLOYMENT_ID = $2")
+		assert.NotContains(t, query.Query, "ASSIGNEE_TYPE = 'group'")
+		assert.Equal(t, []interface{}{"user1", deploymentID}, args)
 	})
 
 	t.Run("GroupsOnly", func(t *testing.T) {
 		query, args := buildAllPermissionsForAssigneesQuery("", []string{"grp1", "grp2"}, deploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "ra.ASSIGNEE_ID IN ($2,$3)")
-		assert.NotContains(t, query.PostgresQuery, "ASSIGNEE_TYPE = 'entity'")
-		assert.Equal(t, []interface{}{deploymentID, "grp1", "grp2"}, args)
+		assert.Contains(t, query.Query, "ra.ASSIGNEE_ID IN ($1, $2)")
+		assert.Contains(t, query.Query, "AND rp.DEPLOYMENT_ID = $3")
+		assert.NotContains(t, query.Query, "ASSIGNEE_TYPE = 'entity'")
+		assert.Equal(t, []interface{}{"grp1", "grp2", deploymentID}, args)
 	})
 
 	t.Run("EntityAndGroupsAreOred", func(t *testing.T) {
 		query, args := buildAllPermissionsForAssigneesQuery("user1", []string{"grp1", "grp2"}, deploymentID)
 
-		assert.Contains(t, query.PostgresQuery, " OR ")
-		assert.Contains(t, query.PostgresQuery, "ra.ASSIGNEE_ID = $2")
-		assert.Contains(t, query.PostgresQuery, "ra.ASSIGNEE_ID IN ($3,$4)")
-		assert.Equal(t, []interface{}{deploymentID, "user1", "grp1", "grp2"}, args)
+		assert.Contains(t, query.Query, " OR ")
+		assert.Contains(t, query.Query, "ra.ASSIGNEE_ID = $1")
+		assert.Contains(t, query.Query, "ra.ASSIGNEE_ID IN ($2, $3)")
+		assert.Contains(t, query.Query, "AND rp.DEPLOYMENT_ID = $4")
+		assert.Equal(t, []interface{}{"user1", "grp1", "grp2", deploymentID}, args)
 	})
 
-	// DEPLOYMENT_ID is $1 and occurs three times. SQLite gives the named form $1 the first free
-	// index and reuses it, so the following ? placeholders must line up with args[1:].
-	t.Run("SQLitePlaceholderCountMatchesArgsAfterDeploymentID", func(t *testing.T) {
+	// DEPLOYMENT_ID is the last parameter and occurs three times (twice in the join, once in WHERE).
+	// Every earlier argument is bound once by its positional index 1..len(args)-1.
+	t.Run("PlaceholdersMatchArgs", func(t *testing.T) {
+		placeholderPattern := regexp.MustCompile(`\$(\d+)`)
 		for _, n := range []int{0, 1, 3, 12} {
 			groupIDs := make([]string, n)
 			for i := range groupIDs {
@@ -97,19 +99,34 @@ func TestBuildAllPermissionsForAssigneesQuery(t *testing.T) {
 			}
 			query, args := buildAllPermissionsForAssigneesQuery("user1", groupIDs, deploymentID)
 
-			require.Len(t, args, n+2, "args for %d groups: deployment + entity + groups", n)
-			assert.Equal(t, n+1, strings.Count(query.SQLiteQuery, "?"),
-				"sqlite ? count must equal args after the deployment ID, for %d groups", n)
-			assert.Equal(t, 3, strings.Count(query.SQLiteQuery, "$1"),
-				"deployment ID must stay the first parameter, for %d groups", n)
+			require.Len(t, args, n+2, "args for %d groups: entity + groups + deployment", n)
+			assert.Equal(t, deploymentID, args[len(args)-1], "deployment ID must be the last argument")
+
+			matches := placeholderPattern.FindAllStringSubmatch(query.Query, -1)
+			require.Len(t, matches, len(args)+2,
+				"placeholder count must equal three deployment IDs plus one per earlier arg, for %d groups", n)
+
+			counts := make(map[int]int, len(args))
+			for _, m := range matches {
+				idx, err := strconv.Atoi(m[1])
+				require.NoError(t, err)
+				require.True(t, idx >= 1 && idx <= len(args),
+					"placeholder $%d out of range 1..%d for %d groups", idx, len(args), n)
+				counts[idx]++
+			}
+
+			for i := 1; i < len(args); i++ {
+				assert.Equal(t, 1, counts[i], "arg $%d must occur once for %d groups", i, n)
+			}
+			assert.Equal(t, 3, counts[len(args)],
+				"deployment placeholder $%d must occur three times for %d groups", len(args), n)
 		}
 	})
 
 	t.Run("OrdersDeterministically", func(t *testing.T) {
 		query, _ := buildAllPermissionsForAssigneesQuery("user1", nil, deploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "ORDER BY ra.ASSIGNMENT_OU_ID, rp.RESOURCE_SERVER_ID, rp.PERMISSION")
-		assert.Contains(t, query.SQLiteQuery, "ORDER BY ra.ASSIGNMENT_OU_ID, rp.RESOURCE_SERVER_ID, rp.PERMISSION")
+		assert.Contains(t, query.Query, "ORDER BY ra.ASSIGNMENT_OU_ID, rp.RESOURCE_SERVER_ID, rp.PERMISSION")
 	})
 }
 

@@ -2013,14 +2013,10 @@ func (suite *OrganizationUnitStoreTestSuite) TestOUStore_buildGetOrganizationUni
 		query := buildGetOrganizationUnitsByIDsQuery(ids)
 
 		suite.Require().Equal("OUQ-OU_MGT-21", query.ID)
-		suite.Require().Contains(query.PostgresQuery, "PARENT_ID")
-		suite.Require().Contains(query.SQLiteQuery, "PARENT_ID")
-		suite.Require().Contains(query.PostgresQuery, "METADATA")
-		suite.Require().Contains(query.PostgresQuery, "$1, $2, $3")
-		suite.Require().Contains(query.PostgresQuery, "DEPLOYMENT_ID = $4")
-		suite.Require().Contains(query.SQLiteQuery, "METADATA")
-		suite.Require().Contains(query.SQLiteQuery, "?, ?, ?")
-		suite.Require().Contains(query.SQLiteQuery, "DEPLOYMENT_ID = ?")
+		suite.Require().Contains(query.Query, "PARENT_ID")
+		suite.Require().Contains(query.Query, "METADATA")
+		suite.Require().Contains(query.Query, "$1, $2, $3")
+		suite.Require().Contains(query.Query, "DEPLOYMENT_ID = $4")
 	})
 }
 
@@ -2755,7 +2751,5 @@ func TestBuildUpdateOrganizationUnitsProjectQuery(t *testing.T) {
 
 	require.Equal(t, "OUQ-OU_MGT-24", query.ID)
 	require.Equal(t, `UPDATE "ORGANIZATION_UNIT" SET PROJECT_ID = $1, UPDATED_AT = $2 `+
-		`WHERE OU_ID IN ($3, $4) AND DEPLOYMENT_ID = $5`, query.PostgresQuery)
-	require.Equal(t, `UPDATE "ORGANIZATION_UNIT" SET PROJECT_ID = ?, UPDATED_AT = ? `+
-		`WHERE OU_ID IN (?, ?) AND DEPLOYMENT_ID = ?`, query.SQLiteQuery)
+		`WHERE OU_ID IN ($3, $4) AND DEPLOYMENT_ID = $5`, query.Query)
 }

@@ -1621,12 +1621,11 @@ func (s *FlowStoreTestSuite) TestListFlowsByIDsNamesTheIDsAndTheType() {
 	query, args := buildListFlowsByIDsQuery([]string{"a", "b"}, "REGISTRATION", "dep")
 
 	s.Equal([]interface{}{"dep", "REGISTRATION", "a", "b"}, args)
-	s.Contains(query.PostgresQuery, "WHERE DEPLOYMENT_ID = $1 AND FLOW_TYPE = $2 AND ID IN ($3, $4)")
-	s.Contains(query.SQLiteQuery, "WHERE DEPLOYMENT_ID = ? AND FLOW_TYPE = ? AND ID IN (?, ?)")
+	s.Contains(query.Query, "WHERE DEPLOYMENT_ID = $1 AND FLOW_TYPE = $2 AND ID IN ($3, $4)")
 
 	query, args = buildListFlowsByIDsQuery([]string{"a"}, "", "dep")
 	s.Equal([]interface{}{"dep", "a"}, args)
-	s.Contains(query.PostgresQuery, "WHERE DEPLOYMENT_ID = $1 AND ID IN ($2)")
+	s.Contains(query.Query, "WHERE DEPLOYMENT_ID = $1 AND ID IN ($2)")
 }
 
 func (s *FlowStoreTestSuite) TestListFlowsByIDsReadsInChunks() {

@@ -761,10 +761,7 @@ func (es *entityDBStore) GetEntityListByProject(ctx context.Context, category, p
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database client: %w", err)
 	}
-	query, args, err := buildEntityListQueryByProject(category, projectID, ouIDs, limit, offset, es.scope(ctx))
-	if err != nil {
-		return nil, fmt.Errorf("failed to build list query: %w", err)
-	}
+	query, args := buildEntityListQueryByProject(category, projectID, ouIDs, limit, offset, es.scope(ctx))
 	results, err := dbClient.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute paginated query: %w", err)

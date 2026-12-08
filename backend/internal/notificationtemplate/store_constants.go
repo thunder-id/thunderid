@@ -4,10 +4,8 @@
 package notificationtemplate
 
 import (
-	"fmt"
-	"strings"
-
 	dbmodel "github.com/thunder-id/thunderid/internal/system/database/model"
+	dbutils "github.com/thunder-id/thunderid/internal/system/database/utils"
 )
 
 // A template and its design are stored in a single NOTIFICATION_TEMPLATE row: the content is a JSON
@@ -106,7 +104,7 @@ func buildListTemplatesByOUIDsQuery(ouCount int) dbmodel.DBQuery {
 		ID: "NTQ-NOTIF_TMPL-09",
 		Query: `SELECT ID, CHANNEL, HANDLE, OU_ID, PROJECT_ID, DISPLAY_NAME, DESCRIPTION ` +
 			`FROM "NOTIFICATION_TEMPLATE" ` +
-			`WHERE CHANNEL = $1 AND DEPLOYMENT_ID = $2 AND OU_ID IN (` + ouPlaceholders(5, ouCount) + `) ` +
+			`WHERE CHANNEL = $1 AND DEPLOYMENT_ID = $2 AND OU_ID IN (` + dbutils.BuildPlaceholders(5, ouCount) + `) ` +
 			`ORDER BY CREATED_AT DESC, ID DESC LIMIT $3 OFFSET $4`,
 	}
 }
@@ -117,15 +115,6 @@ func buildCountTemplatesByOUIDsQuery(ouCount int) dbmodel.DBQuery {
 	return dbmodel.DBQuery{
 		ID: "NTQ-NOTIF_TMPL-10",
 		Query: `SELECT COUNT(*) as total FROM "NOTIFICATION_TEMPLATE" ` +
-			`WHERE CHANNEL = $1 AND DEPLOYMENT_ID = $2 AND OU_ID IN (` + ouPlaceholders(3, ouCount) + `)`,
+			`WHERE CHANNEL = $1 AND DEPLOYMENT_ID = $2 AND OU_ID IN (` + dbutils.BuildPlaceholders(3, ouCount) + `)`,
 	}
-}
-
-// ouPlaceholders returns count positional placeholders numbered from first.
-func ouPlaceholders(first, count int) string {
-	placeholders := make([]string, count)
-	for i := range placeholders {
-		placeholders[i] = fmt.Sprintf("$%d", first+i)
-	}
-	return strings.Join(placeholders, ", ")
 }
