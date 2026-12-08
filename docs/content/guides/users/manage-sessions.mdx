@@ -78,6 +78,21 @@ Call `DELETE /sessions/<session-id>` to revoke one session, `DELETE /sessions?us
 </TabItem>
 </Tabs>
 
+## Audit Events
+
+The audit log records sessions as they start and end:
+
+| Event | Written when | Details |
+|---|---|---|
+| `session.create` | A sign-in records a direct session or establishes an SSO session. A sign-in that joins an existing SSO session writes none. | The application as `participant`, and the `session_type`. A session whose sign-in failed to join it names no `participant` |
+| `session.terminate` | A sign-out or a revocation ends a session | One event for each application and organization unit in the session. Each has the `trigger` that ended the session, such as `sign_out` or `session_revocation`, the application as `participant`, and its `credentials`, `revoked` or `none_held`. |
+| `session.participant.remove` | An application is taken out of a session because it was deleted | The application as `participant`, with the `trigger` and its `credentials`. A session it leaves with no application ends, with one `session.terminate` that names none. |
+| `session.participant.notify` | A session ends | One event for each application, with whether it was told: `delivered`, `failed`, or `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
+
+An application that signed in under two organization units gets two `session.terminate` events, one for each unit, but one `session.participant.notify` event.
+
+A session that expires writes nothing, even when an application in it is deleted afterward. The events name the session by its ID, and never record its device details or a token. The audit log is best effort: under heavy load, <ProductName /> can drop audit events, and it logs a warning when it starts to.
+
 ## Organization Units
 
 One session can hold applications from more than one organization unit. For example, a user who switches organization in an application shared between two units stays in the same session, and the application appears once for each unit, with its `ouId`.

@@ -71,6 +71,13 @@ func liveDeadline(ctx context.Context, s *Session, timeouts timeoutsSource, now 
 	return deadline, true
 }
 
+// endedByExpiry reports whether expiry had already ended the session at now, by its stored deadlines or the timeouts in
+// effect.
+func endedByExpiry(sess Session, timeouts resolvedTimeouts, now time.Time) bool {
+	return expired(sess.IdleExpiresAt, now) || expired(sess.AbsoluteExpiresAt, now) ||
+		expiredAfter(sess.LastActiveAt, timeouts.Idle, now) || expiredAfter(sess.CreatedAt, timeouts.Absolute, now)
+}
+
 // expired reports whether a deadline is set and has been reached at now. A zero deadline
 // means "no deadline" and never expires.
 func expired(deadline, now time.Time) bool {

@@ -22,6 +22,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
+	"github.com/thunder-id/thunderid/internal/system/eventbus"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -34,7 +36,8 @@ import (
 // DispatcherInterface turns terminated sessions into logout token deliveries. OnEvent queues them and returns; for
 // a revocation it first reads each client and records on the event how each application was asked. Workers read
 // the client before the first attempt, build a token per attempt, POST it, retry transient failures, and record
-// one terminal outcome per delivery. An application whose URI is gone by then gets no delivery and no record.
+// one terminal outcome per delivery. Every participating application gets one audited outcome: delivered, failed,
+// or not supported when it registered no URI, which includes one whose URI is gone by the first attempt.
 type DispatcherInterface interface {
 	eventlistener.Listener[session.TerminatedSession]
 	// Start launches the workers. It is not called on the bootstrap path.
@@ -44,8 +47,8 @@ type DispatcherInterface interface {
 	Stop()
 }
 
-// dispatcher is the DispatcherInterface implementation: a bounded intake queue, a worker pool, a
-// retry scheduler and an in-flight bound, all in process.
+// dispatcher is the DispatcherInterface implementation: a bounded intake queue, a backlog for bulk terminations, a
+// worker pool, a retry scheduler and an in-flight bound, all in process.
 type dispatcher struct {
 	cfg engineconfig.BackchannelLogoutConfig
 	// retryDelay is cfg's whole seconds as a duration, so tests can shorten it.
@@ -62,7 +65,9 @@ type dispatcher struct {
 	clients providers.ActorProvider
 	http    syshttp.HTTPClientInterface
 	events  providers.ObservabilityProvider
-	logger  *log.Logger
+	// bus takes the audit event of each participant's outcome.
+	bus    eventbus.EventBusInterface
+	logger *log.Logger
 
 	intake   chan termination
 	retries  chan *job
@@ -78,6 +83,17 @@ type dispatcher struct {
 	// queue only once none of them can still add to it.
 	requeueing sync.WaitGroup
 
+	// backlog holds the bulk terminations in arrival order, and their jobs coming back from a wait. The workers take
+	// from it only when the intake and retry queues are empty and a permit is free, and a bulk job comes back to it
+	// when a sign-out or a retry is waiting or it finds no permit, so a sign-out never waits for a worker behind a bulk
+	// call, and a bulk call never takes a sign-out's place on either queue. Each bulk termination, and each of its
+	// jobs, is in it at most once at a time.
+	backlog   []termination
+	backlogMu sync.Mutex
+	// held is signaled when the backlog gains a termination, still has one after a worker took one, or a permit is
+	// released.
+	held chan struct{}
+
 	mu       sync.RWMutex
 	started  bool
 	stopping bool
@@ -87,10 +103,10 @@ type dispatcher struct {
 }
 
 // newDispatcher creates a stopped dispatcher from the deployment configuration, which is validated
-// at startup, so every count and duration is positive. events may be nil.
+// at startup, so every count and duration is positive. events may be nil; bus may not.
 func newDispatcher(cfg engineconfig.BackchannelLogoutConfig, tokens tokenservice.TokenBuilderInterface,
 	clients providers.ActorProvider, httpClient syshttp.HTTPClientInterface,
-	events providers.ObservabilityProvider) *dispatcher {
+	events providers.ObservabilityProvider, bus eventbus.EventBusInterface) *dispatcher {
 	return &dispatcher{
 		cfg:            cfg,
 		retryDelay:     time.Duration(cfg.RetryDelay) * time.Second,
@@ -103,9 +119,11 @@ func newDispatcher(cfg engineconfig.BackchannelLogoutConfig, tokens tokenservice
 		clients:        clients,
 		http:           httpClient,
 		events:         events,
+		bus:            bus,
 		logger:         log.GetLogger().With(log.String(log.LoggerKeyComponentName, "BackchannelLogoutDispatcher")),
 		intake:         make(chan termination, cfg.QueueSize),
 		retries:        make(chan *job, cfg.QueueSize),
+		held:           make(chan struct{}, 1),
 		inFlight:       make(chan struct{}, cfg.MaxInFlight),
 		pending:        make(map[*job]*time.Timer),
 	}
@@ -129,7 +147,8 @@ func (d *dispatcher) Start(ctx context.Context) {
 // OnEvent implements eventlistener.Listener. A revocation reports how each application was asked, so its
 // participants' clients are read here: a delivery is queued to every one with a registered URI, and the event records
 // how each was asked. Any other termination queues every application, and the worker reads each client, so the
-// terminating request reads nothing. It never waits on the queue or on a delivery.
+// terminating request reads nothing. It never waits on a delivery or on the queue: a bulk termination goes to the
+// backlog, and any other is dropped when the queue is full.
 func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSession) {
 	t := termination{traceID: syscontext.GetTraceID(ctx), sessionID: ended.SessionID}
 	// An application signed in under several organization units has a row for each, and is notified once.
@@ -139,13 +158,13 @@ func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSessio
 		if !seen[p.AppID] {
 			seen[p.AppID] = true
 			jobs = append(jobs, &job{traceID: t.traceID, sessionID: ended.SessionID, subjectID: ended.SubjectID,
-				appID: p.AppID})
+				appID: p.AppID, trigger: ended.Reason, bulk: ended.Bulk})
 		}
 	}
 	if ended.Notifications == nil {
 		t.jobs = jobs
 		if len(t.jobs) > 0 {
-			d.enqueue(t)
+			d.enqueue(t, ended.Bulk)
 		}
 		return
 	}
@@ -160,7 +179,7 @@ func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSessio
 			t.jobs = append(t.jobs, j)
 		}
 	}
-	if len(t.jobs) > 0 && !d.enqueue(t) {
+	if len(t.jobs) > 0 && !d.enqueue(t, ended.Bulk) {
 		for _, j := range t.jobs {
 			statuses[j.appID] = session.NotificationStatusFailed
 		}
@@ -177,12 +196,14 @@ func (d *dispatcher) OnEvent(ctx context.Context, ended session.TerminatedSessio
 // classify reads the participant's client and reports how the participant is asked to sign out. The job keeps the
 // client only for its records: the worker reads it again before the first attempt, so a registration removed
 // meanwhile gets no delivery, and a failed read here still queues one. An application that no longer exists is
-// recorded as a failure.
+// recorded as a failure, and one that takes no sign-out request is audited as not supported here, since it is never
+// queued.
 func (d *dispatcher) classify(ctx context.Context, j *job) session.NotificationStatus {
 	result, client, _ := d.lookup(ctx, j.appID)
 	j.client = client
 	switch result {
 	case lookupNoURI:
+		auditNotification(d.bus, j, notificationNotSupported, "")
 		return session.NotificationStatusNotSupported
 	case lookupMissing:
 		d.record(j, reasonClientNotFound, 0, 0, nil)
@@ -192,28 +213,66 @@ func (d *dispatcher) classify(ctx context.Context, j *job) session.NotificationS
 	}
 }
 
-// enqueue offers the termination to the workers without blocking, and records it as dropped when it can't be
-// queued: before Start, after Stop, or while the queue is full.
-func (d *dispatcher) enqueue(t termination) bool {
+// enqueue hands the termination to the workers, and records it as dropped when it can't: before Start, after Stop,
+// or, for a termination that isn't bulk, while the queue is full. A bulk termination goes to the backlog instead, so
+// it is never dropped for want of room; Stop records what the backlog still holds as dropped.
+func (d *dispatcher) enqueue(t termination, bulk bool) bool {
 	// Decide under the lock, record after it: recording writes a log line, which must not hold up
 	// Stop or other requests.
 	d.mu.RLock()
-	reason, accepted := reasonShutdown, false
-	if d.started && !d.stopping {
-		d.outstanding.Add(1)
-		select {
-		case d.intake <- t:
-			accepted = true
-		default:
-			d.outstanding.Done()
-			reason = reasonQueueFull
-		}
+	if !d.started || d.stopping {
+		d.mu.RUnlock()
+		d.recordDropped(t, reasonShutdown)
+		return false
 	}
+	d.outstanding.Add(1)
+	if bulk {
+		d.hold(t)
+		d.mu.RUnlock()
+		return true
+	}
+	select {
+	case d.intake <- t:
+		d.mu.RUnlock()
+		return true
+	default:
+	}
+	d.outstanding.Done()
 	d.mu.RUnlock()
-	if !accepted {
-		d.recordDropped(t, reason)
+	d.recordDropped(t, reasonQueueFull)
+	return false
+}
+
+// hold adds a bulk termination to the backlog and tells the workers.
+func (d *dispatcher) hold(t termination) {
+	d.backlogMu.Lock()
+	d.backlog = append(d.backlog, t)
+	d.backlogMu.Unlock()
+	d.signalHeld()
+}
+
+// takeHeld removes the oldest termination from the backlog, and tells another worker when one is left.
+func (d *dispatcher) takeHeld() (termination, bool) {
+	d.backlogMu.Lock()
+	defer d.backlogMu.Unlock()
+	if len(d.backlog) == 0 {
+		return termination{}, false
 	}
-	return accepted
+	t := d.backlog[0]
+	d.backlog[0] = termination{}
+	d.backlog = d.backlog[1:]
+	if len(d.backlog) > 0 {
+		d.signalHeld()
+	}
+	return t, true
+}
+
+// signalHeld wakes one worker for the backlog. A signal already pending covers this one.
+func (d *dispatcher) signalHeld() {
+	select {
+	case d.held <- struct{}{}:
+	default:
+	}
 }
 
 // Stop implements DispatcherInterface. A Stop before Start does nothing, so a later Start and Stop
@@ -265,8 +324,9 @@ func (d *dispatcher) waitIdle(timeout time.Duration) bool {
 	}
 }
 
-// abandonQueued records whatever the deadline left on the queues. It runs after cancel, once every
-// retry timer that was handing a job back has finished, so nothing can enqueue behind it.
+// abandonQueued records whatever the deadline left on the queues and in the backlog. It runs after cancel, once the
+// workers have stopped and every retry timer that was handing a job back has finished, so nothing can add behind it:
+// Stop refuses new terminations before it starts.
 func (d *dispatcher) abandonQueued() {
 	d.requeueing.Wait()
 	for {
@@ -278,12 +338,17 @@ func (d *dispatcher) abandonQueued() {
 			d.record(j, reasonShutdown, 0, 0, nil)
 			d.outstanding.Done()
 		default:
+			for t, ok := d.takeHeld(); ok; t, ok = d.takeHeld() {
+				d.recordDropped(t, reasonShutdown)
+				d.outstanding.Done()
+			}
 			return
 		}
 	}
 }
 
-// work is one worker: it expands terminations into jobs and runs retries when they fall due.
+// work is one worker: it expands terminations into jobs and runs retries when they fall due. It takes from the
+// backlog only when both queues are empty.
 func (d *dispatcher) work() {
 	defer d.workers.Done()
 	for {
@@ -293,26 +358,81 @@ func (d *dispatcher) work() {
 		case t := <-d.intake:
 			d.expand(t)
 			d.outstanding.Done()
+			continue
 		case j := <-d.retries:
 			d.launch(j)
 			d.outstanding.Done()
+			continue
+		default:
+		}
+		select {
+		case <-d.ctx.Done():
+			return
+		case t := <-d.intake:
+			d.expand(t)
+			d.outstanding.Done()
+		case j := <-d.retries:
+			d.launch(j)
+			d.outstanding.Done()
+		case <-d.held:
+			if t, ok := d.takeBulk(); ok {
+				d.expand(t)
+				d.outstanding.Done()
+			}
 		}
 	}
+}
+
+// takeBulk takes the oldest bulk termination for a worker the backlog's signal woke. Go picks at random among ready
+// cases, so a sign-out or a retry may be waiting too: the signal is then put back, and the worker takes that first.
+// With every permit taken it takes nothing, and the next permit released signals again.
+func (d *dispatcher) takeBulk() (termination, bool) {
+	if len(d.intake) > 0 || len(d.retries) > 0 {
+		d.signalHeld()
+		return termination{}, false
+	}
+	if len(d.inFlight) == cap(d.inFlight) {
+		return termination{}, false
+	}
+	return d.takeHeld()
 }
 
 // expand reads each job's client before its first attempt, so a registration removed since the termination gets no
-// delivery, and launches the jobs that have somewhere to deliver.
+// delivery, and launches the jobs that have somewhere to deliver. A bulk job back from a wait is launched as it is
+// once it has made its first attempt; until then, that attempt reads its client again, so a URI removed while it
+// waited gets no delivery either. A bulk job goes back to the backlog with the jobs after it when a sign-out or a
+// retry is waiting, or every permit is taken, so the worker is free for a sign-out.
 func (d *dispatcher) expand(t termination) {
-	for _, j := range t.jobs {
-		j.attempt = 1
-		if d.resolve(j) {
-			d.launch(j)
+	for i, j := range t.jobs {
+		if j.bulk && (len(d.intake) > 0 || len(d.retries) > 0) {
+			d.holdRest(t, i)
+			return
+		}
+		if j.attempt == 0 {
+			j.attempt = 1
+			if !d.resolve(j) {
+				continue
+			}
+		} else if j.attempt == 1 {
+			// Its first attempt was put off after the read, so the attempt reads the client again.
+			j.client = nil
+		}
+		if !d.launch(j) {
+			d.holdRest(t, i)
+			return
 		}
 	}
 }
 
+// holdRest puts the termination's jobs from the i-th on back in the backlog.
+func (d *dispatcher) holdRest(t termination, i int) {
+	d.outstanding.Add(1)
+	d.hold(termination{traceID: t.traceID, sessionID: t.sessionID, jobs: t.jobs[i:]})
+}
+
 // resolve reads the job's client before its first attempt, and again after a failed read, and reports whether there
-// is anything to deliver. A failed read is retried like a failed attempt; only a deleted application is terminal.
+// is anything to deliver. A failed read is retried like a failed attempt; only a deleted application is terminal, and
+// one with no URI, which is audited as not supported.
 func (d *dispatcher) resolve(j *job) bool {
 	result, client, svcErr := d.lookup(d.workCtx(j.traceID), j.appID)
 	j.client = client
@@ -324,6 +444,7 @@ func (d *dispatcher) resolve(j *job) bool {
 		d.record(j, reasonClientNotFound, 0, 0, nil)
 		return false
 	case lookupNoURI:
+		auditNotification(d.bus, j, notificationNotSupported, "")
 		return false
 	default:
 		return true
@@ -361,27 +482,37 @@ func readError(svcErr *tidcommon.ServiceError) error {
 	return fmt.Errorf("failed to read the participant's client: %s", svcErr.Code)
 }
 
-// launch runs one attempt on its own goroutine once an in-flight permit is available.
+// launch runs one attempt on its own goroutine once an in-flight permit is available, and reports false for a bulk
+// job that finds every permit taken: a bulk job never holds the worker waiting for one.
 // A relying party already holding its share of permits does not get another: the job waits on a
 // timer instead, without using an attempt or holding the worker, so one slow endpoint cannot take
 // every permit.
-func (d *dispatcher) launch(j *job) {
+func (d *dispatcher) launch(j *job) bool {
 	if !d.reserveClient(j.appID) {
 		d.park(j, d.retryDelay)
-		return
+		return true
 	}
-	select {
-	case d.inFlight <- struct{}{}:
-	case <-d.ctx.Done():
-		d.releaseClient(j.appID)
-		d.record(j, reasonShutdown, 0, 0, nil)
-		return
+	if j.bulk {
+		select {
+		case d.inFlight <- struct{}{}:
+		default:
+			d.releaseClient(j.appID)
+			return false
+		}
+	} else {
+		select {
+		case d.inFlight <- struct{}{}:
+		case <-d.ctx.Done():
+			d.releaseClient(j.appID)
+			d.record(j, reasonShutdown, 0, 0, nil)
+			return true
+		}
 	}
 	d.outstanding.Add(1)
 	go func() {
 		defer d.outstanding.Done()
+		defer d.releasePermit()
 		defer d.releaseClient(j.appID)
-		defer func() { <-d.inFlight }()
 		defer func() {
 			if r := recover(); r != nil {
 				d.record(j, reasonServerError, 0, 0, fmt.Errorf("delivery panicked: %v", r))
@@ -389,11 +520,18 @@ func (d *dispatcher) launch(j *job) {
 		}()
 		d.attempt(j)
 	}()
+	return true
+}
+
+// releasePermit returns an in-flight permit and wakes a worker for the backlog, whose jobs take only a free one.
+func (d *dispatcher) releasePermit() {
+	<-d.inFlight
+	d.signalHeld()
 }
 
 // attempt builds a fresh token, POSTs it, and settles the job or schedules the next attempt.
 func (d *dispatcher) attempt(j *job) {
-	// A job whose client read failed comes back without a client; read it again first.
+	// A job whose read failed, or whose first attempt was put off, has no client here: read it first.
 	if j.client == nil && !d.resolve(j) {
 		return
 	}
@@ -469,7 +607,7 @@ func (d *dispatcher) settle(j *job, o outcome, start time.Time) {
 	}
 	delay := d.nextDelay(j.attempt, o.retryAfter)
 	if d.logger.IsDebugEnabled() {
-		d.logger.Debug(d.recordCtx(j.traceID), "Back-channel logout attempt failed, retrying",
+		d.logger.Debug(recordCtx(j.traceID), "Back-channel logout attempt failed, retrying",
 			append(d.failureFields(j, o.reason, o.status, elapsed, o.err),
 				log.Int("retryInMs", int(delay.Milliseconds())))...)
 	}
@@ -527,9 +665,9 @@ func (d *dispatcher) park(j *job, delay time.Duration) {
 	d.mu.Unlock()
 }
 
-// retry hands a job whose wait is over back to the workers, or records it once Stop has begun. The
-// lock covers only the map and the stopping check: holding it across the send would block an
-// attempt that calls schedule while the retry queue is full.
+// retry hands a job whose wait is over back to the workers, or records it once Stop has begun. A bulk job goes back to
+// the backlog, so it never takes a sign-out's turn on the retry queue. The lock covers only the map and the stopping
+// check: holding it across the send would block an attempt that calls schedule while the retry queue is full.
 func (d *dispatcher) retry(j *job) {
 	d.mu.Lock()
 	delete(d.pending, j)
@@ -544,6 +682,10 @@ func (d *dispatcher) retry(j *job) {
 		return
 	}
 	defer d.requeueing.Done()
+	if j.bulk {
+		d.hold(termination{traceID: j.traceID, sessionID: j.sessionID, jobs: []*job{j}})
+		return
+	}
 	select {
 	case d.retries <- j:
 	case <-d.ctx.Done():
@@ -571,39 +713,36 @@ func (d *dispatcher) workCtx(traceID string) context.Context {
 	return syscontext.WithTraceID(d.ctx, traceID)
 }
 
-// recordCtx carries the trace id on a context that shutdown does not cancel, so outcomes recorded
-// during the drain still reach the logger and the publisher.
-func (d *dispatcher) recordCtx(traceID string) context.Context {
-	return syscontext.WithTraceID(context.Background(), traceID)
-}
-
 // recordDropped records a whole termination that will not be delivered: one event per job, which the
 // event stream needs, but a single warning for the termination, since a full queue means the system
 // is overloaded and this runs on the terminating request.
 func (d *dispatcher) recordDropped(t termination, reason failureReason) {
-	ctx := d.recordCtx(t.traceID)
+	ctx := recordCtx(t.traceID)
 	d.logger.Warn(ctx, "Back-channel logout notifications dropped", log.String("sessionID", t.sessionID),
 		log.Int("participants", len(t.jobs)), log.String("reason", string(reason)))
 	for _, j := range t.jobs {
 		d.publish(ctx, event.EventTypeBackchannelLogoutFailed, providers.StatusFailure, j, reason, 0, 0)
+		auditNotification(d.bus, j, notificationFailed, reason)
 	}
 }
 
 // recordDelivered emits the success event for one job; the event is the record, so the log line
 // is debug only.
 func (d *dispatcher) recordDelivered(j *job, status int, elapsed time.Duration) {
-	ctx := d.recordCtx(j.traceID)
+	ctx := recordCtx(j.traceID)
 	if d.logger.IsDebugEnabled() {
 		d.logger.Debug(ctx, "Back-channel logout delivered", d.fields(j, status, elapsed)...)
 	}
 	d.publish(ctx, event.EventTypeBackchannelLogoutDelivered, providers.StatusSuccess, j, "", status, elapsed)
+	auditNotification(d.bus, j, notificationDelivered, "")
 }
 
 // record emits the failure event and the one warning logged for a job that will not be delivered.
 func (d *dispatcher) record(j *job, reason failureReason, status int, elapsed time.Duration, err error) {
-	ctx := d.recordCtx(j.traceID)
+	ctx := recordCtx(j.traceID)
 	d.logger.Warn(ctx, "Back-channel logout delivery failed", d.failureFields(j, reason, status, elapsed, err)...)
 	d.publish(ctx, event.EventTypeBackchannelLogoutFailed, providers.StatusFailure, j, reason, status, elapsed)
+	auditNotification(d.bus, j, notificationFailed, reason)
 }
 
 // failureFields adds the reason, and the cause when there is one, to the recorded attributes.
@@ -645,6 +784,34 @@ func (d *dispatcher) publish(ctx context.Context, eventType providers.EventType,
 		evt = evt.WithData(event.DataKey.Error, string(reason))
 	}
 	d.events.PublishEvent(ctx, evt)
+}
+
+// auditNotification publishes how the job's application was told its session ended: delivered, failed for the reason
+// given, or not supported. It runs under the terminating request's trace id and names the session, so it links to the
+// termination's own events. The deployment is the actor, and it never names the subject, the URI or the token.
+func auditNotification(bus eventbus.EventBusInterface, j *job, status notificationAudit, reason failureReason) {
+	details := map[string]string{
+		audit.DetailTrigger:      string(j.trigger),
+		audit.DetailParticipant:  j.appID,
+		audit.DetailNotification: string(status),
+	}
+	if status != notificationNotSupported {
+		details[audit.DetailChannel] = string(session.NotificationChannelBackchannelLogout)
+	}
+	outcome := audit.OutcomeSucceeded
+	if status == notificationFailed {
+		outcome = audit.OutcomeFailed(string(reason))
+	}
+	ctx := recordCtx(j.traceID)
+	payload := audit.NewPayload(ctx, audit.Ref{Type: audit.TargetTypeSession, ID: j.sessionID}, audit.ActionNotify,
+		outcome).WithActor(audit.Actor{Type: audit.ActorTypeSystem}).WithDetails(details)
+	eventbus.TryPublish(ctx, bus, eventbus.NewEvent(ctx, audit.EventSessionParticipantNotify).With(payload))
+}
+
+// recordCtx carries the trace id on a context that shutdown does not cancel, so outcomes recorded
+// during the drain still reach the logger and the publisher.
+func recordCtx(traceID string) context.Context {
+	return syscontext.WithTraceID(context.Background(), traceID)
 }
 
 func clientIDOf(j *job) string {

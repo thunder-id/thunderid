@@ -4,8 +4,10 @@
 package session
 
 import (
+	"context"
 	"strings"
 
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -67,10 +69,7 @@ func toRevokedSessionResponse(ended endedSession, subjects map[string]subjectDis
 	participantDisplays map[string]participantDisplay) sessionResponse {
 	resp := toSessionResponse(ended.sessionDetail, subjects, participantDisplays)
 	for i, p := range ended.Participants {
-		resp.Participants[i].Credentials = credentialsNoneHeld
-		if ended.familiesRevoked && p.TokenFamilyID != "" {
-			resp.Participants[i].Credentials = credentialsRevoked
-		}
+		resp.Participants[i].Credentials = credentialsOf(p, ended.familiesRevoked)
 		n, asked := ended.notifications[p.AppID]
 		if !asked {
 			n = notification{status: NotificationStatusNotSupported}
@@ -79,4 +78,34 @@ func toRevokedSessionResponse(ended endedSession, subjects map[string]subjectDis
 		resp.Participants[i].Channel = n.channel
 	}
 	return resp
+}
+
+// credentialsOf reports what ending a session, or removing the participant from one, did to the participant's
+// grants: revoked when revoking its token family stops its tokens, and none held otherwise.
+func credentialsOf(p Participant, familiesRevoked bool) credentialsStatus {
+	if familiesRevoked && p.TokenFamilyID != "" {
+		return credentialsRevoked
+	}
+	return credentialsNoneHeld
+}
+
+// sessionPayload builds the audit payload of a completed change to the session, which it names by its id, never by
+// its handle. It records no client, since the request that signs a user in or out comes from the session's own
+// device, whose data no audit event carries. The access log keeps the request's peer under the same trace id.
+func sessionPayload(ctx context.Context, sessionID string, action audit.Action,
+	details map[string]string) audit.Payload {
+	return audit.NewPayload(ctx, audit.Ref{Type: audit.TargetTypeSession, ID: sessionID}, action,
+		audit.OutcomeSucceeded).WithoutClient().WithDetails(details)
+}
+
+// addParticipantDetails names the participant in an audit event's details: the application, and the organization
+// unit it signed in under when it signed in under one.
+func addParticipantDetails(details map[string]string, p Participant) {
+	if p.AppID == "" {
+		return
+	}
+	details[audit.DetailParticipant] = p.AppID
+	if p.OUID != "" {
+		details[audit.DetailParticipantOU] = p.OUID
+	}
 }

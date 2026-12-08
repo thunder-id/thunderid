@@ -17,6 +17,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/serverconfig"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/database/providermock"
+	"github.com/thunder-id/thunderid/tests/mocks/eventbusmock"
 	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
 	"github.com/thunder-id/thunderid/tests/mocks/transactionmock"
 )
@@ -38,7 +39,8 @@ func (s *InitTestSuite) TestInitializeRegistersTheManagementRoutes() {
 	reader.EXPECT().GetMergedConfig(mock.Anything, string(serverconfig.ConfigNameSession)).Return(Config{}, nil)
 	mux := http.NewServeMux()
 
-	svc, hook, err := Initialize(mux, dbProvider, testDeploymentID, reader, flowconfig.Config{}, nil, nil, nil, nil)
+	svc, hook, err := Initialize(mux, dbProvider, testDeploymentID, reader, flowconfig.Config{}, nil, nil, nil, nil,
+		eventbusmock.NewEventBusInterfaceMock(s.T()))
 
 	s.Require().NoError(err)
 	s.NotNil(hook)
@@ -48,6 +50,17 @@ func (s *InitTestSuite) TestInitializeRegistersTheManagementRoutes() {
 		mux.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, path, nil))
 		s.Equal(http.StatusNoContent, w.Code, path)
 	}
+}
+
+// The service audits every session it creates and ends, so it refuses to start without an event bus.
+func (s *InitTestSuite) TestInitializeNeedsAnEventBus() {
+	svc, hook, err := Initialize(http.NewServeMux(), providermock.NewDBProviderInterfaceMock(s.T()),
+		testDeploymentID, serverconfigmock.NewServerConfigServiceMock(s.T()), flowconfig.Config{}, nil, nil, nil, nil,
+		nil)
+
+	s.ErrorIs(err, errNilEventBus)
+	s.Nil(svc)
+	s.Nil(hook)
 }
 
 func (s *InitTestSuite) TestSetApplicationProvider() {
@@ -85,7 +98,7 @@ func (s *InitTestSuite) TestInitializeTransactionerError() {
 	dbProvider.EXPECT().GetRuntimePersistentDBTransactioner().Return(nil, errors.New("db down"))
 
 	_, _, err := Initialize(http.NewServeMux(), dbProvider, testDeploymentID, nil, flowconfig.Config{}, nil, nil,
-		nil, nil)
+		nil, nil, eventbusmock.NewEventBusInterfaceMock(s.T()))
 
 	s.ErrorContains(err, "failed to get runtime persistent DB transactioner")
 }
@@ -98,7 +111,8 @@ func (s *InitTestSuite) TestInitializeTakesTokenRevocationFromTheConfig() {
 			Return(transactionmock.NewTransactionerMock(s.T()), nil)
 
 		svc, _, err := Initialize(http.NewServeMux(), dbProvider, testDeploymentID, nil,
-			flowconfig.Config{TokenRevocation: enabled}, nil, nil, nil, nil)
+			flowconfig.Config{TokenRevocation: enabled}, nil, nil, nil, nil,
+			eventbusmock.NewEventBusInterfaceMock(s.T()))
 
 		s.Require().NoError(err)
 		s.Equal(enabled, svc.(*service).familiesEnforced)

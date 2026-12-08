@@ -149,11 +149,12 @@ var (
 	}
 
 	// queryDeleteParticipant removes one application's participation in one session under one
-	// organization unit, leaving the session's other participants intact.
+	// organization unit, leaving the session's other participants intact, and returns the row it removed.
 	queryDeleteParticipant = model.DBQuery{
 		ID: "SEQ-SESS-15",
 		Query: `DELETE FROM "SESSION_PARTICIPANT" ` +
-			`WHERE SESSION_ID = $1 AND APP_ID = $2 AND OU_ID = $3 AND DEPLOYMENT_ID = $4`,
+			`WHERE SESSION_ID = $1 AND APP_ID = $2 AND OU_ID = $3 AND DEPLOYMENT_ID = $4 ` +
+			`RETURNING SESSION_ID, APP_ID, OU_ID, FIRST_JOINED_AT, LAST_ACTIVE_AT, TFID`,
 	}
 
 	// querySlideIdleDeadline refreshes a session's last-active timestamp and idle deadline. It matches
@@ -321,6 +322,22 @@ var (
 			`PROPERTIES, STATE, VERSION ` +
 			`FROM "SESSION" WHERE SUBJECT_ID = $1 AND STATE = 'ACTIVE' ` +
 			`AND IDLE_EXPIRES_AT > $2 AND ABSOLUTE_EXPIRES_AT > $2 AND DEPLOYMENT_ID = $3`,
+	}
+
+	// queryLockSessionForDelete locks a session row against every other writer for the rest of the transaction and
+	// returns it while it exists. An application's removal runs it before deleting the participant, so a session it
+	// ends is the one it read. SQLite locks the database rather than a row, so its form is a write that changes
+	// nothing.
+	queryLockSessionForDelete = model.DBQuery{
+		ID: "SEQ-SESS-31",
+		Query: `SELECT SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION ` +
+			`FROM "SESSION" WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2 FOR UPDATE`,
+		SQLiteQuery: `UPDATE "SESSION" SET VERSION = VERSION WHERE SESSION_ID = $1 AND DEPLOYMENT_ID = $2 ` +
+			`RETURNING SESSION_ID, TYPE, SUBJECT_ID, FLOW_ID, FLOW_VERSION, FLOW_EXECUTION_ID, HANDLE_ID, ` +
+			`AUTHENTICATED_AT, CREATED_AT, LAST_ACTIVE_AT, IDLE_EXPIRES_AT, ABSOLUTE_EXPIRES_AT, ` +
+			`PROPERTIES, STATE, VERSION`,
 	}
 )
 
