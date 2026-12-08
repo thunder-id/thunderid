@@ -23,6 +23,9 @@ export const SETTINGS_DECLARATIVE = 'SCF-1007';
 /** The apply would remove more resources than the deployment's threshold and was not confirmed. */
 export const REMOVALS_NEED_CONFIRMATION = 'GTW-1030';
 
+/** The gateway or the version changed since the plan an apply or a revert was bound to. */
+export const APPLIED_CHANGED = 'GTW-1019';
+
 /** A refusal's interpolation params, each resource key in them named as the caller names that resource. */
 function namedParams(error: Error, nameOf?: (key: string) => string | undefined): Record<string, string> {
   const data = (error as {response?: {data?: {description?: unknown; message?: unknown}}}).response?.data;
