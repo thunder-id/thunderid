@@ -6,7 +6,6 @@ package sharing
 import (
 	"regexp"
 	"strconv"
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -29,8 +28,8 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryHandlesAnEmptyCh
 	query, args := buildRelevantPoliciesQuery(testType, "", nil, "dep-1")
 
 	for name, sql := range map[string]string{
-		"postgres": query.PostgresQuery,
-		"sqlite":   query.SQLiteQuery,
+		"postgres": query.GetQuery("postgres"),
+		"sqlite":   query.GetQuery("sqlite"),
 	} {
 		s.Run(name, func() {
 			s.NotContains(sql, "IN ()", "an empty list is not valid SQL")
@@ -51,11 +50,9 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryHandlesAnEmptyCh
 func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryBindsEveryChainMember() {
 	query, args := buildRelevantPoliciesQuery(testType, "", []string{"ou-1", "ou-2"}, "dep-1")
 
-	s.Contains(query.PostgresQuery,
+	s.Contains(query.Query,
 		"p.SECTIONS->'childUnits'->>'mode' = 'all' AND p.INITIATING_OU_ID IN ($2,$3)")
-	s.Contains(query.PostgresQuery, "u.OU_ID IN ($4,$5)")
-	s.Contains(query.SQLiteQuery, "p.INITIATING_OU_ID IN (?,?)")
-	s.Contains(query.SQLiteQuery, "u.OU_ID IN (?,?)")
+	s.Contains(query.Query, "u.OU_ID IN ($4,$5)")
 	s.Equal([]interface{}{string(testType), "ou-1", "ou-2", "ou-1", "ou-2", "dep-1"}, args)
 }
 
@@ -66,8 +63,8 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryScopesTheNamedUn
 	query, _ := buildRelevantPoliciesQuery(testType, "", []string{"ou-1"}, "dep-1")
 
 	for name, sql := range map[string]string{
-		"postgres": query.PostgresQuery,
-		"sqlite":   query.SQLiteQuery,
+		"postgres": query.GetQuery("postgres"),
+		"sqlite":   query.GetQuery("sqlite"),
 	} {
 		s.Run(name, func() {
 			s.Contains(sql, "u.POLICY_ID = p.ID AND u.DEPLOYMENT_ID = p.DEPLOYMENT_ID")
@@ -81,10 +78,9 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryScopesTheNamedUn
 func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryNarrowsToOneResource() {
 	query, args := buildRelevantPoliciesQuery(testType, "res-1", []string{"ou-1", "ou-2"}, "dep-1")
 
-	s.Contains(query.PostgresQuery, "p.RESOURCE_ID = $2")
-	s.Contains(query.PostgresQuery, "p.INITIATING_OU_ID IN ($3,$4)")
-	s.Contains(query.PostgresQuery, "u.OU_ID IN ($5,$6)")
-	s.Contains(query.SQLiteQuery, "p.RESOURCE_ID = ?")
+	s.Contains(query.Query, "p.RESOURCE_ID = $2")
+	s.Contains(query.Query, "p.INITIATING_OU_ID IN ($3,$4)")
+	s.Contains(query.Query, "u.OU_ID IN ($5,$6)")
 	s.Equal([]interface{}{string(testType), "res-1", "ou-1", "ou-2", "ou-1", "ou-2", "dep-1"}, args)
 }
 
@@ -93,24 +89,22 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryNarrowsToOneReso
 func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryWithoutAResourceSpansThemAll() {
 	query, args := buildRelevantPoliciesQuery(testType, "", []string{"ou-1"}, "dep-1")
 
-	s.NotContains(query.PostgresQuery, "p.RESOURCE_ID = ",
+	s.NotContains(query.Query, "p.RESOURCE_ID = ",
 		"the column is selected, but must not be filtered on")
-	s.Contains(query.PostgresQuery, "p.INITIATING_OU_ID IN ($2)")
-	s.Contains(query.PostgresQuery, "u.OU_ID IN ($3)")
+	s.Contains(query.Query, "p.INITIATING_OU_ID IN ($2)")
+	s.Contains(query.Query, "u.OU_ID IN ($3)")
 	s.Equal([]interface{}{string(testType), "ou-1", "ou-1", "dep-1"}, args)
 }
 
-// The placeholder styles must not leak into one another's dialect.
-func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryKeepsDialectsApart() {
+// Both engines read the one statement, which numbers every placeholder.
+func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryUsesNumberedPlaceholders() {
 	query, _ := buildRelevantPoliciesQuery(testType, "", []string{"ou-1"}, "dep-1")
 
-	s.NotContains(query.SQLiteQuery, "$1")
-	s.False(strings.Contains(query.PostgresQuery, "IN (?)"))
+	s.NotContains(query.Query, "?")
 }
 
-// The two dialects share one argument slice, and SQLite binds a bare ? by where it sits in the text.
-// So the numbered placeholders have to appear in ascending order: if $3 were written before $2, the
-// SQLite form would bind the same arguments to different columns and the database would accept it.
+// The placeholders are numbered in the order the arguments are appended, so they read 1..n in the
+// order they appear in the text.
 func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryNumbersPlaceholdersInTextOrder() {
 	cases := []struct {
 		name       string
@@ -127,7 +121,7 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryNumbersPlacehold
 		s.Run(tt.name, func() {
 			query, args := buildRelevantPoliciesQuery(testType, tt.resourceID, tt.chain, "dep-1")
 
-			numbers := regexp.MustCompile(`\$(\d+)`).FindAllStringSubmatch(query.PostgresQuery, -1)
+			numbers := regexp.MustCompile(`\$(\d+)`).FindAllStringSubmatch(query.Query, -1)
 			s.Require().Len(numbers, len(args), "one placeholder per argument, and no more")
 			for i, m := range numbers {
 				n, err := strconv.Atoi(m[1])
@@ -135,10 +129,8 @@ func (s *StoreConstantsTestSuite) TestBuildRelevantPoliciesQueryNumbersPlacehold
 				s.Equal(i+1, n, "placeholders must read 1..n in the order they appear")
 			}
 
-			s.Equal(len(args), strings.Count(query.SQLiteQuery, "?"),
-				"the sqlite form needs the same count, bound by position")
 			s.Equal("dep-1", args[len(args)-1], "the deployment is the last argument")
-			s.Regexp(`p\.DEPLOYMENT_ID = \$`+strconv.Itoa(len(args))+`$`, query.PostgresQuery,
+			s.Regexp(`p\.DEPLOYMENT_ID = \$`+strconv.Itoa(len(args))+`$`, query.Query,
 				"and the last placeholder in the text")
 		})
 	}

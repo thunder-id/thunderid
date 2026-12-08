@@ -337,55 +337,38 @@ var (
 )
 
 // buildGetOrganizationUnitsByIDsQuery dynamically builds a query to retrieve organization units by a list of IDs.
-// For PostgreSQL: WHERE OU_ID IN ($1, $2, ...) AND DEPLOYMENT_ID = $N
-// For SQLite: WHERE OU_ID IN (?, ?, ...) AND DEPLOYMENT_ID = ?
+// WHERE OU_ID IN ($1, $2, ...) AND DEPLOYMENT_ID = $N
 func buildGetOrganizationUnitsByIDsQuery(ids []string) dbmodel.DBQuery {
 	n := len(ids)
 
-	// Build PostgreSQL placeholders: $1, $2, ..., $N
-	pgPlaceholders := make([]string, n)
+	placeholders := make([]string, n)
 	for i := range ids {
-		pgPlaceholders[i] = fmt.Sprintf("$%d", i+1)
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
-	pgInClause := strings.Join(pgPlaceholders, ", ")
+	inClause := strings.Join(placeholders, ", ")
 	deploymentIDParam := fmt.Sprintf("$%d", n+1)
-
-	// Build SQLite placeholders: ?, ?, ...
-	sqlitePlaceholders := make([]string, n)
-	for i := range ids {
-		sqlitePlaceholders[i] = "?"
-	}
-	sqliteInClause := strings.Join(sqlitePlaceholders, ", ")
 
 	return dbmodel.DBQuery{
 		ID: "OUQ-OU_MGT-21",
-		PostgresQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
+		Query: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
 			`CREATED_AT, UPDATED_AT ` +
 			`FROM "ORGANIZATION_UNIT" ` +
-			`WHERE OU_ID IN (` + pgInClause + `) AND DEPLOYMENT_ID = ` + deploymentIDParam + ` ORDER BY NAME`,
-		SQLiteQuery: `SELECT OU_ID, PARENT_ID, PROJECT_ID, HANDLE, NAME, DESCRIPTION, METADATA, ` +
-			`CREATED_AT, UPDATED_AT ` +
-			`FROM "ORGANIZATION_UNIT" ` +
-			`WHERE OU_ID IN (` + sqliteInClause + `) AND DEPLOYMENT_ID = ? ORDER BY NAME`,
+			`WHERE OU_ID IN (` + inClause + `) AND DEPLOYMENT_ID = ` + deploymentIDParam + ` ORDER BY NAME`,
 	}
 }
 
 // buildUpdateOrganizationUnitsProjectQuery builds the query that moves a set of organization units to a project.
 // Args order: projectID=$1, updatedAt=$2, ids=$3..$N+2, deploymentID=$N+3
 func buildUpdateOrganizationUnitsProjectQuery(ids []string) dbmodel.DBQuery {
-	pgPlaceholders := make([]string, len(ids))
-	sqlitePlaceholders := make([]string, len(ids))
+	placeholders := make([]string, len(ids))
 	for i := range ids {
-		pgPlaceholders[i] = fmt.Sprintf("$%d", i+3)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
 	}
 
 	return dbmodel.DBQuery{
 		ID: "OUQ-OU_MGT-24",
-		PostgresQuery: `UPDATE "ORGANIZATION_UNIT" SET PROJECT_ID = $1, UPDATED_AT = $2 ` +
-			`WHERE OU_ID IN (` + strings.Join(pgPlaceholders, ", ") + `) ` +
+		Query: `UPDATE "ORGANIZATION_UNIT" SET PROJECT_ID = $1, UPDATED_AT = $2 ` +
+			`WHERE OU_ID IN (` + strings.Join(placeholders, ", ") + `) ` +
 			fmt.Sprintf("AND DEPLOYMENT_ID = $%d", len(ids)+3),
-		SQLiteQuery: `UPDATE "ORGANIZATION_UNIT" SET PROJECT_ID = ?, UPDATED_AT = ? ` +
-			`WHERE OU_ID IN (` + strings.Join(sqlitePlaceholders, ", ") + `) AND DEPLOYMENT_ID = ?`,
 	}
 }

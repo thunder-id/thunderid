@@ -175,33 +175,25 @@ var (
 )
 
 // buildListFlowsByIDsQuery builds the query that reads the flows with the given IDs, of one type when flowType is set.
-// The placeholders differ by engine, so both forms are given.
 func buildListFlowsByIDsQuery(ids []string, flowType, deploymentID string) (model.DBQuery, []interface{}) {
 	const columns = `SELECT ID, HANDLE, NAME, FLOW_TYPE, ACTIVE_VERSION, OU_ID, PROJECT_ID, CREATED_AT, UPDATED_AT ` +
 		`FROM "FLOW" `
 	args := []interface{}{deploymentID}
-	postgres := columns + `WHERE DEPLOYMENT_ID = $1`
-	sqlite := columns + `WHERE DEPLOYMENT_ID = ?`
+	query := columns + `WHERE DEPLOYMENT_ID = $1`
 	if flowType != "" {
 		args = append(args, flowType)
-		postgres += fmt.Sprintf(" AND FLOW_TYPE = $%d", len(args))
-		sqlite += " AND FLOW_TYPE = ?"
+		query += fmt.Sprintf(" AND FLOW_TYPE = $%d", len(args))
 	}
-	pg := make([]string, len(ids))
-	lite := make([]string, len(ids))
+	placeholders := make([]string, len(ids))
 	for i, id := range ids {
 		args = append(args, id)
-		pg[i] = fmt.Sprintf("$%d", len(args))
-		lite[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", len(args))
 	}
-	postgres += " AND ID IN (" + strings.Join(pg, ", ") + ")"
-	sqlite += " AND ID IN (" + strings.Join(lite, ", ") + ")"
+	query += " AND ID IN (" + strings.Join(placeholders, ", ") + ")"
 
 	return model.DBQuery{
-		ID:            "FLQ-FLOW_MGT-24",
-		Query:         postgres,
-		PostgresQuery: postgres,
-		SQLiteQuery:   sqlite,
+		ID:    "FLQ-FLOW_MGT-24",
+		Query: query,
 	}, args
 }
 
