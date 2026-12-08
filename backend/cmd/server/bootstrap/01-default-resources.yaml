@@ -114,7 +114,7 @@ resource_type: resource_server
 id: 01900000-0000-7000-8000-000000000020
 name: System
 description: System resource server
-identifier: https://localhost:8090/mcp
+identifier: "{{ .PUBLIC_URL }}/mcp"
 ouHandle: default
 hierarchicalPermissions: true
 delimiter: ":"
