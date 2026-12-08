@@ -202,6 +202,13 @@ func (f *fileBasedStore) ListOverlayValuesForResource(
 	return nil, errFileStoreReadOnly
 }
 
+// ListOverlayValuesForOU is refused: an organization unit's own values are database rows.
+func (f *fileBasedStore) ListOverlayValuesForOU(
+	_ context.Context, _ ResourceType, _ string,
+) ([]OverlayValueEntry, error) {
+	return nil, errFileStoreReadOnly
+}
+
 // SetOverlayValue is refused: an organization unit's own values are database rows.
 func (f *fileBasedStore) SetOverlayValue(
 	_ context.Context, _ ResourceType, _, _, _ string, _ []string,
