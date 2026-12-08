@@ -51,7 +51,7 @@ func (h *resourceHandler) HandleResourceServerListRequest(w http.ResponseWriter,
 
 	// With a project, the list is of the project's resource servers, narrowed to the ones an organization
 	// unit owns when the filter names one. With only an organization unit filter, the list is of the resource
-	// servers it owns. Without either, it is of every resource server.
+	// servers it owns. Without either, it is the organization-view listing.
 	var result *ResourceServerList
 	if query := r.URL.Query(); query.Has(projectIDQueryParam) {
 		result, svcErr = h.resourceService.GetResourceServerListByProject(
@@ -59,7 +59,13 @@ func (h *resourceHandler) HandleResourceServerListRequest(w http.ResponseWriter,
 	} else if ouID != "" {
 		result, svcErr = h.resourceService.GetResourceServerListByOUID(ctx, ouID, limit, offset)
 	} else {
-		result, svcErr = h.resourceService.GetResourceServerList(ctx, limit, offset)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		result, svcErr = h.resourceService.GetOrganizationResourceServerList(
+			ctx, limit, offset, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)
