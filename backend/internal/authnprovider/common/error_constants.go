@@ -17,4 +17,6 @@ const (
 	ErrorCodeAccountLocked = "AUP-0009"
 	// ErrorCodeAccountSuspended is returned when a suspension refuses the identity.
 	ErrorCodeAccountSuspended = "AUP-0010"
+	// ErrorCodeTokenRequestRejected is returned when a federated identity provider rejects the token request.
+	ErrorCodeTokenRequestRejected = "AUP-0011"
 )

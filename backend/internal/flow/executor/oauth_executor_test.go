@@ -129,6 +129,26 @@ func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_SyncFailed() {
 	suite.Equal(ErrFederatedUserSyncFailed.Code, execResp.Error.Code)
 }
 
+// A token request the identity provider rejects fails the step with the rejection error.
+func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_TokenRequestRejected() {
+	ctx := &providers.NodeContext{
+		ExecutionID:    "flow-123",
+		FlowType:       providers.FlowTypeAuthentication,
+		UserInputs:     map[string]string{"code": "auth_code_123"},
+		NodeProperties: map[string]interface{}{"idpId": "idp-123"},
+	}
+	execResp := &providers.ExecutorResponse{AdditionalData: map[string]string{}, RuntimeData: map[string]string{}}
+	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything).
+		Return(providers.AuthUser{}, providers.AuthenticatedClaims(nil), &authnprovidermgr.ErrorTokenRequestRejected)
+
+	err := suite.executor.ProcessAuthFlowResponse(ctx, execResp)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, execResp.Status)
+	suite.Equal(ErrTokenRequestRejected.Code, execResp.Error.Code)
+}
+
 // assertIDPRetrievalFailsClosed runs processResponse on a callback whose subject differs from the
 // stored one while the identity provider cannot be retrieved, and asserts the node fails with a
 // server error instead of deciding the mismatch without the provider's configuration.

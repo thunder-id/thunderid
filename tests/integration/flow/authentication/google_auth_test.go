@@ -410,8 +410,11 @@ func (ts *GoogleAuthFlowTestSuite) TestGoogleAuthFlowCompleteWithInvalidCode() {
 		"state": state,
 	}
 
-	_, err = common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
-	ts.Require().Error(err, "Should fail with invalid authorization code")
+	errorStep, err := common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Equal("ERROR", errorStep.FlowStatus, "Expected the rejected token request to fail the flow")
+	ts.Require().NotNil(errorStep.Error)
+	ts.Equal("FET-1147", errorStep.Error.Code)
 }
 
 func (ts *GoogleAuthFlowTestSuite) TestGoogleAuthFlowCompleteWithMissingCode() {

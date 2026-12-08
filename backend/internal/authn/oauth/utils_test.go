@@ -17,6 +17,7 @@ import (
 
 	"github.com/stretchr/testify/suite"
 
+	authncm "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -237,24 +238,42 @@ func (suite *OAuthUtilsTestSuite) TestSendTokenRequestHTTPError() {
 	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
 
-func (suite *OAuthUtilsTestSuite) TestSendTokenRequestNonOKStatus() {
-	mockHTTPClient := httpmock.NewHTTPClientInterfaceMock(suite.T())
-	logger := log.GetLogger()
-
-	errorBody := `{"error":"invalid_grant","error_description":"Invalid authorization code"}`
-	httpResp := &http.Response{
-		StatusCode: http.StatusBadRequest,
-		Body:       io.NopCloser(bytes.NewReader([]byte(errorBody))),
+func (suite *OAuthUtilsTestSuite) TestSendTokenRequestStatusClassification() {
+	testCases := []struct {
+		name         string
+		statusCode   int
+		body         string
+		expectedCode string
+	}{
+		{"InvalidGrant", http.StatusBadRequest, `{"error":"invalid_grant"}`,
+			authncm.ErrorTokenRequestRejected.Code},
+		{"InvalidClient", http.StatusUnauthorized, `{"error":"invalid_client"}`,
+			authncm.ErrorTokenRequestRejected.Code},
+		{"ErrorBodyWithOKStatus", http.StatusOK, `{"error":"bad_verification_code"}`,
+			authncm.ErrorTokenRequestRejected.Code},
+		{"ServiceUnavailable", http.StatusServiceUnavailable, `upstream unavailable`,
+			tidcommon.InternalServerError.Code},
+		{"TooManyRequests", http.StatusTooManyRequests, `{"error":"slow_down"}`,
+			tidcommon.InternalServerError.Code},
+		{"Redirect", http.StatusFound, ``, tidcommon.InternalServerError.Code},
 	}
 
-	req, _ := http.NewRequest("POST", "https://localhost:8090/token", nil)
-	mockHTTPClient.On("Do", req).Return(httpResp, nil)
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			mockHTTPClient := httpmock.NewHTTPClientInterfaceMock(suite.T())
+			req, _ := http.NewRequest("POST", "https://localhost:8090/token", nil)
+			mockHTTPClient.On("Do", req).Return(&http.Response{
+				StatusCode: tc.statusCode,
+				Body:       io.NopCloser(bytes.NewReader([]byte(tc.body))),
+			}, nil)
 
-	resp, err := sendTokenRequest(req, mockHTTPClient, logger)
+			resp, err := sendTokenRequest(req, mockHTTPClient, log.GetLogger())
 
-	suite.Nil(resp)
-	suite.NotNil(err)
-	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+			suite.Nil(resp)
+			suite.Require().NotNil(err)
+			suite.Equal(tc.expectedCode, err.Code)
+		})
+	}
 }
 
 func (suite *OAuthUtilsTestSuite) TestSendTokenRequestInvalidJSON() {
@@ -607,6 +626,18 @@ func (suite *OAuthUtilsTestSuite) TestSendUserInfoRequestReadErrorAndDoReturnsRe
 	got2, err2 := sendUserInfoRequest(req, mockHTTPClient2, logger)
 	suite.Nil(got2)
 	suite.NotNil(err2)
+}
+
+func (suite *OAuthUtilsTestSuite) TestSendTokenRequestReadError() {
+	req, _ := http.NewRequest("POST", "https://localhost:8090/token", nil)
+	mockHTTPClient := httpmock.NewHTTPClientInterfaceMock(suite.T())
+	mockHTTPClient.On("Do", req).Return(&http.Response{StatusCode: http.StatusOK, Body: badReadCloser{}}, nil)
+
+	resp, err := sendTokenRequest(req, mockHTTPClient, log.GetLogger())
+
+	suite.Nil(resp)
+	suite.Require().NotNil(err)
+	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
 
 func (suite *OAuthUtilsTestSuite) TestSendTokenRequestCloseErrorAndDoReturnsRespAndError() {

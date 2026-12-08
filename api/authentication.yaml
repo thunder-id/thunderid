@@ -300,7 +300,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthenticationResponse'
         "400":
-          description: 'Bad Request: The request body is malformed or contains invalid data.'
+          description: >
+            Bad Request: The request body is malformed or contains invalid data, or the identity
+            provider rejected the authorization code.
           content:
             application/json:
               schema:
@@ -392,7 +394,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthenticationResponse'
         "400":
-          description: 'Bad Request: The request body is malformed or contains invalid data.'
+          description: >
+            Bad Request: The request body is malformed or contains invalid data, or the identity
+            provider rejected the authorization code.
           content:
             application/json:
               schema:
@@ -484,7 +488,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthenticationResponse'
         "400":
-          description: 'Bad Request: The request body is malformed or contains invalid data.'
+          description: >
+            Bad Request: The request body is malformed or contains invalid data, or the identity
+            provider rejected the authorization code.
           content:
             application/json:
               schema:

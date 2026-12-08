@@ -187,6 +187,20 @@ var (
 			DefaultValue: "The account could not be updated with the identity provider's data",
 		},
 	}
+	// ErrorTokenRequestRejected is returned when a federated identity provider rejects the token request.
+	ErrorTokenRequestRejected = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AUTHN-MGR-1016",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.authnmgrservice.token_request_rejected",
+			DefaultValue: "Token request rejected",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.authnmgrservice.token_request_rejected_description",
+			DefaultValue: "The identity provider rejected the token request. Check the connection's client " +
+				"credentials, or sign in again",
+		},
+	}
 )
 
 // errNilEventBus is returned when the manager is initialized without the event bus it audits on.
