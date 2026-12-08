@@ -114,7 +114,7 @@ func (e *openid4vpVerifier) initiate(
 		return execResp, nil
 	}
 
-	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = init.State
+	setState(execResp, init.State)
 	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI,
 		init.ExpiresAt, e.service.PollInterval(openid4vp.StatusPending))
 	if init.Binding != "" {
@@ -199,7 +199,7 @@ func (e *openid4vpVerifier) poll(
 		// Still waiting on the wallet, or on the response_code exchange after StatusVerified: keep
 		// the state, re-emit the QR data so the wait view keeps rendering it across polls, and keep
 		// the client polling.
-		execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
+		setState(execResp, state)
 		setQRData(execResp, rs.ClientID, rs.RequestURI, rs.WalletURI,
 			rs.ExpiresAt, e.service.PollInterval(rs.Status))
 		execResp.Status = providers.ExecUserInputRequired
@@ -245,7 +245,7 @@ func (e *openid4vpVerifier) confirmUserCode(
 func (e *openid4vpVerifier) requestUserCode(
 	state string, execResp *providers.ExecutorResponse, svcErr *tidcommon.ServiceError,
 ) {
-	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
+	setState(execResp, state)
 	execResp.AdditionalData[common.DataOpenID4VPUserCodeRequired] = dataValueTrue
 	setPollInterval(execResp, e.service.PollInterval(openid4vp.StatusUserCodeIssued))
 	execResp.Inputs = e.GetDefaultInputs()
@@ -298,4 +298,11 @@ func (e *openid4vpVerifier) authenticate(
 	if ctx.FlowType == providers.FlowTypeAuthentication && isAuthenticationWithoutLocalUserAllowed(ctx) {
 		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
 	}
+}
+
+// setState keeps the request state in runtime data for the next poll step and surfaces it to the
+// client in additional data.
+func setState(execResp *providers.ExecutorResponse, state string) {
+	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
+	execResp.AdditionalData[common.RuntimeKeyOpenID4VPState] = state
 }

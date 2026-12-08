@@ -133,6 +133,7 @@ func TestOpenID4VPExecutorInitiates(t *testing.T) {
 	assert.Equal(t, openid4vp.RequestingClient{Name: "Shop", LogoURI: "https://shop.example/logo.png"}, svc.client)
 	assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
 	assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
+	assert.Equal(t, "state-123", resp.AdditionalData[common.RuntimeKeyOpenID4VPState])
 	assert.Equal(t, "x509_hash:abc", resp.AdditionalData[common.DataOpenID4VPClientID])
 	assert.Contains(t, resp.AdditionalData[common.DataOpenID4VPRequestURI], "state-123")
 	assert.Contains(t, resp.AdditionalData[common.DataOpenID4VPWalletURI], "openid4vp://")
@@ -276,6 +277,7 @@ func TestOpenID4VPExecutorPollPending(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, providers.ExecUserInputRequired, resp.Status)
 	assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
+	assert.Equal(t, "state-123", resp.AdditionalData[common.RuntimeKeyOpenID4VPState])
 	// QR data must persist across polls so the wait view keeps rendering it.
 	assert.Equal(t, "x509_hash:abc", resp.AdditionalData[common.DataOpenID4VPClientID])
 	assert.Contains(t, resp.AdditionalData[common.DataOpenID4VPRequestURI], "state-123")
@@ -446,6 +448,7 @@ func TestOpenID4VPExecutorPollUserCodeIssuedRequestsUserCode(t *testing.T) {
 	assert.Equal(t, dataValueTrue, resp.AdditionalData[common.DataOpenID4VPUserCodeRequired])
 	assert.Equal(t, "0", resp.AdditionalData[common.DataOpenID4VPPollIntervalSeconds])
 	assert.Equal(t, "state-123", resp.RuntimeData[common.RuntimeKeyOpenID4VPState])
+	assert.Equal(t, "state-123", resp.AdditionalData[common.RuntimeKeyOpenID4VPState])
 }
 
 // A confirmed user code authenticates the verified holder and completes the node.
