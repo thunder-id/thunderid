@@ -116,7 +116,7 @@ func (e *openid4vpVerifier) initiate(
 
 	setState(execResp, init.State)
 	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI,
-		init.ExpiresAt, e.service.PollInterval(openid4vp.StatusPending))
+		init.ExpiresAt, e.service.PollInterval(openid4vp.StatusPending), openid4vp.StatusPending)
 	if init.Binding != "" {
 		execResp.AdditionalData[common.DataOpenID4VPBinding] = init.Binding
 	}
@@ -145,12 +145,13 @@ func requireUserCodeConfirmation(ctx *providers.NodeContext) bool {
 
 // setQRData populates the QR / deep-link payload for the client.
 func setQRData(execResp *providers.ExecutorResponse, clientID, requestURI, walletURI string, expiresAt time.Time,
-	pollInterval time.Duration) {
+	pollInterval time.Duration, status openid4vp.Status) {
 	execResp.AdditionalData[common.DataOpenID4VPClientID] = clientID
 	execResp.AdditionalData[common.DataOpenID4VPRequestURI] = requestURI
 	execResp.AdditionalData[common.DataOpenID4VPWalletURI] = walletURI
 
 	execResp.AdditionalData[common.DataOpenID4VPRequestURIExpiresAt] = expiresAt.UTC().Format(time.RFC3339)
+	execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(status)
 	setPollInterval(execResp, pollInterval)
 }
 
@@ -176,13 +177,16 @@ func (e *openid4vpVerifier) poll(
 	case openid4vp.StatusExpired:
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrOpenID4VPExpired
+		execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusExpired)
 	case openid4vp.StatusCompleted:
 		e.authenticate(ctx, rs, execResp, logger)
 		if execResp.Status == providers.ExecFailure {
+			execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusFailed)
 			return execResp, nil
 		}
 		delete(ctx.RuntimeData, common.RuntimeKeyOpenID4VPState)
 		execResp.Status = providers.ExecComplete
+		execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusCompleted)
 	case openid4vp.StatusUserCodeIssued:
 		e.confirmUserCode(ctx, state, execResp, logger)
 	case openid4vp.StatusFailed:
@@ -195,13 +199,13 @@ func (e *openid4vpVerifier) poll(
 				DefaultValue: "OpenID4VP presentation verification failed: {{param(reason)}}",
 				Params:       map[string]string{"reason": rs.FailureReason},
 			})
+		execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusFailed)
 	default:
 		// Still waiting on the wallet, or on the response_code exchange after StatusVerified: keep
 		// the state, re-emit the QR data so the wait view keeps rendering it across polls, and keep
 		// the client polling.
-		setState(execResp, state)
 		setQRData(execResp, rs.ClientID, rs.RequestURI, rs.WalletURI,
-			rs.ExpiresAt, e.service.PollInterval(rs.Status))
+			rs.ExpiresAt, e.service.PollInterval(rs.Status), rs.Status)
 		execResp.Status = providers.ExecUserInputRequired
 	}
 	return execResp, nil
@@ -214,7 +218,7 @@ func (e *openid4vpVerifier) confirmUserCode(
 ) {
 	userCode, _ := ctx.ConsumeInput(userInputUserCode)
 	if userCode == "" {
-		e.requestUserCode(state, execResp, nil)
+		e.requestUserCode(execResp, nil)
 		return
 	}
 
@@ -222,7 +226,7 @@ func (e *openid4vpVerifier) confirmUserCode(
 	if svcErr != nil {
 		switch svcErr.Code {
 		case openid4vp.ErrorInvalidUserCode.Code:
-			e.requestUserCode(state, execResp, &ErrOpenID4VPInvalidUserCode)
+			e.requestUserCode(execResp, &ErrOpenID4VPInvalidUserCode)
 		default:
 			logger.Debug(ctx.Context, "OpenID4VP user code confirmation failed",
 				log.String("errorCode", svcErr.Code))
@@ -242,11 +246,10 @@ func (e *openid4vpVerifier) confirmUserCode(
 
 // requestUserCode keeps the request state and asks the client for the user code, with an optional
 // error for a wrong code.
-func (e *openid4vpVerifier) requestUserCode(
-	state string, execResp *providers.ExecutorResponse, svcErr *tidcommon.ServiceError,
+func (e *openid4vpVerifier) requestUserCode(execResp *providers.ExecutorResponse, svcErr *tidcommon.ServiceError,
 ) {
-	setState(execResp, state)
 	execResp.AdditionalData[common.DataOpenID4VPUserCodeRequired] = dataValueTrue
+	execResp.AdditionalData[common.DataOpenID4VPRequestStatus] = string(openid4vp.StatusUserCodeIssued)
 	setPollInterval(execResp, e.service.PollInterval(openid4vp.StatusUserCodeIssued))
 	execResp.Inputs = e.GetDefaultInputs()
 	execResp.Error = svcErr
