@@ -5126,3 +5126,26 @@ func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_ExternalSubject
 	suite.Nil(errResp)
 	actors.AssertNotCalled(suite.T(), "GetActor", mock.Anything, testUserID)
 }
+
+// An actor_token's actor is passed to the builder with the category its lookup found, so the builder
+// does not look the actor up again.
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_ActorCategoryPassedToBuilder() {
+	actors, _ := suite.withLifespanMocks()
+	req := suite.exchangeRequest(true)
+	suite.mockTokenValidator.On("ValidateActorToken", mock.Anything, testActorToken, suite.oauthApp).
+		Return(&tokenservice.SubjectTokenClaims{Sub: "actor-agent-id", Iss: testCustomIssuer}, nil)
+	actors.On("GetActor", mock.Anything, testMappedSub).
+		Return(&providers.Entity{ID: testMappedSub}, (*tidcommon.ServiceError)(nil))
+	actors.On("GetActor", mock.Anything, "actor-agent-id").
+		Return(&providers.Entity{ID: "actor-agent-id", Category: providers.EntityCategoryAgent},
+			(*tidcommon.ServiceError)(nil))
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything,
+		mock.MatchedBy(func(ctx *tokenservice.AccessTokenBuildContext) bool {
+			return ctx.ActorClaims != nil && ctx.ActorClaims.EntityID == "actor-agent-id" &&
+				ctx.ActorClaims.EntityCategory == string(providers.EntityCategoryAgent)
+		})).Return(exchangedToken(), nil)
+
+	_, errResp := suite.handler.HandleGrant(context.Background(), req, suite.oauthApp)
+
+	assert.Nil(suite.T(), errResp)
+}

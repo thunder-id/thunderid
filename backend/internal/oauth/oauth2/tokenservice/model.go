@@ -284,6 +284,9 @@ type SubjectTokenClaims struct {
 	// EntityID is the resource ID of the entity Sub refers to, set by the grant handler once it has
 	// resolved Sub. Left empty the token builder resolves Sub itself.
 	EntityID string
+	// EntityCategory is the category of the entity EntityID names, set by the grant handler when its
+	// lookup found one. Left empty the token builder looks the category up itself.
+	EntityCategory string
 	// Authorization is server-resolved context, not a claim from the token itself — see
 	// MappedAuthorization.
 	Authorization MappedAuthorization
