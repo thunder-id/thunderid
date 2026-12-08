@@ -265,23 +265,7 @@ func buildEntityListQueryByOUIDs(
 		query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
 	}
 
-	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-
-	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-
-	args = append(args, limit, offset)
-	return model.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
-	}, args, nil
+	return paginateQuery(query, args, limit, offset)
 }
 
 // buildEntityCountQueryBySystemAttributes constructs a query to count the entities a system attribute
@@ -312,22 +296,7 @@ func buildEntityListQueryBySystemAttributes(
 		return model.DBQuery{}, nil, err
 	}
 	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
-	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-
-	args = append(args, limit, offset)
-	return model.DBQuery{
-		ID:            query.ID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
-	}, args, nil
+	return paginateQuery(query, args, limit, offset)
 }
 
 // buildEntityCountQueryBySystemAttributesAndOUIDs constructs a query to count the entities a system
@@ -361,22 +330,7 @@ func buildEntityListQueryBySystemAttributesAndOUIDs(
 	}
 	query, args = appendOUIDsINClause(query, args, ouIDs)
 	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
-	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-
-	args = append(args, limit, offset)
-	return model.DBQuery{
-		ID:            query.ID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
-	}, args, nil
+	return paginateQuery(query, args, limit, offset)
 }
 
 // buildSystemAttributeConditions appends the conditions of a system attribute query to a base query
@@ -571,23 +525,7 @@ func buildEntityListQuery(
 		args = append(args, fArgs...)
 		fq, args = utils.AppendDeploymentIDToFilterQuery(fq, args, deploymentID)
 
-		postgresQuery, err := buildPaginatedQuery(fq.PostgresQuery, len(args), "$")
-		if err != nil {
-			return model.DBQuery{}, nil, err
-		}
-
-		sqliteQuery, err := buildPaginatedQuery(fq.SQLiteQuery, len(args), "?")
-		if err != nil {
-			return model.DBQuery{}, nil, err
-		}
-
-		args = append(args, limit, offset)
-		return model.DBQuery{
-			ID:            queryID,
-			Query:         postgresQuery,
-			PostgresQuery: postgresQuery,
-			SQLiteQuery:   sqliteQuery,
-		}, args, nil
+		return paginateQuery(fq, args, limit, offset)
 	}
 
 	if category == "" {
@@ -774,20 +712,7 @@ func buildEntityListQueryByProject(category, projectID string, ouIDs []string, l
 	query, args := buildProjectQuery("ASQ-ENTITY_MGT-37",
 		`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY"`,
 		category, projectID, ouIDs, deploymentID)
-	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
-	if err != nil {
-		return model.DBQuery{}, nil, err
-	}
-	return model.DBQuery{
-		ID:            query.ID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
-	}, append(args, limit, offset), nil
+	return paginateQuery(query, args, limit, offset)
 }
 
 // buildProjectQuery adds the category and project conditions to a query, the organization unit
@@ -805,6 +730,53 @@ func buildProjectQuery(queryID, baseQuery, category, projectID string, ouIDs []s
 		query, args = appendOUIDsINClause(query, args, ouIDs)
 	}
 	return utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
+}
+
+// buildEntityCountQueryOutsideProjects constructs a query to count the entities of a category that
+// belong to no project.
+func buildEntityCountQueryOutsideProjects(category string, filters map[string]interface{},
+	indexedAttrs map[string]bool, deploymentID string) (model.DBQuery, []interface{}, error) {
+	return buildOutsideProjectsQuery("ASQ-ENTITY_MGT-42", `SELECT COUNT(*) as total FROM "ENTITY"`,
+		category, filters, indexedAttrs, deploymentID)
+}
+
+// buildEntityListQueryOutsideProjects constructs a paginated query to list the entities of a category
+// that belong to no project.
+func buildEntityListQueryOutsideProjects(category string, filters map[string]interface{},
+	indexedAttrs map[string]bool, limit, offset int, deploymentID string) (model.DBQuery, []interface{}, error) {
+	query, args, err := buildOutsideProjectsQuery("ASQ-ENTITY_MGT-43",
+		`SELECT ID, OU_ID, PROJECT_ID, CATEGORY, TYPE, ATTRIBUTES, SYSTEM_ATTRIBUTES FROM "ENTITY"`,
+		category, filters, indexedAttrs, deploymentID)
+	if err != nil {
+		return model.DBQuery{}, nil, err
+	}
+	return paginateQuery(query, args, limit, offset)
+}
+
+// buildOutsideProjectsQuery adds the category condition, the condition that the entity belongs to no
+// project, the filter conditions, and the deployment condition to a query.
+func buildOutsideProjectsQuery(queryID, baseQuery, category string,
+	filters map[string]interface{}, indexedAttrs map[string]bool,
+	deploymentID string) (model.DBQuery, []interface{}, error) {
+	baseWithConditions := baseQuery + ` WHERE CATEGORY = $1 AND PROJECT_ID IS NULL`
+	args := []interface{}{category}
+	query := model.DBQuery{
+		ID:            queryID,
+		Query:         baseWithConditions,
+		PostgresQuery: baseWithConditions,
+		SQLiteQuery:   strings.Replace(baseWithConditions, "$1", "?", 1),
+	}
+	if len(filters) > 0 {
+		fq, filterArgs, err := buildFilterQueryWithOffset(
+			queryID, baseWithConditions, filters, indexedAttrs, len(args))
+		if err != nil {
+			return model.DBQuery{}, nil, err
+		}
+		query = fq
+		args = append(args, filterArgs...)
+	}
+	query, args = utils.AppendDeploymentIDToFilterQuery(query, args, deploymentID)
+	return query, args, nil
 }
 
 // buildGetEntitiesByIDsQuery constructs a query to fetch entities by a list of IDs.
@@ -834,6 +806,26 @@ func buildDualColumnConditions(tablePrefix, key string, paramIndex int) (pgCond,
 	pgCond = fmt.Sprintf(" AND COALESCE(%s->>'%s', %s->>'%s') = $%d",
 		sysCol, key, attrCol, key, paramIndex)
 	return
+}
+
+// paginateQuery adds the ORDER BY, LIMIT and OFFSET clauses to the PostgreSQL and SQLite forms of a
+// query, and appends limit and offset to its arguments.
+func paginateQuery(query model.DBQuery, args []interface{}, limit, offset int) (
+	model.DBQuery, []interface{}, error) {
+	postgresQuery, err := buildPaginatedQuery(query.PostgresQuery, len(args), "$")
+	if err != nil {
+		return model.DBQuery{}, nil, err
+	}
+	sqliteQuery, err := buildPaginatedQuery(query.SQLiteQuery, len(args), "?")
+	if err != nil {
+		return model.DBQuery{}, nil, err
+	}
+	return model.DBQuery{
+		ID:            query.ID,
+		Query:         postgresQuery,
+		PostgresQuery: postgresQuery,
+		SQLiteQuery:   sqliteQuery,
+	}, append(args, limit, offset), nil
 }
 
 // buildPaginatedQuery constructs a paginated query string with ORDER BY, LIMIT, and OFFSET clauses.

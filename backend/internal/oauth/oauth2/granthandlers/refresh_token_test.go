@@ -3285,8 +3285,9 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_IDTokenCarriesSe
 	suite.mockTokenBuilder.AssertExpectations(suite.T())
 }
 
-// stubSessionRefresh sets up a successful refresh of a token issued under testSessionID.
-func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefresh() *model.TokenRequest {
+// stubSessionRefreshToken sets up a valid refresh token issued under testSessionID, for a refresh that is
+// rejected before any token is built.
+func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefreshToken() *model.TokenRequest {
 	suite.mockTokenValidator.
 		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
 		Return(&tokenservice.RefreshTokenClaims{
@@ -3298,12 +3299,6 @@ func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefresh() *model.Toke
 			Iat:       int64(suite.validClaims["iat"].(float64)),
 			SessionID: testSessionID,
 		}, nil)
-	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
-		Token:     "new.access.token",
-		IssuedAt:  time.Now().Unix(),
-		ExpiresIn: 3600,
-		Scopes:    []string{"read"},
-	}, nil)
 	return &model.TokenRequest{
 		GrantType:    string(providers.GrantTypeRefreshToken),
 		ClientID:     testRefreshTokenClientID,
@@ -3312,8 +3307,22 @@ func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefresh() *model.Toke
 	}
 }
 
+// stubSessionRefresh sets up a successful refresh of a token issued under testSessionID.
+func (suite *RefreshTokenGrantHandlerTestSuite) stubSessionRefresh() *model.TokenRequest {
+	tokenRequest := suite.stubSessionRefreshToken()
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token:     "new.access.token",
+		IssuedAt:  time.Now().Unix(),
+		ExpiresIn: 3600,
+		Scopes:    []string{"read"},
+	}, nil)
+	return tokenRequest
+}
+
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RecordsSessionActivity() {
 	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, true, nil).Once()
 	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(nil).Once()
 	suite.handler.ssoSession = ssoSession
 
@@ -3326,6 +3335,8 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RecordsSessionAc
 // Recording activity is best-effort: a failure does not fail a refresh that otherwise succeeded.
 func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionActivityFailureDoesNotFailRefresh() {
 	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, true, nil).Once()
 	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(errors.New("db down")).Once()
 	suite.handler.ssoSession = ssoSession
 
@@ -3346,6 +3357,98 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_FailedRefreshDoe
 
 	assert.NotNil(suite.T(), err)
 	ssoSession.AssertNotCalled(suite.T(), "RecordActivity", mock.Anything, mock.Anything)
+}
+
+// A refresh token issued under a session that has ended or expired, or that its client has left, is rejected
+// like any other invalid refresh token, without recording activity or building tokens.
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionNotLiveRejectsRefresh() {
+	app := *suite.oauthApp
+	app.ID = "app-1"
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, "app-1", mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	suite.handler.ssoSession = ssoSession
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.stubSessionRefreshToken(), &app)
+
+	assert.Nil(suite.T(), response)
+	suite.Require().NotNil(errResp)
+	assert.Equal(suite.T(), constants.ErrorInvalidGrant, errResp.Error)
+	assert.Equal(suite.T(), "Invalid refresh token", errResp.ErrorDescription)
+	ssoSession.AssertNotCalled(suite.T(), "RecordActivity", mock.Anything, mock.Anything)
+	suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
+// The session store being unreachable fails the refresh closed rather than issuing tokens unchecked.
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_SessionCheckFailureFailsClosed() {
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(time.Time{}, false, errors.New("db down")).Once()
+	suite.handler.ssoSession = ssoSession
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.stubSessionRefreshToken(),
+		suite.oauthApp)
+
+	assert.Nil(suite.T(), response)
+	suite.Require().NotNil(errResp)
+	assert.Equal(suite.T(), constants.ErrorServerError, errResp.Error)
+	ssoSession.AssertNotCalled(suite.T(), "RecordActivity", mock.Anything, mock.Anything)
+	suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
+// A refresh token issued outside a session carries no sid, so there is no session to check.
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_RefreshTokenWithoutSessionSkipsCheck() {
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().RecordActivity(mock.Anything, "").Return(nil).Once()
+	suite.handler.ssoSession = ssoSession
+	suite.mockTokenValidator.
+		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
+		Return(&tokenservice.RefreshTokenClaims{
+			ClientID:  testRefreshTokenClientID,
+			Sub:       testRefreshTokenUserID,
+			Audiences: []string{testRefreshTokenAudience},
+			Scopes:    []string{"read"},
+			GrantType: "authorization_code",
+			Iat:       int64(suite.validClaims["iat"].(float64)),
+		}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).Return(&model.TokenDTO{
+		Token:     "new.access.token",
+		IssuedAt:  time.Now().Unix(),
+		ExpiresIn: 3600,
+		Scopes:    []string{"read"},
+	}, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	assert.Nil(suite.T(), errResp)
+	assert.Equal(suite.T(), "new.access.token", response.AccessToken.Token)
+	ssoSession.AssertNotCalled(suite.T(), "AbsoluteDeadlineForApp", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.testCfg.OAuth.RefreshToken.RevokePreviousOnRenew = boolPtr(false)
+	suite.rebuildHandlerWithConfig()
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	ssoSession := sessionmock.NewServiceMock(suite.T())
+	ssoSession.EXPECT().AbsoluteDeadlineForApp(mock.Anything, testSessionID, mock.Anything, mock.Anything).
+		Return(deadline, true, nil).Once()
+	ssoSession.EXPECT().RecordActivity(mock.Anything, testSessionID).Return(nil).Once()
+	suite.handler.ssoSession = ssoSession
+	tokenRequest := suite.stubSessionRefreshToken()
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "new.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 1800}, nil)
+	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.RefreshTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "new.refresh.token"}, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	assert.Equal(suite.T(), "new.access.token", response.AccessToken.Token)
+	assert.Equal(suite.T(), "new.refresh.token", response.RefreshToken.Token)
 }
 
 func (suite *RefreshTokenGrantHandlerTestSuite) TestIssueRefreshToken_CarriesResponseSessionID() {
@@ -3408,6 +3511,65 @@ func (suite *RefreshTokenGrantHandlerTestSuite) TestIssueRefreshToken_NilRespons
 
 	assert.Nil(suite.T(), err)
 	suite.mockTokenBuilder.AssertExpectations(suite.T())
+}
+
+// A refreshed access token and the rotated refresh token keep the original auth_time.
+func (suite *RefreshTokenGrantHandlerTestSuite) TestHandleGrant_CarriesAuthTimeForward() {
+	const authTime = int64(1700000000)
+	suite.testCfg.OAuth.RefreshToken.RenewOnGrant = true
+	suite.rebuildHandlerWithConfig()
+	suite.mockTokenValidator.
+		On("ValidateRefreshToken", mock.Anything, suite.validRefreshToken).
+		Return(&tokenservice.RefreshTokenClaims{
+			ClientID:  testRefreshTokenClientID,
+			Sub:       testRefreshTokenUserID,
+			Audiences: []string{testRefreshTokenAudience},
+			Scopes:    []string{"read", "write"},
+			GrantType: "authorization_code",
+			Iat:       int64(suite.validClaims["iat"].(float64)),
+			AuthTime:  authTime,
+		}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.AuthTime == authTime })).
+		Return(&model.TokenDTO{
+			Token: "new.access.token", IssuedAt: time.Now().Unix(), ExpiresIn: 3600, AuthTime: authTime,
+		}, nil)
+	suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.RefreshTokenBuildContext) bool { return ctx.AuthTime == authTime })).
+		Return(&model.TokenDTO{Token: "new.refresh.token", IssuedAt: time.Now().Unix(), ExpiresIn: 86400}, nil)
+
+	response, err := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	assert.Nil(suite.T(), err)
+	suite.Require().NotNil(response)
+	assert.Equal(suite.T(), "new.refresh.token", response.RefreshToken.Token)
+	suite.mockTokenBuilder.AssertExpectations(suite.T())
+}
+
+func (suite *RefreshTokenGrantHandlerTestSuite) TestIssueRefreshToken_StampsTheAccessTokenAuthTime() {
+	tests := []struct {
+		name     string
+		authTime int64
+	}{
+		{"access token carries auth time", 1700000000},
+		{"access token carries none", 0},
+	}
+	for _, tt := range tests {
+		suite.Run(tt.name, func() {
+			suite.SetupTest()
+			suite.mockTokenBuilder.On("BuildRefreshToken", mock.Anything, mock.MatchedBy(
+				func(ctx *tokenservice.RefreshTokenBuildContext) bool { return ctx.AuthTime == tt.authTime })).
+				Return(&model.TokenDTO{Token: "new.refresh.token"}, nil)
+			tokenResponse := &model.TokenResponseDTO{AccessToken: model.TokenDTO{AuthTime: tt.authTime}}
+
+			err := suite.handler.IssueRefreshToken(context.Background(), tokenResponse, suite.oauthApp,
+				testRefreshTokenUserID, []string{testRefreshTokenAudience},
+				"authorization_code", []string{"openid"}, nil, "", "", "tfid-1", 0)
+
+			assert.Nil(suite.T(), err)
+			suite.mockTokenBuilder.AssertExpectations(suite.T())
+		})
+	}
 }
 
 // testPaymentDetails is a granted payment detail as the token path carries it.

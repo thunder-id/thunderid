@@ -5,6 +5,7 @@ package authzen
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -429,16 +430,16 @@ func (s *ServiceTestSuite) TestEvaluateAccessUnknownResourceReturnsErrorContext(
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchPreservesOrder() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: testSubjectID},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: testSubjectID},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: testSubjectID},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:delete"},
+				Subject:  &Subject{Type: "user", ID: testSubjectID},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:delete"},
 			},
 		},
 	}
@@ -482,16 +483,16 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchPreservesOrder() {
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchInfersSubjectTypeOnce() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{ID: testSubjectID},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{ID: testSubjectID},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{ID: testSubjectID},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:create"},
+				Subject:  &Subject{ID: testSubjectID},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:create"},
 			},
 		},
 	}
@@ -519,23 +520,239 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInfersSubjectTypeOnce() {
 	s.True(resp.Evaluations[1].Decision)
 }
 
+func (s *ServiceTestSuite) TestEvaluateAccessBatchAppliesTopLevelDefaults() {
+	req := AccessEvaluationsRequest{
+		Subject:  Subject{Type: testSubjectType, ID: testSubjectID},
+		Resource: Resource{Type: "booking", ID: testBookingResourceID},
+		Action:   Action{Name: "booking:create"},
+		Context:  map[string]interface{}{"ip": "10.0.0.1"},
+		Evaluations: []AccessEvaluationsItem{
+			{Action: &Action{Name: testBookingReadAction}},
+			{},
+		},
+	}
+
+	s.mockValidSubject()
+	s.mockResourceServerIdentifier("booking")
+	s.mockValidAction(testBookingReadAction)
+	s.mockValidAction("booking:create")
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, testSubjectID).
+		Return([]providers.EntityGroup{}, nil).Once()
+	s.authzMock.On("EvaluateAccessBatch", mock.Anything,
+		mock.MatchedBy(func(req providers.AccessEvaluationsRequest) bool {
+			return len(req.Evaluations) == 2 &&
+				req.Evaluations[0].Subject.ID == testSubjectID &&
+				req.Evaluations[0].Permission.Name == testBookingReadAction &&
+				req.Evaluations[0].ResourceServer.ResourceID == testBookingResourceID &&
+				req.Evaluations[0].Context["ip"] == "10.0.0.1" &&
+				req.Evaluations[1].Subject.ID == testSubjectID &&
+				req.Evaluations[1].Permission.Name == "booking:create"
+		})).Return(&providers.AccessEvaluationsResponse{
+		Evaluations: []providers.AccessEvaluationResponse{{Decision: true}, {Decision: false}},
+	}, nil)
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(svcErr)
+	s.NotNil(resp)
+	s.Len(resp.Evaluations, 2)
+	s.True(resp.Evaluations[0].Decision)
+	s.False(resp.Evaluations[1].Decision)
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchEvaluationMemberReplacesDefault() {
+	req := AccessEvaluationsRequest{
+		Subject:  Subject{Type: testSubjectType, ID: "other-user"},
+		Resource: Resource{Type: "booking", ID: testBookingResourceID},
+		Action:   Action{Name: testBookingReadAction},
+		Evaluations: []AccessEvaluationsItem{
+			{Subject: &Subject{Type: testSubjectType, ID: testSubjectID}},
+		},
+	}
+
+	s.mockValidSubject()
+	s.mockResourceServerIdentifier("booking")
+	s.mockValidAction(testBookingReadAction)
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, testSubjectID).
+		Return([]providers.EntityGroup{}, nil).Once()
+	s.authzMock.On("EvaluateAccessBatch", mock.Anything,
+		mock.MatchedBy(func(req providers.AccessEvaluationsRequest) bool {
+			return len(req.Evaluations) == 1 && req.Evaluations[0].Subject.ID == testSubjectID
+		})).Return(&providers.AccessEvaluationsResponse{
+		Evaluations: []providers.AccessEvaluationResponse{{Decision: true}},
+	}, nil)
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(svcErr)
+	s.True(resp.Evaluations[0].Decision)
+	s.entityProviderMock.AssertNotCalled(s.T(), "GetEntityProfile", mock.Anything, "other-user")
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchPartialMemberDoesNotTakeDefault() {
+	req := AccessEvaluationsRequest{
+		Subject:  Subject{Type: testSubjectType, ID: testSubjectID},
+		Resource: Resource{Type: "booking", ID: testBookingResourceID},
+		Action:   Action{Name: testBookingReadAction},
+		Evaluations: []AccessEvaluationsItem{
+			{Resource: &Resource{ID: "booking-2"}},
+		},
+	}
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(svcErr)
+	s.Len(resp.Evaluations, 1)
+	s.False(resp.Evaluations[0].Decision)
+	s.assertErrorContextWithMessage(resp.Evaluations[0].Context, ErrorMissingResource.Error.DefaultValue)
+	s.authzMock.AssertNotCalled(s.T(), "EvaluateAccessBatch", mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchEmptyMemberDoesNotTakeDefault() {
+	tests := []struct {
+		name     string
+		item     string
+		expected string
+	}{
+		{"empty subject", `{"subject":{}}`, ErrorMissingSubject.Error.DefaultValue},
+		{"empty resource", `{"resource":{}}`, ErrorMissingResource.Error.DefaultValue},
+		{"empty action", `{"action":{}}`, ErrorMissingAction.Error.DefaultValue},
+	}
+
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			var req AccessEvaluationsRequest
+			s.Require().NoError(json.Unmarshal([]byte(`{
+				"subject": {"type": "user", "id": "`+testSubjectID+`"},
+				"resource": {"type": "booking", "id": "`+testBookingResourceID+`"},
+				"action": {"name": "`+testBookingReadAction+`"},
+				"evaluations": [`+tc.item+`]
+			}`), &req))
+
+			resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+			s.Nil(svcErr)
+			s.Len(resp.Evaluations, 1)
+			s.False(resp.Evaluations[0].Decision)
+			s.assertErrorContextWithMessage(resp.Evaluations[0].Context, tc.expected)
+		})
+	}
+	s.authzMock.AssertNotCalled(s.T(), "EvaluateAccessBatch", mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidEvaluationsSemantic() {
+	req := AccessEvaluationsRequest{
+		Evaluations: []AccessEvaluationsItem{{
+			Subject:  &Subject{Type: testSubjectType, ID: testSubjectID},
+			Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+			Action:   &Action{Name: testBookingReadAction},
+		}},
+		Options: EvaluationsOptions{EvaluationsSemantic: "bogus_value"},
+	}
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(resp)
+	s.NotNil(svcErr)
+	s.Equal(ErrorInvalidEvaluationsSemantic.Code, svcErr.Code)
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchDenyOnFirstDenyStopsAtTheDeny() {
+	req := AccessEvaluationsRequest{
+		Subject:  Subject{Type: testSubjectType, ID: testSubjectID},
+		Resource: Resource{Type: "booking", ID: testBookingResourceID},
+		Evaluations: []AccessEvaluationsItem{
+			{Action: &Action{Name: testBookingReadAction}},
+			{Action: &Action{Name: "booking:write"}},
+			{Action: &Action{Name: testBookingReadAction}},
+		},
+		Options: EvaluationsOptions{EvaluationsSemantic: evaluationsSemanticDenyOnFirstDeny},
+	}
+
+	s.mockValidSubject()
+	s.mockResourceServerIdentifier("booking")
+	s.mockValidAction(testBookingReadAction)
+	s.mockValidAction("booking:write")
+	s.entityProviderMock.On("GetTransitiveEntityGroups", mock.Anything, testSubjectID).
+		Return([]providers.EntityGroup{}, nil).Once()
+	s.authzMock.On("EvaluateAccessBatch", mock.Anything, mock.Anything).
+		Return(&providers.AccessEvaluationsResponse{
+			Evaluations: []providers.AccessEvaluationResponse{{Decision: true}, {Decision: false}, {Decision: true}},
+		}, nil)
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(svcErr)
+	s.Len(resp.Evaluations, 2)
+	s.True(resp.Evaluations[0].Decision)
+	s.False(resp.Evaluations[1].Decision)
+}
+
+func (s *ServiceTestSuite) TestEvaluateAccessBatchDenyOnFirstDenySkipsItemsAfterAnEarlyDeny() {
+	req := AccessEvaluationsRequest{
+		Subject: Subject{Type: testSubjectType, ID: testSubjectID},
+		Evaluations: []AccessEvaluationsItem{
+			{Resource: &Resource{Type: "booking"}, Action: &Action{}},
+			{Resource: &Resource{Type: "invoice"}, Action: &Action{Name: testBookingReadAction}},
+		},
+		Options: EvaluationsOptions{EvaluationsSemantic: evaluationsSemanticDenyOnFirstDeny},
+	}
+	s.resourceMock.On("GetResourceServerByIdentifier", mock.Anything, "invoice").
+		Return((*providers.ResourceServer)(nil), &tidcommon.InternalServerError).Maybe()
+
+	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), req)
+
+	s.Nil(svcErr)
+	s.Len(resp.Evaluations, 1)
+	s.False(resp.Evaluations[0].Decision)
+	s.resourceMock.AssertNotCalled(s.T(), "GetResourceServerByIdentifier", mock.Anything, "invoice")
+	s.authzMock.AssertNotCalled(s.T(), "EvaluateAccessBatch", mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestTruncateAtShortCircuit() {
+	permit, deny := AccessEvaluationResponse{Decision: true}, AccessEvaluationResponse{Decision: false}
+	tests := []struct {
+		name      string
+		semantic  string
+		responses []AccessEvaluationResponse
+		expected  int
+	}{
+		{"execute_all keeps every decision", evaluationsSemanticExecuteAll,
+			[]AccessEvaluationResponse{deny, permit, deny}, 3},
+		{"deny_on_first_deny stops at the first deny", evaluationsSemanticDenyOnFirstDeny,
+			[]AccessEvaluationResponse{permit, deny, permit}, 2},
+		{"deny_on_first_deny without a deny keeps every decision", evaluationsSemanticDenyOnFirstDeny,
+			[]AccessEvaluationResponse{permit, permit}, 2},
+		{"permit_on_first_permit stops at the first permit", evaluationsSemanticPermitOnFirstPermit,
+			[]AccessEvaluationResponse{deny, permit, deny}, 2},
+		{"permit_on_first_permit without a permit keeps every decision", evaluationsSemanticPermitOnFirstPermit,
+			[]AccessEvaluationResponse{deny, deny}, 2},
+	}
+
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			s.Len(truncateAtShortCircuit(tc.responses, tc.semantic), tc.expected)
+		})
+	}
+}
+
 func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidActionReturnsFalse() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:archive"},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:archive"},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:delete"},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:delete"},
 			},
 		},
 	}
@@ -580,16 +797,16 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidActionReturnsFalse() {
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidSubjectReturnsItemError() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "agent", ID: "agent1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "agent", ID: "agent1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 		},
 	}
@@ -627,16 +844,16 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchInvalidSubjectReturnsItemError
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchGroupResolutionFailureReturnsItemError() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user2"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user2"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 		},
 	}
@@ -684,15 +901,15 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchGroupResolutionFailureReturnsI
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchMissingActionReturnsItemError() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
 			},
 		},
 	}
@@ -730,16 +947,16 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchMissingActionReturnsItemError(
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchAllInvalidActionsReturnsFalseWithoutAuthorizationCall() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:archive"},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:archive"},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:export"},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:export"},
 			},
 		},
 	}
@@ -1099,21 +1316,21 @@ func (s *ServiceTestSuite) TestEvaluateAccessFailsWhenTheSuspensionCannotBeRead(
 // In a batch, each held subject is denied with the reason for its own hold, read once per subject.
 func (s *ServiceTestSuite) TestEvaluateAccessBatchNamesEachSubjectsHold() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "agent", ID: "agent1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "agent", ID: "agent1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "agent", ID: "agent1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:delete"},
+				Subject:  &Subject{Type: "agent", ID: "agent1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:delete"},
 			},
 		},
 	}
@@ -1143,21 +1360,21 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchNamesEachSubjectsHold() {
 
 func (s *ServiceTestSuite) TestEvaluateAccessBatchDeniesOnlyTheSuspendedSubject() {
 	req := AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{
+		Evaluations: []AccessEvaluationsItem{
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user2"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: testBookingReadAction},
+				Subject:  &Subject{Type: "user", ID: "user2"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: testBookingReadAction},
 			},
 			{
-				Subject:  Subject{Type: "user", ID: "user1"},
-				Resource: Resource{Type: "booking", ID: testBookingResourceID},
-				Action:   Action{Name: "booking:delete"},
+				Subject:  &Subject{Type: "user", ID: "user1"},
+				Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+				Action:   &Action{Name: "booking:delete"},
 			},
 		},
 	}
@@ -1200,10 +1417,10 @@ func (s *ServiceTestSuite) TestEvaluateAccessBatchFailsWhenTheSuspensionCannotBe
 		Return(providers.AccessRefusalReason(""), &tidcommon.InternalServerError).Once()
 
 	resp, svcErr := s.service.EvaluateAccessBatch(context.Background(), AccessEvaluationsRequest{
-		Evaluations: []AccessEvaluationRequest{{
-			Subject:  Subject{Type: testSubjectType, ID: testSubjectID},
-			Resource: Resource{Type: "booking", ID: testBookingResourceID},
-			Action:   Action{Name: testBookingReadAction},
+		Evaluations: []AccessEvaluationsItem{{
+			Subject:  &Subject{Type: testSubjectType, ID: testSubjectID},
+			Resource: &Resource{Type: "booking", ID: testBookingResourceID},
+			Action:   &Action{Name: testBookingReadAction},
 		}},
 	})
 

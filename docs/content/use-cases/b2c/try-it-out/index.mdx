@@ -29,11 +29,31 @@ The fastest way to create the resources the walkthroughs need. First, [set up yo
 
 Prefer to build each resource by hand and understand it as you go? Work through the [Build It](../build-index) tutorial instead.
 
-1. Sign in to the <ProductName /> Console at <ConsoleUrl />.
-2. Click **Import / Export** at the bottom of the sidebar, then click **Import**.
-3. Select your `thunderid-config/redirect/thunderid-config.yaml` file from the sample distribution.
-4. Select your `thunderid-config/redirect/thunderid.env` file to provide the environment variables referenced in the YAML.
-5. The Console imports the files and reports the resources it created when the import completes.
+1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`, which the bundle's Skyline Lounge presentation definition trusts. Setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
+
+   ```bash
+   awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert
+   ```
+
+   Or in PowerShell on Windows:
+
+   ```powershell
+   (Get-Content dp\config\certs\ecdsa-signing.cert) -join '\n'
+   ```
+
+   With Docker Compose, the certificate is in a volume. Copy it out first, from the directory you started <ProductName /> in, then run the command for your system on `ecdsa-signing.cert`:
+
+   ```bash
+   docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .
+   ```
+
+   A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead.
+
+2. Sign in to the <ProductName /> Console at <ConsoleUrl />.
+3. Click **Import / Export** at the bottom of the sidebar, then click **Import**.
+4. Select your `thunderid-config/redirect/thunderid-config.yaml` file from the sample distribution.
+5. Select your `thunderid-config/redirect/thunderid.env` file to provide the environment variables referenced in the YAML.
+6. The Console imports the files and reports the resources it created when the import completes.
 
 ## Run the Sample
 

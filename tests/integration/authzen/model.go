@@ -21,9 +21,9 @@ type action struct {
 }
 
 type evaluationRequest struct {
-	Subject  subject                `json:"subject"`
-	Resource resource               `json:"resource"`
-	Action   action                 `json:"action"`
+	Subject  subject                `json:"subject,omitzero"`
+	Resource resource               `json:"resource,omitzero"`
+	Action   action                 `json:"action,omitzero"`
 	Context  map[string]interface{} `json:"context,omitempty"`
 }
 
@@ -33,7 +33,16 @@ type evaluationResponse struct {
 }
 
 type evaluationsRequest struct {
-	Evaluations []evaluationRequest `json:"evaluations,omitempty"`
+	Subject     *subject               `json:"subject,omitempty"`
+	Resource    *resource              `json:"resource,omitempty"`
+	Action      *action                `json:"action,omitempty"`
+	Context     map[string]interface{} `json:"context,omitempty"`
+	Evaluations []evaluationRequest    `json:"evaluations,omitempty"`
+	Options     *evaluationsOptions    `json:"options,omitempty"`
+}
+
+type evaluationsOptions struct {
+	EvaluationsSemantic string `json:"evaluations_semantic,omitempty"`
 }
 
 type evaluationsResponse struct {

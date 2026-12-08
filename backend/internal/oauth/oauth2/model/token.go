@@ -6,6 +6,7 @@ package model
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -68,6 +69,8 @@ type TokenDTO struct {
 	// TokenFamilyID is the token family id (tfid) stamped on the token, carried here so the refresh
 	// token issued alongside an access token can be stamped with the same family id.
 	TokenFamilyID string
+	// AuthTime is the token's auth_time, carried so the refresh token issued alongside records it. Zero if none.
+	AuthTime int64
 	// Delegated reports whether the token was issued on behalf of Subject by another principal, that
 	// is, whether it carries an act claim. It is tracked separately from ActorSub because an actor
 	// that cannot be resolved to an entity still delegated: the identifier is withheld, not the fact.
@@ -103,6 +106,9 @@ type TokenResponseDTO struct {
 	// SessionID is the SSO session id (sid) of the grant, when it has one, so the refresh token issued
 	// alongside is stamped with it. Access tokens never carry it. Never returned to the client.
 	SessionID string
+	// SessionDeadline is the absolute deadline of that session, when it has one, so the refresh token issued
+	// alongside expires no later than it. Never returned to the client.
+	SessionDeadline time.Time
 	// OUID is the organization unit the grant was issued in, when known, so the refresh token issued
 	// alongside is stamped with it. Taken from the access token's ouId claim when unset. Never returned to the
 	// client.

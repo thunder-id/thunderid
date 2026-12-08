@@ -34,6 +34,9 @@ type Config struct {
 	// SessionTracking records a direct session for a login through a flow without a Session node, from
 	// session.tracking.enabled.
 	SessionTracking bool
+	// TokenRevocation makes OAuth refuse the tokens of a revoked token family, from
+	// oauth.token_revocation.enabled.
+	TokenRevocation bool
 	// TokenLeeway is how long past exp a token is still accepted, from the deployment's JWT leeway.
 	TokenLeeway time.Duration
 	// GateHostname is the host of the gate that serves the sign-in pages.
@@ -89,6 +92,7 @@ func FromServerRuntime() Config {
 		SessionMaxIdleTimeout:     time.Duration(runtime.Config.Session.MaxIdleTimeoutSeconds) * time.Second,
 		SessionMaxAbsoluteTimeout: time.Duration(runtime.Config.Session.MaxAbsoluteTimeoutSeconds) * time.Second,
 		SessionTracking:           runtime.Config.Session.Tracking.IsEnabled(),
+		TokenRevocation:           runtime.Config.OAuth.TokenRevocation.IsEnabled(),
 		TokenLeeway:               time.Duration(runtime.Config.JWT.Leeway) * time.Second,
 		GateHostname:              runtime.Config.GateClient.Hostname,
 	}

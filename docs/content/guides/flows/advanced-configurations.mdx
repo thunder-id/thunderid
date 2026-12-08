@@ -581,6 +581,7 @@ Sets credentials (e.g., password) for an existing user. Typically used in regist
 - Credential value not provided
 - User not found in the user store
 - Credential value does not meet the user type's requirements, such as a password regex (`FET-1133`): routes to **incomplete**, so point `onIncomplete` at the credential View to prompt the user for a different value, as the default recovery flows do. Without `onIncomplete`, the step asks for the credential again but has no View to show, so the user sees only the error
+- The user's credentials can't change on this server (`FET-1142`): the user is declared in a resource file, or deployed from a control plane, which is then the only place it changes. The step runs after the user proves control of the account, so a recovery flow does not reveal which accounts these are
 - Credential update failed
 
 **Account locks in recovery flows:** setting a credential does not release an account lock. In a recovery flow, place an **Unlock Identity** node (`IdentityGovernanceExecutor` in `unlock` mode) right after this executor, as the default recovery flows do. Without it, a locked user who completes recovery stays locked. The node releases only the account whose credential this flow set. If identity governance is off or refuses the release, the step completes and the lock stays. If the release fails on a server error, the step fails and the user can run recovery again.
@@ -815,7 +816,7 @@ Authenticates users via GitHub OAuth 2.0. After the redirect, <ProductName /> ex
 <details>
 <summary>Device Code</summary>
 
-Verifies a user code entered in the browser against a pending Device Authorization request and makes the verified request context available to the rest of the flow.
+Verifies a user code entered in the browser against a pending Device Authorization request and makes the verified request context available to the rest of the flow. That context includes the IP address and User-Agent of the device that requested the code, which a session recorded later in the flow uses in place of the browser's.
 
 **When to use:** Verify a code entered in the browser before continuing to the Authentication flow assigned to the application.
 
@@ -1201,6 +1202,8 @@ Creates a user or agent through its management service. User Type Resolver and A
 - `defaultOUID` or `ouId`: the resolved organization unit. The type resolver supplies the default; OU Resolver can select the target unit.
 - For agent onboarding, Owner Resolver can set the verified `ownerId`. If no owner is supplied, the agent service uses the authenticated caller.
 
+In Registration flows, every route from the start to Provisioning must pass User Type Resolver or Agent Type Resolver. A resolver that its condition skips does not count. A flow with a route that reaches Provisioning without one is rejected when you save it.
+
 **Authentication flows:** The executor uses `categoryType` and the OU ID from runtime data when they are present. For user provisioning without a resolved type, it falls back to the application's allowed user types. It takes the only one with self-registration enabled, and provisioning fails when none or more than one is eligible. For agent provisioning, the same fallback reads the application's allowed agent types. Agent self-registration stays unavailable, because provisioning rejects agents in a Registration flow.
 
 **How attribute collection works:** The executor reads the selected user or agent schema. It requests missing required attributes and, when `includeOptional` is enabled, missing optional non-credential attributes. An optional attribute whose schema sets `display.onCreate.hidden` to `true` is requested only when the node declares it in its inputs. Attributes with a `display.order` in the schema are requested first, lowest first and by name for the same order, followed by the others: required before optional, credentials last, and alphabetical within each group. See [Attribute Order and Account Creation](../../users/user-type-reference#attribute-order-and-account-creation). Schema enums are offered as selections. Connect `onIncomplete` to a prompt containing a `DYNAMIC_INPUT_PLACEHOLDER`, then route its submit action back to provisioning. This keeps additional schema fields usable without adding a fixed form field for every attribute.
@@ -1231,8 +1234,8 @@ Without `allowCrossOUProvisioning`, every linked user counts. With it, only link
 | `delegated` | Delegated mode | No | `false` | Fallback for whether a provisioned agent acts on behalf of a signed-in user. Shown for every Provisioning node; has no effect on user provisioning. |
 | `allowCrossOUProvisioning` | Allow Cross-OU Provisioning | No | `false` | Allow creating the user in a different OU from the default when the user already exists in another OU |
 | `provisioningOU` | Create the user in | No | `resolved` | Where to create the user. `resolved` uses the OU an earlier step resolved, such as an OU resolver or the token's OU in an invitation flow, and falls back to the OU of the user type. `userType` always uses the OU of the user type: the one **User Type Resolver** recorded, otherwise the OU of the user type being provisioned, as in a sign-in flow. It fails when neither resolves. Any other value fails provisioning. The created user's ID is recorded as `userID` in runtime data |
-| `assignGroup` | Assign group | No | - | Comma-separated group IDs to assign the new user or agent to. Saving the flow fails if an ID names no existing group, and a declarative flow file that names a missing group stops the server from starting. An ID that is a `{{var(...)}}` placeholder is resolved when the step runs, so it is not checked, but the other IDs in the value still are |
-| `assignRole` | Assign role | No | - | Comma-separated role IDs to assign to the new user or agent. Saving the flow fails if an ID names no existing role, and a declarative flow file that names a missing role stops the server from starting. An ID that is a `{{var(...)}}` placeholder is resolved when the step runs, so it is not checked, but the other IDs in the value still are |
+| `assignGroup` | Assign group | No | - | Comma-separated group IDs to assign the new user or agent to. Leave empty for personal agents, which cannot be added to groups. Saving the flow fails if an ID names no existing group, and a declarative flow file that names a missing group stops the server from starting. An ID that is a `{{var(...)}}` placeholder is resolved when the step runs, so it is not checked, but the other IDs in the value still are |
+| `assignRole` | Assign role | No | - | Comma-separated role IDs to assign to the new user or agent. Leave empty for personal agents, which cannot be assigned roles. Saving the flow fails if an ID names no existing role, and a declarative flow file that names a missing role stops the server from starting. An ID that is a `{{var(...)}}` placeholder is resolved when the step runs, so it is not checked, but the other IDs in the value still are |
 | `includeOptional` | - | No | `false` | Whether to prompt for optional (non-credential) schema attributes |
 | `includeOptionalCredentials` | Include Optional Credentials | No | `false` | Whether to prompt for optional credential attributes |
 | `maxPerPrompt` | - | No | `0` (all at once) | Maximum number of missing inputs to forward per prompt cycle |
@@ -2098,7 +2101,7 @@ Sends a transactional email using a configured template. Runs in the background:
 - Template rendering error
 - SMTP server unreachable or rejecting the message (server error)
 
-In a user onboarding or invitation flow, when the step fails because the provider is not configured or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery and self-registration, deliver the link by email only: their response never carries it.
+In a user onboarding or invitation flow, when the step fails because the provider is not configured or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery, return no link when the email fails. A registration flow's response carries the link only when its **Generate Invite** step sets `exposeInviteLink`.
 
 With `bestEffort` set to `true`, none of these fail the step.
 
@@ -2186,11 +2189,18 @@ Generates an invite token and link for user registration. Typically paired with 
 2. Stores the token for Verify Invite to consume
 3. Generates a full invite link (with token embedded)
 4. Forwards the link to downstream Email or SMS executors via `ForwardedData`
-5. In a user onboarding flow, also returns the link to the admin in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
+5. In a user onboarding flow, or a registration flow whose node sets `exposeInviteLink`, also returns the link in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
 
-The link is returned in the flow response only in a User Onboarding flow. **Prepare Verification** discards any link issued before the pin, so the first run after it issues a new token.
+Recovery, sign-in, administrator-initiated and other flows never return the link, because there it proves control of an existing account. **Prepare Verification** discards any link issued before the pin, so the first run after it issues a new token.
 
-**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. A **Send Email** or **Send SMS** executor must follow this one to deliver the invite link.
+**Executor properties:**
+
+| Property | UI Label | Required | Default | Description |
+|---|---|---|---|---|
+| `inviteBaseURL` | Not shown | No | The Gate's `/invite` page | The page the invite link opens. The link adds the execution ID and the invite token to its query string, plus the application ID and the authorization request ID when the flow has them. |
+| `exposeInviteLink` | Include the invite link in the flow response | No | `false` | In a registration flow, when `true`, the step adds the link to the flow's API response, in `additionalData.inviteLink`, so whoever runs the flow can share it instead of a **Send Email** or **Send SMS** step. Anyone with the link can continue the flow, so turn it on only when whoever runs the flow is meant to have it, and not when the link confirms an email address or phone number, as in a self-invite sign-up flow. The link is never added to the response while **Prepare Verification** is checking an email address or phone number, because opening the link is the proof the flow asks for. Other flow types ignore the property: a User Onboarding flow always returns the link, and in a recovery, sign-in, invitation or administrator-initiated flow the link proves control of an account. The flow designer offers the setting only in registration flows. |
+
+**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. Unless the step adds the invite link to the flow response, a **Send Email** or **Send SMS** executor must follow this one to deliver it. A flow other than registration or User Onboarding, or a registration flow where **Prepare Verification** has pinned an email address or phone number, always needs one, even when the node sets `exposeInviteLink`.
 
 **Example:**
 
@@ -2690,6 +2700,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 **Prerequisites:**
 - The OpenID4VP service must be configured in <ProductName /> with at least one presentation definition (see the [OpenID4VP protocol guide](../../protocols/openid4vc/openid4vp)).
 - A certificate-backed signing key and an ephemeral encryption key must be registered in the key store.
+- The presentation definition must have a subject claim. In the Console, turn on **Allow sign-in using this definition** under **Claims** and pick a mandatory claim.
 
 **View pairing:** Use the **EUDI Wallet** widget (or manually pair with a custom View that renders `openid4vpWalletUri` as a QR code). The View must post back to the same TASK EXECUTION node to trigger the poll step.
 
@@ -2704,7 +2715,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 **How it works:**
 
-1. On **first execution** (no state in runtime data): calls the OpenID4VP service to initiate a new request. Sets runtime data with the request state and surfaces the following additional data:
+1. On **first execution** (no state in runtime data): calls the OpenID4VP service to initiate a new request. Fails the flow before showing a QR code if the presentation definition has no subject claim. Sets runtime data with the request state and surfaces the following additional data:
    - `openid4vpWalletUri`: the `openid4vp://` authorization URI for the wallet (QR code target or deep link)
    - `openid4vpClientId`: the verifier's `client_id`
    - `openid4vpRequestUri`: the signed request object URI
@@ -2712,7 +2723,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires.
 
-3. On **completion**: sets `AuthenticatedUser` with the verified holder's `subject` and all selectively disclosed credential claims. If an existing local account matches the disclosed attributes, `AuthenticatedUser.UserID` is populated automatically. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account.
+3. On **completion**: resolves the holder through the link recorded for the presentation definition, the credential issuer, and the value of the definition's subject claim, the same way a federated sign-in resolves a user through its connection. If a local user holds that link, `AuthenticatedUser.UserID` is populated. A holder is never matched to an existing user by `sub` or any other disclosed attribute. The selectively disclosed credential claims are available to the rest of the flow. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account and record the link.
 
 **Example:**
 
@@ -2735,7 +2746,11 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 **Failure conditions:**
 - OpenID4VP service not configured in the server
 - Presentation definition ID not registered
+- Presentation definition has no subject claim (`FET-1143`)
+- Presentation definition has no trusted issuer certificate (`FET-1144`)
 - Request expired before the wallet responded (state TTL elapsed)
+- Credential issuer not trusted for sign-in: the credential `iss` does not match its certificate
+- Subject claim value missing from the presentation or not a string
 - Wallet presented an untrusted credential (issuer not in the trust store)
 - Credential signature or key binding verification failed
 - Mandatory claim missing from the presentation
@@ -3019,7 +3034,7 @@ Interceptors are cross-cutting operations that execute at defined lifecycle poin
 
 ### Declaration
 
-Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership):
+Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership). On the control plane, it sets `projectId` as well, and can leave out `ouId` to belong to the system organization unit, as described in [Scope a Flow to a Project](../flow-concepts#scope-a-flow-to-a-project):
 
 ```json
 {
@@ -3027,6 +3042,7 @@ Add an `interceptors` array to the flow definition body when creating or updatin
   "name": "My Login Flow",
   "flowType": "AUTHENTICATION",
   "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
   "interceptors": [
     {
       "name": "CaptchaInterceptor",

@@ -182,6 +182,20 @@ var (
 			DefaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a group listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GRP-1026",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.groupservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.groupservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 	// ErrorMemberOUMismatch is the error returned when the group's organization unit neither owns a
 	// member nor has the member shared with it.
 	ErrorMemberOUMismatch = tidcommon.ServiceError{
@@ -316,6 +330,19 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.groupservice.cannot_remove_managed_member_description",
 			DefaultValue: "The member was deployed to the group by the control plane and can only be removed there",
+		},
+	}
+	// ErrorPersonalAgentNotAssignable is the error returned when a personal agent is added to a group.
+	ErrorPersonalAgentNotAssignable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GRP-1025",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.groupservice.personal_agent_not_assignable",
+			DefaultValue: "Personal agent cannot be added to groups",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.groupservice.personal_agent_not_assignable_description",
+			DefaultValue: "A personal agent acts only on behalf of its owner, so it cannot be a member of a group",
 		},
 	}
 )

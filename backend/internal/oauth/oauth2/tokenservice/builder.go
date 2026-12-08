@@ -86,14 +86,23 @@ func (tb *tokenBuilder) BuildAccessToken(
 		return nil, fmt.Errorf("build context cannot be nil")
 	}
 
+	now := time.Now()
 	tokenConfig := ResolveTokenConfig(tb.cfg, tokenCtx.OAuthApp, TokenTypeAccess, tokenCtx.ValidityPeriod)
-	validityPeriod, capErr := tb.admitAndCap(ctx, tokenConfig.ValidityPeriod,
+	validityPeriod, lifespanEnds, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod,
 		accessTokenParties(tokenCtx, tokenConfig.Issuer)...)
 	if capErr != nil {
 		return nil, capErr
 	}
+	validityPeriod, live := capAtDeadline(now, validityPeriod, tokenCtx.SessionDeadline)
+	if !live {
+		return nil, ErrSessionEnded
+	}
+	validityPeriod, live = capAtDeadline(now, validityPeriod, tokenCtx.SubjectTokenExpiry)
+	if !live {
+		return nil, ErrTokenExpired
+	}
 
-	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx)
+	jwtClaims, claimsErr := tb.buildAccessTokenClaims(tokenCtx, lifespanEnds)
 	if claimsErr != nil {
 		return nil, fmt.Errorf("failed to build access token claims: %w", claimsErr)
 	}
@@ -116,6 +125,7 @@ func (tb *tokenBuilder) BuildAccessToken(
 		ClaimsLocales:        tokenCtx.ClaimsLocales,
 		TokenFamilyID:        tokenCtx.TokenFamilyID,
 		AuthorizationDetails: tokenCtx.AuthorizationDetails,
+		AuthTime:             tokenCtx.AuthTime,
 	}
 	if tokenCtx.ActorClaims != nil {
 		tokenDTO.Delegated = true
@@ -123,10 +133,11 @@ func (tb *tokenBuilder) BuildAccessToken(
 	}
 	tokenDTO.SubjectID, tokenDTO.SubjectCategory = tb.resolveSubjectIdentity(ctx, tokenCtx)
 
-	token, iat, err := tb.jwtService.GenerateJWT(
+	token, iat, err := tb.jwtService.GenerateJWTAt(
 		ctx,
 		tokenCtx.Subject,
 		tokenConfig.Issuer,
+		now,
 		validityPeriod,
 		jwtClaims,
 		jwt.TokenTypeAccessToken,
@@ -240,16 +251,19 @@ func (tb *tokenBuilder) lookupCategory(ctx context.Context, entityID string) str
 
 // admitAndCap asks the identity governance authority, at the issuance plane, whether a token may be
 // issued now for each entity it is issued to or for, and returns validityPeriod capped at the earliest
-// lifespan end among them. A refused entity fails issuance with ErrIssuanceRefused, without saying why;
-// an authority fault fails it as a server error. An ID that names no local entity, such as an external
-// token's sub, is admitted by the authority. Every token is built through here, so no grant can issue a
-// token that outlives an entity it names.
-func (tb *tokenBuilder) admitAndCap(ctx context.Context, validityPeriod int64,
-	entityIDs ...string) (int64, error) {
+// lifespan end among them, for a token issued at now. A refused entity fails issuance with
+// ErrIssuanceRefused, without saying why; an authority fault fails it as a server error. An ID that names
+// no local entity, such as an external token's sub, is admitted by the authority. Every token is built
+// through here, so no grant can issue a token that outlives an entity it names. It also returns the
+// lifespan end of each admitted entity that has one, keyed by entity ID, so a caller can surface it on
+// the token.
+func (tb *tokenBuilder) admitAndCap(ctx context.Context, now time.Time, validityPeriod int64,
+	entityIDs ...string) (int64, map[string]time.Time, error) {
 	if tb.governance == nil {
-		return validityPeriod, nil
+		return validityPeriod, nil, nil
 	}
 	var notAfter time.Time
+	ends := make(map[string]time.Time)
 	seen := make(map[string]bool, len(entityIDs))
 	for _, entityID := range entityIDs {
 		if entityID == "" || seen[entityID] {
@@ -259,17 +273,24 @@ func (tb *tokenBuilder) admitAndCap(ctx context.Context, validityPeriod int64,
 
 		decision, svcErr := tb.evaluateIssuance(ctx, entityID)
 		if svcErr != nil {
-			return 0, fmt.Errorf("failed to evaluate issuance for an entity involved in the token: %s",
+			return 0, nil, fmt.Errorf("failed to evaluate issuance for an entity involved in the token: %s",
 				svcErr.Error.DefaultValue)
 		}
 		if !decision.Admitted {
-			return 0, ErrIssuanceRefused
+			return 0, nil, ErrIssuanceRefused
 		}
-		if !decision.NotAfter.IsZero() && (notAfter.IsZero() || decision.NotAfter.Before(notAfter)) {
-			notAfter = decision.NotAfter
+		if !decision.NotAfter.IsZero() {
+			ends[entityID] = decision.NotAfter
+			if notAfter.IsZero() || decision.NotAfter.Before(notAfter) {
+				notAfter = decision.NotAfter
+			}
 		}
 	}
-	return capAtLifespan(validityPeriod, notAfter)
+	validityPeriod, live := capAtDeadline(now, validityPeriod, notAfter)
+	if !live {
+		return 0, nil, ErrIssuanceRefused
+	}
+	return validityPeriod, ends, nil
 }
 
 // evaluateIssuance returns the issuance decision for entityID, served from the request's memo when
@@ -287,19 +308,17 @@ func (tb *tokenBuilder) evaluateIssuance(ctx context.Context,
 	return decision, svcErr
 }
 
-// capAtLifespan returns validityPeriod shortened so the token expires no later than notAfter, and
-// ErrIssuanceRefused when that instant has already been reached. A zero notAfter caps nothing. The JWT
-// is stamped a moment after this check, possibly in the next second, so one second is held back to
-// keep exp at or before notAfter.
-func capAtLifespan(validityPeriod int64, notAfter time.Time) (int64, error) {
+// capAtDeadline returns validityPeriod shortened so a token stamped at now expires no later than notAfter,
+// and false when no whole second is left before it. A zero notAfter caps nothing.
+func capAtDeadline(now time.Time, validityPeriod int64, notAfter time.Time) (int64, bool) {
 	if notAfter.IsZero() {
-		return validityPeriod, nil
+		return validityPeriod, true
 	}
-	remaining := notAfter.Unix() - time.Now().Unix() - 1
+	remaining := notAfter.Unix() - now.Unix()
 	if remaining <= 0 {
-		return 0, ErrIssuanceRefused
+		return 0, false
 	}
-	return min(validityPeriod, remaining), nil
+	return min(validityPeriod, remaining), true
 }
 
 // accessTokenParties returns the entities an access token is issued to or for: the client, the
@@ -348,9 +367,15 @@ func (tb *tokenBuilder) BuildIDJAG(
 		tokenCtx.OAuthApp.Token.IDJAG.ValidityPeriod > 0 {
 		validityPeriod = tokenCtx.OAuthApp.Token.IDJAG.ValidityPeriod
 	}
-	validityPeriod, capErr := tb.admitAndCap(ctx, validityPeriod, clientEntityID(tokenCtx.OAuthApp), tokenCtx.Subject)
+	now := time.Now()
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
+		tokenCtx.Subject)
 	if capErr != nil {
 		return nil, capErr
+	}
+	validityPeriod, live := capAtDeadline(now, validityPeriod, tokenCtx.SessionDeadline)
+	if !live {
+		return nil, ErrSessionEnded
 	}
 
 	claims := idjagIdentityClaims(tokenCtx.UserAttributes, tokenCtx.OAuthApp)
@@ -366,10 +391,11 @@ func (tb *tokenBuilder) BuildIDJAG(
 		claims[constants.ClaimResource] = tokenCtx.Resources
 	}
 
-	token, iat, err := tb.jwtService.GenerateJWT(
+	token, iat, err := tb.jwtService.GenerateJWTAt(
 		ctx,
 		tokenCtx.Subject,
 		tb.cfg.JWT.Issuer,
+		now,
 		validityPeriod,
 		claims,
 		jwt.TokenTypeIDJAG,
@@ -394,6 +420,7 @@ func (tb *tokenBuilder) BuildIDJAG(
 // buildAccessTokenClaims builds the claims map for an access token.
 func (tb *tokenBuilder) buildAccessTokenClaims(
 	ctx *AccessTokenBuildContext,
+	lifespanEnds map[string]time.Time,
 ) (map[string]interface{}, error) {
 	claims := make(map[string]interface{})
 
@@ -446,8 +473,19 @@ func (tb *tokenBuilder) buildAccessTokenClaims(
 		claims[constants.ClaimIDP] = ctx.SourceIDP
 	}
 
+	if ctx.AuthTime > 0 {
+		claims[constants.ClaimAuthTime] = ctx.AuthTime
+	}
+
 	if ctx.ActorClaims != nil {
 		actClaim := tb.buildActorClaim(ctx.ActorClaims)
+		if end, ok := lifespanEnds[actorEntityID(ctx, tb.cfg.JWT.Issuer)]; ok && !end.IsZero() {
+			// The actor's lifespan end, so a resource server that sees only this token can tell when the
+			// actor stops acting. Informational, like sub_valid_until on an entity's own token: validity
+			// still comes from exp, which issuance caps at this instant. It sits in act, where sub is the
+			// actor, and is left out for an actor with no lifespan end or no local identity.
+			actClaim[constants.ClaimSubValidUntil] = end.Unix()
+		}
 		claims["act"] = actClaim
 	}
 
@@ -505,6 +543,26 @@ func clientSubjectType(oauthApp *providers.OAuthClient) string {
 	}
 }
 
+// actorEntityID returns the resource ID of the local entity acting for the subject, empty when the
+// grant did not resolve the actor to one. The client acting as the actor is named by its own ID, but
+// only when the actor was not issued by another issuer: an external sub never names a local entity,
+// even when it equals one's ID.
+func actorEntityID(ctx *AccessTokenBuildContext, serverIssuer string) string {
+	if ctx.ActorClaims == nil {
+		return ""
+	}
+	if ctx.ActorClaims.EntityID != "" {
+		return ctx.ActorClaims.EntityID
+	}
+	if iss := ctx.ActorClaims.Iss; iss != "" && iss != serverIssuer {
+		return ""
+	}
+	if ctx.OAuthApp != nil && ctx.ActorClaims.Sub == ctx.OAuthApp.ID {
+		return ctx.OAuthApp.ID
+	}
+	return ""
+}
+
 // buildActorClaim builds the actor claim for token exchange.
 func (tb *tokenBuilder) buildActorClaim(actorClaims *SubjectTokenClaims) map[string]interface{} {
 	actClaim := map[string]interface{}{
@@ -533,21 +591,26 @@ func (tb *tokenBuilder) BuildRefreshToken(
 		return nil, fmt.Errorf("build context cannot be nil")
 	}
 
+	now := time.Now()
 	tokenConfig := ResolveTokenConfig(tb.cfg, tokenCtx.OAuthApp, TokenTypeRefresh, 0)
 
-	// A rotated token inherits the expiry of the token it replaces, so refreshing extends access
-	// but never the grant's lifetime. First issuance carries no expiry and starts a fresh period.
+	// A rotated token inherits the expiry of the token it replaces, or ends at the session's earlier deadline,
+	// so refreshing extends access but never the grant. First issuance carries no expiry and starts a fresh period.
 	validityPeriod := tokenConfig.ValidityPeriod
 	if tokenCtx.ExpiresAt > 0 {
-		validityPeriod = tokenCtx.ExpiresAt - time.Now().Unix()
+		validityPeriod = tokenCtx.ExpiresAt - now.Unix()
 		if validityPeriod <= 0 {
 			return nil, fmt.Errorf("refresh token grant has reached its expiry")
 		}
 	}
-	validityPeriod, capErr := tb.admitAndCap(ctx, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, validityPeriod, clientEntityID(tokenCtx.OAuthApp),
 		tokenCtx.SubjectEntityID, tokenCtx.ActorSub)
 	if capErr != nil {
 		return nil, capErr
+	}
+	validityPeriod, live := capAtDeadline(now, validityPeriod, tokenCtx.SessionDeadline)
+	if !live {
+		return nil, ErrSessionEnded
 	}
 
 	claims, claimsErr := tb.buildRefreshTokenClaims(tokenCtx)
@@ -566,10 +629,11 @@ func (tb *tokenBuilder) BuildRefreshToken(
 
 	claims["aud"] = tokenConfig.Issuer
 
-	token, iat, err := tb.jwtService.GenerateJWT(
+	token, iat, err := tb.jwtService.GenerateJWTAt(
 		ctx,
 		tokenCtx.ClientID,
 		tokenConfig.Issuer,
+		now,
 		validityPeriod,
 		claims,
 		jwt.TokenTypeRefreshToken,
@@ -650,6 +714,9 @@ func (tb *tokenBuilder) buildRefreshTokenClaims(ctx *RefreshTokenBuildContext) (
 	if ctx.OUID != "" {
 		claims[constants.ClaimAccessTokenOUID] = ctx.OUID
 	}
+	if ctx.AuthTime > 0 {
+		claims[constants.ClaimAuthTime] = ctx.AuthTime
+	}
 
 	return claims, nil
 }
@@ -663,9 +730,10 @@ func (tb *tokenBuilder) BuildIDToken(
 		return nil, fmt.Errorf("build context cannot be nil")
 	}
 
+	now := time.Now()
 	tokenConfig := ResolveTokenConfig(tb.cfg, tokenCtx.OAuthApp, TokenTypeID, 0)
-	validityPeriod, capErr := tb.admitAndCap(ctx, tokenConfig.ValidityPeriod, clientEntityID(tokenCtx.OAuthApp),
-		tokenCtx.SubjectEntityID)
+	validityPeriod, _, capErr := tb.admitAndCap(ctx, now, tokenConfig.ValidityPeriod,
+		clientEntityID(tokenCtx.OAuthApp), tokenCtx.SubjectEntityID)
 	if capErr != nil {
 		return nil, capErr
 	}
@@ -682,10 +750,11 @@ func (tb *tokenBuilder) BuildIDToken(
 
 	jwtClaims["aud"] = tokenCtx.Audience
 
-	token, iat, err := tb.jwtService.GenerateJWT(
+	token, iat, err := tb.jwtService.GenerateJWTAt(
 		ctx,
 		tokenCtx.Subject,
 		tokenConfig.Issuer,
+		now,
 		validityPeriod,
 		jwtClaims,
 		jwt.TokenTypeJWT,

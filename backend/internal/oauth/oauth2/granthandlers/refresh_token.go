@@ -111,18 +111,19 @@ func (h *refreshTokenGrantHandler) ValidateGrant(ctx context.Context, tokenReque
 	return nil
 }
 
-// resolveRefreshToken validates the presented refresh token and confirms it was issued to the
-// requesting client. ValidateRefreshToken enforces the RFC 7009 deny list, so a revoked token is
-// rejected as invalid_grant like any other invalid token and an unavailable deny list fails closed
-// with a server_error.
+// resolveRefreshToken validates the presented refresh token, confirms it was issued to the requesting
+// client, and confirms the session it was issued under is still live with the client in it.
+// ValidateRefreshToken enforces the RFC 7009 deny list, so a revoked token is rejected as invalid_grant like
+// any other invalid token and an unavailable deny list fails closed with a server_error. It returns the
+// token's claims, the binding the new tokens carry, and the session's absolute deadline, which caps them.
 func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
-	tokenRequest *model.TokenRequest, logger *log.Logger) (
-	*tokenservice.RefreshTokenClaims, *model.ErrorResponse) {
+	tokenRequest *model.TokenRequest, oauthApp *providers.OAuthClient, logger *log.Logger) (
+	*tokenservice.RefreshTokenClaims, tokenservice.SessionBinding, time.Time, *model.ErrorResponse) {
 	refreshTokenClaims, err := h.tokenValidator.ValidateRefreshToken(ctx, tokenRequest.RefreshToken)
 	if err != nil {
 		logger.Debug(ctx, "Failed to validate refresh token", log.Error(err))
 		if errors.Is(err, revocation.ErrEnforcementUnavailable) {
-			return nil, &model.ErrorResponse{
+			return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 				Error:            constants.ErrorServerError,
 				ErrorDescription: "Token revocation status could not be verified",
 			}
@@ -133,7 +134,7 @@ func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
 		if errors.Is(err, revocation.ErrTokenIDRevoked) {
 			h.revokeTokenFamilyOnReplay(ctx, tokenRequest.RefreshToken, logger)
 		}
-		return nil, &model.ErrorResponse{
+		return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorInvalidGrant,
 			ErrorDescription: "Invalid refresh token",
 		}
@@ -142,13 +143,24 @@ func (h *refreshTokenGrantHandler) resolveRefreshToken(ctx context.Context,
 	// A client may only redeem refresh tokens issued to it.
 	if refreshTokenClaims.ClientID != tokenRequest.ClientID {
 		logger.Debug(ctx, "Refresh token does not belong to the requesting client")
-		return nil, &model.ErrorResponse{
+		return nil, tokenservice.SessionBinding{}, time.Time{}, &model.ErrorResponse{
 			Error:            constants.ErrorInvalidGrant,
 			ErrorDescription: "Invalid refresh token",
 		}
 	}
 
-	return refreshTokenClaims, nil
+	sessionDeadline, errResp := h.liveSessionDeadline(ctx, refreshTokenClaims.SessionID, oauthApp.ID, logger)
+	if errResp != nil {
+		return nil, tokenservice.SessionBinding{}, time.Time{}, errResp
+	}
+
+	binding, err := tokenservice.ResolveBinding(providers.GrantTypeRefreshToken, tokenservice.SessionBinding{
+		SessionID: refreshTokenClaims.SessionID, TokenFamilyID: refreshTokenClaims.TokenFamilyID})
+	if err != nil {
+		return nil, tokenservice.SessionBinding{}, time.Time{}, tokenBuildErrorResponse(ctx, logger, err,
+			"Failed to generate access token")
+	}
+	return refreshTokenClaims, binding, sessionDeadline, nil
 }
 
 // getCachedAttributes returns the user attributes held in the attribute cache entry with the given ID, and the
@@ -183,7 +195,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 	*model.TokenResponseDTO, *model.ErrorResponse) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RefreshTokenGrantHandler"))
 
-	refreshTokenClaims, errResp := h.resolveRefreshToken(ctx, tokenRequest, logger)
+	refreshTokenClaims, binding, sessionDeadline, errResp := h.resolveRefreshToken(ctx, tokenRequest, oauthApp,
+		logger)
 	if errResp != nil {
 		return nil, errResp
 	}
@@ -309,8 +322,10 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		ClaimsLocales:        refreshTokenClaims.ClaimsLocales,
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
-		TokenFamilyID:        refreshTokenClaims.TokenFamilyID,
+		TokenFamilyID:        binding.TokenFamilyID,
 		AuthorizationDetails: authorizationDetails,
+		AuthTime:             refreshTokenClaims.AuthTime,
+		SessionDeadline:      sessionDeadline,
 	}
 	setRefreshSubjectIdentity(accessTokenCtx, subjectEntity, cacheEntry)
 	// Replay the on-behalf-of decision frozen at issuance, sourced from the stored marker
@@ -326,7 +341,8 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 	// Prepare the token response
 	tokenResponse := &model.TokenResponseDTO{
 		AccessToken:                     *accessToken,
-		SessionID:                       refreshTokenClaims.SessionID,
+		SessionID:                       binding.SessionID,
+		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: grantedDetails,
 		OUID:                            refreshTokenClaims.OUID,
 	}
@@ -340,7 +356,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			UserAttributes:  attrs,
 			OAuthApp:        oauthApp,
 			ClaimsRequest:   refreshTokenClaims.ClaimsRequest,
-			SessionID:       refreshTokenClaims.SessionID,
+			SessionID:       binding.SessionID,
 			SubjectEntityID: accessToken.SubjectID,
 		})
 		if idErr != nil {
@@ -359,7 +375,7 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 			refreshTokenClaims.Sub, audiences,
 			refreshTokenClaims.GrantType, newTokenScopes,
 			refreshTokenClaims.ClaimsRequest, refreshTokenClaims.ClaimsLocales,
-			refreshTokenClaims.AttributeCacheID, refreshTokenClaims.TokenFamilyID,
+			refreshTokenClaims.AttributeCacheID, binding.TokenFamilyID,
 			refreshTokenClaims.Exp)
 		if errResp != nil && errResp.Error != "" {
 			logger.Error(ctx, "Failed to issue refresh token", log.String("error", errResp.Error))
@@ -395,9 +411,38 @@ func (h *refreshTokenGrantHandler) HandleGrant(ctx context.Context, tokenRequest
 		return nil, errResp
 	}
 
-	h.recordSessionActivity(ctx, refreshTokenClaims.SessionID, logger)
+	h.recordSessionActivity(ctx, binding.SessionID, logger)
 
 	return tokenResponse, nil
+}
+
+// liveSessionDeadline returns the absolute deadline of the refresh token's session, which caps the new tokens. It
+// rejects a refresh token issued under a session that has since ended or expired, or that its client no longer
+// takes part in, so a refresh token can't keep issuing tokens after its session's idle or absolute deadline. The
+// check runs before the refresh records activity, so a late refresh can't move the deadline it is checked against.
+// A refresh token with no sid was issued outside a session and isn't checked. An ended, expired or unknown session
+// gets the same response as any other invalid refresh token, so the response says nothing about the session.
+func (h *refreshTokenGrantHandler) liveSessionDeadline(ctx context.Context, sessionID, appID string,
+	logger *log.Logger) (time.Time, *model.ErrorResponse) {
+	if sessionID == "" || h.ssoSession == nil {
+		return time.Time{}, nil
+	}
+	deadline, live, err := h.ssoSession.AbsoluteDeadlineForApp(ctx, sessionID, appID, time.Now().UTC())
+	if err != nil {
+		logger.Error(ctx, "Failed to check the session of the refresh token", log.Error(err))
+		return time.Time{}, &model.ErrorResponse{
+			Error:            constants.ErrorServerError,
+			ErrorDescription: "Session state could not be verified",
+		}
+	}
+	if !live {
+		logger.Debug(ctx, "Refresh token's session has ended, expired, or no longer includes the client")
+		return time.Time{}, &model.ErrorResponse{
+			Error:            constants.ErrorInvalidGrant,
+			ErrorDescription: "Invalid refresh token",
+		}
+	}
+	return deadline, nil
 }
 
 // recordSessionActivity counts the refresh as a use of the SSO session the grant was issued under, so
@@ -466,9 +511,11 @@ func (h *refreshTokenGrantHandler) IssueRefreshToken(
 		DPoPJkt:              dpopJktForRefresh(ctx, oauthApp),
 		TokenFamilyID:        tokenFamilyID,
 		SessionID:            tokenResponse.SessionID,
+		SessionDeadline:      tokenResponse.SessionDeadline,
 		AuthorizationDetails: tokenResponse.RefreshableAuthorizationDetails,
 		SubjectEntityID:      tokenResponse.AccessToken.SubjectID,
 		OUID:                 issuingOUID(tokenResponse),
+		AuthTime:             tokenResponse.AccessToken.AuthTime,
 	}
 	if oauthApp.ShouldAppendActorClaim() {
 		tokenCtx.ActorSub = oauthApp.ID

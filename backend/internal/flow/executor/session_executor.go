@@ -194,18 +194,19 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 
 	ssoIn := session.SSOInputsFrom(ctx.Context)
 	result, err := e.sso.SaveCheckpoint(ctx.Context, session.SaveCheckpointInput{
-		SubjectID:      entityRef.EntityID,
-		FlowID:         ssoIn.FlowID,
-		FlowVersion:    ssoIn.FlowVersion,
-		ExecutionID:    ctx.ExecutionID,
-		HandleHint:     ctx.RuntimeData[common.RuntimeKeySSOSessionHandle],
-		Checkpoint:     checkpoint,
-		AuthUser:       authUserJSON,
-		RuntimeData:    sanitizeSnapshotRuntimeData(ctx.RuntimeData),
-		CompletedSteps: buildCompletedSteps(ctx.ExecutionHistory),
-		AppID:          ctx.Application.ID,
-		TokenFamilyID:  tokenFamilyID,
-		ClientInfo:     session.ClientInfoFrom(ctx.Context),
+		SubjectID:       entityRef.EntityID,
+		SubjectCategory: providers.EntityCategory(entityRef.EntityCategory),
+		FlowID:          ssoIn.FlowID,
+		FlowVersion:     ssoIn.FlowVersion,
+		ExecutionID:     ctx.ExecutionID,
+		HandleHint:      ctx.RuntimeData[common.RuntimeKeySSOSessionHandle],
+		Checkpoint:      checkpoint,
+		AuthUser:        authUserJSON,
+		RuntimeData:     sanitizeSnapshotRuntimeData(ctx.RuntimeData),
+		CompletedSteps:  buildCompletedSteps(ctx.ExecutionHistory),
+		AppID:           ctx.Application.ID,
+		TokenFamilyID:   tokenFamilyID,
+		ClientInfo:      sessionClientInfo(ctx),
 	})
 	if err != nil {
 		return err
@@ -232,6 +233,13 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 	if !result.AuthenticatedAt.IsZero() {
 		execResp.RuntimeData[common.RuntimeKeyAuthTime] =
 			strconv.FormatInt(result.AuthenticatedAt.Unix(), 10)
+		// The time is this sign-in's only when the session recorded it; when refreshing an existing session's
+		// time failed it names an earlier authentication, so max_age is checked strictly against it.
+		inExecution := ""
+		if result.AuthenticatedAtRefreshed {
+			inExecution = dataValueTrue
+		}
+		execResp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] = inExecution
 	}
 
 	execResp.RuntimeData[savedKey] = result.Handle
@@ -285,6 +293,25 @@ func formatSessionExpiry(expiresAt time.Time) string {
 	return strconv.FormatInt(expiresAt.Unix(), 10)
 }
 
+// sessionClientInfo returns the client to record on the session: the one that started the sign-in when
+// the flow names it (CIBA and the Device Grant), otherwise the client of the current request.
+func sessionClientInfo(ctx *providers.NodeContext) session.ClientInfo {
+	if userAgent, ok := runtimeDataOrSharedValue(ctx, common.RuntimeKeyInitiatorUserAgent); ok {
+		ip, _ := runtimeDataOrSharedValue(ctx, common.RuntimeKeyInitiatorClientIP)
+		return session.ClientInfo{IP: ip, UserAgent: userAgent}
+	}
+	return session.ClientInfoFrom(ctx.Context)
+}
+
+// runtimeDataOrSharedValue reads key from RuntimeData, then SharedRuntimeData, and reports whether it was set.
+func runtimeDataOrSharedValue(ctx *providers.NodeContext, key string) (string, bool) {
+	if value, ok := ctx.RuntimeData[key]; ok {
+		return value, true
+	}
+	value, ok := ctx.SharedRuntimeData[key]
+	return value, ok
+}
+
 // readForwardedSSOData returns the session and checkpoint context the paired SSO-Check node read and
 // forwarded, or nils when this node was not reached directly from it. The service re-reads whatever it
 // is not given, so a missing or partial handover costs a query rather than correctness.
@@ -317,7 +344,7 @@ func (e *sessionExecutor) loadCheckpoint(ctx *providers.NodeContext, execResp *p
 		TokenFamilyID: tokenFamilyID,
 		Session:       forwardedSession,
 		Context:       forwardedContext,
-		ClientInfo:    session.ClientInfoFrom(ctx.Context),
+		ClientInfo:    sessionClientInfo(ctx),
 	})
 	if err != nil {
 		return err
@@ -343,6 +370,9 @@ func (e *sessionExecutor) loadCheckpoint(ctx *providers.NodeContext, execResp *p
 		execResp.RuntimeData[common.RuntimeKeyAuthTime] =
 			strconv.FormatInt(ssoSession.AuthenticatedAt.Unix(), 10)
 	}
+	// The subject did not sign in during this execution, so max_age is checked strictly against the
+	// session's auth_time. Setting the key empty is what clears it, because the engine merges by overwriting.
+	execResp.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] = ""
 	// Publish the participant's token family after the snapshot replay, so a stale copy never shadows it.
 	if loaded.TokenFamilyID != "" {
 		execResp.RuntimeData[common.RuntimeKeyTokenFamilyID] = loaded.TokenFamilyID
@@ -389,6 +419,9 @@ var requestScopedSnapshotDenyList = map[string]struct{}{
 	common.RuntimeKeySSOSessionID: {},
 	// Same for the session's end, which comes from the session now in force.
 	common.RuntimeKeySSOSessionExpiresAt: {},
+	// The initiating client is a fact of this sign-in only; a later join comes from its own client.
+	common.RuntimeKeyInitiatorClientIP:  {},
+	common.RuntimeKeyInitiatorUserAgent: {},
 	// force_reauth and max_age state what the establishing app's authorization request demanded of
 	// this authentication. Replaying either onto a later join would impose that demand on an app that
 	// never asked: a stale force_reauth re-prompts every reuse, and a stale max_age fails the
@@ -396,6 +429,8 @@ var requestScopedSnapshotDenyList = map[string]struct{}{
 	common.RuntimeKeyForceReauth:    {},
 	common.RuntimeKeyMaxAge:         {},
 	common.RuntimeKeySilentAuthOnly: {},
+	// Whether the subject signed in during an execution answers that execution only.
+	common.RuntimeKeyAuthenticatedInExecution: {},
 	// Authorization details and the consent prompt belong to the establishing authorization request.
 	common.RuntimeKeyRequestedAuthorizationDetails: {},
 	common.RuntimeKeyConsentedAuthorizationDetails: {},

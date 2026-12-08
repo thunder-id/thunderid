@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/attributecache"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/ciba"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
@@ -30,7 +31,9 @@ type cibaGrantHandler struct {
 	resourceService    providers.ResourceServerProvider
 	enforcementService revocation.EnforcementServiceInterface
 	authzDetails       providers.AuthorizationDetailProvider
-	logger             *log.Logger
+	// ssoSession reads the absolute deadline of the approval's session, which caps the tokens' expiry.
+	ssoSession session.Service
+	logger     *log.Logger
 }
 
 // newCIBAGrantHandler creates a new instance of cibaGrantHandler.
@@ -41,6 +44,7 @@ func newCIBAGrantHandler(
 	resourceService providers.ResourceServerProvider,
 	enforcementService revocation.EnforcementServiceInterface,
 	authzDetails providers.AuthorizationDetailProvider,
+	ssoSession session.Service,
 ) GrantHandlerInterface {
 	return &cibaGrantHandler{
 		cibaService:        cibaService,
@@ -49,6 +53,7 @@ func newCIBAGrantHandler(
 		resourceService:    resourceService,
 		enforcementService: enforcementService,
 		authzDetails:       authzDetails,
+		ssoSession:         ssoSession,
 		logger:             log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CIBAGrantHandler")),
 	}
 }
@@ -211,12 +216,6 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 		scopeStr = record.StandardScopes
 	}
 
-	accessTokenAudiences, accessTokenScopes, bindErr := h.resolveIssuedAudiencesAndScopes(
-		ctx, record, oauthApp, scopeStr)
-	if bindErr != nil {
-		return nil, bindErr
-	}
-
 	attrs := make(map[string]interface{})
 	if record.AttributeCacheID != "" {
 		cacheEntry, cacheErr := h.attributeCache.GetAttributeCache(ctx, record.AttributeCacheID)
@@ -231,6 +230,12 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 		attrs = cacheEntry.Attributes
 	}
 
+	accessTokenAudiences, accessTokenScopes, bindErr := h.resolveIssuedAudiencesAndScopes(
+		ctx, record, oauthApp, scopeStr, issuedOUID(attrs))
+	if bindErr != nil {
+		return nil, bindErr
+	}
+
 	authorizationDetails, errResp := modifyGrantedAuthorizationDetails(ctx, h.authzDetails,
 		record.AuthorizationDetails, tokenRequest.AuthorizationDetails)
 	if errResp != nil {
@@ -240,6 +245,10 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 		record.AuthorizationDetails)
 	if errResp != nil {
 		return nil, errResp
+	}
+	sessionDeadline, err := loginSessionDeadline(ctx, h.ssoSession, record.SessionID)
+	if err != nil {
+		return nil, tokenBuildErrorResponse(ctx, h.logger, err, "Session state could not be verified")
 	}
 
 	userSubConfig := oauthApp.UserAccessTokenConfig()
@@ -256,7 +265,10 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 		OAuthApp:             oauthApp,
 		ValidityPeriod:       userSubConfig.ValidityPeriodOrZero(),
 		DPoPJkt:              dpop.GetJkt(ctx),
+		TokenFamilyID:        record.TokenFamilyID,
 		AuthorizationDetails: authorizationDetails,
+		AuthTime:             record.AuthTime.Unix(),
+		SessionDeadline:      sessionDeadline,
 	}
 	if oauthApp.ShouldAppendActorClaim() {
 		accessTokenCtx.ActorClaims = &tokenservice.SubjectTokenClaims{Sub: oauthApp.ID}
@@ -271,6 +283,7 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 	tokenResponse := &model.TokenResponseDTO{
 		AccessToken:                     *accessToken,
 		SessionID:                       record.SessionID,
+		SessionDeadline:                 sessionDeadline,
 		RefreshableAuthorizationDetails: refreshableDetails,
 	}
 
@@ -318,7 +331,7 @@ func (h *cibaGrantHandler) issueTokens(ctx context.Context, tokenRequest *model.
 // audience, falling back to the client_id; an unbound record that unexpectedly carries permission
 // scopes is rejected with invalid_grant.
 func (h *cibaGrantHandler) resolveIssuedAudiencesAndScopes(ctx context.Context,
-	record *ciba.CIBAAuthRequest, oauthApp *providers.OAuthClient, scopeStr string,
+	record *ciba.CIBAAuthRequest, oauthApp *providers.OAuthClient, scopeStr, ouID string,
 ) ([]string, []string, *model.ErrorResponse) {
 	oidcScopes, permissionScopes := oauth2utils.SeparateOIDCAndNonOIDCScopes(scopeStr, oauthApp.ScopeClaims)
 
@@ -363,10 +376,11 @@ func (h *cibaGrantHandler) resolveIssuedAudiencesAndScopes(ctx context.Context,
 	scopes, errResp := excludeRevokedScopes(ctx, h.enforcementService, revocation.RevocationIdentity{
 		EstablishedAt: establishedAt,
 		Criteria: []revocation.Criterion{
+			{Type: revocation.CriterionTypeTokenFamily, Value: record.TokenFamilyID},
 			{Type: revocation.CriterionTypeSubject, Value: record.UserID},
 			{Type: revocation.CriterionTypeApplicationKey, Value: record.ClientID},
 		},
-	}, record.UserID, audiences, oidcScopes, permissionScopes)
+	}, record.UserID, record.ClientID, ouID, audiences, oidcScopes, permissionScopes)
 	if errResp != nil {
 		return nil, nil, errResp
 	}

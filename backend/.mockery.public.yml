@@ -476,6 +476,7 @@ packages:
       Service:
       Resolver:
       HandleTransportInterface:
+      NotificationRecorderInterface:
 
   github.com/thunder-id/thunderid/internal/flow/mgt:
     config:
@@ -649,6 +650,15 @@ packages:
           dir: tests/mocks/identitygovernancemock
           structname: '{{.InterfaceName}}Mock'
           pkgname: identitygovernancemock
+          filename: "{{.InterfaceName}}_mock.go"
+
+  github.com/thunder-id/thunderid/internal/authnprovider/federatedsync:
+    interfaces:
+      FederatedSyncServiceInterface:
+        config:
+          dir: tests/mocks/authnprovider/federatedsyncmock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: federatedsyncmock
           filename: "{{.InterfaceName}}_mock.go"
 
   github.com/thunder-id/thunderid/internal/attributeverification:
@@ -908,3 +918,4 @@ packages:
     interfaces:
       EventBusInterface:
       RegistryInterface:
+      Subscriber:

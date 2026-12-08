@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"errors"
 	"fmt"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -1816,6 +1817,66 @@ var (
 			Key: "flows.executor.errors.credential_invalidation_failed_desc",
 			DefaultValue: "The current credential may already be removed, and the link sent to the user will not " +
 				"work. Start the reset again",
+		},
+	}
+	// ErrRoleUnshareNotAllowed is returned when the role an unshare names cannot be revoked from.
+	ErrRoleUnshareNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1141",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.role_unshare_not_allowed",
+			DefaultValue: "Role unshare not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.role_unshare_not_allowed_desc",
+			DefaultValue: "The role no longer exists",
+		},
+	}
+	// ErrCredentialReadOnly is returned when the user's credentials can't be set on this server, as for a
+	// user declared in a resource file or deployed from a control plane.
+	ErrCredentialReadOnly = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1142",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only",
+			DefaultValue: "This account's credentials can't be changed here. Contact your administrator.",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only_description",
+			DefaultValue: "The user is managed outside this server, so its credentials can't be set in a flow",
+		},
+	}
+
+	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
+	errCredentialReadOnly = errors.New("credentials are read-only")
+
+	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition names no subject claim,
+	// so it cannot sign users in.
+	ErrOpenID4VPDefinitionNotForSignIn = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1143",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in",
+			DefaultValue: "The presentation definition is not set up for sign-in",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in_desc",
+			DefaultValue: "Set a subject claim on the presentation definition to sign users in with it",
+		},
+	}
+
+	// ErrOpenID4VPDefinitionWithoutTrustedIssuers is returned when the presentation definition trusts no
+	// issuer certificate, so every presentation would fail verification.
+	ErrOpenID4VPDefinitionWithoutTrustedIssuers = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1144",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers",
+			DefaultValue: "The presentation definition trusts no issuer",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
+			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
 		},
 	}
 )

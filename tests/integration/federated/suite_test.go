@@ -51,7 +51,6 @@ var fedPersonType = testutils.UserType{
 		"lastName":   map[string]interface{}{"type": "string"},
 		"city":       map[string]interface{}{"type": "string"},
 		"costCenter": map[string]interface{}{"type": "string", "displayName": "Cost center"},
-		"sub":        map[string]interface{}{"type": "string"},
 		// Optional, and only the OTP linking scenario sets it, to prove an account with.
 		"mobile_number": map[string]interface{}{"type": "string"},
 		// Optional; signs a user in before a federated sign-in, and proves an account when a link is
@@ -73,7 +72,6 @@ var fedContractorType = testutils.UserType{
 		"email":          map[string]interface{}{"type": "string", "required": true, "unique": true},
 		"firstName":      map[string]interface{}{"type": "string"},
 		"employeeNumber": map[string]interface{}{"type": "string"},
-		"sub":            map[string]interface{}{"type": "string"},
 	},
 }
 
@@ -93,7 +91,7 @@ var fedRegistrationFlow = testutils.Flow{
 	Nodes: []map[string]interface{}{
 		{"id": "start", "type": "START", "onSuccess": "user_type_resolver"},
 		{
-			// REGISTRATION flows are required to carry a UserTypeResolver. The application allows a single
+			// A REGISTRATION flow runs a type resolver before provisioning. The application allows a single
 			// user type, so it resolves without input and the prompt below is never reached; it exists
 			// because onIncomplete must name a node.
 			"id":           "user_type_resolver",

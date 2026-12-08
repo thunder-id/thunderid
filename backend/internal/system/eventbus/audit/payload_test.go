@@ -49,6 +49,18 @@ func (s *PayloadTestSuite) TestTheClientComesFromTheContext() {
 			ActionCreate, OutcomeSucceeded).Client())
 }
 
+// An event that must not record the device the request came from leaves the client out, and keeps the rest.
+func (s *PayloadTestSuite) TestWithoutClientLeavesTheClientOut() {
+	r := newRequest(http.MethodPost, "/users", accessToken(s.T(), map[string]interface{}{"sub": testUserID}), "")
+	resolved := NewPayload(securedContext(s.T(), r), testTarget, ActionCreate, OutcomeSucceeded)
+
+	payload := resolved.WithoutClient()
+
+	s.Equal(Client{}, payload.Client())
+	s.Equal(Actor{Type: ActorTypeUser, ID: testUserID}, payload.Actor(), "the actor is kept")
+	s.Equal(Client{Address: testClientIP, UserAgent: testUserAgent}, resolved.Client(), "the receiver is unchanged")
+}
+
 // A request from a private or loopback peer, such as a proxy or a local caller, has no client: neither
 // its address nor its user agent.
 func (s *PayloadTestSuite) TestANonPublicPeerHasNoClient() {

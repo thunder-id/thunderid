@@ -80,6 +80,8 @@ Whether an application may initiate one of these flows directly depends on its [
 4. Steps 2-3 repeat until the flow completes. <ProductName /> returns the assertion token.
 5. Your application exchanges the assertion token for an access token, ID token, and optionally a refresh token via the Token Exchange grant ([RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)).
 
+The access token expires no later than the absolute deadline of the session the sign-in recorded. An assertion whose session has ended gets `invalid_request`, and your application starts the sign-in again. See [Session Lifetime](../sessions#session-lifetime).
+
 <AppNativeDiagram />
 
 See the [API Reference](../../../apis#tag/flow-execution) for endpoint specifications.

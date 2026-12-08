@@ -34,6 +34,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
+	"github.com/thunder-id/thunderid/internal/authnprovider/federatedsync"
 	authnprovidermgr "github.com/thunder-id/thunderid/internal/authnprovider/manager"
 	"github.com/thunder-id/thunderid/internal/authnprovider/restprovider"
 	"github.com/thunder-id/thunderid/internal/authz"
@@ -199,8 +200,10 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exporters = append(exporters, i18nExporter)
 
 	// Initialize the variable store. It takes the config crypto provider directly, since that is
-	// what seals a secret before it reaches the database.
-	_, references, err := variablestore.Initialize(mux, configCryptoSvc, cacheManager, auditBus)
+	// what seals a secret before it reaches the database. With a management API key configured, what
+	// holds the key keeps the store, so only the key may call its APIs.
+	_, references, err := variablestore.Initialize(mux, configCryptoSvc, cacheManager, auditBus,
+		runtime.Config.Server.SecurityConfig.HasManagementAPIKey())
 	fatalOnError(ctx, logger, err, "Failed to initialize variable store")
 
 	ouService, ouHierarchyResolver, ouEnumerator, ouExporter, err := ou.Initialize(
@@ -266,7 +269,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize AuthZENPDPService")
 
 	resourceService, resourceExporter, err := resource.Initialize(mux, ouService, authZENPDPService, nil, nil,
-		auditBus, ouAuthzService)
+		auditBus, ouAuthzService, sharingService)
 	fatalOnError(ctx, logger, err, "Failed to initialize Resource Service")
 	exporters = append(exporters, resourceExporter)
 
@@ -375,7 +378,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	ouAuthzService.SetPermissionResolver(permissionResolver)
 
 	authZService := authz.Initialize(
-		roleService, resourceService, entityService, authZENPDPService, outboundClients)
+		roleService, groupService, resourceService, entityService, authZENPDPService, outboundClients)
 
 	idpService, err := idp.Initialize(
 		cacheManager, entityTypeService, roleService, groupService, resourceService, ouService, auditBus)
@@ -442,14 +445,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			Creds:    restCfg.CredentialTypes,
 		}
 	}
-	authnProvider, err := authnprovidermgr.Initialize(defaultProvider, customProviders, auditBus,
-		authnprovidermgr.FederatedSyncDependencies{
-			EntityProvider:        entityProvider,
-			EntityTypeService:     entityTypeService,
-			GroupService:          groupService,
-			RoleAssignmentService: roleAssignmentService,
-			IDPProvider:           idpService,
-		})
+	federatedSync := federatedsync.Initialize(idpService, entityProvider, entityTypeService, groupService,
+		roleAssignmentService)
+	authnProvider, err := authnprovidermgr.Initialize(defaultProvider, customProviders, auditBus, federatedSync)
 	if err != nil {
 		logger.Fatal(ctx, "Failed to initialize authn provider manager", log.Error(err))
 	}
@@ -476,7 +474,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// The termination hook is kept for the back-channel logout dispatcher, which OAuth builds and which
 	// is added to the hook once OAuth is initialized.
 	sessionService, terminationHook := initSessionService(ctx, mux, serverConfigService, flowConfig,
-		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, logger)
+		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, auditBus,
+		logger)
 	flowFactory, execRegistry, interceptorRegistry, graphBuilder := initializeFlowCoreAndExecutor(ctx, logger,
 		cacheManager, executor.ExecutorDependencies{
 			OUService:              ouProvider,
@@ -625,6 +624,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// OAuth client.
 	fatalOnError(ctx, logger, executor.SetActorProvider(execRegistry, actorProvider),
 		"Failed to inject the actor provider into the flow executors")
+	// The session management API reads the logos of the agents shown with each session through it too.
+	fatalOnError(ctx, logger, flowsession.SetActorProvider(sessionService, actorProvider),
+		"Failed to inject the actor provider into the session service")
 
 	// Initialize flow metadata service
 	_ = flowmeta.Initialize(mux, actorProvider, ouProvider, designResolveService, i18nService, serverConfigService)
@@ -706,6 +708,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the role assignment service")
 	err = resource.SetSystemFlowProvider(resourceService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the resource service")
+	err = sharing.SetSystemFlowProvider(sharingService, flowExecService)
+	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the sharing service")
 
 	// Initialize OAuth services.
 	tokenValidator, dispatcher, err := oauth.Initialize(mux, actorProvider, authnProvider, jwtService, jweService,
@@ -715,10 +719,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		sessionService, ssoTransport, flowMgtService, governanceProvider, authzDetailService, authzDetailMgtService,
 		oauthCfg, auditBus, outboundClients, strictOutboundClients)
 	fatalOnError(ctx, logger, err, "Failed to initialize OAuth services")
-	if dispatcher != nil {
-		err = terminationHook.Add(dispatcher)
-		fatalOnError(ctx, logger, err, "Failed to register the back-channel logout dispatcher")
-	}
+	err = terminationHook.Add(dispatcher)
+	fatalOnError(ctx, logger, err, "Failed to register the back-channel logout dispatcher")
 
 	// Initialized after the OAuth services because credential issuance validates the presented
 	// access token with the OAuth token validator and resolves the wallet application behind it.
@@ -797,15 +799,15 @@ func unregisterServices() {
 }
 
 // initSessionService builds the SSO session service, which reads its timeouts from the "session"
-// server-config section on every use, registers its management routes, and returns it with its
-// termination hook.
+// server-config section on every use and audits on auditBus, registers its management routes, and returns it with
+// its termination hook.
 func initSessionService(ctx context.Context, mux *http.ServeMux, svc serverconfig.ServerConfigService,
 	flowConfig flowconfig.Config, deploymentID string, criteriaRevoker flowsession.CriteriaRevoker,
 	ouEligibility flowsession.OUEligibility, entities entity.EntityServiceInterface,
-	entityTypes entitytype.EntityTypeServiceInterface, logger *log.Logger,
+	entityTypes entitytype.EntityTypeServiceInterface, auditBus eventbus.EventBusInterface, logger *log.Logger,
 ) (flowsession.Service, flowsession.TerminationHook) {
 	sessionService, terminationHook, err := flowsession.Initialize(mux, dbprovider.GetDBProvider(), deploymentID,
-		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes)
+		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize SSO session service")
 	return sessionService, terminationHook
 }

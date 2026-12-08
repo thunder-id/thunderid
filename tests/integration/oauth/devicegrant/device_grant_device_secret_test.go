@@ -71,6 +71,56 @@ func (ts *DeviceGrantTestSuite) TestDeviceGrant_NoDeviceSecretWithoutPostedSessi
 	ts.Empty(tokens.deviceSecret)
 }
 
+// TestSigningOutRevokesDeviceGrantTokens verifies that signing out with the session a device approval started
+// revokes the device's tokens, since they carry that session's token family.
+func (ts *DeviceGrantTestSuite) TestSigningOutRevokesDeviceGrantTokens() {
+	tokens, sessions := ts.approveWithSessions("openid", false)
+	ts.Require().Equal(http.StatusOK, tokens.statusCode, tokens.errorCode)
+	ts.Require().Len(sessions, 1, "the approval started one session")
+	active, err := testutils.IntrospectActive(tokens.accessToken, deviceSecretClientID, deviceSecretClientSecret)
+	ts.Require().NoError(err)
+	ts.Require().True(active, "the access token should be active before sign-out")
+
+	ts.Require().NoError(testutils.SignOutWithSessions(tokens.idToken, sessions))
+
+	active, err = testutils.IntrospectActive(tokens.accessToken, deviceSecretClientID, deviceSecretClientSecret)
+	ts.Require().NoError(err)
+	ts.False(active, "signing out must revoke the device's tokens")
+}
+
+// TestDeviceGrantTokensCappedAtSessionDeadline verifies a device's access token, and the one its device secret is
+// exchanged for, expire no later than the absolute deadline of the session its approval started, which a
+// five-minute session brings well inside the token's hour.
+func (ts *DeviceGrantTestSuite) TestDeviceGrantTokensCappedAtSessionDeadline() {
+	original, err := testutils.MergeWritableServerConfig("session", map[string]interface{}{
+		"idleTimeoutSeconds": 300, "absoluteTimeoutSeconds": 300})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { ts.NoError(testutils.PutWritableServerConfig("session", original)) })
+
+	tokens, _ := ts.approveWithSessions(deviceSSOScope, true)
+	ts.Require().Equal(http.StatusOK, tokens.statusCode, tokens.errorCode)
+	idClaims, err := testutils.DecodeJWTPayloadMap(tokens.idToken)
+	ts.Require().NoError(err)
+	sid, _ := idClaims["sid"].(string)
+	ts.Require().NotEmpty(sid, "the ID token must name the session")
+	listed, err := testutils.ListedSession(testutils.GetHTTPClient(),
+		"/sessions?userId="+url.QueryEscape(ts.userID), sid)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(listed, "the session must be listed for the user")
+	claims, err := testutils.DecodeJWT(tokens.accessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(claims.Exp), listed.AbsoluteExpiresAt.Unix(),
+		"the access token must expire no later than the session's absolute deadline")
+
+	status, body := ts.exchangeDeviceSecret(tokens.deviceSecret)
+	ts.Require().Equal(http.StatusOK, status, "the device secret should be exchangeable: %v", body)
+	accessToken, _ := body["access_token"].(string)
+	exchanged, err := testutils.DecodeJWT(accessToken)
+	ts.Require().NoError(err)
+	ts.LessOrEqual(int64(exchanged.Exp), listed.AbsoluteExpiresAt.Unix(),
+		"the device secret's access token must expire no later than the session's absolute deadline")
+}
+
 // approveWithSessions runs a device authorization for the device secret application's client with the given
 // scope, approves it as a browser would (collecting the sessions every flow response returns and, when post is
 // set, posting them with the callback), then polls once, and returns the token response and the sessions

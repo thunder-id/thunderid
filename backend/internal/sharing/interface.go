@@ -88,8 +88,9 @@ type PolicyHooks interface {
 //
 // A client error wrapped with NewResourceTypeError refuses the change and reaches its caller as given.
 type OverlayCleaner interface {
-	// DeleteOverlayValues removes every value ouID holds for resourceID.
-	DeleteOverlayValues(ctx context.Context, resourceID, ouID string) error
+	// DeleteOverlayValues removes every value ouID holds for resourceID. It returns the entities whose access to the
+	// resource there the removal took away, whose tokens the unit's revocation covers too.
+	DeleteOverlayValues(ctx context.Context, resourceID, ouID string) ([]string, error)
 }
 
 // PolicyWriteHooks is an optional capability letting a resource type act, inside the same transaction, whenever one
@@ -99,10 +100,67 @@ type OverlayCleaner interface {
 // A client error refuses the change, which rolls back and reaches the caller as given. Any other error rolls it back
 // as an internal failure.
 type PolicyWriteHooks interface {
-	// OnPolicyWritten is called once per policy created or rewritten, with the policy as stored.
-	OnPolicyWritten(ctx context.Context, p Policy) *tidcommon.ServiceError
-	// OnPolicyRemoved is called once per policy removed, with the policy as it stood before.
-	OnPolicyRemoved(ctx context.Context, p Policy) *tidcommon.ServiceError
+	// OnPolicyWritten is called once per policy created or rewritten, with the policy as stored. It returns the
+	// revocations the change needs for state it removed in a unit that keeps the resource, which a change that revokes
+	// runs before it is made.
+	OnPolicyWritten(ctx context.Context, p Policy) ([]Revocation, *tidcommon.ServiceError)
+	// OnPolicyRemoved is called once per policy removed, with the policy as it stood before, and returns the
+	// revocations the change needs as OnPolicyWritten does.
+	OnPolicyRemoved(ctx context.Context, p Policy) ([]Revocation, *tidcommon.ServiceError)
+}
+
+// UnshareRevoker is an optional capability for a resource type whose tokens are revoked in the organization units
+// that lose it. A change taking the resource from units runs the pre system flow for them before it is written, and
+// the revocation post flow after.
+type UnshareRevoker interface {
+	// UnshareRevocationFlow returns the pre system flow revoking in the units the resource loses.
+	UnshareRevocationFlow() UnshareFlow
+}
+
+// UnshareFlow is the pre system flow a resource type runs in the organization units it loses.
+type UnshareFlow struct {
+	// Handle is the pre system flow's handle.
+	Handle string
+	// ResourceInput is the flow input naming the resource.
+	ResourceInput string
+	// EveryUnit runs the flow once for every unit the resource loses, listed as a JSON array in `targetOuIds`, rather
+	// than once per unit named in `targetOuId`.
+	EveryUnit bool
+}
+
+// OverlayValueRef names one value an organization unit holds for a field of a shared resource.
+type OverlayValueRef struct {
+	// ResourceType is the type of the resource the value is held for.
+	ResourceType ResourceType
+	// ResourceID is the resource the value is held for.
+	ResourceID string
+	// FieldKey is the field the value is held for.
+	FieldKey string
+}
+
+// OverlayValueEntry is one value an organization unit holds for a field of a shared resource.
+type OverlayValueEntry struct {
+	// ResourceID is the resource the value is held for.
+	ResourceID string
+	// FieldKey is the field the value is held for.
+	FieldKey string
+	// Value is the members the unit chose.
+	Value []string
+}
+
+// ReferenceHolder is an optional capability for a resource type whose per-organization-unit values can name a
+// resource of another type, such as a flow variable that a unit sets to a connection.
+//
+// When a unit loses a resource outright, the framework reads the values the unit holds for this type and asks the
+// type which of them name the lost resource, then deletes those. A unit cannot keep using what it can no longer see,
+// and the resource that was lost cannot know where else it was used.
+type ReferenceHolder interface {
+	// OverlayValuesNaming picks, from held, the values of this type that name resourceID of the resource type rt. held
+	// is every value one organization unit holds for resources of this type. A type that holds none for rt returns
+	// nothing.
+	OverlayValuesNaming(
+		ctx context.Context, rt ResourceType, resourceID string, held []OverlayValueEntry,
+	) ([]OverlayValueRef, error)
 }
 
 // MemberValidator is an optional capability letting a resource type reject members the initiating

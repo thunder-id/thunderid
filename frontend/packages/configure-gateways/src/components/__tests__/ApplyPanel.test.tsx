@@ -71,6 +71,65 @@ function projectCheck(sent: unknown[], extra: unknown[] = []): void {
   });
 }
 
+const administrator = {
+  key: 'role/r-1',
+  resourceType: 'role',
+  id: 'r-1',
+  name: 'Administrator',
+  change: 'updated',
+  section: 'shared',
+};
+const auditors = {...administrator, key: 'role/r-2', id: 'r-2', name: 'Auditors'};
+
+/** A project's check with Orders unchanged, so only the given changes are pending. */
+function sharedCheck(sent: unknown[], pending: unknown[]): void {
+  http = fakeHttp({
+    'POST /gateways/gw-dev/apply': (call: Call) => {
+      const data = call.data as {dryRun?: boolean};
+      if (!data.dryRun) {
+        sent.push(call.data);
+        return {gatewayId: 'gw-dev', dryRun: false};
+      }
+      return {
+        gatewayId: 'gw-dev',
+        dryRun: true,
+        diff: {
+          toVersion: version.version,
+          changes: [
+            {
+              key: 'application/app-1',
+              resourceType: 'application',
+              id: 'app-1',
+              name: 'Orders',
+              change: 'unchanged',
+              section: 'project',
+            },
+            ...pending,
+          ],
+        },
+      };
+    },
+  });
+}
+
+function renderSharedCheck(sourceName?: string): void {
+  render(
+    <ProjectScopeProvider project={{id: 'p-shop'}}>
+      <ApplyPanel
+        version={version}
+        label="v2"
+        gateways={[gateway]}
+        gatewayId="gw-dev"
+        variant="drawer"
+        targetName="Dev"
+        sourceName={sourceName}
+        onClose={vi.fn()}
+        onDeployed={vi.fn()}
+      />
+    </ProjectScopeProvider>,
+  );
+}
+
 function replacementCheck(sent: unknown[]): void {
   http = fakeHttp({
     'POST /gateways/gw-dev/apply': (call: Call) => {
@@ -367,7 +426,7 @@ describe('ApplyPanel', () => {
     expect(request.selection).toEqual(['application/app-2']);
   });
 
-  it('says there is nothing to deploy in the drawer when every change is unticked', async () => {
+  it('asks to tick changes in the drawer when every change is unticked', async () => {
     projectCheck([]);
     render(
       <ProjectScopeProvider project={{id: 'p-shop'}}>
@@ -387,7 +446,78 @@ describe('ApplyPanel', () => {
     await userEvent.click(await screen.findByRole('checkbox', {name: /Orders/}));
     await userEvent.click(screen.getByRole('checkbox', {name: /Billing/}));
 
-    expect(screen.getByRole('button', {name: 'Nothing to deploy'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Tick changes to deploy'})).toBeDisabled();
+    expect(screen.queryByTestId('deploy-changes-shared-waiting')).not.toBeInTheDocument();
+  });
+
+  it('says how to deploy shared updates when the project has no changes of its own', async () => {
+    const sent: unknown[] = [];
+    sharedCheck(sent, [administrator]);
+    renderSharedCheck();
+
+    expect(await screen.findByTestId('deploy-changes-shared-waiting')).toHaveTextContent(
+      '1 shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+    );
+    expect(screen.getByRole('checkbox', {name: /Administrator/})).not.toBeChecked();
+    expect(screen.getByRole('button', {name: 'Tick changes to deploy'})).toBeDisabled();
+
+    await userEvent.click(screen.getByRole('switch', {name: 'Bring all shared updates'}));
+    expect(screen.queryByTestId('deploy-changes-shared-waiting')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', {name: 'Deploy 1 change to Dev'}));
+
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect((sent[0] as {selection: string[]}).selection).toEqual(['role/r-1']);
+  });
+
+  it('stops saying shared updates are waiting once one of them is ticked', async () => {
+    sharedCheck([], [administrator, auditors]);
+    renderSharedCheck();
+
+    expect(await screen.findByTestId('deploy-changes-shared-waiting')).toHaveTextContent(
+      '2 shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+    );
+
+    await userEvent.click(screen.getByRole('checkbox', {name: /Administrator/}));
+    expect(screen.queryByTestId('deploy-changes-shared-waiting')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Deploy 1 change to Dev'})).toBeEnabled();
+  });
+
+  it('says how to promote shared updates when the source holds another one back', async () => {
+    sharedCheck([], [administrator, {...auditors, sourceExcluded: true}]);
+    renderSharedCheck('Stage');
+
+    expect(await screen.findByTestId('deploy-changes-shared-waiting')).toHaveTextContent(
+      '1 shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to promote it.',
+    );
+    expect(screen.getByRole('button', {name: 'Tick changes to promote'})).toBeDisabled();
+  });
+
+  it('keeps asking to tick changes when a held back shared addition is left out', async () => {
+    sharedCheck([], [{...administrator, change: 'added', heldBack: true}]);
+    renderSharedCheck();
+
+    expect(await screen.findByTestId('deploy-shared-left-out')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Tick changes to deploy'})).toBeDisabled();
+  });
+
+  it("says nothing is to deploy when only another project's changes are pending", async () => {
+    sharedCheck(
+      [],
+      [
+        {
+          key: 'application/app-9',
+          resourceType: 'application',
+          id: 'app-9',
+          name: 'Payroll',
+          change: 'updated',
+          section: 'other',
+        },
+      ],
+    );
+    renderSharedCheck();
+
+    expect(await screen.findByRole('button', {name: 'Nothing to deploy'})).toBeDisabled();
+    expect(screen.queryByTestId('deploy-changes-shared-waiting')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -510,6 +640,19 @@ describe('ApplyPanel explaining a refusal', () => {
       },
       'Some selected resources need ones the gateway does not hold: role/r-1 needs Orders application. Tick what ' +
         'they need as well, or deploy with what these need.',
+    ],
+    [
+      'the values a refusal names as missing',
+      {
+        code: 'GTW-1017',
+        description: {
+          key: 'error.gatewayservice.missing_values.description',
+          defaultValue: 'raw server words',
+          params: {missing: 'variable APP_CLIENT_ID; secret APP_SECRET'},
+        },
+      },
+      'This gateway lacks variable APP_CLIENT_ID; secret APP_SECRET. Set what is missing on the gateway, then try ' +
+        'again.',
     ],
     [
       'a known refusal without details as the catalog has it',

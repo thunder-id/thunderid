@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useCapabilitiesContext, useHiddenResources} from '@thunderid/contexts';
+import {isForbidden} from '@thunderid/utils';
 import {
   Alert,
   Box,
@@ -24,7 +25,7 @@ import useProjectScope from '../contexts/ProjectScope';
 import useGatewayErrorTranslator from '../hooks/useGatewayErrorTranslator';
 import type {ApplyResult, Change} from '../models/deploy';
 import type {Gateway} from '../models/gateway';
-import {errorCodeOf, failureText, isForbidden, REMOVALS_NEED_CONFIRMATION} from '../utils/apiError';
+import {errorCodeOf, failureText, REMOVALS_NEED_CONFIRMATION} from '../utils/apiError';
 
 export interface RevertPanelProps {
   gateway: Gateway;
@@ -122,7 +123,6 @@ export default function RevertPanel({
         startIcon={isWriting ? <CircularProgress size={14} color="inherit" /> : <Undo2 size={14} />}
         onClick={() => void confirm()}
         disabled={!canRevert || !preview || isWriting}
-        sx={{borderRadius: 100}}
       >
         {confirmRemovals
           ? t('revertPanel.submitConfirm', 'Roll back and remove {{count}}', {count: removals})

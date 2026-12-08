@@ -158,6 +158,13 @@ export interface EcosystemHero {
   aside?: EcosystemHeroAside;
 }
 
+/** One collapsed panel inside a step, e.g. another way to do the same thing. */
+export interface EcosystemAccordionItem {
+  title: string;
+  description?: string;
+  code?: EcosystemCode;
+}
+
 export interface EcosystemStep {
   title: string;
   description?: string;
@@ -172,6 +179,8 @@ export interface EcosystemStep {
   /** Click path through a GUI, rendered as a numbered list. */
   uiPath?: string[];
   note?: string;
+  /** Collapsed alternatives to the step, shown after its code. Each opens on its own. */
+  accordion?: EcosystemAccordionItem[];
 }
 
 /** A group of steps behind one tab, e.g. "Claude Code" vs "Claude Desktop". */
@@ -213,7 +222,7 @@ export interface EcosystemTableSection extends EcosystemSectionBase {
 }
 
 /** Named diagram for a `diagram` section. A closed set, so a typo fails the build. */
-export type EcosystemDiagramName = 'backend-for-frontend';
+export type EcosystemDiagramName = 'backend-for-frontend' | 'generic-oidc-provider';
 
 /**
  * A diagram drawn by a component of its own. Boxes and arrows don't fit the
@@ -397,7 +406,7 @@ export interface EcosystemEntry {
   /**
    * The sample in the `thunder-id/samples` repository whose released zip the
    * page offers for download, as `<category>/<name>` (e.g.
-   * `integrations/flutter-app-auth`). Omit to offer the SDK quickstart sample
+   * `integrations/app-auth-flutter`). Omit to offer the SDK quickstart sample
    * released under this entry's id instead.
    */
   sample?: string;

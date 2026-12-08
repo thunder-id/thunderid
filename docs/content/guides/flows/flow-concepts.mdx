@@ -160,7 +160,7 @@ Every flow response, and every entry of the `GET /flows` list, carries `ouId`.
 
 ### Create a Flow Through the API
 
-Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the organization unit's `id` from `GET /organization-units`.
+Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the organization unit's `id` from `GET /organization-units`. On the control plane, also set `projectId` to the project the flow belongs to. Get the project's `id` from `GET /projects`.
 
 ```json
 {
@@ -168,6 +168,7 @@ Send `ouId` in the body of `POST /flows`, next to the other flow fields. Get the
   "name": "My Sign-In Flow",
   "flowType": "AUTHENTICATION",
   "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
   "nodes": [ ... ]
 }
 ```
@@ -176,7 +177,7 @@ On a data plane, a create request with neither `ouId` nor `projectId` fails with
 
 ### Scope a Flow to a Project
 
-Every project on the control plane includes the system organization unit, and a flow in a project is placed there or in one of the project's own organization units. When you manage flows through the REST API or the MCP server on the control plane, pass a project ID to work within a project.
+Every project on the control plane includes the system organization unit, and a flow in a project is placed there or in one of the project's own organization units. When you manage flows through the REST API or the MCP server on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
 
 - **Create**: set `projectId` in the body of `POST /flows`. The control plane requires it, so a request without `projectId` fails with `FLM-1047`, even when it names an organization unit. Without `ouId`, the flow belongs to the system organization unit. With `ouId`, that organization unit must be the system organization unit or an organization unit of the project.
 - **Update**: a `PUT /flows/{flowId}` without `projectId`, or with the current one, keeps the flow in its project without checking the project again. A different `projectId` moves the flow to that project, after the same organization unit check.

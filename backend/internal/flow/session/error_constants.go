@@ -17,10 +17,13 @@ var (
 	// errSessionContextTooLarge is returned when a serialized session context exceeds
 	// MaxSessionContextBytes. The bounded snapshot keeps the sibling row small.
 	errSessionContextTooLarge = errors.New("session context exceeds maximum size")
+
+	// errNilEventBus is returned by Initialize when it is given no event bus to audit on.
+	errNilEventBus = errors.New("the session service needs an event bus")
 )
 
 var (
-	// ErrorInvalidListFilter is returned unless exactly one of userId and appId is given.
+	// ErrorInvalidListFilter is returned unless exactly one of userId, agentId and appId is given.
 	ErrorInvalidListFilter = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "SSM-1001",
@@ -30,7 +33,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.sessionmgt.invalid_filter_description",
-			DefaultValue: "Exactly one of the userId or appId query parameters is required",
+			DefaultValue: "Exactly one of the userId, agentId or appId query parameters is required",
 		},
 	}
 
@@ -59,6 +62,65 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.sessionmgt.invalid_offset_description",
 			DefaultValue: "The offset parameter must be a non-negative integer",
+		},
+	}
+
+	// errorInvalidRevokeFilter is returned when revoking a subject's sessions unless exactly one of userId and
+	// agentId is given.
+	errorInvalidRevokeFilter = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "SSM-1004",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.invalid_revoke_filter",
+			DefaultValue: "Invalid session filter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.invalid_revoke_filter_description",
+			DefaultValue: "Exactly one of the userId or agentId query parameters is required",
+		},
+	}
+
+	// ErrorInvalidExcludeCurrent is returned when excludeCurrent is not true or false.
+	ErrorInvalidExcludeCurrent = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "SSM-1005",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.invalid_exclude_current",
+			DefaultValue: "Invalid excludeCurrent parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.invalid_exclude_current_description",
+			DefaultValue: "The excludeCurrent parameter must be true or false",
+		},
+	}
+
+	// ErrorCurrentSessionUnknown is returned when excludeCurrent is true but the caller's access token
+	// does not identify the session it was issued in.
+	ErrorCurrentSessionUnknown = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "SSM-1006",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.current_session_unknown",
+			DefaultValue: "Current session unknown",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.current_session_unknown_description",
+			DefaultValue: "The access token does not identify the current session, so it cannot be kept",
+		},
+	}
+
+	// ErrorDelegatedTokenNotAllowed is returned when a delegated token, issued to a client acting for the user,
+	// tries to revoke the user's sessions.
+	ErrorDelegatedTokenNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "SSM-1007",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.delegated_token_not_allowed",
+			DefaultValue: "Delegated token not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.sessionmgt.delegated_token_not_allowed_description",
+			DefaultValue: "A token issued to a client acting for the user cannot revoke the user's sessions",
 		},
 	}
 )

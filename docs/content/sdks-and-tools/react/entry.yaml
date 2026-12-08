@@ -19,9 +19,9 @@ docs:
 links:
   github: https://github.com/thunder-id/javascript-sdks
   package: https://www.npmjs.com/package/@thunderid/react
-  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/react
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-react
 # Offers the quickstart's released zip at the top of the page, from the samples repo releases.
-sample: quickstarts/react
+sample: quickstarts/quickstart-react
 apiReference:
   source: typedoc
 
@@ -188,8 +188,9 @@ sections:
         description: Client ID of your application
       - name: baseUrl
         type: string
-        tag: required
-        description: The base URL of the {{ProductName}} instance (e.g., `https://localhost:8090`)
+        tag: optional
+        description: The base URL of the {{ProductName}} instance (e.g., `https://localhost:8090`). Required unless `endpoints.wellKnown`
+          names the provider's discovery document.
       - name: clientSecret
         type: string
         tag: optional
@@ -1468,7 +1469,7 @@ guides:
       - cells:
         - Where tokens live
         - Browser sessionStorage
-        - The BFF. The browser gets an access token only if the app asks for one
+        - The BFF. The browser gets an access token only if the BFF turns on `POST /token`
       - cells:
         - Single logout
         - Not supported
@@ -1521,9 +1522,11 @@ guides:
             THUNDERID_CLIENT_ID=<your-client-id>
             THUNDERID_CLIENT_SECRET=<your-client-secret>
             APP_URL=http://localhost:5173
-      - title: Mount the SDK and receive back-channel logout
-        description: Mount `thunderID()` under `/api/auth` and add the back-channel logout route. The SDK stores the
-          tokens on the server and sets the `HttpOnly` session cookie. Start the server with
+      - title: Mount the SDK and the BFF endpoints
+        description: Mount `cookieParser()`, then `thunderID()`, then `thunderIDBff()`. `thunderIDBff()` serves every
+          endpoint the React SDK calls under `/api/auth`, including back-channel logout, and passes other requests on.
+          The SDK keeps the tokens in its `storage` on the server, process memory unless you configure one, and sets the `HttpOnly` session cookie. In production the cookie is
+          `Secure` and named with the `__Host-Http-` prefix, so serve the app over HTTPS. Start the server with
           `node --env-file=.env index.mjs`.
         code:
           file: server/index.mjs
@@ -1531,31 +1534,27 @@ guides:
           content: |-
             import express from 'express'
             import cookieParser from 'cookie-parser'
-            import { thunderID, handleBackchannelLogout } from '@thunderid/express'
+            import { thunderID, thunderIDBff } from '@thunderid/express'
 
             const appUrl = process.env.APP_URL
 
             const app = express()
             app.use(cookieParser())
 
-            const auth = express.Router()
-            app.use('/api/auth', auth)
-
-            auth.use(
+            app.use(
               thunderID({
                 baseUrl: process.env.THUNDERID_BASE_URL,
                 clientId: process.env.THUNDERID_CLIENT_ID,
                 clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                // Must be the BFF's callback endpoint on the app's origin.
                 afterSignInUrl: `${appUrl}/api/auth/callback`,
                 afterSignOutUrl: appUrl,
-                sessionCookie: { httpOnly: true, sameSite: 'lax' },
+                sessionCookie: { httpOnly: true },
               }),
             )
 
-            // ThunderID posts a logout token here when the user's session ends elsewhere.
-            auth.post('/backchannel-logout', handleBackchannelLogout())
-
-            // Add the endpoints the React SDK calls. See "Endpoints the React SDK calls".
+            // Serves the endpoints under /api/auth, including the back-channel logout {{ProductName}} posts to.
+            app.use(thunderIDBff())
 
             app.listen(3001)
 
@@ -1601,9 +1600,13 @@ guides:
     - type: table
       id: endpoints
       title: Endpoints the React SDK calls
-      intro: 'The BFF serves these under /api/auth. The SDK sends the header X-Requested-With: XMLHttpRequest on every
-        request it makes with fetch. Reject requests without it, except the sign-in redirects, so a page on another site
-        cannot use the session cookie.'
+      intro: 'thunderIDBff() serves these under /api/auth. The SDK sends the header X-Requested-With: XMLHttpRequest
+        on every request it makes with fetch. The BFF answers 403 to a request without it, to one whose Sec-Fetch-Site
+        is neither same-origin nor none, and to a state-changing request whose Origin is not the app''s origin. The
+        sign-in redirects, back-channel logout, and GET /proxy/flow/meta are exempt. A request without Sec-Fetch-Site
+        or Origin is not refused for that alone, but still needs the header. So a page on another site cannot use the
+        session cookie. Every response carries Cache-Control: no-store, and none carries a token except
+        POST /token.'
       showHeader: true
       columns:
       - label: Endpoint
@@ -1613,17 +1616,22 @@ guides:
       rows:
       - cells: [GET /signin, Starts sign-in. The browser navigates here]
       - cells: [GET /callback, The redirect URI. Exchanges the code and sets the session cookie]
-      - cells: [GET /session, Returns the signed-in user]
-      - cells: [GET /checksession, Tells the app whether the session is still live. Must not refresh the session]
-      - cells: [POST /refresh, Refreshes the access token on the server]
+      - cells: [GET /session, 'Returns the signed-in user, when the access token expires (expiresAt), and the granted
+            scope. Refreshes an expired access token when it can']
+      - cells: [GET /checksession, Tells the app whether the session is still live. Does not refresh the session]
+      - cells: [POST /refresh, 'Refreshes the access token on the server. Answers 401 with login_required when it
+            cannot, and the session is over']
       - cells: [POST /signout, Ends the session and returns the end-session URL]
-      - cells: [POST /token, Returns an access token for APIs the app calls directly. Leave it out if the app sends every
-            call through the proxy]
+      - cells: [POST /token, 'Returns an access token for APIs the app calls directly. Off unless you pass
+            thunderIDBff({exposeAccessToken: true}), and answers 404 otherwise. Never returns the refresh token']
       - cells: [POST /switch, 'Switches the session to another organization unit. The SDK sends the unit as ?ouId=<id>
             and as the JSON body {"ouId": "<id>"}, then reads /session again. To refuse, answer with an OAuth error in a
             JSON body. On 401, or an error that means the user has to sign in, such as interaction_required, the browser
             goes to /signin with ouId. Set its path with endpoints.backend.ouSwitch']
-      - cells: ['ALL /proxy/*', Forwards API calls with the access token]
+      - cells: [POST /backchannel-logout, 'Receives the logout token {{ProductName}} posts when the user''s session
+            ends elsewhere, and ends the matching session']
+      - cells: ['ALL /proxy/*', 'Forwards API calls with the access token, to the {{ProductName}} base URL unless you set
+            apiBaseUrl. A 401 from the API passes through and does not sign the user out']
 
     - type: steps
       id: try-single-logout
@@ -1651,13 +1659,205 @@ guides:
       title: Beyond this guide
       items:
       - label: React and Express BFF sample
-        href: https://github.com/thunder-id/samples/tree/main/patterns/react-express-bff
+        href: https://github.com/thunder-id/samples/tree/main/patterns/bff-react-express
       - label: Express SDK
         href: /sdks-and-tools/express
       - label: Back-channel logout
         href: /docs/next/guides/protocols/oauth-oidc/backchannel-logout
       - label: Next.js SDK
         href: /sdks-and-tools/nextjs
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a React application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the React SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Built from the ID token's claims.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - SignUpButton
+        - Starts the app-native sign-up flow unless you set signUpUrl to the provider's own sign-up page.
+      - cells:
+        - App-native SignIn, SignUp and recovery components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+      - cells:
+        - Sign-in page branding and flow metadata
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it the session never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint the SDK clears the local session and starts a new sign-in redirect.
+      - cells:
+        - CORS
+        - The SDK calls the discovery, token and JWKS endpoints from the browser, so the provider must allow your application's
+          origin on them, naming it in Access-Control-Allow-Origin rather than `*`, because the requests carry credentials.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select React.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://app.localhost:5173.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Choreo Identity & Access Management does not answer cross-origin requests from localhost, so the browser blocks
+          the SDK's calls from http://localhost:5173. Open your app at http://app.localhost:5173 instead. Browsers send any
+          .localhost name to your own machine.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/react
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/react
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/react
+      - title: Configure the provider component
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From `@thunderid/react` 1.33.0, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Set `clientId` to the client ID you copied. The two preferences stop the SDK
+          from calling the {{ProductName}} flow metadata endpoint on load and the user profile endpoint after sign-in.
+        code:
+          file: src/main.tsx
+          lang: tsx
+          content: |-
+            import {StrictMode} from 'react'
+            import {createRoot} from 'react-dom/client'
+            import {ThunderIDProvider} from '@thunderid/react'
+            import App from './App'
+
+            createRoot(document.getElementById('root')!).render(
+              <StrictMode>
+                <ThunderIDProvider
+                  clientId="<your-client-id>"
+                  afterSignInUrl="http://app.localhost:5173"
+                  afterSignOutUrl="http://app.localhost:5173"
+                  scopes={['openid', 'profile', 'email']}
+                  endpoints={{wellKnown: 'https://idp.example.com/.well-known/openid-configuration'}}
+                  preferences={{resolveFromMeta: false, user: {fetchUserProfile: false}}}
+                >
+                  <App />
+                </ThunderIDProvider>
+              </StrictMode>,
+            )
+        note: Choreo Identity & Access Management serves both endpoints, but the SDK calls them under baseUrl. To use them,
+          also set baseUrl to the provider's root URL, such as https://idp.example.com, and leave these preferences
+          at their defaults. Keep them off for any other provider, and whenever baseUrl is not set.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: tsx
+            content: <ThunderIDProvider baseUrl="https://idp.example.com" clientId="<your-client-id>">
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
+      - title: Add sign-in and sign-out
+        description: '`SignInButton` redirects to the provider. The SDK exchanges the authorization code when the provider
+          redirects back to `afterSignInUrl`.'
+        code:
+          file: src/App.tsx
+          lang: tsx
+          content: |-
+            import {SignedIn, SignedOut, SignInButton, SignOutButton, useThunderID} from '@thunderid/react'
+
+            export default function App() {
+              const {user} = useThunderID()
+
+              return (
+                <>
+                  <SignedOut>
+                    <SignInButton>Sign in</SignInButton>
+                  </SignedOut>
+                  <SignedIn>
+                    <p>Signed in as {user?.email ?? user?.preferred_username}</p>
+                    <SignOutButton>Sign out</SignOutButton>
+                  </SignedIn>
+                </>
+              )
+            }
+        note: The user object holds the ID token's claims without sub. Read sub from getDecodedIdToken().
 
 rail:
   statsTitle: Package

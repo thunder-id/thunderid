@@ -345,6 +345,7 @@ const translations = {
     // Header
     'header.notifications': 'Coming soon',
     'header.openNotifications': 'Open notifications',
+    'header.home': 'Home',
     'header.project': 'Project',
     'header.changesBehind_one': '{{count}} change behind',
     'header.changesBehind_other': '{{count}} changes behind',
@@ -698,7 +699,7 @@ const translations = {
     title: 'Users',
     administratorsTitle: 'Administrators',
     administratorsNotice:
-      "Administrators sign in to this console to manage the configuration and deploy it. This list also shows the users of each project, which a deploy of the project carries to its gateways. Users added in a gateway's admin portal are managed there.",
+      "Administrators sign in to this console to manage the configuration and deploy it. The users of a project are listed in that project, and a deploy of the project carries them to its gateways. Users added in a gateway's admin portal are managed there.",
     subtitle: 'Manage users, roles, and permissions across your organization',
     addUser: 'Add user',
     inviteUser: 'Invite user',
@@ -881,6 +882,9 @@ const translations = {
     'listing.error': 'Failed to load users',
     'manageUser.loadError': 'Failed to load user information',
     'manageUser.notFound': 'User not found',
+
+    // Sessions
+    'manageUser.tabs.sessions': 'Sessions',
 
     // Roles
     'manageUser.tabs.roles': 'Roles',
@@ -1395,6 +1399,7 @@ const translations = {
     'edit.page.tabs.access': 'Access',
     'edit.page.tabs.flows': 'Flows',
     'edit.page.tabs.tokens': 'Tokens',
+    'edit.page.tabs.sessions': 'Sessions',
     'edit.page.tabs.advanced': 'Advanced',
     'edit.page.unsavedChanges': 'You have unsaved changes',
     'edit.page.unsavedChangesInvalid': 'Before saving, {{issues}}.',
@@ -2014,6 +2019,10 @@ const translations = {
     'switch.losesAssignmentsOff':
       'Assignments are turned off for some organization units this drops. Any of them granted again can assign {{resource}}, and only a resource file or the API can turn assignments off again.',
     'switch.notYet': 'Nothing is removed until you save. Until then, Reset brings everything back.',
+    'switch.revokesEverywhere':
+      'When you save, the tokens issued for {{resource}} in every organization unit it reached are revoked.',
+    'switch.revokesOnReplace':
+      'Saving this replaces the sharing policy, so the tokens issued for {{resource}} in every organization unit it reached are revoked, including the ones this choice reaches again.',
     'switch.title': 'Switch to {{choice}}?',
     'switch.titleChangeScope': 'Change the scope?',
     'switch.titleOwner': 'Stop sharing {{resource}}?',
@@ -2306,6 +2315,8 @@ const translations = {
       'A user share mandates this role in one of these organization units. Remove the role from that share, then stop sharing it with the unit.',
     'errors.ROL-1039':
       'A user share still mandates this role. Remove the role from the user shares that mandate it, then delete it again.',
+    'errors.ROL-1047':
+      "One or more permissions belong to a resource server this role's organization unit doesn't own and that isn't shared with it. Share the resource server with the organization unit first.",
 
     // Organization Access
     'organizationAccess.title': 'Where {{resource}} is available',
@@ -2698,12 +2709,12 @@ const translations = {
     'attributeMapping.sync.attributes.hint.no_sync':
       "The provider's attributes are stored when a sign-in creates the account, and are not updated after.",
     'attributeMapping.sync.attributes.hint.session_only':
-      "The account stores only the required attributes and the values the user enters. The provider's other attributes apply to the session.",
+      'The account stores only the required attributes and the values the user enters. The other attributes in the attribute mappings apply to the session.',
     'attributeMapping.sync.groupsAndRoles.label': 'Groups and roles sync',
     'attributeMapping.sync.groupsAndRoles.hint.no_sync':
       'The groups and roles the authorization mapping resolves are assigned when a sign-in creates the account, and are not updated after.',
     'attributeMapping.sync.groupsAndRoles.hint.override_all':
-      "Returning sign-ins match the account's direct groups and roles to the authorization mapping, removing unmapped ones of each type the mapping targets. Protected assignments are kept.",
+      "Returning sign-ins match the account's direct groups and roles to the authorization mapping, removing unmapped ones of each type the mapping targets. Group memberships and role assignments set by a control plane, group memberships set by a resource file, and roles a sharing policy mandates are kept.",
     'attributeMapping.sync.groupsAndRoles.hint.session_only':
       'The groups and roles the authorization mapping resolves apply to the session and are not assigned to the account.',
     'attributeMapping.sync.mode.no_sync': 'No sync',
@@ -3689,6 +3700,7 @@ const translations = {
     'edit.page.tabs.flows': 'Flows',
     'edit.page.tabs.customization': 'Customization',
     'edit.page.tabs.token': 'Token',
+    'edit.page.tabs.sessions': 'Sessions',
     'edit.page.tabs.organizationAccess': 'Organization Access',
     'edit.organizationAccess.save.error': 'Failed to update organization access. Please try again.',
     'organizationAccess.title': 'Where {{resource}} is available',
@@ -4864,6 +4876,11 @@ const translations = {
     'core.executions.invite.mode.placeholder': 'Select a mode',
     'core.executions.invite.mode.generate': 'Generate',
     'core.executions.invite.mode.verify': 'Verify',
+    'core.executions.invite.exposeInviteLink.label': 'Include the invite link in the flow response',
+    'core.executions.invite.exposeInviteLink.hint':
+      "Adds the link to the flow's API response, so the application that runs the flow can share it instead of an email or SMS.",
+    'core.executions.invite.exposeInviteLink.warning':
+      'Anyone with the link can continue the flow. Turn this on only when the application that runs the flow is meant to have it, and not when the link confirms an email address or phone number.',
 
     // Email executor
     'core.executions.email.description': 'Configure the email executor settings.',
@@ -4953,7 +4970,7 @@ const translations = {
     'core.executions.provisioning.assignRole.noneExist': 'No roles exist. Create one, then select it here.',
     'core.executions.provisioning.assignRole.loadError': 'Failed to load roles.',
     'core.executions.provisioning.federatedOverrideWarning':
-      "With Override all sync, a later federated sign-in removes groups assigned here that the connection's authorization mapping doesn't resolve when it has a group target, and roles when it has a role target.",
+      'A later sign-in through a connection set to Override all can remove the groups and roles assigned here.',
 
     // Session sign out executor
     'core.executions.sessionSignOut.description': 'Configure the session sign out executor settings.',
@@ -6369,6 +6386,7 @@ const translations = {
     'listing.columns.actions': 'Actions',
     'listing.actions.more': 'More actions',
     'listing.systemResourceServer': 'System resource server',
+    'listing.sharedResourceServer': 'Shared resource server',
     'listing.default': 'Default',
     'listing.error': 'Failed to load resource servers',
     'actions.setAsDefault': 'Set as default',
@@ -6489,7 +6507,9 @@ const translations = {
     'create.submit': 'Create resource server',
     'create.submitMcp': 'Create MCP server',
     'edit.tab.resources': 'Resources',
+    'edit.tab.organizationAccess': 'Organization Access',
     'edit.tab.advanced': 'Advanced',
+    'edit.organizationAccess.saveError': 'Failed to update organization access. Please try again.',
     'edit.defaultBadge': 'Default resource server',
     'edit.defaultBadgeManaged': 'Managed by server configuration.',
     'edit.back': 'Back to resource servers',
@@ -6497,6 +6517,7 @@ const translations = {
     'edit.errorTitle': 'Failed to load resource server',
     'edit.notFound': 'Resource server not found.',
     'edit.systemResourceServer': 'System',
+    'edit.sharedResourceServer': 'Shared',
     'edit.tabs': 'Resource server settings',
     'edit.noDescription': 'No description',
     'edit.descriptionPlaceholder': 'Add a description',
@@ -6531,6 +6552,8 @@ const translations = {
     'edit.dangerZone.deleteServerMcp': 'Delete MCP server',
     'tree.title': 'Resource hierarchy',
     'detail.identifierRequired': 'Identifier is required.',
+    'detail.sharedReadOnlyWarning':
+      'This resource server is shared with this organization unit and cannot be modified here.',
     'tree.add': 'Add',
     'tree.addResource.title': 'Add resource',
     'tree.addServerAction': 'Add server-level action',
@@ -6558,6 +6581,7 @@ const translations = {
     'permissionCatalog.loadServersError': 'Failed to load resource servers.',
     'permissionCatalog.serverNotFound': 'Resource server not found',
     'permissionCatalog.serverUnavailable': 'Unavailable',
+    'permissionCatalog.shared': 'Shared',
     'create.separator.hierarchyLabel': 'Use hierarchy-aware matching',
     'create.separator.hierarchyHint':
       'When enabled, granting a permission also grants its descendants, including permissions added later.',
@@ -6601,6 +6625,30 @@ const translations = {
     'errors.RES-1023': 'A resource server with the specified ID already exists.',
     'errors.RES-1024':
       'An MCP server identifier must be an http or https URL with no fragment, such as https://mcp.example.com/mcp.',
+    'errors.RES-1028': 'This resource server was deployed by the control plane and can only be changed there.',
+    'errors.RES-1029':
+      'This organization access change is not allowed. An organization unit may have moved since you opened the resource server. Reset to load the latest, then try again.',
+    'errors.RES-1030':
+      'This organization access no longer exists. It may have been removed already. Reset to load the latest.',
+    'errors.RES-1031':
+      "This resource server's organization access was already set by a change made elsewhere. Reset to load it, then redo your change.",
+    'errors.RES-1032':
+      "Someone else changed this resource server's organization access while you were editing. Reset to load the latest, then redo your change.",
+    'errors.RES-1033': "This organization access is declared in a resource file and can't be changed here.",
+    'errors.RES-1036':
+      'Access for every organization unit, or for every other tree, can only be set in a resource file or by importing.',
+    'errors.RES-1037':
+      'This resource server is available in other organization units. Remove its organization access before moving it to another organization unit or project.',
+    'errors.RES-1038':
+      'Sharing only part of a resource server is not supported. Share the whole resource server instead.',
+    'errors.RES-1039':
+      'Roles of an organization unit this change removes still use permissions of this resource server. Remove those permissions from the roles first.',
+
+    // Organization Access
+    'organizationAccess.title': 'Where {{resource}} is available',
+    'organizationAccess.description':
+      '{{resource}} and all of its permissions are available in the organization units selected here.',
+    'organizationAccess.ownerOnly': "{{resource}} isn't available in any other organization unit.",
   },
 
   // ============================================================================
@@ -7089,6 +7137,14 @@ const translations = {
     'form.format.label': 'Format',
     'form.format.sdJwt': 'SD-JWT VC (dc+sd-jwt)',
     'form.format.hint': 'Only SD-JWT VC is currently supported.',
+    'form.signIn.allow': 'Allow sign-in using this definition',
+    'form.signIn.subjectClaim.label': 'Subject claim',
+    'form.signIn.subjectClaim.placeholder': 'Select a claim',
+    'form.signIn.subjectClaim.hint': 'A claim that identifies the holder. Mandatory claims only.',
+    'form.signIn.subjectClaim.required': 'Pick a subject claim.',
+    'form.signIn.subjectClaim.notMandatory': 'Must be a mandatory claim.',
+    'form.signIn.claimChanged': 'Returning holders will sign in as new users.',
+    'form.signIn.turnedOff': 'Sign-in flows using this definition will stop working.',
     'form.dangerZone.title': 'Danger zone',
     'form.dangerZone.description': 'Irreversible actions for this presentation definition.',
     'form.dangerZone.delete': 'Delete presentation definition',
@@ -7098,15 +7154,14 @@ const translations = {
 
     // Form - Issuer Trust tab
     'form.issuerTrust.title': 'Issuer trust',
-    'form.issuerTrust.description': 'Control which credential issuers are accepted for this presentation definition.',
-    'form.issuerTrust.enforce.label': 'Enforce trusted issuer',
-    'form.issuerTrust.enforce.hint':
-      'When enabled, only credentials whose issuer certificate chain leads to one of the trusted issuer certificates are accepted.',
-    'form.issuerTrust.enforce.noCertificatesHint': 'Add a trusted issuer certificate before enforcing issuer trust.',
+    'form.issuerTrust.description':
+      'Only credentials whose issuer certificate chain leads to one of these certificates are accepted.',
     'form.issuerTrust.certificates.title': 'Trusted issuer certificates',
     'form.issuerTrust.certificates.hint':
       'Certificates of the issuers, or of the CAs that sign them, that this presentation definition trusts.',
-    'form.issuerTrust.certificates.empty': 'No trusted issuer certificates added yet.',
+    'form.issuerTrust.certificates.required': 'Add at least one trusted issuer certificate.',
+    'form.issuerTrust.certificates.missing':
+      'Add a trusted issuer certificate under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
     'form.issuerTrust.certificates.add': 'Add certificate',
     'form.issuerTrust.certificates.unsaved': 'Unsaved',
     'form.issuerTrust.certificates.remove': 'Remove certificate {{name}}',
@@ -7154,6 +7209,8 @@ const translations = {
     'create.steps.organizationUnit': 'Organization unit',
     'create.steps.details': 'Type',
     'create.steps.claims': 'Claims',
+    'create.steps.trustedIssuers': 'Trusted issuers',
+    'create.trustedIssuers.title': 'Which issuers do you trust?',
     'create.organizationUnit.title': 'Where should this verifiable presentation belong?',
     'create.organizationUnit.subtitle':
       "Choose the organization unit that will own this verifiable presentation. You can't change this once created.",
@@ -7198,7 +7255,7 @@ const translations = {
     'errors.VP-2013': 'The trusted issuer certificate "{{name}}" is not a valid PEM-encoded X.509 certificate.',
     'errors.VP-2014': 'The trusted issuer certificate "{{name}}" has expired.',
     'errors.VP-2015': 'A presentation definition supports at most {{max}} trusted issuer certificates.',
-    'errors.VP-2016': 'Add at least one trusted issuer certificate before enforcing issuer trust.',
+    'errors.VP-2016': 'Add at least one trusted issuer certificate.',
     'errors.EUDI-1002': 'This verification request is no longer active. Start a new verification.',
     'errors.EUDI-1004': 'This presentation definition is not registered for verification.',
   },
@@ -7353,10 +7410,10 @@ const translations = {
       'This action cannot be undone. A project can be deleted only once it has no applications or agents.',
     'delete.success': 'Project deleted',
     'delete.error': 'Failed to delete the project. Please try again.',
-    'switcher.label': 'Project',
     'switcher.select': 'Select project',
     'switcher.create': 'Create a Project',
     'switcher.clear': 'Clear project selection',
+    'switcher.loadError': 'Could not load the projects.',
   },
 
   // ============================================================================
@@ -7455,6 +7512,7 @@ const translations = {
     'errors.GTW-1016': 'This gateway holds no earlier version to revert to.',
     'errors.GTW-1017':
       'This gateway is missing variables or secrets the version needs. Set them on the gateway, then try again.',
+    'errors.GTW-1017.details': 'This gateway lacks {{missing}}. Set what is missing on the gateway, then try again.',
     'errors.GTW-1018': 'The version was removed or replaced while it was deployed. Deploy a newer version.',
     'errors.GTW-1019': 'Another deploy to this gateway finished first. Check what it runs now, then try again.',
     'errors.GTW-1029': 'Another deploy to this gateway is running. Try again once it finishes.',
@@ -7477,6 +7535,93 @@ const translations = {
     'errors.VAR-1004': 'The gateway holds nothing by that name. It may have been deleted.',
     'errors.VAR-1008': 'A description can be at most 1000 characters.',
     'errors.VAR-1009': 'The gateway already holds something by that name.',
+  },
+
+  // ============================================================================
+  // Sessions namespace - SSO session management feature translations
+  // ============================================================================
+  sessions: {
+    'panel.title': 'Active sessions',
+    'panel.userDescription': 'Where this user is signed in.',
+    'panel.agentDescription': 'Where this agent is signed in as itself.',
+    'panel.appDescription': 'Sessions that signed in to this application.',
+    'panel.loadError': 'Failed to load sessions',
+    'panel.empty': 'No active sessions',
+    'panel.loading': 'Loading sessions',
+    'panel.forbidden': "You don't have permission to view these sessions.",
+    'panel.rowsPerPage': 'Rows per page:',
+    'panel.displayedRows': '{{from}}–{{to}} of {{count}}',
+    'item.lastActive': 'Last active {{time}}',
+    'item.userLastActive': '{{user}}, last active {{time}}',
+    'device.browserOnOs': '{{browser}} on {{os}}',
+    'device.unknown': 'Unknown device',
+    'details.user': 'User',
+    'details.agent': 'Agent',
+    'details.device': 'Device',
+    'details.osAndBrowser': 'OS and browser',
+    'details.participants': 'Participants',
+    'details.noParticipants': 'None',
+    'participants.app': '{{name}} (application)',
+    'participants.agent': '{{name}} (agent)',
+    'participants.scrollLeft': 'Scroll participants left',
+    'participants.scrollRight': 'Scroll participants right',
+    'details.signedIn': 'Signed in',
+    'details.lastAuthenticated': 'Last entered credentials {{time}}',
+    'details.lastActive': 'Last active',
+    'details.creationIp': 'Signed in from {{ip}}',
+    'details.lastActiveIp': 'IP address',
+    'details.sessionEnds': 'Session ends',
+    'details.notRecorded': 'Not recorded',
+    'panel.revokeAll': 'Revoke all',
+    'item.revoke': 'Revoke session',
+    'revoke.confirm.sessionTitle': 'Revoke session',
+    'revoke.confirm.allTitle': 'Revoke all sessions',
+    'revoke.confirm.sessionMessage': 'The session on {{device}} ends, and its participants lose their access.',
+    'revoke.confirm.allMessage': 'Every session of the user ends, and the participants in them lose their access.',
+    'revoke.confirm.agentAllMessage':
+      'Every session of the agent ends, and the participants in them lose their access.',
+    'revoke.confirm.userSessionMessage':
+      "{{user}}'s session on {{device}} ends, and its participants lose their access.",
+    'revoke.confirm.ownSession':
+      "If this is the session you're using the Console with, the Console loses its access and you'll need to sign in again.",
+    'revoke.confirm.ownAll':
+      "These include the session you're using the Console with, so the Console loses its access and you'll need to sign in again.",
+    'revoke.confirm.disclaimer': "This can't be undone, though the user can sign in again.",
+    'revoke.confirm.agentDisclaimer': "This can't be undone, though the agent can sign in again.",
+    'revoke.confirm.submit': 'Revoke',
+    'revoke.confirm.submitAll': 'Revoke all',
+    'revoke.confirm.pending': 'Revoking...',
+    'revoke.error': 'Failed to revoke the session.',
+    'revoke.errorAll': 'Failed to revoke the sessions.',
+    'revoke.forbidden': "You don't have permission to revoke these sessions.",
+    'revoke.result.sessionTitle': 'Session revoked',
+    'revoke.result.allTitle_one': '{{count}} session revoked',
+    'revoke.result.allTitle_other': '{{count}} sessions revoked',
+    'revoke.result.nothingTitle': 'Nothing to revoke',
+    'revoke.result.alreadyEnded': 'This session had already ended.',
+    'revoke.result.noneLeft': 'There were no sessions left to revoke.',
+    'revoke.result.grouped': 'Grouped by participant',
+    'revoke.result.accessRevokedAll_one': 'Access revoked for the participant',
+    'revoke.result.accessRevokedAll_other': 'Access revoked for all {{count}} participants',
+    'revoke.result.accessRevokedSome': 'Access revoked for {{revoked}} of {{count}} participants',
+    'revoke.result.accessRevokedNone': "No participant's access was revoked",
+    'revoke.result.participants': 'Participants',
+    'revoke.result.inSessions_one': 'In {{count}} session',
+    'revoke.result.inSessions_other': 'In {{count}} sessions',
+    'revoke.result.accessNotRevoked': 'Access not revoked',
+    'revoke.result.requested': 'Sign-out request sent',
+    'revoke.result.notSupported': 'Not supported',
+    'revoke.result.failed': 'Sign-out request failed',
+    'revoke.result.withCount': '{{status}} ({{count}})',
+    'revoke.result.notSupportedHint':
+      "Doesn't accept sign-out requests. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentNotSupportedHint':
+      "Doesn't accept sign-out requests. It may keep the agent signed in until its own session ends.",
+    'revoke.result.failedHint':
+      "The sign-out request couldn't be sent. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentFailedHint':
+      "The sign-out request couldn't be sent. It may keep the agent signed in until its own session ends.",
+    'revoke.result.footnote': 'Each participant decides how to act on a sign-out request.',
   },
 
   // ============================================================================
@@ -7520,6 +7665,8 @@ const translations = {
     'applyPanel.submitConfirm_one': 'Deploy and remove {{count}}',
     'applyPanel.submitConfirm_other': 'Deploy and remove {{count}}',
     'applyPanel.nothingToDeploy': 'Nothing to deploy',
+    'applyPanel.tickToDeploy': 'Tick changes to deploy',
+    'applyPanel.tickToPromote': 'Tick changes to promote',
     'applyPanel.submitCount_one': 'Deploy {{count}} change to {{gateway}}',
     'applyPanel.submitCount_other': 'Deploy {{count}} changes to {{gateway}}',
     'applyPanel.title': 'Deploy {{label}}',
@@ -7680,6 +7827,14 @@ const translations = {
     'deployChanges.sharedProject': 'Shared resources',
     'deployChanges.sharedProjectNote':
       'These belong to no project, such as translations, branding and other flows. Tick what to bring.',
+    'deployChanges.sharedWaiting_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+    'deployChanges.sharedWaiting_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+    'deployChanges.sharedWaitingPromote_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to promote it.',
+    'deployChanges.sharedWaitingPromote_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to promote them.',
     'deployChanges.otherProjects': 'Other projects',
     'deployChanges.otherProjectsNote': 'Each project promotes its own, so these stay as they are.',
     'diff.hide': 'Hide changes',

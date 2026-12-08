@@ -297,7 +297,8 @@ components:
       description: >
         The deployment's management API key, whose SHA-256 digest is configured as
         `server.security.management_api_key_hash`. It opens the managed import, the plain import, and the
-        variable and secret stores. Only the managed import marks what it writes as read only.
+        variable and secret stores. Only the managed import marks what it writes as read only, and the
+        managed import and the variable and secret stores answer nothing but this key.
     OAuth2:
       type: oauth2
       flows:
@@ -391,7 +392,9 @@ components:
           description: >
             Sharing policies the content no longer carries for the resources it writes. Each is
             removed once its resource is written, a flow's just before it is written. A policy left
-            out of a document is never removed otherwise.
+            out of a document is never removed otherwise. Removing a policy, or narrowing one the
+            document carries, revokes what was issued in the organization units a user, application,
+            or role loses, as the sharing policies API does.
           items:
             type: object
             required: [resourceType, id]
@@ -665,3 +668,8 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string

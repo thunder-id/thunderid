@@ -13,7 +13,7 @@ import {ArrowLeftRight, Boxes, Building2, Clock, FileCode, Hexagon, KeyRound, Lo
 
 Use this guide to build a React application for a business-to-business (B2B) product with `@thunderid/react`.
 
-<SdkQuickstartDownload packageId="react" sample="quickstarts/react-b2b" icon={<ReactLogo size={22} />} promptFlow="redirect-based" promptSection="connect-your-b2b-application" promptClientId="REACT_B2B_QUICKSTART" />
+<SdkQuickstartDownload packageId="react" sample="quickstarts/quickstart-react-b2b" icon={<ReactLogo size={22} />} promptFlow="redirect-based" promptSection="connect-your-b2b-application" promptClientId="REACT_B2B_QUICKSTART" />
 
 <TutorialHero>
 
@@ -52,7 +52,7 @@ child.
 1. Copy the resources:
 
     ```bash
-    npx degit thunder-id/samples/quickstarts/react-b2b/thunderid-config thunderid-config
+    npx degit thunder-id/samples/quickstarts/quickstart-react-b2b/thunderid-config thunderid-config
     ```
 
 2. Sign in to the Control Plane console at `https://localhost:8095/console`.
@@ -61,12 +61,17 @@ child.
     2. Upload `thunderid-config.yaml` as the configuration file.
     3. Upload `thunderid.env` as the environment variables file.
     4. Choose **Continue**, then **Import configuration**.
-4. Clear the project selection, choose **Configurations** in the sidebar, then **CORS**. Choose **Add origin**, enter
+4. Share the System resource server with the companies, so the admin role grants `org` in a company. Clear the
+   project selection, choose **Resource servers**, open **System**, and select the **Organization Access** tab. Choose
+   **Default and chosen organization units**, keep **All child organization units**, and choose **Save**.
+5. Clear the project selection, choose **Configurations** in the sidebar, then **CORS**. Choose **Add origin**, enter
    `http://localhost:5173`, and choose **Save changes**, so the browser lets the application call <ProductName />.
 
 :::note Deploy to the Data Plane
 The Control Plane deploys the imported resources to the Data Plane. If **Auto deploy** is off, open the Default
-project's **Deployment pipeline** and choose **Deploy**.
+project's **Deployment pipeline** and choose **Deploy**. The System resource server belongs to no project and is
+already on the Data Plane, so the deploy brings its new sharing only when you tick **System**. The deploy lists it
+under **What they need** or **Shared resources**.
 :::
 
 | Resource | Name | What it does |
@@ -420,7 +425,7 @@ See [Let Organization Admins Manage Teams](../../use-cases/b2b/journeys/delegate
     badge="Can't migrate?"
     points={['No rewrite of your React code', 'Single logout through the BFF']}
     links={[
-      {label: 'React and Express BFF sample', href: 'https://github.com/thunder-id/samples/tree/main/patterns/react-express-bff'},
+      {label: 'React and Express BFF sample', href: 'https://github.com/thunder-id/samples/tree/main/patterns/bff-react-express'},
       {label: 'How to set up a BFF', href: '/sdks-and-tools/react/guides/backend-for-frontend'},
     ]}
   >

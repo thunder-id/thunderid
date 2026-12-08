@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
@@ -156,6 +157,8 @@ func (s *deviceAuthService) InitiateDeviceAuthorization(
 	if err != nil {
 		return nil, err
 	}
+	// The user approves on another device, so the session records this client rather than that one.
+	client := session.ClientInfoFrom(ctx)
 	var record *DeviceAuthRequest
 	for attempts := 0; attempts < 5; attempts++ {
 		userCode, err := randomUserCode()
@@ -175,6 +178,8 @@ func (s *deviceAuthService) InitiateDeviceAuthorization(
 			Resources:                     effectiveResources,
 			State:                         DeviceStatePending,
 			PollInterval:                  interval,
+			ClientIP:                      client.IP,
+			ClientUserAgent:               client.UserAgent,
 			ExpiryTime:                    time.Now().Add(time.Duration(expiresIn) * time.Second),
 		}
 		if err = s.store.Add(ctx, record); err == nil {
@@ -237,6 +242,8 @@ func verifyUserCode(ctx context.Context, store DeviceAuthRequestStoreInterface,
 		ResourceServerIdentifier:      resourceServerIdentifier,
 		RequiredOptionalAttributes:    record.RequiredOptionalAttributes,
 		UserAttributesCacheTTLSeconds: record.UserAttributesCacheTTLSeconds,
+		ClientIP:                      record.ClientIP,
+		ClientUserAgent:               record.ClientUserAgent,
 	}, nil
 }
 
@@ -323,13 +330,20 @@ func (s *deviceAuthService) HandleCallback(ctx context.Context, requestID, asser
 	}
 	scopes := append(utils.ParseStringArray(record.StandardScopes, " "),
 		utils.ParseStringArray(claims.authorizedPermissions, " ")...)
+	binding, err := tokenservice.ResolveBinding(providers.GrantTypeDeviceCode,
+		tokenservice.SessionBinding{SessionID: claims.sessionID, TokenFamilyID: claims.tokenFamilyID})
+	if err != nil {
+		s.logger.Error(ctx, "Failed to resolve the Device Grant's binding", log.Error(err))
+		return deviceCallbackServerError()
+	}
 	if err := s.store.MarkApproved(ctx, record.RequestID, &DeviceApproval{
 		UserID:           claims.userID,
 		SubjectID:        claims.subjectID,
 		AuthorizedScopes: utils.StringifyStringArray(scopes, " "),
 		AttributeCacheID: claims.attributeCacheID,
 		CompletedACR:     claims.completedACR,
-		SessionID:        claims.sessionID,
+		SessionID:        binding.SessionID,
+		TokenFamilyID:    binding.TokenFamilyID,
 		AuthTime:         authTime,
 		SessionData:      oauth2utils.KeepDeviceSessions(scopes, sessionData),
 	}); err != nil {
@@ -381,15 +395,12 @@ func decodeDeviceAssertion(assertion string) (assertionClaims, time.Time, error)
 		return assertionClaims{}, time.Time{}, err
 	}
 	claims := assertionClaims{userID: base.UserID, subjectID: base.SubjectID, attributeCacheID: base.AttributeCacheID,
-		completedACR: base.CompletedACR}
+		completedACR: base.CompletedACR, sessionID: base.SessionID, tokenFamilyID: base.TokenFamilyID}
 	if value, ok := payload[oauth2const.ClaimAuthorizationRequestID].(string); ok {
 		claims.requestID = value
 	}
 	if value, ok := payload["authorized_permissions"].(string); ok {
 		claims.authorizedPermissions = value
-	}
-	if value, ok := payload[oauth2const.ClaimSessionID].(string); ok {
-		claims.sessionID = value
 	}
 	if value, ok := payload[flowcm.ClaimFlowErrorType].(string); ok {
 		claims.flowErrorType = value

@@ -82,4 +82,31 @@ export const UIMessages = {
       unsuspendBody: "This action will remove the suspension and restore the application's access.",
     },
   },
+  /** The Sessions tab on the details pages, and the dialog that revokes sessions and reports the result. */
+  sessions: {
+    tab: "Sessions",
+    agentDescription: "Where this agent is signed in as itself.",
+    empty: "No active sessions",
+    revokeSession: "Revoke session",
+    revokeAll: "Revoke all",
+    cancel: "Cancel",
+    done: "Done",
+    confirm: {
+      sessionTitle: "Revoke session",
+      allTitle: "Revoke all sessions",
+      revoke: "Revoke",
+      revokeAll: "Revoke all",
+      agentAllMessage: "Every session of the agent ends, and the participants in them lose their access.",
+      agentDisclaimer: "This can't be undone, though the agent can sign in again.",
+    },
+    result: {
+      sessionTitle: "Session revoked",
+      allTitle: (count: number) => `${count} sessions revoked`,
+      grouped: "Grouped by participant",
+      participants: "Participants",
+      accessRevokedForParticipant: "Access revoked for the participant",
+      inSessions: (count: number) => `In ${count} sessions`,
+      notSupported: "Not supported",
+    },
+  },
 } as const;

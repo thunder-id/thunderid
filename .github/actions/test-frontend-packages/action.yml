@@ -13,7 +13,7 @@ runs:
       shell: bash
       run: |
         corepack enable
-        corepack prepare pnpm@11.21.0 --activate
+        corepack prepare pnpm@12.25.1 --activate
         pnpm --version
 
     - name: 📦 Install Frontend Dependencies

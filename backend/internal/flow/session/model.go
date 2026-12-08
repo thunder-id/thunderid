@@ -9,6 +9,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/eventlistener"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // State represents the lifecycle state of a session.
@@ -33,7 +34,7 @@ const (
 	TypeDirect Type = "DIRECT"
 )
 
-// TerminationReason names the path that ended a session.
+// TerminationReason names the path that ended a session, or that removed a participant from one.
 type TerminationReason string
 
 const (
@@ -41,15 +42,55 @@ const (
 	TerminationReasonSignOut TerminationReason = "sign_out"
 	// TerminationReasonSubjectRevocation is an administrative termination of all the subject's sessions.
 	TerminationReasonSubjectRevocation TerminationReason = "subject_revocation"
+	// TerminationReasonSessionRevocation is a revocation of sessions through the session management API.
+	TerminationReasonSessionRevocation TerminationReason = "session_revocation"
+	// TerminationReasonApplicationRemoved is an application detached from every session it signed in to, which ends
+	// a session it leaves with no participant.
+	TerminationReasonApplicationRemoved TerminationReason = "application_removed"
 )
 
-// TerminatedSession describes a session the service has ended. Participants is captured before the
-// rows are deleted, so it is the only remaining record of which applications shared the session.
+// NotificationStatus is how a participating application was asked to sign the subject out when its session ended.
+type NotificationStatus string
+
+const (
+	// NotificationStatusRequested is a sign-out request queued for delivery to the application.
+	NotificationStatusRequested NotificationStatus = "requested"
+	// NotificationStatusNotSupported is an application that takes no sign-out request.
+	NotificationStatusNotSupported NotificationStatus = "not_supported"
+	// NotificationStatusFailed is a sign-out request that could not be queued for the application.
+	NotificationStatusFailed NotificationStatus = "failed"
+)
+
+// NotificationChannel names how an application is asked to sign the subject out.
+type NotificationChannel string
+
+// NotificationChannelBackchannelLogout is OpenID Connect Back-Channel Logout.
+const NotificationChannelBackchannelLogout NotificationChannel = "backchannel_logout"
+
+// credentialsStatus is what ending a session did to a participant's grants.
+type credentialsStatus string
+
+const (
+	// credentialsRevoked is a participant whose token family was revoked.
+	credentialsRevoked credentialsStatus = "revoked"
+	// credentialsNoneHeld is a participant that held no token family to revoke.
+	credentialsNoneHeld credentialsStatus = "none_held"
+)
+
+// TerminatedSession describes a session the service has ended. Participants are the rows the termination
+// deleted, so it is the only remaining record of which applications shared the session.
 type TerminatedSession struct {
 	SessionID    string
 	SubjectID    string
 	Participants []Participant
 	Reason       TerminationReason
+	// Bulk marks a session ended with others in one call, such as all of a subject's sessions. A listener that
+	// queues work for it holds what its queue has no room for rather than dropping it, so a call that ends more
+	// sessions than a queue holds loses none.
+	Bulk bool
+	// Notifications, when not nil, takes how each participating application was asked to sign the subject
+	// out. A listener records to it before it returns, never afterwards.
+	Notifications NotificationRecorderInterface
 }
 
 // TerminationListener is told about every terminated session after the terminating transaction
@@ -107,6 +148,11 @@ type Session struct {
 	State State
 	// Version is the optimistic-lock token, incremented on every successful update.
 	Version int
+}
+
+// live reports whether the session is active and neither of its deadlines has been reached at now.
+func (s *Session) live(now time.Time) bool {
+	return s.State == StateActive && !expired(s.IdleExpiresAt, now) && !expired(s.AbsoluteExpiresAt, now)
 }
 
 // idleSlide is one refresh of a session's idle deadline: where it moves the deadline, and the bounds a
@@ -205,34 +251,66 @@ type sessionPage struct {
 	TotalResults int
 }
 
-// participantResponse is an application that has joined a session under an organization unit. OUID is
-// omitted when the sign-in had none, and AppName and AppLogoURL when they can't be resolved.
+// endedSession is a session one termination removed, with the participants it had and how each participating
+// application was asked to sign the subject out.
+type endedSession struct {
+	sessionDetail
+	// familiesRevoked reports whether revoking the participants' token families stopped their tokens.
+	familiesRevoked bool
+	notifications   notifications
+}
+
+// notification is how one application was asked to sign the subject out.
+type notification struct {
+	status  NotificationStatus
+	channel NotificationChannel
+}
+
+// notifications holds, by application id, how the participants of one terminated session were asked to sign the
+// subject out. It implements NotificationRecorderInterface.
+type notifications map[string]notification
+
+// Record implements NotificationRecorderInterface.
+func (n notifications) Record(appID string, status NotificationStatus, channel NotificationChannel) {
+	n[appID] = notification{status: status, channel: channel}
+}
+
+// participantResponse is an application or an agent that has joined a session under an organization unit. OUID
+// is omitted when the sign-in had none, and Type, AppName and AppLogoURL when they can't be resolved. Credentials,
+// Notification and Channel are set only on the sessions a revocation returns, and Channel only when a sign-out
+// request was made.
 type participantResponse struct {
-	AppID         string `json:"appId"`
-	OUID          string `json:"ouId,omitempty"`
-	AppName       string `json:"appName,omitempty"`
-	AppLogoURL    string `json:"appLogoUrl,omitempty"`
-	FirstJoinedAt string `json:"firstJoinedAt"`
-	LastActiveAt  string `json:"lastActiveAt"`
+	AppID         string                   `json:"appId"`
+	OUID          string                   `json:"ouId,omitempty"`
+	Type          providers.EntityCategory `json:"type,omitempty"`
+	AppName       string                   `json:"appName,omitempty"`
+	AppLogoURL    string                   `json:"appLogoUrl,omitempty"`
+	FirstJoinedAt string                   `json:"firstJoinedAt"`
+	LastActiveAt  string                   `json:"lastActiveAt"`
+	Credentials   credentialsStatus        `json:"credentials,omitempty"`
+	Notification  NotificationStatus       `json:"notification,omitempty"`
+	Channel       NotificationChannel      `json:"channel,omitempty"`
 }
 
 // sessionResponse is the API view of a live session. It never carries the session handle, the
-// checkpoint contexts or the token family ids. UserDisplayName is omitted when it can't be resolved, and
-// IsCurrent is set only on the caller's own sessions.
+// checkpoint contexts or the token family ids. SubjectType and SubjectDisplayName are omitted when they can't be
+// resolved, and SubjectDisplayName on the caller's own sessions. IsCurrent is set only on the caller's own sessions.
 type sessionResponse struct {
-	ID                string                `json:"id"`
-	UserID            string                `json:"userId"`
-	UserDisplayName   string                `json:"userDisplayName,omitempty"`
-	UserAgent         string                `json:"userAgent,omitempty"`
-	CreationIP        string                `json:"creationIp,omitempty"`
-	LastActiveIP      string                `json:"lastActiveIp,omitempty"`
-	AuthenticatedAt   string                `json:"authenticatedAt"`
-	CreatedAt         string                `json:"createdAt"`
-	LastActiveAt      string                `json:"lastActiveAt"`
-	IdleExpiresAt     string                `json:"idleExpiresAt,omitempty"`
-	AbsoluteExpiresAt string                `json:"absoluteExpiresAt,omitempty"`
-	IsCurrent         *bool                 `json:"isCurrent,omitempty"`
-	Participants      []participantResponse `json:"participants"`
+	ID                 string                   `json:"id"`
+	Type               Type                     `json:"type"`
+	SubjectType        providers.EntityCategory `json:"subjectType,omitempty"`
+	SubjectID          string                   `json:"subjectId"`
+	SubjectDisplayName string                   `json:"subjectDisplayName,omitempty"`
+	UserAgent          string                   `json:"userAgent,omitempty"`
+	CreationIP         string                   `json:"creationIp,omitempty"`
+	LastActiveIP       string                   `json:"lastActiveIp,omitempty"`
+	AuthenticatedAt    string                   `json:"authenticatedAt"`
+	CreatedAt          string                   `json:"createdAt"`
+	LastActiveAt       string                   `json:"lastActiveAt"`
+	IdleExpiresAt      string                   `json:"idleExpiresAt,omitempty"`
+	AbsoluteExpiresAt  string                   `json:"absoluteExpiresAt,omitempty"`
+	IsCurrent          *bool                    `json:"isCurrent,omitempty"`
+	Participants       []participantResponse    `json:"participants"`
 }
 
 // sessionListResponse is the paginated body of GET /sessions and GET /users/me/sessions.
@@ -244,8 +322,31 @@ type sessionListResponse struct {
 	Links        []sysutils.Link   `json:"links"`
 }
 
-// appDisplay is the name and logo of a participating application, shown with the session.
-type appDisplay struct {
-	name    string
-	logoURL string
+// sessionRevocationResponse is the body of the DELETE /sessions and DELETE /users/me/sessions routes: the
+// sessions the call ended.
+type sessionRevocationResponse struct {
+	Sessions []sessionResponse `json:"sessions"`
+}
+
+// participantDisplay is a participant's category, name and logo, shown with the session.
+type participantDisplay struct {
+	category providers.EntityCategory
+	name     string
+	logoURL  string
+}
+
+// subjectDisplay is the type of a session's subject, a user or an agent, and its display name, shown with the
+// session.
+type subjectDisplay struct {
+	category providers.EntityCategory
+	name     string
+}
+
+// sessionFilter is the query parameter a session listing or revocation is filtered by: param names it and id is
+// its value.
+type sessionFilter struct {
+	param string
+	id    string
+	// category is the kind of subject a userId or agentId filter names, and empty for an appId filter.
+	category providers.EntityCategory
 }

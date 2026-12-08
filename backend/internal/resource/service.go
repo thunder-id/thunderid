@@ -8,7 +8,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -18,8 +20,10 @@ import (
 	flowcommon "github.com/thunder-id/thunderid/internal/flow/common"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
+	syscontext "github.com/thunder-id/thunderid/internal/system/context"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
@@ -61,6 +65,11 @@ type ResourceServiceInterface interface {
 	) (*providers.ResourceServer, *tidcommon.ServiceError)
 	GetResourceServer(ctx context.Context, id string) (*providers.ResourceServer, *tidcommon.ServiceError)
 	GetResourceServerList(ctx context.Context, limit, offset int) (*ResourceServerList, *tidcommon.ServiceError)
+	// GetOrganizationResourceServerList is the organization-view listing. On a deployment that serves
+	// projects, it leaves out the resource servers of a project unless includeAll is set.
+	GetOrganizationResourceServerList(
+		ctx context.Context, limit, offset int, includeAll bool,
+	) (*ResourceServerList, *tidcommon.ServiceError)
 	GetResourceServerListByOUID(
 		ctx context.Context, ouID string, limit, offset int,
 	) (*ResourceServerList, *tidcommon.ServiceError)
@@ -117,6 +126,16 @@ type ResourceServiceInterface interface {
 	ValidatePermissions(
 		ctx context.Context, resourceServerID string, permissions []string,
 	) ([]string, *tidcommon.ServiceError)
+	// IsResourceServerAvailableInOU reports whether the organization unit owns the resource server or a sharing
+	// policy of it reaches the unit.
+	IsResourceServerAvailableInOU(
+		ctx context.Context, resourceServerID, ouID string,
+	) (bool, *tidcommon.ServiceError)
+	// ValidatePermissionsInOU validates permissions the organization unit uses: it refuses a resource server the
+	// unit may not use, and otherwise returns the permissions the resource server does not define.
+	ValidatePermissionsInOU(
+		ctx context.Context, resourceServerID, ouID string, permissions []string,
+	) ([]string, *tidcommon.ServiceError)
 
 	// ResolveResourceServerOUHandle resolves ou_handle to an OU ID on the given resource server
 	// in-place. Called by the declarative loader validator so that file-based resource servers
@@ -124,6 +143,19 @@ type ResourceServiceInterface interface {
 	ResolveResourceServerOUHandle(
 		ctx context.Context, rs *providers.ResourceServer,
 	) *tidcommon.ServiceError
+
+	// Sharing policies decide which organization units a resource server is shared with.
+	CreateSharingPolicy(ctx context.Context, resourceServerID string, req sharing.PolicyRequest) (
+		sharing.Policy, *tidcommon.ServiceError)
+	GetSharingPolicy(ctx context.Context, resourceServerID, policyID string) (
+		sharing.Policy, *tidcommon.ServiceError)
+	ListSharingPolicies(ctx context.Context, resourceServerID string, limit, offset int) (
+		sharing.PolicyList, *tidcommon.ServiceError)
+	UpdateSharingPolicy(ctx context.Context, resourceServerID, policyID string, req sharing.PolicyRequest) (
+		sharing.Policy, *tidcommon.ServiceError)
+	DeleteSharingPolicy(ctx context.Context, resourceServerID, policyID string) *tidcommon.ServiceError
+	ResolveSharingOverlay(ctx context.Context, resourceServerID, ouID string) (
+		sharing.ResolvedOverlay, *tidcommon.ServiceError)
 
 	SetDependencyRegistry(r resourcedependency.Registry)
 	GetResourceDependencies(
@@ -146,6 +178,7 @@ type resourceService struct {
 	keepsReferences bool
 	bus             eventbus.EventBusInterface
 	authzService    sysauthz.SystemAuthorizationServiceInterface
+	sharingService  sharing.SharingServiceInterface
 	// systemFlows is nil where system flows are off.
 	systemFlows systemFlowProvider
 	// managed says which resource servers a control plane deployed, which stay read only here with their
@@ -291,8 +324,9 @@ func newResourceService(
 	projectValidator projectOUValidator,
 	bus eventbus.EventBusInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
+	sharingService sharing.SharingServiceInterface,
 	options ...Option,
-) (ResourceServiceInterface, error) {
+) (*resourceService, error) {
 	// Load default delimiter from config
 	defaultDelimiter := getDefaultDelimiter()
 	if err := validateDelimiter(defaultDelimiter); err != nil {
@@ -310,6 +344,7 @@ func newResourceService(
 		projectValidator:  projectValidator,
 		bus:               bus,
 		authzService:      authzService,
+		sharingService:    sharingService,
 	}
 	for _, option := range options {
 		option(service)
@@ -513,11 +548,49 @@ func (rs *resourceService) GetResourceServer(
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionReadResourceServer,
-		resourceServer.OUID); svcErr != nil {
+	ouID, svcErr := rs.readableInOU(ctx, resourceServer)
+	if svcErr != nil {
 		return nil, svcErr
 	}
+	if ouID != "" {
+		markSharedInOU(resourceServer, ouID)
+		return resourceServer, nil
+	}
+	// Read in its owning organization unit, as a shared resource server is read in the one it is shared with.
+	resourceServer.IsOwnedByOU = new(true)
 	return resourceServer, nil
+}
+
+// readableInOU checks the caller may read the resource server. A caller confined to an organization unit the
+// resource server is shared with reads it there: the unit is returned, and is empty for a read in the owner's unit.
+func (rs *resourceService) readableInOU(
+	ctx context.Context, resourceServer *providers.ResourceServer,
+) (string, *tidcommon.ServiceError) {
+	refusal := rs.checkResourceServerAccess(ctx, security.ActionReadResourceServer, resourceServer.OUID)
+	if refusal == nil {
+		return "", nil
+	}
+	ouID, svcErr := sharing.SharedIntoCallerOU(ctx, rs.authzService, rs.sharingService, &rs.logger,
+		ResourceServerSharingType, resourceServer.ID, resourceServer.OUID, refusal)
+	if svcErr != nil {
+		return "", svcErr
+	}
+	if ouID == "" {
+		return "", refusal
+	}
+	// A shared resource server is read in the caller's unit only by a caller who may read resource servers there.
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionReadResourceServer, ouID); svcErr != nil {
+		return "", svcErr
+	}
+	return ouID, nil
+}
+
+// markSharedInOU shows a resource server as an organization unit it is shared with sees it: under that unit, and
+// read only there.
+func markSharedInOU(resourceServer *providers.ResourceServer, ouID string) {
+	resourceServer.OUID = ouID
+	resourceServer.IsReadOnly = true
+	resourceServer.IsOwnedByOU = new(false)
 }
 
 // getResourceServer retrieves a resource server by its id without checking the caller.
@@ -567,19 +640,48 @@ func (rs *resourceService) GetResourceServerByIdentifier(
 func (rs *resourceService) GetResourceServerList(
 	ctx context.Context, limit, offset int,
 ) (*ResourceServerList, *tidcommon.ServiceError) {
+	return rs.listResourceServers(ctx, limit, offset, false, "")
+}
+
+// GetOrganizationResourceServerList retrieves the organization-view paginated list of resource servers. On a
+// deployment that serves projects, it leaves out the resource servers of a project unless includeAll is set.
+func (rs *resourceService) GetOrganizationResourceServerList(
+	ctx context.Context, limit, offset int, includeAll bool,
+) (*ResourceServerList, *tidcommon.ServiceError) {
+	return rs.listResourceServers(ctx, limit, offset, !includeAll && rs.projectValidator != nil,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// listResourceServers retrieves a paginated list of resource servers, leaving out the resource servers of a
+// project from the organization-wide listing when excludeProjects is set. extraQuery is appended to the
+// pagination links.
+func (rs *resourceService) listResourceServers(
+	ctx context.Context, limit, offset int, excludeProjects bool, extraQuery string,
+) (*ResourceServerList, *tidcommon.ServiceError) {
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
-	ouIDs, all, svcErr := sysauthz.ResolveListOUs(ctx, rs.authzService, &rs.logger,
+	ouID, visible, svcErr := sysauthz.ResolveListOU(ctx, rs.authzService, &rs.logger,
 		security.ActionListResourceServers, "")
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	if !all {
-		return rs.listResourceServersByOUIDs(ctx, ouIDs, limit, offset)
+	if !visible {
+		return emptyResourceServerList(limit, offset, ""), nil
+	}
+	// A caller confined to an organization unit lists what that unit sees: the resource servers it owns, then the
+	// ones shared with it.
+	if ouID != "" {
+		return rs.listResourceServersInOU(ctx, ouID, limit, offset, "")
 	}
 
-	totalCount, err := rs.resourceStore.GetResourceServerListCount(ctx)
+	countFn, listFn := rs.resourceStore.GetResourceServerListCount, rs.resourceStore.GetResourceServerList
+	if excludeProjects {
+		countFn = rs.resourceStore.GetResourceServerListCountOutsideProjects
+		listFn = rs.resourceStore.GetResourceServerListOutsideProjects
+	}
+
+	totalCount, err := countFn(ctx)
 	if err != nil {
 		if errors.Is(err, errResultLimitExceededInCompositeMode) {
 			return nil, &ErrResultLimitExceededInCompositeMode
@@ -588,7 +690,7 @@ func (rs *resourceService) GetResourceServerList(
 		return nil, &tidcommon.InternalServerError
 	}
 
-	resourceServers, err := rs.resourceStore.GetResourceServerList(ctx, limit, offset)
+	resourceServers, err := listFn(ctx, limit, offset)
 	if err != nil {
 		if errors.Is(err, errResultLimitExceededInCompositeMode) {
 			return nil, &ErrResultLimitExceededInCompositeMode
@@ -603,53 +705,10 @@ func (rs *resourceService) GetResourceServerList(
 		ResourceServers: resourceServers,
 		StartIndex:      offset + 1,
 		Count:           len(resourceServers),
-		Links:           utils.BuildPaginationLinks("/resource-servers", limit, offset, totalCount, ""),
+		Links:           utils.BuildPaginationLinks("/resource-servers", limit, offset, totalCount, extraQuery),
 	}
 
 	return response, nil
-}
-
-// listResourceServersByOUIDs lists the resource servers of the organization units, one unit after the
-// other in the given order, for a caller already allowed to list them.
-func (rs *resourceService) listResourceServersByOUIDs(
-	ctx context.Context, ouIDs []string, limit, offset int,
-) (*ResourceServerList, *tidcommon.ServiceError) {
-	counts := make([]int, len(ouIDs))
-	totalCount := 0
-	for i, ouID := range ouIDs {
-		count, err := rs.resourceStore.GetResourceServerListCountByOUID(ctx, ouID)
-		if err != nil {
-			return nil, rs.ouResourceServerListError(ctx, ouID, err)
-		}
-		counts[i] = count
-		totalCount += count
-	}
-
-	resourceServers := make([]providers.ResourceServer, 0)
-	skip := offset
-	for i, ouID := range ouIDs {
-		if len(resourceServers) == limit {
-			break
-		}
-		if skip >= counts[i] {
-			skip -= counts[i]
-			continue
-		}
-		page, err := rs.resourceStore.GetResourceServerListByOUID(ctx, ouID, limit-len(resourceServers), skip)
-		if err != nil {
-			return nil, rs.ouResourceServerListError(ctx, ouID, err)
-		}
-		resourceServers = append(resourceServers, page...)
-		skip = 0
-	}
-
-	return &ResourceServerList{
-		TotalResults:    totalCount,
-		ResourceServers: resourceServers,
-		StartIndex:      offset + 1,
-		Count:           len(resourceServers),
-		Links:           utils.BuildPaginationLinks("/resource-servers", limit, offset, totalCount, ""),
-	}, nil
 }
 
 // ouResourceServerListError answers a failure to list the resource servers of an organization unit.
@@ -663,7 +722,8 @@ func (rs *resourceService) ouResourceServerListError(ctx context.Context, ouID s
 	return &tidcommon.InternalServerError
 }
 
-// GetResourceServerListByOUID retrieves a paginated list of the resource servers an organization unit owns.
+// GetResourceServerListByOUID retrieves a paginated list of the resource servers an organization unit owns, followed
+// by the ones shared with it.
 func (rs *resourceService) GetResourceServerListByOUID(
 	ctx context.Context, ouID string, limit, offset int,
 ) (*ResourceServerList, *tidcommon.ServiceError) {
@@ -682,43 +742,81 @@ func (rs *resourceService) GetResourceServerListByOUID(
 		return emptyResourceServerList(limit, offset,
 			utils.FilterQueryParam(map[string]any{filter.AttributeOUID: ouID})), nil
 	}
-	return rs.listResourceServersByOUID(ctx, ouID, limit, offset)
+	return rs.listResourceServersInOU(ctx, ouID, limit, offset,
+		utils.FilterQueryParam(map[string]any{filter.AttributeOUID: ouID}))
 }
 
-// listResourceServersByOUID lists the resource servers of an organization unit for a caller already
-// allowed to list them.
-func (rs *resourceService) listResourceServersByOUID(
-	ctx context.Context, ouID string, limit, offset int,
+// listResourceServersInOU lists the resource servers an organization unit owns, followed by the ones shared with it,
+// for a caller already allowed to list them. A shared resource server is listed under the unit it is shared with,
+// and is read only there.
+func (rs *resourceService) listResourceServersInOU(
+	ctx context.Context, ouID string, limit, offset int, linkFilter string,
 ) (*ResourceServerList, *tidcommon.ServiceError) {
-	totalCount, err := rs.resourceStore.GetResourceServerListCountByOUID(ctx, ouID)
+	ownedCount, err := rs.resourceStore.GetResourceServerListCountByOUID(ctx, ouID)
 	if err != nil {
-		if errors.Is(err, errResultLimitExceededInCompositeMode) {
-			return nil, &ErrResultLimitExceededInCompositeMode
+		return nil, rs.ouResourceServerListError(ctx, ouID, err)
+	}
+	sharedIDs, svcErr := rs.sharingService.ListVisibleResourceIDs(ctx, ResourceServerSharingType, ouID)
+	if svcErr != nil {
+		// An organization unit that does not exist has nothing shared with it.
+		if svcErr.Code != oupkg.ErrorOrganizationUnitNotFound.Code {
+			return nil, translateSharingError(svcErr)
 		}
-		rs.logger.Error(ctx, "Failed to get resource server count in organization unit",
-			log.String("ouID", ouID), log.Error(err))
-		return nil, &tidcommon.InternalServerError
+		sharedIDs = nil
 	}
 
-	resourceServers, err := rs.resourceStore.GetResourceServerListByOUID(ctx, ouID, limit, offset)
+	owned, shared, err := utils.PaginateOwnedThenShared(
+		ownedCount,
+		func(limit, offset int) ([]providers.ResourceServer, error) {
+			return rs.resourceStore.GetResourceServerListByOUID(ctx, ouID, limit, offset)
+		},
+		sharedIDs,
+		func(ids []string) ([]providers.ResourceServer, error) { return rs.loadResourceServers(ctx, ids) },
+		func(server providers.ResourceServer) string { return server.ID },
+		limit, offset,
+	)
 	if err != nil {
-		if errors.Is(err, errResultLimitExceededInCompositeMode) {
-			return nil, &ErrResultLimitExceededInCompositeMode
-		}
-		rs.logger.Error(ctx, "Failed to list resource servers in organization unit",
-			log.String("ouID", ouID), log.Error(err))
-		return nil, &tidcommon.InternalServerError
+		return nil, rs.ouResourceServerListError(ctx, ouID, err)
 	}
 
-	rs.markManaged(ctx, resourceServers)
+	rs.markManaged(ctx, owned)
+	for i := range owned {
+		owned[i].IsOwnedByOU = new(true)
+	}
+	for i := range shared {
+		markSharedInOU(&shared[i], ouID)
+	}
+	resourceServers := slices.Concat(owned, shared)
+	totalCount := ownedCount + len(sharedIDs)
 	return &ResourceServerList{
 		TotalResults:    totalCount,
 		ResourceServers: resourceServers,
 		StartIndex:      offset + 1,
 		Count:           len(resourceServers),
-		Links: utils.BuildPaginationLinks("/resource-servers", limit, offset, totalCount,
-			utils.FilterQueryParam(map[string]any{filter.AttributeOUID: ouID})),
+		Links:           utils.BuildPaginationLinks("/resource-servers", limit, offset, totalCount, linkFilter),
 	}, nil
+}
+
+// loadResourceServers reads resource servers by ID in one read, in the order of the IDs, leaving out one that no
+// longer exists.
+func (rs *resourceService) loadResourceServers(
+	ctx context.Context, ids []string,
+) ([]providers.ResourceServer, error) {
+	found, err := rs.resourceStore.GetResourceServersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]providers.ResourceServer, len(found))
+	for _, server := range found {
+		byID[server.ID] = server
+	}
+	servers := make([]providers.ResourceServer, 0, len(ids))
+	for _, id := range ids {
+		if server, ok := byID[id]; ok {
+			servers = append(servers, server)
+		}
+	}
+	return servers, nil
 }
 
 // GetResourceServerListByProject retrieves a paginated list of the resource servers of a project, narrowed
@@ -871,19 +969,12 @@ func (rs *resourceService) updateResourceServer(
 	}
 
 	// An update that names no organization unit keeps the resource server in its own, and one that names no
-	// project keeps it in its project. The project is checked only when the update changes the project or the
-	// organization unit, so a resource server whose project is gone can still be edited.
+	// project keeps it in its project.
 	if svcErr := rs.resolveUpdateOU(ctx, existingResServer.OUID, &resourceServer); svcErr != nil {
 		return nil, svcErr
 	}
-	if resourceServer.ProjectID == "" {
-		resourceServer.ProjectID = existingResServer.ProjectID
-	}
-	if resourceServer.ProjectID != "" && (resourceServer.ProjectID != existingResServer.ProjectID ||
-		resourceServer.OUID != existingResServer.OUID) {
-		if svcErr := rs.validateProjectOU(ctx, resourceServer.ProjectID, resourceServer.OUID); svcErr != nil {
-			return nil, svcErr
-		}
+	if svcErr := rs.resolveUpdateProject(ctx, &existingResServer, &resourceServer); svcErr != nil {
+		return nil, svcErr
 	}
 
 	// Delimiter is always preserved from the existing record
@@ -954,6 +1045,10 @@ func (rs *resourceService) updateResourceServer(
 		if nameExists {
 			return nil, &ErrorNameConflict
 		}
+	}
+
+	if svcErr := rs.requireResourceServerMovable(ctx, id, &existingResServer, &resourceServer); svcErr != nil {
+		return nil, svcErr
 	}
 
 	var updatedRS *providers.ResourceServer
@@ -1033,13 +1128,24 @@ func (rs *resourceService) deleteResourceServer(ctx context.Context, id string) 
 	}
 
 	// Use transaction for write operation
+	var sharingErr *tidcommon.ServiceError
 	if err := rs.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		if err := rs.resourceStore.DeleteResourceServer(txCtx, id); err != nil {
 			rs.logger.Error(ctx, "Failed to delete resource server", log.Error(err))
 			return err
 		}
+		// The sharing policies recorded against the resource server go with it, so one later created with
+		// the same id does not come back already shared.
+		if svcErr := rs.sharingService.DeletePoliciesForResource(
+			txCtx, ResourceServerSharingType, id); svcErr != nil {
+			sharingErr = svcErr
+			return errSharingPolicyRemovalRefused
+		}
 		return rs.cascadeDeleteDependents(txCtx, resourcedependency.ResourceTypeResourceServer, id)
 	}); err != nil {
+		if sharingErr != nil {
+			return translateSharingError(sharingErr)
+		}
 		return &tidcommon.InternalServerError
 	}
 
@@ -2009,7 +2115,14 @@ func (rs *resourceService) validateAndGetResourceServer(
 		rs.logger.Error(ctx, "Failed to check resource server", log.Error(err))
 		return providers.ResourceServer{}, &tidcommon.InternalServerError
 	}
-	// Resources and actions belong to their resource server's organization unit.
+	// Resources and actions belong to their resource server's organization unit. An organization unit the resource
+	// server is shared with reads them too.
+	if action == security.ActionReadResourceServer {
+		if _, svcErr := rs.readableInOU(ctx, &resourceServer); svcErr != nil {
+			return providers.ResourceServer{}, svcErr
+		}
+		return resourceServer, nil
+	}
 	if svcErr := rs.checkResourceServerAccess(ctx, action, resourceServer.OUID); svcErr != nil {
 		return providers.ResourceServer{}, svcErr
 	}
@@ -2307,6 +2420,23 @@ func (rs *resourceService) checkResourceServerAccess(ctx context.Context, action
 	return nil
 }
 
+// resolveUpdateProject keeps an updated resource server in its project when the update names none. The project is
+// checked only when the update changes the project or the organization unit, so a resource server whose project is
+// gone can still be edited.
+func (rs *resourceService) resolveUpdateProject(ctx context.Context, existing *providers.ResourceServer,
+	resourceServer *providers.ResourceServer) *tidcommon.ServiceError {
+	if resourceServer.ProjectID == "" {
+		resourceServer.ProjectID = existing.ProjectID
+	}
+	if resourceServer.ProjectID != "" && (resourceServer.ProjectID != existing.ProjectID ||
+		resourceServer.OUID != existing.OUID) {
+		if svcErr := rs.validateProjectOU(ctx, resourceServer.ProjectID, resourceServer.OUID); svcErr != nil {
+			return svcErr
+		}
+	}
+	return nil
+}
+
 // resolveUpdateOU keeps an updated resource server in its organization unit when the update names none.
 // Moving it places it in another organization unit, which the caller must be allowed to act for too.
 func (rs *resourceService) resolveUpdateOU(ctx context.Context, existingOUID string,
@@ -2319,4 +2449,454 @@ func (rs *resourceService) resolveUpdateOU(ctx context.Context, existingOUID str
 		return nil
 	}
 	return rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer, resourceServer.OUID)
+}
+
+// translateSharingError maps a sharing framework error into this service's own codes, except a refusal this
+// package's sharing hooks raise.
+func translateSharingError(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
+	if svcErr != nil && slices.Contains(sharingHookRefusals, svcErr.Code) {
+		return svcErr
+	}
+	return sharingErrors.Translate(svcErr)
+}
+
+// CreateSharingPolicy records which organization units a resource server is shared with. A policy is the
+// initiating organization unit's decision, so that unit is the one the caller must be allowed to act for.
+func (rs *resourceService) CreateSharingPolicy(
+	ctx context.Context, resourceServerID string, req sharing.PolicyRequest,
+) (sharing.Policy, *tidcommon.ServiceError) {
+	policy, svcErr := rs.createSharingPolicy(ctx, resourceServerID, req)
+	var policyID string
+	if svcErr == nil {
+		policyID = policy.ID
+	}
+	rs.publishSharingPolicyEvent(ctx, audit.EventResourceServerSharingPolicyCreate, audit.ActionCreate,
+		resourceServerID, policyID, svcErr)
+	return policy, svcErr
+}
+
+// createSharingPolicy records a sharing policy of a resource server without publishing its audit event.
+func (rs *resourceService) createSharingPolicy(
+	ctx context.Context, resourceServerID string, req sharing.PolicyRequest,
+) (sharing.Policy, *tidcommon.ServiceError) {
+	owningOUID, svcErr := rs.requireSharing(ctx, resourceServerID)
+	if svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	initiatingOUID := req.InitiatingOUID
+	if initiatingOUID == "" {
+		initiatingOUID = owningOUID
+	}
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+		initiatingOUID); svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	if svcErr := rs.refuseSharingWrite(ctx, resourceServerID, initiatingOUID == owningOUID); svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	policy, svcErr := rs.sharingService.CreatePolicy(ctx, ResourceServerSharingType, resourceServerID,
+		owningOUID, req)
+	return policy, translateSharingError(svcErr)
+}
+
+// GetSharingPolicy returns one of the resource server's sharing policies. The owner sees every decision about
+// its resource server; any other organization unit sees its own.
+func (rs *resourceService) GetSharingPolicy(
+	ctx context.Context, resourceServerID, policyID string,
+) (sharing.Policy, *tidcommon.ServiceError) {
+	owningOUID, policy, svcErr := rs.requireOwnPolicy(ctx, resourceServerID, policyID)
+	if svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, &rs.logger, security.ActionReadResourceServer,
+		security.ResourceTypeResourceServer, owningOUID, policy.InitiatingOUID); svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	return policy, nil
+}
+
+// ListSharingPolicies returns one page of the resource server's sharing policies. A caller who may read
+// resource servers in the owning organization unit sees them all; any other caller sees the ones its own
+// organization units made.
+func (rs *resourceService) ListSharingPolicies(
+	ctx context.Context, resourceServerID string, limit, offset int,
+) (sharing.PolicyList, *tidcommon.ServiceError) {
+	owningOUID, svcErr := rs.requireSharing(ctx, resourceServerID)
+	if svcErr != nil {
+		return sharing.PolicyList{}, svcErr
+	}
+	return sharing.ListReadablePolicies(ctx, rs.sharingService, ResourceServerSharingType, resourceServerID,
+		owningOUID, limit, offset, func(ouID string) *tidcommon.ServiceError {
+			return rs.checkResourceServerAccess(ctx, security.ActionReadResourceServer, ouID)
+		}, translateSharingError)
+}
+
+// UpdateSharingPolicy replaces a sharing policy's contents. Only the organization unit whose decision it is
+// may change it.
+func (rs *resourceService) UpdateSharingPolicy(
+	ctx context.Context, resourceServerID, policyID string, req sharing.PolicyRequest,
+) (sharing.Policy, *tidcommon.ServiceError) {
+	updated, svcErr := rs.updateSharingPolicy(ctx, resourceServerID, policyID, req)
+	rs.publishSharingPolicyEvent(ctx, audit.EventResourceServerSharingPolicyUpdate, audit.ActionUpdate,
+		resourceServerID, policyID, svcErr)
+	return updated, svcErr
+}
+
+// updateSharingPolicy replaces a sharing policy of a resource server without publishing its audit event.
+func (rs *resourceService) updateSharingPolicy(
+	ctx context.Context, resourceServerID, policyID string, req sharing.PolicyRequest,
+) (sharing.Policy, *tidcommon.ServiceError) {
+	owningOUID, policy, svcErr := rs.requireOwnPolicy(ctx, resourceServerID, policyID)
+	if svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+		policy.InitiatingOUID); svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	if svcErr := rs.refuseSharingWrite(
+		ctx, resourceServerID, policy.InitiatingOUID == owningOUID); svcErr != nil {
+		return sharing.Policy{}, svcErr
+	}
+	updated, svcErr := rs.sharingService.UpdatePolicy(ctx, policyID, req)
+	return updated, translateSharingError(svcErr)
+}
+
+// DeleteSharingPolicy removes a sharing policy and the reshares issued beneath it.
+func (rs *resourceService) DeleteSharingPolicy(
+	ctx context.Context, resourceServerID, policyID string,
+) *tidcommon.ServiceError {
+	svcErr := rs.deleteSharingPolicy(ctx, resourceServerID, policyID)
+	// A delete that found no policy of the resource server succeeds without an event, so no caller can record
+	// a deletion of an ID it made up.
+	if svcErr == errSharingPolicyNotFoundNoop {
+		return nil
+	}
+	rs.publishSharingPolicyEvent(ctx, audit.EventResourceServerSharingPolicyDelete, audit.ActionDelete,
+		resourceServerID, policyID, svcErr)
+	return svcErr
+}
+
+// deleteSharingPolicy removes a sharing policy of a resource server without publishing its audit event.
+func (rs *resourceService) deleteSharingPolicy(
+	ctx context.Context, resourceServerID, policyID string,
+) *tidcommon.ServiceError {
+	owningOUID, policy, svcErr := rs.requireOwnPolicy(ctx, resourceServerID, policyID)
+	if svcErr != nil {
+		if svcErr.Code == ErrorSharingPolicyNotFound.Code {
+			return errSharingPolicyNotFoundNoop
+		}
+		return svcErr
+	}
+	if svcErr := rs.checkResourceServerAccess(ctx, security.ActionUpdateResourceServer,
+		policy.InitiatingOUID); svcErr != nil {
+		return svcErr
+	}
+	if svcErr := rs.refuseSharingWrite(
+		ctx, resourceServerID, policy.InitiatingOUID == owningOUID); svcErr != nil {
+		return svcErr
+	}
+	if policy.Declared {
+		return &ErrorSharingPolicyDeclared
+	}
+	return translateSharingError(rs.sharingService.DeletePolicy(ctx, policyID))
+}
+
+// ResolveSharingOverlay answers whether one organization unit owns the resource server or is shared it, which
+// policies reached it, and the permissions it holds there. A permissions rule that names no value covers the whole
+// server, so its value lists every permission the server defines.
+func (rs *resourceService) ResolveSharingOverlay(
+	ctx context.Context, resourceServerID, ouID string,
+) (sharing.ResolvedOverlay, *tidcommon.ServiceError) {
+	resourceServer, svcErr := rs.getResourceServer(ctx, resourceServerID)
+	if svcErr != nil {
+		return sharing.ResolvedOverlay{}, svcErr
+	}
+	if ouID == "" {
+		return sharing.ResolvedOverlay{}, &ErrorMissingOUIDParameter
+	}
+	if svcErr := sysauthz.CheckActionInAnyOU(ctx, rs.authzService, &rs.logger, security.ActionReadResourceServer,
+		security.ResourceTypeResourceServer, resourceServer.OUID, ouID); svcErr != nil {
+		return sharing.ResolvedOverlay{}, svcErr
+	}
+	overlay, svcErr := rs.sharingService.ResolveOverlayRules(ctx, ResourceServerSharingType, resourceServerID,
+		ouID)
+	if svcErr != nil {
+		// An id naming no organization unit leaves nothing to resolve either, and answering it as a malformed
+		// policy would describe a mistake the caller did not make.
+		if svcErr.Code == oupkg.ErrorOrganizationUnitNotFound.Code {
+			return sharing.ResolvedOverlay{}, &ErrorResourceServerNotSharedToOU
+		}
+		return sharing.ResolvedOverlay{}, translateSharingError(svcErr)
+	}
+	if !overlay.Visible {
+		return sharing.ResolvedOverlay{}, &ErrorResourceServerNotSharedToOU
+	}
+	rule, ok := overlay.Rules[permissionsFieldKey]
+	if !ok || rule.Value != nil {
+		return overlay, nil
+	}
+	permissions, svcErr := rs.listResourceServerPermissions(ctx, resourceServer)
+	if svcErr != nil {
+		return sharing.ResolvedOverlay{}, svcErr
+	}
+	// The resolved overlay may be the framework's cached copy, so the filled rule goes into a map of its own.
+	rules := maps.Clone(overlay.Rules)
+	rule.Value = &permissions
+	rules[permissionsFieldKey] = rule
+	overlay.Rules = rules
+	return overlay, nil
+}
+
+// IsResourceServerAvailableInOU reports whether the organization unit owns the resource server or a sharing policy
+// of it reaches the unit. It reads the resource server without the caller's authorization: it answers what the unit
+// may use, which a token request and a role write both ask whoever the caller is. A request acting for an
+// organization unit works the answer out once.
+func (rs *resourceService) IsResourceServerAvailableInOU(
+	ctx context.Context, resourceServerID, ouID string,
+) (bool, *tidcommon.ServiceError) {
+	memo := syscontext.GetAccessingOUMemo(ctx)
+	memoKey := "resource-server-available:" + resourceServerID + ":" + ouID
+	if memo != nil {
+		if available, ok := memo.Load(memoKey); ok {
+			return available.(bool), nil
+		}
+	}
+	available, svcErr := rs.isResourceServerAvailableInOU(ctx, resourceServerID, ouID)
+	if svcErr == nil && memo != nil {
+		memo.Store(memoKey, available)
+	}
+	return available, svcErr
+}
+
+// isResourceServerAvailableInOU answers IsResourceServerAvailableInOU.
+func (rs *resourceService) isResourceServerAvailableInOU(
+	ctx context.Context, resourceServerID, ouID string,
+) (bool, *tidcommon.ServiceError) {
+	resourceServer, svcErr := rs.getResourceServer(ctx, resourceServerID)
+	if svcErr != nil {
+		return false, svcErr
+	}
+	if resourceServer.OUID == ouID {
+		return true, nil
+	}
+	visible, svcErr := rs.sharingService.IsSharedWith(ctx, ResourceServerSharingType, resourceServerID, ouID)
+	if svcErr != nil {
+		// A unit that does not exist can use nothing.
+		if svcErr.Code == oupkg.ErrorOrganizationUnitNotFound.Code {
+			return false, nil
+		}
+		rs.logger.Error(ctx, "Failed to check whether a resource server is shared with an organization unit",
+			log.String("resourceServerID", resourceServerID), log.String("ouID", ouID),
+			log.String("code", svcErr.Code))
+		return false, &tidcommon.InternalServerError
+	}
+	return visible, nil
+}
+
+// ValidatePermissionsInOU validates permissions the organization unit uses: a resource server the unit may not use
+// is refused, and otherwise the permissions the resource server does not define are returned.
+func (rs *resourceService) ValidatePermissionsInOU(
+	ctx context.Context, resourceServerID, ouID string, permissions []string,
+) ([]string, *tidcommon.ServiceError) {
+	available, svcErr := rs.IsResourceServerAvailableInOU(ctx, resourceServerID, ouID)
+	if svcErr != nil {
+		// A resource server that does not exist defines none of the permissions, as ValidatePermissions answers.
+		if svcErr.Code == ErrorResourceServerNotFound.Code {
+			return permissions, nil
+		}
+		return nil, svcErr
+	}
+	if !available {
+		return nil, &ErrorResourceServerNotSharedToOU
+	}
+	return rs.ValidatePermissions(ctx, resourceServerID, permissions)
+}
+
+// refuseMoveWithDependencies refuses moving a resource server out of an organization unit whose roles still hold its
+// permissions: the unit would no longer own it, so those roles would confer none of them.
+func (rs *resourceService) refuseMoveWithDependencies(ctx context.Context, resourceServerID, ouID string,
+) *tidcommon.ServiceError {
+	used, err := rs.isUsedInOU(ctx, resourceServerID, ouID)
+	if err != nil {
+		rs.logger.Error(ctx, "Failed to check the use of a resource server in its organization unit",
+			log.String("resourceServerID", resourceServerID), log.String("ouID", ouID), log.Error(err))
+		return &tidcommon.InternalServerError
+	}
+	if used {
+		return &errorResourceServerUsedInOU
+	}
+	return nil
+}
+
+// requireResourceServerUnusedInOU refuses taking the resource server from an organization unit whose roles still
+// hold its permissions. A resource server being deleted is let through: its delete removes those permissions too.
+func (rs *resourceService) requireResourceServerUnusedInOU(ctx context.Context, resourceServerID, ouID string) error {
+	if _, err := rs.resourceStore.GetResourceServer(ctx, resourceServerID); err != nil {
+		if errors.Is(err, errResourceServerNotFound) {
+			return nil
+		}
+		return fmt.Errorf("failed to read resource server %s: %w", resourceServerID, err)
+	}
+	used, err := rs.isUsedInOU(ctx, resourceServerID, ouID)
+	if err != nil {
+		return err
+	}
+	if used {
+		return sharing.NewResourceTypeError(&errorResourceServerUsedInOU)
+	}
+	return nil
+}
+
+// isUsedInOU reports whether roles of the organization unit hold permissions of the resource server.
+func (rs *resourceService) isUsedInOU(ctx context.Context, resourceServerID, ouID string) (bool, error) {
+	if rs.dependencyRegistry == nil {
+		return false, nil
+	}
+	used, err := rs.dependencyRegistry.HasDependenciesInOU(ctx, resourcedependency.ResourceTypeResourceServer,
+		resourceServerID, ouID)
+	if err != nil {
+		return false, fmt.Errorf("failed to check the use of resource server %s in %s: %w", resourceServerID, ouID,
+			err)
+	}
+	return used, nil
+}
+
+// listResourceServerPermissions lists every permission a resource server defines: its own actions, its resources,
+// and the actions of each resource.
+func (rs *resourceService) listResourceServerPermissions(
+	ctx context.Context, resourceServer *providers.ResourceServer,
+) ([]string, *tidcommon.ServiceError) {
+	actionCount, err := rs.resourceStore.GetActionListCount(ctx, resourceServer.ID, nil, "")
+	if err != nil {
+		return nil, rs.permissionListingError(ctx, resourceServer.ID, err)
+	}
+	permissions := []string{}
+	if actionCount > 0 {
+		actions, err := rs.resourceStore.GetActionList(ctx, resourceServer.ID, nil, "", actionCount, 0)
+		if err != nil {
+			return nil, rs.permissionListingError(ctx, resourceServer.ID, err)
+		}
+		for _, action := range actions {
+			permissions = append(permissions, action.Permission)
+		}
+	}
+
+	rootCount, err := rs.resourceStore.GetResourceListCountByParent(ctx, resourceServer.ID, nil)
+	if err != nil {
+		return nil, rs.permissionListingError(ctx, resourceServer.ID, err)
+	}
+	if rootCount > 0 {
+		roots, err := rs.resourceStore.GetResourceListByParent(ctx, resourceServer.ID, nil, rootCount, 0)
+		if err != nil {
+			return nil, rs.permissionListingError(ctx, resourceServer.ID, err)
+		}
+		rootPermissions := make([]string, 0, len(roots))
+		for _, root := range roots {
+			rootPermissions = append(rootPermissions, root.Permission)
+		}
+		// The delimiter brings in every resource and action beneath each top-level resource.
+		covered, err := rs.resourceStore.GetDeclaredPermissions(
+			ctx, resourceServer.ID, rootPermissions, resourceServer.Delimiter)
+		if err != nil {
+			return nil, rs.permissionListingError(ctx, resourceServer.ID, err)
+		}
+		permissions = append(permissions, covered...)
+	}
+	slices.Sort(permissions)
+	return slices.Compact(permissions), nil
+}
+
+// permissionListingError answers a failure to list a resource server's permissions.
+func (rs *resourceService) permissionListingError(
+	ctx context.Context, resourceServerID string, err error,
+) *tidcommon.ServiceError {
+	if errors.Is(err, errResultLimitExceededInCompositeMode) {
+		return &ErrResultLimitExceededInCompositeMode
+	}
+	rs.logger.Error(ctx, "Failed to list the permissions of a resource server",
+		log.String("resourceServerID", resourceServerID), log.Error(err))
+	return &tidcommon.InternalServerError
+}
+
+// refuseSharingWrite refuses a sharing write the resource server's store mode or origin does not allow. When
+// resource servers load from files only, all their sharing is declared there. Otherwise the owner's own
+// policies of a declared resource server come from its file, and those of one a control plane deployed come
+// from the deploy; reshares by the units it reaches stay theirs to manage.
+func (rs *resourceService) refuseSharingWrite(
+	ctx context.Context, resourceServerID string, ownerIssued bool,
+) *tidcommon.ServiceError {
+	if getResourceStoreMode() == serverconst.StoreModeDeclarative {
+		return ErrorImmutableResourceServer.WithParams(map[string]string{"id": resourceServerID})
+	}
+	if !ownerIssued {
+		return nil
+	}
+	return rs.refuseImmutable(ctx, resourceServerID)
+}
+
+// requireSharing resolves the resource server a sharing call names and returns its owning organization unit,
+// so an unknown resource server answers as one rather than as a sharing failure. It reads the resource server
+// without the caller's authorization, because a sharing call is authorized against the organization unit
+// whose decision it concerns, which need not be the resource server's own.
+func (rs *resourceService) requireSharing(
+	ctx context.Context, resourceServerID string,
+) (string, *tidcommon.ServiceError) {
+	resourceServer, svcErr := rs.getResourceServer(ctx, resourceServerID)
+	if svcErr != nil {
+		return "", svcErr
+	}
+	return resourceServer.OUID, nil
+}
+
+// requireOwnPolicy fetches a policy and refuses one belonging to another resource. Without it a policy id
+// alone would reach any policy in the deployment through any resource server's path.
+func (rs *resourceService) requireOwnPolicy(
+	ctx context.Context, resourceServerID, policyID string,
+) (string, sharing.Policy, *tidcommon.ServiceError) {
+	owningOUID, svcErr := rs.requireSharing(ctx, resourceServerID)
+	if svcErr != nil {
+		return "", sharing.Policy{}, svcErr
+	}
+	policy, svcErr := rs.sharingService.GetPolicy(ctx, policyID)
+	if svcErr != nil {
+		return "", sharing.Policy{}, translateSharingError(svcErr)
+	}
+	if policy.ResourceType != ResourceServerSharingType || policy.ResourceID != resourceServerID {
+		return "", sharing.Policy{}, &ErrorSharingPolicyNotFound
+	}
+	return owningOUID, policy, nil
+}
+
+// requireResourceServerMovable refuses to move a shared resource server to another organization unit or
+// project: its policies were issued against that unit and project.
+func (rs *resourceService) requireResourceServerMovable(
+	ctx context.Context, resourceServerID string, from, to *providers.ResourceServer,
+) *tidcommon.ServiceError {
+	if from.OUID == to.OUID && from.ProjectID == to.ProjectID {
+		return nil
+	}
+	policies, svcErr := rs.sharingService.ListPolicies(ctx, ResourceServerSharingType, resourceServerID)
+	if svcErr != nil {
+		return translateSharingError(svcErr)
+	}
+	if len(policies) > 0 {
+		return &ErrorSharedResourceServerCannotMove
+	}
+	if from.OUID != to.OUID {
+		return rs.refuseMoveWithDependencies(ctx, resourceServerID, from.OUID)
+	}
+	return nil
+}
+
+// publishSharingPolicyEvent publishes the audit event of an attempt on a resource server's sharing policy:
+// the policy is the target and the resource server the subject. Reshares the framework re-narrows or removes
+// beneath a changed policy write no event of their own.
+func (rs *resourceService) publishSharingPolicyEvent(ctx context.Context, name string, action audit.Action,
+	resourceServerID, policyID string, svcErr *tidcommon.ServiceError) {
+	// A failed attempt keeps the IDs the caller sent, as evidence of what was probed.
+	target := audit.Ref{Type: audit.TargetTypeResourceServerSharingPolicy, ID: policyID}
+	subject := audit.Ref{Type: audit.TargetTypeResourceServer, ID: resourceServerID}
+	eventbus.TryPublish(ctx, rs.bus, eventbus.NewEvent(ctx, name).With(
+		audit.ChangePayloadWithSubject(ctx, target, subject, action, svcErr)))
 }

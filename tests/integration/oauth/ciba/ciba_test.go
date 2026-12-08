@@ -250,7 +250,7 @@ func (ts *CIBATestSuite) TearDownSuite() {
 		_ = testutils.DeleteRole(ts.roleID)
 	}
 	if ts.resourceServerID != "" {
-		_ = testutils.DeleteResourceServer(ts.resourceServerID)
+		_ = testutils.DeleteResourceServerWithChildren(ts.resourceServerID)
 	}
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)
@@ -1230,10 +1230,21 @@ func (ts *CIBATestSuite) cibaBackchannelAuthorize(loginHint, scope string) (int,
 func (ts *CIBATestSuite) cibaBackchannelAuthorizeForm(
 	form url.Values, clientID, clientSecret string,
 ) (int, cibaBackchannelResponse) {
+	return ts.cibaBackchannelAuthorizeFrom(form, clientID, clientSecret, "")
+}
+
+// cibaBackchannelAuthorizeFrom submits the request as cibaBackchannelAuthorizeForm does, sending userAgent as the
+// client's User-Agent when it is set.
+func (ts *CIBATestSuite) cibaBackchannelAuthorizeFrom(
+	form url.Values, clientID, clientSecret, userAgent string,
+) (int, cibaBackchannelResponse) {
 	req, err := http.NewRequest("POST", testutils.TestServerURL+cibaBackchannelEndpoint,
 		strings.NewReader(form.Encode()))
 	ts.Require().NoError(err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 	req.SetBasicAuth(clientID, clientSecret)
 
 	resp, err := ts.client.Do(req)
@@ -1348,6 +1359,11 @@ func (ts *CIBATestSuite) recoverCIBAInvite(authReqID string) (executionID, invit
 // (asserting it is accepted), and returns the assertion so the caller can reuse it (for example
 // against a different auth_req_id, to test the cross-bound-assertion rejection).
 func (ts *CIBATestSuite) driveCIBAFlow(executionID, inviteToken, authReqID string) string {
+	return ts.driveCIBAFlowStep(executionID, inviteToken, authReqID).Assertion
+}
+
+// driveCIBAFlowStep drives the flow as driveCIBAFlow does and returns its completing step.
+func (ts *CIBATestSuite) driveCIBAFlowStep(executionID, inviteToken, authReqID string) *testutils.FlowStep {
 	resumeStep, err := testutils.ExecuteAuthenticationFlow(executionID,
 		map[string]string{"inviteToken": inviteToken}, "")
 	ts.Require().NoError(err, "should resume the flow with the invite token")
@@ -1363,7 +1379,7 @@ func (ts *CIBATestSuite) driveCIBAFlow(executionID, inviteToken, authReqID strin
 	status, errorCode := ts.cibaPostCallback(authReqID, flowStep.Assertion)
 	ts.Require().Equal(http.StatusOK, status, "CIBA callback should accept the assertion: %s", errorCode)
 
-	return flowStep.Assertion
+	return flowStep
 }
 
 // completeCIBAFlow recovers the executionId/inviteToken of the server-initiated flow for authReqID

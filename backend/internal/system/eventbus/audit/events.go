@@ -147,6 +147,12 @@ const (
 	// EventResourceServerActionDelete names an attempt to delete an action of a resource server or of one of
 	// its resources.
 	EventResourceServerActionDelete = "resource_server.action.delete"
+	// EventResourceServerSharingPolicyCreate names an attempt to create a sharing policy of a resource server.
+	EventResourceServerSharingPolicyCreate = "resource_server.sharing_policy.create"
+	// EventResourceServerSharingPolicyUpdate names an attempt to change a sharing policy of a resource server.
+	EventResourceServerSharingPolicyUpdate = "resource_server.sharing_policy.update"
+	// EventResourceServerSharingPolicyDelete names an attempt to delete a sharing policy of a resource server.
+	EventResourceServerSharingPolicyDelete = "resource_server.sharing_policy.delete"
 	// EventConfigurationImport names an attempt to import configuration, as one event for the whole
 	// request; each resource it writes is recorded by its own service.
 	EventConfigurationImport = "configuration.import"
@@ -248,6 +254,16 @@ const (
 	EventApplicationSuspend = "application.suspend"
 	// EventApplicationUnsuspend names an attempt to release the suspension of an application.
 	EventApplicationUnsuspend = "application.unsuspend"
+	// EventSessionCreate names a session a sign-in started.
+	EventSessionCreate = "session.create"
+	// EventSessionTerminate names the end of a session, one event for each participant, an application under one
+	// organization unit, with what ending it did to that participant's grants, or one event when none was left.
+	EventSessionTerminate = "session.terminate"
+	// EventSessionParticipantRemove names a participant taken off a session that continues, or that ends without it.
+	EventSessionParticipantRemove = "session.participant.remove"
+	// EventSessionParticipantNotify names how an application that took part in a session was told the session
+	// ended.
+	EventSessionParticipantNotify = "session.participant.notify"
 )
 
 const (
@@ -283,6 +299,9 @@ const (
 	TargetTypeConnectionSharingPolicy = "connection_sharing_policy"
 	// TargetTypeResourceServer is the target type of an event about a resource server.
 	TargetTypeResourceServer = "resource_server"
+	// TargetTypeResourceServerSharingPolicy is the target type of an event about a sharing policy of a
+	// resource server.
+	TargetTypeResourceServerSharingPolicy = "resource_server_sharing_policy"
 	// TargetTypeResource is the target type of an event about a resource of a resource server.
 	TargetTypeResource = "resource"
 	// TargetTypeAction is the target type of an event about an action of a resource server or of one of its
@@ -325,6 +344,9 @@ const (
 	TargetTypeOUType = "ou_type"
 	// TargetTypeProject is the target type of an event about a project.
 	TargetTypeProject = "project"
+	// TargetTypeSession is the target type of an event about a session, identified by its sid. It never carries
+	// the session's handle, its device data or a token.
+	TargetTypeSession = "session"
 )
 
 // principalTargetTypes maps the type a role assignment or a group membership names its principal by to
@@ -354,6 +376,24 @@ const DetailAppliedBy = "applied_by"
 // DetailSelfService records whether an unlock was a recovery the identity completed itself, as "true" or
 // "false".
 const DetailSelfService = "self_service"
+
+// Detail keys of the session events.
+const (
+	// DetailSessionType is the kind of session created: SSO or DIRECT.
+	DetailSessionType = "session_type"
+	// DetailTrigger is what ended a session or removed an application from one, such as sign_out.
+	DetailTrigger = "trigger"
+	// DetailParticipant is the ID of the application or agent that took part in a session.
+	DetailParticipant = "participant"
+	// DetailParticipantOU is the organization unit the participant signed in under, when it signed in under one.
+	DetailParticipantOU = "participant_ou"
+	// DetailCredentials is what ending a session did to a participant's grants: revoked or none_held.
+	DetailCredentials = "credentials" //nolint:gosec // a detail key, not a credential
+	// DetailNotification is how a participant was told its session ended: delivered, failed or not_supported.
+	DetailNotification = "notification"
+	// DetailChannel is how a participant was asked to sign the subject out, such as backchannel_logout.
+	DetailChannel = "channel"
+)
 
 // auditedEvents maps every audited event to the detail keys it may carry, so what is audited, and what
 // each event may record, is reviewed in one place. An event not listed here is never written.
@@ -436,6 +476,10 @@ var auditedEvents = map[string][]string{
 	EventResourceServerActionUpdate:   nil,
 	EventResourceServerActionDelete:   nil,
 
+	EventResourceServerSharingPolicyCreate: nil,
+	EventResourceServerSharingPolicyUpdate: nil,
+	EventResourceServerSharingPolicyDelete: nil,
+
 	EventConfigurationImport: {DetailDryRun},
 	EventConfigurationDelete: nil,
 	EventConfigurationExport: nil,
@@ -503,4 +547,9 @@ var auditedEvents = map[string][]string{
 	EventApplicationUnlock:    {DetailSelfService},
 	EventApplicationSuspend:   {DetailAppliedBy},
 	EventApplicationUnsuspend: {DetailAppliedBy},
+
+	EventSessionCreate:            {DetailSessionType, DetailParticipant, DetailParticipantOU},
+	EventSessionTerminate:         {DetailTrigger, DetailParticipant, DetailParticipantOU, DetailCredentials},
+	EventSessionParticipantRemove: {DetailTrigger, DetailParticipant, DetailParticipantOU, DetailCredentials},
+	EventSessionParticipantNotify: {DetailTrigger, DetailParticipant, DetailNotification, DetailChannel},
 }

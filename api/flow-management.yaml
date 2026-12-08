@@ -195,6 +195,7 @@ paths:
                   name: Acme Login Flow
                   flowType: AUTHENTICATION
                   ouId: 0193b0a1-2001-7000-8000-000000000001
+                  projectId: 01900000-0000-7000-8000-000000000002
                   nodes:
                     - id: start
                       type: START
@@ -2581,6 +2582,11 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string
 
     SharedFlowResponse:
       type: object

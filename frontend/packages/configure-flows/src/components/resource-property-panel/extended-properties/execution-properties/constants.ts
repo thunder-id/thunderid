@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {IdentityProviderTypes, type IdentityProviderType} from '@thunderid/configure-connections';
+import {FlowType} from '../../../../models/flows';
 import {ExecutionTypes} from '../../../../models/steps';
 
 /**
@@ -214,6 +215,11 @@ export const INVITE_MODES = [
   {value: 'generate', translationKey: 'flows:core.executions.invite.mode.generate', displayLabel: 'Generate Invite'},
   {value: 'verify', translationKey: 'flows:core.executions.invite.mode.verify', displayLabel: 'Verify Invite'},
 ] as const;
+
+/**
+ * Flow types whose Generate Invite step reads exposeInviteLink, matching the backend's inviteLinkExposableFlowTypes.
+ */
+export const INVITE_LINK_EXPOSABLE_FLOW_TYPES = new Set<FlowType>([FlowType.REGISTRATION]);
 
 /**
  * Available resolve strategies for OU Resolver executor.

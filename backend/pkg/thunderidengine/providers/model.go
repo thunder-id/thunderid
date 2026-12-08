@@ -34,6 +34,9 @@ type DeviceVerificationResult struct {
 	ResourceServerIdentifier      string
 	RequiredOptionalAttributes    string
 	UserAttributesCacheTTLSeconds int64
+	// ClientIP and ClientUserAgent name the client that requested the device code.
+	ClientIP        string
+	ClientUserAgent string
 }
 
 // LanguageTranslationsResponse represents all translations for a language, organized by namespace.
@@ -193,6 +196,9 @@ type ResourceServer struct {
 	IsReadOnly              bool                      `yaml:"-"                     json:"-"`
 	Actions                 []Action                  `yaml:"actions,omitempty"     json:"actions,omitempty"`
 	Resources               []Resource                `yaml:"resources,omitempty"   json:"resources,omitempty"`
+	// IsOwnedByOU says, on a read, whether the organization unit the resource server is read in owns it rather than
+	// having it shared with it. A list that is not narrowed to an organization unit leaves it unset.
+	IsOwnedByOU *bool `yaml:"-" json:"-"`
 }
 
 // AuthorizationEngineTypeAuthZENPDP identifies the AuthZEN PDP authorization engine.

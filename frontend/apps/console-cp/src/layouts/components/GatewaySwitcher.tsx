@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {useReportExternalLink} from '@thunderid/components';
 import {
   gatewayColor,
   gatewaySectionOf,
@@ -37,6 +38,7 @@ export default function GatewaySwitcher(): ReactNode {
   const stages: PipelineStage[] = pipeline.data?.stages ?? [];
   const openGatewayId = useOpenGatewayId();
   const manageUrl = window.__THUNDERID_RUNTIME_CONFIG__?.deploy?.manage_environments_url;
+  const reportExternalLink = useReportExternalLink();
 
   const openIndex = stages.findIndex((stage: PipelineStage) => stage.gateway.id === openGatewayId);
   if (openIndex < 0 || state.sidebarCollapsed) {
@@ -46,7 +48,11 @@ export default function GatewaySwitcher(): ReactNode {
 
   const choose = (value: string): void => {
     if (value === MANAGE) {
-      if (manageUrl) window.open(manageUrl, '_blank', 'noopener,noreferrer');
+      if (manageUrl) {
+        // Opened with window.open, which the SDK does not see as a link, so report it here.
+        reportExternalLink(manageUrl);
+        window.open(manageUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     void navigate(gatewaySectionOf(routes, value, undefined, 'overview'));

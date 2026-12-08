@@ -4,19 +4,15 @@
 // Package common defines shared constants for authentication providers.
 package common
 
-import (
-	"strings"
-
-	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
-)
+import "strings"
 
 const (
 	// UserAttributeUserID is the attribute key used to identify the user ID.
 	UserAttributeUserID = "userID"
-	// UserAttributeSub is the attribute key used to identify the subject (sub) claim in authentication results.
-	UserAttributeSub = "sub"
+	// ClaimSub is the key carrying the identity provider's subject (sub) claim in authentication results.
+	ClaimSub = "sub"
 	// UserAttributeFederatedIdpID is the token key carrying the identity provider connection a
-	// federated authentication ran against. Paired with UserAttributeSub it names a federated
+	// federated authentication ran against. Paired with ClaimSub it names a federated
 	// identity; neither key is a credential type and nothing dispatches on them.
 	UserAttributeFederatedIdpID = "federatedIdpId"
 	// AccountLinkingFiltersKey is the federated token key carrying the connection's account-linking
@@ -33,7 +29,7 @@ func IsFederatedToken(token any) bool {
 		return false
 	}
 	idpID, _ := parsed[UserAttributeFederatedIdpID].(string)
-	sub, _ := parsed[UserAttributeSub].(string)
+	sub, _ := parsed[ClaimSub].(string)
 	return idpID != "" && sub != ""
 }
 
@@ -129,17 +125,3 @@ func FindReservedCredentialType(credentials map[string]interface{}) (string, boo
 // ClaimSessionValues is the reserved authenticated-claims key a provider returns SessionValues under.
 // Flows read it into their runtime data instead of copying it as a claim.
 const ClaimSessionValues = "__sessionValues"
-
-// SessionValues is what a federated sign-in grants the session without storing it on the account.
-type SessionValues struct {
-	// Attributes holds the attribute values that win over the stored ones for the session.
-	Attributes map[string]interface{}
-	// GroupIDs holds the session groups, and GroupIDsWithAncestors the same groups with their
-	// ancestors.
-	GroupIDs              []string
-	GroupIDsWithAncestors []string
-	// RoleIDs holds the session roles.
-	RoleIDs []string
-	// Permissions holds the permissions the authorization mapping grants directly.
-	Permissions []providers.AuthorizationTarget
-}

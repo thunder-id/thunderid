@@ -182,18 +182,6 @@ func (h *deviceCodeGrantHandler) issueTokens(
 	if bindErr != nil {
 		return nil, bindErr
 	}
-	scopes, revocationErr := excludeRevokedScopes(ctx, h.enforcementService, revocation.RevocationIdentity{
-		EstablishedAt: record.AuthTime,
-		Criteria: []revocation.Criterion{
-			{Type: revocation.CriterionTypeSubject, Value: record.UserID},
-			{Type: revocation.CriterionTypeApplicationKey, Value: record.ClientID},
-		},
-	}, record.UserID, audiences, oidcScopes, permissionScopes)
-	if revocationErr != nil {
-		return nil, revocationErr
-	}
-	scopes = compactPermissionScopes(scopes, oidcScopes, targetRS)
-
 	attrs := make(map[string]interface{})
 	if record.AttributeCacheID != "" {
 		cacheEntry, cacheErr := h.attributeCache.GetAttributeCache(ctx, record.AttributeCacheID)
@@ -204,6 +192,22 @@ func (h *deviceCodeGrantHandler) issueTokens(
 		}
 		attrs = cacheEntry.Attributes
 	}
+	scopes, revocationErr := excludeRevokedScopes(ctx, h.enforcementService, revocation.RevocationIdentity{
+		EstablishedAt: record.AuthTime,
+		Criteria: []revocation.Criterion{
+			{Type: revocation.CriterionTypeTokenFamily, Value: record.TokenFamilyID},
+			{Type: revocation.CriterionTypeSubject, Value: record.UserID},
+			{Type: revocation.CriterionTypeApplicationKey, Value: record.ClientID},
+		},
+	}, record.UserID, record.ClientID, issuedOUID(attrs), audiences, oidcScopes, permissionScopes)
+	if revocationErr != nil {
+		return nil, revocationErr
+	}
+	scopes = compactPermissionScopes(scopes, oidcScopes, targetRS)
+	sessionDeadline, deadlineErr := loginSessionDeadline(ctx, h.ssoSession, record.SessionID)
+	if deadlineErr != nil {
+		return nil, tokenBuildErrorResponse(ctx, h.logger, deadlineErr, "Session state could not be verified")
+	}
 
 	userSubConfig := oauthApp.UserAccessTokenConfig()
 	accessTokenCtx := &tokenservice.AccessTokenBuildContext{
@@ -211,18 +215,20 @@ func (h *deviceCodeGrantHandler) issueTokens(
 		SubjectAttributes: tokenservice.FilterAttributesByAllowList(attrs, userSubConfig),
 		AttributeCacheID:  record.AttributeCacheID, GrantType: string(providers.GrantTypeDeviceCode),
 		OAuthApp: oauthApp, ValidityPeriod: userSubConfig.ValidityPeriodOrZero(), DPoPJkt: dpop.GetJkt(ctx),
+		AuthTime:        record.AuthTime.Unix(),
+		TokenFamilyID:   record.TokenFamilyID,
+		SessionDeadline: sessionDeadline,
 	}
 	if oauthApp.ShouldAppendActorClaim() {
 		accessTokenCtx.ActorClaims = &tokenservice.SubjectTokenClaims{Sub: oauthApp.ID}
 	}
 	accessToken, err := h.tokenBuilder.BuildAccessToken(ctx, accessTokenCtx)
 	if err != nil {
-		h.logger.Error(ctx, "Failed to generate Device Grant access token", log.Error(err))
-		return nil, &model.ErrorResponse{
-			Error: constants.ErrorServerError, ErrorDescription: "Failed to generate token"}
+		return nil, tokenBuildErrorResponse(ctx, h.logger, err, "Failed to generate token")
 	}
 	accessToken.OriginalAudiences = audiences
-	tokenResponse := &model.TokenResponseDTO{AccessToken: *accessToken, SessionID: record.SessionID}
+	tokenResponse := &model.TokenResponseDTO{AccessToken: *accessToken, SessionID: record.SessionID,
+		SessionDeadline: sessionDeadline}
 
 	if slices.Contains(scopes, constants.ScopeOpenID) {
 		idToken, idErr := h.tokenBuilder.BuildIDToken(ctx, &tokenservice.IDTokenBuildContext{
@@ -231,9 +237,7 @@ func (h *deviceCodeGrantHandler) issueTokens(
 			CompletedACR: record.CompletedACR, SessionID: record.SessionID,
 		})
 		if idErr != nil {
-			h.logger.Error(ctx, "Failed to generate Device Grant ID token", log.Error(idErr))
-			return nil, &model.ErrorResponse{
-				Error: constants.ErrorServerError, ErrorDescription: "Failed to generate token"}
+			return nil, tokenBuildErrorResponse(ctx, h.logger, idErr, "Failed to generate token")
 		}
 		tokenResponse.IDToken = *idToken
 	}

@@ -349,6 +349,8 @@ type IntrospectionResult struct {
 	Sub    string                 `json:"sub"`
 	Idp    string                 `json:"idp"`
 	Act    map[string]interface{} `json:"act"`
+	// AuthTime is the token's auth_time, zero when it has none.
+	AuthTime int64 `json:"auth_time"`
 }
 
 // AccessStatus is the effective access status a management read of a user, an agent or an
@@ -648,19 +650,19 @@ type CredentialConfiguration struct {
 // definition management API. Handle is the definition_id used on initiate and
 // the DCQL credential id; VCT and OUID are required.
 type PresentationDefinition struct {
-	Handle               string              `json:"handle"`
-	OUID                 string              `json:"ouId,omitempty"`
-	ProjectID            string              `json:"projectId,omitempty"`
-	Name                 string              `json:"name,omitempty"`
-	Description          string              `json:"description,omitempty"`
-	VCT                  string              `json:"vct"`
-	Format               string              `json:"format,omitempty"`
-	RequestedClaims      []string            `json:"requestedClaims,omitempty"`
-	MandatoryClaims      []string            `json:"mandatoryClaims,omitempty"`
-	OptionalClaims       []string            `json:"optionalClaims,omitempty"`
-	ClaimValues          map[string][]string `json:"claimValues,omitempty"`
-	EnforceTrustedIssuer *bool               `json:"enforceTrustedIssuer,omitempty"`
-	TrustedAuthorities   []TrustedAuthority  `json:"trustedAuthorities,omitempty"`
+	Handle             string              `json:"handle"`
+	OUID               string              `json:"ouId,omitempty"`
+	ProjectID          string              `json:"projectId,omitempty"`
+	Name               string              `json:"name,omitempty"`
+	Description        string              `json:"description,omitempty"`
+	VCT                string              `json:"vct"`
+	Format             string              `json:"format,omitempty"`
+	RequestedClaims    []string            `json:"requestedClaims,omitempty"`
+	MandatoryClaims    []string            `json:"mandatoryClaims,omitempty"`
+	OptionalClaims     []string            `json:"optionalClaims,omitempty"`
+	ClaimValues        map[string][]string `json:"claimValues,omitempty"`
+	TrustedAuthorities []TrustedAuthority  `json:"trustedAuthorities,omitempty"`
+	SubjectClaim       string              `json:"subjectClaim,omitempty"`
 }
 
 // TrustedAuthority is a trusted issuer certificate supplied on a presentation definition

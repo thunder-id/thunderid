@@ -1,6 +1,6 @@
 # ThunderID
 
-![ThunderID NPX](https://raw.githubusercontent.com/thunder-id/thunderid/refs/heads/main/docs/static/assets/images/readme/repo-banner-npx.png)
+![ThunderID NPX](https://raw.githubusercontent.com/thunder-id/thunderid/main/.github/assets/banners/npx.png)
 
 Run ThunderID instantly — no manual download or setup required.
 

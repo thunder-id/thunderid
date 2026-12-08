@@ -3252,7 +3252,7 @@ func TestValidateEntityMembers_GetEntitiesError(t *testing.T) {
 	}
 
 	err := service.validateEntityMembers(context.Background(),
-		[]Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true)
+		[]Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true, true)
 	require.NotNil(t, err)
 	require.Equal(t, tidcommon.InternalServerError.Code, err.Code)
 }
@@ -3269,7 +3269,7 @@ func TestValidateEntityMembers_TypeMismatch(t *testing.T) {
 	}
 
 	err := service.validateEntityMembers(context.Background(),
-		[]Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true)
+		[]Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true, true)
 	require.NotNil(t, err)
 	require.Equal(t, ErrorInvalidMemberID.Code, err.Code)
 }
@@ -3403,7 +3403,7 @@ func (suite *GroupServiceTestSuite) TestValidateEntityMembers_MemberOutsideGroup
 				Return(tc.shared, (*tidcommon.ServiceError)(nil)).Once()
 
 			err := newSharingAwareService(entitySvcMock, sharingSvcMock).validateEntityMembers(
-				context.Background(), []Member{{ID: tc.member.ID, Type: tc.memType}}, "ou-1", true)
+				context.Background(), []Member{{ID: tc.member.ID, Type: tc.memType}}, "ou-1", true, true)
 
 			if tc.wantErr == nil {
 				require.Nil(t, err)
@@ -3426,7 +3426,7 @@ func (suite *GroupServiceTestSuite) TestValidateEntityMembers_WithoutOUCheck() {
 		Once()
 
 	err := newSharingAwareService(entitySvcMock, sharingSvcMock).validateEntityMembers(
-		context.Background(), []Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", false)
+		context.Background(), []Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", false, false)
 
 	require.Nil(t, err)
 	sharingSvcMock.AssertNotCalled(t, "IsVisible", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -3486,10 +3486,43 @@ func (suite *GroupServiceTestSuite) TestValidateEntityMembers_SharingLookupError
 		Return(false, &tidcommon.InternalServerError).Once()
 
 	err := newSharingAwareService(entitySvcMock, sharingSvcMock).validateEntityMembers(
-		context.Background(), []Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true)
+		context.Background(), []Member{{ID: "usr-001", Type: MemberTypeUser}}, "ou-1", true, true)
 
 	require.NotNil(t, err)
 	require.Equal(t, tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (suite *GroupServiceTestSuite) TestValidateEntityMembers_UnassignableKind() {
+	agent := personalAgent("agent-1", "ou-1")
+	members := []Member{{ID: "agent-1", Type: MemberTypeAgent}}
+
+	suite.Run("AddingIsRefused", func() {
+		entitySvcMock := entitymock.NewEntityServiceInterfaceMock(suite.T())
+		entitySvcMock.On("GetEntitiesByIDs", mock.Anything, []string{"agent-1"}).
+			Return([]providers.Entity{agent}, nil).Once()
+
+		err := newSharingAwareService(entitySvcMock, sharingmock.NewSharingServiceInterfaceMock(suite.T())).
+			validateEntityMembers(context.Background(), members, "ou-1", true, true)
+
+		suite.Equal(&ErrorPersonalAgentNotAssignable, err)
+	})
+
+	suite.Run("RemovingIsAllowed", func() {
+		entitySvcMock := entitymock.NewEntityServiceInterfaceMock(suite.T())
+		entitySvcMock.On("GetEntitiesByIDs", mock.Anything, []string{"agent-1"}).
+			Return([]providers.Entity{agent}, nil).Once()
+
+		err := newSharingAwareService(entitySvcMock, sharingmock.NewSharingServiceInterfaceMock(suite.T())).
+			validateEntityMembers(context.Background(), members, "ou-1", false, false)
+
+		suite.Nil(err)
+	})
+}
+
+// personalAgent is a personal agent entity owned by the given organization unit.
+func personalAgent(id, ouID string) providers.Entity {
+	return providers.Entity{ID: id, Category: providers.EntityCategoryAgent, OUID: ouID,
+		SystemAttributes: json.RawMessage(`{"kind":"personal-assistant"}`)}
 }
 
 func TestGetGroupsByIDs_StoreError(t *testing.T) {
@@ -3659,6 +3692,10 @@ func (r noopDepRegistry) SuspensionDependents(context.Context, string, string) (
 func (noopDepRegistry) ValidateReferenceUpdate(
 	context.Context, string, string) *tidcommon.ServiceError {
 	return nil
+}
+
+func (noopDepRegistry) HasDependenciesInOU(context.Context, string, string, string) (bool, error) {
+	return false, nil
 }
 
 func (suite *GroupServiceTestSuite) TestCascadeDeleteDependencies_Group_DeletesMemberships() {
@@ -4513,7 +4550,7 @@ func (suite *GroupServiceTestSuite) TestAddMemberToExistingGroups_SkipsGroupsOut
 	entityMock := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	entityMock.On("GetEntitiesByIDs", mock.Anything, []string{"user-1"}).
 		Return([]providers.Entity{{ID: "user-1", Category: providers.EntityCategoryUser, OUID: "ou-1"}}, nil).Once()
-	service := &groupService{groupStore: storeMock, entityService: entityMock}
+	service := &groupService{groupStore: storeMock, entityService: entityMock, logger: log.GetLogger()}
 
 	svcErr := service.AddMemberToExistingGroups(context.Background(),
 		Member{ID: "user-1", Type: MemberTypeUser}, []string{"other-ou-group"})
@@ -4529,7 +4566,7 @@ func (suite *GroupServiceTestSuite) TestAddMemberToExistingGroups_MemberLookupEr
 	entityMock := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	entityMock.On("GetEntitiesByIDs", mock.Anything, []string{"user-1"}).
 		Return(nil, errors.New("db down")).Once()
-	service := &groupService{groupStore: storeMock, entityService: entityMock}
+	service := &groupService{groupStore: storeMock, entityService: entityMock, logger: log.GetLogger()}
 
 	svcErr := service.AddMemberToExistingGroups(context.Background(),
 		Member{ID: "user-1", Type: MemberTypeUser}, []string{"group-1"})
@@ -4582,11 +4619,154 @@ func (suite *GroupServiceTestSuite) TestGroupService_GetMemberGroupIDs() {
 		storeMock := newGroupStoreInterfaceMock(suite.T())
 		storeMock.On("GetMemberGroupIDs", mock.Anything, string(memberTypeEntity), "user-1").
 			Return(nil, errors.New("db error")).Once()
-		service := &groupService{groupStore: storeMock}
+		service := &groupService{groupStore: storeMock, logger: log.GetLogger()}
 
 		_, svcErr := service.GetMemberGroupIDs(context.Background(), member)
 
 		suite.Require().NotNil(svcErr)
 		suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	})
+}
+
+func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList() {
+	orgGroups := []GroupBasicDAO{{ID: "g1", Name: "group-1", OUID: testOUID1}}
+	allGroups := []GroupBasicDAO{
+		{ID: "g1", Name: "group-1", OUID: testOUID1},
+		{ID: "g2", Name: "group-2", OUID: testOUID1, ProjectID: "project-1"},
+	}
+	ouFilter := map[string]interface{}{"ouId": testOUID1}
+
+	testCases := []struct {
+		name          string
+		filters       map[string]interface{}
+		includeAll    bool
+		withValidator bool
+		authzSetup    func(*testing.T) sysauthz.SystemAuthorizationServiceInterface
+		setup         func(*groupStoreInterfaceMock)
+		wantResult    *groupListExpectations
+	}{
+		{
+			name:          "project deployment excludes project groups",
+			withValidator: true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(3, nil).Once()
+				storeMock.On("GetGroupListOutsideProjects", mock.Anything, 1, 0).Return(orgGroups, nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 3, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels:  []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1", "/groups?offset=2&limit=1"},
+			},
+		},
+		{
+			name:          "includeAll lists every group and carries the parameter in links",
+			withValidator: true,
+			includeAll:    true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCount", mock.Anything).Return(3, nil).Once()
+				storeMock.On("GetGroupList", mock.Anything, 1, 0).Return(allGroups[:1], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 3, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels: []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1&includeAll=true",
+					"/groups?offset=2&limit=1&includeAll=true"},
+			},
+		},
+		{
+			name: "deployment without projects lists every group",
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCount", mock.Anything).Return(1, nil).Once()
+				storeMock.On("GetGroupList", mock.Anything, 1, 0).Return(allGroups[1:], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 1, count: 1, startIndex: 1, groupNames: []string{"group-2"},
+				linkRels: []string{}, linkHrefs: []string{},
+			},
+		},
+		{
+			name:          "organization unit filter lists every group of the unit",
+			filters:       ouFilter,
+			withValidator: true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountByOUIDs", mock.Anything, []string{testOUID1}).Return(2, nil).Once()
+				storeMock.On("GetGroupListByOUIDs", mock.Anything, []string{testOUID1}, 1, 0).
+					Return(allGroups[:1], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 2, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels: []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1&filter=ouId+eq+%22ou-123%22",
+					"/groups?offset=1&limit=1&filter=ouId+eq+%22ou-123%22"},
+			},
+		},
+		{
+			name:          "caller limited to organization units lists every group of those units",
+			withValidator: true,
+			authzSetup: func(t *testing.T) sysauthz.SystemAuthorizationServiceInterface {
+				authzMock := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(t)
+				authzMock.On("GetAccessibleResources", mock.Anything, security.ActionListGroups,
+					security.ResourceTypeOU).Return(&sysauthz.AccessibleResources{IDs: []string{testOUID1}},
+					(*tidcommon.ServiceError)(nil))
+				return authzMock
+			},
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountByOUIDs", mock.Anything, []string{testOUID1}).Return(1, nil).Once()
+				storeMock.On("GetGroupListByOUIDs", mock.Anything, []string{testOUID1}, 1, 0).
+					Return(allGroups[1:], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 1, count: 1, startIndex: 1, groupNames: []string{"group-2"},
+				linkRels: []string{}, linkHrefs: []string{},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			storeMock := newGroupStoreInterfaceMock(suite.T())
+			tc.setup(storeMock)
+			authzSvc := newAllowAllAuthz(suite.T())
+			if tc.authzSetup != nil {
+				authzSvc = tc.authzSetup(suite.T())
+			}
+			service := &groupService{bus: discardingBus{}, authzService: authzSvc, groupStore: storeMock}
+			if tc.withValidator {
+				service.projectValidator = newProjectOUValidatorMock(suite.T())
+			}
+
+			response, err := service.GetOrganizationGroupList(context.Background(), 1, 0, tc.filters, false,
+				tc.includeAll)
+
+			suite.Require().Nil(err)
+			suite.assertGroupListResponse(response, tc.wantResult)
+		})
+	}
+}
+
+func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList_StoreErrors() {
+	suite.Run("count error", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(0, errors.New("count failure")).Once()
+		service := &groupService{bus: discardingBus{}, authzService: newAllowAllAuthz(suite.T()),
+			groupStore: storeMock, projectValidator: newProjectOUValidatorMock(suite.T())}
+
+		response, err := service.GetOrganizationGroupList(context.Background(), 5, 0, nil, false, false)
+
+		suite.Require().Nil(response)
+		suite.Require().Equal(tidcommon.InternalServerError, *err)
+	})
+	suite.Run("list error", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(2, nil).Once()
+		storeMock.On("GetGroupListOutsideProjects", mock.Anything, 5, 0).
+			Return(nil, errors.New("list failure")).Once()
+		service := &groupService{bus: discardingBus{}, authzService: newAllowAllAuthz(suite.T()),
+			groupStore: storeMock, projectValidator: newProjectOUValidatorMock(suite.T())}
+
+		response, err := service.GetOrganizationGroupList(context.Background(), 5, 0, nil, false, false)
+
+		suite.Require().Nil(response)
+		suite.Require().Equal(tidcommon.InternalServerError, *err)
 	})
 }

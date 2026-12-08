@@ -19,6 +19,31 @@ const (
 	reasonShutdown       failureReason = "shutdown"
 )
 
+// notificationAudit is how the audit trail records that an application was told its session ended. The session API's
+// notification status differs: it reports how an application was asked, before any delivery.
+type notificationAudit string
+
+// Notification outcomes the audit trail records.
+const (
+	notificationDelivered    notificationAudit = "delivered"
+	notificationFailed       notificationAudit = "failed"
+	notificationNotSupported notificationAudit = "not_supported"
+)
+
+// lookupResult is what reading a participating application's client found.
+type lookupResult int
+
+const (
+	// lookupFound is a client with a registered back-channel logout URI.
+	lookupFound lookupResult = iota
+	// lookupNoURI is an application that registered no URI, or has no OAuth client to register one.
+	lookupNoURI
+	// lookupMissing is an application that no longer exists.
+	lookupMissing
+	// lookupFailed is a read that failed and may succeed when retried.
+	lookupFailed
+)
+
 const (
 	// formParamLogoutToken is the single body parameter of a back-channel logout request (§2.5).
 	formParamLogoutToken = "logout_token"

@@ -160,12 +160,12 @@ gateway is upgraded. These removals do not count toward `gateway.removal_confirm
   applied, with where the version refers to each, as `missing` does. Values are never shown. The
   resources that refer to such a value are sent again, so the gateway reads the new value although no
   document changed, and the `diff` in the apply's answer marks them `updated` with
-  `"valueChanged": true`. Only an apply reads the gateway's store, so `GET /gateways/{id}/diff` cannot
-  report them: run the apply as a dry run to see them before you build a `selection`. While a
-  `selection` leaves such a resource out, the value stays reported as changed, and the next apply
-  offers the resource again. The time the gateway's
-  store gives for each value is compared with the time it gave at the last apply, so the control
-  plane's clock plays no part. A value the control plane sent itself, such as a secret captured from a
+  `"valueChanged": true`. Only an apply and a project's status read the gateway's store, so
+  `GET /gateways/{id}/diff` cannot report them: run the apply as a dry run to see them before you
+  build a `selection`. A resource a `selection` leaves out is recorded as still owed the new value:
+  the next apply offers it again, and only it, since a resource already sent runs with the new value.
+  The time the gateway's store gives for each value is compared with the time it gave at the last
+  apply, so the control plane's clock plays no part. A value the control plane sent itself, such as a secret captured from a
   resource, is reported too, since it also takes effect outside any version.
 - **One apply at a time per gateway, and the latest version is never lost.** Applies and reverts to the
   same gateway run one at a time across every control plane node. While one runs, an apply that asks
@@ -204,8 +204,10 @@ sent, the control plane asks the gateway's store for each name.
   names the values of every change the version offers, one the gateway holds back included, so a
   caller can ask for the values its selection needs. An apply checks only the resources it sends:
   one the gateway already holds as it is, or one left out of the selection, needs no value yet.
-- An apply is refused with `409` (`GTW-1017`) until the gateway holds them all. Nothing is sent and
-  nothing is recorded.
+- An apply is refused with `409` (`GTW-1017`) until the gateway holds them all. The error names
+  each one it lacks in `description.params.missing`, such as
+  `variable APP_CLIENT_ID; secret APP_SECRET`. That is text to show; to work with the names, read
+  them from a dry run's `missing`. Nothing is sent and nothing is recorded.
 
 Set the missing values through the control plane, as described in
 [Manage a Gateway's Values](#manage-a-gateways-values), then apply again.
@@ -328,8 +330,9 @@ gateway to deploy the version to first.
 
 A diff and an apply can be scoped to one project with its id: `GET /gateways/{id}/diff?project=<id>`,
 or `"project": "<id>"` in the apply's body. A project's own resources are those whose documents name it
-in `projectId`, such as its applications and agents. Organization units, users and groups name no
-project, so they are shared. Each change of the diff is then placed in a
+in `projectId`, such as its applications and agents. A resource that names no project, such as the
+system organization unit or a user or group in no project, is shared. See
+[Projects](../../key-concepts/projects.mdx). Each change of the diff is then placed in a
 `section`:
 
 | Section | What it holds | Sent by default |

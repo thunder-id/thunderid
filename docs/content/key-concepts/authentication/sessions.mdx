@@ -25,9 +25,9 @@ On a fresh sign-in, the flow runs those steps and saves the checkpoint under the
 
 ## Sign-Ins Without SSO
 
-A flow without the session nodes still records a session for each sign-in, called a direct session, and the ID token names it in the `sid` claim. A direct session has no handle and no checkpoints, so no later sign-in reuses it. Every sign-in through the flow authenticates the user again and records a new direct session.
+A flow without the session nodes still records a session for each sign-in, called a direct session, and the ID token names it in the `sid` claim. A direct session has no handle and no checkpoints, so no later sign-in reuses it. Every sign-in through the flow authenticates the user again and records a new direct session. The session management API lists direct sessions alongside SSO sessions, each with its type.
 
-An administrator can turn direct sessions off by setting `session.tracking.enabled` to `false` in the deployment configuration. A sign-in through a flow without the session nodes then records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end. See [Session Configuration](../../../deployment/configuration#session-configuration).
+An administrator can turn direct sessions off by setting `session.tracking.enabled` to `false` in the deployment configuration. A sign-in through a flow without the session nodes then records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim and aren't held to the session timeouts. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end. See [Session Configuration](../../../deployment/configuration#session-configuration).
 
 ## Session Lifetime
 
@@ -38,7 +38,7 @@ Two independent timeouts bound every session:
 | Idle | Moves forward on each use of the session, at most once per activity-refresh interval (60 seconds by default), so an active session stays alive. A sign-in that reuses the session and a token refresh for a grant issued under it both count as use. The session expires after this much inactivity. | 2 hours |
 | Absolute | Fixed when the session is created and never extended. The session expires this long after creation regardless of activity. | 24 hours |
 
-A session expires when it passes either deadline. After expiry, the next sign-in through the flow authenticates the user again. An administrator configures both timeouts in the server configuration. A token refresh keeps the session alive only if it arrives before the idle deadline, so an application that refreshes when its access token expires needs an idle timeout longer than the access token validity period. See [Configure Session Lifetime](../../../guides/flows/single-sign-on#configure-session-lifetime).
+A session expires when it passes either deadline. After expiry, the next sign-in through the flow authenticates the user again. An administrator configures both timeouts in the server configuration. A refresh token issued under a session stops working once the session expires, so the application signs the user in again. Access and refresh tokens issued under a session expire no later than its absolute deadline, so a refresh close to that deadline returns an access token with a shorter lifetime. That includes the access token an app-native sign-in gets for its assertion. A token exchanged from an access token that <ProductName /> issued expires no later than that access token, and one exchanged from an ID token expires no later than the deadline of the session the ID token names, so neither outlives the session. A sign-in whose session has ended by the time the application redeems its code or assertion gets no tokens, and an ID token whose session has ended cannot be exchanged. A token refresh keeps the session alive only if it arrives before the idle deadline, and a refresh inside the activity-refresh interval doesn't move the deadline. An application that refreshes when its access token expires therefore needs an idle timeout longer than the access token validity period plus the activity-refresh interval. See [Configure Session Lifetime](../../../guides/flows/single-sign-on#configure-session-lifetime).
 
 ## Session Reference
 
@@ -57,11 +57,11 @@ There are two ways to run the sign-out flow, matching the two [integration model
 - **Redirect-based (OIDC).** A browser-based application redirects the user to the `end_session_endpoint`, which runs the sign-out flow and returns the browser to the application. See [RP-Initiated Logout](../../../guides/protocols/oauth-oidc/rp-initiated-logout).
 - **App-native.** An application that drives flows directly runs the sign-out flow through the Flow Execution API, sending the session it holds in `sessionData`. Without it, the sign-out ends nothing. See [App-Native Sign-In](../../../guides/flows/single-sign-on#app-native-sign-in) and [Build a Sign-Out Flow](../../../guides/flows/build-a-flow#go-further).
 
-A session also ends on its own when it passes the idle or absolute timeout, as described above. Expiry does not revoke tokens already issued.
+A session also ends on its own when it passes the idle or absolute timeout, as described above. Expiry does not revoke tokens already issued, so access tokens stay valid until they expire, but the session's refresh tokens stop working.
 
-A direct session has no handle for the sign-out flow to send, so the sign-out flow does not end it. An administrative action such as deleting the user ends it.
+An administrator, or the user, can also revoke any session, SSO or direct, through the session management API. See [Manage Sessions](../../../guides/users/manage-sessions#revoke-sessions). A direct session has no handle for the sign-out flow to send, so the sign-out flow does not end it: a revocation, or an administrative action such as deleting the user, does.
 
-When a session ends, through either path or through an administrative action such as deleting the user, <ProductName /> posts a logout token to every application that took part in the session and registered a back-channel logout URI. Expiry sends no notification. See [Back-Channel Logout](../../../guides/protocols/oauth-oidc/backchannel-logout).
+When a session ends, through either path, a revocation, or an administrative action such as deleting the user, <ProductName /> posts a logout token to every application that took part in the session and registered a back-channel logout URI. Expiry sends no notification. See [Back-Channel Logout](../../../guides/protocols/oauth-oidc/backchannel-logout).
 
 ## Related
 

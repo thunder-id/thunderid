@@ -117,6 +117,7 @@ var catalog = map[string]providers.ExecutorMeta{
 		SupportedModes: []string{"generate", "verify"},
 		SupportedProperties: []providers.ExecutorSupportedProperties{
 			{Property: "inviteBaseURL"},
+			{Property: "exposeInviteLink"},
 		},
 	},
 	ExecutorNameMagicLink: {
@@ -184,7 +185,7 @@ var catalog = map[string]providers.ExecutorMeta{
 	},
 	ExecutorNamePreRevocation: {
 		SupportedModes: []string{ExecutorModeClientRemoval, ExecutorModeClientSecretRotation,
-			ExecutorModeCredentialUpdate, ExecutorModeIdentityDeletion},
+			ExecutorModeCredentialUpdate, ExecutorModeEntityUnshare, ExecutorModeIdentityDeletion},
 		SupportedFlowTypes: []providers.FlowType{"SYSTEM"},
 	},
 	ExecutorNamePreSuspend: {
@@ -245,9 +246,11 @@ var catalog = map[string]providers.ExecutorMeta{
 			ExecutorModeActionDeletion,
 			ExecutorModeGroupDeletion,
 			ExecutorModeGroupMembershipRemoval,
+			ExecutorModeMandateRemoval,
 			ExecutorModeRoleAssignmentRemoval,
 			ExecutorModeRoleDeletion,
 			ExecutorModeRolePermissionRemoval,
+			ExecutorModeRoleUnshare,
 		},
 		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "SYSTEM"},
 	},

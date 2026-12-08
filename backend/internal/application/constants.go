@@ -19,7 +19,6 @@ const (
 // Field keys for application config properties.
 const (
 	propURL         = "url"
-	propLogoURL     = "logo_url"
 	propTosURI      = "tos_uri"
 	propPolicyURI   = "policy_uri"
 	propContacts    = "contacts"
