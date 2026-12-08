@@ -245,6 +245,24 @@ server:
 
 Prefer TLS between the ingress or gateway and <ProductName /> as well as on the public connection. If the platform sends HTTP to the pod after terminating TLS, use `server.http_only` only when the backend network is private and protected from untrusted workloads.
 
+<ProductName /> offers the hybrid post-quantum key exchange `X25519MLKEM768` on TLS 1.3 connections by default. It combines X25519 with ML-KEM-768, so traffic recorded today cannot be decrypted later by a quantum computer that breaks X25519 alone. The protection holds only on connections where both ends support it:
+
+- A proxy, ingress, or load balancer that terminates TLS negotiates the public connection itself. Configure it to offer `X25519MLKEM768`, or the public connection falls back to a classical key exchange even though <ProductName /> supports the hybrid one.
+- Keep `tls.min_version` at `1.3`. TLS 1.2 connections never use the hybrid key exchange.
+
+To check which key exchange a connection uses, connect with OpenSSL 3.5 or later and look for `Negotiated TLS1.3 group: X25519MLKEM768` in the output:
+
+```bash
+openssl s_client -connect id.example.com:443 -groups X25519MLKEM768 < /dev/null
+```
+
+Each check covers only the connection it opens:
+
+- Run the command against the public hostname to check the key exchange between clients and the front door.
+- Run it against <ProductName /> directly to check that the <ProductName /> listener offers the hybrid key exchange.
+
+Neither check shows which key exchange the front door uses when it connects to <ProductName />. Confirm that connection in the configuration or logs of the ingress, gateway, or load balancer. See [Post-Quantum Cryptography](../key-concepts/post-quantum-cryptography.mdx#hybrid-key-exchange-in-tls-13).
+
 Configure the front door to replace untrusted forwarding headers. The <ProductName /> application access log records the direct network peer, so retain the authoritative client IP address in trusted front-door logs.
 
 ## Restrict Network Access
@@ -355,6 +373,8 @@ crypto:
 ```
 
 Every replica must use the same signing pairs. Replacing a signing key changes the material used to validate tokens, so plan key rotation before replacing these files.
+
+To sign tokens with the post-quantum algorithm ML-DSA, add an ML-DSA key pair next to these keys. See [Adopt Post-Quantum Cryptography](./post-quantum.mdx).
 
 ## Provide the Direct Auth Secret
 

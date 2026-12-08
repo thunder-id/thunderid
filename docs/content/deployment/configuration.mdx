@@ -1018,36 +1018,11 @@ The key type under `crypto.keys` determines the algorithm in `id_token_signing_a
 
 #### Sign Tokens with ML-DSA
 
-To sign tokens with ML-DSA, add an ML-DSA key pair to `crypto.keys`:
-
-```yaml
-crypto:
-  keys:
-    - id: "default-key"
-      cert_file: "config/certs/signing.cert"
-      key_file: "config/certs/signing.key"
-    - id: "mldsa-key"
-      cert_file: "config/certs/mldsa-signing.cert"
-      key_file: "config/certs/mldsa-signing.key"
-```
-
-Then choose how tokens use the key:
-
-- To sign all tokens with ML-DSA, set [`jwt.preferred_key_id`](#jwt-configuration) to the ML-DSA key ID, for example `mldsa-key`.
-- To let individual clients opt in, keep the existing preferred key. A client selects the ML-DSA algorithm, for example `ML-DSA-65`, with `id_token_signed_response_alg` or `userinfo_signed_response_alg`. Access tokens always use the preferred key. See [Token Formats](../../guides/protocols/oauth-oidc/token-formats) for details.
-
-Clients and resource servers that verify these tokens must support ML-DSA. <ProductName /> publishes ML-DSA public keys at the [JWKS](../../guides/protocols/oauth-oidc/jwks) endpoint as `AKP` keys, as defined in RFC 9964.
+ML-DSA keys go in `crypto.keys` like any other signing key. Adding one publishes it at the [JWKS](../guides/protocols/oauth-oidc/jwks.mdx) endpoint as an `AKP` key (RFC 9964) and advertises its algorithm. Tokens are signed with it only when `jwt.preferred_key_id` names it, or when an application selects its algorithm. To create the key, choose which tokens it signs, and roll back, see [Adopt Post-Quantum Cryptography](./post-quantum.mdx).
 
 #### ML-DSA Key Format
 
-<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key.
-
-To create the key pair for the example above with OpenSSL 3.5 or later, run the following commands in `config/certs`. The second command creates a self-signed certificate for the key.
-
-```bash
-openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out mldsa-signing.key
-openssl req -new -x509 -key mldsa-signing.key -out mldsa-signing.cert -days 365 -subj "/CN=ML-DSA signing key"
-```
+<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key. [Adopt Post-Quantum Cryptography](./post-quantum.mdx#create-an-ml-dsa-key-and-certificate) shows the commands to create a key in this format.
 
 To convert an existing key that holds both the seed and the expanded key, write the seed-only key to a new file:
 
