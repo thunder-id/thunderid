@@ -21,6 +21,7 @@ import (
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	"github.com/thunder-id/thunderid/internal/runtimestore/inmemory"
+	sysContext "github.com/thunder-id/thunderid/internal/system/context"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
@@ -71,7 +72,9 @@ func (s *DeviceAuthTestSuite) TestCreateGeneratesCodesAndPersistsRequest() {
 			UserAttributes: []string{"name"}}}}
 	service := newDeviceAuthServiceForApplication(s.T(), store, nil, cfg, client.ID)
 
-	result, err := service.InitiateDeviceAuthorization(context.Background(),
+	ctx := sysContext.WithRequestMetadata(context.Background(),
+		sysContext.RequestMetadata{ClientIP: "203.0.113.20", UserAgent: "curl/8.7.1"})
+	result, err := service.InitiateDeviceAuthorization(ctx,
 		&DeviceAuthorizationRequest{Scope: "openid profile"}, client)
 
 	s.Require().NoError(err)
@@ -96,6 +99,8 @@ func (s *DeviceAuthTestSuite) TestCreateGeneratesCodesAndPersistsRequest() {
 	s.Require().Empty(record.Resources)
 	s.Require().Equal(DeviceStatePending, record.State)
 	s.Require().Equal(int64(5), record.PollInterval)
+	s.Equal("203.0.113.20", record.ClientIP)
+	s.Equal("curl/8.7.1", record.ClientUserAgent)
 	s.Require().Zero(record.UserID)
 	s.Require().Zero(record.AuthorizedScopes)
 }
@@ -168,6 +173,7 @@ func (s *DeviceAuthTestSuite) TestVerifyUserCodeUsesStoredApplication() {
 		State: DeviceStatePending, ExpiryTime: time.Now().Add(2 * time.Minute),
 		RequestedPermissions: "booking:read", Resources: []string{"https://api.example.com"},
 		RequiredOptionalAttributes: "email", UserAttributesCacheTTLSeconds: 4200,
+		ClientIP: "203.0.113.20", ClientUserAgent: "curl/8.7.1",
 	}
 	s.Require().NoError(store.Add(context.Background(), record))
 	verifier := NewUserCodeVerifier(runtimeStore)
@@ -180,6 +186,8 @@ func (s *DeviceAuthTestSuite) TestVerifyUserCodeUsesStoredApplication() {
 	s.Require().Equal("https://api.example.com", result.ResourceServerIdentifier)
 	s.Require().Equal("email", result.RequiredOptionalAttributes)
 	s.Equal(int64(4200), result.UserAttributesCacheTTLSeconds)
+	s.Equal("203.0.113.20", result.ClientIP)
+	s.Equal("curl/8.7.1", result.ClientUserAgent)
 	stored, err := store.GetByRequestID(context.Background(), record.RequestID)
 	s.Require().NoError(err)
 	s.Require().Equal(DeviceStateRedeeming, stored.State)
@@ -279,8 +287,9 @@ func (s *DeviceAuthTestSuite) TestHandleCallbackApprovesRedeemingRequest() {
 	assertion := buildDeviceAssertion(s.T(), map[string]interface{}{
 		"sub": "user-1", "aci": "cache-1", "completed_auth_class": "urn:acr:pwd",
 		"authorization_request_id": "request-1", "authorized_permissions": "booking:read",
-		oauth2const.ClaimSessionID: "session-1",
-		"iat":                      float64(time.Now().Unix()),
+		oauth2const.ClaimSessionID:     "session-1",
+		oauth2const.ClaimTokenFamilyID: "family-1",
+		"iat":                          float64(time.Now().Unix()),
 	})
 	jwtService := jwtmock.NewJWTServiceInterfaceMock(s.T())
 	jwtService.EXPECT().VerifyJWT(mock.Anything, assertion, "application-1", "").Return(nil)
@@ -295,6 +304,7 @@ func (s *DeviceAuthTestSuite) TestHandleCallbackApprovesRedeemingRequest() {
 	s.Require().Equal("cache-1", stored.AttributeCacheID)
 	s.Require().Equal("urn:acr:pwd", stored.CompletedACR)
 	s.Require().Equal("session-1", stored.SessionID)
+	s.Require().Equal("family-1", stored.TokenFamilyID)
 }
 
 func (s *DeviceAuthTestSuite) TestHandleCallbackKeepsPostedSessionsForDeviceSSO() {
@@ -350,6 +360,8 @@ func (s *DeviceAuthTestSuite) TestHandleCallbackApprovesWithoutConsentClaims() {
 	stored, getErr := store.GetByRequestID(context.Background(), "request-1")
 	s.Require().NoError(getErr)
 	s.Require().Equal(DeviceStateApproved, stored.State)
+	s.Empty(stored.SessionID)
+	s.NotEmpty(stored.TokenFamilyID, "a login without a session still gets a token family")
 }
 
 func (s *DeviceAuthTestSuite) TestHandleCallbackDeniesRedeemingRequest() {

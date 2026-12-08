@@ -2239,7 +2239,7 @@ components:
 
     OrganizationUnit:
       type: object
-      required: [id, handle, name, createdAt, updatedAt]
+      required: [id, handle, name, isReadOnly, createdAt, updatedAt]
       properties:
         isReadOnly:
           type: boolean
@@ -2884,9 +2884,9 @@ components:
           description: Translation key for fetching localized message.
         defaultValue:
           type: string
-          description: Default message in English (fallback), with its parameters filled in.
+          description: Default message in English (fallback).
         params:
           type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
           additionalProperties:
             type: string
-          description: Values for the `{{param(name)}}` placeholders of the translated message, by name.

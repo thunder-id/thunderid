@@ -102,6 +102,8 @@ Birthright permissions are the baseline access granted to an agent at creation t
 
 Provisioning creates the agent, then adds it to the configured groups and roles. These settings apply to both own-identity and OBO agents. Review the resulting assignments on the agent's **Access** tab.
 
+Leave both properties empty in a flow that registers personal agents. A personal agent cannot be added to a group or assigned a role, so provisioning fails with `FET-1022` after it creates the agent, and the agent remains.
+
 ### Make the flow active
 
 Any agent onboarding Administration flow, including a custom flow, can be the Console default. Set `agentOnboardingFlow.defaultHandle` in the server's `flow` configuration to its saved handle. Obtain an administrator access token with the `system` scope and set `TOKEN` to that value. Set `CA_CERT` to the certificate that curl should trust for the server. A local setup uses its self-signed `<THUNDERID_HOME>/config/certs/server.cert`.
@@ -186,13 +188,14 @@ curl -X POST https://localhost:8090/agents \
   -H 'Content-Type: application/json' \
   -d '{
     "type": "default",
+    "projectId": "<project-id>",
     "ouId": "<organization-unit-id>",
     "owner": { "id": "<owner-user-id>" },
     "attributes": { "name": "Invoice Reconciler" }
   }'
 ```
 
-Set `TOKEN` to an access token with permission to create agents. Replace the organization unit and owner placeholders with existing IDs. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
+Set `TOKEN` to an access token with permission to create agents. Replace the project, organization unit, and owner placeholders with existing IDs. The control plane requires `projectId`. The top-level `type` field is required and names the agent type by its handle. <ProductName /> ships one agent type, `default`, and you can add others; see [Agent Schema](../agent-schema). The default agent schema also requires a unique `attributes.name` value.
 
 Specify an organization unit with `ouId` or `ouHandle`, unless you pass `projectId` to use the project's root organization unit. See [Scope agents to a project](#scope-agents-to-a-project). Omit `owner` to use the authenticated caller. `validUntil` is optional and sets when the agent's lifespan ends; see [Set an Agent's Lifespan](../agent-lifespan).
 
@@ -264,6 +267,8 @@ The scopes an agent can hold, the permissions that travel in the token's `scope`
 
 Group membership is transitive: scopes inherited from a parent group are included.
 
+A personal agent acts only on behalf of its owner, so it has no groups or roles.
+
 ### Credentials
 
 The credential the agent authenticates with, either a client secret or a signed key, along with any sensitive credential attributes it carries. [Rotate the secret](../authentication#use-a-client-secret) or switch to a [private key JWT](../authentication#use-a-private-key-jwt) here.
@@ -321,15 +326,15 @@ Deletion is permanent. It revokes the agent's credentials and ends its sessions.
 
 ## Scope agents to a project
 
-Every project on the control plane includes the system organization unit, and an agent in a project is placed there or in one of the project's own organization units. When you manage agents through the REST API on the control plane, pass a project ID to work within a project.
+Every project on the control plane includes the system organization unit, and an agent in a project is placed there or in one of the project's own organization units. When you manage agents through the REST API on the control plane, pass a project ID to work within a project. To learn what a project is, see [Projects](../../key-concepts/projects.mdx).
 
-- **List**: `GET /agents?projectId=<project-id>` returns the project's agents, followed by the ones shared into it. To narrow the list to one organization unit, add `filter=ouId eq "<ou-id>"`. That is the only filter accepted with `projectId`; any other filter fails with `AGT-1020`. A project that does not exist, or an organization unit outside the project, returns an empty list.
+- **List**: `GET /agents?projectId=<project-id>` returns the project's agents. To narrow the list to one organization unit, add `filter=ouId eq "<ou-id>"`. That is the only filter accepted with `projectId`; any other filter fails with `AGT-1020`. A project that does not exist, or an organization unit outside the project, returns an empty list.
 - **Create**: set `projectId` in the request body of `POST /agents`. The control plane requires it, so a request without `projectId` fails with `AGT-1050`, even when it names an organization unit. Without `ouId` or `ouHandle`, the agent is placed in the system organization unit. With either one, it must be the system organization unit or an organization unit of the project.
 - **Update**: set `projectId` in the request body of `PUT /agents/<AGENT_ID>` to check that the agent stays in the project. The request still replaces the whole agent, as described in [Manage an agent](#manage-an-agent). The organization unit checked is the one the request names with `ouId` or `ouHandle`, or the agent's current one when the request names none. A project ID never moves the agent on its own.
 
 A project that does not exist fails a create or update with `AGT-1047`, and any other organization unit fails it with `AGT-1048`. On create, that includes an `ouId` that does not exist. An `ouHandle` that does not exist, or an update that names an organization unit that does not exist, fails with `AGT-1005`. A create request without `projectId` fails with `AGT-1050` before any organization unit is checked.
 
-A data plane has no projects. It rejects a `projectId` in a create or update request with `AGT-1047`, and returns an empty list for `GET /agents?projectId=<project-id>`.
+A data plane has no projects. It keeps a `projectId` it receives without checking it, so configuration imported from a control plane keeps its project, and `GET /agents?projectId=<project-id>` returns the agents that carry that project ID.
 
 ## Related Guides
 

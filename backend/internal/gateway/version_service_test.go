@@ -482,10 +482,11 @@ type fakeGatewayClient struct {
 	gatewayIDs []string
 	err        error
 	// held are the values the gateway's store holds, by name; heldSince is when each was set, for
-	// those that say; heldErr fails reading them.
-	held      map[string]bool
-	heldSince map[string]time.Time
-	heldErr   error
+	// those that say; heldErr fails reading them; heldBounded is whether the last read had a deadline.
+	held        map[string]bool
+	heldSince   map[string]time.Time
+	heldErr     error
+	heldBounded bool
 	// imported is the gateway's account of an import; unset, it refused nothing.
 	imported json.RawMessage
 	// plain makes the fake answer as a gateway with no managed import, which took the plain import.
@@ -494,8 +495,9 @@ type fakeGatewayClient struct {
 	onImport func()
 }
 
-func (f *fakeGatewayClient) HeldValues(_ context.Context, _ *Gateway, _ string,
+func (f *fakeGatewayClient) HeldValues(ctx context.Context, _ *Gateway, _ string,
 	variables, secrets []string) (*HeldValues, error) {
+	_, f.heldBounded = ctx.Deadline()
 	if f.heldErr != nil {
 		return nil, f.heldErr
 	}
@@ -1478,6 +1480,8 @@ func TestApplyIsRefusedWhileTheGatewayLacksAValue(t *testing.T) {
 	_, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
 	require.NotNil(t, svcErr)
 	assert.Equal(t, ErrorMissingValues.Code, svcErr.Code)
+	assert.Equal(t, map[string]string{"missing": "secret APP_SECRET"}, svcErr.ErrorDescription.Params,
+		"the refusal did not name the value the gateway lacks")
 	assert.Empty(t, f.client.sent, "an apply missing a value reached the gateway")
 
 	result, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{DryRun: true})

@@ -4436,3 +4436,8 @@ components:
       properties:
         key: { type: string }
         defaultValue: { type: string }
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string

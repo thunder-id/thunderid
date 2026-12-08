@@ -3360,6 +3360,28 @@
       ]
     },
     "ChevronUp": {"n": [["path", {"d": "m18 15-6-6-6 6"}]]},
+    "ChoreoLabs": {
+      "n": [
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "236", "cy": "12.5", "rx": "71", "ry": "12.5"}],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "316.5", "cy": "68", "rx": "65.5", "ry": "26"}],
+        [
+          "ellipse",
+          {"fill": "currentColor", "stroke": "none", "cx": "356.5", "cy": "142.5", "rx": "67.5", "ry": "30.5"}
+        ],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "91.5", "cy": "149", "rx": "55.5", "ry": "26"}],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "68", "cy": "223", "rx": "68", "ry": "31"}],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "91.5", "cy": "297", "rx": "55.5", "ry": "26"}],
+        [
+          "ellipse",
+          {"fill": "currentColor", "stroke": "none", "cx": "356.5", "cy": "303.5", "rx": "67.5", "ry": "30.5"}
+        ],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "316.5", "cy": "378", "rx": "65.5", "ry": "26"}],
+        ["ellipse", {"fill": "currentColor", "stroke": "none", "cx": "236", "cy": "433.5", "rx": "71", "ry": "12.5"}]
+      ],
+      "c": "lucide-choreo-labs lucide-ChoreoLabs",
+      "dc": "lucide-logo",
+      "vb": "-11 0 446 446"
+    },
     "Church": {
       "n": [
         ["path", {"d": "M10 9h4"}],

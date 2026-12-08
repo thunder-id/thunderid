@@ -1,0 +1,111 @@
+---
+title: Sessions
+docType: guide
+sidebar_position: 6
+persona: iam
+description: View and revoke the active sessions of a user, an agent, or an application from the Console or the API, with or without Single Sign-On (SSO). Users can also manage their own sessions.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Manage Sessions
+
+A session records that a user signed in, or that an agent signed in as itself. A sign-in through a flow with Single Sign-On (SSO) enabled records an SSO session, which other applications on that flow can reuse. A sign-in through a flow without SSO records a direct session of its own, unless direct sessions are turned off. View the active sessions of a user, an agent, or an application, and revoke any one of them, or every session of a user or an agent. The API marks each session with its `type` (`SSO` or `DIRECT`) and its `subjectType` (`user` or `agent`).
+
+For how sessions and SSO work, see [Sessions and Single Sign-On](../../../key-concepts/authentication/sessions).
+
+## Prerequisites
+
+- <ProductName /> running locally. See [Get <ProductName />](../../../getting-started/get-thunderid).
+- A user who has signed in to an application. A sign-in without SSO records a session only while direct sessions are on, which they are by default. See [Sign-Ins Without SSO](../../../key-concepts/authentication/sessions#sign-ins-without-sso).
+- For an agent's sessions, an agent that has signed in to an application with its own credentials. See [Agent Sign-In](../../agents/authentication/agent-sign-in).
+- The `org:session:view` permission, which reaches the organization unit you hold it in, or the `system` permission, which reaches every organization unit. Revoking also needs `org:session:delete`, unless you hold `system`. See [System Permissions](../manage-roles#system-permissions).
+
+## View Sessions
+
+<Tabs groupId="session-config">
+<TabItem value="console" label="Console" default>
+
+Sessions are kept where users sign in. So the **Sessions** tabs are in the Console of a standalone <ProductName /> server, and in the Admin Console of a server that a Control Plane manages. The Control Plane console has no **Sessions** tabs.
+
+1. Navigate to **Users** in the Console and open the user.
+2. Open the **Sessions** tab.
+
+Each session shows the browser and operating system it was created from and when it was last active. Click a session to see its IP address, its participants, when the user signed in, and when it expires. **Participants** lists the applications and agents that joined the session. Each shows its logo, or the application or agent icon when it has none. Its tooltip gives its name and says whether it is an application or an agent, and one that cannot be found shows only its ID.
+
+To see the sessions an agent signed in to as itself, open the agent from **Agents** and open its **Sessions** tab. To see the sessions an application or an agent joined, use the API.
+
+Without the `org:session:view` or `system` permission, the **Sessions** tab says you don't have permission to view the sessions.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Call `GET /sessions?userId=<user-id>` for a user's sessions, `GET /sessions?agentId=<agent-id>` for the sessions an agent signed in to as itself, or `GET /sessions?appId=<application-or-agent-id>` for the sessions an application or an agent joined. Exactly one of the three is required. A `userId` that names an agent, or an `agentId` that names a user, lists no sessions. See the [Sessions API Reference](../../../apis#tag/sessions) for paging and the response fields.
+
+Each session lists the applications and agents that joined it as `participants`, and each participant's `type` says which it is, `app` or `agent`. For an agent, `appName` is the value of its agent type's display attribute, or the agent ID when the type has none, and `appLogoUrl` is the agent's logo. The `type`, `appName`, and `appLogoUrl` fields are left out when they cannot be resolved, such as for a participant that no longer exists.
+
+</TabItem>
+</Tabs>
+
+## Revoke Sessions
+
+Revoke a session to end it and revoke its applications' grants. <ProductName /> revokes each application's latest grant in the session. When token revocation is on (`oauth.token_revocation.enabled`, the default), it then refuses the refresh and access tokens from that grant; with it off, they stay valid until they expire or you turn it back on. The next sign-in to those applications asks for credentials again, and <ProductName /> sends a logout token in the background to each application that registered a back-channel logout URI. Delivery can fail, and the response says only whether it was queued. See [Back-Channel Logout](../../protocols/oauth-oidc/backchannel-logout).
+
+<Tabs groupId="session-config">
+<TabItem value="console" label="Console" default>
+
+1. Open the **Sessions** tab of the user or the agent, as in [View Sessions](#view-sessions).
+2. Click the session to expand it.
+3. Click **Revoke session**.
+4. Click **Revoke** to confirm.
+
+To revoke every session of a user or an agent, click **Revoke all** at the top of its **Sessions** tab, then confirm. On your own user page, the confirmation warns you that the session you're using the Console with may be among those revoked.
+
+Once the revocation completes, the Console states for how many participants access was revoked. Participants are the applications and agents in the session, and an agent's name ends with (agent). A participant marked **Access not revoked** held no grant in the session, or token revocation is turned off. The Console then shows how each participant was asked to sign the user or agent out:
+
+- **Sign-out request sent**: a logout token was queued for the participant. Each participant decides how to act on it.
+- **Not supported**: the participant registered no back-channel logout URI, so it may keep the user or agent signed in until its own session ends. With back-channel logout turned off, every participant shows **Not supported**. See [Configuration](../../protocols/oauth-oidc/backchannel-logout#configuration).
+- **Sign-out request failed**: the logout token could not be queued, so the participant may keep the user or agent signed in until its own session ends.
+
+Hover over **Not supported** or **Sign-out request failed**, or move focus to it, to see this explanation in the Console. After **Revoke all**, each participant appears once, with the number of sessions it was in. Without the `org:session:delete` or `system` permission, the **Sessions** tab offers no revoke action.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Call `DELETE /sessions/<session-id>` to revoke one session, `DELETE /sessions?userId=<user-id>` to revoke every session of a user, or `DELETE /sessions?agentId=<agent-id>` to revoke every session of an agent. Each returns `200` with the revoked sessions, or `204` when it revokes none. For each application in them, the response reports whether its tokens are now refused (`credentials`) and whether it was asked to sign the user or agent out (`notification` and `channel`). Revoking one session that is already gone or expired, or that has no application or agent signed in under your organization unit, revokes nothing. Revoking a user's or an agent's sessions leaves such sessions out of the response. See the [Sessions API Reference](../../../apis#tag/sessions) for the values.
+
+</TabItem>
+</Tabs>
+
+## Audit Events
+
+The audit log records sessions as they start and end:
+
+| Event | Written when | Details |
+|---|---|---|
+| `session.create` | A sign-in records a direct session or establishes an SSO session. A sign-in that joins an existing SSO session writes none. | The application as `participant`, and the `session_type`. A session whose sign-in failed to join it names no `participant` |
+| `session.terminate` | A sign-out or a revocation ends a session | One event for each application and organization unit in the session. Each has the `trigger` that ended the session, such as `sign_out` or `session_revocation`, the application as `participant`, and its `credentials`, `revoked` or `none_held`. |
+| `session.participant.remove` | An application is taken out of a session because it was deleted | The application as `participant`, with the `trigger` and its `credentials`. A session it leaves with no application ends, with one `session.terminate` that names none. |
+| `session.participant.notify` | A session ends | One event for each application, with whether it was told: `delivered`, `failed`, or `not_supported`. Every application gets `not_supported` while back-channel logout is turned off. |
+
+An application that signed in under two organization units gets two `session.terminate` events, one for each unit, but one `session.participant.notify` event.
+
+A session that expires writes nothing, even when an application in it is deleted afterward. The events name the session by its ID, and never record its device details or a token. The audit log is best effort: under heavy load, <ProductName /> can drop audit events, and it logs a warning when it starts to.
+
+## Organization Units
+
+One session can hold applications from more than one organization unit. For example, a user who switches organization in an application shared between two units stays in the same session, and the application appears once for each unit, with its `ouId`.
+
+With `org:session:view`, you see only the sessions with an application or an agent signed in under your organization unit, and only those applications and agents. With `org:session:delete`, you revoke only those sessions, but each one ends as a whole, so its applications and agents in other organization units lose their access too. See [System Permissions](../manage-roles#system-permissions).
+
+## Let Users Manage Their Own Sessions
+
+Signed-in users can list their own sessions with `GET /users/me/sessions`, using only their own access token. Each session has `isCurrent`, which is `true` for the session that issued the access token, and the listing leaves out `subjectDisplayName`. It shows only the sessions, applications, and agents of the organization unit the user signed in under. An access token from a sign-in without SSO finds its direct session the same way. A token from a sign-in that recorded no session, for example with direct sessions turned off, lists no sessions.
+
+Users revoke one of those sessions with `DELETE /users/me/sessions/<session-id>`, or all of them with `DELETE /users/me/sessions`. Add `excludeCurrent=true` to keep the session that issued the access token, so the user stays signed in. The response lists the revoked sessions as the user's own listing shows them. When nothing is revoked, for example for a session the listing doesn't show, such as another user's, it returns `204`. A delegated token, issued to a client acting for the user, cannot revoke the user's sessions. See the [Sessions API Reference](../../../apis#tag/sessions).
+
+## Next Steps
+
+- [Sessions and Single Sign-On](../../../key-concepts/authentication/sessions)
+- [Agent Sign-In](../../agents/authentication/agent-sign-in)

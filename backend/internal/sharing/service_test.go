@@ -90,6 +90,10 @@ type storeState struct {
 	order    []string
 	values   map[string]map[string][]string
 	failNext error
+	// failDelete makes DeleteOverlayValue fail.
+	failDelete error
+	// failList makes ListOverlayValuesForOU fail.
+	failList error
 	// beforeCreate runs at the start of CreatePolicy, so a test can simulate another writer
 	// committing in the window between the pre-flight check and this insert.
 	beforeCreate func()
@@ -137,6 +141,7 @@ func newMockStore(t interface {
 	e.DeletePolicy(a, a).RunAndReturn(st.DeletePolicy).Maybe()
 	e.GetOverlayValues(a, a, a, a).RunAndReturn(st.GetOverlayValues).Maybe()
 	e.ListOverlayValuesForResource(a, a, a).RunAndReturn(st.ListOverlayValuesForResource).Maybe()
+	e.ListOverlayValuesForOU(a, a, a).RunAndReturn(st.ListOverlayValuesForOU).Maybe()
 	e.SetOverlayValue(a, a, a, a, a, a).RunAndReturn(st.SetOverlayValue).Maybe()
 	e.DeleteOverlayValue(a, a, a, a, a).RunAndReturn(st.DeleteOverlayValue).Maybe()
 	e.DeleteOverlayValuesForOU(a, a, a, a).RunAndReturn(st.DeleteOverlayValuesForOU).Maybe()
@@ -333,6 +338,30 @@ func (f *storeState) ListOverlayValuesForResource(
 	return out, nil
 }
 
+// ListOverlayValuesForOU returns the values one organization unit holds for the resources of a type.
+func (f *storeState) ListOverlayValuesForOU(
+	_ context.Context, rt ResourceType, ouID string,
+) ([]OverlayValueEntry, error) {
+	if f.failList != nil {
+		return nil, f.failList
+	}
+	var out []OverlayValueEntry
+	for key, values := range f.values {
+		rest, ok := strings.CutPrefix(key, string(rt))
+		if !ok {
+			continue
+		}
+		resourceID, ok := strings.CutSuffix(rest, ouID)
+		if !ok || resourceID == "" {
+			continue
+		}
+		for field, value := range values {
+			out = append(out, OverlayValueEntry{ResourceID: resourceID, FieldKey: field, Value: value})
+		}
+	}
+	return out, nil
+}
+
 // SetOverlayValue records one organization unit's value for one field.
 func (f *storeState) SetOverlayValue(
 	_ context.Context, rt ResourceType, resourceID, ouID, fieldKey string, value []string,
@@ -349,6 +378,9 @@ func (f *storeState) SetOverlayValue(
 func (f *storeState) DeleteOverlayValue(
 	_ context.Context, rt ResourceType, resourceID, ouID, fieldKey string,
 ) error {
+	if f.failDelete != nil {
+		return f.failDelete
+	}
 	delete(f.values[string(rt)+resourceID+ouID], fieldKey)
 	return nil
 }
@@ -393,13 +425,19 @@ type cleanerDeclaration struct {
 	answer  func(ouID string) error
 }
 
+// The test cleaner and write hooks must keep implementing their interfaces, which are only found by type assertion.
+var (
+	_ OverlayCleaner   = (*cleanerDeclaration)(nil)
+	_ PolicyWriteHooks = (*writeHookDeclaration)(nil)
+)
+
 // DeleteOverlayValues makes the declaration an OverlayCleaner.
-func (d *cleanerDeclaration) DeleteOverlayValues(_ context.Context, _, ouID string) error {
+func (d *cleanerDeclaration) DeleteOverlayValues(_ context.Context, _, ouID string) ([]string, error) {
 	d.cleaned = append(d.cleaned, ouID)
 	if d.answer == nil {
-		return nil
+		return nil, nil
 	}
-	return d.answer(ouID)
+	return nil, d.answer(ouID)
 }
 
 // unresolvedOwnerDeclaration resolves no owner until resolvable is set, which is the window the
@@ -1267,6 +1305,19 @@ func (s *ServiceTestSuite) TestIsVisibleFollowsTheChain() {
 	s.True(rootVisible)
 	s.False(childVisible, "a child is not visible merely because its root is")
 	s.False(otherVisible)
+}
+
+// IsSharedWith answers from the policies alone, leaving ownership to a caller that has read the owner already.
+func (s *ServiceTestSuite) TestIsSharedWithLeavesOwnershipOut() {
+	s.share(nil)
+
+	rootShared, svcErr := s.svc.IsSharedWith(context.Background(), testType, testResource, rootOU)
+	s.Require().Nil(svcErr)
+	childShared, svcErr := s.svc.IsSharedWith(context.Background(), testType, testResource, childOU)
+	s.Require().Nil(svcErr)
+
+	s.True(rootShared)
+	s.False(childShared)
 }
 
 // Without the version check two administrators editing one policy silently last-write-wins, and
@@ -5802,23 +5853,25 @@ type writeHookDeclaration struct {
 }
 
 // OnPolicyWritten records the policy written.
-func (d *writeHookDeclaration) OnPolicyWritten(ctx context.Context, p Policy) *tidcommon.ServiceError {
+func (d *writeHookDeclaration) OnPolicyWritten(ctx context.Context, p Policy) ([]Revocation,
+	*tidcommon.ServiceError) {
 	d.assert.NotNil(ctx.Value(txMarker{}), "the hook for %s is handed the transaction's context", p.ID)
 	d.written = append(d.written, p)
 	if d.answer == nil {
-		return nil
+		return nil, nil
 	}
-	return d.answer(p, false)
+	return nil, d.answer(p, false)
 }
 
 // OnPolicyRemoved records the policy removed.
-func (d *writeHookDeclaration) OnPolicyRemoved(ctx context.Context, p Policy) *tidcommon.ServiceError {
+func (d *writeHookDeclaration) OnPolicyRemoved(ctx context.Context, p Policy) ([]Revocation,
+	*tidcommon.ServiceError) {
 	d.assert.NotNil(ctx.Value(txMarker{}), "the hook for %s is handed the transaction's context", p.ID)
 	d.removed = append(d.removed, p)
 	if d.answer == nil {
-		return nil
+		return nil, nil
 	}
-	return d.answer(p, true)
+	return nil, d.answer(p, true)
 }
 
 // withWriteHooks rebuilds the suite's service over the same stores with a rolling-back transactioner, registering the
@@ -6516,4 +6569,161 @@ func (s *ServiceTestSuite) TestShareIntoChildOU_OwnerLookupFailures() {
 			s.Empty(policies)
 		})
 	}
+}
+
+// holderType is a resource type whose per-organization-unit values name a resource of another type.
+const holderType = ResourceType("holder")
+
+// referenceHolderDeclaration is a resource type that implements ReferenceHolder: each organization unit holds one
+// value for the field "refs" of holder-1 that may name a resource of the test type.
+type referenceHolderDeclaration struct {
+	asked []string
+	fail  error
+	// resourceType overrides holderType, so a test can register more than one holder.
+	resourceType ResourceType
+}
+
+func (d *referenceHolderDeclaration) ResourceType() ResourceType {
+	if d.resourceType != "" {
+		return d.resourceType
+	}
+	return holderType
+}
+
+func (d *referenceHolderDeclaration) Fields() []FieldDeclaration { return nil }
+
+func (d *referenceHolderDeclaration) OwningOUID(_ context.Context, _ string) (string, *tidcommon.ServiceError) {
+	return ownerOU, nil
+}
+
+// OverlayValuesNaming reports the values the unit holds that name the lost resource.
+func (d *referenceHolderDeclaration) OverlayValuesNaming(
+	_ context.Context, rt ResourceType, resourceID string, held []OverlayValueEntry,
+) ([]OverlayValueRef, error) {
+	d.asked = append(d.asked, resourceID)
+	if d.fail != nil {
+		return nil, d.fail
+	}
+	if rt != testType {
+		return nil, nil
+	}
+	var refs []OverlayValueRef
+	for _, entry := range held {
+		if slices.Contains(entry.Value, resourceID) {
+			refs = append(refs, OverlayValueRef{
+				ResourceType: d.ResourceType(), ResourceID: entry.ResourceID, FieldKey: entry.FieldKey})
+		}
+	}
+	return refs, nil
+}
+
+// holdValue records a value a unit holds for holder-1 that names the resource.
+func (s *ServiceTestSuite) holdValue(ouID string, value []string) {
+	s.Require().Nil(s.svc.(*sharingService).store.SetOverlayValue(
+		context.Background(), holderType, "holder-1", ouID, "refs", value))
+}
+
+// A unit that loses a resource outright cannot keep using it, so the values it holds in other resources that name it
+// are deleted. A unit that still sees the resource keeps its own.
+func (s *ServiceTestSuite) TestVisibilityLossDropsValuesNamingTheLostResource() {
+	holder := &referenceHolderDeclaration{}
+	s.svc.RegisterResourceType(holder)
+	first := s.share(map[string]OverlayRule{"assignments": {Editable: true}})
+	_, svcErr := s.svc.CreatePolicy(context.Background(), testType, testResource, ownerOU, PolicyRequest{
+		InitiatingOUID: rootOU,
+		ChildUnits:     children(unit(childOU)),
+	})
+	s.Require().Nil(svcErr)
+	s.holdValue(childOU, []string{testResource})
+	s.holdValue(otherOU, []string{testResource})
+
+	s.Require().Nil(s.svc.DeletePolicy(context.Background(), first.ID))
+
+	s.Empty(s.store.values[string(holderType)+"holder-1"+childOU],
+		"a unit that lost the resource no longer holds a value naming it")
+	s.Equal([]string{testResource}, s.store.values[string(holderType)+"holder-1"+otherOU]["refs"],
+		"a unit the change did not reach keeps its value")
+}
+
+// The loss follows the reshares a unit issued, so a unit reached only through another unit's reshare loses the resource
+// with it, and the values it holds that name the resource are deleted too.
+func (s *ServiceTestSuite) TestVisibilityLossDropsValuesNamingTheLostResourceDownstream() {
+	holder := &referenceHolderDeclaration{}
+	s.svc.RegisterResourceType(holder)
+	ctx := context.Background()
+	// rootOU owns the resource, so its policy can name childOU alone: reach stops at childOU.
+	owner, svcErr := s.svc.CreatePolicy(ctx, testType, testResource, rootOU,
+		PolicyRequest{ChildUnits: entry(childOU)})
+	s.Require().Nil(svcErr)
+	_, svcErr = s.svc.CreatePolicy(ctx, testType, testResource, rootOU,
+		PolicyRequest{InitiatingOUID: childOU, ChildUnits: entry(grandOU)})
+	s.Require().Nil(svcErr)
+	s.holdValue(childOU, []string{testResource})
+	s.holdValue(grandOU, []string{testResource})
+	s.holdValue(otherOU, []string{testResource})
+
+	s.Require().Nil(s.svc.DeletePolicy(ctx, owner.ID))
+
+	s.Empty(s.store.values[string(holderType)+"holder-1"+childOU],
+		"the unit the removed policy named no longer holds a value naming the resource")
+	s.Empty(s.store.values[string(holderType)+"holder-1"+grandOU],
+		"nor does the unit reached only through that unit's reshare")
+	s.Equal([]string{testResource}, s.store.values[string(holderType)+"holder-1"+otherOU]["refs"],
+		"a unit the cascade did not reach keeps its value")
+}
+
+// Losing a resource asks every holder type about the unit that lost it, whichever type the resource is.
+func (s *ServiceTestSuite) TestVisibilityLossAsksEveryReferenceHolder() {
+	first := &referenceHolderDeclaration{}
+	second := &referenceHolderDeclaration{resourceType: ResourceType("holder-two")}
+	s.svc.RegisterResourceType(first)
+	s.svc.RegisterResourceType(second)
+	policy := s.share(map[string]OverlayRule{"assignments": {Editable: true}})
+
+	s.Require().Nil(s.svc.DeletePolicy(context.Background(), policy.ID))
+
+	for _, h := range []*referenceHolderDeclaration{first, second} {
+		s.NotEmpty(h.asked, "every holder type is asked")
+		for _, resourceID := range h.asked {
+			s.Equal(testResource, resourceID)
+		}
+	}
+}
+
+// A value that cannot be deleted fails the change, which the real transaction then rolls back, so a unit is never left
+// holding a value naming a resource it lost.
+func (s *ServiceTestSuite) TestVisibilityLossFailsWhenAValueCannotBeDropped() {
+	s.svc.RegisterResourceType(&referenceHolderDeclaration{})
+	first := s.share(map[string]OverlayRule{"assignments": {Editable: true}})
+	s.holdValue(rootOU, []string{testResource})
+	s.store.failDelete = errors.New("store down")
+
+	svcErr := s.svc.DeletePolicy(context.Background(), first.ID)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
+// A unit's values that cannot be read fail the change, which the real transaction then rolls back.
+func (s *ServiceTestSuite) TestVisibilityLossFailsWhenTheUnitsValuesCannotBeRead() {
+	s.svc.RegisterResourceType(&referenceHolderDeclaration{})
+	first := s.share(map[string]OverlayRule{"assignments": {Editable: true}})
+	s.store.failList = errors.New("store down")
+
+	svcErr := s.svc.DeletePolicy(context.Background(), first.ID)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
+// A holder that cannot say what a unit holds fails the change, which the real transaction then rolls back, so a unit
+// is never left holding a value it should have lost.
+func (s *ServiceTestSuite) TestVisibilityLossFailsWhenAHolderFails() {
+	s.svc.RegisterResourceType(&referenceHolderDeclaration{fail: errors.New("store down")})
+	first := s.share(map[string]OverlayRule{"assignments": {Editable: true}})
+
+	svcErr := s.svc.DeletePolicy(context.Background(), first.ID)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }

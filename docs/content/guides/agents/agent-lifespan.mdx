@@ -37,12 +37,14 @@ An expired agent is refused everywhere: it cannot sign in, its client cannot aut
 Every access token, refresh token, ID token, and identity assertion (ID-JAG) that involves an agent with a lifespan expires no later than that agent's `validUntil` at the time the token is issued, whether the agent is the token's subject, the client it is issued to, or the actor in a token exchange. When several agents are involved, the earliest `validUntil` applies:
 
 ```text
-exp = min(issued at + configured validity, validUntil of every agent involved)
+exp = min(issued at + configured validity, validUntil of every agent involved, other caps)
 ```
+
+The other caps are the absolute deadline of the session behind the token, which applies to every token here except the ID token, and the `exp` of the access token a token is exchanged from. See [Session Lifetime](../../../key-concepts/authentication/sessions#session-lifetime).
 
 For example, an agent whose lifespan ends in five minutes requests a token, and the configured access token validity is twenty minutes. The token expires in five minutes, and `expires_in` in the response is `300`.
 
-<ProductName /> stops issuing one second before `validUntil`, so a token's `exp` can be up to a second earlier than `validUntil`.
+A token the lifespan caps expires exactly at `validUntil`.
 
 The cap is fixed when a token is issued. If you later move `validUntil` earlier, tokens already issued are not revoked and stay valid until their original `exp`. See [Change or remove a lifespan](#change-or-remove-a-lifespan).
 
@@ -56,6 +58,7 @@ curl -X POST https://localhost:8090/agents \
   -H 'Content-Type: application/json' \
   -d '{
     "type": "default",
+    "projectId": "<project-id>",
     "ouId": "<organization-unit-id>",
     "owner": { "id": "<owner-user-id>" },
     "attributes": {
@@ -187,7 +190,7 @@ An agent shows one status. A suspension ranks above expiry, and expiry above a l
 
 ## Read the lifespan from a token
 
-An agent's own `client_credentials` token can carry its `validUntil` as the `sub_valid_until` claim, in Unix seconds like `exp`, so a resource server can see when the agent stops working without calling the management API. Select `sub_valid_until` on the agent's **Tokens** tab to add it. It is left out for an agent that does not expire, and tokens the agent obtains for a user never carry it. See [Agent Token](../authentication/agent-own-token).
+An agent's own `client_credentials` token can carry its `validUntil` as the `sub_valid_until` claim, in Unix seconds like `exp`, so a resource server can see when the agent stops working without calling the management API. Select `sub_valid_until` on the agent's **Tokens** tab to add it. It is left out for an agent that does not expire. A token the agent obtains on behalf of a user carries it too, without any selection, nested in the `act` claim as `act.sub_valid_until`, because `sub` in that token is the user and the agent is the actor. See [Agent Token](../authentication/agent-own-token).
 
 The claim records the lifespan when the token was issued. To decide whether a token is still valid, rely on `exp`, which is never later than the claim, or on introspection, not on `sub_valid_until`.
 
@@ -243,7 +246,7 @@ Each event records the agent, who made the change, the previous `validUntil`, an
 | `AGT-1046` | A new `validUntil` must be later than the current time. To end an agent's access now, suspend it, or set an end a few minutes ahead. |
 | An agent's requests fail with `invalid_client` or `invalid_grant` | Check its status. An `EXPIRED` agent is refused until its lifespan is extended. If the agent acts for a user, also check the other agents involved, since any expired agent refuses the token. |
 | An agent still gets tokens after you reduced its lifespan | On a deployment with several nodes and the in-memory cache, the other nodes can serve the previous value for up to `cache.ttl`. |
-| Tokens expire sooner than the configured validity | The agent's lifespan, or that of another agent involved, ends sooner. Check `validUntil` on each agent. |
+| Tokens expire sooner than the configured validity | The agent's lifespan, or that of another agent involved, ends sooner. Check `validUntil` on each agent. Access and refresh tokens issued under a session also expire no later than its absolute deadline. See [Session Lifetime](../../../key-concepts/authentication/sessions#session-lifetime). |
 | **Valid Until** cannot be changed | The agent is declarative and read only; change the file. Otherwise, check that you hold `system:agent`. |
 
 ## Next Steps

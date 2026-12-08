@@ -3215,7 +3215,8 @@ func (suite *AuthAssertExecutorTestSuite) TestExecute_RecordsDirectSessionWithou
 	sessionService.On("CreateDirect", mock.Anything, mock.Anything).
 		Run(func(args mock.Arguments) { recorded = args.Get(1).(session.CreateDirectInput) }).
 		Return(nil)
-	suite.setupGetEntityReference("", "")
+	suite.mockAuthnProvider.On("GetEntityReference", mock.Anything, mock.Anything).Return(providers.AuthUser{},
+		&providers.EntityReference{EntityID: "user-123", EntityCategory: "user"}, (*tidcommon.ServiceError)(nil))
 	claims := suite.expectAssertion()
 
 	resp, err := suite.executor.Execute(directSessionContext(map[string]string{}))
@@ -3225,6 +3226,7 @@ func (suite *AuthAssertExecutorTestSuite) TestExecute_RecordsDirectSessionWithou
 	suite.Require().NotEmpty(recorded.SessionID)
 	suite.Require().NotEmpty(recorded.TokenFamilyID)
 	suite.Equal("user-123", recorded.SubjectID)
+	suite.Equal(providers.EntityCategoryUser, recorded.SubjectCategory, "the session's audit record names the subject")
 	suite.Equal("flow-1", recorded.FlowID)
 	suite.Equal(2, recorded.FlowVersion)
 	suite.Equal("app-123", recorded.AppID)

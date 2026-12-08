@@ -1,20 +1,26 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {FormLabel, MenuItem, Select, Stack, Typography} from '@wso2/oxygen-ui';
-import {useCallback, useMemo, type ReactNode} from 'react';
+import {Alert, FormLabel, MenuItem, Select, Stack, Typography} from '@wso2/oxygen-ui';
+import {useCallback, useContext, useMemo, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {INVITE_MODES} from './constants';
+import CheckboxWithHint from './CheckboxWithHint';
+import {INVITE_LINK_EXPOSABLE_FLOW_TYPES, INVITE_MODES} from './constants';
 import type {CommonResourcePropertiesPropsInterface} from './types';
+import FlowTypeContext from '../../../../context/FlowTypeContext';
 import type {StepData} from '../../../../models/steps';
 
 function InviteProperties({resource, onChange}: CommonResourcePropertiesPropsInterface): ReactNode {
   const {t} = useTranslation();
+  const flowType = useContext(FlowTypeContext);
 
   const currentMode = useMemo(() => {
     const stepData = resource?.data as StepData | undefined;
     return (stepData?.action?.executor as {mode?: string})?.mode ?? '';
   }, [resource]);
+
+  const isLinkExposed = (resource?.data as StepData | undefined)?.properties?.['exposeInviteLink'] === true;
+  const offersLinkExposure = flowType !== undefined && INVITE_LINK_EXPOSABLE_FLOW_TYPES.has(flowType);
 
   const handleModeChange = useCallback(
     (selectedMode: string): void => {
@@ -65,6 +71,30 @@ function InviteProperties({resource, onChange}: CommonResourcePropertiesPropsInt
           ))}
         </Select>
       </div>
+
+      {/* Offered in generate mode, and in any mode where it is already on so it can be turned off. */}
+      {offersLinkExposure && (currentMode === 'generate' || isLinkExposed) && (
+        <CheckboxWithHint
+          checked={isLinkExposed}
+          label={t(
+            'flows:core.executions.invite.exposeInviteLink.label',
+            'Include the invite link in the flow response',
+          )}
+          hint={t(
+            'flows:core.executions.invite.exposeInviteLink.hint',
+            "Adds the link to the flow's API response, so the application that runs the flow can share it instead of an email or SMS.",
+          )}
+          onChange={(checked) => onChange('data.properties.exposeInviteLink', checked, resource)}
+        />
+      )}
+      {offersLinkExposure && isLinkExposed && (
+        <Alert severity="warning">
+          {t(
+            'flows:core.executions.invite.exposeInviteLink.warning',
+            'Anyone with the link can continue the flow. Turn this on only when the application that runs the flow is meant to have it, and not when the link confirms an email address or phone number.',
+          )}
+        </Alert>
+      )}
     </Stack>
   );
 }

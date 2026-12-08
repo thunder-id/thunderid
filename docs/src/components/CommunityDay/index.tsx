@@ -22,8 +22,9 @@ import {
   User,
   X,
 } from '@wso2/oxygen-ui-icons-react';
-import {useEffect, useId, useState, type ComponentType, type JSX, type ReactNode} from 'react';
+import {useEffect, useId, useRef, useState, type ComponentType, type JSX, type ReactNode} from 'react';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
+import HeroSkyline from '@site/src/components/CommunityDay/HeroSkyline';
 import {
   BADGE_GRADIENT,
   DOT_GRID,
@@ -72,6 +73,17 @@ export interface CommunityDayPartner {
   url?: string;
 }
 
+export interface CommunityDaySkyline {
+  /** Path under `static/` to a PNG of the skyline illustration on a transparent background. */
+  src: string;
+  /** Width divided by height of the drawing. */
+  aspectRatio: number;
+  /** Horizontal center of the main landmark, as a fraction of the drawing's width. Placed beside the hero text. */
+  landmarkX: number;
+  /** Height of the waterline, as a fraction of the drawing's height. It rests on the event details card. */
+  waterlineY: number;
+}
+
 export interface CommunityDayEvent {
   /** Page and hero title. `{{ProductName}}` is replaced with the product name. */
   title: string;
@@ -103,6 +115,8 @@ export interface CommunityDayEvent {
   registrationUrl?: string;
   /** Partner shown above the product logo in the hero. */
   heroPartner?: CommunityDayPartner;
+  /** Illustration of the event city's skyline, drawn across the top of the hero. */
+  heroSkyline?: CommunityDaySkyline;
   /** Icon component, drawn both as the card badge and as the large corner art. */
   audience: {icon: ComponentType<{size?: number; strokeWidth?: number}>; title: string; description: string}[];
   takeaways: string[];
@@ -251,9 +265,31 @@ function Hero({event, title}: {event: CommunityDayEvent; title: string}): JSX.El
   const {withBaseUrl} = useBaseUrlUtils();
   const {siteConfig} = useDocusaurusContext();
   const productName = (siteConfig.customFields?.product as DocusaurusProductConfig).project.name;
+  const headerRef = useRef<HTMLElement>(null);
+  const factsRef = useRef<HTMLDivElement>(null);
+  // The skyline's waterline rests on the event details card, so it tracks where the card sits as the hero reflows.
+  const [skylineWaterline, setSkylineWaterline] = useState<number | null>(null);
+
+  useEffect(() => {
+    const header = headerRef.current;
+    const facts = factsRef.current;
+
+    if (!header || !facts) {
+      return undefined;
+    }
+
+    const measure = () =>
+      setSkylineWaterline(facts.getBoundingClientRect().top - header.getBoundingClientRect().top);
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    measure();
+
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <Box
+      ref={headerRef}
       component="header"
       sx={{
         position: 'relative',
@@ -263,6 +299,7 @@ function Hero({event, title}: {event: CommunityDayEvent; title: string}): JSX.El
       }}
     >
       <Aurora />
+      {event.heroSkyline && <HeroSkyline skyline={event.heroSkyline} waterline={skylineWaterline} />}
       <Content>
         <Box
           component="nav"
@@ -349,6 +386,7 @@ function Hero({event, title}: {event: CommunityDayEvent; title: string}): JSX.El
         </Box>
 
         <Box
+          ref={factsRef}
           sx={{
             position: 'relative',
             mt: {xs: 5, md: 6},
@@ -1023,7 +1061,7 @@ function PartnerGroup({label, partners}: {label: string; partners: CommunityDayP
       <Typography component="h3" sx={{...MONO_LABEL_SX, mt: 0, mb: 1.75}}>
         {label}
       </Typography>
-      <Box sx={{display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 3.5, rowGap: 1.5}}>
+      <Box sx={{display: 'flex', flexDirection: 'column', alignItems: 'flex-start', rowGap: 1.5}}>
         {partners.map((partner) => (
           <PartnerMark key={partner.name} partner={partner} />
         ))}

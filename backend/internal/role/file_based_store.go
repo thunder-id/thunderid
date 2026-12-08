@@ -20,12 +20,14 @@ import (
 
 type fileBasedStore struct {
 	*declarativeresource.GenericFileBasedStore
+	logger *log.Logger
 }
 
 // newFileBasedStore creates a new file-based store for roles.
 func newFileBasedStore() (roleStoreInterface, providers.Transactioner) {
 	return &fileBasedStore{
 		GenericFileBasedStore: declarativeresource.NewGenericFileBasedStore(entity.KeyTypeRole),
+		logger:                log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RoleFileBasedStore")),
 	}, transaction.NewNoOpTransactioner()
 }
 
@@ -90,6 +92,63 @@ func (f *fileBasedStore) GetRoleList(ctx context.Context, limit, offset int) ([]
 	}
 
 	return roles[start:end], nil
+}
+
+// GetRoleListCountOutsideProjects returns the count of the declared roles that belong to no project.
+func (f *fileBasedStore) GetRoleListCountOutsideProjects(ctx context.Context) (int, error) {
+	roles, err := f.rolesOutsideProjects(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return len(roles), nil
+}
+
+// GetRoleListOutsideProjects returns a page of the declared roles that belong to no project.
+func (f *fileBasedStore) GetRoleListOutsideProjects(ctx context.Context, limit, offset int) ([]Role, error) {
+	if limit <= 0 {
+		return []Role{}, nil
+	}
+
+	roles, err := f.rolesOutsideProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	start := max(offset, 0)
+	if start >= len(roles) {
+		return []Role{}, nil
+	}
+	end := min(start+limit, len(roles))
+	return roles[start:end], nil
+}
+
+// rolesOutsideProjects returns the declared roles that belong to no project.
+func (f *fileBasedStore) rolesOutsideProjects(ctx context.Context) ([]Role, error) {
+	list, err := f.GenericFileBasedStore.List()
+	if err != nil {
+		return nil, err
+	}
+
+	roles := make([]Role, 0, len(list))
+	for _, item := range list {
+		roleData, err := roleFromDeclarativeData(item.ID.ID, item.Data)
+		if err != nil {
+			log.GetLogger().Warn(ctx, "Skipping malformed role in rolesOutsideProjects",
+				log.String("roleID", item.ID.ID), log.Error(err))
+			continue
+		}
+		if roleData.ProjectID != "" {
+			continue
+		}
+		roles = append(roles, Role{
+			ID:          roleData.ID,
+			Name:        roleData.Name,
+			Description: roleData.Description,
+			OUID:        roleData.OUID,
+			IsReadOnly:  true,
+		})
+	}
+	return roles, nil
 }
 
 // GetRoleListCountByOUID returns the count of roles belonging to the given organization unit
@@ -316,6 +375,32 @@ func (f *fileBasedStore) GetRolesByIDs(ctx context.Context, ids []string) ([]Rol
 	return roles, nil
 }
 
+// IsResourceServerUsedInOU reports whether a declared role the organization unit owns holds a permission of the
+// resource server.
+func (f *fileBasedStore) IsResourceServerUsedInOU(ctx context.Context, resourceServerID, ouID string) (bool, error) {
+	list, err := f.GenericFileBasedStore.List()
+	if err != nil {
+		return false, err
+	}
+	for _, item := range list {
+		roleData, err := roleFromDeclarativeData(item.ID.ID, item.Data)
+		if err != nil {
+			f.logger.Warn(ctx, "Skipping malformed role in IsResourceServerUsedInOU",
+				log.String("roleID", item.ID.ID), log.Error(err))
+			continue
+		}
+		if roleData.OUID != ouID {
+			continue
+		}
+		for _, p := range roleData.Permissions {
+			if p.ResourceServerID == resourceServerID && len(p.Permissions) > 0 {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
 // IsRoleExist checks if a role exists in the file-based store.
 func (f *fileBasedStore) IsRoleExist(ctx context.Context, id string) (bool, error) {
 	_, err := f.GenericFileBasedStore.Get(id)
@@ -482,8 +567,8 @@ func (f *fileBasedStore) DeleteAssignmentsByRoleID(ctx context.Context, id strin
 
 // DeleteAssignmentsInOU is a no-op for the file-based store: a declared assignment outside the role's
 // owner is made only where declared policies reach, and those cannot be withdrawn at runtime.
-func (f *fileBasedStore) DeleteAssignmentsInOU(_ context.Context, _, _ string) error {
-	return nil
+func (f *fileBasedStore) DeleteAssignmentsInOU(_ context.Context, _, _ string) ([]RoleAssignment, error) {
+	return nil, nil
 }
 
 // DeleteAssignmentsByAssignee is a no-op for the file-based store: declarative roles hold no
@@ -598,6 +683,12 @@ func (f *fileBasedStore) ListMandatedAssignmentsForRole(_ context.Context, _, _ 
 	return []RoleAssignment{}, nil
 }
 
+// ListMandatedAssignmentsOfAssignee returns no assignments, since the file-based store holds no mandated ones.
+func (f *fileBasedStore) ListMandatedAssignmentsOfAssignee(
+	_ context.Context, _, _, _ string) ([]RoleAssignment, error) {
+	return []RoleAssignment{}, nil
+}
+
 // CheckRoleNameExists checks if a role with the given name exists in the file-based store.
 func (f *fileBasedStore) CheckRoleNameExists(ctx context.Context, ouID, name string) (bool, error) {
 	list, err := f.GenericFileBasedStore.List()
@@ -653,17 +744,70 @@ func (f *fileBasedStore) CheckRoleNameExistsExcludingID(
 }
 
 // GetAllPermissionsForAssignees returns every permission granted to the entity and/or groups by
-// declarative roles assigned to them, grouped by resource server.
+// declarative roles assigned to them, keyed by assignment organization unit and grouped by resource server.
 func (f *fileBasedStore) GetAllPermissionsForAssignees(
 	ctx context.Context, entityID string, groupIDs []string,
-) ([]ResourcePermissions, error) {
+) (map[string][]ResourcePermissions, error) {
 	if entityID == "" && len(groupIDs) == 0 {
-		return []ResourcePermissions{}, nil
+		return map[string][]ResourcePermissions{}, nil
 	}
 
-	list, err := f.GenericFileBasedStore.List()
+	roles, groupSet, err := f.listForAssignees(ctx, groupIDs)
 	if err != nil {
 		return nil, err
+	}
+
+	byOU := make(map[string]map[string][]string)
+	for _, roleData := range roles {
+		for _, assignment := range declaredAssignments(roleData, "", "") {
+			if !matchesAssignee([]RoleAssignment{assignment}, entityID, groupSet) {
+				continue
+			}
+			for _, resourcePerms := range roleData.Permissions {
+				for _, permission := range resourcePerms.Permissions {
+					addPermission(byOU, assignment.OUID, resourcePerms.ResourceServerID, permission)
+				}
+			}
+		}
+	}
+
+	return permissionsByOUFromMap(byOU), nil
+}
+
+// GetEntityRoleAssignmentOUIDs returns, for each declarative role assigned to the entity and/or groups, the
+// organization units it is assigned in.
+func (f *fileBasedStore) GetEntityRoleAssignmentOUIDs(
+	ctx context.Context, entityID string, groupIDs []string,
+) (map[string][]string, error) {
+	if entityID == "" && len(groupIDs) == 0 {
+		return map[string][]string{}, nil
+	}
+	roles, groupSet, err := f.listForAssignees(ctx, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+
+	ouIDsByRole := make(map[string][]string)
+	for _, roleData := range roles {
+		for _, assignment := range declaredAssignments(roleData, "", "") {
+			if matchesAssignee([]RoleAssignment{assignment}, entityID, groupSet) &&
+				!slices.Contains(ouIDsByRole[roleData.ID], assignment.OUID) {
+				ouIDsByRole[roleData.ID] = append(ouIDsByRole[roleData.ID], assignment.OUID)
+			}
+		}
+	}
+	return ouIDsByRole, nil
+}
+
+// listForAssignees reads every declarative role for an enumeration that feeds an authorization decision, with the
+// groups as a set. A malformed role fails the read rather than being skipped:
+// GetAuthorizedPermissionsByResourceServer keeps skipping, since it filters against an explicit requested set.
+func (f *fileBasedStore) listForAssignees(
+	ctx context.Context, groupIDs []string,
+) ([]RoleWithPermissionsAndAssignments, map[string]bool, error) {
+	list, err := f.GenericFileBasedStore.List()
+	if err != nil {
+		return nil, nil, err
 	}
 
 	groupSet := make(map[string]bool, len(groupIDs))
@@ -671,29 +815,19 @@ func (f *fileBasedStore) GetAllPermissionsForAssignees(
 		groupSet[groupID] = true
 	}
 
-	byResourceServer := make(map[string][]string)
+	roles := make([]RoleWithPermissionsAndAssignments, 0, len(list))
 	for _, item := range list {
 		roleData, err := roleFromDeclarativeData(item.ID.ID, item.Data)
 		if err != nil {
-			// Return the error rather than skipping: this enumeration feeds an authorization
-			// decision. GetAuthorizedPermissionsByResourceServer keeps skipping, since it filters
-			// against an explicit requested set.
-			log.GetLogger().Error(ctx, "Malformed declarative role while enumerating permissions",
+			f.logger.Error(ctx, "Malformed declarative role while enumerating permissions",
 				log.String("roleID", item.ID.ID),
 				log.Error(err))
-			return nil, fmt.Errorf("declarative role %q could not be parsed while enumerating "+
+			return nil, nil, fmt.Errorf("declarative role %q could not be parsed while enumerating "+
 				"permissions: %w", item.ID.ID, err)
 		}
-		if !matchesAssignee(roleData.Assignments, entityID, groupSet) {
-			continue
-		}
-		for _, resourcePerms := range roleData.Permissions {
-			byResourceServer[resourcePerms.ResourceServerID] = append(
-				byResourceServer[resourcePerms.ResourceServerID], resourcePerms.Permissions...)
-		}
+		roles = append(roles, roleData)
 	}
-
-	return resourcePermissionsFromMap(byResourceServer), nil
+	return roles, groupSet, nil
 }
 
 // GetAuthorizedPermissionsByResourceServer returns permissions from roles assigned to the entity or groups in

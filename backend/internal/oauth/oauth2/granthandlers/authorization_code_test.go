@@ -129,6 +129,9 @@ func (suite *AuthorizationCodeGrantHandlerTestSuite) SetupTest() {
 		}).Maybe()
 	suite.mockResourceService.On("ValidatePermissions", mock.Anything, mock.Anything, mock.Anything).
 		Return([]string{}, nil).Maybe()
+	// A request acting for an organization unit may use every resource server unless a test says otherwise.
+	suite.mockResourceService.On("IsResourceServerAvailableInOU", mock.Anything, mock.Anything, mock.Anything).
+		Return(true, nil).Maybe()
 
 	suite.handler = &authorizationCodeGrantHandler{
 		authzDetails:    noAuthzDetails(),
@@ -1831,6 +1834,32 @@ func (suite *AuthorizationCodeGrantHandlerTestSuite) TestResolveAuthTime_Prefers
 		"auth_time must report the authentication, not when the code was minted")
 }
 
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_AccessTokenCarriesAuthTime() {
+	authenticated := time.Now().Add(-time.Hour)
+	code := suite.testAuthzCode
+	code.AuthTime = authenticated
+	suite.mockAuthzService.On("GetAuthorizationCodeDetails", mock.Anything, testClientID, "test-auth-code").
+		Return(&code, nil)
+
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything,
+		mock.MatchedBy(func(ctx *tokenservice.AccessTokenBuildContext) bool {
+			return ctx.AuthTime == authenticated.Unix()
+		})).Return(&model.TokenDTO{
+		Token:     "test-jwt-token",
+		TokenType: constants.TokenTypeBearer,
+		IssuedAt:  time.Now().Unix(),
+		ExpiresIn: 3600,
+		ClientID:  testClientID,
+		Subject:   testUserID,
+	}, nil)
+
+	result, err := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	suite.Nil(err)
+	suite.NotNil(result)
+	suite.mockTokenBuilder.AssertExpectations(suite.T())
+}
+
 // testSessionID is the SSO session id the grant tests carry through the sid path.
 const testSessionID = "sess-1"
 
@@ -1861,6 +1890,43 @@ func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_CarriesCode
 	assert.Nil(suite.T(), err)
 	assert.Equal(suite.T(), testSessionID, result.SessionID)
 	suite.mockTokenBuilder.AssertExpectations(suite.T())
+}
+
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).Return(deadline, true, nil).Once()
+	suite.handler.ssoSession = sessions
+	authCode := suite.testAuthzCode
+	authCode.SessionID = testSessionID
+	suite.mockAuthzService.On("GetAuthorizationCodeDetails", mock.Anything, testClientID, "test-auth-code").
+		Return(&authCode, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "test-jwt-token", ExpiresIn: 1800, ClientID: testClientID}, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	suite.Equal(deadline, result.SessionDeadline)
+}
+
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_EndedSessionRefusesTokens() {
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	suite.handler.ssoSession = sessions
+	authCode := suite.testAuthzCode
+	authCode.SessionID = testSessionID
+	suite.mockAuthzService.On("GetAuthorizationCodeDetails", mock.Anything, testClientID, "test-auth-code").
+		Return(&authCode, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), suite.testTokenReq, suite.oauthApp)
+
+	suite.Nil(result)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
 }
 
 // redeemBoundCode redeems a code bound to testResourceURL against the given deny list, echoing the minted scopes.
@@ -1984,6 +2050,45 @@ func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_OIDCScopesA
 					{Type: revocation.CriterionTypeApplicationKey, Value: testClientID},
 				}...),
 		})
+}
+
+// redeemCodeIssuedIn redeems a bound code whose sign-in recorded ouID, against the given deny list.
+func (suite *AuthorizationCodeGrantHandlerTestSuite) redeemCodeIssuedIn(ouID string,
+	rows ...revocation.CriteriaRevocation) (*model.TokenResponseDTO, *model.ErrorResponse) {
+	suite.testAuthzCode.AttributeCacheID = testCacheID
+	suite.mockAttrCacheService.On("GetAttributeCache", mock.Anything, testCacheID).
+		Return(&attributecache.AttributeCache{ID: testCacheID, Attributes: map[string]interface{}{"ouId": ouID}},
+			(*tidcommon.ServiceError)(nil))
+	return suite.redeemBoundCode(oidcReadWriteScopes, rows...)
+}
+
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_UserUnsharedFromTheCodesUnitIsRefused() {
+	result, errResp := suite.redeemCodeIssuedIn("ou-a", revocation.CriteriaRevocation{
+		Criterion: revocation.Criterion{
+			Type:  revocation.CriterionTypeSubjectOU,
+			Value: sharedrevocation.SubjectOUCriterionValue(testUserID, "ou-a"),
+		},
+		Reason: revocation.RevocationReason("resource_unshared"),
+		Cutoff: suite.testAuthzCode.TimeCreated.Add(time.Minute),
+	})
+
+	suite.Nil(result)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+}
+
+func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_UnsharingFromAnotherUnitLeavesTheCode() {
+	result, errResp := suite.redeemCodeIssuedIn("ou-b", revocation.CriteriaRevocation{
+		Criterion: revocation.Criterion{
+			Type:  revocation.CriterionTypeSubjectOU,
+			Value: sharedrevocation.SubjectOUCriterionValue(testUserID, "ou-a"),
+		},
+		Reason: revocation.RevocationReason("resource_unshared"),
+		Cutoff: suite.testAuthzCode.TimeCreated.Add(time.Minute),
+	})
+
+	suite.Require().Nil(errResp)
+	suite.Equal([]string{"openid", "read", "write"}, result.AccessToken.Scopes)
 }
 
 func (suite *AuthorizationCodeGrantHandlerTestSuite) TestHandleGrant_GrantRevokedAfterIssueIsRefused() {

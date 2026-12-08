@@ -116,6 +116,7 @@ packages:
     interfaces:
       sharingPolicyStoreInterface:
       SharingServiceInterface:
+      systemFlowProvider:
 
   github.com/thunder-id/thunderid/internal/oauth/oauth2/logout:
     interfaces:
@@ -400,6 +401,15 @@ packages:
       structname: '{{.InterfaceName}}Mock'
       pkgname: security
       filename: "{{.InterfaceName}}_mock_test.go"
+
+  github.com/thunder-id/thunderid/internal/system/sysauthz:
+    interfaces:
+      PermissionResolver:
+        config:
+          dir: internal/system/sysauthz
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: sysauthz
+          filename: "{{.InterfaceName}}_mock_test.go"
 
   github.com/thunder-id/thunderid/internal/design/theme/mgt:
     config:

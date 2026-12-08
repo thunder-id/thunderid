@@ -28,7 +28,11 @@ export type {DurationParts, DurationUnit} from './DurationField/duration';
 export {default as ExternalLinkConfirmDialog} from './ExternalLinkConfirm/ExternalLinkConfirmDialog';
 export type {ExternalLinkConfirmDialogProps} from './ExternalLinkConfirm/ExternalLinkConfirmDialog';
 export {default as useExternalLinkConfirmation} from './ExternalLinkConfirm/useExternalLinkConfirmation';
-export type {ExternalLinkConfirmationState} from './ExternalLinkConfirm/useExternalLinkConfirmation';
+export type {
+  ExternalLinkConfirmationOptions,
+  ExternalLinkConfirmationState,
+} from './ExternalLinkConfirm/useExternalLinkConfirmation';
+export {default as useReportExternalLink} from './ExternalLinkConfirm/useReportExternalLink';
 export {default as GradientBorderButton} from './GradientBorderButton/GradientBorderButton';
 export {default as Helmet} from './Helmet/Helmet';
 export type {HelmetProps} from './Helmet/Helmet';
@@ -111,6 +115,13 @@ export {default as LissiIcon} from './icons/logos/vendor/LissiIcon';
 export {default as StackblitzIcon} from './icons/logos/vendor/StackblitzIcon';
 export {default as AppleIcon} from './icons/logos/vendor/AppleIcon';
 export {default as AndroidLogo} from './icons/logos/vendor/AndroidLogo';
+export {default as AndroidIcon} from './icons/logos/vendor/AndroidIcon';
+export {default as ChromeIcon} from './icons/logos/vendor/ChromeIcon';
+export {default as FirefoxIcon} from './icons/logos/vendor/FirefoxIcon';
+export {default as LinuxIcon} from './icons/logos/vendor/LinuxIcon';
+export {default as OperaIcon} from './icons/logos/vendor/OperaIcon';
+export {default as SafariIcon} from './icons/logos/vendor/SafariIcon';
+export {default as WindowsIcon} from './icons/logos/vendor/WindowsIcon';
 export {default as FlutterLogo} from './icons/logos/vendor/FlutterLogo';
 export {default as ReactIcon} from './icons/logos/vendor/ReactIcon';
 export {default as VueIcon} from './icons/logos/vendor/VueIcon';

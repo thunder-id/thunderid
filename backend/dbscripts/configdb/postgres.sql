@@ -438,7 +438,6 @@ CREATE TABLE "PRESENTATION_DEFINITION" (
     VCT VARCHAR(512) NOT NULL,
     FORMAT VARCHAR(64) NOT NULL DEFAULT 'dc+sd-jwt',
     CLAIMS JSONB,
-    ENFORCE_TRUSTED_ISSUER BOOLEAN,
     TRUSTED_AUTHORITIES JSONB,
     CREATED_AT TIMESTAMPTZ DEFAULT NOW(),
     UPDATED_AT TIMESTAMPTZ DEFAULT NOW(),
@@ -732,6 +731,8 @@ CREATE TABLE "RESOURCE_OVERLAY_VALUE" (
     UPDATED_AT    TIMESTAMPTZ DEFAULT NOW(),
     PRIMARY KEY (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, OU_ID, FIELD_KEY)
 );
+
+CREATE INDEX idx_resource_overlay_value_ou ON "RESOURCE_OVERLAY_VALUE" (DEPLOYMENT_ID, RESOURCE_TYPE, OU_ID);
 
 -- Table to store notification templates. Content is a single JSON document so a new channel can
 -- introduce its own content fields without a schema migration; the per-channel shape is validated at

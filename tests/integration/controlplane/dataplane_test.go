@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
@@ -286,4 +287,206 @@ func (ts *ControlPlaneTestSuite) TestADataPlaneHoldsAResourceServerUnderItsOwnId
 		outcome.Results)
 	outcome = probe(cpIdentifier)
 	ts.Equal(0, outcome.Summary.Failed, "the data plane holds the control plane's identifier: %+v", outcome.Results)
+}
+
+// A resource server the Control Plane shares carries its sharing policies to the Data Plane: the export holds them,
+// and the Data Plane records them when it imports the export. A shared resource server stays in its organization unit,
+// so an import moving it shows the Data Plane holds the policy.
+func (ts *ControlPlaneTestSuite) TestADataPlaneRecordsTheSharingOfAResourceServer() {
+	ownerID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: unique("dp-rs-share-ou"), Name: "Data Plane shared resource server owner", ProjectID: defaultProjectID,
+	})
+	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(ownerID) }()
+	childID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: unique("dp-rs-share-child"), Name: "Data Plane shared resource server child", Parent: &ownerID,
+		ProjectID: defaultProjectID,
+	})
+	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(childID) }()
+	otherID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: unique("dp-rs-share-other"), Name: "Data Plane shared resource server other", ProjectID: defaultProjectID,
+	})
+	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(otherID) }()
+
+	name := unique("DP Shared Orders")
+	var created struct {
+		ID string `json:"id"`
+	}
+	status, raw := ts.call(http.MethodPost, "/resource-servers", map[string]any{
+		"name":       name,
+		"identifier": "https://" + unique("cp-shared-orders") + ".example.com",
+		"ouId":       ownerID,
+	}, &created)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	defer func() { _ = testutils.DeleteResourceServerWithChildren(created.ID) }()
+
+	var policy struct {
+		ID string `json:"id"`
+	}
+	status, raw = ts.call(http.MethodPost, "/resource-servers/"+created.ID+"/sharing-policies", map[string]any{
+		"childUnits": map[string]any{"mode": "selected", "units": []map[string]any{
+			{"ouId": childID, "reach": "unit"},
+		}},
+	}, &policy)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	defer func() {
+		_, _ = ts.call(http.MethodDelete, "/resource-servers/"+created.ID+"/sharing-policies/"+policy.ID, nil, nil)
+	}()
+
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	status, raw = ts.call(http.MethodPost, "/export", map[string]any{
+		"organizationUnits": []string{ownerID, childID, otherID},
+		"resourceServers":   []string{created.ID},
+	}, &exported)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Require().Contains(exported.Resources, "sharingPolicies:", "the export carries the sharing")
+	ts.Contains(exported.Resources, childID)
+
+	variable := variableName("RESOURCE_SERVER", created.ID, "IDENTIFIER")
+	status, raw = ts.toDataPlane(http.MethodPut, "/variables/"+variable, map[string]any{
+		"value": "https://" + unique("dp-shared-orders") + ".example.com",
+	})
+	ts.Require().Less(status, http.StatusBadRequest, string(raw))
+
+	outcome := ts.importToDataPlane(exported.Resources)
+	ts.Require().Equal(0, outcome.Summary.Failed, "%+v", outcome.Results)
+
+	moved := strings.Replace(exported.Resources, "ouId: "+ownerID, "ouId: "+otherID, 1)
+	ts.Require().NotEqual(exported.Resources, moved)
+	outcome = ts.importToDataPlane(moved)
+	var codes []string
+	for _, result := range outcome.Results {
+		if result.ResourceType == "resource_server" {
+			codes = append(codes, result.Code)
+		}
+	}
+	ts.Equal([]string{"RES-1037"}, codes, "the data plane holds the policy, so the shared resource server stays")
+}
+
+// A resource server the Control Plane shares with every organization unit reaches the Data Plane still shared with
+// every organization unit. The policy states nothing but allUnits, so the export has to keep that section even though
+// it holds no fields.
+func (ts *ControlPlaneTestSuite) TestADataPlaneRecordsADeploymentWideSharingOfAResourceServer() {
+	ownerID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: unique("dp-rs-wide-ou"), Name: "Data Plane widely shared resource server owner",
+		ProjectID: defaultProjectID,
+	})
+	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(ownerID) }()
+
+	name := unique("DP Widely Shared Orders")
+	identifier := "https://" + unique("cp-wide-orders") + ".example.com"
+	var created struct {
+		ID string `json:"id"`
+	}
+	status, raw := ts.call(http.MethodPost, "/resource-servers", map[string]any{
+		"name": name, "identifier": identifier, "ouId": ownerID,
+	}, &created)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	defer func() { _ = testutils.DeleteResourceServerWithChildren(created.ID) }()
+
+	// The API leaves a deployment-wide reach to an import.
+	var imported importOutcome
+	status, raw = ts.call(http.MethodPost, "/import", map[string]any{
+		"content": fmt.Sprintf("resource_type: resource_server\nid: %s\nname: %s\nidentifier: %s\nouId: %s\n"+
+			"sharingPolicies:\n  - allUnits: {}\n", created.ID, name, identifier, ownerID),
+		"options": map[string]any{"target": "runtime", "upsert": true},
+	}, &imported)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Require().Equal(0, imported.Summary.Failed, "%+v", imported.Results)
+
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	status, raw = ts.call(http.MethodPost, "/export", map[string]any{
+		"organizationUnits": []string{ownerID},
+		"resourceServers":   []string{created.ID},
+	}, &exported)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Contains(exported.Resources, "allUnits: {}", "the export keeps the deployment-wide section")
+
+	variable := variableName("RESOURCE_SERVER", created.ID, "IDENTIFIER")
+	status, raw = ts.toDataPlane(http.MethodPut, "/variables/"+variable, map[string]any{
+		"value": "https://" + unique("dp-wide-orders") + ".example.com",
+	})
+	ts.Require().Less(status, http.StatusBadRequest, string(raw))
+
+	outcome := ts.importToDataPlane(exported.Resources)
+	ts.Equal(0, outcome.Summary.Failed, "%+v", outcome.Results)
+}
+
+// A Flow Secret regenerated on the Control Plane reaches the default gateway's store at once, but the
+// Data Plane accepts it only once the application is deployed again. Until then the project's status
+// counts the application as pending, like any other change, though no version changed: a deploy that
+// leaves it out keeps it pending, and a gateway that refuses its store leaves the status to the documents.
+func (ts *ControlPlaneTestSuite) TestARegeneratedFlowSecretIsPendingUntilDeployed() {
+	gatewayID := ts.registerDataPlaneAs(true)
+	ts.deployDefaultProject(gatewayID)
+	appID, err := testutils.CreateApplication(testutils.Application{
+		ProjectID: defaultProjectID, Name: unique("Regenerated Flow Secret App"), Type: "custom", Embedded: true,
+	})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(appID) })
+	issued := testutils.GetFlowSecret(appID)
+	ts.Require().NotEmpty(issued, "the application was not issued a Flow Secret")
+	flowSecret := storedValue{"secrets", variableName("APPLICATION", appID, "FLOW_SECRET")}
+	ts.Require().Eventually(func() bool { return ts.heldOnDataPlane(flowSecret) },
+		15*time.Second, 200*time.Millisecond, "the issued Flow Secret did not reach the default gateway")
+	ts.deployDefaultProject(gatewayID)
+	ts.Require().Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending)
+
+	var app map[string]any
+	status, raw := ts.call(http.MethodGet, "/applications/"+appID, nil, &app)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	for _, field := range []string{"id", "createdAt", "updatedAt"} {
+		delete(app, field)
+	}
+	regenerated := unique("regenerated-flow-secret")
+	app["flowSecret"] = regenerated
+	status, raw = ts.call(http.MethodPut, "/applications/"+appID, app, nil)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+
+	// A SQLite store keeps when a value was set in whole seconds, so one captured in the second the deploy
+	// recorded is set again on the Data Plane until the store gives it a later time.
+	ts.Require().Eventually(func() bool {
+		if ts.statusOf(gatewayID, defaultProjectID).Project.Pending == 1 {
+			return true
+		}
+		ts.toDataPlane(http.MethodPut, "/secrets/"+flowSecret.name, map[string]any{"value": regenerated})
+		return false
+	}, 15*time.Second, 200*time.Millisecond, "the regenerated Flow Secret was not counted as pending")
+	ts.Equal("FES-1012", ts.startFlowOnDataPlane(appID, regenerated).Code,
+		"the Data Plane took the regenerated Flow Secret before a deploy")
+
+	// A deploy that leaves the application out records it as still owed the new value.
+	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
+		map[string]any{"project": defaultProjectID, "selection": []string{}}, nil)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	ts.Equal(1, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
+		"the application a deploy left out was no longer pending")
+
+	// While the gateway refuses its store, the status is read from the documents alone.
+	ts.setGatewayKey(gatewayID, unique("wrong-key"))
+	ts.Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
+		"the status counted a value the gateway did not say it holds")
+	ts.setGatewayKey(gatewayID, testutils.ManagementAPIKey)
+	ts.Equal(1, ts.statusOf(gatewayID, defaultProjectID).Project.Pending,
+		"the value set again was not pending once the gateway answered")
+
+	ts.deployDefaultProject(gatewayID)
+	ts.Equal(0, ts.statusOf(gatewayID, defaultProjectID).Project.Pending)
+	ts.Equal("INCOMPLETE", ts.startFlowOnDataPlane(appID, regenerated).FlowStatus,
+		"the regenerated Flow Secret was refused once deployed")
+	ts.Equal("FES-1012", ts.startFlowOnDataPlane(appID, issued).Code, "the replaced Flow Secret still started a flow")
+}
+
+// setGatewayKey changes the key the Control Plane presents to the gateway.
+func (ts *ControlPlaneTestSuite) setGatewayKey(gatewayID, key string) {
+	ts.T().Helper()
+	status, raw := ts.call(http.MethodPut, "/gateways/"+gatewayID, map[string]any{"key": key}, nil)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
 }

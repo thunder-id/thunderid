@@ -81,9 +81,10 @@ func (s *StoreTestSuite) TestCreate_Success() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(1), nil)
 
-	err := s.store.Create(context.Background(), sess)
+	inserted, err := s.store.Create(context.Background(), sess)
 
 	s.NoError(err)
+	s.True(inserted)
 	s.mockDBProvider.AssertExpectations(s.T())
 	s.mockDBClient.AssertExpectations(s.T())
 }
@@ -100,10 +101,29 @@ func (s *StoreTestSuite) TestCreate_DBError() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(0), errors.New("db down"))
 
-	err := s.store.Create(context.Background(), sess)
+	_, err := s.store.Create(context.Background(), sess)
 
 	s.Error(err)
 	s.Contains(err.Error(), "failed to create session")
+}
+
+// An insert the flow execution's existing session turns into a no-op reports that it inserted nothing.
+func (s *StoreTestSuite) TestCreate_ReportsAnInsertThatChangedNothing() {
+	sess := s.sampleSession()
+
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("ExecuteContext", context.Background(), queryCreateSession,
+		sess.SessionID, string(TypeSSO), sess.SubjectID, sess.FlowID, sess.FlowVersion,
+		sess.FlowExecutionID, sess.HandleID,
+		sess.AuthenticatedAt, sess.CreatedAt, sess.LastActiveAt,
+		nil, sess.AbsoluteExpiresAt, sampleProperties,
+		string(sess.State), sess.Version, testDeploymentID).
+		Return(int64(0), nil)
+
+	inserted, err := s.store.Create(context.Background(), sess)
+
+	s.NoError(err)
+	s.False(inserted)
 }
 
 func (s *StoreTestSuite) TestGetByHandle_Hit() {
@@ -225,6 +245,52 @@ func (s *StoreTestSuite) TestGetByExecutionID_Miss() {
 	got, err := s.store.GetByExecutionID(context.Background(), "missing")
 
 	s.NoError(err)
+	s.Nil(got)
+}
+
+// GetByID finds a direct session too, so a refresh token from a login without a Session node is checked.
+func (s *StoreTestSuite) TestGetByID_Hit() {
+	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	row := map[string]interface{}{
+		"session_id": "sess-1", "type": "DIRECT", "subject_id": "user-1", "flow_id": "flow-1",
+		"flow_version": int64(2), "flow_execution_id": nil, "handle_id": nil,
+		"authenticated_at": base, "created_at": base, "last_active_at": base,
+		"idle_expires_at": base.Add(2 * time.Hour), "absolute_expires_at": base.Add(8 * time.Hour),
+		"state": "ACTIVE", "version": int64(1),
+	}
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryGetSessionByID,
+		"sess-1", testDeploymentID).Return([]map[string]interface{}{row}, nil)
+
+	got, err := s.store.GetByID(context.Background(), "sess-1")
+
+	s.NoError(err)
+	s.Require().NotNil(got)
+	s.Equal("sess-1", got.SessionID)
+	s.Equal(TypeDirect, got.Type)
+	s.Equal(base.Add(2*time.Hour), got.IdleExpiresAt)
+	s.Equal(base.Add(8*time.Hour), got.AbsoluteExpiresAt)
+}
+
+func (s *StoreTestSuite) TestGetByID_Miss() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryGetSessionByID,
+		"missing", testDeploymentID).Return([]map[string]interface{}{}, nil)
+
+	got, err := s.store.GetByID(context.Background(), "missing")
+
+	s.NoError(err)
+	s.Nil(got)
+}
+
+func (s *StoreTestSuite) TestGetByID_QueryError() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryGetSessionByID,
+		"sess-1", testDeploymentID).Return(nil, errors.New("db down"))
+
+	got, err := s.store.GetByID(context.Background(), "sess-1")
+
+	s.Error(err)
 	s.Nil(got)
 }
 
@@ -662,7 +728,10 @@ func (s *StoreTestSuite) TestCreate_DirectSession() {
 		string(sess.State), sess.Version, testDeploymentID).
 		Return(int64(1), nil)
 
-	s.NoError(s.store.Create(context.Background(), sess))
+	inserted, err := s.store.Create(context.Background(), sess)
+
+	s.NoError(err)
+	s.True(inserted)
 }
 
 // A direct session row has no flow execution or handle, and still builds.
@@ -710,6 +779,38 @@ func (s *StoreTestSuite) TestListLiveBySubject() {
 	s.Equal("sess-1", got[1].SessionID)
 	s.Equal(TypeSSO, got[0].Type)
 	s.mockDBClient.AssertExpectations(s.T())
+}
+
+func (s *StoreTestSuite) TestListAllLiveBySubject() {
+	base := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	now := base.Add(time.Minute)
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", context.Background(), queryListAllLiveSessionsBySubject,
+		"user-1", now, testDeploymentID).
+		Return([]map[string]interface{}{liveSessionRow("sess-1", base)}, nil)
+
+	got, err := s.store.ListAllLiveBySubject(context.Background(), "user-1", now)
+
+	s.NoError(err)
+	s.Require().Len(got, 1)
+	s.Equal("sess-1", got[0].SessionID)
+	s.mockDBClient.AssertExpectations(s.T())
+	s.NotContains(queryListAllLiveSessionsBySubject.Query, "TYPE =",
+		"a user's direct sessions are revoked with their SSO sessions")
+	s.NotContains(queryListAllLiveSessionsBySubject.Query, "LAST_ACTIVE_AT >",
+		"revoking reaches every session the listing shows, which the timeouts in effect don't narrow")
+}
+
+func (s *StoreTestSuite) TestListAllLiveBySubject_QueryError() {
+	s.mockDBProvider.On("GetRuntimePersistentDBClient").Return(s.mockDBClient, nil)
+	now := time.Date(2026, 6, 16, 10, 0, 0, 0, time.UTC)
+	s.mockDBClient.On("QueryContext", context.Background(), queryListAllLiveSessionsBySubject,
+		"user-1", now, testDeploymentID).
+		Return(nil, errors.New("db down"))
+
+	_, err := s.store.ListAllLiveBySubject(context.Background(), "user-1", now)
+
+	s.ErrorContains(err, "failed to list live sessions by subject")
 }
 
 func (s *StoreTestSuite) TestListLiveByApp() {

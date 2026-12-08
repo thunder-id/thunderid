@@ -1679,26 +1679,17 @@ func (s *ValidatorTestSuite) TestValidateModeFlowTypes_CredentialSetter() {
 	}
 }
 
-// The access change validator plans a role permission change only in a system flow.
+// The access change validator plans a role permission change, a role unshare or a mandate removal only in a system
+// flow.
 func (s *ValidatorTestSuite) TestValidateModeFlowTypes_AccessChangeValidator() {
-	cases := []struct {
-		flowType providers.FlowType
-		allowed  bool
-	}{
-		{providers.FlowTypeSystem, true},
-		{providers.FlowTypeAdministration, false},
-	}
-	for _, tc := range cases {
-		s.Run(string(tc.flowType), func() {
+	for _, mode := range []string{executor.ExecutorModeRolePermissionRemoval, executor.ExecutorModeRoleUnshare,
+		executor.ExecutorModeMandateRemoval} {
+		s.Run(mode, func() {
 			nodes := companionNodes(executor.ExecutorNameAccessChangeValidator)
-			nodes[1].Executor.Mode = executor.ExecutorModeRolePermissionRemoval
+			nodes[1].Executor.Mode = mode
 
-			err := s.v.validateModeFlowTypes(tc.flowType, nodes)
-
-			if tc.allowed {
-				s.Nil(err)
-				return
-			}
+			s.Nil(s.v.validateModeFlowTypes(providers.FlowTypeSystem, nodes))
+			err := s.v.validateModeFlowTypes(providers.FlowTypeAdministration, nodes)
 			s.Require().NotNil(err)
 			s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
 			s.Equal("error.flowmgtservice.unsupported_executor_mode_flow_type_description", err.ErrorDescription.Key)
@@ -2013,7 +2004,7 @@ func (s *ValidatorTestSuite) TestValidateRequiredExecutors_ProvisioningMissingIn
 	s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
 }
 
-func (s *ValidatorTestSuite) TestValidateRequiredExecutors_UserTypeResolverMissingInRegistration() {
+func (s *ValidatorTestSuite) TestValidateRequiredExecutors_TypeResolverNotRequiredInRegistration() {
 	nodes := []providers.NodeDefinition{
 		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "task"},
 		{
@@ -2024,8 +2015,7 @@ func (s *ValidatorTestSuite) TestValidateRequiredExecutors_UserTypeResolverMissi
 		{ID: "end", Type: string(common.NodeTypeEnd)},
 	}
 	err := s.v.validateRequiredExecutors(providers.FlowTypeRegistration, nodes)
-	s.Require().NotNil(err)
-	s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+	s.Nil(err)
 }
 
 func (s *ValidatorTestSuite) TestValidateRequiredExecutors_AllRequiredPresentInRegistration() {
@@ -2078,6 +2068,162 @@ func (s *ValidatorTestSuite) TestValidateRequiredExecutors_UserOnboardingBothReq
 	}
 	err := s.v.validateRequiredExecutors(providers.FlowTypeUserOnboarding, nodesWithBoth)
 	s.Nil(err)
+}
+
+// ---------------------------------------------------------------------------
+// Tests for validateTypeResolverBeforeProvisioning
+// ---------------------------------------------------------------------------
+
+func typeResolverTestNode(id, executorName, onSuccess string) providers.NodeDefinition {
+	return providers.NodeDefinition{
+		ID: id, Type: string(common.NodeTypeTaskExecution),
+		Executor:  &providers.ExecutorDefinition{Name: executorName},
+		OnSuccess: onSuccess,
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_ResolverOnEveryRoute() {
+	for _, resolver := range []string{"UserTypeResolver", "AgentTypeResolver"} {
+		s.Run(resolver, func() {
+			nodes := []providers.NodeDefinition{
+				{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "resolver"},
+				typeResolverTestNode("resolver", resolver, "provision"),
+				typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+				{ID: "end", Type: string(common.NodeTypeEnd)},
+			}
+			s.Nil(validateTypeResolverBeforeProvisioning(nodes))
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_ResolverOnEachBranch() {
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "choice"},
+		{
+			ID: "choice", Type: string(common.NodeTypePrompt),
+			Prompts: []providers.PromptDefinition{
+				{Action: &providers.ActionDefinition{Ref: "user", NextNode: "user_resolver"}},
+				{Action: &providers.ActionDefinition{Ref: "agent", NextNode: "agent_resolver"}},
+			},
+		},
+		typeResolverTestNode("user_resolver", "UserTypeResolver", "provision"),
+		typeResolverTestNode("agent_resolver", "AgentTypeResolver", "provision"),
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	s.Nil(validateTypeResolverBeforeProvisioning(nodes))
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_NoResolver() {
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "provision"},
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	err := validateTypeResolverBeforeProvisioning(nodes)
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidExecutorConfig.Code, err.Code)
+	s.Equal("provision", err.ErrorDescription.Params["nodeID"])
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_ResolverAfterProvisioning() {
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "provision"},
+		typeResolverTestNode("provision", "ProvisioningExecutor", "resolver"),
+		typeResolverTestNode("resolver", "UserTypeResolver", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	err := validateTypeResolverBeforeProvisioning(nodes)
+	s.Require().NotNil(err)
+	s.Equal("provision", err.ErrorDescription.Params["nodeID"])
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_BranchBypassesResolver() {
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "choice"},
+		{
+			ID: "choice", Type: string(common.NodeTypePrompt),
+			Prompts: []providers.PromptDefinition{
+				{Action: &providers.ActionDefinition{Ref: "agent", NextNode: "agent_resolver"}},
+				{Action: &providers.ActionDefinition{Ref: "direct", NextNode: "direct_provision"}},
+			},
+		},
+		typeResolverTestNode("agent_resolver", "AgentTypeResolver", "provision"),
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		typeResolverTestNode("direct_provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	err := validateTypeResolverBeforeProvisioning(nodes)
+	s.Require().NotNil(err)
+	s.Equal("direct_provision", err.ErrorDescription.Params["nodeID"])
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_SkippedResolverDoesNotCount() {
+	resolver := typeResolverTestNode("resolver", "UserTypeResolver", "provision")
+	resolver.Condition = &providers.ConditionDefinition{Key: "never", Value: "always", OnSkip: "provision"}
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "resolver"},
+		resolver,
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	err := validateTypeResolverBeforeProvisioning(nodes)
+	s.Require().NotNil(err)
+	s.Equal("provision", err.ErrorDescription.Params["nodeID"])
+}
+
+func (s *ValidatorTestSuite) TestValidateTypeResolverBeforeProvisioning_SkippedResolverFallsBackToAnother() {
+	userResolver := typeResolverTestNode("user_resolver", "UserTypeResolver", "provision")
+	userResolver.Condition = &providers.ConditionDefinition{Key: "k", Value: "v", OnSkip: "agent_resolver"}
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "user_resolver"},
+		userResolver,
+		typeResolverTestNode("agent_resolver", "AgentTypeResolver", "provision"),
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	s.Nil(validateTypeResolverBeforeProvisioning(nodes))
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowTypeBasedConstraints_TypeResolverBeforeProvisioning() {
+	agentOnly := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "resolver"},
+		typeResolverTestNode("resolver", "AgentTypeResolver", "provision"),
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	noResolver := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "provision"},
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeRegistration, agentOnly))
+	err := s.v.validateFlowTypeBasedConstraints(providers.FlowTypeRegistration, noResolver)
+	s.Require().NotNil(err)
+	s.Equal("error.flowmgtservice.type_resolver_missing_before_provisioning_description", err.ErrorDescription.Key)
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowTypeBasedConstraints_UserOnboardingRequiresUserTypeResolver() {
+	agentOnly := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "resolver"},
+		typeResolverTestNode("resolver", "AgentTypeResolver", "provision"),
+		typeResolverTestNode("provision", "ProvisioningExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	err := s.v.validateFlowTypeBasedConstraints(providers.FlowTypeUserOnboarding, agentOnly)
+	s.Require().NotNil(err)
+	s.Equal("error.flowmgtservice.required_executor_missing_description", err.ErrorDescription.Key)
+	s.Equal("UserTypeResolver", err.ErrorDescription.Params["executorName"])
+}
+
+func (s *ValidatorTestSuite) TestValidateFlowTypeBasedConstraints_AuthenticationProvisioningNeedsNoResolver() {
+	nodes := []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "provision"},
+		typeResolverTestNode("provision", "ProvisioningExecutor", "assert"),
+		typeResolverTestNode("assert", "AuthAssertExecutor", "end"),
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	s.Nil(s.v.validateFlowTypeBasedConstraints(providers.FlowTypeAuthentication, nodes))
 }
 
 // ---------------------------------------------------------------------------

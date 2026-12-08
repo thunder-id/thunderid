@@ -1574,7 +1574,7 @@ func toInboundClient(dto *model.ApplicationProcessedDTO) inboundmodel.InboundCli
 		props[propURL] = dto.URL
 	}
 	if dto.LogoURL != "" {
-		props[propLogoURL] = dto.LogoURL
+		props[serverconst.LogoURLPropertyName] = dto.LogoURL
 	}
 	if dto.TosURI != "" {
 		props[propTosURI] = dto.TosURI
@@ -1651,7 +1651,7 @@ func toProcessedDTO(
 		if url, ok := dao.Properties[propURL].(string); ok {
 			dto.URL = url
 		}
-		if logoURL, ok := dao.Properties[propLogoURL].(string); ok {
+		if logoURL, ok := dao.Properties[serverconst.LogoURLPropertyName].(string); ok {
 			dto.LogoURL = logoURL
 		}
 		if tosURI, ok := dao.Properties[propTosURI].(string); ok {
@@ -2760,7 +2760,7 @@ func buildBasicApplicationResponse(
 		if t, ok := cfg.Properties[propTemplate].(string); ok {
 			resp.Template = t
 		}
-		if logoURL, ok := cfg.Properties[propLogoURL].(string); ok {
+		if logoURL, ok := cfg.Properties[serverconst.LogoURLPropertyName].(string); ok {
 			resp.LogoURL = logoURL
 		}
 	}

@@ -116,13 +116,32 @@ The `thunderid-config/redirect/` directory contains an importable YAML that crea
 Import the bundle:
 
 1. Start ThunderID and open the Console.
-2. On the **welcome screen** (shown on first login, or accessible from the user profile menu), choose **Open** and upload `thunderid-config/redirect/thunderid-config.yaml`. Then for environment variables, upload `thunderid-config/redirect/thunderid.env`.
+2. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The Skyline Lounge only accepts a Sky Pass signed by a certificate it trusts, and setup generates a signing certificate for each ThunderID deployment. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted ThunderID directory on Linux or macOS:
+
+   ```bash
+   awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert
+   ```
+
+   Or in PowerShell on Windows:
+
+   ```powershell
+   (Get-Content dp\config\certs\ecdsa-signing.cert) -join '\n'
+   ```
+
+   With Docker Compose, the certificate is in a volume. Copy it out first, from the directory you started ThunderID in, then run the command for your system on `ecdsa-signing.cert`:
+
+   ```bash
+   docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .
+   ```
+
+   A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead. Running the sample with `npx thunderid try wayfinder` fills the value for you.
+3. On the **welcome screen** (shown on first login, or accessible from the user profile menu), choose **Open** and upload `thunderid-config/redirect/thunderid-config.yaml`. Then for environment variables, upload `thunderid-config/redirect/thunderid.env`.
 
 The import creates:
 
 | Resource | Type | What it creates |
 |----------|------|-----------------|
-| `Customer` | User type | Consumer schema (`username`, `email`, `password`, `given_name`, `family_name`, `mobile_number`, `sub`) with self-registration enabled |
+| `Customer` | User type | Consumer schema (`username`, `email`, `password`, `given_name`, `family_name`, `mobile_number`) with self-registration enabled |
 | `Staff` | User type | Internal team schema (`username`, `email`, `password`, `displayName`) |
 | `wayfinder-agent` | Resource server | `agent:access` permission. Identifier: `http://localhost:8790/chat` |
 | `wayfinder` | Resource server | Booking and upgrade permissions, such as `booking:read` and `upgrade:process`. Protects both `/api/*` (REST) and `/mcp` (MCP tools) on the Wayfinder server. |
@@ -161,6 +180,7 @@ The agent's client secret defaults to `wayfinder-agent-secret` (set in `thunderi
 | `JOHN_DOE_PASSWORD` | Yes | Password for the `john.doe` demo user |
 | `JANE_SMITH_PASSWORD` | Yes | Password for the `jane.smith` demo user |
 | `ALEX_CARTER_PASSWORD` | Yes | Password for the `alex.carter` demo user |
+| `SKYPASS_ISSUER_CERTIFICATE` | Yes | The certificate the `wayfinder-skypass` presentation definition trusts: the server's credential signing certificate (`dp/config/certs/ecdsa-signing.cert` in the release artifact), on one line with `\n` between its PEM lines. Setup generates one for each deployment, so the file ships without a value. See [Import Resources](#import-resources) for the command that prints it. |
 | `CIBA_LOGIN_HINT_ATTRIBUTE` | Yes | Attribute used by the CIBA flow's `IdentifyingExecutor` to resolve the login hint to a user. Set to `email` (default) when using `login_hint`, or `userID` when using `id_token_hint`. |
 | `SMS_SENDER_ID` | **SMS only** | Notification sender ID for the CIBA SMS flow. Required only if you switch the upgrade agent to `wayfinder-ciba-sms-flow`. Obtain the sender ID after completing the [SMS setup](#sms-notifications-optional) in Manual Setup. |
 

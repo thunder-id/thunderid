@@ -15,7 +15,7 @@ Refresh tokens are long-lived credentials and must be treated as such: they repl
 
 ## How It Works
 
-The refresh request goes directly to the token endpoint and returns a new token bundle.
+The refresh request goes directly to the token endpoint and returns a new token bundle. For a refresh token issued under a session, the new access token and a rotated refresh token expire no later than the session's absolute deadline, so `expires_in` can be shorter than the configured validity period. See [Session Lifetime](../../../../key-concepts/authentication/sessions#session-lifetime).
 
 ```http
 POST /oauth2/token HTTP/1.1
@@ -55,12 +55,13 @@ Each refresh re-evaluates the subject's authorization rather than replaying the 
 | The user's password is reset | The refresh fails with `invalid_grant` |
 | The client secret is rotated | The refresh fails with `invalid_grant` |
 | The user is deleted | The refresh fails with `invalid_grant` |
+| The session the refresh token was issued under passed its idle or absolute timeout, or ended | The refresh fails with `invalid_grant`; see [Session Lifetime](../../../../key-concepts/authentication/sessions#session-lifetime) |
 
 OIDC scopes such as `openid`, `profile`, and `email` are not permission scopes, so authorization changes never remove them.
 
 Re-evaluation also counts the authorization a federated sign-in granted for the session without storing it on the account: the groups and roles a connection's [Authorization Mapping](../../../identity-providers/add-oidc-provider#authorization-mapping) resolved when its groups and roles sync is **Session only**, and the permissions the mapping granted directly. The account can't hold a mapped group when groups use the `declarative` [store mode](../../../../deployment/configuration#store-modes), or a mapped role when roles do, so those count the same way whatever the sync. <ProductName /> keeps them with the session's cached user attributes, and each refresh re-checks the permissions they currently grant, so a scope is dropped as soon as its role or group is deleted or stops granting that permission. Because no assignment is stored, deleting such a role or group narrows the next refreshed token instead of failing the refresh with `invalid_grant`. The mapping itself isn't consulted again, so access the provider removes after sign-in still counts until the refresh token expires.
 
-Access tokens issued earlier stay valid until they expire, except after a role is unassigned or deleted, which revokes the access tokens that carry its permission scopes as well. Clients must handle a refreshed access token that carries fewer scopes than the previous one, and an `invalid_grant` response that requires the user to sign in again.
+Access tokens issued earlier stay valid until they expire, except after a stored role assignment is removed or its role is deleted, which revokes the access tokens that carry the role's permission scopes as well. A role that applies only to the session has no assignment to revoke, so deleting it leaves earlier access tokens valid until they expire. The same holds for a stored role held through a group that applies only to the session: revocation reaches only the group's stored members, so removing the role from that group, or deleting it, leaves earlier access tokens valid until they expire. Clients must handle a refreshed access token that carries fewer scopes than the previous one, and an `invalid_grant` response that requires the user to sign in again.
 
 <details>
 <summary>How <ProductName /> Implements It</summary>
@@ -71,7 +72,7 @@ Access tokens issued earlier stay valid until they expire, except after a role i
 | Client authentication | Same methods as the original grant, see [Client Authentication Methods](../client-authentication-methods) |
 | Rotation | Controlled globally by `oauth.refresh_token.renew_on_grant` in `deployment.yaml`, enabled by default. Every refresh issues a new `refresh_token`; when disabled, the existing one is reused |
 | Old token after rotation | When `oauth.refresh_token.revoke_previous_on_renew` is enabled, the consumed refresh token is revoked after renewal. A revocation failure stops the rotation |
-| Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, the user must authenticate again |
+| Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, or ends at the session's absolute deadline when that comes first, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, or the session the grant was issued under has ended or expired, the user must authenticate again |
 | Audience preservation | The new access token keeps the refresh token's single audience when `resource` is omitted |
 | Resource validation | When supplied, `resource` must match the refresh token's audience. A mismatch returns `invalid_target` |
 | Scope narrowing | The `scope` parameter may request a subset of the originally granted scopes. Asking for a wider scope returns `invalid_scope` |
@@ -91,7 +92,7 @@ Access tokens issued earlier stay valid until they expire, except after a role i
 | `exp` / `iat` | New values |
 | `cnf.jkt` (DPoP) | Preserved |
 | `authorization_details` | Details of reusable types are preserved while their type is unchanged; one-off details are dropped. Narrowed when `authorization_details` is supplied |
-| `auth_time` | Not carried into refreshed tokens |
+| `auth_time` | Preserved in the access token, so a refresh does not make the sign-in recent again. Not carried into a refreshed ID Token |
 | `sid` (ID Token) | Unchanged. A refreshed ID Token names the same SSO session as the original |
 
 </details>

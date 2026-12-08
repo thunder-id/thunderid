@@ -103,11 +103,31 @@ Download the latest Wayfinder sample distribution.
 
 ### Import the Sample Bundle
 
-1. Open the <ProductName /> Console at **`<PUBLIC_URL>/console`**.
-2. Click **Import / Export** at the bottom of the sidebar, then click **Import**.
-3. Select `thunderid-config/redirect/thunderid-config.yaml`.
-4. Select `thunderid-config/redirect/thunderid.env` for environment variables.
-5. The Console imports the files and reports the resources created.
+1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`. The lounge's presentation definition accepts only a Sky Pass signed by a certificate it trusts, and setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
+
+   ```bash
+   awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert
+   ```
+
+   Or in PowerShell on Windows:
+
+   ```powershell
+   (Get-Content dp\config\certs\ecdsa-signing.cert) -join '\n'
+   ```
+
+   With Docker Compose, the certificate is in a volume. Copy it out first, from the directory you started <ProductName /> in, then run the command for your system on `ecdsa-signing.cert`:
+
+   ```bash
+   docker compose -f oci://ghcr.io/thunder-id/thunderid-quick-start:latest cp thunderid:/opt/thunderid/config/certs/ecdsa-signing.cert .
+   ```
+
+   A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead.
+
+2. Open the <ProductName /> Console at **`<PUBLIC_URL>/console`**.
+3. Click **Import / Export** at the bottom of the sidebar, then click **Import**.
+4. Select `thunderid-config/redirect/thunderid-config.yaml`.
+5. Select `thunderid-config/redirect/thunderid.env` for environment variables.
+6. The Console imports the files and reports the resources created.
 
 ### Run the Sample
 

@@ -91,6 +91,31 @@ func (suite *AuthAssertExecutorTestSuite) TestCheckAssurance_MaxAgeZeroFreshAuth
 		"a freshly completed authentication must satisfy max_age=0")
 }
 
+// TestCheckAssurance_MaxAgeZeroSignInInThisExecutionSatisfied covers a sign-in completed in this execution
+// whose auth_time reads a second old because the clock moved into the next second before the check: it
+// still satisfies max_age=0.
+func (suite *AuthAssertExecutorTestSuite) TestCheckAssurance_MaxAgeZeroSignInInThisExecutionSatisfied() {
+	ctx := assuranceCtx(map[string]string{
+		common.RuntimeKeyMaxAge:                   "0",
+		common.RuntimeKeyAuthTime:                 strconv.FormatInt(time.Now().UTC().Unix()-1, 10),
+		common.RuntimeKeyAuthenticatedInExecution: "true",
+	})
+	assert.Nil(suite.T(), suite.executor.checkAssurance(ctx, suite.executor.logger),
+		"a sign-in completed in this execution must satisfy max_age=0")
+}
+
+// TestCheckAssurance_MaxAgeZeroReusedAuthTimeOneSecondOldRejected verifies a reused session's auth_time
+// gets no allowance: one second old does not satisfy max_age=0.
+func (suite *AuthAssertExecutorTestSuite) TestCheckAssurance_MaxAgeZeroReusedAuthTimeOneSecondOldRejected() {
+	ctx := assuranceCtx(map[string]string{
+		common.RuntimeKeyMaxAge:   "0",
+		common.RuntimeKeyAuthTime: strconv.FormatInt(time.Now().UTC().Unix()-1, 10),
+	})
+	svcErr := suite.executor.checkAssurance(ctx, suite.executor.logger)
+	assert.NotNil(suite.T(), svcErr)
+	assert.Equal(suite.T(), ErrInteractionRequired.Code, svcErr.Code)
+}
+
 // TestCheckAssurance_MaxAgeZeroStaleSessionRejected is the counterpart: a reused session carrying
 // an older auth_time does not satisfy max_age=0, so the assertion is refused.
 func (suite *AuthAssertExecutorTestSuite) TestCheckAssurance_MaxAgeZeroStaleSessionRejected() {

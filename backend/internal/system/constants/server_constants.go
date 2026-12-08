@@ -39,6 +39,10 @@ const RetryAfterHeaderName = "Retry-After"
 // the request's trace ID across service boundaries.
 const CorrelationIDHeaderName = "X-Correlation-ID"
 
+// RequestIDHeaderName is the name of the request ID header a caller may send to identify a request.
+// The server echoes it unchanged on the response (AuthZEN 1.0 requires this of a PDP).
+const RequestIDHeaderName = "X-Request-ID"
+
 // XForwardedForHeaderName is the name of the header a reverse proxy reports the client IP in.
 const XForwardedForHeaderName = "X-Forwarded-For"
 
@@ -83,6 +87,9 @@ const (
 	SubTypeClaimName = "sub_type"
 )
 
+// LogoURLPropertyName is the inbound client property that holds an application's or an agent's logo URL.
+const LogoURLPropertyName = "logo_url"
+
 // CRLF is the carriage return and line feed sequence that ends a line in text-based wire protocols
 // such as SMTP and HTTP.
 const CRLF = "\r\n"
@@ -107,6 +114,9 @@ const ContentTypeFormURLEncoded = "application/x-www-form-urlencoded"
 
 // WWWAuthenticateHeaderName is the name of the WWW-Authenticate header used in HTTP responses.
 const WWWAuthenticateHeaderName = "WWW-Authenticate"
+
+// AccessControlExposeHeadersHeaderName is the CORS response header that lists the headers a script may read.
+const AccessControlExposeHeadersHeaderName = "Access-Control-Expose-Headers"
 
 // LocationHeaderName is the name of the Location header used in HTTP responses.
 const LocationHeaderName = "Location"

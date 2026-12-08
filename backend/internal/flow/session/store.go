@@ -33,14 +33,16 @@ func newStore(dbProvider provider.DBProviderInterface, deploymentID string) *sto
 	}
 }
 
-// Create persists a new session.
-func (st *store) Create(ctx context.Context, s Session) error {
+// Create persists a new session and reports whether it inserted it. The insert does nothing for an SSO session whose
+// flow execution already has one.
+func (st *store) Create(ctx context.Context, s Session) (bool, error) {
 	properties, encodeErr := marshalProperties(s.Properties)
 	if encodeErr != nil {
-		return encodeErr
+		return false, encodeErr
 	}
-	return withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		_, err := dbClient.ExecuteContext(ctx, queryCreateSession,
+	inserted := false
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.ExecuteContext(ctx, queryCreateSession,
 			s.SessionID, string(s.Type), s.SubjectID, s.FlowID, s.FlowVersion,
 			nullableString(s.FlowExecutionID), nullableString(s.HandleID),
 			s.AuthenticatedAt, s.CreatedAt, s.LastActiveAt,
@@ -50,8 +52,10 @@ func (st *store) Create(ctx context.Context, s Session) error {
 		if err != nil {
 			return fmt.Errorf("failed to create session: %w", err)
 		}
+		inserted = rows > 0
 		return nil
 	})
+	return inserted, err
 }
 
 // GetByHandle fetches a session by its opaque handle ID.
@@ -64,24 +68,14 @@ func (st *store) GetByExecutionID(ctx context.Context, flowExecutionID string) (
 	return st.getSingle(ctx, queryGetSessionByExecutionID, flowExecutionID)
 }
 
+// GetByID fetches a session by its id.
+func (st *store) GetByID(ctx context.Context, sessionID string) (*Session, error) {
+	return st.getSingle(ctx, queryGetSessionByID, sessionID)
+}
+
 // ListBySubject returns every session owned by the subject.
 func (st *store) ListBySubject(ctx context.Context, subjectID string) ([]Session, error) {
-	result := make([]Session, 0)
-	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		rows, err := dbClient.QueryContext(ctx, queryListSessionsBySubject, subjectID, st.deploymentID)
-		if err != nil {
-			return fmt.Errorf("failed to list sessions by subject: %w", err)
-		}
-		for _, row := range rows {
-			sess, buildErr := buildSessionFromRow(row)
-			if buildErr != nil {
-				return buildErr
-			}
-			result = append(result, *sess)
-		}
-		return nil
-	})
-	return result, err
+	return st.querySessions(ctx, "sessions by subject", queryListSessionsBySubject, subjectID, st.deploymentID)
 }
 
 // getSingle runs a single-key lookup query and maps the at-most-one row into a Session, returning
@@ -375,15 +369,28 @@ func (st *store) ListBySessionIDs(ctx context.Context, sessionIDs []string) ([]P
 	return result, nil
 }
 
-// DeleteBySessionID removes all participants of a session.
-func (st *store) DeleteBySessionID(ctx context.Context, sessionID string) error {
-	return withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		_, err := dbClient.ExecuteContext(ctx, queryDeleteParticipantsBySessionID, sessionID, st.deploymentID)
+// DeleteBySessionID removes all participants of a session and returns the ones it removed.
+func (st *store) DeleteBySessionID(ctx context.Context, sessionID string) ([]Participant, error) {
+	var result []Participant
+
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		results, err := dbClient.QueryContext(ctx, queryDeleteParticipantsBySessionID, sessionID, st.deploymentID)
 		if err != nil {
 			return fmt.Errorf("failed to delete session participants: %w", err)
 		}
+		for _, row := range results {
+			p, buildErr := buildParticipantFromRow(row)
+			if buildErr != nil {
+				return buildErr
+			}
+			result = append(result, p)
+		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 // ListByAppID returns every participation of the application, across sessions, oldest first.
@@ -410,15 +417,38 @@ func (st *store) ListByAppID(ctx context.Context, appID string) ([]Participant, 
 	return result, nil
 }
 
-// DeleteParticipant removes one application's participation in one session under one organization unit.
-func (st *store) DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) error {
-	return withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		_, err := dbClient.ExecuteContext(ctx, queryDeleteParticipant, sessionID, appID, ouID, st.deploymentID)
+// DeleteParticipant removes one application's participation in one session under one organization unit, and returns
+// the participants it removed.
+func (st *store) DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error) {
+	var result []Participant
+	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
+		rows, err := dbClient.QueryContext(ctx, queryDeleteParticipant, sessionID, appID, ouID, st.deploymentID)
 		if err != nil {
 			return fmt.Errorf("failed to delete session participant: %w", err)
 		}
+		for _, row := range rows {
+			p, buildErr := buildParticipantFromRow(row)
+			if buildErr != nil {
+				return buildErr
+			}
+			result = append(result, p)
+		}
 		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx carries,
+// and returns the session, or nil when it is gone.
+func (st *store) LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error) {
+	sess, err := st.getSingle(ctx, queryLockSessionForDelete, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock session for delete: %w", err)
+	}
+	return sess, nil
 }
 
 // ListLiveBySubject returns one page of the subject's live sessions, most recently active first.
@@ -428,6 +458,12 @@ func (st *store) ListLiveBySubject(ctx context.Context, subjectID string, ouID *
 		return st.listLive(ctx, queryListLiveSessionsBySubjectInOU, now, limit, offset, subjectID, *ouID)
 	}
 	return st.listLive(ctx, queryListLiveSessionsBySubject, now, limit, offset, subjectID)
+}
+
+// ListAllLiveBySubject returns every live session of the subject at now, SSO and direct.
+func (st *store) ListAllLiveBySubject(ctx context.Context, subjectID string, now time.Time) ([]Session, error) {
+	return st.querySessions(ctx, "live sessions by subject", queryListAllLiveSessionsBySubject, subjectID, now,
+		st.deploymentID)
 }
 
 // CountLiveBySubject counts the subject's live sessions.
@@ -457,8 +493,8 @@ func (st *store) CountLiveByApp(ctx context.Context, appID string, ouID *string,
 	return st.countLive(ctx, queryCountLiveSessionsByApp, now, appID)
 }
 
-// GetSubjectParticipantByTokenFamily returns the participant of one of the subject's SSO sessions that holds
-// the token family, or nil when none does.
+// GetSubjectParticipantByTokenFamily returns the participant of one of the subject's sessions, SSO or direct,
+// that holds the token family, or nil when none does.
 func (st *store) GetSubjectParticipantByTokenFamily(ctx context.Context, subjectID, tokenFamilyID string) (
 	*Participant, error) {
 	var participant *Participant
@@ -488,16 +524,23 @@ func (st *store) GetSubjectParticipantByTokenFamily(ctx context.Context, subject
 // id, then the organization unit id for a query confined to one.
 func (st *store) listLive(ctx context.Context, query model.DBQuery, now time.Time, limit, offset int,
 	keys ...string) ([]Session, error) {
+	args := make([]any, 0, len(keys)+4)
+	for _, key := range keys {
+		args = append(args, key)
+	}
+	args = append(args, now, limit, offset, st.deploymentID)
+	return st.querySessions(ctx, "live sessions", query, args...)
+}
+
+// querySessions runs a query that selects whole session rows and builds a session from each. what names the
+// sessions in the error of a failed query.
+func (st *store) querySessions(ctx context.Context, what string, query model.DBQuery, args ...any) (
+	[]Session, error) {
 	result := make([]Session, 0)
 	err := withRuntimePersistentDBClient(st.dbProvider, func(dbClient provider.DBClientInterface) error {
-		args := make([]any, 0, len(keys)+4)
-		for _, key := range keys {
-			args = append(args, key)
-		}
-		args = append(args, now, limit, offset, st.deploymentID)
 		rows, err := dbClient.QueryContext(ctx, query, args...)
 		if err != nil {
-			return fmt.Errorf("failed to list live sessions: %w", err)
+			return fmt.Errorf("failed to list %s: %w", what, err)
 		}
 		for _, row := range rows {
 			sess, buildErr := buildSessionFromRow(row)

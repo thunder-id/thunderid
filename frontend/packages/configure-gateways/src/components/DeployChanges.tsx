@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {Box, Checkbox, Chip, Collapse, FormControlLabel, Link, Stack, Switch, Typography} from '@wso2/oxygen-ui';
+import {Alert, Box, Checkbox, Chip, Collapse, FormControlLabel, Link, Stack, Switch, Typography} from '@wso2/oxygen-ui';
 import {CircleCheck} from '@wso2/oxygen-ui-icons-react';
 import {useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -55,6 +55,9 @@ export default function DeployChanges({
   const {t} = useTranslation('deploy');
   const nameOfChange = useChangeName();
   const isLocked = (change: Change): boolean => Boolean(required?.has(change.key));
+  // A change the user can tick: not held back at source, not carried for good, not another project's.
+  const canTick = (change: Change): boolean =>
+    !change.sourceExcluded && !isLocked(change) && change.section !== 'other';
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const active = changes.filter((change: Change) => change.change !== 'unchanged');
   const unchanged = changes.length - active.length;
@@ -196,9 +199,7 @@ export default function DeployChanges({
 
   const section = (id: string, title: string, rows: Change[], note?: string, bringAll = false): JSX.Element | null => {
     if (rows.length === 0) return null;
-    const keys = rows
-      .filter((change: Change) => !change.sourceExcluded && !isLocked(change) && change.section !== 'other')
-      .map((change: Change) => change.key);
+    const keys = rows.filter(canTick).map((change: Change) => change.key);
     const allChecked = keys.length > 0 && keys.every((key: string) => selected.has(key));
     const someChecked = keys.some((key: string) => selected.has(key));
     return (
@@ -251,6 +252,11 @@ export default function DeployChanges({
   if (active.some((change: Change) => change.section !== undefined)) {
     const of = (wanted: Change['section']): Change[] => active.filter((change: Change) => change.section === wanted);
     const own = of('project');
+    // Shared changes waiting unticked while the project has none of its own: said how to bring them.
+    const sharedTickable = of('shared').filter(canTick);
+    const sharedWaiting = sharedTickable.filter((change: Change) => !selected.has(change.key));
+    const sharedUnticked =
+      own.length === 0 && sharedWaiting.length > 0 && sharedWaiting.length === sharedTickable.length;
     return (
       <Stack spacing={3}>
         {own.length > 0 ? (
@@ -296,6 +302,25 @@ export default function DeployChanges({
                 </Typography>
               </Box>
             </Stack>
+            {sharedUnticked && (
+              <Alert severity="info" data-testid="deploy-changes-shared-waiting">
+                {source
+                  ? t('deployChanges.sharedWaitingPromote', {
+                      count: sharedWaiting.length,
+                      defaultValue_one:
+                        '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to promote it.',
+                      defaultValue_other:
+                        '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to promote them.',
+                    })
+                  : t('deployChanges.sharedWaiting', {
+                      count: sharedWaiting.length,
+                      defaultValue_one:
+                        '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+                      defaultValue_other:
+                        '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+                    })}
+              </Alert>
+            )}
           </Stack>
         )}
         {section(

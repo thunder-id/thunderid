@@ -7,11 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"time"
 
 	authzdetailcommon "github.com/thunder-id/thunderid/internal/authzdetail/common"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
@@ -24,9 +26,9 @@ import (
 
 // excludeRevokedScopes returns the OIDC scopes and the permission scopes not revoked since a grant was
 // established, refusing the grant when it was revoked itself, when revocation leaves no scope to grant, or
-// when the deny list cannot be read.
+// when the deny list cannot be read. ouID is the organization unit the grant was issued in, empty when unknown.
 func excludeRevokedScopes(ctx context.Context, enforcementService revocation.EnforcementServiceInterface,
-	grant revocation.RevocationIdentity, subject string, audiences, oidcScopes, scopes []string,
+	grant revocation.RevocationIdentity, subject, clientID, ouID string, audiences, oidcScopes, scopes []string,
 ) ([]string, *model.ErrorResponse) {
 	// Nil only when oauth.token_revocation is disabled, as the token validator also treats it.
 	if enforcementService == nil {
@@ -34,11 +36,12 @@ func excludeRevokedScopes(ctx context.Context, enforcementService revocation.Enf
 	}
 	// Second precision, like a token's iat, so a revocation within the grant's issuing second applies.
 	grant.EstablishedAt = grant.EstablishedAt.UTC().Truncate(time.Second)
+	grant.Criteria = append(grant.Criteria, revocation.OUCriteria(subject, clientID, ouID, nil, nil)...)
 
 	// One lookup answers the common case; only a match is narrowed to the grant or the revoked scopes.
 	err := enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{
 		EstablishedAt: grant.EstablishedAt,
-		Criteria:      append(revocation.ScopeCriteria(subject, audiences, scopes), grant.Criteria...),
+		Criteria:      append(scopeCriteria(subject, ouID, audiences, scopes), grant.Criteria...),
 	})
 	if err == nil {
 		return slices.Concat(oidcScopes, scopes), nil
@@ -54,7 +57,7 @@ func excludeRevokedScopes(ctx context.Context, enforcementService revocation.Enf
 	for _, scope := range scopes {
 		err := enforcementService.EnsureNotRevoked(ctx, revocation.RevocationIdentity{
 			EstablishedAt: grant.EstablishedAt,
-			Criteria:      revocation.ScopeCriteria(subject, audiences, []string{scope}),
+			Criteria:      scopeCriteria(subject, ouID, audiences, []string{scope}),
 		})
 		if err == nil {
 			kept = append(kept, scope)
@@ -67,6 +70,18 @@ func excludeRevokedScopes(ctx context.Context, enforcementService revocation.Enf
 		return nil, grantRevocationError(revocation.ErrTokenRevoked)
 	}
 	return slices.Concat(oidcScopes, kept), nil
+}
+
+// scopeCriteria returns the criteria revoking scopes for the subject, everywhere and within ouID.
+func scopeCriteria(subject, ouID string, audiences, scopes []string) []revocation.Criterion {
+	return append(revocation.ScopeCriteria(subject, audiences, scopes),
+		revocation.OUScopeCriteria(subject, ouID, audiences, scopes)...)
+}
+
+// issuedOUID returns the organization unit a sign-in recorded as the grant's ouId attribute, empty when none.
+func issuedOUID(attrs map[string]interface{}) string {
+	ouID, _ := attrs[constants.ClaimOUID].(string)
+	return ouID
 }
 
 // grantRevocationError maps a deny-list result to the token error refusing the grant.
@@ -209,4 +224,21 @@ func buildDeviceSecret(ctx context.Context, tokenBuilder tokenservice.TokenBuild
 		return model.TokenDTO{}
 	}
 	return *token
+}
+
+// loginSessionDeadline returns the absolute deadline of the session a login's tokens are issued under, which their
+// expiry may not pass. A login without a session gets the zero time. A session that has ended or expired returns
+// tokenservice.ErrSessionEnded.
+func loginSessionDeadline(ctx context.Context, sessions session.Service, sessionID string) (time.Time, error) {
+	if sessionID == "" || sessions == nil {
+		return time.Time{}, nil
+	}
+	deadline, live, err := sessions.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
+	if err != nil {
+		return time.Time{}, fmt.Errorf("failed to read the login's session: %w", err)
+	}
+	if !live {
+		return time.Time{}, tokenservice.ErrSessionEnded
+	}
+	return deadline, nil
 }

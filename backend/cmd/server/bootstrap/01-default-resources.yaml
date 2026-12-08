@@ -57,14 +57,6 @@ schema:
       order: 4
     required: false
     regex: "^\\+[1-9]\\d{1,14}$"
-  sub:
-    type: string
-    displayName: Subject
-    display:
-      order: 8
-      onCreate:
-        hidden: true
-    required: false
   name:
     type: string
     displayName: Full Name
@@ -238,6 +230,8 @@ resources:
     actions:
       - name: View
         handle: view
+      - name: Delete
+        handle: delete
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000061
@@ -6101,7 +6095,6 @@ type: person
 ouHandle: default
 attributes:
   username: "{{ .ADMIN_USERNAME }}"
-  sub: "{{ .ADMIN_USERNAME }}"
   email: admin@example.com
   name: Administrator
   given_name: Admin

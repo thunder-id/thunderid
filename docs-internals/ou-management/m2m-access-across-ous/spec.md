@@ -1,7 +1,7 @@
 # Machine-to-Machine Access Across Organization Units Specification
 
 - **Status:** Draft
-- **Version:** 0.7
+- **Version:** 0.10
 - **Related documents:** [Discussion #5461: Machine-to-Machine (M2M) service working across OUs](https://github.com/thunder-id/thunderid/discussions/5461), [Issue #4037: Allow trusted machine clients to obtain an access token scoped to a chosen Organization Unit (without a per-OU application)](https://github.com/thunder-id/thunderid/issues/4037)
 
 ## Summary
@@ -49,9 +49,9 @@ flowchart TD
 | Actor provider | Carries `IsOAuthClientAccessibleFromOU`, the one question the OAuth layer asks about organization units. The embeddable engine hosts no application management, so this is the seam rather than a new provider interface |
 | Inbound client service | Answers that question from the sharing framework, short-circuiting on the client's own organization unit |
 | Application sharing declaration | Registers applications as a sharing resource type. Declares no fields, resolves ownership, and implements nothing else |
-| Resource service | Downscopes requested scopes to the target resource server's permissions, and in the same pass drops the ones the accessing organization unit may not use. Reads the accessing unit from the request context rather than taking it as a parameter |
+| Resource service | Answers whether an organization unit may use a resource server (`IsResourceServerAvailableInOU`) and validates permissions in a named unit (`ValidatePermissionsInOU`), both taking the unit as a parameter. The resource indicator helpers read the accessing unit from the request context, ask it, and drop or refuse what that unit may not use while downscoping requested scopes to the target resource server's permissions |
 | Sharing framework | Owns policies, sections, exclusions, and visibility. |
-| Resource server sharing declaration | Registers resource servers as a sharing resource type, declaring one field, `permissions`, as a hierarchy over the server's permission strings |
+| Resource server sharing declaration | Registers resource servers as a sharing resource type. Declares one field, `permissions`, a hierarchy of the server's permission strings whose default rule is `editable: false` with no value, so a reached organization unit gets the whole server: every resource, sub-resource and action. Refuses a rule that names a `value` or `excludedValues` until a policy can grant or withhold part of the server, and refuses taking the server from a unit whose roles use it (`OverlayCleaner`) |
 | Token builder | Emits `ouId`, `ouName` and `ouHandle` for the accessing organization unit rather than the application's owner, where the application opted into those claims |
 
 ## Detailed design
@@ -162,6 +162,24 @@ Importing the document replays the policies against the stored ones:
 - An organization unit that issued a sharing policy cannot be deleted until the policy is withdrawn.
 - An application that has sharing policies cannot be moved to another organization unit, because its policies were issued against the unit that owns it. The update is refused until the policies are deleted.
 - A policy naming an organization unit that was deleted stays editable and deletable.
+- Taking the application away from an organization unit, by narrowing or deleting a policy or through an import, revokes the tokens issued to it, or through its OAuth client, in that unit. A token states its unit only when the application lists `ouId` in its client token attributes. See the token revocation guide's Unsharing section.
+
+### Resource server sharing
+
+Resource servers are a sharing resource type of their own, `resource_server`. A policy reaches organization units the same way an application's does, and a reached unit gets the whole resource server: every resource, sub-resource and action.
+
+The declaration has one field, `permissions`. Its members are the server's permission strings, compared as a hierarchy with the server's own delimiter, so `orders` covers `orders:read`. Its default rule is `editable: false` with no value: a policy that names no rule shares every permission, and the reached unit cannot choose its own, in the same way a role policy with no rule leaves assignments on. A `permissions` rule may only restate that default:
+
+- `value` and `excludedValues` are refused with `RES-1038`, from the declaration's `OnPolicyWritten` hook, so every write path refuses them: the API, resource files, imports and a control plane deploy. They are the shape that will grant or withhold part of the server.
+- `editable: true` and `allowedValues` are refused by the framework: a rule cannot be wider than the owner's fixed default (`SHR-1008`), and a fixed rule takes no menu (`SHR-1011`). The Management API answers both as `RES-1029`; a resource file or an import reports the framework's code.
+
+The overlay rules of a unit the server reaches, its owner included, answer `permissions` with `editable: false` and a `value` listing every permission the server defines: its own actions, its resources at every level, and their actions.
+
+- The management API mounts the same six operations under `/resource-servers/{id}`: `sharing-policies`, `sharing-policies/{policyId}`, and `overlay-rules?ouId={id}`. Creating, editing and deleting a policy needs the resource server update permission in the issuing organization unit. Reading one needs the read permission in the owning or the issuing organization unit. A create that reaches every organization unit, or the roots of every other tree, is refused with `RES-1036`; it comes from a resource file or an import.
+- A resource server file carries its owner's policies under `sharingPolicies`, and they load at startup as read-only. The owner's policy of a declared resource server, or of one a control plane deployed, is refused through the API (`RES-1018`, `RES-1028`); an organization unit it reaches can still reshare it. When resource servers load from files only, every API write is refused.
+- An export writes the policies into the resource server's document, and an import replays them once the resource server, its resources and its actions are written. A refused policy fails the item, and a resource server the import created is removed. The control plane lists `resource_server` among the types whose dropped policies it sends a data plane to remove.
+- Deleting a resource server deletes its policies in the same transaction. A resource server that has sharing policies cannot be moved to another organization unit or project; the update is refused with `RES-1037` until the policies are deleted.
+- The resource server page has the same **Organization Access** tab as the application page, just before Advanced, saved through the page's Save. It is read-only for a read-only resource server, and it offers no `permissions` rule.
 
 ### Claims naming the accessing organization unit
 
@@ -177,19 +195,25 @@ The `groups` and `roles` claims follow the entitlement rule below: `groups` name
 
 ### Scopes available to the accessing organization unit
 
-A token issued for an organization unit must not carry permissions that unit may not use. The accessing unit travels on the request context, so the resource service reads it while downscoping rather than taking it as a parameter:
+A resource server is **available** in an organization unit that owns it or that one of its sharing policies reaches. A token issued for an organization unit must not carry permissions of a resource server that unit may not use.
 
-1. Requested scopes are downscoped to the permissions the target resource server defines.
-2. In the same pass, a permission the accessing organization unit may not use is treated as undefined and dropped.
+The public engine's `ResourceServerProvider` is unchanged. The resource indicator helpers declare an unexported `ouResourceServerAvailability` interface with one method, `IsResourceServerAvailableInOU`, which takes the organization unit explicitly. The server's own runtime provider implements it. The token code reads the accessing unit from the request context and, only when the request names one, asks a provider that implements it. A provider that does not implement it, such as an embedder's own, has no resource server sharing, so every resource server stays available as before:
+
+1. Resolving the target resource server, from `resource=` or the configured default, treats a resource server the accessing unit may not use as one that does not exist, and answers `invalid_target`.
+2. Downscoping drops every scope of a resource server the accessing unit may not use, as a second line of defence.
 3. The application's own entitlement is evaluated afterwards, from the role assignments made in the application's own organization unit, directly or through the groups that unit owns. Roles an organization unit the application is shared with assigned it, directly or through that unit's groups, are that unit's and do not count, at either endpoint.
 
-What the accessing unit may use comes from the resource server's own sharing policy. A resource server declares one field, `permissions`, as a hierarchy over its permission strings, so naming a resource shares it together with everything beneath it. The field is pinned: the sharing organization unit decides what is shared, and a reached unit has nothing of its own to choose.
+A failure to answer refuses the request with `server_error` rather than letting the unit through. The same resolution runs at `/ou/{ouId}/oauth2/authorize`, where a resource server the accessing unit may not use is answered with `invalid_target` as an authorization error on the redirect to the client.
 
-Three cases decide a permission:
+What the accessing unit may use comes from the resource server's own sharing policy. A resource server declares one field, `permissions`, as a hierarchy over its permission strings, so naming a resource shares it together with everything beneath it. The field is pinned: the sharing organization unit decides what is shared, and a reached unit has nothing of its own to choose. A policy cannot name a `value` or `excludedValues` for it yet, so a reached unit may use every permission.
 
-- The accessing unit owns the resource server. Every permission is available.
-- The resource server carries no sharing policy at all. Every permission is available, as before sharing existed. This is temporary, until resource servers can be shared through the API and the Console.
-- Otherwise the permission is available only where the unit's resolved rule grants it, and a unit the server never reached gets none.
+Availability is strict. A resource server no policy names is available only in its owner, with no fallback to every unit. The bootstrap shares neither the System resource server nor the Control Plane resource server, so both are available only in the default organization unit. An operator shares the System resource server with the units whose roles need its permissions, such as the units whose admins hold `org`.
+
+In this cut a policy shares the whole resource server, so an available resource server is available with every permission it defines. When a policy can name the permissions it shares, the check narrows to the permissions inside the unit's resolved `permissions` rule.
+
+### Roles and resource server availability
+
+The same bound applies to roles, confined reads of resource servers and delegated administration, so it is not specific to tokens. The resource server sharing specification (#7098) specifies it, including what a role confers where it is assigned and the refusals of a narrowing or move.
 
 ### Refusals
 
@@ -203,6 +227,8 @@ Every refusal on this path is in the vocabulary of the OAuth 2.0 token endpoint.
 | Grant other than `client_credentials` on the qualified route | 400 | `invalid_request` | `The grant type is not supported on the organization unit scoped token endpoint` |
 | Organization unit lookup failed | 500 | `server_error` | `Failed to resolve the organization unit` |
 | Sharing lookup failed | 500 | `server_error` | `Failed to resolve the organization unit access` |
+| The resource server the request binds to is not available in the organization unit | 400 | `invalid_target` | the same description as for a resource server that does not exist |
+| Resource server availability lookup failed | 500 | `server_error` | `Failed to resolve resource server` |
 
 The second and third rows are byte-identical on purpose, naming no organization unit at all. An authenticated client that could tell "does not exist" from "you may not act for it" could enumerate the deployment's organization units one request at a time.
 
@@ -268,7 +294,7 @@ Each section is one of the shapes below, chosen by its `mode` and expressed as a
 | 404 | No such application |
 | 404 | No such policy |
 | 409 | The organization unit already holds a policy for this application |
-| 409 | The policy changed since it was read |
+| 409 | The policy changed since it was read, or, for a delete, the application's sharing changed while its tokens were being revoked |
 
 A declared policy is visible through `GET` and refused by `PUT` and `DELETE`, because its existence belongs to the file that declares it. Deleting a policy the application does not hold answers `204`; deleting under an application that does not exist answers `404`.
 
@@ -284,7 +310,7 @@ The application page has an **Organization Access** tab, just before Advanced. I
 
 ![Imported application reaching every organization unit](assets/organization-access-every-unit-imported.png)
 
-**Change scope.** Change scope deletes the `allUnits` policy, and access then starts as all child units of the owner. The confirmation warns that once saved, every organization unit can't be chosen again.
+**Change scope.** Change scope deletes the `allUnits` policy, and access then starts as all child units of the owner. The confirmation warns that once saved, every organization unit can't be chosen again. Deleting the policy revokes the application's tokens in every organization unit it reached, including the ones the new policy reaches again.
 
 ![Change scope confirmation](assets/organization-access-change-scope.png)
 
@@ -377,9 +403,8 @@ inboundAuthConfig:
 
 **Acceptance criteria:**
 
-- **AC6.1:** Given a resource server the accessing organization unit reaches in part, when a token is requested for that unit naming a permission outside that part, then the permission is absent from the issued token.
 - **AC6.2:** Given a resource server carrying at least one sharing policy and an accessing organization unit it never reached, when a token is requested for that unit, then the token carries none of that resource server's permissions.
-- **AC6.3:** Given a resource server carrying no sharing policy at all, when a token is requested for any organization unit, then every permission the application is entitled to is carried, as before sharing existed.
+- **AC6.3:** Given a resource server carrying no sharing policy at all, when a token is requested for an organization unit other than its owner, then the resource server answers as one that does not exist, and the token carries none of its permissions.
 - **AC6.4:** Given the resource server's own owner as the accessing organization unit, when a token is requested, then every permission the application is entitled to is carried.
 - **AC6.5:** Given a permission the application is not entitled to, when any organization unit is named, then the permission is absent, so the accessing unit never widens.
 - **AC6.6:** Given a permission an organization unit may not use, when a role is created in that unit naming it, then the request is refused, so the bound is not specific to tokens.
@@ -407,3 +432,6 @@ inboundAuthConfig:
 | 0.5 | 2026-11-07 | The Organization Access tab shows for every application, not only those with the `client_credentials` grant, since a policy also decides which organization units' users can sign in. |
 | 0.6 | 2026-11-09 | A delegated administrator in a sharee organization unit lists and reads a shared application, marked as not owned, and an edit or delete is refused with `APP-1070` (AC2.1, AC2.2). |
 | 0.7 | 2026-11-09 | The R2 requirement states that a sharee organization unit lists and reads a shared M2M application and cannot change it, as AC2.1 and AC2.2 do. |
+| 0.8 | 2026-11-26 | Taking an application away from an organization unit revokes its tokens there, a policy delete can be refused with `409` when the sharing changes during the revocation, and Change scope revokes in every unit the deleted policy reached. |
+| 0.9 | 2026-11-26 | Resource servers are shared as a whole through the API, resource files, imports and a control plane deploy, and a shared resource server cannot be moved (`RES-1037`). The resource server page gains the Organization Access tab. The accessing unit's bound on scopes and role permissions (AC6.1, AC6.2, AC6.6) is not enforced yet. A resource server declares a `permissions` field whose default shares every permission, fixed; a rule naming a value or excluded values is refused (`RES-1038`), and the overlay rules list every permission. |
+| 0.10 | 2026-11-27 | A resource server's availability is enforced for tokens: the target resource server must be available in the accessing organization unit (`invalid_target`, also at `/ou/{ouId}/oauth2/authorize`), and its scopes are dropped otherwise. Availability is strict, so AC6.3 now leaves out a resource server no policy names, and the bootstrap shares neither the System nor the Control Plane resource server. The public `ResourceServerProvider` is unchanged: the server's own provider implements an internal `IsResourceServerAvailableInOU`, and a provider without it is not bound. The bound on roles, confined reads and delegated administration moves to the resource server sharing specification. AC6.1, which needs a policy to share part of a resource server, moves to a future specification. |

@@ -539,20 +539,31 @@ func (_c *roleStoreInterfaceMock_DeleteAssignmentsByRoleID_Call) RunAndReturn(ru
 }
 
 // DeleteAssignmentsInOU provides a mock function for the type roleStoreInterfaceMock
-func (_mock *roleStoreInterfaceMock) DeleteAssignmentsInOU(ctx context.Context, id string, ouID string) error {
+func (_mock *roleStoreInterfaceMock) DeleteAssignmentsInOU(ctx context.Context, id string, ouID string) ([]role.RoleAssignment, error) {
 	ret := _mock.Called(ctx, id, ouID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DeleteAssignmentsInOU")
 	}
 
-	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+	var r0 []role.RoleAssignment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) ([]role.RoleAssignment, error)); ok {
+		return returnFunc(ctx, id, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) []role.RoleAssignment); ok {
 		r0 = returnFunc(ctx, id, ouID)
 	} else {
-		r0 = ret.Error(0)
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]role.RoleAssignment)
+		}
 	}
-	return r0
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, id, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
 }
 
 // roleStoreInterfaceMock_DeleteAssignmentsInOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DeleteAssignmentsInOU'
@@ -591,12 +602,12 @@ func (_c *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call) Run(run func(ctx co
 	return _c
 }
 
-func (_c *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call) Return(err error) *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call {
-	_c.Call.Return(err)
+func (_c *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call) Return(roleAssignments []role.RoleAssignment, err error) *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call {
+	_c.Call.Return(roleAssignments, err)
 	return _c
 }
 
-func (_c *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call) RunAndReturn(run func(ctx context.Context, id string, ouID string) error) *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call {
+func (_c *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call) RunAndReturn(run func(ctx context.Context, id string, ouID string) ([]role.RoleAssignment, error)) *roleStoreInterfaceMock_DeleteAssignmentsInOU_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -794,23 +805,23 @@ func (_c *roleStoreInterfaceMock_DeleteRolePermission_Call) RunAndReturn(run fun
 }
 
 // GetAllPermissionsForAssignees provides a mock function for the type roleStoreInterfaceMock
-func (_mock *roleStoreInterfaceMock) GetAllPermissionsForAssignees(ctx context.Context, entityID string, groupIDs []string) ([]role.ResourcePermissions, error) {
+func (_mock *roleStoreInterfaceMock) GetAllPermissionsForAssignees(ctx context.Context, entityID string, groupIDs []string) (map[string][]role.ResourcePermissions, error) {
 	ret := _mock.Called(ctx, entityID, groupIDs)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetAllPermissionsForAssignees")
 	}
 
-	var r0 []role.ResourcePermissions
+	var r0 map[string][]role.ResourcePermissions
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) ([]role.ResourcePermissions, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) (map[string][]role.ResourcePermissions, error)); ok {
 		return returnFunc(ctx, entityID, groupIDs)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) []role.ResourcePermissions); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) map[string][]role.ResourcePermissions); ok {
 		r0 = returnFunc(ctx, entityID, groupIDs)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]role.ResourcePermissions)
+			r0 = ret.Get(0).(map[string][]role.ResourcePermissions)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
@@ -857,12 +868,12 @@ func (_c *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call) Run(run fun
 	return _c
 }
 
-func (_c *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call) Return(resourcePermissionss []role.ResourcePermissions, err error) *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call {
-	_c.Call.Return(resourcePermissionss, err)
+func (_c *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call) Return(stringToResourcePermissionss map[string][]role.ResourcePermissions, err error) *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call {
+	_c.Call.Return(stringToResourcePermissionss, err)
 	return _c
 }
 
-func (_c *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call) RunAndReturn(run func(ctx context.Context, entityID string, groupIDs []string) ([]role.ResourcePermissions, error)) *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call {
+func (_c *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call) RunAndReturn(run func(ctx context.Context, entityID string, groupIDs []string) (map[string][]role.ResourcePermissions, error)) *roleStoreInterfaceMock_GetAllPermissionsForAssignees_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1115,6 +1126,80 @@ func (_c *roleStoreInterfaceMock_GetDirectEntityRoleIDs_Call) Return(strings []s
 }
 
 func (_c *roleStoreInterfaceMock_GetDirectEntityRoleIDs_Call) RunAndReturn(run func(ctx context.Context, entityID string, assignmentOUID string) ([]string, error)) *roleStoreInterfaceMock_GetDirectEntityRoleIDs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetEntityRoleAssignmentOUIDs provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) GetEntityRoleAssignmentOUIDs(ctx context.Context, entityID string, groupIDs []string) (map[string][]string, error) {
+	ret := _mock.Called(ctx, entityID, groupIDs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEntityRoleAssignmentOUIDs")
+	}
+
+	var r0 map[string][]string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) (map[string][]string, error)); ok {
+		return returnFunc(ctx, entityID, groupIDs)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []string) map[string][]string); ok {
+		r0 = returnFunc(ctx, entityID, groupIDs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(map[string][]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []string) error); ok {
+		r1 = returnFunc(ctx, entityID, groupIDs)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEntityRoleAssignmentOUIDs'
+type roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call struct {
+	*mock.Call
+}
+
+// GetEntityRoleAssignmentOUIDs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - groupIDs []string
+func (_e *roleStoreInterfaceMock_Expecter) GetEntityRoleAssignmentOUIDs(ctx any, entityID any, groupIDs any) *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call {
+	return &roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call{Call: _e.mock.On("GetEntityRoleAssignmentOUIDs", ctx, entityID, groupIDs)}
+}
+
+func (_c *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call) Run(run func(ctx context.Context, entityID string, groupIDs []string)) *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 []string
+		if args[2] != nil {
+			arg2 = args[2].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call) Return(stringToStrings map[string][]string, err error) *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call {
+	_c.Call.Return(stringToStrings, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call) RunAndReturn(run func(ctx context.Context, entityID string, groupIDs []string) (map[string][]string, error)) *roleStoreInterfaceMock_GetEntityRoleAssignmentOUIDs_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -2185,6 +2270,140 @@ func (_c *roleStoreInterfaceMock_GetRoleListCountByProject_Call) RunAndReturn(ru
 	return _c
 }
 
+// GetRoleListCountOutsideProjects provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) GetRoleListCountOutsideProjects(ctx context.Context) (int, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRoleListCountOutsideProjects")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRoleListCountOutsideProjects'
+type roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetRoleListCountOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *roleStoreInterfaceMock_Expecter) GetRoleListCountOutsideProjects(ctx any) *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call {
+	return &roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call{Call: _e.mock.On("GetRoleListCountOutsideProjects", ctx)}
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call) Run(run func(ctx context.Context)) *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call) Return(n int, err error) *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *roleStoreInterfaceMock_GetRoleListCountOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetRoleListOutsideProjects provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) GetRoleListOutsideProjects(ctx context.Context, limit int, offset int) ([]role.Role, error) {
+	ret := _mock.Called(ctx, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRoleListOutsideProjects")
+	}
+
+	var r0 []role.Role
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) ([]role.Role, error)); ok {
+		return returnFunc(ctx, limit, offset)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) []role.Role); ok {
+		r0 = returnFunc(ctx, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]role.Role)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int) error); ok {
+		r1 = returnFunc(ctx, limit, offset)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_GetRoleListOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRoleListOutsideProjects'
+type roleStoreInterfaceMock_GetRoleListOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// GetRoleListOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+func (_e *roleStoreInterfaceMock_Expecter) GetRoleListOutsideProjects(ctx any, limit any, offset any) *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call {
+	return &roleStoreInterfaceMock_GetRoleListOutsideProjects_Call{Call: _e.mock.On("GetRoleListOutsideProjects", ctx, limit, offset)}
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call) Run(run func(ctx context.Context, limit int, offset int)) *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call) Return(roles []role.Role, err error) *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call {
+	_c.Call.Return(roles, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int) ([]role.Role, error)) *roleStoreInterfaceMock_GetRoleListOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetRolesByIDs provides a mock function for the type roleStoreInterfaceMock
 func (_mock *roleStoreInterfaceMock) GetRolesByIDs(ctx context.Context, ids []string) ([]role.Role, error) {
 	ret := _mock.Called(ctx, ids)
@@ -2547,6 +2766,78 @@ func (_c *roleStoreInterfaceMock_HasAssigneeAssignments_Call) RunAndReturn(run f
 	return _c
 }
 
+// IsResourceServerUsedInOU provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) IsResourceServerUsedInOU(ctx context.Context, resourceServerID string, ouID string) (bool, error) {
+	ret := _mock.Called(ctx, resourceServerID, ouID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for IsResourceServerUsedInOU")
+	}
+
+	var r0 bool
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (bool, error)); ok {
+		return returnFunc(ctx, resourceServerID, ouID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) bool); ok {
+		r0 = returnFunc(ctx, resourceServerID, ouID)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, resourceServerID, ouID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_IsResourceServerUsedInOU_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'IsResourceServerUsedInOU'
+type roleStoreInterfaceMock_IsResourceServerUsedInOU_Call struct {
+	*mock.Call
+}
+
+// IsResourceServerUsedInOU is a helper method to define mock.On call
+//   - ctx context.Context
+//   - resourceServerID string
+//   - ouID string
+func (_e *roleStoreInterfaceMock_Expecter) IsResourceServerUsedInOU(ctx any, resourceServerID any, ouID any) *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call {
+	return &roleStoreInterfaceMock_IsResourceServerUsedInOU_Call{Call: _e.mock.On("IsResourceServerUsedInOU", ctx, resourceServerID, ouID)}
+}
+
+func (_c *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call) Run(run func(ctx context.Context, resourceServerID string, ouID string)) *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call) Return(b bool, err error) *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call {
+	_c.Call.Return(b, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call) RunAndReturn(run func(ctx context.Context, resourceServerID string, ouID string) (bool, error)) *roleStoreInterfaceMock_IsResourceServerUsedInOU_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IsRoleDeclarative provides a mock function for the type roleStoreInterfaceMock
 func (_mock *roleStoreInterfaceMock) IsRoleDeclarative(ctx context.Context, roleID string) (bool, error) {
 	ret := _mock.Called(ctx, roleID)
@@ -2817,6 +3108,86 @@ func (_c *roleStoreInterfaceMock_ListMandatedAssignmentsForRole_Call) Return(rol
 }
 
 func (_c *roleStoreInterfaceMock_ListMandatedAssignmentsForRole_Call) RunAndReturn(run func(ctx context.Context, roleID string, ouID string) ([]role.RoleAssignment, error)) *roleStoreInterfaceMock_ListMandatedAssignmentsForRole_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListMandatedAssignmentsOfAssignee provides a mock function for the type roleStoreInterfaceMock
+func (_mock *roleStoreInterfaceMock) ListMandatedAssignmentsOfAssignee(ctx context.Context, roleID string, ouID string, assigneeID string) ([]role.RoleAssignment, error) {
+	ret := _mock.Called(ctx, roleID, ouID, assigneeID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListMandatedAssignmentsOfAssignee")
+	}
+
+	var r0 []role.RoleAssignment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) ([]role.RoleAssignment, error)); ok {
+		return returnFunc(ctx, roleID, ouID, assigneeID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) []role.RoleAssignment); ok {
+		r0 = returnFunc(ctx, roleID, ouID, assigneeID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]role.RoleAssignment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, roleID, ouID, assigneeID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListMandatedAssignmentsOfAssignee'
+type roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call struct {
+	*mock.Call
+}
+
+// ListMandatedAssignmentsOfAssignee is a helper method to define mock.On call
+//   - ctx context.Context
+//   - roleID string
+//   - ouID string
+//   - assigneeID string
+func (_e *roleStoreInterfaceMock_Expecter) ListMandatedAssignmentsOfAssignee(ctx any, roleID any, ouID any, assigneeID any) *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call {
+	return &roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call{Call: _e.mock.On("ListMandatedAssignmentsOfAssignee", ctx, roleID, ouID, assigneeID)}
+}
+
+func (_c *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call) Run(run func(ctx context.Context, roleID string, ouID string, assigneeID string)) *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call) Return(roleAssignments []role.RoleAssignment, err error) *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call {
+	_c.Call.Return(roleAssignments, err)
+	return _c
+}
+
+func (_c *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call) RunAndReturn(run func(ctx context.Context, roleID string, ouID string, assigneeID string) ([]role.RoleAssignment, error)) *roleStoreInterfaceMock_ListMandatedAssignmentsOfAssignee_Call {
 	_c.Call.Return(run)
 	return _c
 }

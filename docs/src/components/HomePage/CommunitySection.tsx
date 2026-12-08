@@ -4,10 +4,11 @@
 import Link from '@docusaurus/Link';
 import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 import {Box, Container} from '@wso2/oxygen-ui';
-import {ArrowRight, Bug, GitPullRequest, Map as MapIcon, MessageSquare} from '@wso2/oxygen-ui-icons-react';
+import {ArrowRight, Bug, GitPullRequest, MessageSquare} from '@wso2/oxygen-ui-icons-react';
 import type {JSX, ReactNode} from 'react';
 import {DISPLAY_FONT, useHomeTokens, HOME_MAX_WIDTH} from './homeTheme';
 import {Reveal, Section, SectionHeading} from './shared';
+import DiscordIcon from '../icons/DiscordIcon';
 import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
 
 interface CommunityLink {
@@ -82,6 +83,8 @@ function CommunityCard({link, delay}: {link: CommunityLink; delay: number}): JSX
               fontSize: {xs: '1.125rem', sm: '1.25rem'},
               fontWeight: 600,
               letterSpacing: '-0.01em',
+              // Plus Jakarta Sans has a narrow space glyph; widen it so multi-word titles don't run together.
+              wordSpacing: '0.12em',
               color: 'text.primary',
             }}
           >
@@ -115,7 +118,8 @@ export default function CommunitySection(): JSX.Element {
   const {siteConfig} = useDocusaurusContext();
   const product = siteConfig.customFields?.product as DocusaurusProductConfig;
   const productName = product.project.name;
-  const {url: githubUrl, discussionsUrl, issuesUrl} = product.project.source.github;
+  const {discussionsUrl, issuesUrl} = product.project.source.github;
+  const {discord} = product.project.community;
 
   const links: CommunityLink[] = [
     {
@@ -137,10 +141,10 @@ export default function CommunitySection(): JSX.Element {
       href: issuesUrl,
     },
     {
-      icon: <MapIcon size={26} strokeWidth={1.6} />,
-      title: 'Follow the roadmap.',
-      description: "See what's planned and weigh in.",
-      href: `${githubUrl}/milestones`,
+      icon: <DiscordIcon size={28} />,
+      title: 'Join LFDT Discord.',
+      description: 'Chat with contributors and maintainers on Discord.',
+      href: discord.channelUrl,
     },
   ];
 

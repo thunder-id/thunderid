@@ -515,6 +515,11 @@ const sidebars: SidebarsConfig = {
             },
             {
               type: 'doc',
+              id: 'guides/users/manage-sessions',
+              label: 'Manage Sessions',
+            },
+            {
+              type: 'doc',
               id: 'guides/users/user-types',
               label: 'User Types',
             },
@@ -800,6 +805,7 @@ const sidebars: SidebarsConfig = {
                 {type: 'doc', id: 'guides/integrations/apim-gateways/overview', label: 'Overview'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/apisix', label: 'Apache APISIX'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/azure-apim', label: 'Azure API Management'},
+                {type: 'doc', id: 'guides/integrations/apim-gateways/choreo', label: 'Choreo API Management'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/envoy', label: 'Envoy'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/kong', label: 'Kong Konnect'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/krakend', label: 'KrakenD'},
@@ -828,6 +834,19 @@ const sidebars: SidebarsConfig = {
                   label: 'Claude',
                 },
               ],
+            },
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Projects',
+          collapsed: true,
+          collapsible: true,
+          items: [
+            {
+              type: 'doc',
+              id: 'guides/projects/manage-projects',
+              label: 'Manage Projects',
             },
           ],
         },
@@ -1253,6 +1272,11 @@ const sidebars: SidebarsConfig = {
           type: 'doc',
           id: 'key-concepts/resource-sharing',
           label: 'Resource Sharing',
+        },
+        {
+          type: 'doc',
+          id: 'key-concepts/projects',
+          label: 'Projects',
         },
         {
           type: 'category',

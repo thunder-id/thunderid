@@ -171,6 +171,46 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_ApprovedIssuesToke
 	suite.Empty(response.DeviceSecret.Token, "a request that kept no session returns no device secret")
 }
 
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_ApprovedCarriesTheTokenFamily() {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.TokenFamilyID = testGrantTokenFamilyID
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+	suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool {
+			return ctx.TokenFamilyID == testGrantTokenFamilyID
+		})).Return(&model.TokenDTO{Token: "access-token"}, nil)
+	suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil)
+	suite.deviceService.EXPECT().MarkConsumed(mock.Anything, "device-request-1").Return(true, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+	suite.Nil(errResp)
+	suite.Equal("access-token", response.AccessToken.Token)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_RevokedTokenFamilyIsRefused() {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.TokenFamilyID = testGrantTokenFamilyID
+	record.AuthTime = time.Now().Add(-time.Minute)
+	enforcement := revocationmock.NewEnforcementServiceInterfaceMock(suite.T())
+	suite.handler = newDeviceCodeGrantHandler(suite.deviceService, suite.tokenBuilder,
+		suite.attributeCache, suite.resourceService, enforcement, nil)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+	enforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).RunAndReturn(denyListLookup(
+		revocation.CriteriaRevocation{
+			Criterion: revocation.Criterion{Type: revocation.CriterionTypeTokenFamily, Value: testGrantTokenFamilyID},
+			Reason:    revocation.RevocationReasonSessionLogout,
+			Cutoff:    time.Now(),
+		}))
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+
+	suite.Nil(response)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.tokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+}
+
 func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_ApprovedReturnsTheDeviceSecret() {
 	sessions := []model.SessionData{{FlowIdentifier: "77e0937879f72858", SessionHandle: "handle-1"}}
 	record := suite.request(deviceauth.DeviceStateApproved)
@@ -197,6 +237,50 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_ApprovedReturnsThe
 
 	suite.Nil(errResp)
 	suite.Equal("device-secret", response.DeviceSecret.Token)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_CapsTokensAtSessionDeadline() {
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	ssoSessions := sessionmock.NewServiceMock(suite.T())
+	ssoSessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(deadline, true, nil).Once()
+	suite.handler = newDeviceCodeGrantHandler(
+		suite.deviceService, suite.tokenBuilder, suite.attributeCache, suite.resourceService, nil, ssoSessions)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+	suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.SessionDeadline.Equal(deadline) })).
+		Return(&model.TokenDTO{Token: "access-token", TokenType: "Bearer", ExpiresIn: 1800}, nil)
+	suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil)
+	suite.deviceService.EXPECT().MarkConsumed(mock.Anything, "device-request-1").Return(true, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+
+	suite.Nil(errResp)
+	suite.Require().NotNil(response)
+	suite.Equal(deadline, response.SessionDeadline)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_EndedSessionRefusesTokens() {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now()
+	record.SessionID = testSessionID
+	ssoSessions := sessionmock.NewServiceMock(suite.T())
+	ssoSessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+		Return(time.Time{}, false, nil).Once()
+	suite.handler = newDeviceCodeGrantHandler(
+		suite.deviceService, suite.tokenBuilder, suite.attributeCache, suite.resourceService, nil, ssoSessions)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+
+	suite.Nil(response)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.tokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
 }
 
 // A handler built without a session service, as an embedded engine may build it, issues the tokens and
@@ -379,6 +463,14 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrantApprovalFailurePath
 			expectedError: constants.ErrorServerError,
 		},
 		{
+			name: "access token refused",
+			setupMocks: func() {
+				suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.Anything).
+					Return(nil, tokenservice.ErrIssuanceRefused)
+			},
+			expectedError: constants.ErrorInvalidGrant,
+		},
+		{
 			name: "ID token failure",
 			setupMocks: func() {
 				suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.Anything).
@@ -387,6 +479,16 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrantApprovalFailurePath
 					Return(nil, errors.New("signer unavailable"))
 			},
 			expectedError: constants.ErrorServerError,
+		},
+		{
+			name: "ID token refused",
+			setupMocks: func() {
+				suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.Anything).
+					Return(&model.TokenDTO{Token: "access-token"}, nil)
+				suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+					Return(nil, tokenservice.ErrIssuanceRefused)
+			},
+			expectedError: constants.ErrorInvalidGrant,
 		},
 		{
 			name: "request consumption failure",
@@ -515,6 +617,22 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrantApprovedWithoutOpen
 	suite.Empty(response.IDToken.Token)
 }
 
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_AccessTokenCarriesAuthTime() {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now().Add(-time.Minute)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil)
+	suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.MatchedBy(
+		func(ctx *tokenservice.AccessTokenBuildContext) bool { return ctx.AuthTime == record.AuthTime.Unix() })).
+		Return(&model.TokenDTO{Token: "access-token"}, nil)
+	suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil)
+	suite.deviceService.EXPECT().MarkConsumed(mock.Anything, "device-request-1").Return(true, nil)
+
+	response, errResp := suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+	suite.Nil(errResp)
+	suite.Equal("access-token", response.AccessToken.Token)
+}
+
 func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_CompactsOnlyHierarchicalPermissions() {
 	for _, test := range []struct {
 		name, scopes, delimiter string
@@ -567,6 +685,44 @@ func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_CompactsOnlyHierar
 			suite.Equal(test.scopes, record.AuthorizedScopes)
 		})
 	}
+}
+
+// redeemIssuedIn redeems an approved request whose sign-in recorded ouID against the given deny list.
+func (suite *DeviceCodeGrantHandlerTestSuite) redeemIssuedIn(ouID string,
+	rows ...revocation.CriteriaRevocation) (*model.TokenResponseDTO, *model.ErrorResponse) {
+	record := suite.request(deviceauth.DeviceStateApproved)
+	record.AuthTime = time.Now().Add(-time.Minute)
+	record.AttributeCacheID = testGrantAttributeCacheID
+	enforcement := revocationmock.NewEnforcementServiceInterfaceMock(suite.T())
+	suite.handler = newDeviceCodeGrantHandler(suite.deviceService, suite.tokenBuilder,
+		suite.attributeCache, suite.resourceService, enforcement, nil)
+	suite.deviceService.EXPECT().GetByDeviceCode(mock.Anything, "device-code-1").Return(record, nil).Once()
+	suite.attributeCache.EXPECT().GetAttributeCache(mock.Anything, testGrantAttributeCacheID).Return(
+		&attributecache.AttributeCache{ID: testGrantAttributeCacheID, Attributes: map[string]interface{}{"ouId": ouID}},
+		nil)
+	enforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).RunAndReturn(denyListLookup(rows...))
+	suite.tokenBuilder.EXPECT().BuildAccessToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "access-token"}, nil).Maybe()
+	suite.tokenBuilder.EXPECT().BuildIDToken(mock.Anything, mock.Anything).
+		Return(&model.TokenDTO{Token: "id-token"}, nil).Maybe()
+	suite.deviceService.EXPECT().MarkConsumed(mock.Anything, "device-request-1").Return(true, nil).Maybe()
+	return suite.handler.HandleGrant(context.Background(), suite.tokenRequest, suite.oauthApp)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_UserUnsharedFromTheRequestsUnitIsRefused() {
+	response, errResp := suite.redeemIssuedIn("ou-a", unsharedFromOUA())
+
+	suite.Nil(response)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidGrant, errResp.Error)
+	suite.deviceService.AssertNotCalled(suite.T(), "MarkConsumed", mock.Anything, mock.Anything)
+}
+
+func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_UnsharingFromAnotherUnitLeavesTheRequest() {
+	response, errResp := suite.redeemIssuedIn("ou-b", unsharedFromOUA())
+
+	suite.Require().Nil(errResp)
+	suite.Require().NotNil(response)
 }
 
 func (suite *DeviceCodeGrantHandlerTestSuite) TestHandleGrant_CompactsAfterRevocationChecks() {

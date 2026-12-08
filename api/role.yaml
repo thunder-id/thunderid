@@ -40,6 +40,7 @@ paths:
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/roleFilterQueryParam'
         - $ref: '#/components/parameters/roleProjectIdQueryParam'
+        - $ref: '#/components/parameters/roleIncludeAllQueryParam'
       responses:
         "200":
           description: List of roles
@@ -116,6 +117,16 @@ paths:
                     description:
                       key: "error.roleservice.invalid_filter_description"
                       defaultValue: "The filter must be a single expression of the form ouId eq \"<id>\""
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "ROL-1048"
+                    message:
+                      key: "error.roleservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.roleservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "500":
           description: Internal server error
           content:
@@ -218,6 +229,16 @@ paths:
                     description:
                       key: "error.roleservice.invalid_request_format_description"
                       defaultValue: "The request body is malformed or contains invalid data"
+                personal-agent-not-assignable:
+                  summary: Personal agent cannot be assigned roles
+                  value:
+                    code: "ROL-1046"
+                    message:
+                      key: "error.roleservice.personal_agent_not_assignable"
+                      defaultValue: "Personal agent cannot be assigned roles"
+                    description:
+                      key: "error.roleservice.personal_agent_not_assignable_description"
+                      defaultValue: "A personal agent acts only on behalf of its owner, so it cannot be assigned roles"
                 invalid-assignment-id:
                   summary: Invalid assignment ID
                   value:
@@ -268,6 +289,16 @@ paths:
                     description:
                       key: "error.roleservice.invalid_permissions_description"
                       defaultValue: "One or more permissions do not exist in the resource management system"
+                resource-server-not-available:
+                  summary: A permission of a resource server the role's organization unit may not use
+                  value:
+                    code: "ROL-1047"
+                    message:
+                      key: "error.roleservice.resource_server_not_available_in_ou"
+                      defaultValue: "Resource server not available in the organization unit"
+                    description:
+                      key: "error.roleservice.resource_server_not_available_in_ou_description"
+                      defaultValue: "A role can hold permissions only of resource servers its organization unit owns or has shared with it"
                 declarative-mode:
                   summary: Role creation not allowed in declarative-only mode
                   value:
@@ -329,7 +360,9 @@ paths:
       description: |
         Returns role metadata with permissions list. With `ouId`, returns the role as that organization
         unit sees it: the role itself when the unit owns it, and the shared role, read under the unit,
-        when the role is shared with it. A role not shared with the unit is not found.
+        when the role is shared with it. A role not shared with the unit is not found. A shared role lists
+        only the permissions of resource servers the unit owns or has shared with it, since it confers no others
+        there.
 
         Without `ouId`, a caller confined to one organization unit reads the role as that unit sees it:
         a role the unit owns has `isOwnedByOU` set to true, and a role shared into the unit is read under
@@ -569,6 +602,16 @@ paths:
                     description:
                       key: "error.roleservice.invalid_permissions_description"
                       defaultValue: "One or more permissions do not exist in the resource management system"
+                resource-server-not-available:
+                  summary: A permission of a resource server the role's organization unit may not use
+                  value:
+                    code: "ROL-1047"
+                    message:
+                      key: "error.roleservice.resource_server_not_available_in_ou"
+                      defaultValue: "Resource server not available in the organization unit"
+                    description:
+                      key: "error.roleservice.resource_server_not_available_in_ou_description"
+                      defaultValue: "A role can hold permissions only of resource servers its organization unit owns or has shared with it"
                 immutable-role:
                   summary: Cannot modify declarative role
                   value:
@@ -1019,6 +1062,16 @@ paths:
                     description:
                       key: "error.roleservice.invalid_request_format_description"
                       defaultValue: "The request body is malformed or contains invalid data"
+                personal-agent-not-assignable:
+                  summary: Personal agent cannot be assigned roles
+                  value:
+                    code: "ROL-1046"
+                    message:
+                      key: "error.roleservice.personal_agent_not_assignable"
+                      defaultValue: "Personal agent cannot be assigned roles"
+                    description:
+                      key: "error.roleservice.personal_agent_not_assignable_description"
+                      defaultValue: "A personal agent acts only on behalf of its owner, so it cannot be assigned roles"
                 invalid-assignment-id:
                   summary: Invalid assignment ID
                   value:
@@ -1460,6 +1513,12 @@ paths:
         change its `excludedOuIds`. A section naming units can add or drop them, but cannot become
         one that reaches a whole group.
 
+        An edit that takes the role away from an organization unit revokes, there, the role's
+        permissions from the tokens of those holding it through an assignment made in that unit.
+        If revoking before the change fails, the policy is left as it was. If revoking after it fails, the change is
+        saved but the request returns an error. The change is refused, and the policy kept, with `RVS-1001`, `GRP-1017` or `ROL-1017` when the
+        revocation cannot be planned, as a role deletion is.
+
         Refused for roles that load from resource files only.
       requestBody:
         required: true
@@ -1525,7 +1584,11 @@ paths:
         - Role Sharing
       summary: Delete a sharing policy
       description: |
-        Removes the policy and the policies its sharees issued beneath it.
+        Removes the policy and the policies its sharees issued beneath it. In each organization unit
+        that loses the role, the tokens carrying the role's permissions that were issued to those
+        holding it through an assignment made there are revoked. If revoking before the change fails, the policy is left as it was. If revoking after it fails, the change is
+        saved but the request returns an error. The change is refused, and the policy kept, with `RVS-1001`, `GRP-1017` or `ROL-1017` when the
+        revocation cannot be planned, as a role deletion is.
 
         A declared policy cannot be deleted here. Its existence belongs to the resource file that
         declares it, so it goes away by being removed from that file. Where roles load from
@@ -1666,6 +1729,18 @@ components:
       schema:
         type: string
       example: 'ouId eq "a839f4bd-39dc-4eaa-b5cc-210d8ecaee87"'
+    roleIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane lists only the roles that belong to no project when the caller
+        can list the roles of every organization unit. An `ouId` filter, or a caller limited to some
+        organization units, lists the roles of those units, project roles included. Set to `true` to list the
+        roles of every project as well. A Data Plane always lists every one, so it ignores this parameter.
+      schema:
+        type: boolean
+        default: false
     roleProjectIdQueryParam:
       in: query
       name: projectId
@@ -2050,7 +2125,9 @@ components:
                   defaultValue: "The change would stop sharing the role with an organization unit where a user sharing policy mandates it. Remove the role from that policy first"
 
     RoleSharingPolicyDeleteConflict:
-      description: The delete would unshare the role from a unit where a user share mandates it.
+      description: |
+        The delete would unshare the role from a unit where a user share mandates it, or the role's
+        sharing changed while its holders' tokens were being revoked.
       content:
         application/json:
           schema:
@@ -2066,6 +2143,16 @@ components:
                 description:
                   key: "error.roleservice.role_mandated_in_ou_description"
                   defaultValue: "The change would stop sharing the role with an organization unit where a user sharing policy mandates it. Remove the role from that policy first"
+            sharingChangedDuringRevocation:
+              summary: The role's sharing changed while its holders' tokens were being revoked
+              value:
+                code: "ROL-1024"
+                message:
+                  key: "error.roleservice.sharing_policy_version_mismatch"
+                  defaultValue: "Sharing policy version mismatch"
+                description:
+                  key: "error.sharingservice.sharing_changed_during_revocation_description"
+                  defaultValue: "The resource's sharing changed while access was being revoked; retry the change"
 
     RoleSharingServerError:
       description: Internal server error
@@ -2750,3 +2837,8 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string

@@ -25,6 +25,7 @@ Core design goals of ThunderID include:
 
 Get started by exploring how ThunderID can be used to secure:
 * Applications - by following [Securing B2C Application Guide](https://thunderid.dev/docs/next/use-cases/b2c/try-it-out)
+* B2B Applications - by following [Securing B2B Application Guide](https://thunderid.dev/docs/next/use-cases/b2b/try-it-out)
 * AI Agents - by following [Securing AI Agents Guide](https://thunderid.dev/docs/next/use-cases/ai-agents/try-it-out)
 * MCP - by following [Securing MCP Guide](https://thunderid.dev/docs/next/use-cases/ai-agents/mcp-authorization/try-it-out)
 
@@ -84,6 +85,14 @@ Visit [Get ThunderID](https://thunderid.dev/docs/next/getting-started/get-thunde
 Please refer to the [Contributing Guide](https://thunderid.dev/community/overview) for the different ways to contribute to this project and the relevant guidelines.
 
 For code contributions, refer to the [Contributing Code](https://thunderid.dev/community/contributing/contributing-code/prerequisites) section for details on the prerequisites and instructions for running ThunderID in development mode.
+
+
+## Community
+
+* **Chat:** talk with ThunderID contributors in [`#thunderid-dev`](https://discord.com/channels/905194001349627914/1562155954521374752) on the LF Decentralized Trust Discord.
+* **Ideas and design:** start a thread on [GitHub Discussions](https://github.com/thunder-id/thunderid/discussions). Design decisions are recorded there, so bring anything that comes out of a Discord conversation back to a discussion.
+* **Bugs and feature requests:** open an [issue](https://github.com/thunder-id/thunderid/issues/new/choose).
+* **Security vulnerabilities:** do not report them in public channels. Follow the [security policy](SECURITY.md).
 
 
 ## Governance

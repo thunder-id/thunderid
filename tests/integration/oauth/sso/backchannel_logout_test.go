@@ -4,6 +4,7 @@
 package sso
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -39,9 +40,32 @@ type receivedLogout struct {
 }
 
 func (ts *SSOLogoutTestSuite) newLogoutReceiver(statuses ...int) *logoutReceiver {
+	return ts.startLogoutReceiver(nil, statuses...)
+}
+
+// newGatedLogoutReceiver is a logoutReceiver that holds every request until open is called, and then answers 200.
+func (ts *SSOLogoutTestSuite) newGatedLogoutReceiver() (r *logoutReceiver, open func()) {
+	gate := make(chan struct{})
+	var once sync.Once
+	open = func() { once.Do(func() { close(gate) }) }
+	r = ts.startLogoutReceiver(gate, http.StatusOK)
+	// Cleanups run last first: open the gate for any held request, then close the server.
+	ts.T().Cleanup(open)
+	return r, open
+}
+
+// startLogoutReceiver starts a logoutReceiver whose requests wait for gate first, when gate is not nil.
+func (ts *SSOLogoutTestSuite) startLogoutReceiver(gate chan struct{}, statuses ...int) *logoutReceiver {
 	r := &logoutReceiver{statuses: statuses, arrived: make(chan struct{}, 16)}
 	r.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		_ = req.ParseForm()
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-req.Context().Done():
+				return
+			}
+		}
 		r.mu.Lock()
 		r.received = append(r.received, receivedLogout{
 			contentType: req.Header.Get("Content-Type"),
@@ -117,9 +141,10 @@ func (r *logoutReceiver) quiet(ts *SSOLogoutTestSuite, window time.Duration) {
 }
 
 // createBackchannelApplication registers a confidential client on the suite's SSO flow with the given
-// back-channel logout URI, and deletes it when the test ends. Extra grant types join authorization_code.
+// back-channel logout URI, deletes it when the test ends, and returns its ID. Extra grant types join
+// authorization_code.
 func (ts *SSOLogoutTestSuite) createBackchannelApplication(name, cID, cSecret, logoutURI string,
-	extraGrantTypes ...string) {
+	extraGrantTypes ...string) string {
 	ts.T().Helper()
 
 	appID, err := testutils.CreateApplication(testutils.Application{
@@ -153,6 +178,7 @@ func (ts *SSOLogoutTestSuite) createBackchannelApplication(name, cID, cSecret, l
 			ts.T().Logf("Failed to delete application %s: %v", name, err)
 		}
 	})
+	return appID
 }
 
 // loginTokensAsClient runs a first login through the given client, establishing the SSO session, and
@@ -311,6 +337,81 @@ func (ts *SSOLogoutTestSuite) TestBackchannelLogout_UserDeletionNotifiesParticip
 
 	got := receiver.await(ts, 1)
 	ts.assertLogoutToken(got[0], "sso_bcl_deletion_client", partner.IDToken)
+}
+
+// Revoking the user's other sessions through the session management API notifies the participants of each
+// revoked session, and none of the session that is kept.
+func (ts *SSOLogoutTestSuite) TestBackchannelLogout_SessionRevocationNotifiesOnlyRevokedSessions() {
+	username := "sso_bcl_revoke_user"
+	ts.createUser(username)
+
+	receiver := ts.newLogoutReceiver(http.StatusOK)
+	ts.createBackchannelApplication("SSOBackchannelRevokeApp", "sso_bcl_revoke_client", "sso_bcl_revoke_secret",
+		receiver.srv.URL+"/bcl")
+
+	kept := ts.loginTokensAsClient(ts.newSessionClient(), "sso_bcl_revoke_client", "sso_bcl_revoke_secret",
+		username, "bcl_revoke_1")
+	revoked := ts.loginTokensAsClient(ts.newSessionClient(), "sso_bcl_revoke_client", "sso_bcl_revoke_secret",
+		username, "bcl_revoke_2")
+
+	status, raw, err := testutils.DeleteSessions(testutils.GetHTTPClientWithToken(kept.AccessToken),
+		"/users/me/sessions?excludeCurrent=true")
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	var resp testutils.SessionRevocationView
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &resp), raw)
+	ts.Require().Len(resp.Sessions, 1, raw)
+	ts.Require().NotNil(resp.Sessions[0].IsCurrent)
+	ts.False(*resp.Sessions[0].IsCurrent, "the kept session is not in the response")
+
+	got := receiver.await(ts, 1)
+	ts.assertLogoutToken(got[0], "sso_bcl_revoke_client", revoked.IDToken)
+	receiver.quiet(ts, time.Second)
+}
+
+// Revoking a session reports, for each of its applications, how it was asked to sign the user out: a request
+// through back-channel logout for the one that registered a URI, and none for the one that didn't.
+func (ts *SSOLogoutTestSuite) TestBackchannelLogout_SessionRevocationReportsEachApplication() {
+	username := "sso_bcl_report_user"
+	ts.createUser(username)
+
+	receiver := ts.newLogoutReceiver(http.StatusOK)
+	reportAppID := ts.createBackchannelApplication("SSOBackchannelReportApp", "sso_bcl_report_client",
+		"sso_bcl_report_secret", receiver.srv.URL+"/bcl")
+
+	client := ts.newSessionClient()
+	first := ts.loginTokens(client, username, "bcl_report_1")
+	partner := ts.joinSession(client, "sso_bcl_report_client", "sso_bcl_report_secret", "bcl_report_2")
+
+	status, raw, err := testutils.DeleteSessions(testutils.GetHTTPClientWithToken(first.AccessToken),
+		"/users/me/sessions")
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, status, raw)
+
+	var resp testutils.SessionRevocationView
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &resp), raw)
+	ts.Require().Len(resp.Sessions, 1, raw)
+	ts.Require().NotNil(resp.Sessions[0].IsCurrent)
+	ts.True(*resp.Sessions[0].IsCurrent, "the caller's token came from the revoked session")
+	ts.Require().Len(resp.Sessions[0].Participants, 2, raw)
+	reported := map[string]string{}
+	for _, p := range resp.Sessions[0].Participants {
+		reported[p.AppID] = p.OUID
+	}
+	ts.Equal(map[string]string{ts.applicationID: testOUID, reportAppID: testOUID}, reported, raw)
+	for _, p := range resp.Sessions[0].Participants {
+		ts.Equal("revoked", p.Credentials, raw)
+		if p.AppID == reportAppID {
+			ts.Equal("requested", p.Notification, raw)
+			ts.Equal("backchannel_logout", p.Channel, raw)
+		} else {
+			ts.Equal("not_supported", p.Notification, raw)
+			ts.Empty(p.Channel, raw)
+		}
+	}
+
+	got := receiver.await(ts, 1)
+	ts.assertLogoutToken(got[0], "sso_bcl_report_client", partner.IDToken)
 }
 
 // A transient failure is retried with a freshly built token, and a redirect is never followed.

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	kmprovider "github.com/thunder-id/thunderid/internal/system/kmprovider/common"
@@ -3141,4 +3142,72 @@ const (
 // test ID and the field.
 func tv(resourceType, field string) string {
 	return resourceType + "__" + testResourceIDSegment + "__" + field
+}
+
+type testSharedDocument struct {
+	ID              string                  `yaml:"id"`
+	Identifier      string                  `yaml:"identifier"`
+	Section         *testEmptySection       `yaml:"section,omitempty"`
+	SharingPolicies []sharing.PolicyRequest `yaml:"sharingPolicies,omitempty"`
+}
+
+type testEmptySection struct {
+	ExcludedIDs []string `yaml:"excludedIds,omitempty"`
+}
+
+// A policy stating allUnits and nothing else has to read back stating it: written as a bare key,
+// the importer reads it as a policy that states no section and refuses it.
+func TestToParameterizedYAML_KeepsAnEmptyAllUnits(t *testing.T) {
+	doc := testSharedDocument{
+		ID:              testResourceID,
+		Identifier:      "https://api.example.com",
+		SharingPolicies: []sharing.PolicyRequest{{ID: "policy-1", AllUnits: &sharing.AllUnitsRequest{}}},
+	}
+
+	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
+	result, _, _, err := parameterizer.ToParameterizedYAML(context.Background(), doc, "ResourceServer",
+		testResourceID, &declarativeresource.ResourceRules{Variables: []string{"Identifier"}})
+	require.NoError(t, err)
+
+	assert.Contains(t, result, "    allUnits: {}\n")
+	var read testSharedDocument
+	require.NoError(t, yaml.Unmarshal([]byte(templateVariablePattern.ReplaceAllString(result, "value")), &read),
+		result)
+	require.Len(t, read.SharingPolicies, 1, result)
+	assert.Equal(t, "policy-1", read.SharingPolicies[0].ID)
+	assert.NotNil(t, read.SharingPolicies[0].AllUnits, result)
+}
+
+func TestToParameterizedYAML_KeepsAllUnitsExclusions(t *testing.T) {
+	doc := testSharedDocument{
+		ID:         testResourceID,
+		Identifier: "https://api.example.com",
+		SharingPolicies: []sharing.PolicyRequest{
+			{ID: "policy-1", AllUnits: &sharing.AllUnitsRequest{ExcludedOUIDs: []string{"ou-1"}}}},
+	}
+
+	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
+	result, _, _, err := parameterizer.ToParameterizedYAML(context.Background(), doc, "ResourceServer",
+		testResourceID, &declarativeresource.ResourceRules{Variables: []string{"Identifier"}})
+	require.NoError(t, err)
+
+	var read testSharedDocument
+	require.NoError(t, yaml.Unmarshal([]byte(templateVariablePattern.ReplaceAllString(result, "value")), &read),
+		result)
+	require.Len(t, read.SharingPolicies, 1, result)
+	require.NotNil(t, read.SharingPolicies[0].AllUnits, result)
+	assert.Equal(t, []string{"ou-1"}, read.SharingPolicies[0].AllUnits.ExcludedOUIDs)
+}
+
+// Only a field tagged yamlfmt:"keepempty" writes an empty mapping as {}; any other is left as it was.
+func TestToParameterizedYAML_LeavesAnUntaggedEmptyMappingBare(t *testing.T) {
+	doc := testSharedDocument{ID: testResourceID, Identifier: "https://api.example.com", Section: &testEmptySection{}}
+
+	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
+	result, _, _, err := parameterizer.ToParameterizedYAML(context.Background(), doc, "ResourceServer",
+		testResourceID, &declarativeresource.ResourceRules{Variables: []string{"Identifier"}})
+	require.NoError(t, err)
+
+	assert.Contains(t, result, "\nsection:\n")
+	assert.NotContains(t, result, "{}")
 }

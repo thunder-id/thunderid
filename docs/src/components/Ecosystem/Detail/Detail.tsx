@@ -6,7 +6,7 @@ import {Box, Chip, Typography} from '@wso2/oxygen-ui';
 import {Check, Clock, Download, Package, Scale, Users} from '@wso2/oxygen-ui-icons-react';
 import {ComponentType, JSX, useState} from 'react';
 import EntryIcon from './EntryIcon';
-import {CodeCard, Cta, Pill, RailHeading, TabStrip} from './primitives';
+import {CodeCard, Cta, Pill, Prose, RailHeading, TabStrip} from './primitives';
 import Section from './sections';
 import {DEFAULT_ACCENT, useCyan, useInk, useToneColour} from './theme';
 import SdkQuickstartDownload from '../../SdkQuickstartDownload';
@@ -529,9 +529,7 @@ export function Shell({
                 )}
               </Box>
               {lead.intro && (
-                <Typography sx={{fontSize: '14px', lineHeight: 1.65, color: ink(0.6, 0.5), maxWidth: 660}}>
-                  {lead.intro}
-                </Typography>
+                <Prose text={lead.intro} sx={{fontSize: '14px', lineHeight: 1.65, color: ink(0.6, 0.5), maxWidth: 660}} />
               )}
             </Box>
           )}

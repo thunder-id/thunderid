@@ -18,8 +18,8 @@ I have a Next.js application (App Router) for a business-to-business (B2B) produ
 - **App URL**: http://localhost:3000 (the only redirect URI)
 
 ## IMPORTANT Configuration Rules
-- Configure with `.env`, not provider props: NEXT_PUBLIC_THUNDERID_BASE_URL, NEXT_PUBLIC_THUNDERID_CLIENT_ID, THUNDERID_CLIENT_SECRET, NEXT_PUBLIC_THUNDERID_AFTER_SIGN_IN_URL and NEXT_PUBLIC_THUNDERID_AFTER_SIGN_OUT_URL (both http://localhost:3000), NEXT_PUBLIC_THUNDERID_SCOPES=openid profile email roles ou org device_sso, THUNDERID_SECRET (from `openssl rand -base64 32`), and NEXT_PUBLIC_THUNDERID_SIGN_IN_FLOW_ID (read by the app's own code, not the SDK)
-- Never ask me to paste the client secret or THUNDERID_SECRET here. Add placeholders to `.env` and tell me to fill them in
+- Configure with `.env`, not provider props: NEXT_PUBLIC_THUNDERID_BASE_URL, NEXT_PUBLIC_THUNDERID_CLIENT_ID, THUNDERID_CLIENT_SECRET, NEXT_PUBLIC_THUNDERID_AFTER_SIGN_IN_URL and NEXT_PUBLIC_THUNDERID_AFTER_SIGN_OUT_URL (both http://localhost:3000), NEXT_PUBLIC_THUNDERID_SCOPES=openid profile email roles ou org device_sso, THUNDERID_SESSION_SECRET (from `openssl rand -base64 32`), and NEXT_PUBLIC_THUNDERID_SIGN_IN_FLOW_ID (read by the app's own code, not the SDK)
+- Never ask me to paste the client secret or THUNDERID_SESSION_SECRET here. Add placeholders to `.env` and tell me to fill them in
 - A local instance at https://localhost:8090 uses a self-signed certificate, so put NODE_TLS_REJECT_UNAUTHORIZED=0 in `.env.development`, which only `next dev` loads. Never put it in `.env` or use it in production
 - Import ThunderIDProvider, thunderIDProxy and thunderid from '@thunderid/nextjs/server', and components and hooks from '@thunderid/nextjs'
 - In `app/layout.tsx`, render the provider with `preferences={{ user: { fetchUserProfile: false } }}` from an async component that awaits `connection()` from 'next/server', inside <Suspense>. Do not use `export const dynamic`
@@ -30,9 +30,11 @@ I have a Next.js application (App Router) for a business-to-business (B2B) produ
 - Select it with `<FlowVariablesForm flowId ouId ouName showScopeNotice onCreateConnection />`. `onCreateConnection` opens the add-connection form. Change the form's `key` after a connection is added, so it lists the new one
 
 ## Implementation Steps
-1. Set up the application in {{productName}}: run `npx degit thunder-id/samples/quickstarts/nextjs-b2b/thunderid-config thunderid-config` to copy its configuration (the application, user type, roles, and sign-up and sign-in flows). Then tell me to do these, and do not do them yourself:
+1. Set up the application in {{productName}}: run `npx degit thunder-id/samples/quickstarts/quickstart-nextjs-b2b/thunderid-config thunderid-config` to copy its configuration (the application, user type, roles, and sign-up and sign-in flows). Then tell me to do these, and do not do them yourself:
    - Generate a client secret with `openssl rand -base64 32` and set it as NEXTJS_B2B_CLIENT_SECRET in `thunderid-config/thunderid.env`. The same value goes into THUNDERID_CLIENT_SECRET in `.env`
    - Import the resources in the Control Plane console: Import / Export, then Import, uploading `thunderid-config.yaml` and `thunderid.env`
+   - Share the System resource server with the companies, so the admin role grants `org` in a company: clear the project selection, choose Resource servers, open System, select the Organization Access tab, choose Default and chosen organization units, keep All child organization units, and choose Save
+   - If Auto deploy is off, deploy to the Data Plane: open the Default project's Deployment pipeline, tick System under What they need or Shared resources, and choose Deploy
 2. Create the app: `npx create-next-app@latest nextjs-b2b` with the recommended defaults, then `cd nextjs-b2b`
 3. Install the SDK: `npm install @thunderid/nextjs`
 4. Create `.env`, and `.env.development` for the certificate setting
