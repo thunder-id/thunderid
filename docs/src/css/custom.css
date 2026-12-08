@@ -1333,8 +1333,7 @@ aside.theme-doc-sidebar-container {
 .apis-page .scalar-api-reference aside {
   width: var(--doc-sidebar-width);
   background: var(--oxygen-palette-background-paper);
-  /* Cap to usable viewport height so last nav items are always reachable */
-  max-height: calc(100vh - var(--ifm-navbar-height) - var(--docusaurus-announcement-bar-height, 0px)) !important;
+  /* Sidebar height is driven by --scalar-custom-header-height set on .apis-page in ApiReference.tsx */
   overflow-y: auto !important;
 }
 
