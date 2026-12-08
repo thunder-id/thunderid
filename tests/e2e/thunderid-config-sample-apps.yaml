@@ -17,7 +17,6 @@ isRegistrationFlowEnabled: true
 registrationFlowHandle: default-flow
 isRecoveryFlowEnabled: false
 signOutFlowHandle: react-sdk-sample-signout-flow
-isSignOutFlowEnabled: true
 assertion:
   validityPeriod: 3600
 loginConsent:
@@ -99,7 +98,6 @@ isRegistrationFlowEnabled: true
 registrationFlowHandle: default-flow
 isRecoveryFlowEnabled: false
 signOutFlowHandle: react-sdk-sample-signout-flow
-isSignOutFlowEnabled: true
 assertion:
   validityPeriod: 3600
 loginConsent:

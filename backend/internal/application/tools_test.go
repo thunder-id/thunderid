@@ -5,6 +5,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -174,6 +175,39 @@ func (suite *ApplicationToolsTestSuite) TestListApplications_ProjectError() {
 	assert.Error(suite.T(), err)
 	assert.Equal(suite.T(), model.ApplicationListOutput{}, output)
 	assert.Contains(suite.T(), err.Error(), "failed to list applications")
+}
+
+func (suite *ApplicationToolsTestSuite) TestCallTool_ListApplicationsHasNoSignOutEnabledFlag() {
+	mockService := NewApplicationServiceInterfaceMock(suite.T())
+	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(&model.ApplicationListResponse{
+		TotalResults: 1,
+		Applications: []model.BasicApplicationResponse{
+			{ID: "app1", Name: "App 1", SignOutFlowID: "signout-flow-1"},
+		},
+	}, nil)
+	session := suite.toolSession(mockService)
+	ctx := context.Background()
+
+	tools, err := session.ListTools(ctx, nil)
+	suite.Require().NoError(err)
+	var outputSchema []byte
+	for _, t := range tools.Tools {
+		if t.Name == "list_applications" {
+			outputSchema, err = json.Marshal(t.OutputSchema)
+			suite.Require().NoError(err)
+		}
+	}
+	suite.Require().NotEmpty(outputSchema, "list_applications must be registered")
+	assert.Contains(suite.T(), string(outputSchema), "signOutFlowId")
+	assert.NotContains(suite.T(), string(outputSchema), "isSignOutFlowEnabled")
+
+	result, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_applications", Arguments: map[string]any{}})
+	suite.Require().NoError(err)
+	suite.Require().False(result.IsError, "content: %s", toolResultText(result))
+	content, err := json.Marshal(result.StructuredContent)
+	suite.Require().NoError(err)
+	assert.Contains(suite.T(), string(content), `"signOutFlowId":"signout-flow-1"`)
+	assert.NotContains(suite.T(), string(content), "isSignOutFlowEnabled")
 }
 
 func (suite *ApplicationToolsTestSuite) TestGetApplicationByID_Success() {

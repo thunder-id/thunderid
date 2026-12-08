@@ -198,7 +198,6 @@ type BasicApplicationResponse struct {
 	RecoveryFlowID            string          `json:"recoveryFlowId,omitempty" jsonschema:"Recovery Flow ID."`
 	IsRecoveryFlowEnabled     bool            `json:"isRecoveryFlowEnabled" jsonschema:"Recovery enabled status."`
 	SignOutFlowID             string          `json:"signOutFlowId,omitempty" jsonschema:"Sign-out flow ID."`
-	IsSignOutFlowEnabled      bool            `json:"isSignOutFlowEnabled" jsonschema:"Sign-out enabled status."`
 	ThemeID                   string          `json:"themeId,omitempty" jsonschema:"Theme ID."`
 	LayoutID                  string          `json:"layoutId,omitempty" jsonschema:"Layout ID."`
 	Type                      ApplicationType `json:"type,omitempty" jsonschema:"Application type (browser, fullstack, mobile, m2m, mcp, custom)."`
