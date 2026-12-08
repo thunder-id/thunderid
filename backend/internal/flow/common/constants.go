@@ -98,6 +98,9 @@ const (
 	// DataOpenID4VPRequestURIExpiresAt is the expiry timestamp of the request URI,
 	// so the UI can show a countdown.
 	DataOpenID4VPRequestURIExpiresAt = "openid4vpRequestUriExpiresAt"
+	// DataOpenID4VPRequestStatus is the status of the OpenID4VP request,
+	// so the UI can show appropriate messaging.
+	DataOpenID4VPRequestStatus = "openid4vpRequestStatus"
 	// DataOTPLength is the character length of the OTP minted by the OTP executor in generate mode,
 	// surfaced so the client renders the matching number of input boxes.
 	DataOTPLength = "otpLength"
