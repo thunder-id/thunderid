@@ -545,6 +545,223 @@ guides:
       - title: Next Steps
         description: '- [Accessing Protected APIs](../accessing-protected-apis): Use the access token to call downstream
           services'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a Node.js application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Node.js SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - signIn() redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - getUser()
+        - Built from the ID token's claims.
+      - cells:
+        - getAccessToken() and token refresh
+        - Works.
+      - cells:
+        - signOut()
+        - Returns the URL of the provider's end_session_endpoint.
+      - cells:
+        - getUserProfile(), organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it a session that has no refresh token never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint, signOut() throws.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Node.js.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://localhost:3000/callback and http://localhost:3000.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: The console shows the client secret once, when the application is created. Copy it before you close the dialog. A secret you regenerate later works only after you deploy again.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        description: The routes in this guide use Express with `cookie-parser`.
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/node express cookie-parser
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/node express cookie-parser
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/node express cookie-parser
+      - title: Initialize the client
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From `@thunderid/node` 1.27.0, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Set `THUNDERID_CLIENT_SECRET` in the environment to the client secret.
+        code:
+          file: src/auth.ts
+          lang: ts
+          content: |-
+            import {ThunderIDNodeClient} from '@thunderid/node'
+
+            const auth = new ThunderIDNodeClient()
+
+            await auth.initialize({
+              clientId: '<your-client-id>',
+              clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+              afterSignInUrl: 'http://localhost:3000/callback',
+              afterSignOutUrl: 'http://localhost:3000',
+              scopes: ['openid', 'profile', 'email'],
+              endpoints: {wellKnown: 'https://idp.example.com/.well-known/openid-configuration'},
+            })
+
+            export default auth
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: ts
+            content: 'await auth.initialize({baseUrl: ''https://idp.example.com'', clientId: ''<your-client-id>'' /* ...
+              */})'
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
+      - title: Start sign-in and handle the callback
+        description: '`signIn()` takes a callback that receives the authorization URL, and an identifier for the session.
+          Start every sign-in with a new identifier from `generateSessionId()`, never one taken from the request, so a
+          cookie set before sign-in cannot end up holding the user''s session. Call `signIn()` again on the callback route
+          with the `code` and `state` the provider returned.'
+        code:
+          file: src/routes.ts
+          lang: ts
+          content: |-
+            import express from 'express'
+            import cookieParser from 'cookie-parser'
+            import {generateSessionId} from '@thunderid/node'
+            import auth from './auth'
+
+            const app = express()
+
+            app.use(cookieParser())
+
+            app.get('/sign-in', async (req, res) => {
+              if (req.cookies.sid && (await auth.isSignedIn(req.cookies.sid))) {
+                res.redirect('/')
+                return
+              }
+
+              // A new identifier for every sign-in, so a sid cookie set before it never holds the user's session.
+              const sessionId = generateSessionId()
+
+              res.cookie('sid', sessionId, {httpOnly: true, sameSite: 'lax'})
+
+              await auth.signIn((url) => res.redirect(url), sessionId)
+            })
+
+            app.get('/callback', async (req, res) => {
+              const {code, state} = req.query
+
+              // A refused sign-in comes back with `error` and no `code`.
+              if (typeof code !== 'string' || typeof state !== 'string' || !req.cookies.sid) {
+                res.status(400).send('Sign-in was not completed.')
+                return
+              }
+
+              await auth.signIn((url) => res.redirect(url), req.cookies.sid, code, state)
+              res.redirect('/')
+            })
+      - title: Read the user and sign out
+        description: '`signOut()` returns the provider''s end-session URL and leaves the stored session in place. Call
+          `clearSession()` to remove the stored tokens, so the session identifier no longer signs anyone in, then redirect
+          the browser to the URL.'
+        code:
+          file: src/routes.ts
+          lang: ts
+          content: |-
+            app.get('/', (_req, res) => res.send('<a href="/sign-in">Sign in</a> <a href="/me">Profile</a>'))
+
+            app.get('/me', async (req, res) => {
+              if (!req.cookies.sid || !(await auth.isSignedIn(req.cookies.sid))) {
+                res.redirect('/sign-in')
+                return
+              }
+
+              res.json(await auth.getUser(req.cookies.sid))
+            })
+
+            app.get('/sign-out', async (req, res) => {
+              const signOutUrl = await auth.signOut(req.cookies.sid)
+
+              auth.clearSession(req.cookies.sid)
+              res.clearCookie('sid')
+              res.redirect(signOutUrl)
+            })
+
+            app.listen(3000)
 
 rail:
   statsTitle: Package

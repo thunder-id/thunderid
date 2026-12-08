@@ -754,6 +754,280 @@ guides:
       - title: Next Steps
         description: '- [Accessing Protected APIs](../accessing-protected-apis): Make authenticated API requests from
           an Android application using OkHttp with automatic bearer token injection'
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to an Android application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Android SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Read from the access token when it is a JWT with a sub claim, otherwise from the provider's userinfo endpoint.
+          The ID token's claims are not used, so a claim such as email is present only when the access token or the userinfo
+          response carries it.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Revokes the refresh token at the provider's revocation endpoint and clears the stored tokens. The SDK does not
+          call the provider's end-session endpoint.
+      - cells:
+        - App-native SignIn and SignUp components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document over HTTPS. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The ID token's iss must equal the URL the discovery document was read from, without the well-known suffix. A trailing
+          slash is ignored.
+      - cells:
+        - ID token signature
+        - RS256 only. Tokens signed with any other algorithm, including RS384 and ES256, fail validation.
+      - cells:
+        - Public client
+        - The SDK sends no client secret. Register the application as a public client with PKCE.
+      - cells:
+        - state and nonce
+        - The SDK sends neither on the authorization request. A provider that requires state rejects the request.
+      - cells:
+        - HTTPS
+        - endpoints.wellKnown must be an HTTPS URL, and so must baseUrl when you set it.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Android.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add com.example.myapp://callback.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: Replace com.example.myapp with a URL scheme your application owns.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Add the JitPack repository
+        description: The SDK is published through JitPack.
+        code:
+          file: settings.gradle.kts
+          lang: kotlin
+          content: |-
+            dependencyResolutionManagement {
+                repositories {
+                    google()
+                    mavenCentral()
+                    maven("https://jitpack.io")
+                }
+            }
+      - title: Add the dependency
+        description: Replace `<version>` with the latest release tag.
+        code:
+          file: build.gradle.kts
+          lang: kotlin
+          content: |-
+            dependencies {
+                implementation("com.github.thunder-id:android-sdks:<version>")
+            }
+      - title: Register the redirect URI
+        description: Add an intent filter for the redirect scheme to your activity. `singleTask` delivers the callback to
+          the running activity's `onNewIntent`.
+        code:
+          file: AndroidManifest.xml
+          lang: xml
+          content: |-
+            <activity
+                android:name=".MainActivity"
+                android:exported="true"
+                android:launchMode="singleTask">
+                <intent-filter>
+                    <action android:name="android.intent.action.MAIN" />
+                    <category android:name="android.intent.category.LAUNCHER" />
+                </intent-filter>
+                <intent-filter>
+                    <action android:name="android.intent.action.VIEW" />
+                    <category android:name="android.intent.category.DEFAULT" />
+                    <category android:name="android.intent.category.BROWSABLE" />
+                    <data android:scheme="com.example.myapp" />
+                </intent-filter>
+            </activity>
+      - title: Configure the SDK
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From version 1.18.0 of the SDK, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. Android needs a storage adapter. `fetchUserProfile = false` stops the Compose
+          state from calling the {{ProductName}} user profile endpoint after sign-in. Forward the redirect to `FederatedAuthSession`
+          from `onNewIntent`.
+        code:
+          file: MainActivity.kt
+          lang: kotlin
+          content: |-
+            import android.content.Intent
+            import android.os.Bundle
+            import androidx.activity.ComponentActivity
+            import androidx.activity.compose.setContent
+            import dev.thunderid.android.EncryptedStorageAdapter
+            import dev.thunderid.android.ThunderIDConfig
+            import dev.thunderid.android.ThunderIDEndpoints
+            import dev.thunderid.android.api.auth.FederatedAuthSession
+            import dev.thunderid.compose.ThunderIDProvider
+
+            class MainActivity : ComponentActivity() {
+                override fun onCreate(savedInstanceState: Bundle?) {
+                    super.onCreate(savedInstanceState)
+
+                    val config =
+                        ThunderIDConfig(
+                            clientId = "<your-client-id>",
+                            afterSignInUrl = "com.example.myapp://callback",
+                            afterSignOutUrl = "com.example.myapp://callback",
+                            scopes = listOf("openid", "profile", "email"),
+                            fetchUserProfile = false,
+                            endpoints = ThunderIDEndpoints(wellKnown = "https://idp.example.com/.well-known/openid-configuration"),
+                            storage = EncryptedStorageAdapter(applicationContext),
+                        )
+
+                    setContent {
+                        ThunderIDProvider(config = config) {
+                            HomeScreen()
+                        }
+                    }
+                }
+
+                override fun onNewIntent(intent: Intent) {
+                    super.onNewIntent(intent)
+                    intent.data?.let { FederatedAuthSession.onRedirect(it) }
+                }
+
+                override fun onResume() {
+                    super.onResume()
+                    // A sign-in still pending here means the user closed the browser.
+                    FederatedAuthSession.cancelIfPending()
+                }
+            }
+        note: Choreo Identity & Access Management serves the user profile endpoint, but the SDK calls it under baseUrl. To
+          use it, also set baseUrl to the provider's root URL, such as https://idp.example.com, and leave
+          fetchUserProfile on. Without baseUrl, keep it off.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: kotlin
+            content: ThunderIDConfig(baseUrl = "https://idp.example.com", clientId = "<your-client-id>")
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, or leaves an endpoint
+            out, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths.
+      - title: Sign in through a Custom Tab
+        description: Start sign-in with `signIn()`, which reads the provider's discovery document before it builds the URL.
+          Open the URL with `FederatedAuthSession.launch`, then hand the redirect to `handleRedirectCallback`.
+        code:
+          file: HomeScreen.kt
+          lang: kotlin
+          content: |-
+            import androidx.compose.material3.Button
+            import androidx.compose.material3.Text
+            import androidx.compose.runtime.Composable
+            import androidx.compose.runtime.getValue
+            import androidx.compose.runtime.mutableStateOf
+            import androidx.compose.runtime.remember
+            import androidx.compose.runtime.rememberCoroutineScope
+            import androidx.compose.runtime.setValue
+            import androidx.compose.ui.platform.LocalContext
+            import dev.thunderid.android.IAMException
+            import dev.thunderid.android.api.auth.FederatedAuthSession
+            import dev.thunderid.compose.LocalThunderID
+            import kotlinx.coroutines.launch
+
+            @Composable
+            fun HomeScreen() {
+                val thunderID = LocalThunderID.current
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val user = thunderID.user
+                var error by remember { mutableStateOf<String?>(null) }
+
+                if (user == null) {
+                    Button(onClick = {
+                        scope.launch {
+                            try {
+                                error = null
+                                val url = thunderID.client.signIn()
+                                val redirect = FederatedAuthSession.launch(context, url)
+
+                                thunderID.client.handleRedirectCallback(redirect.toString())
+                                thunderID.refresh()
+                            } catch (e: IAMException) {
+                                // The provider returned an error, or the callback had no authorization code.
+                                error = e.message
+                            }
+                        }
+                    }) { Text("Sign in") }
+                    error?.let { Text(it) }
+                } else {
+                    Text(user.email ?: user.sub ?: "Signed in")
+                    Button(onClick = {
+                        scope.launch {
+                            thunderID.client.signOut()
+                            thunderID.refresh()
+                        }
+                    }) { Text("Sign out") }
+                }
+            }
+        note: Use signIn(), not buildSignInUrl(). The synchronous method does not read the discovery document first. A failed
+          sign-in throws IAMException. Catch that type only, so that coroutine cancellation still propagates.
 
 rail:
   statsTitle: Package

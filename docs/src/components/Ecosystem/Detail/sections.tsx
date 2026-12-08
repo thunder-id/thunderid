@@ -18,7 +18,7 @@ import {
 } from '@wso2/oxygen-ui-icons-react';
 import {ComponentType, JSX, useState} from 'react';
 import DIAGRAMS from './diagramRegistry';
-import {CodeCard, Cta, Note, Pill, SectionHeading, TabStrip} from './primitives';
+import {CodeCard, Cta, Note, Pill, Prose, SectionHeading, TabStrip} from './primitives';
 import StepShell from './StepShell';
 import {useCyan, useInk, useToneColour} from './theme';
 import {PACKAGE_MANAGER_ICONS} from '../../packageManagerIcons';
@@ -49,48 +49,6 @@ const GUIDE_ICONS: Record<NonNullable<EcosystemGuide['icon']>, ComponentType<{si
   key: Key,
   book: BookOpen,
 };
-
-/**
- * Renders `backtick` spans in registry prose as inline code chips.
- *
- * Section copy is plain YAML, not MDX, so nothing else would turn a package
- * name or a filename into code. Splitting on the delimiter keeps the authoring
- * format familiar without pulling a Markdown renderer into the page.
- */
-function Prose({text, sx = undefined}: {text: string; sx?: object}): JSX.Element {
-  const cyan = useCyan();
-  // Odd indices are the spans between backticks. The index is part of each key
-  // because the same word can legitimately appear as both prose and code.
-  const parts = text.split('`').map((value, index) => ({key: `${index}:${value}`, value, code: index % 2 === 1}));
-
-  return (
-    <Typography sx={sx}>
-      {parts.map((part) =>
-        part.code ? (
-          <Box
-            key={part.key}
-            component="code"
-            sx={{
-              fontFamily: 'monospace',
-              fontSize: '0.92em',
-              color: cyan,
-              bgcolor: `color-mix(in srgb, ${cyan} 8%, transparent)`,
-              borderRadius: '4px',
-              px: '5px',
-              py: '1px',
-            }}
-          >
-            {part.value}
-          </Box>
-        ) : (
-          <Box key={part.key} component="span" sx={{color: 'inherit'}}>
-            {part.value}
-          </Box>
-        ),
-      )}
-    </Typography>
-  );
-}
 
 interface SectionProps<T> {
   section: T;
@@ -153,6 +111,42 @@ function Step({step, index, total, accent}: {step: EcosystemStep; index: number;
                 {String(i + 1).padStart(2, '0')}
               </Typography>
               <Typography sx={{fontSize: '13px', color: ink(0.7, 0.68)}}>{entry}</Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
+      {step.accordion && (
+        <Box sx={{display: 'flex', flexDirection: 'column', gap: 1, mt: 1.5}}>
+          {step.accordion.map((item) => (
+            <Box
+              key={item.title}
+              component="details"
+              sx={{
+                border: '1px solid',
+                borderColor: ink(0.08, 0.07),
+                bgcolor: ink(0.015, 0.02),
+                borderRadius: '11px',
+                '& > summary': {
+                  cursor: 'pointer',
+                  px: 2,
+                  py: 1.375,
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  color: ink(0.75, 0.8),
+                },
+                '&[open] > summary': {borderBottom: '1px solid', borderColor: ink(0.08, 0.07)},
+              }}
+            >
+              <summary>{item.title}</summary>
+              <Box sx={{px: 2, py: 1.75}}>
+                {item.description && (
+                  <Prose
+                    text={item.description}
+                    sx={{fontSize: '13.5px', lineHeight: 1.65, color: ink(0.55, 0.47), mb: item.code ? 1.75 : 0}}
+                  />
+                )}
+                {item.code && <CodeCard code={item.code} accent={accent} />}
+              </Box>
             </Box>
           ))}
         </Box>
