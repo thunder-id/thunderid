@@ -420,6 +420,21 @@ func (s *ManagerTestSuite) TestAuthenticateUser_FederatedAmbiguousLink() {
 	s.Equal(ErrorAmbiguousUser.Code, svcErr.Code)
 }
 
+func (s *ManagerTestSuite) TestAuthenticateUser_FederatedTokenRequestRejected() {
+	credentials := map[string]interface{}{authnprovidercm.CredentialTypeFederated: "code"}
+	meta := &providers.AuthnMetadata{}
+	s.mockProvider.On("Authenticate", context.Background(), map[string]interface{}(nil), credentials, meta).
+		Return((*providers.AuthnResult)(nil), &tidcommon.ServiceError{
+			Code: authnprovidercm.ErrorCodeTokenRequestRejected, Type: tidcommon.ClientErrorType,
+		})
+
+	_, _, svcErr := s.mgr.AuthenticateUser(context.Background(), nil, credentials,
+		nil, meta, providers.AuthUser{})
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorTokenRequestRejected.Code, svcErr.Code)
+}
+
 // Other credentials keep reading an ambiguous result as a failed authentication.
 func (s *ManagerTestSuite) TestAuthenticateUser_NonFederatedAmbiguousIsAuthenticationFailure() {
 	s.assertAuthenticateUserClientErrorMapping(

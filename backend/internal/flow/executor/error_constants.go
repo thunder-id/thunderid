@@ -186,7 +186,7 @@ var (
 		},
 	}
 
-	// ErrInvalidOAuthCode is returned when the OAuth authorization code is invalid.
+	// ErrInvalidOAuthCode is returned when the identity provider rejects the authorization code exchange.
 	ErrInvalidOAuthCode = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1013",

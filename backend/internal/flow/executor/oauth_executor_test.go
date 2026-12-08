@@ -109,24 +109,38 @@ func assertWritesSessionValues(t *testing.T, authnProvider *managermock.AuthnPro
 	assert.NotContains(t, execResp.RuntimeData[common.RuntimeKeyExternalIdentity], authnprovidercm.ClaimSessionValues)
 }
 
-// A failed sync at sign-in fails the step with the sync error.
-func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_SyncFailed() {
-	ctx := &providers.NodeContext{
-		ExecutionID:    "flow-123",
-		FlowType:       providers.FlowTypeAuthentication,
-		UserInputs:     map[string]string{"code": "auth_code_123"},
-		NodeProperties: map[string]interface{}{"idpId": "idp-123"},
+// A failed sync, or a token request the identity provider rejects, fails the step with its flow error.
+func (suite *OAuthExecutorTestSuite) TestProcessAuthFlowResponse_StatedFailures() {
+	testCases := []struct {
+		name         string
+		authnErr     *tidcommon.ServiceError
+		expectedCode string
+	}{
+		{"SyncFailed", &authnprovidermgr.ErrorFederatedSyncFailed, ErrFederatedUserSyncFailed.Code},
+		{"TokenRequestRejected", &authnprovidermgr.ErrorTokenRequestRejected, ErrInvalidOAuthCode.Code},
 	}
-	execResp := &providers.ExecutorResponse{AdditionalData: map[string]string{}, RuntimeData: map[string]string{}}
-	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything).
-		Return(providers.AuthUser{}, providers.AuthenticatedClaims(nil), &authnprovidermgr.ErrorFederatedSyncFailed)
 
-	err := suite.executor.ProcessAuthFlowResponse(ctx, execResp)
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			ctx := &providers.NodeContext{
+				ExecutionID:    "flow-123",
+				FlowType:       providers.FlowTypeAuthentication,
+				UserInputs:     map[string]string{"code": "auth_code_123"},
+				NodeProperties: map[string]interface{}{"idpId": "idp-123"},
+			}
+			execResp := &providers.ExecutorResponse{
+				AdditionalData: map[string]string{}, RuntimeData: map[string]string{}}
+			suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything).
+				Return(providers.AuthUser{}, providers.AuthenticatedClaims(nil), tc.authnErr).Once()
 
-	suite.Require().NoError(err)
-	suite.Equal(providers.ExecFailure, execResp.Status)
-	suite.Equal(ErrFederatedUserSyncFailed.Code, execResp.Error.Code)
+			err := suite.executor.ProcessAuthFlowResponse(ctx, execResp)
+
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecFailure, execResp.Status)
+			suite.Equal(tc.expectedCode, execResp.Error.Code)
+		})
+	}
 }
 
 // assertIDPRetrievalFailsClosed runs processResponse on a callback whose subject differs from the

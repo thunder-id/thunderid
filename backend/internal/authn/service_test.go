@@ -2490,6 +2490,12 @@ func (suite *AuthenticationServiceTestSuite) TestMapFederatedAuthnErrorSyncFaile
 	suite.Equal(ErrorFederatedSyncFailed.Code, err.Code)
 }
 
+func (suite *AuthenticationServiceTestSuite) TestMapFederatedAuthnErrorTokenRequestRejected() {
+	err := suite.service.mapFederatedAuthnError(context.Background(),
+		&authnprovidermgr.ErrorTokenRequestRejected, log.GetLogger())
+	suite.Equal(common.ErrorTokenRequestRejected.Code, err.Code)
+}
+
 // The entity-reference fetch reports through this mapper too, so the codes it raises must keep their
 // client classification instead of reaching the default branch.
 func (suite *AuthenticationServiceTestSuite) TestMapFederatedAuthnErrorEntityReferenceCases() {

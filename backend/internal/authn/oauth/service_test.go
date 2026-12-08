@@ -407,7 +407,7 @@ func (suite *OAuthAuthnServiceTestSuite) TestExchangeCodeForTokenWithFailure() {
 				suite.mockIDPService.On("GetIdentityProvider", mock.Anything, testIDPID).Return(idpData, nil).Once()
 				suite.mockHTTPClient.On("Do", mock.Anything).Return(resp, nil).Once()
 			},
-			expectedError: tidcommon.InternalServerError.Code,
+			expectedError: common.ErrorTokenRequestRejected.Code,
 		},
 		{
 			name: "InvalidJSONResponse",
