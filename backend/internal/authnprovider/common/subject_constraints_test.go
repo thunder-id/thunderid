@@ -34,7 +34,13 @@ func (suite *SubjectTypeConstraintsTestSuite) TestPermitsSubject() {
 		entityType  string
 		expected    bool
 	}{
-		{"any user type", constraints, providers.EntityCategoryUser, "employee", true},
+		{"listed user type", constraints, providers.EntityCategoryUser, "customer", true},
+		{"unlisted user type", constraints, providers.EntityCategoryUser, "employee", false},
+		{
+			"empty user list accepts every user type",
+			SubjectTypeConstraints{AllowedAgentTypes: []string{"default"}},
+			providers.EntityCategoryUser, "employee", true,
+		},
 		{"listed agent type", constraints, providers.EntityCategoryAgent, "default", true},
 		{"unlisted agent type", constraints, providers.EntityCategoryAgent, "privileged", false},
 		{

@@ -39,7 +39,7 @@ An agent created through an [OBO onboarding flow](../../manage-agents#configure-
 To extend an existing own-identity agent, configure it in the Console as follows:
 
 1. On the **Advanced** tab, under **Operating mode**, turn on the **Delegated mode** toggle. The agent keeps acting on its own (`client_credentials`) and gains the ability to act for a user. Turning the toggle on adds the authorization code (`authorization_code` with PKCE) and refresh token grants by default.
-2. Still on the **Advanced** tab, add the **Authorized redirect URIs** for the sign-in callback, and set **Allowed user types** to the user types allowed to register through the agent.
+2. Still on the **Advanced** tab, add the **Authorized redirect URIs** for the sign-in callback, and set **Allowed user types** to the user types allowed to register and sign in through the agent.
 3. On the **Flows** tab, pick the **Authentication** and **Registration** flows that decide how users authenticate (enterprise SSO, social login, passkeys, OTP, and where step-up applies). The tab applies only when the agent signs users in with the authorization code, CIBA, or Device Code grant.
 
 :::note
