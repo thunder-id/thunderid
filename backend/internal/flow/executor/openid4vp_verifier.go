@@ -114,7 +114,7 @@ func (e *openid4vpVerifier) initiate(
 		return execResp, nil
 	}
 
-	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = init.State
+	setState(execResp, init.State)
 	setQRData(execResp, init.ClientID, init.RequestURI, init.WalletURI,
 		init.ExpiresAt, e.service.PollInterval(openid4vp.StatusPending), openid4vp.StatusPending)
 	if init.Binding != "" {
@@ -301,4 +301,11 @@ func (e *openid4vpVerifier) authenticate(
 	if ctx.FlowType == providers.FlowTypeAuthentication && isAuthenticationWithoutLocalUserAllowed(ctx) {
 		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
 	}
+}
+
+// setState keeps the request state in runtime data for the next poll step and surfaces it to the
+// client in additional data.
+func setState(execResp *providers.ExecutorResponse, state string) {
+	execResp.RuntimeData[common.RuntimeKeyOpenID4VPState] = state
+	execResp.AdditionalData[common.RuntimeKeyOpenID4VPState] = state
 }
