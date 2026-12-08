@@ -16,10 +16,14 @@ const logger = createLogger('generate-ecosystem-releases');
 // Releases of everything built around the product (SDKs, samples), as opposed to the product
 // itself, which `generate-changelog.mjs` covers in `releases.json`. Each entry carries a `type`.
 //
-// javascript-sdks is a monorepo where each package is tagged independently, e.g. `sdk/react/v0.3.3`.
-// The other SDK repos each publish a single package, so they're keyed off the repo's own releases.
-// The samples repo tags each sample independently, e.g. `sample/self-service/myaccount-react/v1.0.1`, and
-// samples are picked up from their tags as they're released rather than listed up front.
+// javascript-sdks is a monorepo where each package is tagged independently, e.g. `react/v1.34.0`
+// (`sdk/react/v0.3.3` before its release pull request flow). The other SDK repos each publish a single
+// package, so they're keyed off the repo's own releases.
+// The samples repo tags each sample independently, after its folder name, e.g. `myaccount-react/v1.0.2`
+// (`sample/self-service/myaccount-react/v1.0.1` before its release pull request flow). Samples are picked
+// up from their tags as they're released rather than listed up front, and are keyed by their path in the
+// repo (`self-service/myaccount-react`), which the Console looks them up by. A tag holds only the folder
+// name, so the path comes from the repo's `.github/samples.json`.
 const RELEASE_SOURCES = [
   {
     id: 'javascript',
@@ -27,7 +31,7 @@ const RELEASE_SOURCES = [
     type: 'sdk',
     fullName: 'thunder-id/javascript-sdks',
     strategy: 'monorepo',
-    tagPattern: /^sdk\/([a-z0-9-]+)\/v(.+)$/,
+    tagPattern: /^(?:sdk\/)?([a-z0-9-]+)\/v(.+)$/,
     packageNamePrefix: '@thunderid/',
     knownPackages: [
       'better-auth',
@@ -85,7 +89,8 @@ const RELEASE_SOURCES = [
     type: 'sample',
     fullName: 'thunder-id/samples',
     strategy: 'monorepo',
-    tagPattern: /^sample\/([a-z0-9-]+\/[a-z0-9-]+)\/v(.+)$/,
+    tagPattern: /^(?:sample\/)?((?:[a-z0-9-]+\/)?[a-z0-9-]+)\/v(.+)$/,
+    pathsUrl: 'https://raw.githubusercontent.com/thunder-id/samples/main/.github/samples.json',
   },
 ];
 
@@ -325,7 +330,36 @@ function getMonorepoPackageName(config, packageId, release) {
   return release?.name?.replace(/\s+v\d\S*$/i, '').trim() || packageId;
 }
 
-function buildMonorepoPackages(config, releases) {
+// The sample paths by folder name, from the samples repo's list (`[{"path": "b2b/wayfinder-enterprise-nextjs"}]`)
+// and from the older tags, which carry the whole path. Empty for sources whose tags already carry the ID.
+async function fetchPackagePaths(config, releases) {
+  const paths = new Map();
+
+  if (!config.pathsUrl) return paths;
+
+  for (const release of releases) {
+    const packageId = release.tag_name.match(config.tagPattern)?.[1];
+
+    if (packageId?.includes('/')) paths.set(packageId.split('/').pop(), packageId);
+  }
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const {body} = await fetchJsonWithHeaders(config.pathsUrl);
+
+      for (const {path} of Array.isArray(body) ? body : []) {
+        if (typeof path === 'string') paths.set(path.split('/').pop(), path);
+      }
+      break;
+    } catch (error) {
+      logger.warn(`Failed to fetch ${config.pathsUrl} (attempt ${attempt} of 3): ${error.message}`);
+    }
+  }
+
+  return paths;
+}
+
+function buildMonorepoPackages(config, releases, paths = new Map()) {
   const latestByPackage = new Map();
 
   for (const release of releases) {
@@ -335,7 +369,15 @@ function buildMonorepoPackages(config, releases) {
 
     if (!match) continue;
 
-    const [, packageId, version] = match;
+    const [, tagId, version] = match;
+    const packageId = paths.get(tagId) ?? tagId;
+
+    // The Console looks a sample up by its path. A release whose path is unknown is left out, so the sample keeps
+    // its last release with a known path instead of appearing under an ID nothing can find.
+    if (config.pathsUrl && !packageId.includes('/')) {
+      logger.warn(`Skipping ${release.tag_name}: no path is known for the sample "${tagId}".`);
+      continue;
+    }
     const existing = latestByPackage.get(packageId);
 
     if (!existing || new Date(release.published_at) > new Date(existing.release.published_at)) {
@@ -384,7 +426,7 @@ async function buildPackageRows(config) {
     const releases = await fetchReleases(config.fullName);
 
     return config.strategy === 'monorepo'
-      ? buildMonorepoPackages(config, releases)
+      ? buildMonorepoPackages(config, releases, await fetchPackagePaths(config, releases))
       : buildSinglePackage(config, releases);
   } catch (error) {
     // Keep the other repos generating even if one is unreachable (e.g. rate-limited or not public yet).
