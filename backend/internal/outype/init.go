@@ -6,7 +6,9 @@ package outype
 import (
 	"net/http"
 
+	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/entitytype"
+	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
 )
@@ -14,17 +16,19 @@ import (
 const ouTypesPath = "/organization-unit-types"
 
 // Initialize builds the organization unit type service over the entity type service and registers the
-// organization unit type management routes. bus is required: the service publishes the audit event of
-// every create or update it refuses itself, and the entity type service audits the rest.
+// organization unit type management routes. It also returns the store of the entities that hold organization
+// unit attributes, for injection into the organization unit service. bus is required: the service publishes
+// the audit event of every create or update it refuses itself, and the entity type service audits the rest.
 func Initialize(
-	mux *http.ServeMux, entityTypeService entitytype.EntityTypeServiceInterface, bus eventbus.EventBusInterface,
-) (OUTypeServiceInterface, error) {
+	mux *http.ServeMux, entityTypeService entitytype.EntityTypeServiceInterface,
+	entityService entity.EntityServiceInterface, bus eventbus.EventBusInterface,
+) (OUTypeServiceInterface, ou.OUEntityStore, error) {
 	if bus == nil {
-		return nil, errNilEventBus
+		return nil, nil, errNilEventBus
 	}
 	service := newOUTypeService(entityTypeService, bus)
 	registerRoutes(mux, newOUTypeHandler(service))
-	return service, nil
+	return service, newOUEntityStore(entityService, entityTypeService), nil
 }
 
 // registerRoutes registers the organization unit type management routes.
