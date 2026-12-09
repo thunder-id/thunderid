@@ -173,7 +173,7 @@ sections:
       kind: component
       name: UserProfile
       description: '`UserProfile` is a pre-built form widget for viewing and editing the authenticated user''s profile.
-        It loads the user''s profile from `/scim2/Me` on mount, renders editable fields, and saves changes via `updateUserProfile`.
+        It loads the user''s profile from `/users/me` on mount, renders editable fields, and saves changes via `updateUserProfile`.
         ```dart import ''package:thunderid_flutter/thunderid_flutter.dart''; UserProfile( onSaved: (updatedUser) { ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text(''Profile updated'')), ); }, onError: (error) { ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(''Failed to update: $error'')), ); }, ) ```'

@@ -215,7 +215,7 @@ sections:
       kind: component
       name: UserProfile
       description: The `UserProfile` component renders an editable profile form. It loads the user's current profile
-        from `/scim2/Me` when it appears, presents editable fields for `displayName` and `phoneNumbers`, and saves changes
+        from `/users/me` when it appears, presents editable fields for `displayName` and `phoneNumbers`, and saves changes
         via `ThunderIDClient.updateUserProfile`. `UserProfile` requires `.thunderIDProvider(config:)` in its ancestor
         view hierarchy.
       rowsLabel: Parameters

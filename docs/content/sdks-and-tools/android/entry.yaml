@@ -213,7 +213,7 @@ sections:
       kind: component
       name: UserProfile
       description: The `UserProfile` composable renders an editable profile form. It loads the user's current profile
-        from `/scim2/Me` when it first composes, presents editable fields for `displayName` and `phoneNumbers`, and
+        from `/users/me` when it first composes, presents editable fields for `displayName` and `phoneNumbers`, and
         saves changes via `ThunderIDClient.updateUserProfile`. `UserProfile` requires `ThunderIDProvider` in its ancestor
         composable hierarchy.
       rowsLabel: Parameters
