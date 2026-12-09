@@ -229,16 +229,6 @@ No error code is added. An invalid field, such as the URL, a header, the sender,
 - **Creating a provider.** An "Email provider (Custom)" card in the email provider category, beside "Email provider (SMTP)". The form follows the SMS gateway form's order, plus the sender: endpoint URL, the sender, headers, then the server-described authentication section.
 - **Send Email step.** HTTP email providers appear in the provider list beside SMTP providers, with no change to the step.
 
-The screenshots below are from a working implementation that isn't published yet.
-
-![Connection types, with the "Email provider (Custom)" card beside "Email provider (SMTP)"](assets/connection-type.png)
-
-![The create form: endpoint URL, sender, headers and authentication; there is no method or content type field](assets/create-form.png)
-
-![A reserved header such as Authorization is refused, with credentials pointed to Authentication](assets/reserved-header.png)
-
-![The Send Email step lists the HTTP email provider beside an SMTP provider](assets/send-email-step.png)
-
 ## Requirements
 
 ### R1. Email delivered through an HTTP endpoint
