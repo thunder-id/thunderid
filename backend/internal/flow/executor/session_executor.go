@@ -185,8 +185,8 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 
 	// Snapshot the AuthUser exactly as this flow left it — resolved values stay resolved, lazy tokens
 	// stay lazy — so the load path replays it verbatim. The RuntimeData snapshot is sanitized of the
-	// SSO control keys and a small deny-list of request-scoped keys so a replay cannot override the
-	// joining app's own per-request state (see sanitizeSnapshotRuntimeData).
+	// keys that belong to this request, so a replay cannot override the joining app's own request (see
+	// snapshotKeeps).
 	authUserJSON, err := json.Marshal(&ctx.AuthUser)
 	if err != nil {
 		return fmt.Errorf("failed to marshal AuthUser for snapshot: %w", err)
@@ -393,85 +393,151 @@ func (e *sessionExecutor) loadCheckpoint(ctx *providers.NodeContext, execResp *p
 	return nil
 }
 
-// requestScopedSnapshotDenyList holds request-scoped RuntimeData keys that must not ride along in a
-// checkpoint snapshot: they belong to the establishing app's authorization request and, if replayed
-// onto a different app joining via SSO, override that app's own attribute/scope requirements (so the
-// joining app releases only the establishing app's attributes). This is a local stopgap for the keys
-// observed to break attribute release; it should move to a central place when the flow-context data
-// classification is implemented.
-var requestScopedSnapshotDenyList = map[string]struct{}{
+// sessionRuntimeKeys are the named RuntimeData keys that record the subject or its completed
+// authentication. Nodes after a checkpoint read them on a reused session, so a snapshot keeps them.
+var sessionRuntimeKeys = map[string]struct{}{
+	userAttributeUserID:                    {},
+	common.RuntimeKeySelectedAuthClass:     {},
+	common.RuntimeKeyExternalIdentity:      {},
+	common.RuntimeKeySessionAttributes:     {},
+	common.RuntimeKeySessionGroupIDs:       {},
+	common.RuntimeKeySessionDirectGroupIDs: {},
+	common.RuntimeKeySessionRoleIDs:        {},
+	common.RuntimeKeyMappedPermissions:     {},
+}
+
+// requestRuntimeKeys are the named RuntimeData keys that belong to one request, one step, or flow
+// control. A snapshot drops them, so a reused session never carries them into another request.
+var requestRuntimeKeys = map[string]struct{}{
+	// The authorization request, which each application makes for itself.
+	common.RuntimeKeyClientID:                      {},
+	common.RuntimeKeyAuthorizationRequestID:        {},
+	common.RuntimeKeyCallbackType:                  {},
+	common.RuntimeKeyClientIDHost:                  {},
+	common.RuntimeKeyRedirectURIHost:               {},
 	common.RuntimeKeyRequestedPermissions:          {},
 	common.RuntimeKeyResourceServerIdentifier:      {},
 	common.RuntimeKeyResourceServerID:              {},
 	common.RuntimeKeyRequiredEssentialAttributes:   {},
 	common.RuntimeKeyRequiredOptionalAttributes:    {},
-	common.RuntimeKeyUserAttributesCacheTTLSeconds: {},
 	common.RuntimeKeyRequiredLocales:               {},
-	common.RuntimeKeyClientID:                      {},
-	common.RuntimeKeyAuthorizationRequestID:        {},
-	// The client and redirect hosts name the establishing client; a replayed copy would show them for
-	// another client at its consent.
-	common.RuntimeKeyClientIDHost:    {},
-	common.RuntimeKeyRedirectURIHost: {},
-	// The token family id comes from the joining participant, so it must not ride a reused snapshot.
-	common.RuntimeKeyTokenFamilyID: {},
-	// The SSO session id is resolved fresh per flow execution; a replayed copy could name another session.
-	common.RuntimeKeySSOSessionID: {},
-	// Same for the session's end, which comes from the session now in force.
-	common.RuntimeKeySSOSessionExpiresAt: {},
-	// The initiating client is a fact of this sign-in only; a later join comes from its own client.
-	common.RuntimeKeyInitiatorClientIP:  {},
-	common.RuntimeKeyInitiatorUserAgent: {},
-	// force_reauth and max_age state what the establishing app's authorization request demanded of
-	// this authentication. Replaying either onto a later join would impose that demand on an app that
-	// never asked: a stale force_reauth re-prompts every reuse, and a stale max_age fails the
-	// assurance check once auth_time is sourced from the session rather than the current time.
-	common.RuntimeKeyForceReauth:    {},
-	common.RuntimeKeyMaxAge:         {},
-	common.RuntimeKeySilentAuthOnly: {},
-	// Whether the subject signed in during an execution answers that execution only.
-	common.RuntimeKeyAuthenticatedInExecution: {},
-	// Authorization details and the consent prompt belong to the establishing authorization request.
+	common.RuntimeKeyUserAttributesCacheTTLSeconds: {},
+	common.RuntimeKeyRequestedAuthClasses:          {},
 	common.RuntimeKeyRequestedAuthorizationDetails: {},
+	common.RuntimeKeyForceReauth:                   {},
+	common.RuntimeKeyMaxAge:                        {},
+	common.RuntimeKeySilentAuthOnly:                {},
+	common.RuntimeKeyForceConsentReprompt:          {},
+	common.RuntimeKeyBindingMessage:                {},
+	common.RuntimeKeyInitiatorClientIP:             {},
+	common.RuntimeKeyInitiatorUserAgent:            {},
+	// Consent and authorization, which each application's own nodes decide after the checkpoint.
+	common.RuntimeKeyConsentedAttributes:           {},
+	common.RuntimeKeyConsentedPermissions:          {},
 	common.RuntimeKeyConsentedAuthorizationDetails: {},
 	common.RuntimeKeyConsentSessionToken:           {},
-	// applicationId has no shared constant (set as a raw literal in enrichRuntimeData).
-	"applicationId": {},
-	// failureReasonJSON is the engine's pending error for the next prompt in this execution (raw
-	// literal in the task execution node); a replayed copy would show it to another app.
-	"failureReasonJSON": {},
+	authorizedPermissionsKey:                       {},
+	// The organization unit is decided per sign-in. The session service sets the one a reuse follows.
+	common.RuntimeKeyOUID:    {},
+	common.RuntimeKeyOUFixed: {},
+	// Values a reuse takes from the session in force.
+	common.RuntimeKeyTokenFamilyID:            {},
+	common.RuntimeKeySSOSessionID:             {},
+	common.RuntimeKeySSOSessionExpiresAt:      {},
+	common.RuntimeKeyAuthTime:                 {},
+	common.RuntimeKeyAuthenticatedInExecution: {},
+	// SSO control state. The present and saved flags are scoped to a checkpoint.
+	common.RuntimeKeySSOSessionHandle:  {},
+	common.RuntimeKeySSOSessionPresent: {},
+	common.RuntimeKeySSOSessionSaved:   {},
+	common.RuntimeKeySSOSessionCleared: {},
+	// The state of one step or node, spent once it completes. The extension attempt count is scoped to a node.
+	common.RuntimeKeyOTPSessionToken:               {},
+	common.RuntimeKeyOTPAttemptCount:               {},
+	common.RuntimeKeyOTPFailedVerifyCount:          {},
+	common.RuntimeKeyMagicLinkURL:                  {},
+	common.RuntimeKeyMagicLinkExpiryMinutes:        {},
+	common.RuntimeKeyMagicLinkDestinationAttribute: {},
+	common.RuntimeKeyMagicLinkUsedJti:              {},
+	common.RuntimeKeyOAuthState:                    {},
+	common.RuntimeKeyOIDCNonce:                     {},
+	common.RuntimeKeyOpenID4VPState:                {},
+	common.RuntimeKeyFederatedLoginCompleted:       {},
+	common.RuntimeKeyAllowedLoginOptions:           {},
+	common.RuntimeKeyPresentedOptionalInputs:       {},
+	common.RuntimeKeyStepTimeout:                   {},
+	common.RuntimeKeySkipDelivery:                  {},
+	common.RuntimeKeyRecipientType:                 {},
+	common.RuntimeKeyExpectedRecipient:             {},
+	common.RuntimeKeyDeliveredRecipients:           {},
+	common.RuntimeKeyAttributeVerificationEvidence: {},
+	common.RuntimeKeyExtensionAttemptCount:         {},
+	runtimePasskeySessionToken:                     {},
+	runtimePasskeyChallenge:                        {},
+	runtimePasskeyCreationOptions:                  {},
+	"applicationId":                                {},
+	"idpId":                                        {},
+	"senderId":                                     {},
+	"failureReasonJSON":                            {},
+	// Resolving or creating the entity, which a reuse has already done.
+	common.RuntimeKeyEntityState:                       {},
+	common.RuntimeKeyUserAmbiguous:                     {},
+	common.RuntimeKeyCandidateUsers:                    {},
+	common.RuntimeKeyUserAutoProvisioned:               {},
+	common.RuntimeKeyUserEligibleForProvisioning:       {},
+	common.RuntimeKeyAllowRegistrationWithExistingUser: {},
+	common.RuntimeKeyLinkingCandidateUserIDs:           {},
+	common.RuntimeKeyLinkingVerificationRequested:      {},
+	common.RuntimeKeyLinkingCheckpoint:                 {},
+	defaultOUIDKey:                                     {},
+	categoryTypeKey:                                    {},
+	categoryNameKey:                                    {},
+	ownerIDKey:                                         {},
+	// Flows that hold no session: invitation, credential reset, revocation and sign-out.
+	common.RuntimeKeyInviter:                  {},
+	common.RuntimeKeyAuthorizedShare:          {},
+	common.RuntimeKeySelectedRoles:            {},
+	common.RuntimeKeyRolesSelectedBy:          {},
+	common.RuntimeKeyStoredInviteToken:        {},
+	common.RuntimeKeyInviteLink:               {},
+	common.RuntimeKeyProvenSubject:            {},
+	common.RuntimeKeyResetCredential:          {},
+	common.RuntimeKeyResetCredentialMarker:    {},
+	common.RuntimeKeyResetCredentialRequested: {},
+	common.RuntimeKeyRevocationPlan:           {},
+	common.RuntimeKeyLogoutPromptRequired:     {},
 }
 
-// sanitizeSnapshotRuntimeData copies RuntimeData for the durable snapshot, dropping the transient SSO
-// control keys (the per-checkpoint present/saved flags and the shared handle hint) and the
-// request-scoped keys in requestScopedSnapshotDenyList. Persisting the control keys would let a
-// reused snapshot reinject a prior run's control state when its RuntimeData is replayed on load;
-// persisting the request-scoped keys would override a joining app's own request. Extension data and
-// attempt counts are dropped too, since they answer this application's flow only. RuntimeData is
-// otherwise persisted in full pending the flow-context data-classification revisit. Returns nil when
-// nothing durable remains.
+// sanitizeSnapshotRuntimeData copies RuntimeData for the durable snapshot, keeping the keys
+// snapshotKeeps allows. Returns nil when nothing durable remains.
 func sanitizeSnapshotRuntimeData(rd map[string]string) map[string]string {
 	if len(rd) == 0 {
 		return nil
 	}
 	out := make(map[string]string, len(rd))
 	for k, v := range rd {
-		if _, denied := requestScopedSnapshotDenyList[k]; denied {
-			continue
+		if snapshotKeeps(k) {
+			out[k] = v
 		}
-		if k == common.RuntimeKeySSOSessionHandle ||
-			strings.HasPrefix(k, common.RuntimeKeySSOSessionPresent+":") ||
-			strings.HasPrefix(k, common.RuntimeKeySSOSessionSaved+":") ||
-			strings.HasPrefix(k, common.ExtensionDataKeyPrefix) ||
-			strings.HasPrefix(k, common.RuntimeKeyExtensionAttemptCount+":") {
-			continue
-		}
-		out[k] = v
 	}
 	if len(out) == 0 {
 		return nil
 	}
 	return out
+}
+
+// snapshotKeeps reports whether a snapshot keeps a RuntimeData key: a session key, or a key the flow
+// names at run time, such as an attribute value or an HTTP request output. It drops a request key, one
+// scoped to a checkpoint or a node as key:id, and extension data, which answers this application's flow only.
+func snapshotKeeps(key string) bool {
+	if _, ok := sessionRuntimeKeys[key]; ok {
+		return true
+	}
+	base, _, _ := strings.Cut(key, ":")
+	if _, ok := requestRuntimeKeys[base]; ok {
+		return false
+	}
+	return !strings.HasPrefix(key, common.ExtensionDataKeyPrefix)
 }
 
 // buildCompletedSteps projects the execution history into the bounded per-node step facts kept

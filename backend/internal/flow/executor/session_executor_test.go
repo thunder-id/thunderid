@@ -7,6 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"maps"
 	"strconv"
 	"strings"
@@ -843,6 +846,89 @@ func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_DropsSSOS
 			suite.NotContains(sanitized, key)
 			suite.Equal("value", sanitized["keep_me"])
 		})
+	}
+}
+
+func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_DropsRequestKeys() {
+	for _, key := range []string{
+		common.RuntimeKeyRequestedAuthClasses,
+		common.RuntimeKeyForceConsentReprompt,
+		common.RuntimeKeyCallbackType,
+		common.RuntimeKeyBindingMessage,
+		common.RuntimeKeyConsentedAttributes,
+		common.RuntimeKeyConsentedPermissions,
+		authorizedPermissionsKey,
+		common.RuntimeKeyOUID,
+		common.RuntimeKeyAuthTime,
+		common.RuntimeKeyOIDCNonce,
+		common.RuntimeKeyOTPAttemptCount,
+		common.RuntimeKeyMagicLinkUsedJti,
+		runtimePasskeyChallenge,
+	} {
+		suite.Run(key, func() {
+			sanitized := sanitizeSnapshotRuntimeData(map[string]string{key: "value-1", "keep_me": "value"})
+
+			suite.NotContains(sanitized, key)
+			suite.Equal("value", sanitized["keep_me"])
+		})
+	}
+}
+
+func (suite *SessionExecutorTestSuite) TestSanitizeSnapshotRuntimeData_KeepsSessionAndFlowNamedKeys() {
+	runtimeData := map[string]string{
+		userAttributeUserID:                    "user-1",
+		common.RuntimeKeySelectedAuthClass:     "class-a",
+		common.RuntimeKeyExternalIdentity:      `{"claims":{"sub":"ext-1"}}`,
+		common.RuntimeKeySessionAttributes:     `{"email":"alice@example.com"}`,
+		common.RuntimeKeySessionGroupIDs:       "group-1 group-2",
+		common.RuntimeKeySessionDirectGroupIDs: "group-1",
+		common.RuntimeKeySessionRoleIDs:        "role-1",
+		common.RuntimeKeyMappedPermissions:     `[]`,
+		// Named by the flow: a verified contact under its attribute name, and an HTTP request output.
+		common.AttributeMobileNumber: "+15550100",
+		"riskScore":                  "12",
+	}
+
+	suite.Equal(runtimeData, sanitizeSnapshotRuntimeData(runtimeData))
+}
+
+// TestEveryRuntimeKeyHasASnapshotDecision fails on a RuntimeKey constant that is not in exactly one of
+// sessionRuntimeKeys and requestRuntimeKeys, so a new key cannot be added without deciding whether a
+// reused session carries it.
+func (suite *SessionExecutorTestSuite) TestEveryRuntimeKeyHasASnapshotDecision() {
+	file, err := parser.ParseFile(token.NewFileSet(), "../common/constants.go", nil, 0)
+	suite.Require().NoError(err)
+
+	var undecided []string
+	for _, decl := range file.Decls {
+		gen, ok := decl.(*ast.GenDecl)
+		if !ok || gen.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range gen.Specs {
+			valueSpec, ok := spec.(*ast.ValueSpec)
+			if !ok {
+				continue
+			}
+			for i, name := range valueSpec.Names {
+				if !strings.HasPrefix(name.Name, "RuntimeKey") || i >= len(valueSpec.Values) {
+					continue
+				}
+				literal, ok := valueSpec.Values[i].(*ast.BasicLit)
+				suite.Require().True(ok, "%s is not a string literal", name.Name)
+				key, err := strconv.Unquote(literal.Value)
+				suite.Require().NoError(err)
+				_, inSession := sessionRuntimeKeys[key]
+				_, inRequest := requestRuntimeKeys[key]
+				if inSession == inRequest {
+					undecided = append(undecided, name.Name)
+				}
+			}
+		}
+	}
+	suite.Empty(undecided, "list each key in exactly one of sessionRuntimeKeys and requestRuntimeKeys")
+	for key := range sessionRuntimeKeys {
+		suite.NotContains(requestRuntimeKeys, key)
 	}
 }
 
