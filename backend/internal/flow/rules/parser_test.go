@@ -4,6 +4,7 @@
 package rules
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 	"testing"
@@ -78,15 +79,15 @@ func (s *ParserTestSuite) TestParsesFullDecision() {
 	s.Equal("Payment approvers need MFA", d.Rules[0].Label)
 	s.Equal(opAll, d.Rules[0].When.Op)
 	s.Len(d.Rules[0].When.Of, 2)
-	s.Equal([]string{"payments-approver", "treasury"}, d.Rules[0].When.Of[0].Value.Atoms())
-	s.True(d.Rules[0].When.Of[0].Value.IsList())
+	s.Equal([]string{"payments-approver", "treasury"}, d.Rules[0].When.Of[0].Value.atoms())
+	s.True(d.Rules[0].When.Of[0].Value.isList())
 	negated := d.Rules[0].When.Of[1].Of[0]
 	s.True(negated.CI)
-	s.Equal([]string{"18.5"}, d.Rules[1].When.Of[0].Value.Atoms())
+	s.Equal([]string{"18.5"}, d.Rules[1].When.Of[0].Value.atoms())
 	s.Equal(Arm{Label: "Continue", NextNode: "issue_token"}, d.Default)
 	s.Equal(Arm{NextNode: "deny_access"}, d.Unknown)
-	s.Equal([]string{"30"}, d.Tests[0].Facts["external.age"].Atoms())
-	s.Equal([]string{"true"}, d.Tests[0].Facts["user.active"].Atoms())
+	s.Equal([]string{"30"}, d.Tests[0].Facts["external.age"].atoms())
+	s.Equal([]string{"true"}, d.Tests[0].Facts["user.active"].atoms())
 	s.Equal([]string{"request.network"}, d.Tests[0].Unresolved)
 	s.Require().NotNil(d.Tests[0].Now)
 	s.True(time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC).Equal(*d.Tests[0].Now))
@@ -100,16 +101,16 @@ func (s *ParserTestSuite) TestDefaultsGrammarVersionAndHitPolicy() {
 	s.Equal(HitPolicyFirst, d.HitPolicy)
 }
 
-func (s *ParserTestSuite) TestCanonicalFormRoundTrips() {
+func (s *ParserTestSuite) TestMarshalRoundTrips() {
 	e := Initialize()
 	d, diagnostics := e.Parse([]byte(fullDecision))
 	s.Require().Empty(diagnostics)
 
-	first, err := e.Canonical(d)
+	first, err := json.Marshal(d)
 	s.Require().NoError(err)
 	again, diagnostics := e.Parse(first)
 	s.Require().Empty(diagnostics)
-	second, err := e.Canonical(again)
+	second, err := json.Marshal(again)
 	s.Require().NoError(err)
 
 	s.Equal(string(first), string(second))
@@ -119,12 +120,12 @@ func (s *ParserTestSuite) TestCanonicalFormRoundTrips() {
 	s.Contains(string(first), `"user.active":true`)
 }
 
-func (s *ParserTestSuite) TestCanonicalNormalisesNumbers() {
+func (s *ParserTestSuite) TestMarshalNormalisesNumbers() {
 	e := Initialize()
 	d, diagnostics := e.Parse([]byte(minimal(`{"op":"eq","signal":"external.age","value":[7.000,-0.0,3.10]}`)))
 	s.Require().Empty(diagnostics)
 
-	out, err := e.Canonical(d)
+	out, err := json.Marshal(d)
 
 	s.Require().NoError(err)
 	s.Contains(string(out), `"value":[7,0,3.1]`)
@@ -266,12 +267,12 @@ func (s *ParserTestSuite) TestInvalidUTF8IsRefused() {
 	s.Empty(diagnostics)
 }
 
-func (s *ParserTestSuite) TestCanonicalRefusesNegationWithoutOneCondition() {
+func (s *ParserTestSuite) TestMarshalRefusesNegationWithoutOneCondition() {
 	two := []*Predicate{{Op: opExists, Signal: "x"}, {Op: opExists, Signal: "y"}}
 	for _, of := range [][]*Predicate{nil, two} {
 		d := &Decision{Rules: []Rule{{ID: "r", When: &Predicate{Op: opNot, Of: of}, NextNode: "a"}}}
 
-		_, err := Initialize().Canonical(d)
+		_, err := json.Marshal(d)
 
 		s.ErrorIs(err, errNegationArity)
 	}
@@ -358,7 +359,7 @@ func (s *ParserTestSuite) TestRuleAndTestLimits() {
 	for i := range rules {
 		rules[i] = `{"id":"r` + strings.Repeat("a", i) + `","when":{"op":"exists","signal":"x"},"nextNode":"a"}`
 	}
-	tests := make([]string, defaultMaxTests+1)
+	tests := make([]string, maxTests+1)
 	for i := range tests {
 		tests[i] = `{"name":"t","expect":"a"}`
 	}
@@ -399,10 +400,24 @@ func (s *ParserTestSuite) TestTestScenarios() {
 		newDiagnostic("tests[0].context", CodeUnknownField, map[string]string{paramField: "context"}),
 		newDiagnostic("tests[0].name", CodeMissingField, map[string]string{paramField: "name"}),
 		newDiagnostic("tests[0].expect", CodeMissingField, map[string]string{paramField: "expect"}),
-		newDiagnostic("tests[0].facts.x", CodeSyntax, map[string]string{paramExpected: typeLiteral}),
+		newDiagnostic(`tests[0].facts["x"]`, CodeSyntax, map[string]string{paramExpected: typeLiteral}),
 		newDiagnostic("tests[0].unresolved[1]", CodeSyntax, map[string]string{paramExpected: typeString}),
 		newDiagnostic("tests[1]", CodeSyntax, map[string]string{paramExpected: typeObject}),
 	}, diagnostics)
+}
+
+func (s *ParserTestSuite) TestFactPathsQuoteTheSignalName() {
+	raw := `{"rules":[{"id":"r","when":{"op":"exists","signal":"x"},"nextNode":"a"}],` +
+		`"default":{"nextNode":"b"},"unknown":{"nextNode":"c"},` +
+		`"tests":[{"name":"t","facts":{"x":[{}],"x[0]":{}},"expect":"a"}]}`
+
+	_, diagnostics := s.parse(raw)
+
+	got := make([]string, 0, len(diagnostics))
+	for _, d := range diagnostics {
+		got = append(got, d.Path)
+	}
+	s.Equal([]string{`tests[0].facts["x"][0]`, `tests[0].facts["x[0]"]`}, got)
 }
 
 func (s *ParserTestSuite) TestCollectsEveryDiagnostic() {
