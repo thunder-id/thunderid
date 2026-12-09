@@ -13,6 +13,7 @@ import javascriptSdkSidebar from './content/sdks-and-tools/javascript/sidebar';
 import nextjsSdkSidebar from './content/sdks-and-tools/nextjs/sidebar';
 import nodeSdkSidebar from './content/sdks-and-tools/node/sidebar';
 import nuxtSdkSidebar from './content/sdks-and-tools/nuxt/sidebar';
+import pythonSdkSidebar from './content/sdks-and-tools/python/sidebar';
 import reactSdkSidebar from './content/sdks-and-tools/react/sidebar';
 import reactRouterSdkSidebar from './content/sdks-and-tools/react-router/sidebar';
 import springSecurityIntegrationSidebar from './content/sdks-and-tools/spring-security/sidebar';
@@ -1411,6 +1412,7 @@ const sidebars: SidebarsConfig = {
   iosSdkSidebar,
   androidSdkSidebar,
   flutterSdkSidebar,
+  pythonSdkSidebar,
   springSecurityIntegrationSidebar,
 };
 
