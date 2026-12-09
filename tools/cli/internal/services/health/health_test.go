@@ -4,9 +4,11 @@
 package health_test
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -63,4 +65,30 @@ func TestResolveBaseURL_ReturnsURLWhenReady(t *testing.T) {
 	// ResolveBaseURL dials localhost:<port> not the test server directly, so
 	// we verify CheckReady behavior via the lower-level helper instead.
 	assert.True(t, health.CheckReady(srv.URL))
+}
+
+// A probe must not leave its connection open: the CLI later frees the server's port by
+// signaling the processes on it, and a held connection put the CLI itself on that list.
+func TestCheckReady_LeavesNoConnectionOpen(t *testing.T) {
+	var open atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			open.Add(1)
+		case http.StateClosed, http.StateHijacked:
+			open.Add(-1)
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+
+	for i := 0; i < 5; i++ {
+		assert.True(t, health.CheckReady(srv.URL))
+	}
+
+	assert.Eventually(t, func() bool { return open.Load() == 0 }, 2*time.Second, 20*time.Millisecond,
+		"probes left %d connections open", open.Load())
 }

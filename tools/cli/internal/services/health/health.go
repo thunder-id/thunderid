@@ -69,8 +69,11 @@ func CheckReady(baseURL string) bool {
 func checkReadyIn(baseURL string, timeout time.Duration) bool {
 	client := &http.Client{
 		Timeout: timeout,
+		// Each probe builds its own Transport, so a kept-alive connection would never be
+		// reused and would stay open against the server until the server closes it.
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true}, //nolint:gosec
+			DisableKeepAlives: true,
 		},
 	}
 	resp, err := client.Get(baseURL + "/health/readiness")

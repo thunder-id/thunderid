@@ -4,6 +4,8 @@
 package setup
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -94,6 +96,63 @@ func TestListenerPIDs_FindsOwnListener(t *testing.T) {
 	pids, err := listenerPIDs(ln.Addr().(*net.TCPAddr).Port)
 	require.NoError(t, err)
 	assert.Contains(t, pids, os.Getpid())
+}
+
+// dialEnv tells a re-executed test binary to act as a client of the given address.
+const dialEnv = "SETUP_TEST_DIAL_ADDR"
+
+// TestHelperDialAndHold is not a test: TestListenerPIDs_IgnoresClients re-executes the
+// test binary into it, so a separate process holds a connection to the listener.
+func TestHelperDialAndHold(t *testing.T) {
+	addr := os.Getenv(dialEnv)
+	if addr == "" {
+		return
+	}
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		os.Exit(1)
+	}
+	defer conn.Close() //nolint:errcheck
+	_, _ = os.Stdout.WriteString("connected\n")
+	_, _ = io.Copy(io.Discard, os.Stdin) // hold the connection until the parent closes stdin
+	os.Exit(0)
+}
+
+// A process connected to the port is a client, not its owner: signaling it would stop
+// whatever happens to talk to the server, which includes the CLI's own health checks.
+func TestListenerPIDs_IgnoresClients(t *testing.T) {
+	if isWindows() {
+		t.Skip("uses lsof")
+	}
+	if _, err := exec.LookPath("lsof"); err != nil {
+		t.Skip("lsof not installed")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close() //nolint:errcheck
+
+	client := exec.Command(os.Args[0], "-test.run=^TestHelperDialAndHold$")
+	client.Env = append(os.Environ(), dialEnv+"="+ln.Addr().String())
+	stdin, err := client.StdinPipe()
+	require.NoError(t, err)
+	stdout, err := client.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, client.Start())
+	defer func() {
+		_ = stdin.Close()
+		_ = client.Wait()
+	}()
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	require.NoError(t, err)
+	require.Equal(t, "connected\n", line)
+	accepted, err := ln.Accept()
+	require.NoError(t, err)
+	defer accepted.Close() //nolint:errcheck
+
+	pids, err := listenerPIDs(ln.Addr().(*net.TCPAddr).Port)
+	require.NoError(t, err)
+	assert.Equal(t, []int{os.Getpid()}, pids)
+	assert.NotContains(t, pids, client.Process.Pid)
 }
 
 func TestPortHolders_ReportsThisProcess(t *testing.T) {
