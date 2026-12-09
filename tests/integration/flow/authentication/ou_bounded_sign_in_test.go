@@ -459,10 +459,11 @@ func (ts *OUBoundedSignInTestSuite) shareApplicationWith(appID string, ouIDs ...
 	ts.Require().Equal(http.StatusCreated, status, "share application %s: %s", appID, string(raw))
 }
 
-// createFlow creates a flow and returns its ID.
+// createFlow creates a flow shared with every organization unit, as its applications live in several, and returns
+// its ID.
 func (ts *OUBoundedSignInTestSuite) createFlow(flow testutils.Flow) string {
 	ts.T().Helper()
-	id, err := testutils.CreateFlow(flow)
+	id, err := testutils.CreateFlowSharedWithAllUnits(flow)
 	ts.Require().NoError(err, "create flow %s", flow.Handle)
 	ts.flowIDs = append(ts.flowIDs, id)
 	return id

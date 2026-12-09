@@ -59,7 +59,10 @@ export default function AuthenticationFlowSection({
   const routes = useApplicationRoutes();
   const {t} = useTranslation();
   const selectedFlowId = editedApp.authFlowId ?? application.authFlowId;
-  const {data: authFlowsData, isLoading: loadingAuthFlows} = useGetFlows({flowType: FlowType.AUTHENTICATION});
+  const {data: authFlowsData, isLoading: loadingAuthFlows} = useGetFlows({
+    flowType: FlowType.AUTHENTICATION,
+    ouId: application.ouId,
+  });
 
   const authFlowOptions = authFlowsData?.flows ?? [];
 

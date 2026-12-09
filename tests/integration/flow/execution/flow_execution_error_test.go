@@ -124,6 +124,7 @@ func (ts *FlowExecutionErrorTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test organization unit")
 	ts.ouID = ouID
 
+	errorTestFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(errorTestFlow)
 	ts.Require().NoError(err, "Failed to create test flow")
 	ts.flowID = flowID

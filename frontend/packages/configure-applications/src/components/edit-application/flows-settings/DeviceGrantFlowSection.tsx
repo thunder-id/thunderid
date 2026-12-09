@@ -39,6 +39,7 @@ export default function DeviceGrantFlowSection({
     flowType: FlowType.DEVICE_GRANT,
     limit: 100,
     fetchAllPages: true,
+    ouId: application.ouId,
   });
   const flows = data?.flows ?? [];
   const selectedFlow = flows.find((flow) => flow.id === selectedFlowId);

@@ -246,6 +246,7 @@ func (ts *IntrospectionTestSuite) createTestAuthenticationFlow() string {
 		Name:     "Introspection Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "introspect_auth_flow",
+		OUID:     ts.ouID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
 			{

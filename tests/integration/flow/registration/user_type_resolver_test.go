@@ -104,7 +104,9 @@ func (ts *UserTypeResolverRuntimeTestSuite) SetupSuite() {
 
 	// Custom registration flows need an isolated auth flow, else the app's default auth flow CALLs
 	// the default registration flow and the server rejects the mismatch with APP-1039.
-	narrowAuthFlowID, err := testutils.CreateIsolatedAuthFlow("resolver-narrow-isolated-auth")
+	narrowAuthFlow := testutils.IsolatedAuthFlow("resolver-narrow-isolated-auth")
+	narrowAuthFlow.OUID = ts.testOUID1
+	narrowAuthFlowID, err := testutils.CreateFlow(narrowAuthFlow)
 	if err != nil {
 		ts.T().Fatalf("Failed to create isolated auth flow: %v", err)
 	}
@@ -309,6 +311,7 @@ func buildResolverFlowWithAllowedTypes(handle string, allowedTypes interface{}) 
 // appForResolverFlow creates the flow plus a bound app allowing all three suite user types.
 func (ts *UserTypeResolverRuntimeTestSuite) appForResolverFlow(
 	flow testutils.Flow, name, clientID string) string {
+	flow.OUID = ts.testOUID1
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	ts.createdFlowIDs = append(ts.createdFlowIDs, flowID)

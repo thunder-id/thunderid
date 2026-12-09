@@ -214,6 +214,7 @@ func (ts *magicLinkAuthFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user")
 	ts.config.CreatedUserIDs = userIDs
 
+	magicLinkAuthFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(magicLinkAuthFlow)
 	ts.Require().NoError(err, "Failed to create magic link flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -421,7 +422,9 @@ func (ts *magicLinkAuthFlowTestSuite) TestMagicLinkLoginFlow_UsernameSendsToStor
 		}
 	}()
 
-	flowID, err := testutils.CreateFlow(buildUsernameMagicLinkFlow(ts.senderID))
+	usernameFlow := buildUsernameMagicLinkFlow(ts.senderID)
+	usernameFlow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(usernameFlow)
 	ts.Require().NoError(err, "Failed to create the username magic link flow")
 	defer func() {
 		_ = testutils.DeleteFlow(flowID)

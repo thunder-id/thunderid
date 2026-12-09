@@ -116,6 +116,7 @@ func (ts *FlowCycleTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test organization unit")
 	ts.ouID = ouID
 
+	cycleTestFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(cycleTestFlow)
 	ts.Require().NoError(err, "Failed to create test flow")
 	ts.flowID = flowID

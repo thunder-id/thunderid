@@ -353,10 +353,12 @@ func (ts *SSOLogoutTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.entityTypeID = schemaID
 
+	ssoAuthFlow.OUID = testOUID
 	authFlowID, err := testutils.CreateFlow(ssoAuthFlow)
 	ts.Require().NoError(err, "Failed to create SSO authentication flow")
 	ts.authFlowID = authFlowID
 
+	signOutFlow.OUID = testOUID
 	signOutFlowID, err := testutils.CreateFlow(signOutFlow)
 	ts.Require().NoError(err, "Failed to create sign-out flow")
 	ts.signOutFlowID = signOutFlowID
@@ -372,6 +374,7 @@ func (ts *SSOLogoutTestSuite) SetupSuite() {
 
 	ts.applicationID = ts.createApplication()
 
+	promptStepAuthFlow.OUID = testOUID
 	promptStepFlowID, err := testutils.CreateFlow(promptStepAuthFlow)
 	ts.Require().NoError(err, "Failed to create the interactive-step flow")
 	ts.promptStepFlowID = promptStepFlowID
@@ -379,6 +382,7 @@ func (ts *SSOLogoutTestSuite) SetupSuite() {
 	ts.promptStepAppID = ts.createPromptNoneApp("SSOPromptNoneStepApp",
 		"Application whose flow prompts after the SSO check", promptStepFlowID, promptStepClientID)
 
+	failOnReuseAuthFlow.OUID = testOUID
 	failFlowID, err := testutils.CreateFlow(failOnReuseAuthFlow)
 	ts.Require().NoError(err, "Failed to create the fail-on-reuse flow")
 	ts.failFlowID = failFlowID

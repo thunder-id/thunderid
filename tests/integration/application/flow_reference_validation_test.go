@@ -19,6 +19,7 @@ const (
 	appsEndpoint             = "/applications"
 	flowsEndpoint            = "/flows"
 	flowMismatchErrorCode    = "APP-1039"
+	invalidAuthFlowErrorCode = "APP-1007"
 	registrationCalleeHandle = "flowref-registration-callee"
 	recoveryCalleeHandle     = "flowref-recovery-callee"
 	authCallerHandle         = "flowref-auth-caller"
@@ -38,6 +39,7 @@ type FlowReferenceValidationTestSuite struct {
 	authFlowID  string
 	createdApps []string
 	extraFlows  []string
+	childOUs    []string
 }
 
 func TestFlowReferenceValidationTestSuite(t *testing.T) {
@@ -174,6 +176,11 @@ func (suite *FlowReferenceValidationTestSuite) TearDownSuite() {
 			if err := testutils.DeleteFlow(flowID); err != nil {
 				suite.T().Logf("failed to delete flow %s: %v", flowID, err)
 			}
+		}
+	}
+	for _, ouID := range suite.childOUs {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			suite.T().Logf("failed to delete ou %s: %v", ouID, err)
 		}
 	}
 	if suite.ouID != "" {
@@ -492,6 +499,83 @@ func (suite *FlowReferenceValidationTestSuite) TestUpdateApp_DisabledRegistratio
 
 // ----- helpers -----
 
+// ----- organization unit scenarios -----
+
+func (suite *FlowReferenceValidationTestSuite) TestCreateApp_FlowOfAnotherOURejected() {
+	foreignFlowID := suite.createAuthFlowIn(suite.defaultOUID(), "flowref-foreign-auth-create")
+
+	app := suite.baseApp("flowref_foreign_create")
+	app.AuthFlowID = foreignFlowID
+	body, resp := suite.postApplication(app)
+
+	suite.expectErrorCode(body, resp, invalidAuthFlowErrorCode)
+}
+
+func (suite *FlowReferenceValidationTestSuite) TestUpdateApp_SwitchToFlowOfAnotherOURejected() {
+	foreignFlowID := suite.createAuthFlowIn(suite.defaultOUID(), "flowref-foreign-auth-update")
+	app := suite.baseApp("flowref_foreign_update")
+	app.AuthFlowID = suite.authFlowID
+	appID, err := testutils.CreateApplication(app)
+	suite.Require().NoError(err)
+	suite.createdApps = append(suite.createdApps, appID)
+
+	body, resp := suite.putApplicationOverrides(appID, map[string]interface{}{"authFlowId": foreignFlowID})
+
+	suite.expectErrorCode(body, resp, invalidAuthFlowErrorCode)
+}
+
+func (suite *FlowReferenceValidationTestSuite) TestCreateApp_FlowSharedWithChildUnitsPasses() {
+	parent := suite.ouID
+	childOUID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "flowref_child_ou", Name: "FlowRef Child OU", Parent: &parent,
+	})
+	suite.Require().NoError(err)
+	suite.childOUs = append(suite.childOUs, childOUID)
+	sharedFlowID := suite.createAuthFlowIn(suite.ouID, "flowref-shared-child-auth")
+	suite.Require().NoError(testutils.ShareFlowWithChildUnits(sharedFlowID))
+
+	app := suite.baseApp("flowref_shared_child")
+	app.OUID = childOUID
+	app.AuthFlowID = sharedFlowID
+	appID, err := testutils.CreateApplication(app)
+	suite.Require().NoError(err)
+	suite.createdApps = append(suite.createdApps, appID)
+}
+
+func (suite *FlowReferenceValidationTestSuite) TestCreateApp_FlowSharedWithAllUnitsPasses() {
+	flow := testutils.IsolatedAuthFlow("flowref-shared-all-auth")
+	sharedFlowID, err := testutils.CreateFlowSharedWithAllUnits(flow)
+	suite.Require().NoError(err)
+	suite.extraFlows = append(suite.extraFlows, sharedFlowID)
+
+	app := suite.baseApp("flowref_shared_all")
+	app.AuthFlowID = sharedFlowID
+	appID, err := testutils.CreateApplication(app)
+	suite.Require().NoError(err)
+	suite.createdApps = append(suite.createdApps, appID)
+}
+
+func (suite *FlowReferenceValidationTestSuite) TestCreateApp_DefaultFlowsUsableFromAnyOU() {
+	authID, err := testutils.GetFlowIDByHandle("default-flow", "AUTHENTICATION")
+	suite.Require().NoError(err)
+	regID, err := testutils.GetFlowIDByHandle("default-flow", "REGISTRATION")
+	suite.Require().NoError(err)
+	recID, err := testutils.GetFlowIDByHandle("default-flow", "RECOVERY")
+	suite.Require().NoError(err)
+
+	app := suite.baseApp("flowref_defaults")
+	app.AuthFlowID = authID
+	app.RegistrationFlowID = regID
+	app.IsRegistrationFlowEnabled = true
+	app.RecoveryFlowID = recID
+	app.IsRecoveryFlowEnabled = true
+	appID, err := testutils.CreateApplication(app)
+	suite.Require().NoError(err)
+	suite.createdApps = append(suite.createdApps, appID)
+
+	suite.updateApplicationExpectSuccess(appID, map[string]interface{}{"description": "updated"})
+}
+
 func (suite *FlowReferenceValidationTestSuite) baseApp(nameSuffix string) testutils.Application {
 	return testutils.Application{
 		OUID:         suite.ouID,
@@ -505,9 +589,7 @@ func (suite *FlowReferenceValidationTestSuite) baseApp(nameSuffix string) testut
 
 func (suite *FlowReferenceValidationTestSuite) createFlowReturningID(flowDef flowDefinition) string {
 	if flowDef.OUID == "" {
-		ouID, err := testutils.DefaultOUID()
-		suite.Require().NoError(err)
-		flowDef.OUID = ouID
+		flowDef.OUID = suite.ouID
 	}
 	body, _ := json.Marshal(flowDef)
 	req, _ := http.NewRequest(http.MethodPost, testServerURL+flowsEndpoint, bytes.NewBuffer(body))
@@ -525,6 +607,56 @@ func (suite *FlowReferenceValidationTestSuite) createFlowReturningID(flowDef flo
 	var created createdFlowResponse
 	suite.Require().NoError(json.Unmarshal(bodyBytes, &created))
 	return created.ID
+}
+
+// defaultOUID returns the ID of the default organization unit.
+func (suite *FlowReferenceValidationTestSuite) defaultOUID() string {
+	ouID, err := testutils.DefaultOUID()
+	suite.Require().NoError(err)
+	return ouID
+}
+
+// createAuthFlowIn creates a minimal authentication flow owned by the given organization unit.
+func (suite *FlowReferenceValidationTestSuite) createAuthFlowIn(ouID, handle string) string {
+	flowID := suite.createFlowReturningID(flowDefinition{
+		Name:     "FlowRef " + handle,
+		Handle:   handle,
+		FlowType: "AUTHENTICATION",
+		OUID:     ouID,
+		Nodes: []nodeDefinition{
+			{ID: "START", Type: "START", OnSuccess: "auth_assert"},
+			{
+				ID:        "auth_assert",
+				Type:      "TASK_EXECUTION",
+				Executor:  &executorDefinition{Name: "AuthAssertExecutor"},
+				OnSuccess: "END",
+			},
+			{ID: "END", Type: "END"},
+		},
+	})
+	suite.extraFlows = append(suite.extraFlows, flowID)
+	return flowID
+}
+
+// postApplication creates an application and returns the raw response.
+func (suite *FlowReferenceValidationTestSuite) postApplication(app testutils.Application) ([]byte, *http.Response) {
+	body, _ := json.Marshal(suite.applicationRequestBody(app))
+	req, _ := http.NewRequest(http.MethodPost, testServerURL+appsEndpoint, bytes.NewBuffer(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := testutils.GetHTTPClient().Do(req)
+	suite.Require().NoError(err)
+	defer resp.Body.Close()
+	respBody, _ := io.ReadAll(resp.Body)
+	return respBody, resp
+}
+
+// expectErrorCode asserts a 400 response carrying the given error code.
+func (suite *FlowReferenceValidationTestSuite) expectErrorCode(body []byte, resp *http.Response, code string) {
+	suite.Require().Equalf(http.StatusBadRequest, resp.StatusCode,
+		"expected 400, got %d: %s", resp.StatusCode, string(body))
+	var errResp errorResponse
+	suite.Require().NoError(json.Unmarshal(body, &errResp))
+	suite.Equal(code, errResp.Code, string(body))
 }
 
 func (suite *FlowReferenceValidationTestSuite) getApp(appID string) map[string]interface{} {

@@ -147,7 +147,7 @@ func (ts *ExtensionContractTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create the HTTP endpoint connection")
 	ts.connectionID = connectionID
 
-	flowID, err := testutils.CreateFlow(extContractFlow(ts.connectionID, ts.service.server.URL))
+	flowID, err := ts.fixtures.createFlow(extContractFlow(ts.connectionID, ts.service.server.URL))
 	ts.Require().NoError(err, "Failed to create the extension contract flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 
@@ -556,7 +556,7 @@ func (ts *ExtensionContractTestSuite) TestInvalidFailureReasonIsDropped() {
 // until the test ends.
 func (ts *ExtensionContractTestSuite) useRetryFlow(handle string, maxAttempts interface{}) {
 	ts.T().Helper()
-	flowID := createTestFlow(&ts.Suite, retryExtensionFlow("Extension Contract Retry Flow "+handle, handle,
+	flowID := ts.fixtures.createTestFlow(&ts.Suite, retryExtensionFlow("Extension Contract Retry Flow "+handle, handle,
 		ts.connectionID, ts.service.server.URL, maxAttempts))
 	ts.fixtures.bindFlow(&ts.Suite, flowID)
 }
@@ -654,7 +654,7 @@ func (ts *ExtensionContractTestSuite) TestDefaultAttemptLimitIsFive() {
 
 func (ts *ExtensionContractTestSuite) TestAttemptLimitWithoutOnFailureEndsTheFlow() {
 	// INCOMPLETE leads to the code prompt and back, and there is no onFailure for the refusal to follow.
-	flowID := createTestFlow(&ts.Suite, testutils.Flow{
+	flowID := ts.fixtures.createTestFlow(&ts.Suite, testutils.Flow{
 		Name:     "Extension Contract Limit Without OnFailure Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "ext_contract_limit_no_failure_flow",

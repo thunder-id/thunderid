@@ -238,7 +238,7 @@ func (ts *AgentSharingTestSuite) TestASharedAgentSignsInWithOnlyTheGroupsOfEachU
 // createAgentSignInFlow creates the agent sign-in flow and deletes it when the test ends.
 func (ts *AgentSharingTestSuite) createAgentSignInFlow() string {
 	ts.T().Helper()
-	flowID, err := testutils.CreateFlow(agentSignInFlow())
+	flowID, err := testutils.CreateFlowSharedWithAllUnits(agentSignInFlow())
 	ts.Require().NoError(err)
 	ts.T().Cleanup(func() {
 		if err := testutils.DeleteFlow(flowID); err != nil {

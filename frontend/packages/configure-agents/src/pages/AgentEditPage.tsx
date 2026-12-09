@@ -205,6 +205,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
     limit: 100,
     fetchAllPages: true,
     enabled: Boolean(deviceGrantEnabled && !deviceGrantFlowId),
+    ouId: agent?.ouId,
   });
 
   const handleBack = async () => {

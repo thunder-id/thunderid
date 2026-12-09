@@ -307,6 +307,7 @@ func (ts *AcrOptionsFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test user for ACR options tests")
 	ts.config.CreatedUserIDs = userIDs
 
+	acrOptionsFlow.OUID = acrOptionsTestOUID
 	flowID, err := testutils.CreateFlow(acrOptionsFlow)
 	ts.Require().NoError(err, "failed to create ACR options flow")
 	acrOptionsFlowID = flowID

@@ -124,6 +124,7 @@ func (s *DeclarativeSessionTestSuite) SetupSuite() {
 		Name:     "Federated Declarative Token Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_federated_declarative_tokens",
+		OUID:     declarativeOUID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "oidc_auth"},
 			{
@@ -160,7 +161,9 @@ func (s *DeclarativeSessionTestSuite) SetupSuite() {
 	s.Require().NoError(err, "failed to create the authentication flow")
 	s.flowIDs = append(s.flowIDs, flowID)
 
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(appClientID + "-reg")
+	regFlow := testutils.IsolatedRegistrationFlow(appClientID + "-reg")
+	regFlow.OUID = declarativeOUID
+	regFlowID, err := testutils.CreateFlow(regFlow)
 	s.Require().NoError(err, "failed to create the isolated registration flow")
 	s.flowIDs = append(s.flowIDs, regFlowID)
 

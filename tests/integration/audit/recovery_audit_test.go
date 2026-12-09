@@ -44,11 +44,15 @@ func (ts *AuditLogTestSuite) TestAPasswordResetThroughRecoveryNamesTheResetUserA
 		smtp.GetPort(), "noreply@thunderid.test")
 	ts.Require().NoError(err, "failed to create the SMTP email provider")
 	ts.T().Cleanup(func() { _ = testutils.DeleteNotificationSender(senderID) })
-	flowID, err := testutils.CreateFlow(emailLinkRecoveryFlow(ts.prefix+"cred-recovery-flow", senderID))
+	recoveryFlow := emailLinkRecoveryFlow(ts.prefix+"cred-recovery-flow", senderID)
+	recoveryFlow.OUID = ouID
+	flowID, err := testutils.CreateFlow(recoveryFlow)
 	ts.Require().NoError(err, "failed to create the recovery flow")
 	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(flowID) })
 	// The default authentication flow names a recovery flow of its own, which the application must match.
-	authFlowID, err := testutils.CreateIsolatedAuthFlow(ts.prefix + "cred-recovery-auth")
+	authFlow := testutils.IsolatedAuthFlow(ts.prefix + "cred-recovery-auth")
+	authFlow.OUID = ouID
+	authFlowID, err := testutils.CreateFlow(authFlow)
 	ts.Require().NoError(err, "failed to create the authentication flow of the application")
 	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(authFlowID) })
 	appID, err := testutils.CreateApplication(testutils.Application{

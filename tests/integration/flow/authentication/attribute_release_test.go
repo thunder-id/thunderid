@@ -169,6 +169,7 @@ func (ts *AttributeReleaseBranchTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create user type")
 	ts.userTypeID = userTypeID
 
+	attrReleaseFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(attrReleaseFlow)
 	ts.Require().NoError(err, "Failed to create authentication flow")
 	ts.flowID = flowID

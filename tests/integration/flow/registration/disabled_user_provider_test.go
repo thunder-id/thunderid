@@ -73,11 +73,14 @@ func (ts *DisabledUserProviderTestSuite) SetupSuite() {
 		Handle:   "disabled-user-provider-flow",
 		FlowType: "REGISTRATION",
 		Nodes:    testRegFlow.Nodes,
+		OUID:     ouID,
 	})
 	ts.Require().NoError(err, "failed to create the registration flow")
 	ts.flowID = flowID
 
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("disabled-user-provider-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("disabled-user-provider-isolated-auth")
+	isolatedAuthFlow.OUID = ouID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "failed to create the isolated auth flow")
 	ts.isolatedAuthFlowID = isolatedAuthID
 

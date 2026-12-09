@@ -33,7 +33,9 @@ func newMFAFixture(t *testing.T, name, ouID, userType string) *mfaFixture {
 	t.Cleanup(func() { f.tearDown(t) })
 
 	var err error
-	f.flowID, err = testutils.CreateFlow(mfaFlow(name, f.senderID))
+	mfa := mfaFlow(name, f.senderID)
+	mfa.OUID = ouID
+	f.flowID, err = testutils.CreateFlow(mfa)
 	require.NoError(t, err, "failed to create the MFA flow")
 
 	f.appID, err = testutils.CreateApplication(testutils.Application{

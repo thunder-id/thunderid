@@ -132,7 +132,9 @@ func (ts *PromptConsentTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
-	flowID, err := testutils.CreateFlow(promptConsentAuthFlow)
+	flow := promptConsentAuthFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID
 

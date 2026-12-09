@@ -174,6 +174,7 @@ func (ts *SensitiveInputCleanupTestSuite) SetupSuite() {
 	sensitiveCleanupSchemaID = schemaID
 
 	// Create flow
+	sensitiveInputCleanupFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(sensitiveInputCleanupFlow)
 	ts.Require().NoError(err, "Failed to create sensitive input cleanup test flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

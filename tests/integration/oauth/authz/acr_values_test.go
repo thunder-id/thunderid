@@ -98,7 +98,9 @@ func (ts *AcrValuesAuthzTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test organization unit")
 	ts.ouID = ouID
 
-	flowID, err := testutils.CreateFlow(acrValuesAuthzFlow)
+	flow := acrValuesAuthzFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "failed to create auth flow for ACR values test")
 	ts.authFlowID = flowID
 

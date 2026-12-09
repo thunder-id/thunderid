@@ -147,7 +147,9 @@ func (ts *CIMDConsentTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
-	flowID, err := testutils.CreateFlow(cimdConsentAuthFlow)
+	flow := cimdConsentAuthFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID
 

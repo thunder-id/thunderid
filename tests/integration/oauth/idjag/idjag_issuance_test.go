@@ -148,7 +148,9 @@ func (ts *IDJAGIssuanceTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create test user schema")
 	ts.userSchemaID = schemaID
 
-	flowID, err := testutils.CreateFlow(issuanceAuthFlow)
+	flow := issuanceAuthFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "create auth flow")
 	ts.authFlowID = flowID
 

@@ -916,6 +916,17 @@ func newUserFixtureUnder(t *testing.T, name string, userType testutils.UserType,
 	return f
 }
 
+// createFlow creates a flow in the fixture's organization unit, where its applications live.
+func (f *userFixture) createFlow(flow testutils.Flow) (string, error) {
+	return createFlowIn(f.ouID, flow)
+}
+
+// createFlowIn creates a flow in the organization unit of the applications that use it.
+func createFlowIn(ouID string, flow testutils.Flow) (string, error) {
+	flow.OUID = ouID
+	return testutils.CreateFlow(flow)
+}
+
 // addUserType creates a further user type in the fixture's organization unit.
 func (f *userFixture) addUserType(t *testing.T, userType testutils.UserType) {
 	t.Helper()

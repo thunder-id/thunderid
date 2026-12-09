@@ -107,6 +107,7 @@ func (ts *CIBATestSuite) createCIBASessionAppAs(name, flowHandle, clientID, clie
 		Name:     name + " Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   flowHandle,
+		OUID:     ts.ouID,
 		Nodes:    cibaSessionFlowNodes(ts.senderID),
 	})
 	ts.Require().NoError(err, "Failed to create the CIBA session test flow")

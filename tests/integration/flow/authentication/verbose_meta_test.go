@@ -236,12 +236,14 @@ func (ts *VerboseMetaTestSuite) SetupSuite() {
 	verboseEntityTypeID = schemaID
 
 	// Create flows
+	basicAuthFlowWithPrompt.OUID = ouID
 	flowWithPromptID, err := testutils.CreateFlow(basicAuthFlowWithPrompt)
 	ts.Require().NoError(err, "Failed to create basic auth flow with prompt")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowWithPromptID)
 	verboseFlowWithPromptID = flowWithPromptID
 	verboseTestApp.AuthFlowID = flowWithPromptID
 
+	basicAuthFlow.OUID = ouID
 	basicFlowID, err := testutils.CreateFlow(basicAuthFlow)
 	ts.Require().NoError(err, "Failed to create basic auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, basicFlowID)

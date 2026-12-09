@@ -547,6 +547,8 @@ func (ts *OAuthAuthzScopeTestSuite) TestOAuthAuthzFlow_SharedRoleAssignedInChild
 	ts.Require().NoError(err)
 	defer func() { ts.NoError(testutils.DeleteRole(roleID)) }()
 
+	ts.Require().NoError(testutils.ShareFlowWithChildUnits(ts.flowID))
+
 	ts.Equal(http.StatusCreated, ts.postJSON("/roles/"+roleID+"/sharing-policies", map[string]interface{}{
 		"childUnits": map[string]interface{}{
 			"mode": "selected", "units": []map[string]string{{"ouId": childOUID, "reach": "unit"}},
@@ -1060,6 +1062,7 @@ func (ts *OAuthAuthzScopeTestSuite) createTestAuthenticationFlow() string {
 		Name:     "Authz Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "authz_test_auth_flow",
+		OUID:     scopeTestOUID,
 		Nodes: []map[string]interface{}{
 			{
 				"id":        "start",

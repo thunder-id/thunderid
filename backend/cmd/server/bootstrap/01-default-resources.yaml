@@ -219,6 +219,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Authentication Flow
 handle: default-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000b5
+  allUnits: {}
 flowType: AUTHENTICATION
 nodes:
 - id: start
@@ -385,6 +388,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Personal Agent Authentication Flow
 handle: default-personal-agent-auth-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000b6
+  allUnits: {}
 flowType: AUTHENTICATION
 nodes:
 - id: start
@@ -580,6 +586,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: User and Personal Assistant Registration Flow
 handle: user-and-personal-assistant-registration-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000b7
+  allUnits: {}
 flowType: REGISTRATION
 nodes:
 - id: start
@@ -1300,6 +1309,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Sign Out Flow
 handle: default-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000b8
+  allUnits: {}
 flowType: SIGNOUT
 nodes:
   - id: start
@@ -1358,6 +1370,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Recovery Flow
 handle: default-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000b9
+  allUnits: {}
 flowType: RECOVERY
 nodes:
 - id: start
@@ -1662,6 +1677,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Registration Flow
 handle: default-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000ba
+  allUnits: {}
 flowType: REGISTRATION
 nodes:
 - id: start
@@ -7823,6 +7841,9 @@ ouHandle: default
 projectId: 01900000-0000-7000-8000-000000000002
 name: Default Device Grant Flow
 handle: default-device-grant-flow
+sharingPolicies:
+- id: 01900000-0000-7000-8000-0000000000bb
+  allUnits: {}
 flowType: DEVICE_GRANT
 nodes:
   - id: start

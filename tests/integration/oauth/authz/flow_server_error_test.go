@@ -74,6 +74,7 @@ func (ts *ServerErrorTestSuite) SetupSuite() {
 		Name:     "Authz Server Error Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_authz_server_error",
+		OUID:     ouID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_mobile"},
 			{

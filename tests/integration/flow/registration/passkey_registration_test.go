@@ -223,7 +223,9 @@ func (ts *PasskeyRegistrationTestSuite) SetupSuite() {
 
 	// An isolated auth flow avoids the cross-type reference check, which rejects an application
 	// whose authentication flow points at a different registration flow than the one configured.
-	isolatedAuthFlowID, err := testutils.CreateIsolatedAuthFlow("passkey-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("passkey-registration-isolated-auth")
+	isolatedAuthFlow.OUID = ouID
+	isolatedAuthFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthFlowID)
 
@@ -236,6 +238,7 @@ func (ts *PasskeyRegistrationTestSuite) SetupSuite() {
 }
 
 func (ts *PasskeyRegistrationTestSuite) createFlow(flow testutils.Flow) string {
+	flow.OUID = passkeyRegTestOU.ID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

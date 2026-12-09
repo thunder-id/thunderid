@@ -252,6 +252,7 @@ func (ts *ClaimsParameterTestSuite) createTestAuthenticationFlow() string {
 		},
 	}
 
+	flow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.T().Logf("Created test authentication flow with ID: %s", flowID)

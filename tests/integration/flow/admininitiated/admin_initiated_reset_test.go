@@ -1071,11 +1071,13 @@ func (ts *AdminInitiatedResetTestSuite) suspend(user resetUser) {
 // link through the suite's sender, and returns its ID.
 func (ts *AdminInitiatedResetTestSuite) recoveryApplication() string {
 	t := ts.T()
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("admin-reset-forgot-auth-" + ts.suffix)
+	authFlow := testutils.IsolatedAuthFlow("admin-reset-forgot-auth-" + ts.suffix)
+	authFlow.OUID = ts.ouID
+	authFlowID, err := testutils.CreateFlow(authFlow)
 	ts.Require().NoError(err, "failed to create the authentication flow")
 	t.Cleanup(func() { _ = testutils.DeleteFlow(authFlowID) })
 	recoveryFlowID, err := testutils.CopyFlowWithSendersInOU(adminResetRecoveryHandle, "RECOVERY",
-		"admin-reset-forgot-"+ts.suffix, "", map[string]string{adminResetRecoverySendNode: ts.senderID},
+		"admin-reset-forgot-"+ts.suffix, ts.ouID, map[string]string{adminResetRecoverySendNode: ts.senderID},
 		map[string]string{adminResetRecoverySignInNode: authFlowID})
 	ts.Require().NoError(err, "failed to copy the shipped recovery flow")
 	t.Cleanup(func() { _ = testutils.DeleteFlow(recoveryFlowID) })
@@ -1106,6 +1108,7 @@ func (ts *AdminInitiatedResetTestSuite) collectionApplication(attribute string) 
 		Name:     "Admin Reset Collect " + attribute + " " + ts.suffix,
 		FlowType: "AUTHENTICATION",
 		Handle:   "admin-reset-collect-" + strings.ToLower(attribute) + "-" + ts.suffix,
+		OUID:     ts.ouID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "credentials_auth"},
 			{

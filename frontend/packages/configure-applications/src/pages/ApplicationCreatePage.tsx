@@ -1112,7 +1112,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         );
 
       case ApplicationCreateFlowStep.SECURITY:
-        return <ConfigureSecuritySettings onReadyChange={handleSecurityStepReadyChange} />;
+        return <ConfigureSecuritySettings onReadyChange={handleSecurityStepReadyChange} ouId={resolvedOuId} />;
 
       case ApplicationCreateFlowStep.CONFIGURE:
         return (

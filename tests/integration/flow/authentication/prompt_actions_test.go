@@ -334,6 +334,7 @@ func (ts *PromptActionsAndMFAFlowTestSuite) SetupSuite() {
 	promptActionsFlow.Nodes = nodes
 
 	// Create flow
+	promptActionsFlow.OUID = promptActionsTestOUID
 	flowID, err := testutils.CreateFlow(promptActionsFlow)
 	ts.Require().NoError(err, "Failed to create prompt actions flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

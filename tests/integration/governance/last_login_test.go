@@ -74,7 +74,7 @@ func (ts *LastLoginTestSuite) SetupSuite() {
 	ts.users = newUserFixture(t, "last_login",
 		testutils.UserType{Schema: credentialsSchema(map[string]interface{}{"mobile_number": stringAttribute})})
 
-	flowID, err := testutils.CreateFlow(passwordSignInFlow("Governance last_login password flow",
+	flowID, err := ts.users.createFlow(passwordSignInFlow("Governance last_login password flow",
 		"governance_last_login_password_flow", "AUTHENTICATION"))
 	ts.Require().NoError(err, "failed to create the password flow")
 	cleanupFlow(t, flowID)
@@ -91,7 +91,7 @@ func (ts *LastLoginTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create the application")
 	cleanupApplication(t, ts.appID)
 
-	ssoFlowID, err := testutils.CreateFlow(buildSSOAuthFlow("Governance Last Login SSO Flow",
+	ssoFlowID, err := ts.users.createFlow(buildSSOAuthFlow("Governance Last Login SSO Flow",
 		"governance-last-login-sso"))
 	ts.Require().NoError(err, "failed to create the SSO flow")
 	cleanupFlow(t, ssoFlowID)

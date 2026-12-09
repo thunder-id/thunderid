@@ -199,7 +199,7 @@ func (ts *ExtensionRequestTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create the HTTP endpoint connection")
 	ts.connectionID = connectionID
 
-	flowID, err := testutils.CreateFlow(extReqFlow(ts.connectionID, ts.service.server.URL))
+	flowID, err := ts.fixtures.createFlow(extReqFlow(ts.connectionID, ts.service.server.URL))
 	ts.Require().NoError(err, "Failed to create the extension request flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 

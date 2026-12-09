@@ -375,12 +375,14 @@ func (ts *SMSAuthFlowTestSuite) SetupSuite() {
 	smsAuthFlowWithUsername.Nodes = nodesUNSendSMS
 
 	// Create flows
+	smsAuthFlowWithMobile.OUID = smsAuthTestOU.ID
 	flowMobileID, err := testutils.CreateFlow(smsAuthFlowWithMobile)
 	ts.Require().NoError(err, "Failed to create SMS auth flow with mobile")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowMobileID)
 	smsAuthFlowMobileID = flowMobileID
 	smsAuthTestApp.AuthFlowID = flowMobileID
 
+	smsAuthFlowWithUsername.OUID = smsAuthTestOU.ID
 	flowUsernameID, err := testutils.CreateFlow(smsAuthFlowWithUsername)
 	ts.Require().NoError(err, "Failed to create SMS auth flow with username")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowUsernameID)
@@ -884,7 +886,9 @@ func buildOTPPropertiesFlow(name, handle string, otpProperties map[string]interf
 func (ts *SMSAuthFlowTestSuite) useOTPPropertiesFlow(
 	handle string, otpProperties map[string]interface{},
 ) {
-	flowID, err := testutils.CreateFlow(buildOTPPropertiesFlow("OTP Properties "+handle, handle, otpProperties))
+	flow := buildOTPPropertiesFlow("OTP Properties "+handle, handle, otpProperties)
+	flow.OUID = smsAuthTestOU.ID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create OTP properties flow %s", handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 

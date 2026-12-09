@@ -584,6 +584,7 @@ func (ts *ConsentExecutorFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type during setup")
 	consentExecFlowEntityTypeID = entityTypeID
 
+	consentExecutorFlow.OUID = consentExecFlowOUID
 	flowID, err := testutils.CreateFlow(consentExecutorFlow)
 	ts.Require().NoError(err, "Failed to create consent executor flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -618,6 +619,7 @@ func (ts *ConsentExecutorFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create profile filter test application during setup")
 	consentExecFlowProfileFilterAppID = profileFilterAppID
 
+	consentTimeoutFlow.OUID = consentExecFlowOUID
 	timeoutFlowID, err := testutils.CreateFlow(consentTimeoutFlow)
 	ts.Require().NoError(err, "Failed to create consent timeout flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, timeoutFlowID)
@@ -644,6 +646,7 @@ func (ts *ConsentExecutorFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test resource server during setup")
 	consentExecFlowResourceServerID = resourceServerID
 
+	consentValidityChoiceFlow.OUID = consentExecFlowOUID
 	choiceFlowID, err := testutils.CreateFlow(consentValidityChoiceFlow)
 	ts.Require().NoError(err, "Failed to create consent validity choice flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, choiceFlowID)
@@ -665,6 +668,7 @@ func (ts *ConsentExecutorFlowTestSuite) SetupSuite() {
 		*choice.appID = choiceAppID
 	}
 
+	consentPermissionFlow.OUID = consentExecFlowOUID
 	permissionFlowID, err := testutils.CreateFlow(consentPermissionFlow)
 	ts.Require().NoError(err, "Failed to create consent permission flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, permissionFlowID)
@@ -681,6 +685,7 @@ func (ts *ConsentExecutorFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create permission and attribute test application during setup")
 	consentExecFlowPermissionAttrAppID = permissionAttrAppID
 
+	consentEssentialFlow.OUID = consentExecFlowOUID
 	essentialFlowID, err := testutils.CreateFlow(consentEssentialFlow)
 	ts.Require().NoError(err, "Failed to create consent essential attributes flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, essentialFlowID)
@@ -763,15 +768,15 @@ func (ts *ConsentExecutorFlowTestSuite) TearDownSuite() {
 		}
 	}
 
-	if consentExecFlowOUID != "" {
-		if err := testutils.DeleteOrganizationUnit(consentExecFlowOUID); err != nil {
-			ts.T().Logf("Failed to delete test organization unit during teardown: %v", err)
-		}
-	}
-
 	for _, flowID := range ts.config.CreatedFlowIDs {
 		if err := testutils.DeleteFlow(flowID); err != nil {
 			ts.T().Logf("Failed to delete test flow during teardown: %v", err)
+		}
+	}
+
+	if consentExecFlowOUID != "" {
+		if err := testutils.DeleteOrganizationUnit(consentExecFlowOUID); err != nil {
+			ts.T().Logf("Failed to delete test organization unit during teardown: %v", err)
 		}
 	}
 }

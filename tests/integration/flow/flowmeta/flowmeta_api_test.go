@@ -66,13 +66,17 @@ func (suite *FlowMetaAPITestSuite) SetupSuite() {
 	suite.ouID = ouID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("flowmeta-api-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("flowmeta-api-isolated-auth")
+	isolatedAuthFlow.OUID = suite.ouID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	suite.Require().NoError(err, "Failed to create isolated auth flow")
 	suite.isolatedAuthFlowID = isolatedAuthID
 	testApp.AuthFlowID = isolatedAuthID
 
 	// Create isolated registration flow so IsRegistrationFlowEnabled is preserved after resolveFlowDefaults.
-	isolatedRegID, err := testutils.CreateIsolatedRegistrationFlow("flowmeta-api-isolated-reg")
+	regFlow := testutils.IsolatedRegistrationFlow("flowmeta-api-isolated-reg")
+	regFlow.OUID = suite.ouID
+	isolatedRegID, err := testutils.CreateFlow(regFlow)
 	suite.Require().NoError(err, "Failed to create isolated registration flow")
 	suite.isolatedRegFlowID = isolatedRegID
 	testApp.RegistrationFlowID = isolatedRegID

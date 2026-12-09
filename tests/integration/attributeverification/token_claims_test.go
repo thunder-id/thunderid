@@ -59,7 +59,7 @@ func (ts *TokenClaimsTestSuite) SetupSuite() {
 	schema[emailVerifiedClaim] = map[string]interface{}{"type": "boolean"}
 	_, ts.declaredType = ts.fixture.newUserType(t, "token_claims_declared", schema)
 
-	flowID := createFlow(t, testutils.Flow{
+	flowID := createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Token Claims Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-token-claims-sign-in-" + ts.fixture.suffix,
@@ -319,7 +319,7 @@ func (ts *TokenClaimsTestSuite) assertionWith(u testUser, response map[string]in
 		},
 		"errorHandling": map[string]interface{}{"failOnError": true},
 	}
-	flowID := createFlow(t, testutils.Flow{
+	flowID := createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Runtime Claims Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-runtime-claims-" + u.username,
@@ -397,7 +397,7 @@ func (ts *TokenClaimsTestSuite) TestAFederatedClaimCannotSetTheVerificationClaim
 
 	federated := taskNode("google_auth", "GoogleOIDCAuthExecutor", "")
 	federated["properties"] = map[string]interface{}{"idpId": idpID}
-	flowID := createFlow(t, testutils.Flow{
+	flowID := createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Federated Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-federated-" + ts.fixture.suffix,
@@ -446,7 +446,7 @@ func (ts *TokenClaimsTestSuite) TestConsentOffersTheClaimOnlyBesideAContact() {
 		{"ref": "consent_input", "identifier": consentDecisionsInput, "type": "CONSENT_INPUT", "required": true}}
 	consentPrompt["prompts"].([]map[string]interface{})[0]["action"].(map[string]interface{})["nextNode"] =
 		"consent_check"
-	flowID := createFlow(t, testutils.Flow{
+	flowID := createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Consent Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-consent-" + ts.fixture.suffix,

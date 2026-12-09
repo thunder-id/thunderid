@@ -123,8 +123,10 @@ func (s *AuthorizationCodeTestSuite) TestUnusableProcessorFailsTheLogin() {
 // A flow that asks for consent without running the authorization detail executor cannot grant a detail whose
 // type declares a processor.
 func (s *AuthorizationCodeTestSuite) TestFlowWithoutTheDetailExecutorDeniesProcessedTypes() {
-	flowID, err := testutils.CreateFlow(detailsFlowWithout("Authorization Details Unchecked Flow",
-		"authz_details_unchecked_flow", "authorization_details"))
+	flow := detailsFlowWithout("Authorization Details Unchecked Flow",
+		"authz_details_unchecked_flow", "authorization_details")
+	flow.OUID = s.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err)
 	defer func() { _ = testutils.DeleteFlow(flowID) }()
 
@@ -281,8 +283,10 @@ func (s *AuthorizationCodeTestSuite) TestConsentPromptDescribesEachFieldOfADetai
 // A flow that never asks for consent records no decision on the requested details, so the login is refused
 // rather than issuing details nobody approved.
 func (s *AuthorizationCodeTestSuite) TestFlowWithoutConsentDeniesTheDetails() {
-	flowID, err := testutils.CreateFlow(detailsFlowWithout("Authorization Details No Consent Flow",
-		"authz_details_no_consent_flow", "authorization_details", "consent"))
+	flow := detailsFlowWithout("Authorization Details No Consent Flow",
+		"authz_details_no_consent_flow", "authorization_details", "consent")
+	flow.OUID = s.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err)
 	defer func() { _ = testutils.DeleteFlow(flowID) }()
 	appID := s.createDetailsApp("Authorization Details No Consent App", acNoConsentClientID,

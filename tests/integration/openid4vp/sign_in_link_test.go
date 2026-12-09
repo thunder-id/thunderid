@@ -152,6 +152,7 @@ func (ts *OpenID4VPSignInLinkTestSuite) createApp(definitionHandle, userTypeHand
 		Name:     "OpenID4VP Sign-in Link Flow " + definitionHandle,
 		FlowType: "AUTHENTICATION",
 		Handle:   "flow_" + definitionHandle,
+		OUID:     ts.ouID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "verify_presentation"},
 			{

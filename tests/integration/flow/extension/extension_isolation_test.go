@@ -306,7 +306,7 @@ func (ts *ExtensionIsolationTestSuite) SetupTest() {
 }
 
 func (ts *ExtensionIsolationTestSuite) createSuiteFlow(flow testutils.Flow) string {
-	flowID, err := testutils.CreateFlow(flow)
+	flowID, err := ts.fixtures.createFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	return flowID

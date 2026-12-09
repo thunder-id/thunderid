@@ -86,7 +86,7 @@ func (ts *ExtensionConnectionTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create the HTTP endpoint connection")
 	ts.connectionID = connectionID
 
-	flowID, err := testutils.CreateFlow(testutils.ExtensionAuthFlow(extConnFlowName, "ext_conn_flow",
+	flowID, err := ts.fixtures.createFlow(testutils.ExtensionAuthFlow(extConnFlowName, "ext_conn_flow",
 		map[string]interface{}{"connectionId": ts.connectionID}))
 	ts.Require().NoError(err, "Failed to create the extension connection flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -160,7 +160,7 @@ func (ts *ExtensionConnectionTestSuite) TestPaddedConnectionIDIsUsed() {
 		}
 	})
 
-	flowID := createTestFlow(&ts.Suite, testutils.ExtensionAuthFlow("Extension Padded Connection Flow",
+	flowID := ts.fixtures.createTestFlow(&ts.Suite, testutils.ExtensionAuthFlow("Extension Padded Connection Flow",
 		"ext_conn_padded_flow", map[string]interface{}{"connectionId": " \t" + connectionID + "  "}))
 	ts.fixtures.bindFlow(&ts.Suite, flowID)
 	result, raw := ts.fixtures.submitCredentials(&ts.Suite, ts.fixtures.startLogin(&ts.Suite))
@@ -198,7 +198,7 @@ func (ts *ExtensionConnectionTestSuite) basicAuthConnectionFlow(name, serviceURL
 			ts.T().Logf("Failed to delete HTTP connection %s: %v", connectionID, err)
 		}
 	})
-	flowID := createTestFlow(&ts.Suite, testutils.ExtensionAuthFlow("Extension "+name+" Flow",
+	flowID := ts.fixtures.createTestFlow(&ts.Suite, testutils.ExtensionAuthFlow("Extension "+name+" Flow",
 		strings.ReplaceAll(name, "-", "_")+"_flow", map[string]interface{}{"connectionId": connectionID}))
 	ts.fixtures.bindFlow(&ts.Suite, flowID)
 	return connectionID

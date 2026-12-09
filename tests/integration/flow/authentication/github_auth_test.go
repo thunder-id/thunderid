@@ -229,6 +229,7 @@ func (ts *GithubAuthFlowTestSuite) SetupSuite() {
 	githubAuthFlow.Nodes = nodes
 
 	// Create flow
+	githubAuthFlow.OUID = githubAuthTestOU.ID
 	flowID, err := testutils.CreateFlow(githubAuthFlow)
 	ts.Require().NoError(err, "Failed to create GitHub auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

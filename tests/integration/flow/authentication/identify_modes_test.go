@@ -314,6 +314,7 @@ func (ts *IdentifyModesTestSuite) SetupSuite() {
 		Name:     "Identify Resolve Test Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_identify_resolve_test",
+		OUID:     ouID,
 		Nodes:    identifyResolveFlowNodes(),
 	})
 	ts.Require().NoError(err, "Failed to create resolve mode flow")
@@ -323,6 +324,7 @@ func (ts *IdentifyModesTestSuite) SetupSuite() {
 		Name:     "Identify Check State Test Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_identify_check_state_test",
+		OUID:     ouID,
 		Nodes:    identifyCheckStateFlowNodes(),
 	})
 	ts.Require().NoError(err, "Failed to create check state mode flow")
@@ -356,6 +358,7 @@ func (ts *IdentifyModesTestSuite) SetupSuite() {
 		Name:     "Identify Login Hint Test Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_identify_login_hint_test",
+		OUID:     ouID,
 		Nodes:    identifyLoginHintFlowNodes(),
 	})
 	ts.Require().NoError(err, "Failed to create login hint flow")

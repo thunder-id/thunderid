@@ -95,6 +95,7 @@ func (ts *CallbackNegativeTestSuite) SetupSuite() {
 		Name:     "Authz Callback Negative Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_authz_callback_negative",
+		OUID:     ouID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_credentials"},
 			{

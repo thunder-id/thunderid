@@ -391,6 +391,7 @@ func (ts *HTTPRequestExecutorTestSuite) SetupSuite() {
 	ts.T().Logf("Test user created with ID: %s", ts.config.CreatedUserIDs[0])
 
 	// Create flow
+	httpRequestExecutorFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(httpRequestExecutorFlow)
 	ts.Require().NoError(err, "Failed to create HTTP request executor flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -499,6 +500,7 @@ func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_Success() {
 
 func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_WithFailOnErrorFalse() {
 	// Create flow that continues on error
+	httpRequestExecutorContinueWithErrorFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(httpRequestExecutorContinueWithErrorFlow)
 	ts.Require().NoError(err, "Failed to create continue-on-error flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -525,6 +527,7 @@ func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_WithFailOnErrorF
 
 func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_WithFailOnErrorTrue() {
 	// Create flow that fails on error
+	httpRequestExecutorFailOnErrorFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(httpRequestExecutorFailOnErrorFlow)
 	ts.Require().NoError(err, "Failed to create fail-on-error flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -548,6 +551,7 @@ func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_WithFailOnErrorT
 // A redirect is not followed, since it could resend the step's headers to another host: with
 // failOnError it fails the flow, and the redirect target is never called.
 func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_RedirectFailsWithFailOnErrorTrue() {
+	httpRequestExecutorRedirectFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(httpRequestExecutorRedirectFlow)
 	ts.Require().NoError(err, "Failed to create redirect flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -571,6 +575,7 @@ func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_RedirectFailsWit
 
 func (ts *HTTPRequestExecutorTestSuite) TestHTTPRequestAuthFlow_RequestPlaceholders() {
 	// Create the flow that uses {{request(...)}} placeholders and point the app at it.
+	httpRequestExecutorRequestPlaceholderFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(httpRequestExecutorRequestPlaceholderFlow)
 	ts.Require().NoError(err, "Failed to create request-placeholder flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

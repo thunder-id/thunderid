@@ -227,7 +227,7 @@ func (ts *DisclosureTestSuite) TestPasskeyEnrolmentFinishInAFlowStatesTheSuspens
 // password, both deleted when the test ends.
 func (ts *DisclosureTestSuite) newPasskeyEnrolmentApp(name string) string {
 	ts.T().Helper()
-	flowID, err := testutils.CreateFlow(passkeyEnrolmentSignInFlow(name + "-" + ts.fixture.suffix))
+	flowID, err := ts.fixture.createFlow(passkeyEnrolmentSignInFlow(name + "-" + ts.fixture.suffix))
 	ts.Require().NoError(err, "failed to create the passkey enrolment flow")
 	cleanupFlow(ts.T(), flowID)
 	appID, err := testutils.CreateApplication(testutils.Application{

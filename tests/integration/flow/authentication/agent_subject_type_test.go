@@ -462,6 +462,7 @@ func (ts *AgentSubjectTypeTestSuite) createAuthenticationFlow() string {
 		},
 	}
 
+	flow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create the test authentication flow")
 	return flowID

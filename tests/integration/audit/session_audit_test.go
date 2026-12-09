@@ -408,6 +408,7 @@ func (ts *AuditLogTestSuite) createSignIn(name string, nodes []map[string]interf
 		Name:     "Audit Session Flow " + name,
 		FlowType: "AUTHENTICATION",
 		Handle:   ts.prefix + name + "-flow",
+		OUID:     ouID,
 		Nodes:    nodes,
 	})
 	ts.Require().NoError(err, "failed to create the session flow")

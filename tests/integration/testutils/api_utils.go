@@ -2936,7 +2936,13 @@ func ExtensionAuthFlow(name, handle string, properties map[string]interface{}) F
 // The handle is caller-supplied so tests can craft unique values per suite and clean up
 // deterministically.
 func CreateIsolatedRegistrationFlow(handle string) (string, error) {
-	return CreateFlow(Flow{
+	return CreateFlow(IsolatedRegistrationFlow(handle))
+}
+
+// IsolatedRegistrationFlow returns the flow CreateIsolatedRegistrationFlow creates, for a test that sets more of it
+// before creating it.
+func IsolatedRegistrationFlow(handle string) Flow {
+	return Flow{
 		Name:     "Isolated Registration Flow " + handle,
 		FlowType: "REGISTRATION",
 		Handle:   handle,
@@ -2967,7 +2973,7 @@ func CreateIsolatedRegistrationFlow(handle string) (string, error) {
 				"type": "END",
 			},
 		},
-	})
+	}
 }
 
 // DeleteFlow deletes a flow by ID

@@ -204,6 +204,7 @@ func (ts *FlowAuthzTestSuite) SetupSuite() {
 	}
 
 	// Create flow
+	authzTestFlow.OUID = authzTestOUID
 	flowID, err := testutils.CreateFlow(authzTestFlow)
 	ts.Require().NoError(err, "Failed to create authorization test flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -300,17 +301,17 @@ func (ts *FlowAuthzTestSuite) TearDownSuite() {
 		}
 	}
 
+	if authzTestAppID != "" {
+		if err := testutils.DeleteApplication(authzTestAppID); err != nil {
+			ts.T().Logf("Failed to delete test application during teardown: %v", err)
+		}
+	}
+
 	if len(ts.config.CreatedFlowIDs) > 0 {
 		for _, flowID := range ts.config.CreatedFlowIDs {
 			if err := testutils.DeleteFlow(flowID); err != nil {
 				ts.T().Logf("Failed to delete created flow (%s) during teardown: %v", flowID, err)
 			}
-		}
-	}
-
-	if authzTestAppID != "" {
-		if err := testutils.DeleteApplication(authzTestAppID); err != nil {
-			ts.T().Logf("Failed to delete test application during teardown: %v", err)
 		}
 	}
 

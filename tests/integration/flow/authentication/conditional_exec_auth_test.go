@@ -299,6 +299,7 @@ func (ts *ConditionalExecAuthFlowTestSuite) SetupSuite() {
 	conditionalExecFlow.Nodes = nodes
 
 	// Create flow
+	conditionalExecFlow.OUID = conditionalExecPreCreatedOUID
 	flowID, err := testutils.CreateFlow(conditionalExecFlow)
 	ts.Require().NoError(err, "Failed to create conditional exec flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

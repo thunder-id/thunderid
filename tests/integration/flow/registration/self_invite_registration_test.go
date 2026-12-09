@@ -229,11 +229,14 @@ func (ts *SelfInviteRegistrationTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.userTypeID = userTypeID
 
+	selfInviteRegistrationFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(selfInviteRegistrationFlow)
 	ts.Require().NoError(err, "Failed to create self invite registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("self-invite-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("self-invite-registration-isolated-auth")
+	isolatedAuthFlow.OUID = ts.ouID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, authFlowID)
 
@@ -252,7 +255,9 @@ func (ts *SelfInviteRegistrationTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test application")
 	ts.appID = appID
 
-	exposedFlowID, err := testutils.CreateFlow(exposedInviteLinkFlow())
+	exposedFlow := exposedInviteLinkFlow()
+	exposedFlow.OUID = ts.ouID
+	exposedFlowID, err := testutils.CreateFlow(exposedFlow)
 	ts.Require().NoError(err, "Failed to create the flow that returns the invite link")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, exposedFlowID)
 

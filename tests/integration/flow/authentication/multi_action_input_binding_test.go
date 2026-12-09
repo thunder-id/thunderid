@@ -244,6 +244,7 @@ func (ts *MultiActionInputBindingTestSuite) SetupSuite() {
 	multiActionInputBindingFlow.Nodes = nodes
 
 	// Create flow
+	multiActionInputBindingFlow.OUID = multiActionInputBindingTestOUID
 	flowID, err := testutils.CreateFlow(multiActionInputBindingFlow)
 	ts.Require().NoError(err, "Failed to create multi action input binding flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -264,6 +265,13 @@ func (ts *MultiActionInputBindingTestSuite) TearDownSuite() {
 		ts.T().Logf("Failed to cleanup users: %v", err)
 	}
 
+	// Delete test application
+	if multiActionInputBindingTestAppID != "" {
+		if err := testutils.DeleteApplication(multiActionInputBindingTestAppID); err != nil {
+			ts.T().Logf("Failed to delete test application: %v", err)
+		}
+	}
+
 	// Delete test flows
 	for _, flowID := range ts.config.CreatedFlowIDs {
 		if err := testutils.DeleteFlow(flowID); err != nil {
@@ -275,13 +283,6 @@ func (ts *MultiActionInputBindingTestSuite) TearDownSuite() {
 	for _, idpID := range ts.config.CreatedIdpIDs {
 		if err := testutils.DeleteIDP(idpID); err != nil {
 			ts.T().Logf("Failed to delete IDP %s: %v", idpID, err)
-		}
-	}
-
-	// Delete test application
-	if multiActionInputBindingTestAppID != "" {
-		if err := testutils.DeleteApplication(multiActionInputBindingTestAppID); err != nil {
-			ts.T().Logf("Failed to delete test application: %v", err)
 		}
 	}
 

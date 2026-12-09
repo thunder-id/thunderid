@@ -72,7 +72,7 @@ func (ts *InvalidationTestSuite) createCollectionApp(name, clientID, clientSecre
 	inputType string) string {
 	t := ts.T()
 
-	flowID := createFlow(t, attributeCollectionFlow("verification-"+strings.ToLower(strings.ReplaceAll(name, " ", "-"))+
+	flowID := createFlowIn(t, ts.fixture.ouID, attributeCollectionFlow("verification-"+strings.ToLower(strings.ReplaceAll(name, " ", "-"))+
 		"-"+ts.fixture.suffix, attribute, inputType))
 	return createApp(t, testutils.Application{
 		OUID:             ts.fixture.ouID,

@@ -58,7 +58,10 @@ export default function RecoveryFlowSection({
   const routes = useApplicationRoutes();
   const {t} = useTranslation();
   const selectedFlowId = editedApp.recoveryFlowId ?? application.recoveryFlowId;
-  const {data: recoveryFlowsData, isLoading: loadingRecoveryFlows} = useGetFlows({flowType: FlowType.RECOVERY});
+  const {data: recoveryFlowsData, isLoading: loadingRecoveryFlows} = useGetFlows({
+    flowType: FlowType.RECOVERY,
+    ouId: application.ouId,
+  });
 
   const recoveryFlowOptions = recoveryFlowsData?.flows ?? [];
 

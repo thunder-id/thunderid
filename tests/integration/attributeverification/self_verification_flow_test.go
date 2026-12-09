@@ -266,7 +266,7 @@ func (ts *SelfVerificationFlowTestSuite) TestRecordingMovesTheModificationTimeAn
 		{"ref": "input_email", "identifier": emailAttribute, "type": "EMAIL_INPUT", "required": true},
 		{"ref": "input_password", "identifier": "password", "type": "PASSWORD_INPUT", "required": true},
 	}
-	flowID := createFlow(ts.T(), testutils.Flow{
+	flowID := createFlowIn(ts.T(), ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Email Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-email-sign-in-" + ts.fixture.suffix,

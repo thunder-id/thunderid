@@ -36,6 +36,10 @@ export interface UseGetFlowsParams {
    * List only the flows of this project. Without it, every flow is listed.
    */
   projectId?: string;
+  /**
+   * List only the flows this organization unit owns or was shared.
+   */
+  ouId?: string;
 }
 
 /**
@@ -51,6 +55,7 @@ export interface UseGetFlowsParams {
  * @param params.offset - Number of records to skip for pagination (default: 0)
  * @param params.fetchAllPages - Whether to fetch and combine every matching page
  * @param params.projectId - List only the flows of this project
+ * @param params.ouId - List only the flows this organization unit owns or was shared
  * @returns TanStack Query result object containing flows list data, loading state, and error information
  *
  * @example
@@ -105,12 +110,19 @@ export interface UseGetFlowsParams {
 export default function useGetFlows(params?: UseGetFlowsParams): UseQueryResult<FlowListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {flowType, limit = 30, offset = 0, enabled = true, fetchAllPages = false, projectId} = params ?? {};
+  const {flowType, limit = 30, offset = 0, enabled = true, fetchAllPages = false, projectId, ouId} = params ?? {};
 
   return useQuery<FlowListResponse>({
     queryKey: [
       FlowQueryKeys.FLOWS,
-      {flowType, limit, offset, ...(fetchAllPages ? {fetchAllPages} : {}), ...(projectId ? {projectId} : {})},
+      {
+        flowType,
+        limit,
+        offset,
+        ...(fetchAllPages ? {fetchAllPages} : {}),
+        ...(projectId ? {projectId} : {}),
+        ...(ouId ? {ouId} : {}),
+      },
     ],
     enabled,
     queryFn: async (): Promise<FlowListResponse> => {
@@ -126,6 +138,9 @@ export default function useGetFlows(params?: UseGetFlowsParams): UseQueryResult<
         }
         if (projectId) {
           queryParams.append('projectId', projectId);
+        }
+        if (ouId) {
+          queryParams.append('filter', `ouId eq "${ouId}"`);
         }
 
         const response: {

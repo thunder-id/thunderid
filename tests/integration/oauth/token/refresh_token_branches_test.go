@@ -126,6 +126,7 @@ func (ts *RefreshTokenBranchesTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
+	rtBranchAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(rtBranchAuthFlow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID

@@ -327,8 +327,9 @@ func (ts *FederatedProvisioningTestSuite) appForFlow(
 func (ts *FederatedProvisioningTestSuite) appForFlowIn(ouID,
 	flowHandle string, ouProperties map[string]interface{}, ouInput, appName, clientID string,
 	allowedTypes []string) string {
-	flowID, err := testutils.CreateFlow(
-		buildFederatedProvisioningFlow(flowHandle, ts.idpID, ouProperties, ouInput))
+	flow := buildFederatedProvisioningFlow(flowHandle, ts.idpID, ouProperties, ouInput)
+	flow.OUID = ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flowHandle)
 	ts.createdFlowIDs = append(ts.createdFlowIDs, flowID)
 

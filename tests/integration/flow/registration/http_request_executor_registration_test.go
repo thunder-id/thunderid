@@ -252,6 +252,7 @@ func (ts *HTTPRequestRegistrationFlowTestSuite) SetupSuite() {
 	common.UseMockHTTPServer(httpRequestRegistrationFlow, ts.mockServer)
 
 	// Create registration flow
+	httpRequestRegistrationFlow.OUID = httpRequestRegTestOUID
 	flowID, err := testutils.CreateFlow(httpRequestRegistrationFlow)
 	if err != nil {
 		ts.T().Fatalf("Failed to create registration flow during setup: %v", err)
@@ -260,7 +261,9 @@ func (ts *HTTPRequestRegistrationFlowTestSuite) SetupSuite() {
 	httpRequestRegTestApp.RegistrationFlowID = flowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("http-request-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("http-request-registration-isolated-auth")
+	isolatedAuthFlow.OUID = httpRequestRegTestOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	if err != nil {
 		ts.T().Fatalf("Failed to create isolated auth flow: %v", err)
 	}

@@ -144,17 +144,23 @@ func (ts *AttributeUniquenessTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to seed the conflicting user")
 	ts.createdUserIDs = append(ts.createdUserIDs, userIDs...)
 
-	uniqueFlowID, err := testutils.CreateFlow(buildUniquenessFlow("reg_flow_attr_uniqueness"))
+	uniqueFlow := buildUniquenessFlow("reg_flow_attr_uniqueness")
+	uniqueFlow.OUID = ts.ouID
+	uniqueFlowID, err := testutils.CreateFlow(uniqueFlow)
 	ts.Require().NoError(err, "Failed to create uniqueness registration flow")
 	ts.uniqueFlowID = uniqueFlowID
 
-	openFlowID, err := testutils.CreateFlow(buildUniquenessFlow("reg_flow_attr_uniqueness_open"))
+	openFlow := buildUniquenessFlow("reg_flow_attr_uniqueness_open")
+	openFlow.OUID = ts.ouID
+	openFlowID, err := testutils.CreateFlow(openFlow)
 	ts.Require().NoError(err, "Failed to create open-type registration flow")
 	ts.openFlowID = openFlowID
 
 	// A custom registration flow needs an isolated auth flow. Left to default, the app's auth flow
 	// CALLs the default registration flow, and the server rejects the mismatch with APP-1039.
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("attr-uniqueness-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("attr-uniqueness-isolated-auth")
+	isolatedAuthFlow.OUID = ts.ouID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.authFlowID = authFlowID
 

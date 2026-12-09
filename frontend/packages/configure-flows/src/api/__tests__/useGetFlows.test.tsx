@@ -109,6 +109,21 @@ describe('useGetFlows', () => {
     );
   });
 
+  it('should list only the flows an organization unit owns or was shared', async () => {
+    mockHttpRequest.mockResolvedValueOnce({data: mockFlowListResponse});
+
+    const {result} = renderHook(() => useGetFlows({ouId: 'ou-1', projectId: 'project-1'}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://localhost:8090/flows?limit=30&offset=0&projectId=project-1&filter=ouId+eq+%22ou-1%22',
+      }),
+    );
+  });
+
   it('should fetch flows with custom pagination parameters', async () => {
     mockHttpRequest.mockResolvedValueOnce({
       data: mockFlowListResponse,

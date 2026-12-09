@@ -178,3 +178,60 @@ func (suite *ImportExportErrorSuite) TestADryRunTakesTheUnitsTheImportCreates() 
 	}
 	suite.Empty(suite.flowOwner("dry-run-flow-id-"+suffix), "a dry run wrote a flow")
 }
+
+// TestImportApplicationFlowMustBeVisibleToItsUnit covers an imported application that names a flow: the flow must be
+// owned by the application's organization unit or shared with it, including by a policy the same import declares.
+func (suite *ImportExportErrorSuite) TestImportApplicationFlowMustBeVisibleToItsUnit() {
+	appOUID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: fmt.Sprintf("import-app-flow-ou-%d", time.Now().UnixNano()), Name: "Import app flow unit",
+	})
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(appOUID) }()
+
+	tests := []struct {
+		name     string
+		owner    string
+		sharing  string
+		wantCode string
+	}{
+		{name: "a flow of another unit is refused", owner: "ouHandle: default\n", wantCode: "APP-1007"},
+		{name: "a flow shared with every unit is accepted", owner: "ouHandle: default\n",
+			sharing: "sharingPolicies:\n  - id: %s\n    allUnits: {}\n"},
+		{name: "a flow of the application's unit is accepted", owner: "ouId: " + appOUID + "\n"},
+	}
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			flowID, appID := newImportUUID(suite), newImportUUID(suite)
+			handle := fmt.Sprintf("import-app-flow-%d", time.Now().UnixNano())
+			flow := flowDocument(flowID, handle, tc.owner)
+			if tc.sharing != "" {
+				flow += fmt.Sprintf(tc.sharing, newImportUUID(suite))
+			}
+			app := fmt.Sprintf("resource_type: application\nid: %s\nname: %q\ntype: custom\nouId: %s\nauthFlowId: %s\n",
+				appID, "Import Flow App "+appID[:8], appOUID, flowID)
+			defer func() {
+				_ = testutils.DeleteApplication(appID)
+				_ = testutils.DeleteFlow(flowID)
+			}()
+
+			payload := suite.importBody(testutils.ImportRequest{
+				Content: flow + "---\n" + app,
+				Options: testutils.ImportOptions{ContinueOnError: true, Target: "runtime"},
+			})
+			status, body := suite.postJSON(suite.client, "/import", payload)
+			suite.Require().Equal(http.StatusOK, status, "body: %s", body)
+			var resp testutils.ImportResponse
+			suite.Require().NoError(json.Unmarshal(body, &resp))
+			suite.Require().Len(resp.Results, 2, "body: %s", body)
+			suite.Require().Equal("success", resp.Results[0].Status, "flow: %s", resp.Results[0].Message)
+
+			appResult := resp.Results[1]
+			if tc.wantCode != "" {
+				suite.Equal("failed", appResult.Status)
+				suite.Equal(tc.wantCode, appResult.Code, "message: %s", appResult.Message)
+				return
+			}
+			suite.Equal("success", appResult.Status, "%s: %s", appResult.Code, appResult.Message)
+		})
+	}
+}

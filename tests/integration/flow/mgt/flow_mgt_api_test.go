@@ -10,6 +10,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"net/url"
 	"testing"
 	"time"
 
@@ -243,6 +244,35 @@ func (suite *FlowMgtAPITestSuite) TestCreateFlow_Success() {
 			tc.testFunc(response)
 		})
 	}
+}
+
+func (suite *FlowMgtAPITestSuite) TestListFlowsByProjectIncludesFlowsSharedWithOU() {
+	// The bootstrap's default flows belong to the default project and are shared with every organization unit.
+	const defaultProjectID = "01900000-0000-7000-8000-000000000002"
+	defaultOU, err := testutils.DefaultOUID()
+	suite.Require().NoError(err)
+	childOU, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "flow-list-shared-child", Name: "Flow List Shared Child", Parent: &defaultOU,
+	})
+	suite.Require().NoError(err)
+	defer func() { _ = testutils.DeleteOrganizationUnit(childOU) }()
+	defaultAuthFlowID, err := testutils.GetFlowIDByHandle("default-flow", "AUTHENTICATION")
+	suite.Require().NoError(err)
+
+	list := suite.listFlows(map[string]string{
+		"projectId": defaultProjectID,
+		"flowType":  "AUTHENTICATION",
+		"limit":     "100",
+		"filter":    url.QueryEscape(`ouId eq "` + childOU + `"`),
+	})
+
+	listed := false
+	for _, flow := range list.Flows {
+		if flow.ID == defaultAuthFlowID {
+			listed = true
+		}
+	}
+	suite.True(listed, "the default authentication flow shared with the unit is listed")
 }
 
 func (suite *FlowMgtAPITestSuite) TestCreateFlow_WithLayout() {

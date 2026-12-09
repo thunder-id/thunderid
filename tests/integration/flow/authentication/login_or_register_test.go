@@ -57,6 +57,7 @@ func buildLoginOrRegisterFlow(handle, parentOUID string) testutils.Flow {
 		Name:     "Login Or Register Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   handle,
+		OUID:     parentOUID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_email"},
 			{

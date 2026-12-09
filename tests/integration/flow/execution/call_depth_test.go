@@ -47,13 +47,17 @@ func (ts *CallDepthTestSuite) SetupSuite() {
 	ts.ouID = ouID
 
 	// The tail is a plain authentication flow that calls nothing.
-	tailID, err := testutils.CreateFlow(ts.buildLeafFlow())
+	leaf := ts.buildLeafFlow()
+	leaf.OUID = ts.ouID
+	tailID, err := testutils.CreateFlow(leaf)
 	ts.Require().NoError(err, "Failed to create leaf flow")
 	ts.flowIDs = append(ts.flowIDs, tailID)
 
 	next := tailID
 	for i := 0; i < callChainLength; i++ {
-		flowID, err := testutils.CreateFlow(ts.buildCallingFlow(i, next))
+		link := ts.buildCallingFlow(i, next)
+		link.OUID = ts.ouID
+		flowID, err := testutils.CreateFlow(link)
 		ts.Require().NoError(err, "Failed to create calling flow %d", i)
 		ts.flowIDs = append(ts.flowIDs, flowID)
 		next = flowID

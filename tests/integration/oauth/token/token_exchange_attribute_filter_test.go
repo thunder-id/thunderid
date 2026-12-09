@@ -123,6 +123,7 @@ func (ts *TokenExchangeAttributeFilterTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
+	teAttrFilterAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(teAttrFilterAuthFlow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID

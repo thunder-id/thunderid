@@ -144,6 +144,7 @@ func (ts *PermissionConsentFlowTestSuite) SetupSuite() {
 		Name:     "Permission Consent Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_permission_consent_test",
+		OUID:     ouID,
 		Nodes:    permissionConsentFlowNodes(),
 	})
 	ts.Require().NoError(err, "Failed to create permission consent test flow")

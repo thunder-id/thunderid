@@ -165,6 +165,7 @@ func (ts *InvalidScopeTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.entityTypeID = schemaID
 
+	invalidScopeTestAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(invalidScopeTestAuthFlow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.authFlowID = flowID

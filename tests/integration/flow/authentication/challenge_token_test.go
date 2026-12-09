@@ -144,6 +144,7 @@ func (ts *ChallengeTokenTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ctTokenEntityTypeID = schemaID
 
+	ctTokenTestFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(ctTokenTestFlow)
 	ts.Require().NoError(err, "Failed to create challenge token test flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

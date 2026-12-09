@@ -332,13 +332,16 @@ func (ts *SMSRegistrationFlowTestSuite) SetupSuite() {
 	smsRegistrationFlow.Nodes = smsNodes
 
 	// Create the SMS registration flow
+	smsRegistrationFlow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(smsRegistrationFlow)
 	ts.Require().NoError(err, "Failed to create SMS registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	smsRegTestApp.RegistrationFlowID = flowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("sms-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("sms-registration-isolated-auth")
+	isolatedAuthFlow.OUID = ts.testOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	smsRegTestApp.AuthFlowID = isolatedAuthID

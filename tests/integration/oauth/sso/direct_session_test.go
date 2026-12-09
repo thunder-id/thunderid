@@ -26,6 +26,7 @@ func (ts *SSOLogoutTestSuite) createDirectSessionApp(name, logoutURI string, ext
 	flow := noSessionAuthFlow
 	flow.Name = "SSO Direct Session Flow " + name
 	flow.Handle = "auth_flow_sso_direct_" + name
+	flow.OUID = testOUID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "failed to create the direct session flow")
 	ts.T().Cleanup(func() {

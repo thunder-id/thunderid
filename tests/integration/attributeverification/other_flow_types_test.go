@@ -43,7 +43,7 @@ func (ts *OtherFlowTypesTestSuite) SetupSuite() {
 	t := ts.T()
 	ts.fixture = newVerificationFixture(t, "other_types")
 
-	ts.authFlowID = createFlow(t, testutils.Flow{
+	ts.authFlowID = createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Other Types Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-other-types-sign-in-" + ts.fixture.suffix,
@@ -77,7 +77,7 @@ func (ts *OtherFlowTypesTestSuite) createApp(name string, app testutils.Applicat
 func (ts *OtherFlowTypesTestSuite) recoveryApp(name string, nodes []map[string]interface{}) string {
 	ts.T().Helper()
 
-	flowID := createFlow(ts.T(), testutils.Flow{Name: "Attribute Verification Recovery " + name,
+	flowID := createFlowIn(ts.T(), ts.fixture.ouID, testutils.Flow{Name: "Attribute Verification Recovery " + name,
 		FlowType: "RECOVERY", Handle: "verification-recovery-" + name + "-" + ts.fixture.suffix, Nodes: nodes})
 	return ts.createApp("recovery_"+name, testutils.Application{IsRecoveryFlowEnabled: true,
 		RecoveryFlowID: flowID})
@@ -88,7 +88,7 @@ func (ts *OtherFlowTypesTestSuite) recoveryApp(name string, nodes []map[string]i
 func (ts *OtherFlowTypesTestSuite) registrationApp(name string, nodes []map[string]interface{}) string {
 	ts.T().Helper()
 
-	flowID := createFlow(ts.T(), testutils.Flow{Name: "Attribute Verification Registration " + name,
+	flowID := createFlowIn(ts.T(), ts.fixture.ouID, testutils.Flow{Name: "Attribute Verification Registration " + name,
 		FlowType: "REGISTRATION", Handle: "verification-registration-" + name + "-" + ts.fixture.suffix,
 		Nodes: nodes})
 	return ts.createApp("registration_"+name, testutils.Application{IsRegistrationFlowEnabled: true,
@@ -438,7 +438,7 @@ func (ts *OtherFlowTypesTestSuite) TestPreparationInFlowsWithoutAUserIsRefused()
 
 	ts.Run("sign-in", func() {
 		ts.fixture.smtp.ClearEmails()
-		flowID := createFlow(ts.T(), testutils.Flow{Name: "Attribute Verification Sign-in Preparation",
+		flowID := createFlowIn(ts.T(), ts.fixture.ouID, testutils.Flow{Name: "Attribute Verification Sign-in Preparation",
 			FlowType: "AUTHENTICATION", Handle: "verification-sign-in-prepare-" + ts.fixture.suffix,
 			Nodes: linearNodes(append(append([]map[string]interface{}{
 				taskNode("credentials_auth", "CredentialsAuthExecutor", "")}, verification()...),
@@ -455,7 +455,7 @@ func (ts *OtherFlowTypesTestSuite) TestPreparationInFlowsWithoutAUserIsRefused()
 
 	ts.Run("sign-out", func() {
 		ts.fixture.smtp.ClearEmails()
-		flowID := createFlow(ts.T(), testutils.Flow{Name: "Attribute Verification Sign-out Preparation",
+		flowID := createFlowIn(ts.T(), ts.fixture.ouID, testutils.Flow{Name: "Attribute Verification Sign-out Preparation",
 			FlowType: "SIGNOUT", Handle: "verification-sign-out-prepare-" + ts.fixture.suffix,
 			Nodes: linearNodes(verification()...)})
 		appID := ts.createApp("sign_out", testutils.Application{SignOutFlowID: flowID})

@@ -120,6 +120,7 @@ func (ts *AuthorizationCodeRevocationTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.entityTypeID = entityTypeID
 
+	codeRevocationAuthFlow.OUID = ts.ouID
 	authFlowID, err := testutils.CreateFlow(codeRevocationAuthFlow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.authFlowID = authFlowID

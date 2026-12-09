@@ -222,11 +222,13 @@ func (ts *CredentialsAuthFlowTestSuite) SetupSuite() {
 	entityTypeID = schemaID
 
 	// Create flows
+	credentialsAuthTestFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(credentialsAuthTestFlow)
 	ts.Require().NoError(err, "Failed to create basic auth test flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	testApp.AuthFlowID = flowID
 
+	credentialsAuthWithoutPromptFlow.OUID = ts.ouID
 	withoutPromptFlow, err := testutils.CreateFlow(credentialsAuthWithoutPromptFlow)
 	ts.Require().NoError(err, "Failed to create basic auth without prompt flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, withoutPromptFlow)

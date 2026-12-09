@@ -115,6 +115,7 @@ func (ts *RefreshTokenAttributeFilterTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = schemaID
 
+	rtAttrFilterAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(rtAttrFilterAuthFlow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID

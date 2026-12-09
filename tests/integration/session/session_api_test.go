@@ -239,11 +239,14 @@ func (ts *SessionAPITestSuite) SetupSuite() {
 	ts.userTypeID, err = testutils.CreateUserType(testUserType)
 	ts.Require().NoError(err, "Failed to create the test user type")
 
-	ts.authFlowID, err = testutils.CreateFlow(ssoAuthFlow)
+	ssoFlow, directFlow, endFlow := ssoAuthFlow, directAuthFlow, signOutFlow
+	ssoFlow.OUID, directFlow.OUID, endFlow.OUID = ouID, ouID, ouID
+
+	ts.authFlowID, err = testutils.CreateFlow(ssoFlow)
 	ts.Require().NoError(err, "Failed to create the SSO sign-in flow")
-	ts.directFlowID, err = testutils.CreateFlow(directAuthFlow)
+	ts.directFlowID, err = testutils.CreateFlow(directFlow)
 	ts.Require().NoError(err, "Failed to create the sign-in flow without a session step")
-	ts.signOutFlowID, err = testutils.CreateFlow(signOutFlow)
+	ts.signOutFlowID, err = testutils.CreateFlow(endFlow)
 	ts.Require().NoError(err, "Failed to create the sign-out flow")
 
 	ts.applicationID = ts.createApplication(appName, clientID, clientSecret, ts.authFlowID,

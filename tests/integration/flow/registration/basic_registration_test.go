@@ -182,6 +182,7 @@ func (ts *BasicRegistrationFlowTestSuite) SetupSuite() {
 	ts.testUserTypeName = testUserType.Handle
 
 	// Create the registration flow
+	testRegFlow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(testRegFlow)
 	if err != nil {
 		ts.T().Fatalf("Failed to create suite registration flow: %v", err)
@@ -189,7 +190,9 @@ func (ts *BasicRegistrationFlowTestSuite) SetupSuite() {
 	ts.testFlowID = flowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("basic-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("basic-registration-isolated-auth")
+	isolatedAuthFlow.OUID = ts.testOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	if err != nil {
 		ts.T().Fatalf("Failed to create isolated auth flow: %v", err)
 	}
@@ -863,6 +866,7 @@ func (ts *BasicRegistrationFlowTestSuite) TestSchemaDriverInputs_OptionalAttrPro
 		},
 	}
 
+	optionalAttrFlow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(optionalAttrFlow)
 	ts.Require().NoError(err, "Failed to create optional attr flow")
 	defer func() {

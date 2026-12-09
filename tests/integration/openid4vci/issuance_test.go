@@ -127,6 +127,7 @@ func (ts *OpenID4VCITestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create user schema")
 	ts.userSchemaID = schemaID
 
+	vciAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(vciAuthFlow)
 	ts.Require().NoError(err, "create auth flow")
 	ts.authFlowID = flowID

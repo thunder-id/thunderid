@@ -297,13 +297,16 @@ func (ts *GoogleRegistrationGroupRoleTestSuite) SetupSuite() {
 	googleRegGroupRoleFlow.Nodes = nodes
 
 	// Create registration flow
+	googleRegGroupRoleFlow.OUID = googleRegGroupRoleTestOUID
 	flowID, err := testutils.CreateFlow(googleRegGroupRoleFlow)
 	ts.Require().NoError(err, "Failed to create registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	googleRegGroupRoleTestApp.RegistrationFlowID = flowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("google-registration-role-group-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("google-registration-role-group-isolated-auth")
+	isolatedAuthFlow.OUID = googleRegGroupRoleTestOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	googleRegGroupRoleTestApp.AuthFlowID = isolatedAuthID

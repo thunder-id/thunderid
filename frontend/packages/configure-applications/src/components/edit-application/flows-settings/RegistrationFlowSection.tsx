@@ -60,7 +60,10 @@ export default function RegistrationFlowSection({
   const routes = useApplicationRoutes();
   const {t} = useTranslation();
   const selectedFlowId = editedApp.registrationFlowId ?? application.registrationFlowId;
-  const {data: regFlowsData, isLoading: loadingRegFlows} = useGetFlows({flowType: FlowType.REGISTRATION});
+  const {data: regFlowsData, isLoading: loadingRegFlows} = useGetFlows({
+    flowType: FlowType.REGISTRATION,
+    ouId: application.ouId,
+  });
 
   const regFlowOptions = regFlowsData?.flows ?? [];
 

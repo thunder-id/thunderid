@@ -164,6 +164,7 @@ func (ts *PARTestSuite) SetupSuite() {
 	ts.entityTypeID = schemaID
 
 	// Create authentication flow.
+	testAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(testAuthFlow)
 	ts.Require().NoError(err, "Failed to create PAR test flow")
 	ts.authFlowID = flowID

@@ -536,11 +536,14 @@ func (ts *MultiOUSocialSignupTestSuite) SetupSuite() {
 	setNodeProperty(loginFlow, "github_auth", "idpId", githubIDPID)
 	setNodeProperty(loginFlow, "create_org", "parentOuId", rootOUID)
 	setNodeProperty(loginFlow, "resolve_ou", "parentOuId", rootOUID)
+	loginFlow.OUID = rootOUID
 	loginFlowID, err := testutils.CreateFlow(loginFlow)
 	ts.Require().NoError(err, "Failed to create login flow")
 	ts.loginFlowID = loginFlowID
 
-	sharedFlowID, err := testutils.CreateFlow(sharedSignUpLoginFlow(loginFlow))
+	sharedFlow := sharedSignUpLoginFlow(loginFlow)
+	sharedFlow.OUID = rootOUID
+	sharedFlowID, err := testutils.CreateFlow(sharedFlow)
 	ts.Require().NoError(err, "Failed to create the shared sign-up login flow")
 	ts.sharedFlowID = sharedFlowID
 
