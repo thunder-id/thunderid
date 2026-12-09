@@ -72,6 +72,7 @@ interface MockFlowComponent {
   eventType?: string;
   image?: string;
   action?: {ref?: string};
+  showErrorAbove?: boolean;
   components?: MockFlowComponent[];
 }
 
@@ -241,6 +242,72 @@ describe('SignInBox', () => {
 
     expect(screen.queryByText('Time allowed to complete the step has expired.')).not.toBeInTheDocument();
     expect(screen.getByText('Consent')).toBeInTheDocument();
+  });
+
+  // A long step, such as setting up an authenticator app, would push an error at the top out of sight
+  // while the user fills the form in, so its form asks for the error right above itself.
+  it('shows the error right above a form that asks for it, below the content before it', () => {
+    mockSignInRenderProps = createMockSignInRenderProps({
+      components: [
+        {id: 'text-1', type: 'TEXT', label: 'Set up your authenticator app', variant: 'H1'},
+        {
+          id: 'block-1',
+          type: 'BLOCK',
+          showErrorAbove: true,
+          components: [
+            {id: 'otp-1', type: 'OTP_INPUT', ref: 'totp', label: 'Authenticator code', required: true},
+            {id: 'submit-1', type: 'ACTION', eventType: 'SUBMIT', label: 'Continue', variant: 'PRIMARY'},
+          ],
+        },
+      ],
+      error: {message: 'Invalid code'},
+    });
+    render(<SignInBox />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Invalid code');
+    expect(
+      screen.getByText('Set up your authenticator app').compareDocumentPosition(alert) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(alert.compareDocumentPosition(screen.getByText('Continue')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('Invalid code')).toHaveLength(1);
+  });
+
+  it('shows the error at the top of a step whose form does not ask for it', () => {
+    mockSignInRenderProps = createMockSignInRenderProps({
+      components: [
+        {id: 'text-1', type: 'TEXT', label: 'Sign in', variant: 'H1'},
+        {
+          id: 'block-1',
+          type: 'BLOCK',
+          components: [
+            {id: 'otp-1', type: 'OTP_INPUT', ref: 'otp', label: 'Code', required: true},
+            {id: 'submit-1', type: 'ACTION', eventType: 'SUBMIT', label: 'Continue', variant: 'PRIMARY'},
+          ],
+        },
+      ],
+      error: {message: 'Invalid code'},
+    });
+    render(<SignInBox />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert.compareDocumentPosition(screen.getByText('Sign in')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByText('Invalid code')).toHaveLength(1);
+  });
+
+  it('shows the error at the top of a step that has no form', () => {
+    mockSignInRenderProps = createMockSignInRenderProps({
+      components: [{id: 'text-1', type: 'TEXT', label: 'Waiting for your wallet', variant: 'H1'}],
+      error: {message: 'The wallet did not answer'},
+    });
+    render(<SignInBox />);
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('The wallet did not answer');
+    expect(
+      alert.compareDocumentPosition(screen.getByText('Waiting for your wallet')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('renders TEXT component as heading', () => {

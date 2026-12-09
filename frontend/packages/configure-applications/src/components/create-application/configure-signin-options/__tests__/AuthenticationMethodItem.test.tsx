@@ -47,6 +47,13 @@ describe('AuthenticationMethodItem', () => {
       expect(screen.getByRole('switch')).toBeInTheDocument();
     });
 
+    // The name is shown beside the switch, not as its label, so a screen reader needs it on the switch itself.
+    it('should name the switch after the method', () => {
+      renderComponent();
+
+      expect(screen.getByRole('switch', {name: 'Test Auth Method'})).toBeInTheDocument();
+    });
+
     it('should not render a button for the label/icon area', () => {
       renderComponent();
 

@@ -51,7 +51,11 @@ export interface AutoWireMeta {
   reuse?: {
     stepRef: string;
     matchBy: 'executorName';
-    match: string;
+    /**
+     * The executor of the node to reuse. A list is tried in order, and the first executor present in the flow is
+     * reused: for example, an authorization step the flow may have, then the assertion step the widget bundles.
+     */
+    match: string | string[];
     /**
      * Companion steps to remove when the primary step is replaced by an existing node. This is used
      * for steps such as a prompt view associated with an executor.
@@ -150,7 +154,9 @@ const autoWireWidget = (
   (autoWire.reuse ?? []).forEach((rule) => {
     const dupId: string = resolve(rule.stepRef);
     const dupNode: Node | undefined = resultNodes.find((node: Node) => node.id === dupId);
-    const existing: Node | undefined = preExistingNodes.find((node: Node) => executorName(node) === rule.match);
+    const existing: Node | undefined = (Array.isArray(rule.match) ? rule.match : [rule.match])
+      .map((name: string) => preExistingNodes.find((node: Node) => executorName(node) === name))
+      .find((node: Node | undefined) => node !== undefined);
 
     if (dupNode && existing) {
       const companionIds: string[] = (rule.alsoDrop ?? []).map(resolve);

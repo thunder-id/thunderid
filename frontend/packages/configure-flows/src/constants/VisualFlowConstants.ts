@@ -76,6 +76,7 @@ class VisualFlowConstants {
     WidgetTypes.GithubFederation,
     WidgetTypes.EUDIWallet,
     WidgetTypes.PasskeyAuthentication,
+    WidgetTypes.TOTPAuthentication,
     WidgetTypes.Provisioning,
     WidgetTypes.AgentOwnerResolution,
     WidgetTypes.AgentDelegation,

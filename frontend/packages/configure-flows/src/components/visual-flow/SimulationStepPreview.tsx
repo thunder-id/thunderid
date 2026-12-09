@@ -56,6 +56,7 @@ import {
   withDerivedEventTypes,
   withDynamicFieldStandIns,
   withRichTextActionRefs,
+  previewStepData,
   type PreviewComponent,
 } from '../../utils/gatePreviewTransforms';
 import type {SimulationOption} from '../../utils/getSimulationOptions';
@@ -173,38 +174,45 @@ export default function SimulationStepPreview({node, simulation}: SimulationStep
     return containsConsent(components);
   }, [components]);
 
-  const gateAdditionalData = useMemo(
-    () =>
-      hasConsentInput
-        ? {
-            consentPrompt: {
-              purposes: [
-                {
-                  purposeId: 'preview_placeholder',
-                  type: 'attributes',
-                  essential: [
-                    {
-                      name: t(
-                        'flows:core.simulation.preview.consentEssentialPlaceholder',
-                        'Attributes requested by the application',
-                      ),
-                    },
-                  ],
-                  optional: [
-                    {
-                      name: t(
-                        'flows:core.simulation.preview.consentOptionalPlaceholder',
-                        'Optional attributes the user can toggle',
-                      ),
-                    },
-                  ],
-                },
-              ],
-            },
-          }
-        : undefined,
-    [hasConsentInput, t],
-  );
+  // Elements such as a QR code, a copyable text, a key-value list or a timer read their content from the step's
+  // data at runtime, so the preview hands them sample values for them to render.
+  const gateAdditionalData = useMemo(() => {
+    const sampleData = previewStepData(components, {
+      label: t('flows:core.simulation.preview.sampleLabel', 'Sample'),
+      value: t('flows:core.simulation.preview.sampleValue', 'Sample value'),
+    });
+    const consentData = hasConsentInput
+      ? {
+          consentPrompt: {
+            purposes: [
+              {
+                purposeId: 'preview_placeholder',
+                type: 'attributes',
+                essential: [
+                  {
+                    name: t(
+                      'flows:core.simulation.preview.consentEssentialPlaceholder',
+                      'Attributes requested by the application',
+                    ),
+                  },
+                ],
+                optional: [
+                  {
+                    name: t(
+                      'flows:core.simulation.preview.consentOptionalPlaceholder',
+                      'Optional attributes the user can toggle',
+                    ),
+                  },
+                ],
+              },
+            ],
+          },
+        }
+      : undefined;
+    const data = {...sampleData, ...consentData};
+
+    return Object.keys(data).length > 0 ? data : undefined;
+  }, [components, hasConsentInput, t]);
 
   // Themed mode: the selected application's meta placeholders (logo, name) and
   // i18n templates resolved into the step components, rendered by the real gate

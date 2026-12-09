@@ -24,7 +24,7 @@ export { expect } from "@playwright/test";
 export { routes, ConsoleRoutes };
 
 // Re-export page objects
-export { ConsoleSigninPage } from "../../pages/authentication";
+export { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
 export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";

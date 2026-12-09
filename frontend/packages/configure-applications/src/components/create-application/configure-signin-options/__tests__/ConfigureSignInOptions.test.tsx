@@ -72,6 +72,7 @@ const mockSetSelectedAuthFlow = vi.fn();
 const mockSetIntegrations = vi.fn();
 const mockSetIsEmailOtpMfaEnabled = vi.fn();
 const mockSetIsSmsOtpMfaEnabled = vi.fn();
+const mockSetIsTotpMfaEnabled = vi.fn();
 let mockSelectedAuthFlow: BasicFlowDefinition | null = null;
 vi.mock('@/hooks/useApplicationCreateContext', () => ({
   default: () => ({
@@ -80,6 +81,7 @@ vi.mock('@/hooks/useApplicationCreateContext', () => ({
     setIntegrations: mockSetIntegrations,
     setIsEmailOtpMfaEnabled: mockSetIsEmailOtpMfaEnabled,
     setIsSmsOtpMfaEnabled: mockSetIsSmsOtpMfaEnabled,
+    setIsTotpMfaEnabled: mockSetIsTotpMfaEnabled,
   }),
 }));
 

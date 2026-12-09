@@ -106,6 +106,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     integrations,
     isEmailOtpMfaEnabled,
     isSmsOtpMfaEnabled,
+    isTotpMfaEnabled,
     smsOtpSenderId,
     selectedAuthFlow,
     setSelectedAuthFlow,
@@ -310,6 +311,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
       hasEmailOtpMfa: isEmailOtpMfaEnabled,
       hasSmsOtpMfa: isSmsOtpMfaEnabled,
       smsOtpSenderId,
+      hasTotpMfa: isTotpMfaEnabled,
     });
 
     const screens = getFlowPromptComponentsSequence(generatedFlow) ?? [[]];
@@ -328,6 +330,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     relyingPartyName,
     isEmailOtpMfaEnabled,
     isSmsOtpMfaEnabled,
+    isTotpMfaEnabled,
     smsOtpSenderId,
     previewApplicationMeta,
     resolveAll,
@@ -355,11 +358,15 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
 
   // Which preview screen is shown. Reset to the first screen on every wizard-step change AND
   // whenever the preview's underlying source changes (a different flow selected, or the toggled
-  // integrations change) by adjusting state during render (React's recommended alternative to an
-  // effect for this) rather than committing a stale, now out-of-range index first.
+  // integrations or second factors change) by adjusting state during render (React's recommended
+  // alternative to an effect for this) rather than committing a stale, now out-of-range index first.
   const [previewStepIndex, setPreviewStepIndex] = useState(0);
   const [previewScreenStep, setPreviewScreenStep] = useState(currentStep);
-  const previewSourceKey = `${selectedAuthFlow?.id ?? ''}|${JSON.stringify(integrations)}`;
+  const previewSourceKey = `${selectedAuthFlow?.id ?? ''}|${JSON.stringify(integrations)}|${JSON.stringify([
+    isEmailOtpMfaEnabled,
+    isSmsOtpMfaEnabled,
+    isTotpMfaEnabled,
+  ])}`;
   const [previewScreenSourceKey, setPreviewScreenSourceKey] = useState(previewSourceKey);
   if (currentStep !== previewScreenStep || previewSourceKey !== previewScreenSourceKey) {
     setPreviewScreenStep(currentStep);
@@ -891,6 +898,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         hasEmailOtpMfa: isEmailOtpMfaEnabled,
         hasSmsOtpMfa: isSmsOtpMfaEnabled,
         smsOtpSenderId,
+        hasTotpMfa: isTotpMfaEnabled,
       };
 
       // The generated flow belongs to the same project or organization unit as the application. When the

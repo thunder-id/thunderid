@@ -124,7 +124,7 @@ function ResourcePanel({
         titleKey: 'flows:core.resourcePanel.widgets.title',
         titleFallback: 'Widgets',
         descriptionKey: 'flows:core.resourcePanel.widgets.description',
-        descriptionFallback: 'Ready-made blocks like social login, OTP, and passkey',
+        descriptionFallback: 'Ready-made blocks like social login, OTP, TOTP, and passkey',
         items: toResourcePanelItems(resources.widgets, 'widgets'),
       },
       {

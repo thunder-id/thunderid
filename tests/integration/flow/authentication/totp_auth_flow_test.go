@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +25,22 @@ const (
 	AuthenticatorTOTP = "TOTPAuthenticator"
 
 	totpPasswordFlow = "auth_flow_totp_test"
+
+	// totpTemplates is the flow builder's template catalog, so a test runs the template the Console ships.
+	totpTemplates    = "../../../../frontend/packages/configure-flows/src/data/templates.json"
+	totpTemplateType = "BASIC_TOTP_MFA"
+	// totpTemplatePasswordAction and totpTemplateNewQRCodeAction are actions of the template's prompts: its
+	// password form, and the one the setup screen sends by itself once its QR code expires.
+	totpTemplatePasswordAction  = "action_001"
+	totpTemplateNewQRCodeAction = "action_totp_new_qr"
+
+	// wizardTOTPFlow and wizardTOTPChoiceFlow are the flows the Console's application wizard builds with the
+	// authenticator app on, alone and beside Email OTP. The flow generator's tests write them, so a test signs in
+	// through the flow the wizard creates.
+	wizardTOTPFlow       = "testdata/wizard-totp-flow.json"
+	wizardTOTPChoiceFlow = "testdata/wizard-totp-email-choice-flow.json"
+	// wizardPasswordAction is the action of the wizard flow's password form.
+	wizardPasswordAction = "action_basic"
 
 	// The user declared in resources/declarative_resources/users/user-declarative-1.yaml, of the default person
 	// user type, in the declarative organization unit its application must belong to for sign-in to find it.
@@ -47,6 +64,7 @@ var (
 		Schema: map[string]interface{}{
 			"username": map[string]interface{}{"type": "string"},
 			"password": map[string]interface{}{"type": "string", "credential": true},
+			"email":    map[string]interface{}{"type": "string"},
 		},
 	}
 )
@@ -145,6 +163,11 @@ type TOTPAuthFlowTestSuite struct {
 	verifyOnlyAppID   string
 	registerOnlyAppID string
 	declarativeAppID  string
+	templateAppID     string
+	wizardAppID       string
+	wizardChoiceAppID string
+	smtp              *testutils.MockSMTPServer
+	emailSenderID     string
 	userSequence      int
 }
 
@@ -178,6 +201,19 @@ func (ts *TOTPAuthFlowTestSuite) SetupSuite() {
 	ts.declarativeAppID = ts.createApp(totpAfterPasswordFlow("auth_flow_totp_declarative_test"),
 		"TOTP Declarative User Test Application", "totp_declarative_test_client", declarativeOUID,
 		declarativeUserType)
+	ts.templateAppID = ts.createApp(ts.shippedTemplateFlow(), "TOTP Template Test Application",
+		"totp_template_test_client", totpTestOU.ID, totpUserType.Handle)
+
+	ts.smtp = testutils.NewMockSMTPServer(0)
+	ts.Require().NoError(ts.smtp.Start(), "Failed to start the mock SMTP server")
+	ts.emailSenderID, err = testutils.CreateSMTPEmailProvider("TOTP Auth Flow Test Provider", "localhost",
+		ts.smtp.GetPort(), "noreply@thunderid.test")
+	ts.Require().NoError(err, "Failed to create the SMTP email provider")
+	ts.wizardAppID = ts.createApp(ts.wizardFlow(wizardTOTPFlow, "auth_flow_totp_wizard_test"),
+		"TOTP Wizard Test Application", "totp_wizard_test_client", totpTestOU.ID, totpUserType.Handle)
+	ts.wizardChoiceAppID = ts.createApp(ts.wizardFlow(wizardTOTPChoiceFlow, "auth_flow_totp_wizard_choice_test"),
+		"TOTP Wizard Choice Test Application", "totp_wizard_choice_test_client", totpTestOU.ID,
+		totpUserType.Handle)
 }
 
 func (ts *TOTPAuthFlowTestSuite) TearDownSuite() {
@@ -185,7 +221,7 @@ func (ts *TOTPAuthFlowTestSuite) TearDownSuite() {
 		ts.T().Logf("Failed to cleanup users during teardown: %v", err)
 	}
 	for _, appID := range []string{ts.appID, ts.identifyAppID, ts.verifyOnlyAppID, ts.registerOnlyAppID,
-		ts.declarativeAppID} {
+		ts.declarativeAppID, ts.templateAppID, ts.wizardAppID, ts.wizardChoiceAppID} {
 		if appID == "" {
 			continue
 		}
@@ -196,6 +232,16 @@ func (ts *TOTPAuthFlowTestSuite) TearDownSuite() {
 	for _, flowID := range ts.config.CreatedFlowIDs {
 		if err := testutils.DeleteFlow(flowID); err != nil {
 			ts.T().Logf("Failed to delete flow %s during teardown: %v", flowID, err)
+		}
+	}
+	if ts.emailSenderID != "" {
+		if err := testutils.DeleteNotificationSender(ts.emailSenderID); err != nil {
+			ts.T().Logf("Failed to delete the email sender during teardown: %v", err)
+		}
+	}
+	if ts.smtp != nil {
+		if err := ts.smtp.Stop(); err != nil {
+			ts.T().Logf("Failed to stop the mock SMTP server during teardown: %v", err)
 		}
 	}
 	if ts.entityTypeID != "" {
@@ -241,10 +287,12 @@ func (ts *TOTPAuthFlowTestSuite) newUser() (string, string, string) {
 	ts.userSequence++
 	username := common.GenerateUniqueUsername(fmt.Sprintf("totpuser%d", ts.userSequence))
 	password := "Totp-Test-Password-1!"
+	attributes := fmt.Sprintf(`{"username": %q, "password": %q, "email": %q}`, username, password,
+		username+"@thunderid.test")
 	userIDs, err := testutils.CreateMultipleUsers(testutils.User{
 		OUID:       totpTestOU.ID,
 		Type:       totpUserType.Handle,
-		Attributes: json.RawMessage(fmt.Sprintf(`{"username": %q, "password": %q}`, username, password)),
+		Attributes: json.RawMessage(attributes),
 	})
 	ts.Require().NoError(err, "Failed to create test user")
 	ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, userIDs...)
@@ -254,16 +302,16 @@ func (ts *TOTPAuthFlowTestSuite) newUser() (string, string, string) {
 // passPassword starts a sign-in and passes the password, returning the authenticator app prompt: the code
 // prompt for a user who has an app, and the enrollment prompt for one who has none.
 func (ts *TOTPAuthFlowTestSuite) passPassword(username, password string) *common.FlowStep {
-	return ts.passPasswordAt(ts.appID, username, password)
+	return ts.passPasswordAt(ts.appID, "action_credentials", username, password)
 }
 
-// passPasswordAt starts a sign-in with the application and passes the password, returning the prompt for a code.
-func (ts *TOTPAuthFlowTestSuite) passPasswordAt(appID, username, password string) *common.FlowStep {
+// passPasswordAt starts a sign-in to the application and passes the password through the given action.
+func (ts *TOTPAuthFlowTestSuite) passPasswordAt(appID, action, username, password string) *common.FlowStep {
 	step, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
 	ts.Require().NoError(err, "Failed to initiate authentication flow")
 
 	step, err = common.CompleteFlow(step.ExecutionID,
-		map[string]string{"username": username, "password": password}, "action_credentials", step.ChallengeToken)
+		map[string]string{"username": username, "password": password}, action, step.ChallengeToken)
 	ts.Require().NoError(err, "Failed to submit the password")
 	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "The password must pass and prompt for a code: %+v", step)
 	ts.Require().True(common.HasInput(step.Data.Inputs, "totp"), "The step must ask for a code: %+v", step)
@@ -372,6 +420,211 @@ func (ts *TOTPAuthFlowTestSuite) unusedCode(setupKey, used string, offset int) s
 	code, err := testutils.UnusedTOTPCode(setupKey, used, offset)
 	ts.Require().NoError(err)
 	return code
+}
+
+// shippedTemplateFlow reads the Password + TOTP template from the flow builder's catalog.
+func (ts *TOTPAuthFlowTestSuite) shippedTemplateFlow() testutils.Flow {
+	raw, err := os.ReadFile(totpTemplates)
+	ts.Require().NoError(err, "Failed to read the flow builder templates")
+	var templates []struct {
+		Type     string `json:"type"`
+		FlowType string `json:"flowType"`
+		Config   struct {
+			Name   string                   `json:"name"`
+			Handle string                   `json:"handle"`
+			Nodes  []map[string]interface{} `json:"nodes"`
+		} `json:"config"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &templates))
+	for _, template := range templates {
+		if template.Type == totpTemplateType && template.FlowType == "AUTHENTICATION" {
+			return testutils.Flow{Name: template.Config.Name, FlowType: "AUTHENTICATION",
+				Handle: template.Config.Handle, Nodes: template.Config.Nodes}
+		}
+	}
+	ts.FailNow("The flow builder has no " + totpTemplateType + " sign-in template")
+	return testutils.Flow{}
+}
+
+// wizardFlow reads a flow the application wizard builds. The wizard leaves its email steps to the deployment's
+// default sender; the test names its own mock sender instead, so it changes no server configuration other
+// suites read.
+func (ts *TOTPAuthFlowTestSuite) wizardFlow(file, handle string) testutils.Flow {
+	raw, err := os.ReadFile(file)
+	ts.Require().NoError(err, "Failed to read the wizard flow %s", file)
+	var nodes []map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(raw, &nodes))
+	for _, node := range nodes {
+		if executor, ok := node["executor"].(map[string]interface{}); ok && executor["name"] == "EmailExecutor" {
+			properties, _ := node["properties"].(map[string]interface{})
+			if properties == nil {
+				properties = map[string]interface{}{}
+			}
+			properties["senderId"] = ts.emailSenderID
+			node["properties"] = properties
+		}
+	}
+	return testutils.Flow{Name: "TOTP Wizard Flow Test " + handle, FlowType: "AUTHENTICATION", Handle: handle,
+		Nodes: nodes}
+}
+
+// awaitEmailCode waits for the code emailed to the user and returns it.
+func (ts *TOTPAuthFlowTestSuite) awaitEmailCode(username string) string {
+	var email *testutils.EmailMessage
+	ts.Require().Eventually(func() bool {
+		email = ts.smtp.GetLastEmail()
+		return email != nil
+	}, 10*time.Second, 50*time.Millisecond, "No email arrived for %s", username)
+	ts.Require().Equal([]string{username + "@thunderid.test"}, email.To, "The code must go to the user's email")
+	code := email.ExtractOTP()
+	ts.Require().NotEmpty(code, "The email must carry a code")
+	return code
+}
+
+// submitAt submits the inputs through the named action of the prompt the step shows.
+func (ts *TOTPAuthFlowTestSuite) submitAt(step *common.FlowStep, action string,
+	inputs map[string]string) *common.FlowStep {
+	next, err := common.CompleteFlow(step.ExecutionID, inputs, action, step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit %s", action)
+	return next
+}
+
+// The template the Console ships: the server accepts it, a user without an app sets one up and signs in, and
+// later signs in with a code alone. The setup screen's automatic request for a new QR code, sent before the
+// QR code has expired, shows the same QR code again.
+func (ts *TOTPAuthFlowTestSuite) TestTheShippedTemplateSetsUpAnAppAndSignsIn() {
+	_, username, password := ts.newUser()
+	testutils.AwaitTOTPStepMargin()
+
+	step := ts.passPasswordAt(ts.templateAppID, totpTemplatePasswordAction, username, password)
+	setupKey, _ := ts.requireEnrollmentPrompt(step)
+	ts.Require().Nil(step.Error, "The QR code must be shown without an error")
+
+	again := ts.submitAt(step, totpTemplateNewQRCodeAction, map[string]string{})
+	ts.Require().Equal("INCOMPLETE", again.FlowStatus, "The setup screen must be shown again: %+v", again)
+	ts.Nil(again.Error, "A QR code that has not expired is shown again without an error")
+	ts.Equal(setupKey, again.Data.AdditionalData["totpSecret"], "A QR code that has not expired is kept")
+
+	enrollmentCode := ts.code(setupKey, 0)
+	ts.requireSignedIn(ts.submitAt(again, testutils.TOTPEnrollAction, map[string]string{"totp": enrollmentCode}))
+
+	codePrompt := ts.passPasswordAt(ts.templateAppID, totpTemplatePasswordAction, username, password)
+	ts.requireCodePrompt(codePrompt)
+	ts.Contains(codePrompt.Data.AdditionalData, "totpEntry", "The template's code screen lists the app entry")
+	ts.requireSignedIn(ts.submitCode(codePrompt, ts.unusedCode(setupKey, enrollmentCode, 0)))
+}
+
+// The flow the application wizard builds with only the authenticator app: a user without an app sets one up
+// after the password, and later signs in with a code.
+func (ts *TOTPAuthFlowTestSuite) TestTheWizardFlowSetsUpAnAppAndSignsIn() {
+	_, username, password := ts.newUser()
+	testutils.AwaitTOTPStepMargin()
+
+	step := ts.passPasswordAt(ts.wizardAppID, wizardPasswordAction, username, password)
+	setupKey, _ := ts.requireEnrollmentPrompt(step)
+	enrollmentCode := ts.code(setupKey, 0)
+	ts.requireSignedIn(ts.submitAt(step, testutils.TOTPEnrollAction, map[string]string{"totp": enrollmentCode}))
+
+	codePrompt := ts.passPasswordAt(ts.wizardAppID, wizardPasswordAction, username, password)
+	ts.requireCodePrompt(codePrompt)
+	ts.requireSignedIn(ts.submitCode(codePrompt, ts.unusedCode(setupKey, enrollmentCode, 0)))
+}
+
+// The flow the application wizard builds with the authenticator app beside Email OTP. A user without an app who
+// picks the authenticator app passes the email code before seeing a QR code, so the choice cannot skip that
+// factor. Once set up, picking the authenticator app asks for a code and sends no email.
+func (ts *TOTPAuthFlowTestSuite) TestTheWizardChoiceSetsUpAnAppOnlyAfterTheEmailCode() {
+	_, username, password := ts.newUser()
+	ts.smtp.ClearEmails()
+
+	emailPrompt := ts.passSetupGuard(ts.wizardChoice(username, password))
+	ts.Require().Equal("INCOMPLETE", emailPrompt.FlowStatus, "The email code must be asked for: %+v", emailPrompt)
+	ts.Require().True(common.HasInput(emailPrompt.Data.Inputs, "otp"), "The step must ask for the email code")
+	ts.Require().NotContains(emailPrompt.Data.AdditionalData, "totpUri",
+		"No QR code may be shown before the email code passes")
+	ts.Require().NotContains(emailPrompt.Data.AdditionalData, "totpSecret",
+		"No setup key may be shown before the email code passes")
+
+	testutils.AwaitTOTPStepMargin()
+	setup := ts.submitAt(emailPrompt, "action_mfa_verify_totp_setup",
+		map[string]string{"otp": ts.awaitEmailCode(username)})
+	ts.Require().Equal("INCOMPLETE", setup.FlowStatus, "The setup must follow the email code: %+v", setup)
+	ts.Require().Equal("action_totp_enroll_totp", setup.Data.Actions[0].Ref, "The setup prompt must be shown")
+	setupKey := setup.Data.AdditionalData["totpSecret"]
+	ts.Require().NotEmpty(setupKey, "The setup prompt must carry the setup key")
+
+	enrollmentCode := ts.code(setupKey, 0)
+	signedIn := ts.submitAt(setup, "action_totp_enroll_totp", map[string]string{"totp": enrollmentCode})
+	ts.requireAssurance(signedIn, AuthenticatorCredentials, AuthenticatorOTP, AuthenticatorTOTP)
+
+	ts.smtp.ClearEmails()
+	codePrompt := ts.submitAt(ts.wizardChoice(username, password), "action_mfa_choose_totp", map[string]string{})
+	ts.Require().Equal("INCOMPLETE", codePrompt.FlowStatus, "The code prompt must be shown: %+v", codePrompt)
+	ts.Require().Equal("action_totp_totp", codePrompt.Data.Actions[0].Ref, "A user with an app is asked for a code")
+	ts.Require().NotContains(codePrompt.Data.AdditionalData, "totpUri", "A user with an app is not shown a QR code")
+	signedIn = ts.submitAt(codePrompt, "action_totp_totp",
+		map[string]string{"totp": ts.unusedCode(setupKey, enrollmentCode, 0)})
+	ts.requireAssurance(signedIn, AuthenticatorCredentials, AuthenticatorTOTP)
+	ts.Nil(ts.smtp.GetLastEmail(), "A user with an app who picks it is sent no email")
+}
+
+// A user without an app who picks the authenticator app and cannot pass the email code is never shown a QR code,
+// as an attacker holding only the password would be.
+func (ts *TOTPAuthFlowTestSuite) TestTheWizardChoiceShowsNoQRCodeForAWrongEmailCode() {
+	_, username, password := ts.newUser()
+	ts.smtp.ClearEmails()
+
+	emailPrompt := ts.passSetupGuard(ts.wizardChoice(username, password))
+	ts.Require().True(common.HasInput(emailPrompt.Data.Inputs, "otp"), "The step must ask for the email code")
+	sent := ts.awaitEmailCode(username)
+	wrong := "000000"
+	if sent == wrong {
+		wrong = "111111"
+	}
+
+	refused := ts.submitAt(emailPrompt, "action_mfa_verify_totp_setup", map[string]string{"otp": wrong})
+	ts.NotEqual("COMPLETE", refused.FlowStatus, "A wrong email code must not sign in: %+v", refused)
+	ts.NotContains(refused.Data.AdditionalData, "totpUri", "A wrong email code must not lead to a QR code")
+	ts.NotContains(refused.Data.AdditionalData, "totpSecret", "A wrong email code must not lead to a setup key")
+	ts.Empty(refused.Assertion, "A wrong email code must not sign in")
+}
+
+// wizardChoice starts a sign-in to the wizard's choice application and passes the password, returning the
+// screen that asks which second factor to use.
+func (ts *TOTPAuthFlowTestSuite) wizardChoice(username, password string) *common.FlowStep {
+	step, err := common.InitiateAuthenticationFlow(ts.wizardChoiceAppID, false, nil, "")
+	ts.Require().NoError(err, "Failed to initiate authentication flow")
+	step = ts.submitAt(step, wizardPasswordAction, map[string]string{"username": username, "password": password})
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "The password must pass: %+v", step)
+	refs := make([]string, 0, len(step.Data.Actions))
+	for _, action := range step.Data.Actions {
+		refs = append(refs, action.Ref)
+	}
+	ts.Require().ElementsMatch([]string{"action_mfa_choose_totp", "action_mfa_choose_email"}, refs,
+		"The choice of second factor must be shown")
+	return step
+}
+
+// passSetupGuard picks the authenticator app at the choice for a user who has none, checks the screen that says
+// another code comes first shows no QR code, and continues past it to the email code prompt.
+func (ts *TOTPAuthFlowTestSuite) passSetupGuard(choice *common.FlowStep) *common.FlowStep {
+	guard := ts.submitAt(choice, "action_mfa_choose_totp", map[string]string{})
+	ts.Require().Equal("INCOMPLETE", guard.FlowStatus, "A user without an app must be told why: %+v", guard)
+	ts.Require().Len(guard.Data.Actions, 1, "The screen must offer one action: %+v", guard)
+	ts.Require().Equal("action_totp_setup_guard_totp", guard.Data.Actions[0].Ref)
+	ts.Require().NotContains(guard.Data.AdditionalData, "totpUri", "No QR code may be shown before the email code")
+	ts.Require().NotContains(guard.Data.AdditionalData, "totpSecret", "No setup key may be shown before the email code")
+	return ts.submitAt(guard, "action_totp_setup_guard_totp", map[string]string{})
+}
+
+// requireAssurance checks the step completed with the given authenticators, in order.
+func (ts *TOTPAuthFlowTestSuite) requireAssurance(step *common.FlowStep, authenticators ...string) {
+	ts.Require().Equal("COMPLETE", step.FlowStatus, "The sign-in must complete: %+v", step)
+	claims, err := testutils.DecodeJWT(step.Assertion)
+	ts.Require().NoError(err)
+	ts.Require().NoError(testutils.ValidateAssurance(claims, testutils.AssuranceExpectation{
+		AAL: "AAL2", IAL: "IAL1", ExpectedAuthenticators: authenticators,
+	}))
 }
 
 func (ts *TOTPAuthFlowTestSuite) TestAUserWithoutTheAppSetsItUpAndSignsIn() {
@@ -686,7 +939,7 @@ func (ts *TOTPAuthFlowTestSuite) TestAnIdentifiedUserCannotSignInWithACodeAlone(
 func (ts *TOTPAuthFlowTestSuite) TestAVerifyStepRefusesAUserWithoutTheApp() {
 	_, username, password := ts.newUser()
 
-	step := ts.passPasswordAt(ts.verifyOnlyAppID, username, password)
+	step := ts.passPasswordAt(ts.verifyOnlyAppID, "action_credentials", username, password)
 	ts.Require().Equal(testutils.TOTPCodeAction, step.Data.Actions[0].Ref, "The code prompt must be shown")
 	step = ts.submitCode(step, "123456")
 
@@ -702,7 +955,7 @@ func (ts *TOTPAuthFlowTestSuite) TestAVerifyStepRefusesAUserWithoutTheApp() {
 func (ts *TOTPAuthFlowTestSuite) TestARegisterStepWithoutAPendingEnrollmentStartsOne() {
 	_, username, password := ts.newUser()
 
-	step := ts.passPasswordAt(ts.registerOnlyAppID, username, password)
+	step := ts.passPasswordAt(ts.registerOnlyAppID, "action_credentials", username, password)
 	setupKey, _ := ts.requireEnrollmentPrompt(step)
 	testutils.AwaitTOTPStepMargin()
 	ts.requireSignedIn(ts.submitCode(step, ts.code(setupKey, 0)))

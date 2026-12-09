@@ -163,8 +163,8 @@ function lockedSomeMethodsHint(category: LifecycleCategory, t: TFunction): strin
 }
 
 /**
- * The name of a locked sign-in method. Only stored credential and one-time password locks form; any other
- * value is shown as sent.
+ * The name of a locked sign-in method. Only stored credential, one-time password and authenticator app locks
+ * form; any other value is shown as sent.
  */
 function methodName(method: string, t: TFunction): string {
   switch (method) {
@@ -172,6 +172,8 @@ function methodName(method: string, t: TFunction): string {
       return t('common:accountStatus.method.credential', 'Password or other stored credential');
     case 'otp':
       return t('common:accountStatus.method.otp', 'One-time password');
+    case 'totp':
+      return t('common:accountStatus.method.totp', 'Authenticator app');
     default:
       return method;
   }

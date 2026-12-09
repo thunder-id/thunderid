@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
-import {screen, cleanup, fireEvent} from '@testing-library/react';
+import {act, screen, cleanup, fireEvent} from '@testing-library/react';
 import {ThemeProvider, type EmbeddedFlowComponent} from '@thunderid/react';
 import i18next from 'i18next';
 import {I18nextProvider, initReactI18next} from 'react-i18next';
@@ -137,7 +137,180 @@ describe('FlowComponentRenderer — COPYABLE_TEXT routing', () => {
       />,
     );
 
-    expect(screen.getByRole('link', {name: 'Open wallet on this device'})).toBeTruthy();
+    // Without a label of its own, the button names a wallet, its first use.
+    expect(screen.getByRole('link', {name: 'display.qr_code.open_wallet'})).toBeTruthy();
+  });
+
+  // Each flow names the app its QR code opens, such as an authenticator app.
+  it('labels the QR_CODE button with the component label', () => {
+    const component = {
+      id: 'qr-label',
+      type: 'QR_CODE',
+      source: 'totpUri',
+      label: 'Open in authenticator app',
+    } as unknown as EmbeddedFlowComponent;
+
+    renderWithProviders(
+      <FlowComponentRenderer
+        component={component}
+        index={0}
+        values={{}}
+        isLoading={false}
+        resolve={identity}
+        onInputChange={noop}
+        onSubmit={noop}
+        additionalData={{totpUri: 'otpauth://totp/Acme:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme'}}
+      />,
+    );
+
+    expect(screen.getByRole('link', {name: 'Open in authenticator app'})).toHaveAttribute(
+      'href',
+      'otpauth://totp/Acme:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme',
+    );
+    expect(screen.queryByRole('link', {name: 'Open wallet on this device'})).toBeNull();
+  });
+
+  // Scanners find a code by the light border around it, so a code drawn on a dark page needs its own.
+  // A timer can count down the seconds a step publishes, such as how long an authenticator app QR code lasts.
+  it('counts a TIMER down from the seconds under its source key', () => {
+    const component = {
+      id: 'timer-source',
+      type: 'TIMER',
+      source: 'totpExpiresIn',
+      label: 'This QR code expires in {time}',
+    } as unknown as EmbeddedFlowComponent;
+
+    renderWithProviders(
+      <FlowComponentRenderer
+        component={component}
+        index={0}
+        values={{}}
+        isLoading={false}
+        resolve={identity}
+        onInputChange={noop}
+        onSubmit={noop}
+        additionalData={{totpExpiresIn: '272', stepTimeout: String(Date.now() + 10_000)}}
+      />,
+    );
+
+    expect(screen.getByText(/^This QR code expires in 0?4:3[12]$/)).toBeTruthy();
+  });
+
+  // Once an authenticator app QR code expires, the timer says so and asks for a new one by itself. The action
+  // carries no inputs, so a half-typed code is not submitted with it.
+  const qrTimer = {
+    id: 'timer-qr',
+    type: 'TIMER',
+    source: 'totpExpiresIn',
+    label: 'This QR code expires in {time}',
+    expiredLabel: 'This QR code has expired. Getting a new one',
+    components: [{id: 'action_new_qr', type: 'RESEND', eventType: 'SUBMIT'}],
+  } as unknown as EmbeddedFlowComponent;
+
+  const renderQrTimer = (onSubmit: () => void, additionalData: Record<string, unknown>) => {
+    const ui = (data: Record<string, unknown>) => (
+      <FlowComponentRenderer
+        component={qrTimer}
+        index={0}
+        values={{totp: '123'}}
+        isLoading={false}
+        resolve={identity}
+        onInputChange={noop}
+        onSubmit={onSubmit}
+        additionalData={data}
+      />
+    );
+    const result = renderWithProviders(ui(additionalData));
+
+    return (data: Record<string, unknown>) => result.rerender(ui(data));
+  };
+
+  it('sends the action nested in a TIMER by itself once it runs out', () => {
+    const onSubmit = vi.fn();
+    vi.useFakeTimers();
+    renderQrTimer(onSubmit, {totpExpiresIn: '1'});
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    vi.useRealTimers();
+
+    expect(screen.getByText('This QR code has expired. Getting a new one')).toBeTruthy();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({id: 'action_new_qr'}), {});
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('holds back the action nested in a TIMER while time is left', () => {
+    const onSubmit = vi.fn();
+    renderQrTimer(onSubmit, {totpExpiresIn: '120'});
+
+    expect(screen.getByText(/^This QR code expires in/)).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  // A new QR code lasts as long as the one before it, so the new response restarts the countdown even though
+  // its duration is the same, and its expiry is reported again.
+  it('restarts a TIMER for a new response with the same duration', () => {
+    const onSubmit = vi.fn();
+    vi.useFakeTimers();
+    const rerender = renderQrTimer(onSubmit, {totpExpiresIn: '1'});
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    rerender({totpExpiresIn: '1'});
+    expect(screen.getByText(/^This QR code expires in/)).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    vi.useRealTimers();
+
+    expect(onSubmit).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a TIMER without a source down to the step expiry', () => {
+    const component = {id: 'timer-step', type: 'TIMER', label: 'Expires in {time}'} as unknown as EmbeddedFlowComponent;
+    // The renderer reads the clock again, so a fixed time keeps the deadline exactly 90 seconds away.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+
+    renderWithProviders(
+      <FlowComponentRenderer
+        component={component}
+        index={0}
+        values={{}}
+        isLoading={false}
+        resolve={identity}
+        onInputChange={noop}
+        onSubmit={noop}
+        additionalData={{stepTimeout: String(Date.now() + 90_000)}}
+      />,
+    );
+    vi.useRealTimers();
+
+    expect(screen.getByText('Expires in 1:30')).toBeTruthy();
+  });
+
+  it('draws the QR_CODE with the quiet zone the QR specification requires', () => {
+    const component = {id: 'qr-margin', type: 'QR_CODE', source: 'totpUri'} as unknown as EmbeddedFlowComponent;
+
+    const {container} = renderWithProviders(
+      <FlowComponentRenderer
+        component={component}
+        index={0}
+        values={{}}
+        isLoading={false}
+        resolve={identity}
+        onInputChange={noop}
+        onSubmit={noop}
+        additionalData={{totpUri: 'otpauth://totp/Acme:alice?secret=JBSWY3DPEHPK3PXP&issuer=Acme'}}
+      />,
+    );
+
+    const modules = container.querySelectorAll('svg path')[1];
+    expect(modules.getAttribute('d')).toMatch(/^M4 4/);
   });
 
   it('returns null for QR_CODE when source key is absent from additionalData', () => {

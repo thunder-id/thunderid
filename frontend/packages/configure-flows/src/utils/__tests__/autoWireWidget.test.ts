@@ -377,4 +377,74 @@ describe('autoWireWidget', () => {
       expect(has(edges, 'bundled_auth', 'end')).toBe(true);
     });
   });
+
+  // A rule that lists several executors reuses the first one the flow has, so a widget joins an optional step the
+  // flow may have ahead of the step it bundles.
+  describe('reuse with a list of executors', () => {
+    const autoWire: AutoWireMeta = {
+      reuse: [
+        {
+          stepRef: 'AUTH_ASSERT_EXECUTOR_ID',
+          matchBy: 'executorName',
+          match: ['AuthorizationExecutor', 'AuthAssertExecutor'],
+        },
+      ],
+    };
+    const resolved = new Map([['AUTH_ASSERT_EXECUTOR_ID', 'bundled_auth']]);
+    const cluster: Node[] = [
+      executorNode('verify', 'TOTPAuthExecutor', 'bundled_auth'),
+      executorNode('register', 'TOTPAuthExecutor', 'bundled_auth'),
+      executorNode('bundled_auth', 'AuthAssertExecutor', 'END'),
+    ];
+    const clusterEdges: Edge[] = [edge('verify', 'bundled_auth'), edge('register', 'bundled_auth')];
+
+    it.each([
+      {
+        flow: 'an authorization step',
+        preExisting: [
+          executorNode('authz', 'AuthorizationExecutor', 'auth_assert'),
+          executorNode('auth_assert', 'AuthAssertExecutor', 'END'),
+          endNode('end'),
+        ],
+        target: 'authz',
+      },
+      {
+        flow: 'only an assertion',
+        preExisting: [executorNode('auth_assert', 'AuthAssertExecutor', 'END'), endNode('end')],
+        target: 'auth_assert',
+      },
+    ])('connects the widget to the first listed executor of a flow with $flow', ({preExisting, target}) => {
+      const {nodes, edges} = autoWireWidget(
+        preExisting,
+        [...preExisting, ...cluster],
+        clusterEdges,
+        autoWire,
+        resolved,
+        EDGE_STYLE,
+      );
+
+      expect(nodes.some((n: Node) => n.id === 'bundled_auth')).toBe(false);
+      ['verify', 'register'].forEach((id: string) => {
+        expect(has(edges, id, target)).toBe(true);
+        expect(onSuccessOf(nodes, id)).toBe(target);
+      });
+    });
+
+    it('keeps the bundled step on a flow with none of the listed executors', () => {
+      const preExisting: Node[] = [viewNode('v'), endNode('end')];
+
+      const {nodes, edges} = autoWireWidget(
+        preExisting,
+        [...preExisting, ...cluster],
+        clusterEdges,
+        autoWire,
+        resolved,
+        EDGE_STYLE,
+      );
+
+      expect(nodes.some((n: Node) => n.id === 'bundled_auth')).toBe(true);
+      expect(has(edges, 'verify', 'bundled_auth')).toBe(true);
+      expect(has(edges, 'register', 'bundled_auth')).toBe(true);
+    });
+  });
 });

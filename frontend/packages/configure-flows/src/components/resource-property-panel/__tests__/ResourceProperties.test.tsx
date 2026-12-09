@@ -619,6 +619,30 @@ describe('ResourceProperties', () => {
 
       expect(screen.getByTestId('text-property-field-source')).toHaveAttribute('data-property-value', '');
     });
+
+    // The label names the app the QR code's button opens, such as an authenticator app.
+    it('should render the label TextPropertyField for QrCode type', () => {
+      const resource = createMockResource({
+        category: ElementCategories.Display,
+        type: ElementTypes.QrCode,
+        label: '{{ t(signin:forms.totp.enroll.qr.label) }}',
+        source: 'totpUri',
+      } as Partial<Resource>);
+
+      render(
+        <ResourceProperties
+          resource={resource}
+          properties={{}}
+          onChange={mockOnChange}
+          onVariantChange={mockOnVariantChange}
+        />,
+      );
+
+      expect(screen.getByTestId('text-property-field-label')).toHaveAttribute(
+        'data-property-value',
+        '{{ t(signin:forms.totp.enroll.qr.label) }}',
+      );
+    });
   });
 
   describe('Display Category - Other Types', () => {

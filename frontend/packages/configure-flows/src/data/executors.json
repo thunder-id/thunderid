@@ -310,6 +310,78 @@
     "category": "EXECUTOR",
     "type": "TASK_EXECUTION",
     "display": {
+      "header": "TOTP Executor",
+      "label": "Check TOTP",
+      "description": "Check whether the user has an authenticator app, and start setting one up when they have none",
+      "image": "assets/images/icons/transaction-password-otp-verification-code-security.svg",
+      "showOnResourcePanel": true
+    },
+    "data": {
+      "action": {
+        "type": "EXECUTOR",
+        "executor": {
+          "name": "TOTPAuthExecutor",
+          "mode": "challenge"
+        },
+        "onSuccess": "",
+        "onFailure": "",
+        "onIncomplete": ""
+      }
+    }
+  },
+  {
+    "resourceType": "STEP",
+    "category": "EXECUTOR",
+    "type": "TASK_EXECUTION",
+    "display": {
+      "header": "TOTP Executor",
+      "label": "Verify TOTP",
+      "description": "Verify the code from the user's authenticator app",
+      "image": "assets/images/icons/transaction-password-otp-verification-code-security.svg",
+      "showOnResourcePanel": true
+    },
+    "data": {
+      "action": {
+        "type": "EXECUTOR",
+        "executor": {
+          "name": "TOTPAuthExecutor",
+          "mode": "verify"
+        },
+        "onSuccess": "",
+        "onFailure": "",
+        "onIncomplete": ""
+      }
+    }
+  },
+  {
+    "resourceType": "STEP",
+    "category": "EXECUTOR",
+    "type": "TASK_EXECUTION",
+    "display": {
+      "header": "TOTP Executor",
+      "label": "Register TOTP",
+      "description": "Finish setting up an authenticator app with its first code",
+      "image": "assets/images/icons/transaction-password-otp-verification-code-security.svg",
+      "showOnResourcePanel": true
+    },
+    "data": {
+      "action": {
+        "type": "EXECUTOR",
+        "executor": {
+          "name": "TOTPAuthExecutor",
+          "mode": "register"
+        },
+        "onSuccess": "",
+        "onFailure": "",
+        "onIncomplete": ""
+      }
+    }
+  },
+  {
+    "resourceType": "STEP",
+    "category": "EXECUTOR",
+    "type": "TASK_EXECUTION",
+    "display": {
       "header": "Identifying Executor",
       "label": "Identify User",
       "description": "Look up the user from the provided identifier",
