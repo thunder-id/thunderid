@@ -440,6 +440,20 @@ var (
 			DefaultValue: `The filter must be a single expression of the form ouId eq "<id>"`,
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a role listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "ROL-1048",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.roleservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.roleservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 	// ErrorSharedRoleNotEditable is returned when a role is updated in an organization unit it is
 	// shared with.
 	ErrorSharedRoleNotEditable = tidcommon.ServiceError{

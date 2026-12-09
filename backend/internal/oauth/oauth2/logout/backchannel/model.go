@@ -6,6 +6,7 @@ package backchannel
 import (
 	"time"
 
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -24,8 +25,12 @@ type job struct {
 	sessionID string
 	subjectID string
 	appID     string
-	client    *providers.OAuthClient
-	attempt   int
+	// trigger is what ended the session, which the job's audit event records.
+	trigger session.TerminationReason
+	client  *providers.OAuthClient
+	attempt int
+	// bulk marks a job of a bulk termination, which waits in the backlog rather than on the retry queue.
+	bulk bool
 }
 
 // outcome classifies one attempt.

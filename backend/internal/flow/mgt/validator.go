@@ -257,9 +257,7 @@ func (v *flowValidator) validateMetadata(
 var requiredExecutorsByFlowType = map[providers.FlowType][]string{
 	providers.FlowTypeAuthentication: {executormeta.ExecutorNameAuthAssert},
 	providers.FlowTypeDeviceGrant:    {executormeta.ExecutorNameDeviceCode},
-	providers.FlowTypeRegistration: {
-		executormeta.ExecutorNameProvisioning, executormeta.ExecutorNameUserTypeResolver,
-	},
+	providers.FlowTypeRegistration:   {executormeta.ExecutorNameProvisioning},
 	providers.FlowTypeUserOnboarding: {
 		executormeta.ExecutorNameProvisioning, executormeta.ExecutorNameUserTypeResolver,
 	},
@@ -339,6 +337,11 @@ func (v *flowValidator) validateFlowTypeBasedConstraints(
 ) *tidcommon.ServiceError {
 	if svcErr := v.validateRequiredExecutors(flowType, nodes); svcErr != nil {
 		return svcErr
+	}
+	if flowType == providers.FlowTypeRegistration {
+		if svcErr := validateTypeResolverBeforeProvisioning(nodes); svcErr != nil {
+			return svcErr
+		}
 	}
 	if svcErr := v.validateModeFlowTypes(flowType, nodes); svcErr != nil {
 		return svcErr
@@ -578,6 +581,61 @@ func (v *flowValidator) validateRequiredExecutors(
 		}
 	}
 	return nil
+}
+
+// validateTypeResolverBeforeProvisioning returns an error when a route from the start reaches a provisioning step
+// without running a type resolver. A resolver whose condition skips it does not run, so the route through its
+// onSkip edge continues as if the resolver were absent.
+func validateTypeResolverBeforeProvisioning(nodes []providers.NodeDefinition) *tidcommon.ServiceError {
+	var startID string
+	provisioning := map[string]bool{}
+	adjacency := buildAdjacencyList(nodes)
+	for i := range nodes {
+		node := &nodes[i]
+		switch {
+		case node.Type == string(common.NodeTypeStart) && startID == "":
+			startID = node.ID
+		case isTypeResolverNode(node):
+			adjacency[node.ID] = nil
+			if node.Condition != nil && node.Condition.OnSkip != "" {
+				adjacency[node.ID] = []string{node.Condition.OnSkip}
+			}
+		case node.Executor != nil && node.Executor.Name == executormeta.ExecutorNameProvisioning:
+			provisioning[node.ID] = true
+		}
+	}
+	visited := map[string]bool{startID: true}
+	queue := []string{startID}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		if provisioning[current] {
+			return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+				Key: "error.flowmgtservice.type_resolver_missing_before_provisioning_description",
+				DefaultValue: "Node '{{param(nodeID)}}' can be reached without passing a " +
+					"'{{param(userTypeResolver)}}' or '{{param(agentTypeResolver)}}' step",
+				Params: map[string]string{
+					"nodeID":            current,
+					"userTypeResolver":  executormeta.ExecutorNameUserTypeResolver,
+					"agentTypeResolver": executormeta.ExecutorNameAgentTypeResolver,
+				},
+			})
+		}
+		for _, next := range adjacency[current] {
+			if !visited[next] {
+				visited[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+	return nil
+}
+
+// isTypeResolverNode reports whether a node runs a user or agent type resolver.
+func isTypeResolverNode(node *providers.NodeDefinition) bool {
+	return node.Type == string(common.NodeTypeTaskExecution) && node.Executor != nil &&
+		(node.Executor.Name == executormeta.ExecutorNameUserTypeResolver ||
+			node.Executor.Name == executormeta.ExecutorNameAgentTypeResolver)
 }
 
 // collectPresentExecutors returns a set of executor names present in TASK_EXECUTION nodes.

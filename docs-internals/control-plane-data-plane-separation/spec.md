@@ -1,7 +1,7 @@
 # Control Plane and Data Plane Separation Specification
 
 - **Status:** Draft
-- **Version:** 0.3
+- **Version:** 0.4
 - **Related documents:** [#4281](https://github.com/thunder-id/thunderid/issues/4281) (separate ThunderID into a Control Plane and a Data Plane), [#5602](https://github.com/thunder-id/thunderid/issues/5602) (capture configuration versions and apply them to a gateway), [#5582](https://github.com/thunder-id/thunderid/issues/5582) (default gateway), [#5738](https://github.com/thunder-id/thunderid/issues/5738) (Control Plane and Data Plane out of the box for on-prem), [#6246](https://github.com/thunder-id/thunderid/issues/6246) (a revert on the Control Plane must reach the Data Plane), [#6392](https://github.com/thunder-id/thunderid/issues/6392) (pack naming), [Discussion #5862](https://github.com/thunder-id/thunderid/discussions/5862#discussioncomment-19390966) (projects). User guides: [configuration versions](../../docs/content/guides/declarative-configurations/configuration-versions.mdx), [import resources](../../docs/content/guides/declarative-configurations/import-resources.mdx), [value references](../../docs/content/guides/declarative-configurations/value-references.mdx), [centralized configuration](../../docs/content/use-cases/managed-deployments/centralized-configuration.mdx). API: [gateway](../../api/gateway.yaml), [configuration-version](../../api/configuration-version.yaml), [import](../../api/import.yaml), [variable-store](../../api/variable-store.yaml), [project](../../api/project.yaml). Threat model: not yet written (see Open questions).
 
 ## Summary
@@ -164,7 +164,7 @@ References resolve at the gateway, so the gateway must hold their values. Becaus
 - The value goes in the background and never blocks the write. Failures retry with growing delay, up to ten times, and a newer value for the same name replaces one in flight. A value is sent only over `https://`.
 - A value that is itself a reference is never captured.
 - **Fill on start.** A CP that starts writes, to the first gateway, each variable its applications, agents and resource servers refer to that the gateway lacks. It never replaces a held value and never fills secrets.
-- A value changed on a gateway directly (for example a regenerated client secret) takes effect on the DP at once but is reported to the CP as a changed value, and **Redeploy** resends the resources that use it.
+- A value the CP sets in a gateway's store (for example a Flow Secret or client secret regenerated on the CP) takes effect on the DP only when the resources that use it are sent again: it is reported to the CP as a changed value, a project's status counts those resources as pending, and a deploy or **Redeploy** resends them. A client secret regenerated on the DP itself takes effect at once (see Templated values).
 
 ### Data plane side
 
@@ -379,3 +379,4 @@ These are known gaps in what is built, or decisions not yet made. None is a requ
 | 0.1 | 2026-11-13 | Initial specification. |
 | 0.2 | 2026-11-16 | An application's Flow Secret is exported as a secret reference and captured to the first gateway, so a gateway accepts the Flow Secret the CP issued. A DP on v2.0.0-m1 or earlier refuses such an application, so DPs are upgraded first. A deployed application's Flow Secret is not regenerated on the DP. |
 | 0.3 | 2026-11-18 | An apply refused for values the gateway lacks (`GTW-1017`) names them, as implemented in #6938. |
+| 0.4 | 2026-12-04 | A value the CP sets in a gateway's store takes effect on the DP only when the resources that use it are sent again. A project's status counts those resources as pending, and an apply records the references it left unsent, so only those resources are offered again. |

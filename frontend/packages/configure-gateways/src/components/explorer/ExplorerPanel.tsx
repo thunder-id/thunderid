@@ -533,7 +533,7 @@ export default function ExplorerPanel({
           <Button variant="text" color="inherit" onClick={onDiscard} disabled={!dirty || isSaving}>
             {t('explorer.panel.discard', 'Discard')}
           </Button>
-          <Button variant="contained" onClick={onSave} disabled={!dirty || isSaving} sx={{borderRadius: 100}}>
+          <Button variant="contained" onClick={onSave} disabled={!dirty || isSaving}>
             {isSaving ? t('explorer.panel.saving', 'Saving...') : t('explorer.panel.save', 'Save changes')}
           </Button>
         </Stack>

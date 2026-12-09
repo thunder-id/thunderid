@@ -128,6 +128,41 @@ type UnshareFlow struct {
 	EveryUnit bool
 }
 
+// OverlayValueRef names one value an organization unit holds for a field of a shared resource.
+type OverlayValueRef struct {
+	// ResourceType is the type of the resource the value is held for.
+	ResourceType ResourceType
+	// ResourceID is the resource the value is held for.
+	ResourceID string
+	// FieldKey is the field the value is held for.
+	FieldKey string
+}
+
+// OverlayValueEntry is one value an organization unit holds for a field of a shared resource.
+type OverlayValueEntry struct {
+	// ResourceID is the resource the value is held for.
+	ResourceID string
+	// FieldKey is the field the value is held for.
+	FieldKey string
+	// Value is the members the unit chose.
+	Value []string
+}
+
+// ReferenceHolder is an optional capability for a resource type whose per-organization-unit values can name a
+// resource of another type, such as a flow variable that a unit sets to a connection.
+//
+// When a unit loses a resource outright, the framework reads the values the unit holds for this type and asks the
+// type which of them name the lost resource, then deletes those. A unit cannot keep using what it can no longer see,
+// and the resource that was lost cannot know where else it was used.
+type ReferenceHolder interface {
+	// OverlayValuesNaming picks, from held, the values of this type that name resourceID of the resource type rt. held
+	// is every value one organization unit holds for resources of this type. A type that holds none for rt returns
+	// nothing.
+	OverlayValuesNaming(
+		ctx context.Context, rt ResourceType, resourceID string, held []OverlayValueEntry,
+	) ([]OverlayValueRef, error)
+}
+
 // MemberValidator is an optional capability letting a resource type reject members the initiating
 // organization unit cannot itself see. Only the resource type knows what a member id denotes.
 type MemberValidator interface {

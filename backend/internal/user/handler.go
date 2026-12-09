@@ -70,7 +70,13 @@ func (uh *userHandler) HandleUserListRequest(w http.ResponseWriter, r *http.Requ
 		userListResponse, svcErr = uh.userService.GetUserListByProject(ctx,
 			sysutils.SanitizeString(query.Get(queryParamProjectID)), limit, offset, filters, includeDisplay)
 	} else {
-		userListResponse, svcErr = uh.userService.GetUserList(ctx, limit, offset, filters, includeDisplay)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		userListResponse, svcErr = uh.userService.GetOrganizationUserList(ctx, limit, offset, filters,
+			includeDisplay, includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)

@@ -34,6 +34,11 @@ export class AgentsApi {
    * that type belongs to.
    */
   async create(name: string): Promise<ApiAgent> {
+    return this.createOfType(await this.defaultTypeOuId(), "default", { name });
+  }
+
+  /** The organization unit the bootstrap `default` agent type belongs to. */
+  async defaultTypeOuId(): Promise<string> {
     const types = (await (await sendOk(this.request, "GET", "/agent-types?limit=100")).json()) as {
       types?: { handle: string; ouId: string }[];
     };
@@ -41,12 +46,33 @@ export class AgentsApi {
     if (!agentType) {
       throw new Error('GET /agent-types returned no "default" agent type');
     }
-    const response = await sendOk(this.request, "POST", "/agents", {
-      ouId: agentType.ouId,
-      type: agentType.handle,
-      attributes: { name },
-    });
+    return agentType.ouId;
+  }
+
+  /** Create an agent of the agent type, in the organization unit, with the attributes. */
+  async createOfType(ouId: string, type: string, attributes: Record<string, unknown>): Promise<ApiAgent> {
+    const response = await sendOk(this.request, "POST", "/agents", { ouId, type, attributes });
     return (await response.json()) as ApiAgent;
+  }
+
+  /**
+   * Create an agent type in the organization unit, which can hold only one, with the attribute schema and the
+   * attribute that names its agents. Returns its id.
+   */
+  async createType(handle: string, ouId: string, schema: Record<string, unknown>, display: string): Promise<string> {
+    const response = await sendOk(this.request, "POST", "/agent-types", {
+      handle,
+      displayName: handle,
+      ouId,
+      systemAttributes: { display },
+      schema,
+    });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Delete an agent type by id. Returns whether it was deleted. */
+  async deleteTypeById(id: string): Promise<boolean> {
+    return (await send(this.request, "DELETE", `/agent-types/${id}`)).ok();
   }
 
   /**

@@ -1,6 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {CapabilitiesProvider} from '@thunderid/contexts';
+import {useThunderID} from '@thunderid/react';
 import {fireEvent, render, screen} from '@thunderid/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import type {Session} from '../../models/session';
@@ -10,11 +12,14 @@ const {getSessionsMock} = vi.hoisted(() => ({
   getSessionsMock: vi.fn(),
 }));
 vi.mock('../../api/useGetSessions', () => ({default: getSessionsMock}));
+vi.mock('../../api/useRevokeSessions', () => ({
+  default: () => ({mutate: vi.fn(), reset: vi.fn(), isPending: false, data: undefined, error: null}),
+}));
 
 const session: Session = {
   id: 'sess-1',
-  userId: 'user-1',
-  userDisplayName: 'Alice',
+  subjectId: 'user-1',
+  subjectDisplayName: 'Alice',
   userAgent:
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
   creationIp: '198.51.100.7',
@@ -30,6 +35,14 @@ const session: Session = {
   ],
 };
 
+const agentSession: Session = {
+  ...session,
+  id: 'sess-2',
+  subjectType: 'agent',
+  subjectId: 'agent-1',
+  subjectDisplayName: 'Report Bot',
+};
+
 function withSessions(sessions: Session[]): void {
   getSessionsMock.mockReturnValue({
     data: {totalResults: sessions.length, startIndex: 1, count: sessions.length, sessions},
@@ -42,6 +55,7 @@ function withSessions(sessions: Session[]): void {
 describe('SessionsPanel', () => {
   beforeEach(() => {
     getSessionsMock.mockReset();
+    vi.mocked(useThunderID).mockReturnValue({user: {id: 'admin-1'}} as unknown as ReturnType<typeof useThunderID>);
   });
 
   it('lists a user’s sessions by device', () => {
@@ -63,6 +77,87 @@ describe('SessionsPanel', () => {
 
     expect(screen.getByText(/^Alice, last active /)).toBeInTheDocument();
     expect(screen.getByRole('link', {name: 'Alice'})).toHaveAttribute('href', '/users/user-1');
+  });
+
+  it('lists the sessions an agent signed in to as itself, with Revoke all', () => {
+    withSessions([agentSession]);
+
+    render(<SessionsPanel filter={{agentId: 'agent-1'}} />);
+    expect(getSessionsMock).toHaveBeenCalledWith({agentId: 'agent-1'}, 10, 0);
+    expect(screen.getByText('Where this agent is signed in as itself.')).toBeInTheDocument();
+    expect(screen.queryByText(/Report Bot/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    expect(
+      screen.getByText('Every session of the agent ends, and the participants in them lose their access.'),
+    ).toBeInTheDocument();
+  });
+
+  it("names an agent's session after the agent, with a link to it, on an application panel", () => {
+    withSessions([agentSession]);
+
+    render(<SessionsPanel filter={{appId: 'app-1'}} />);
+    fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));
+
+    expect(screen.getByText(/^Report Bot, last active /)).toBeInTheDocument();
+    expect(screen.getByText('Agent')).toBeInTheDocument();
+    expect(screen.getByRole('link', {name: 'Report Bot'})).toHaveAttribute('href', '/agents/agent-1');
+  });
+
+  it('offers no revoke action to an admin who may not revoke sessions', () => {
+    withSessions([session]);
+
+    render(
+      <CapabilitiesProvider capabilities={{can: () => false, isLoading: false}}>
+        <SessionsPanel filter={{userId: 'user-1'}} />
+      </CapabilitiesProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));
+
+    expect(screen.queryByRole('button', {name: 'Revoke all'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Revoke session'})).not.toBeInTheDocument();
+  });
+
+  it('revokes all of a user’s sessions from the panel’s header', () => {
+    withSessions([session]);
+
+    render(<SessionsPanel filter={{userId: 'user-1'}} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    expect(screen.getByRole('heading', {name: 'Revoke all sessions'})).toBeInTheDocument();
+    expect(screen.queryByText(/using the Console with/)).not.toBeInTheDocument();
+  });
+
+  it('warns an admin revoking their own sessions that the Console loses its access', () => {
+    withSessions([session]);
+    vi.mocked(useThunderID).mockReturnValue({user: {id: 'user-1'}} as unknown as ReturnType<typeof useThunderID>);
+
+    render(<SessionsPanel filter={{userId: 'user-1'}} />);
+    fireEvent.click(screen.getByRole('button', {name: 'Revoke all'}));
+
+    expect(screen.getByText(/These include the session you're using the Console with/)).toBeInTheDocument();
+  });
+
+  it('revokes one session from its details, with no Revoke all on an application panel', () => {
+    withSessions([session]);
+
+    render(<SessionsPanel filter={{appId: 'app-1'}} />);
+    expect(screen.queryByRole('button', {name: 'Revoke all'})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));
+    fireEvent.click(screen.getByRole('button', {name: 'Revoke session'}));
+
+    expect(screen.getByRole('heading', {name: 'Revoke session'})).toBeInTheDocument();
+    expect(
+      screen.getByText("Alice's session on Chrome on macOS ends, and its participants lose their access."),
+    ).toBeInTheDocument();
+  });
+
+  it('offers Revoke all only while the user has sessions', () => {
+    withSessions([]);
+
+    render(<SessionsPanel filter={{userId: 'user-1'}} />);
+
+    expect(screen.queryByRole('button', {name: 'Revoke all'})).not.toBeInTheDocument();
   });
 
   it('shows an empty state', () => {
@@ -287,7 +382,7 @@ describe('SessionsPanel', () => {
   });
 
   it('names a user by their id when their name is unknown', () => {
-    withSessions([{...session, userDisplayName: undefined}]);
+    withSessions([{...session, subjectDisplayName: undefined}]);
 
     render(<SessionsPanel filter={{appId: 'app-1'}} />);
     fireEvent.click(screen.getByRole('button', {name: /Chrome on macOS/}));

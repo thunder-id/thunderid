@@ -154,9 +154,9 @@ func (s *OpenID4VPVerifierTestSuite) TestPollCompleted() {
 				cred.IssuerTrusted && cred.Subject == "national_id:sub-1"
 		}), mock.Anything, mock.Anything, mock.Anything).
 		Return(providers.AuthUser{}, providers.AuthenticatedClaims{
-			"given_name":     "Erika",
-			"family_name":    "Mustermann",
-			userAttributeSub: "sub-1",
+			"given_name":  "Erika",
+			"family_name": "Mustermann",
+			claimSub:      "sub-1",
 		}, nil)
 
 	runtime := map[string]string{common.RuntimeKeyOpenID4VPState: "state-123"}
@@ -171,7 +171,7 @@ func (s *OpenID4VPVerifierTestSuite) TestPollCompleted() {
 	s.Require().NotNil(identity)
 	s.Equal("openid4vp:def-1:https://issuer.example", identity.IdpID)
 	s.Equal("national_id:sub-1", identity.Sub)
-	s.NotContains(identity.Claims, userAttributeSub)
+	s.NotContains(identity.Claims, claimSub)
 	s.Equal("Erika", externalClaim(resp.RuntimeData, "given_name"))
 	// AuthUser is not authenticated (no entity reference resolved), so eligible for provisioning
 	s.Equal(dataValueTrue, resp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning])

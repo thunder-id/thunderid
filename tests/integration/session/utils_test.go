@@ -23,15 +23,17 @@ func (ts *SessionAPITestSuite) logCleanup(kind, id string, deleteFn func(string)
 }
 
 // createApplication creates an application on the sign-in flow and the suite's sign-out flow, in the suite's
-// organization unit.
-func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string) string {
+// organization unit, that the suite's users sign in to, and the agents of agentTypes as themselves.
+func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string,
+	agentTypes ...string) string {
 	appID, err := testutils.CreateApplication(testutils.Application{
-		Name:             name,
-		Description:      "Application for session management API integration tests",
-		OUID:             testOUID,
-		AuthFlowID:       authFlowID,
-		SignOutFlowID:    ts.signOutFlowID,
-		AllowedUserTypes: []string{testUserType.Handle},
+		Name:              name,
+		Description:       "Application for session management API integration tests",
+		OUID:              testOUID,
+		AuthFlowID:        authFlowID,
+		SignOutFlowID:     ts.signOutFlowID,
+		AllowedUserTypes:  []string{testUserType.Handle},
+		AllowedAgentTypes: agentTypes,
 		InboundAuthConfig: []map[string]interface{}{{
 			"type": "oauth2",
 			"config": map[string]interface{}{
@@ -48,6 +50,47 @@ func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID 
 	})
 	ts.Require().NoError(err, "Failed to create application %s", name)
 	return appID
+}
+
+// createDelegatedAgent creates an agent in the suite's organization unit that signs the suite's users in with the
+// authorization code grant through the sign-in flow, with a logo, and an agent type of the suite's own for it whose
+// display attribute is the agent's name. Both are deleted when the test ends.
+func (ts *SessionAPITestSuite) createDelegatedAgent() string {
+	agentTypeID, err := testutils.CreateNewAgentType(testutils.UserType{
+		Handle:           "session-api-agent",
+		DisplayName:      "Session API Agent",
+		OUID:             testOUID,
+		SystemAttributes: &testutils.UserTypeSystemAttributes{Display: "name"},
+		Schema: map[string]any{
+			"name": map[string]any{"type": "string", "required": true},
+		},
+	})
+	ts.Require().NoError(err, "Failed to create the agent type")
+	ts.T().Cleanup(func() { ts.logCleanup("agent type", agentTypeID, testutils.DeleteAgentType) })
+
+	agentID, err := testutils.CreateAgent(testutils.Agent{
+		OUID:             testOUID,
+		Type:             "session-api-agent",
+		LogoURL:          agentLogoURL,
+		Attributes:       map[string]any{"name": agentName},
+		AuthFlowID:       ts.authFlowID,
+		AllowedUserTypes: []string{testUserType.Handle},
+		Delegated:        true,
+		InboundAuthConfig: []testutils.AgentInboundAuthConfig{{
+			Type: "oauth2",
+			Config: &testutils.AgentOAuthConfig{
+				ClientID:                agentClientID,
+				ClientSecret:            agentClientSecret,
+				GrantTypes:              []string{"authorization_code"},
+				ResponseTypes:           []string{"code"},
+				RedirectURIs:            []string{redirectURI},
+				TokenEndpointAuthMethod: "client_secret_basic",
+			},
+		}},
+	})
+	ts.Require().NoError(err, "Failed to create the delegated agent")
+	ts.T().Cleanup(func() { ts.logCleanup("agent", agentID, testutils.DeleteAgent) })
+	return agentID
 }
 
 // createUser creates a user in the suite's organization unit, deleted when the suite ends.
@@ -259,6 +302,16 @@ func (ts *SessionAPITestSuite) createAppNativeApplication(name, cID, cSecret, au
 // signInAppNative signs the user in through the application's flow with its Flow Secret, as an app-native
 // application does, and exchanges the assertion for the client's tokens.
 func (ts *SessionAPITestSuite) signInAppNative(appID, cID, cSecret, username string) *testutils.TokenResponse {
+	status, raw := ts.exchangeAssertion(cID, cSecret, ts.appNativeAssertion(appID, username))
+	ts.Require().Equal(http.StatusOK, status, "the assertion exchange failed: %s", raw)
+	var token testutils.TokenResponse
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &token), "failed to decode the token response")
+	return &token
+}
+
+// appNativeAssertion signs the user in through the application's flow, as an app-native application does, and
+// returns the flow's assertion.
+func (ts *SessionAPITestSuite) appNativeAssertion(appID, username string) string {
 	initial, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
 	ts.Require().NoError(err, "the app-native sign-in should start")
 	ts.Require().Equal("INCOMPLETE", initial.FlowStatus, "an app-native sign-in prompts for credentials")
@@ -267,16 +320,25 @@ func (ts *SessionAPITestSuite) signInAppNative(appID, cID, cSecret, username str
 	ts.Require().NoError(err, "the credential step failed")
 	ts.Require().Equal("COMPLETE", step.FlowStatus, "the credential sign-in should complete")
 	ts.Require().NotEmpty(step.Assertion, "the sign-in should return an assertion")
+	return step.Assertion
+}
 
+// exchangeAssertion exchanges an app-native sign-in's assertion at the token endpoint as the client, and returns
+// the status and body.
+func (ts *SessionAPITestSuite) exchangeAssertion(cID, cSecret, assertion string) (int, string) {
 	form := url.Values{}
 	form.Set("grant_type", tokenExchangeGrant)
-	form.Set("subject_token", step.Assertion)
+	form.Set("subject_token", assertion)
 	form.Set("subject_token_type", jwtTokenType)
-	status, raw := ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", cID, cSecret, form)
-	ts.Require().Equal(http.StatusOK, status, "the assertion exchange failed: %s", raw)
-	var token testutils.TokenResponse
-	ts.Require().NoError(json.Unmarshal([]byte(raw), &token), "failed to decode the token response")
-	return &token
+	return ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", cID, cSecret, form)
+}
+
+// applySessionTimeouts sets the session timeouts for the rest of the test, and restores them after it.
+func (ts *SessionAPITestSuite) applySessionTimeouts(idle, absolute int) {
+	original, err := testutils.MergeWritableServerConfig("session", map[string]interface{}{
+		"idleTimeoutSeconds": idle, "absoluteTimeoutSeconds": absolute})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { ts.NoError(testutils.PutWritableServerConfig("session", original)) })
 }
 
 // assertDirectSessionListed checks that the application's one sign-in recorded a direct session that is listed by
@@ -290,7 +352,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Len(byApp.Sessions, 1, "the application's one sign-in recorded one session: %s", raw)
 	direct := byApp.Sessions[0]
 	ts.Equal("DIRECT", direct.Type)
-	ts.Equal(userID, direct.UserID)
+	ts.Equal(userID, direct.SubjectID)
 	ts.Require().Len(direct.Participants, 1, "a direct session holds only the application that signed in")
 	ts.Equal(appID, direct.Participants[0].AppID)
 
@@ -305,7 +367,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Equal(http.StatusOK, status, raw)
 	current := ""
 	for _, s := range mine.Sessions {
-		ts.Equal(userID, s.UserID, "own sessions are the user's")
+		ts.Equal(userID, s.SubjectID, "own sessions are the user's")
 		ts.Require().NotNil(s.IsCurrent, "own sessions always say whether they are current")
 		if *s.IsCurrent {
 			ts.Require().Empty(current, "only one session is current: %s", raw)
@@ -436,7 +498,7 @@ func (ts *SessionAPITestSuite) introspectActive(accessToken string) bool {
 // Plane's session permissions, org:session:view and org:session:delete.
 func (ts *SessionAPITestSuite) createSessionResourceServer(ouID, identifier string) string {
 	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
-		Name: "Session API Revoke RS", Identifier: identifier, OUID: ouID,
+		Name: "Session API RS " + identifier, Identifier: identifier, OUID: ouID,
 	}, nil)
 	ts.Require().NoError(err, "create the resource server")
 	ts.T().Cleanup(func() { ts.logCleanup("resource server", rsID, testutils.DeleteResourceServerWithChildren) })

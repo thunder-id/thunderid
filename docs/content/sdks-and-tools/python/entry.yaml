@@ -7,8 +7,670 @@ icon: PythonLogo
 category: backend
 type: sdk
 origin: official
-status: soon
+status: ga
 package:
   name: thunderid
   manager: pip
-description: Python SDK for Django, FastAPI, and Flask back ends.
+  url: https://pypi.org/project/thunderid/
+description: Async SDK for agent and machine tokens, delegation, and user sign-in in Python back ends.
+docs:
+  overview: /docs/next/sdks-and-tools/python/overview
+links:
+  github: https://github.com/thunder-id/python-sdks
+  package: https://pypi.org/project/thunderid/
+  changelog: https://github.com/thunder-id/python-sdks/releases
+apiReference:
+  source: manual
+
+hero:
+  description: >-
+    An async client for Python 3.11 or later. It gets tokens for agents and machines with client credentials, and
+    signs users in through the browser or an embedded flow. It also acts for users through on-behalf-of tokens,
+    token exchange, and CIBA. Sessions are kept in the operating system's credential store by default.
+  meta:
+    - icon: package
+      label: thunderid
+      mono: true
+    - icon: licence
+      label: Apache 2.0 licence
+  ctas:
+    - label: Get started
+      href: "#setup"
+      variant: primary
+    - label: API reference
+      href: "#api"
+      variant: secondary
+  aside:
+    type: install
+    title: Install
+    tabs:
+      - label: pip
+        code:
+          lang: bash
+          content: python -m pip install thunderid
+      - label: uv
+        code:
+          lang: bash
+          content: uv add thunderid
+
+sections:
+  - type: steps
+    id: setup
+    title: Get started
+    intro: >-
+      Gets a token for an agent that acts under its own identity. Requires Python 3.11 or later and a running
+      {{ProductName}} instance; the steps use https://localhost:8090, the default for a local install.
+    steps:
+      - title: Install the package
+        tabs:
+          - label: pip
+            code:
+              lang: bash
+              content: python -m pip install thunderid
+          - label: uv
+            code:
+              lang: bash
+              content: uv add thunderid
+      - title: Register the agent
+        description: >-
+          In the {{ProductName}} Console, create an agent and copy its client ID and client secret. The secret is
+          shown only once. Then assign the agent a role with permissions on the resource server it calls. An
+          application with the client credentials grant works the same way.
+      - title: Supply the configuration
+        description: >-
+          The example reads these from the process environment. Provide them through your deployment's secret
+          configuration, and keep the client secret out of shell history and committed files. `THUNDERID_RESOURCE`
+          is the resource server's identifier, which must be an absolute URI such as `https://api.example.com`.
+        code:
+          lang: text
+          content: |-
+            THUNDERID_BASE_URL=https://localhost:8090
+            THUNDERID_CLIENT_ID=<your-client-id>
+            THUNDERID_CLIENT_SECRET=<your-client-secret>
+            THUNDERID_RESOURCE=<your-resource-server-uri>
+            THUNDERID_PERMISSION_SCOPES=<space-separated-permissions>
+            THUNDERID_CA_FILE=<THUNDERID_HOME>/config/certs/server.cert
+        note: >-
+          THUNDERID_BASE_URL must match the issuer exactly, with no trailing slash, because the client checks it
+          against the discovery document. Set THUNDERID_CA_FILE only when a public certificate authority did not sign
+          the server's certificate, such as the self-signed one of a local install. Otherwise the SDK trusts the certifi
+          roots that ship with httpx, not the operating system's store or CA settings in the environment, and it never
+          turns certificate verification off.
+      - title: Request a token
+        description: >-
+          Keep one client open for the life of the process. `get_agent_token()` caches each token per resource and
+          scope set, and requests a new one once less than 30 seconds remain, so call it before each request instead
+          of keeping the token.
+        code:
+          file: main.py
+          lang: python
+          content: |-
+            import asyncio
+            import os
+
+            from thunderid import (
+                AsyncThunderIDClient,
+                HttpOptions,
+                ThunderIDConfig,
+                TokenRequestOptions,
+            )
+
+
+            async def main():
+                config = ThunderIDConfig(
+                    base_url=os.environ["THUNDERID_BASE_URL"],
+                    client_id=os.environ["THUNDERID_CLIENT_ID"],
+                    client_secret=os.environ["THUNDERID_CLIENT_SECRET"],
+                    grant_type="client_credentials",
+                    scopes=(),
+                    token_request=TokenRequestOptions(auth_method="client_secret_basic"),
+                    http=HttpOptions(verify=os.environ.get("THUNDERID_CA_FILE") or True),
+                )
+                async with AsyncThunderIDClient(config) as client:
+                    token = await client.get_agent_token(
+                        resource=os.environ["THUNDERID_RESOURCE"],
+                        scopes=os.environ["THUNDERID_PERMISSION_SCOPES"].split(),
+                    )
+                    # Send token.access_token to the API in an Authorization: Bearer header.
+                    # Never print or log the token.
+
+
+            asyncio.run(main())
+        note: >-
+          By default the client stores tokens in the operating system's credential store: Keychain on macOS,
+          Credential Manager on Windows, or Secret Service or KWallet on Linux. Where there is none, as in most
+          containers, it fails with SECURE_STORAGE_UNAVAILABLE. There, import MemoryStorage from thunderid and pass
+          storage=MemoryStorage() to the configuration; tokens then live only in the process.
+
+  - type: api
+    id: api
+    title: API reference
+    intro: >-
+      Every export of the `thunderid` package, with its methods or fields. The reference pages in the docs add the
+      details for each, such as defaults, errors, and edge cases.
+    kindTones:
+      class: primary
+      protocol: accent
+    exports:
+    - group: Client
+      kind: class
+      name: AsyncThunderIDClient
+      description: >-
+        `AsyncThunderIDClient` is the async client for one configuration. It gets agent and machine tokens, signs users
+        in through the browser or an embedded flow, acts for them through on-behalf-of tokens, token exchange, and
+        CIBA, and reads their profile. Use it with `async with`, or call `initialize()` before use and `aclose()` when
+        done. A client belongs to one event loop and one session context.
+      rowsLabel: Methods
+      rows:
+      - name: initialize()
+        type: bool
+        description: >-
+          Validates the configuration and resolves the endpoints, with discovery when it is on. Restores the session
+          stored under `instance_id`, when one is set.
+      - name: re_initialize(**changes)
+        type: bool
+        description: >-
+          Applies changes to mutable fields. Changing `mode`, `grant_type`, `client_id`, `application_id`,
+          `instance_id`, `base_url`, or `storage` raises `IMMUTABLE_CONFIG`.
+      - name: get_configuration()
+        type: ThunderIDConfig
+        description: The effective configuration. Not async.
+      - name: is_loading()
+        type: bool
+        description: Whether initialization or refresh work is in progress. Not async.
+      - name: aclose(), close()
+        type: None
+        description: >-
+          Closes HTTP resources and ends pending and delegation context. Does not sign out or clear the stored
+          session.
+      - name: sign_in(...)
+        type: AuthorizationRequest | FlowResult
+        description: >-
+          Starts a browser sign-in in redirect mode, or starts and advances an embedded flow in embedded mode.
+      - name: sign_up(...)
+        type: AuthorizationRequest | FlowResult
+        description: Drives an embedded registration flow. Redirect mode raises `UNSUPPORTED_OPERATION`.
+      - name: handle_redirect_callback(callback_url)
+        type: Session
+        description: >-
+          Completes a browser sign-in: checks `state`, exchanges the code with PKCE, verifies any ID token, and
+          stores the session. With `openid` in `scopes`, it requires an ID token and checks its nonce.
+      - name: get_access_token()
+        type: str
+        description: The current session's access token, refreshed when it is near expiry.
+      - name: is_signed_in()
+        type: bool
+        description: Whether a usable session or cached machine token exists locally.
+      - name: set_session(session)
+        type: None
+        description: Validates and stores a session you supply. It gains no on-behalf-of provenance.
+      - name: clear_session()
+        type: None
+        description: Clears the local session without revoking anything on the server.
+      - name: sign_out()
+        type: None
+        description: >-
+          Revokes the session's refresh token, or its access token when there is none, and clears local state. It
+          clears locally even when revocation fails, then raises that failure. If deleting from storage fails, it
+          raises that error instead. Agent and CIBA tokens are cleared locally but not revoked.
+      - name: get_user()
+        type: dict[str, Any]
+        description: The claims from the userinfo endpoint.
+      - name: get_user_profile()
+        type: dict[str, Any]
+        description: The signed-in user's profile attributes.
+      - name: update_user_profile(attributes)
+        type: dict[str, Any]
+        description: Updates the profile and returns the updated attributes.
+      - name: get_user_schema()
+        type: dict[str, Any]
+        description: The signed-in user's profile schema.
+      - name: decode_jwt_token(token)
+        type: dict[str, Any]
+        description: >-
+          The token's payload, unverified. Never use it to authenticate or authorize a request. Not async.
+      - name: get_agent_token(resource, scopes)
+        type: TokenResponse
+        description: >-
+          A token for the client itself, with the client credentials grant. Cached per resource and scope set until
+          30 seconds before expiry, so call it before each request.
+      - name: exchange_token(subject_token, ...)
+        type: TokenResponse
+        description: An RFC 8693 token exchange. The server decides whether the exchange is allowed.
+      - name: get_obo_token(authorization, resource, scopes)
+        type: TokenResponse
+        description: >-
+          A token that acts for a user, from the client's own session, its own CIBA result, or an explicit
+          `TokenExchangeAuthorization`.
+      - name: initiate_backchannel_authentication(...)
+        type: BackchannelAuthenticationRequest
+        description: Starts a poll-mode CIBA request, with exactly one of `login_hint` or `id_token_hint`.
+      - name: poll_backchannel_authentication(request)
+        type: BackchannelAuthenticationResult
+        description: Waits for the allowed polling time, then polls a CIBA request once.
+      - name: await_backchannel_authentication(request, timeout)
+        type: TokenResponse
+        description: Polls a CIBA request at the server's interval until the user approves, denies, or it expires.
+      example: |-
+        import asyncio
+
+        from thunderid import AsyncThunderIDClient, HttpOptions, ThunderIDConfig, TokenRequestOptions
+
+
+        async def main():
+            config = ThunderIDConfig(
+                base_url="https://localhost:8090",
+                client_id="<your-client-id>",
+                client_secret="<your-client-secret>",
+                grant_type="client_credentials",
+                scopes=(),
+                token_request=TokenRequestOptions(auth_method="client_secret_basic"),
+                # Trusts the self-signed certificate of a local install. Leave it out
+                # when a public certificate authority signed the server's certificate.
+                http=HttpOptions(verify="<THUNDERID_HOME>/config/certs/server.cert"),
+            )
+            async with AsyncThunderIDClient(config) as client:
+                token = await client.get_agent_token(
+                    resource="https://api.example.com",
+                    scopes=["read:orders"],
+                )
+
+
+        asyncio.run(main())
+    - group: Configuration
+      kind: class
+      name: ThunderIDConfig
+      description: >-
+        `ThunderIDConfig` is the immutable configuration for a client. Unknown keywords raise `TypeError`, and invalid
+        values raise `INVALID_CONFIG`. `validate()` runs the local checks.
+      rowsLabel: Fields
+      rows:
+      - name: base_url
+        type: str
+        tag: required
+        description: >-
+          The exact issuer URL. HTTPS is required, except for redirect-mode development on a loopback address.
+      - name: client_id
+        type: str | None
+        description: The OAuth client identifier.
+      - name: client_secret
+        type: str | None
+        description: The confidential client's secret. Set a secret method in `token_request` with it.
+      - name: application_id
+        type: str | None
+        description: The application identifier. Required for embedded flows.
+      - name: mode
+        type: str
+        description: >-
+          `"redirect"` (default) or `"embedded"`.
+      - name: grant_type
+        type: str
+        description: >-
+          `"authorization_code"` (default) or `"client_credentials"`.
+      - name: instance_id
+        type: int | None
+        description: A namespace for the persisted session. Unset gives each client its own context.
+      - name: after_sign_in_url
+        type: str | None
+        description: The registered redirect URI. Required to start a browser sign-in.
+      - name: scopes
+        type: tuple[str, ...] | str
+        description: >-
+          Scopes for sign-in. Defaults to `("openid",)`.
+      - name: endpoints
+        type: Mapping[str, str]
+        description: Trusted endpoint overrides, which take precedence over discovery.
+      - name: allowed_external_urls
+        type: tuple[str, ...]
+        description: HTTPS locations outside the issuer that endpoints may point to.
+      - name: discovery
+        type: bool
+        description: Fetch the discovery document and require an exact issuer match. Defaults to `True`.
+      - name: storage
+        type: Storage | None
+        description: The session store. Defaults to `KeyringStorage`.
+      - name: token_request
+        type: TokenRequestOptions
+        description: How the client authenticates to the token endpoint.
+      - name: http
+        type: HttpOptions
+        description: Timeout, response size, and TLS trust.
+      - name: token_validation
+        type: TokenValidationOptions
+        description: The ID token validation policy.
+      - name: token_lifecycle
+        type: TokenLifecycleOptions
+        description: When to refresh access tokens.
+      - name: sign_in_options
+        type: Mapping[str, Any]
+        description: Authorize parameters for browser sign-in.
+      - name: sign_up_options
+        type: Mapping[str, Any]
+        description: Reserved, and not used.
+      example: |-
+        from thunderid import ThunderIDConfig
+
+        config = ThunderIDConfig(
+            base_url="https://localhost:8090",
+            client_id="<your-client-id>",
+            after_sign_in_url="https://app.example.com/callback",
+            scopes=("openid", "profile"),
+        )
+    - group: Configuration
+      kind: class
+      name: TokenRequestOptions
+      description: >-
+        `TokenRequestOptions` sets how the client authenticates to the token endpoint.
+      rowsLabel: Fields
+      rows:
+      - name: auth_method
+        type: str
+        description: >-
+          `"none"` (default), `"client_secret_basic"`, `"client_secret_post"`, or `"private_key_jwt"`.
+      - name: private_key
+        type: str | None
+        description: The PEM signing key for `private_key_jwt`.
+      - name: private_key_id
+        type: str | None
+        description: The assertion's `kid` header.
+      - name: private_key_algorithm
+        type: str
+        description: >-
+          The assertion's signing algorithm. Defaults to `"RS256"`.
+    - group: Configuration
+      kind: class
+      name: HttpOptions
+      description: >-
+        `HttpOptions` sets the timeout, the largest accepted response, and TLS trust. The client never follows
+        redirects, never retries automatically, and ignores proxy and CA settings in the environment.
+      rowsLabel: Fields
+      rows:
+      - name: timeout
+        type: float
+        description: Seconds. Defaults to `30.0`.
+      - name: verify
+        type: ssl.SSLContext | str | bool
+        description: >-
+          `True` (default), a CA bundle path, or a validating `ssl.SSLContext`. `False` is rejected.
+      - name: max_response_bytes
+        type: int
+        description: The largest decoded response body. Defaults to `1048576`.
+    - group: Configuration
+      kind: class
+      name: TokenValidationOptions
+      description: >-
+        `TokenValidationOptions` sets how the client validates ID tokens.
+      rowsLabel: Fields
+      rows:
+      - name: clock_tolerance
+        type: float
+        description: Allowed clock skew, in seconds. Defaults to `30.0`.
+      - name: algorithms
+        type: tuple[str, ...]
+        description: A nonempty subset of the 10 asymmetric algorithms in the default.
+      - name: jwks_cache_ttl
+        type: float
+        description: How long to cache the JWKS, in seconds. Defaults to `300.0`.
+      - name: jwks_refetch_interval
+        type: float
+        description: The minimum time between JWKS refetches, in seconds. Defaults to `30.0`.
+    - group: Configuration
+      kind: class
+      name: TokenLifecycleOptions
+      description: >-
+        `TokenLifecycleOptions` sets when the client refreshes a session's access token. There is no background
+        refresh.
+      rowsLabel: Fields
+      rows:
+      - name: refresh_buffer
+        type: float
+        description: Refresh when the token expires within this many seconds. Defaults to `30.0`.
+    - group: Models
+      kind: class
+      name: TokenResponse
+      description: >-
+        `TokenResponse` is a token endpoint response. Credential fields are left out of its representation.
+        `TokenResponse.from_dict()` validates an untrusted response.
+      rowsLabel: Fields
+      rows:
+      - name: access_token
+        type: str
+      - name: token_type
+        type: str
+        description: Defaults to `"Bearer"`.
+      - name: expires_in
+        type: float | None
+      - name: refresh_token
+        type: str | None
+      - name: id_token
+        type: str | None
+      - name: scope
+        type: str | None
+      - name: issued_token_type
+        type: str | None
+      - name: expires_at
+        type: float | None
+        description: The expiry as a Unix epoch time.
+    - group: Models
+      kind: class
+      name: Session
+      description: >-
+        `Session` holds a signed-in user's tokens. Only the session a browser sign-in returned, or the client's
+        current session, can be used for on-behalf-of tokens.
+      rowsLabel: Fields
+      rows:
+      - name: tokens
+        type: TokenResponse
+      - name: user
+        type: dict[str, Any] | None
+        description: The claims from the verified ID token.
+      - name: context_id
+        type: str | None
+        description: Internal. Never set it yourself.
+    - group: Models
+      kind: class
+      name: AuthorizationRequest
+      description: >-
+        `AuthorizationRequest` is what `sign_in()` returns in redirect mode. Keep both values private.
+      rowsLabel: Fields
+      rows:
+      - name: url
+        type: str
+        description: The authorization URL to send the user to.
+      - name: state
+        type: str
+        description: The one-time value the client checks on the callback.
+    - group: Models
+      kind: class
+      name: FlowResult
+      description: >-
+        `FlowResult` is one step of an embedded flow. Its `execution_id` property is an alias for `flow_id`.
+      rowsLabel: Fields
+      rows:
+      - name: flow_id
+        type: str
+      - name: flow_status
+        type: str
+      - name: data
+        type: dict[str, Any]
+        description: The step to render.
+      - name: assertion
+        type: str | None
+        description: The verified assertion, once the flow completes.
+    - group: Models
+      kind: class
+      name: BackchannelAuthenticationRequest
+      description: >-
+        `BackchannelAuthenticationRequest` is a started CIBA request. Hand the original object back to the client
+        that created it.
+      rowsLabel: Fields
+      rows:
+      - name: auth_req_id
+        type: str
+      - name: expires_in
+        type: float
+      - name: interval
+        type: float
+      - name: expires_at
+        type: float
+        description: A Unix epoch time.
+      - name: resource
+        type: str | None
+    - group: Models
+      kind: class
+      name: BackchannelAuthenticationResult
+      description: >-
+        `BackchannelAuthenticationResult` is the outcome of one CIBA poll.
+      rowsLabel: Fields
+      rows:
+      - name: status
+        type: str
+        description: >-
+          `authorization_pending`, `slow_down`, `access_denied`, `expired_token`, or `success`.
+      - name: tokens
+        type: TokenResponse | None
+        description: Set on `success`.
+    - group: Models
+      kind: class
+      name: TokenExchangeAuthorization
+      description: >-
+        `TokenExchangeAuthorization` is authorization material for `get_obo_token()` by token exchange. The server
+        validates the subject and actor authority.
+      rowsLabel: Fields
+      rows:
+      - name: subject_token
+        type: str
+      - name: actor_token
+        type: str | None
+      - name: subject_token_type
+        type: str
+        description: Defaults to `urn:ietf:params:oauth:token-type:jwt`.
+      - name: actor_token_type
+        type: str
+        description: Defaults to `urn:ietf:params:oauth:token-type:jwt`.
+    - group: Storage
+      kind: protocol
+      name: Storage
+      description: >-
+        `Storage` is the async protocol a session store implements. Write each session completely and atomically.
+      signature: |-
+        class Storage(Protocol):
+            async def read(self, key: str) -> Session | None: ...
+            async def write(self, key: str, session: Session) -> None: ...
+            async def clear(self, key: str) -> None: ...
+    - group: Storage
+      kind: class
+      name: KeyringStorage
+      description: >-
+        `KeyringStorage` is the default store: Keychain on macOS, Credential Manager on Windows, or Secret Service or
+        a supported KWallet backend on Linux. Other backends fail closed with `SECURE_STORAGE_UNAVAILABLE`. Most
+        containers have no supported backend.
+      signature: KeyringStorage()
+    - group: Storage
+      kind: class
+      name: MemoryStorage
+      description: >-
+        `MemoryStorage` keeps sessions in the process only. Use it where there is no supported credential store.
+      signature: MemoryStorage()
+      example: |-
+        from thunderid import MemoryStorage, ThunderIDConfig
+
+        config = ThunderIDConfig(
+            base_url="https://localhost:8090",
+            client_id="<your-client-id>",
+            storage=MemoryStorage(),
+        )
+    - group: Errors
+      kind: class
+      name: ThunderIDError
+      description: >-
+        `ThunderIDError` is the base class of every SDK error. Branch on `code`, not on the message.
+      signature: ThunderIDError(code, message)
+      rowsLabel: Attributes
+      rows:
+      - name: code
+        type: str
+        description: A stable code, such as `INVALID_CONFIG` or `INVALID_CLIENT`.
+      - name: message
+        type: str
+        description: A sanitized message, free of server text, URLs, and credentials.
+      - name: origin
+        type: str
+        description: Always `"thunderid"`.
+      example: |-
+        from thunderid import AsyncThunderIDClient, ThunderIDError, TokenResponse
+
+
+        async def fetch_token(client: AsyncThunderIDClient) -> TokenResponse | None:
+            try:
+                return await client.get_agent_token(resource="https://api.example.com")
+            except ThunderIDError as error:
+                if error.code == "INVALID_CLIENT":
+                    return None  # The client ID or secret was rejected.
+                raise
+    - group: Errors
+      kind: class
+      name: ThunderIDRuntimeError
+      description: >-
+        `ThunderIDRuntimeError` reports local, configuration, and transport failures, and the CIBA outcomes
+        `ACCESS_DENIED` and `EXPIRED_TOKEN` from `await_backchannel_authentication()`.
+      signature: ThunderIDRuntimeError(code, message)
+    - group: Errors
+      kind: class
+      name: ThunderIDAPIError
+      description: >-
+        `ThunderIDAPIError` reports an HTTP rejection. Known OAuth errors keep their protocol names as the code, in
+        uppercase, such as `INVALID_CLIENT`.
+      signature: ThunderIDAPIError(code, message, status_code, status_text)
+      rowsLabel: Extra attributes
+      rows:
+      - name: status_code
+        type: int
+        description: The HTTP status.
+      - name: status_text
+        type: str
+        description: The standard status text.
+
+  - type: table
+    id: limits
+    title: Not in this release
+    columns:
+      - style: text
+      - style: muted
+    rows:
+      - cells: [Synchronous client, "The client is async only."]
+      - cells: [Framework integrations, "No Django, FastAPI, or Flask integration, and no middleware that validates incoming access tokens."]
+      - cells: [Session from an embedded flow, "An embedded flow returns a verified assertion, not an access token. Token and profile methods need a browser sign-in."]
+      - cells: [Revoking agent and CIBA tokens, "Sign-out clears them locally but does not revoke them on the server."]
+      - cells: [Redirect sign-up, "sign_up() works in embedded mode only."]
+      - cells: [CIBA push and ping, "Poll mode only."]
+      - cells: [Organization switching, "Not supported."]
+      - cells: [Back-channel logout, "No logout-token handler."]
+      - cells: [DPoP and encrypted ID tokens, "Not supported."]
+
+  - type: linkGrid
+    id: reference
+    title: Reference and help
+    items:
+      - label: SDK documentation
+        href: /docs/next/sdks-and-tools/python/overview
+      - label: Security and deployment
+        href: /docs/next/sdks-and-tools/python/security
+      - label: Runnable examples
+        href: https://github.com/thunder-id/python-sdks/tree/main/examples
+      - label: Manage agents
+        href: /docs/next/guides/agents/manage-agents
+      - label: Release notes
+        href: https://github.com/thunder-id/python-sdks/releases
+      - label: "{{ProductName}} issues"
+        href: https://github.com/thunder-id/thunderid/issues
+
+rail:
+  statsTitle: Package
+  stats:
+    - {label: Package, value: thunderid}
+    - {label: Registry, value: PyPI}
+    - {label: Python, value: "3.11+"}
+    - {label: Licence, value: Apache 2.0}
+  relatedTitle: Related SDKs
+  related: [node, express, spring-security]

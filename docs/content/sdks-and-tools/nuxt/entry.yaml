@@ -658,3 +658,203 @@ guides:
       - label: Nitro storage
         href: https://nitro.build/guide/storage
         external: true
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to a Nuxt application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Nuxt SDK is the standard OpenID Connect authorization code flow with PKCE, so it
+      works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - Redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - Signed-in user
+        - Built from the ID token's claims.
+      - cells:
+        - Access token and token refresh
+        - Works.
+      - cells:
+        - Sign-out
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - App-native SignIn, SignUp and recovery components
+        - '{{ProductName}} only. They call the Flow Execution API.'
+      - cells:
+        - User profile, organization units and management APIs
+        - '{{ProductName}} only.'
+      - cells:
+        - Sign-in page branding and flow metadata
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint the SDK ends only the local session and returns to afterSignOutUrl. The provider
+          session stays.
+      - cells:
+        - Token refresh
+        - The SDK refreshes tokens at {baseUrl}/oauth2/token, not at the discovered token endpoint. Refresh only works when
+          the base URL is the root that the provider's /oauth2/token path sits under, which is not always its issuer. The
+          refresh request sends the client secret in the request body and ignores tokenRequest.authMethod, so the provider
+          must accept client_secret_post at that endpoint.
+      - cells:
+        - Configuration
+        - The module passes endpoints and tokenRequest to the server client but not discovery or tokenValidation, so ID
+          token validation cannot be turned off or tuned.
+      - cells:
+        - '{{ProductName}} endpoints'
+        - The server requests {baseUrl}/flow/meta and {baseUrl}/users/me on each render. When they are missing the SDK falls
+          back to defaults and to the ID token's claims.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Nuxt.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://localhost:3000/api/auth/callback and http://localhost:3000/.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: The console shows the client secret once, when the application is created. Copy it before you close the dialog. A secret you regenerate later works only after you deploy again.
+      - title: Check the redirect URIs
+        description: The SDK always sends `{origin}/api/auth/callback` as the redirect URI, and `afterSignOutUrl` resolved
+          against the origin as the post-logout redirect URI. The default is `{origin}/`, with the trailing slash.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK. This provider's issuer is its root URL,
+          such as https://idp.example.com, and the base URL is that same root, so {baseUrl}/oauth2/token is the token endpoint.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/nuxt
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/nuxt
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/nuxt
+      - title: Register the module
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. The `fetchUserProfile` preference
+          stops the SDK from loading the {{ProductName}} user profile and schema.
+        code:
+          file: nuxt.config.ts
+          lang: ts
+          content: |-
+            export default defineNuxtConfig({
+              modules: ['@thunderid/nuxt'],
+              thunderid: {
+                scopes: ['openid', 'profile', 'email'],
+                endpoints: {wellKnown: 'https://idp.example.com/.well-known/openid-configuration'},
+                preferences: {user: {fetchUserProfile: false}},
+              },
+            })
+        note: Choreo Identity & Access Management serves the user profile endpoint, so with it you can leave fetchUserProfile
+          on.
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: dotenv
+            content: NUXT_PUBLIC_THUNDERID_BASE_URL=https://idp.example.com
+        - title: The provider has no discovery document
+          description: When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
+      - title: Set the environment variables
+        description: Set the base URL to the provider's root URL. Generate `THUNDERID_SESSION_SECRET`
+          with `openssl rand -base64 32`.
+        code:
+          file: .env
+          lang: dotenv
+          content: |-
+            NUXT_PUBLIC_THUNDERID_BASE_URL=https://idp.example.com
+            NUXT_PUBLIC_THUNDERID_CLIENT_ID=<your-client-id>
+            THUNDERID_CLIENT_SECRET=<your-client-secret>
+            THUNDERID_SESSION_SECRET=<a-random-secret-for-session-encryption>
+        note: Leave NUXT_PUBLIC_THUNDERID_SIGN_IN_URL unset so that sign-in redirects to the provider.
+      - title: Wrap the application
+        code:
+          file: app/app.vue
+          lang: vue
+          content: |-
+            <template>
+              <ThunderIDRoot>
+                <NuxtPage />
+              </ThunderIDRoot>
+            </template>
+      - title: Add sign-in and sign-out
+        description: The module registers the components, so no import is needed.
+        code:
+          file: app/pages/index.vue
+          lang: vue
+          content: |-
+            <template>
+              <main>
+                <SignedOut>
+                  <SignInButton>Sign in</SignInButton>
+                </SignedOut>
+                <SignedIn>
+                  <SignOutButton>Sign out</SignOutButton>
+                </SignedIn>
+              </main>
+            </template>

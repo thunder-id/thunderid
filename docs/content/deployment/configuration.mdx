@@ -558,7 +558,7 @@ Controls JWT (JSON Web Token) generation and validation.
 | `jwt.validity_period` | `3600` | Default JWT validity period in seconds (1 hour) |
 | `jwt.audience` | `application` | Default audience claim for JWTs |
 | `jwt.preferred_key_id` | `default-key` | Key ID to use for signing JWTs |
-| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation |
+| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation. A token that <ProductName /> issued expires at its `exp` without it when presented as an access token, a refresh token, or a token exchange `subject_token` or `actor_token` |
 
 ## OAuth Configuration
 
@@ -651,7 +651,7 @@ Controls which sign-ins record a [session](../../key-concepts/authentication/ses
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `session.tracking.enabled` | `true` | If `true`, a sign-in through a flow without the session nodes records a [direct session](../../key-concepts/authentication/sessions#sign-ins-without-sso). If `false`, such a sign-in records no session, so it cannot be listed or ended, its tokens carry no `sid` claim, and its refresh tokens aren't held to the session timeouts. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end |
+| `session.tracking.enabled` | `true` | If `true`, a sign-in through a flow without the session nodes records a [direct session](../../key-concepts/authentication/sessions#sign-ins-without-sso). If `false`, such a sign-in records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim and aren't held to the session timeouts. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end |
 | `session.activity_refresh_interval_seconds` | `60` | The shortest time, in seconds, between two writes of an SSO session's activity. Reusing a session within this time of the last write skips the write that moves its idle deadline. The idle timeout in the `session` section must be longer than this value. |
 | `session.max_idle_timeout_seconds` | `2592000` | The longest idle timeout, in seconds, that the `session` section may set (30 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
 | `session.max_absolute_timeout_seconds` | `31536000` | The longest absolute timeout, in seconds, that the `session` section may set (365 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
@@ -669,7 +669,7 @@ User management settings.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `user.indexed_attributes` | `["username", "email", "mobile_number", "sub"]` | User attributes that are indexed for fast `lookups` |
+| `user.indexed_attributes` | `["username", "email", "mobile_number"]` | User attributes that are indexed for fast `lookups` |
 | `user.self_service.max_authentication_age_seconds` | `180` | How long, in seconds, a sign-in stays recent enough for a self-service change that proves no current credential: setting a credential the user does not hold yet, changing an attribute of type `email` or `mobile`, or setting a personal agent's credentials. `0` or a negative value turns the check off. See [Let Users Change Their Own Account](../../guides/users/manage-users#let-users-change-their-own-account). |
 
 An indexed attribute's value can be a single scalar value or a list of scalar values. A list indexes each scalar element separately, so a user can be looked up by any one of them. Non-scalar elements in the list (for example, a nested object) are skipped and are not indexed. For example, a user with `email` set to `["primary@example.com", "secondary@example.com"]` can be identified, searched, or filtered by either address.
@@ -1019,36 +1019,11 @@ The key type under `crypto.keys` determines the algorithm in `id_token_signing_a
 
 #### Sign Tokens with ML-DSA
 
-To sign tokens with ML-DSA, add an ML-DSA key pair to `crypto.keys`:
-
-```yaml
-crypto:
-  keys:
-    - id: "default-key"
-      cert_file: "config/certs/signing.cert"
-      key_file: "config/certs/signing.key"
-    - id: "mldsa-key"
-      cert_file: "config/certs/mldsa-signing.cert"
-      key_file: "config/certs/mldsa-signing.key"
-```
-
-Then choose how tokens use the key:
-
-- To sign all tokens with ML-DSA, set [`jwt.preferred_key_id`](#jwt-configuration) to the ML-DSA key ID, for example `mldsa-key`.
-- To let individual clients opt in, keep the existing preferred key. A client selects the ML-DSA algorithm, for example `ML-DSA-65`, with `id_token_signed_response_alg` or `userinfo_signed_response_alg`. Access tokens always use the preferred key. See [Token Formats](../../guides/protocols/oauth-oidc/token-formats) for details.
-
-Clients and resource servers that verify these tokens must support ML-DSA. <ProductName /> publishes ML-DSA public keys at the [JWKS](../../guides/protocols/oauth-oidc/jwks) endpoint as `AKP` keys, as defined in RFC 9964.
+ML-DSA keys go in `crypto.keys` like any other signing key. Adding one publishes it at the [JWKS](../guides/protocols/oauth-oidc/jwks.mdx) endpoint as an `AKP` key (RFC 9964) and advertises its algorithm. Tokens are signed with it only when `jwt.preferred_key_id` names it, or when an application selects its algorithm. To create the key, choose which tokens it signs, and roll back, see [Adopt Post-Quantum Cryptography](./post-quantum.mdx).
 
 #### ML-DSA Key Format
 
-<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key.
-
-To create the key pair for the example above with OpenSSL 3.5 or later, run the following commands in `config/certs`. The second command creates a self-signed certificate for the key.
-
-```bash
-openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out mldsa-signing.key
-openssl req -new -x509 -key mldsa-signing.key -out mldsa-signing.cert -days 365 -subj "/CN=ML-DSA signing key"
-```
+<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key. [Adopt Post-Quantum Cryptography](./post-quantum.mdx#create-an-ml-dsa-key-and-certificate) shows the commands to create a key in this format.
 
 To convert an existing key that holds both the seed and the expanded key, write the seed-only key to a new file:
 
@@ -1707,7 +1682,7 @@ Controls server-wide security behavior that is not specific to any single authen
 | `server.security.direct_auth_secret` | `""` (empty) | Secret that gates the Direct API authentication endpoints (`/auth/**` and `/register/passkey/**`) and protected AuthZEN access endpoints (`/access/**`). AuthZEN discovery (`/.well-known/authzen-configuration`) remains public. The protected endpoints are **secure by default**. While this is empty they are blocked with `401`. When set, callers must send the value in the `Direct-Auth-Secret` header; a missing or incorrect value is rejected with `401`. See [Integration Models](../../key-concepts/authentication/integration-models#direct-api) |
 | `server.security.rest.audience` | `""` (unset) | Audience ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707) resource indicator) a self-issued token must carry to be accepted by the REST API gate, normally the identifier of the resource server your management tokens are bound to. While unset the audience is **not** checked and REST authorizes by scope alone, so this is opt-in. When set, it must be an absolute URI without a fragment; an explicitly empty value fails startup rather than silently disabling the check |
 | `server.security.mcp.audience` | `""` (derived) | The MCP resource identifier: both the audience an MCP token must carry, whether this server or the trusted issuer issued it, and the `resource` value published in the [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) protected resource metadata. A token issued for any other audience is not accepted on `/mcp`. The REST API checks its own audiences, `server.security.rest.audience` above and [`trusted_issuer.audience`](#trusted-issuer-configuration). Unlike the REST audience this check is **mandatory** and cannot be disabled. Leaving it unset derives `<server public URL>/mcp` rather than turning it off. Set it only when your registered resource server uses a different identifier; it must then match that identifier, or MCP clients following the published metadata will be rejected |
-| `server.security.management_api_key_hash` | `""` (empty) | SHA-256 hex digest of the management API key that authenticates calls to this deployment's import API (`/import`, `/import/**`) and variable store (`/variables`, `/variables/**`, `/secrets`, `/secrets/**`), so a deployment pipeline can push configuration without first obtaining OAuth client credentials. The key is presented in its own header, `API-Key: <key>`, never in `Authorization`. **This setting holds the digest, not the key**: the deployment only needs to recognize the key, so a leaked configuration file yields nothing a caller can present. Generate the pair with any SHA-256 tool, for example `printf '%s' "$KEY" | sha256sum`. A caller authenticates as a principal holding the **root system permission**, and is trusted **only on those paths**; every other API stays behind OAuth. An `API-Key` value that does not match is passed to the normal OAuth check, so OAuth tokens keep working on the same paths. Empty **disables it**, which is the default. Because it is a single long-lived key it cannot be scoped per caller or revoked without a restart, so treat it as a deployment credential, give it to as few callers as possible, and prefer an OAuth client wherever one can be obtained |
+| `server.security.management_api_key_hash` | `""` (empty) | SHA-256 hex digest of the management API key that authenticates calls to this deployment's import API (`/import`, `/import/**`) and variable store (`/variables`, `/variables/**`, `/secrets`, `/secrets/**`), so a deployment pipeline can push configuration without first obtaining OAuth client credentials. The key is presented in its own header, `API-Key: <key>`, never in `Authorization`. **This setting holds the digest, not the key**: the deployment only needs to recognize the key, so a leaked configuration file yields nothing a caller can present. Generate the pair with any SHA-256 tool, for example `printf '%s' "$KEY" | sha256sum`. A caller authenticates as a principal holding the **root system permission**, and is trusted **only on those paths**; every other API stays behind OAuth. On those paths, a request that carries an `API-Key` header is authenticated by the key alone: a value that does not match is refused with `401` and is not passed to the OAuth check. A request without the header goes to the normal OAuth check, so OAuth tokens keep working on the import paths. With the key set, the variable store and the managed import answer only the key: an OAuth token is refused there, whatever its permissions, so an administrator cannot change the values a control plane pushes. Empty **disables it**, which is the default. Because it is a single long-lived key it cannot be scoped per caller or revoked without a restart, so treat it as a deployment credential, give it to as few callers as possible, and prefer an OAuth client wherever one can be obtained |
 | `server.security.token_revocation.enabled` | `true` | If `true`, revoked tokens are rejected on requests to protected APIs. See [Token Revocation](../../guides/protocols/oauth-oidc/token-revocation) |
 | `server.security.token_revocation.source` | `db` | Where the revocation snapshot is read from. `db` is the only supported value; any other value fails startup validation |
 | `server.security.token_revocation.sync_interval_seconds` | `60` | How often the in-memory revocation snapshot refreshes, in seconds. This sets the normal propagation delay before a revoked token stops being accepted on protected API requests. Token introspection is unaffected and always reads current state |

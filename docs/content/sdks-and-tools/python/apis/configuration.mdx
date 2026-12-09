@@ -1,0 +1,145 @@
+---
+displayed_sidebar: null
+title: Configuration
+docType: reference
+description: ThunderIDConfig and its option classes for the {{ProductName}} Python SDK, covering the issuer, client authentication, endpoints, TLS, token validation, and refresh.
+---
+
+# Configuration
+
+`ThunderIDConfig` is the configuration passed to [`AsyncThunderIDClient`](./async-thunderid-client.mdx). It is an immutable dataclass with snake case keyword names. An unknown keyword raises Python's `TypeError`, and an invalid supported value raises `INVALID_CONFIG`.
+
+## Example
+
+```python
+from thunderid import ThunderIDConfig
+
+config = ThunderIDConfig(
+    base_url="https://localhost:8090",
+    client_id="<your-client-id>",
+    after_sign_in_url="https://app.example.com/callback",
+    scopes=("openid", "profile"),
+)
+```
+
+## Parameters
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `base_url` | `str` | - | **Required.** The exact issuer URL. HTTPS is required, except for redirect-mode development on a loopback address. Embedded mode always requires HTTPS. |
+| `client_id` | `str \| None` | `None` | The OAuth client identifier. Required in redirect mode and for OAuth token operations. |
+| `client_secret` | `str \| None` | `None` | The confidential client's secret. When you set one, also set a secret authentication method in `token_request`. |
+| `application_id` | `str \| None` | `None` | The application identifier. Required for embedded flows. |
+| `mode` | `str` | `"redirect"` | `"redirect"` or `"embedded"`. |
+| `grant_type` | `str` | `"authorization_code"` | `"authorization_code"` or `"client_credentials"`. With client credentials, `get_access_token()` uses the machine-token cache, and the user and flow methods raise `UNSUPPORTED_OPERATION`. The exchange and CIBA methods work with either grant. |
+| `instance_id` | `int \| None` | `None` | A namespace for the persisted session. Leave it unset to give each client its own context. Reusing a value deliberately shares persisted session storage between clients with the same issuer, client, and mode. |
+| `after_sign_in_url` | `str \| None` | `None` | The registered redirect URI. Required to start a browser sign-in. |
+| `scopes` | `tuple[str, ...] \| str` | `("openid",)` | Scopes for sign-in, normalized to a tuple. For a machine grant, set the permission scopes explicitly. |
+| `endpoints` | `Mapping[str, str]` | `{}` | Trusted endpoint overrides. See [Endpoints](#endpoints). |
+| `allowed_external_urls` | `tuple[str, ...]` | `()` | HTTPS locations outside the issuer that endpoints may point to, matched by parsed origin and path boundary. An endpoint placed there receives the same requests as any other endpoint, such as client credentials at the token endpoint and the access token at the userinfo and profile endpoints. The SDK does not attach tokens to your own requests to these locations. |
+| `discovery` | `bool` | `True` | Fetch `/.well-known/openid-configuration` and require an exact issuer match. |
+| `storage` | `Storage \| None` | `None` | The session store. Defaults to `KeyringStorage`; a custom adapter replaces persistence. See [Storage](./storage.mdx). |
+| `token_request` | `TokenRequestOptions` | See [below](#tokenrequestoptions) | OAuth client authentication. |
+| `http` | `HttpOptions` | See [below](#httpoptions) | TLS, timeout, and response-size settings. |
+| `token_validation` | `TokenValidationOptions` | See [below](#tokenvalidationoptions) | The ID token validation policy. |
+| `token_lifecycle` | `TokenLifecycleOptions` | See [below](#tokenlifecycleoptions) | When to refresh access tokens. |
+| `sign_in_options` | `Mapping[str, Any]` | `{}` | Authorize parameters for browser sign-in, merged with the per-call `options`. Security parameters the SDK sets take precedence. |
+| `sign_up_options` | `Mapping[str, Any]` | `{}` | Reserved. The current server does not support redirect registration, so these options are not used. |
+
+## Endpoints
+
+The keys `endpoints` accepts are:
+
+- `authorization_endpoint`
+- `token_endpoint`
+- `revocation_endpoint`
+- `jwks_uri`
+- `userinfo_endpoint`
+- `backchannel_authentication_endpoint`
+- `flow`
+- `user_profile`
+- `user_schema`
+
+Any other key raises `INVALID_CONFIG`. An override takes precedence over discovery. CIBA needs its endpoint advertised in discovery or set here. Every other endpoint falls back to the <ProductName /> default path.
+
+Every endpoint URL must belong to the issuer's origin or to an entry in `allowed_external_urls`, and the client checks this again on each request.
+
+## `validate()`
+
+Runs the local configuration checks. The client also validates the configuration before use.
+
+```python
+def validate() -> None
+```
+
+**Raises:** `INVALID_CONFIG` when a value is not valid, or `UNTRUSTED_ENDPOINT` when an override in `endpoints` is outside the trust boundary.
+
+## `TokenRequestOptions`
+
+How the client authenticates to the token endpoint.
+
+```python
+TokenRequestOptions(
+    auth_method="none",
+    private_key=None,
+    private_key_id=None,
+    private_key_algorithm="RS256",
+)
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `auth_method` | `str` | `"none"` | `"none"`, `"client_secret_basic"`, `"client_secret_post"`, or `"private_key_jwt"`. The two secret methods need `client_id` and `client_secret`. |
+| `private_key` | `str \| None` | `None` | The PEM signing key for `private_key_jwt`, which also needs `client_id`. |
+| `private_key_id` | `str \| None` | `None` | Sets the assertion's `kid` header. |
+| `private_key_algorithm` | `str` | `"RS256"` | The assertion's signing algorithm. |
+
+A `private_key_jwt` assertion uses the issuer URL as its audience, a random `jti`, and a 60-second lifetime. Configure the server to trust the matching public key.
+
+## `HttpOptions`
+
+```python
+HttpOptions(timeout=30.0, verify=True, max_response_bytes=1048576)
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `timeout` | `float` | `30.0` | The request timeout, in seconds. |
+| `verify` | `ssl.SSLContext \| str \| bool` | `True` | `True`, the path to a CA bundle, or an `ssl.SSLContext` that validates certificates and checks host names. `False` is rejected. |
+| `max_response_bytes` | `int` | `1048576` | The largest decoded response body the client accepts. |
+
+Proxy and CA settings from the environment are not trusted implicitly. The client never follows HTTP redirects and never retries a request automatically.
+
+## `TokenValidationOptions`
+
+How the client validates ID tokens.
+
+```python
+TokenValidationOptions(
+    clock_tolerance=30.0,
+    algorithms=("RS256", "RS384", "RS512", "ES256", "ES384", "ES512", "PS256", "PS384", "PS512", "EdDSA"),
+    jwks_cache_ttl=300.0,
+    jwks_refetch_interval=30.0,
+)
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `clock_tolerance` | `float` | `30.0` | Allowed clock skew, in seconds. |
+| `algorithms` | `tuple[str, ...]` | All 10 listed | The accepted signing algorithms: a nonempty subset of the 10 asymmetric algorithms in the default. |
+| `jwks_cache_ttl` | `float` | `300.0` | How long to cache the JWKS, in seconds. |
+| `jwks_refetch_interval` | `float` | `30.0` | The minimum time between JWKS refetches, in seconds. |
+
+An unknown key or a signature failure permits one rate-limited JWKS refetch. The client enforces the signature, issuer, audience, expiry, issue time, subject, and authorized party. On a browser sign-in callback, it also checks the nonce when `scopes` includes `openid`.
+
+## `TokenLifecycleOptions`
+
+```python
+TokenLifecycleOptions(refresh_buffer=30.0)
+```
+
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `refresh_buffer` | `float` | `30.0` | Refresh a session's access token when it expires within this many seconds. |
+
+There is no background refresh task, and the client does not retry a request after an API error. Concurrent refreshes share a lock per session, and a rotated refresh token is stored atomically. Cached machine tokens are reused until 30 seconds before they expire, then fetched again.

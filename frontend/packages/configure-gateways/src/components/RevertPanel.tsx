@@ -123,7 +123,6 @@ export default function RevertPanel({
         startIcon={isWriting ? <CircularProgress size={14} color="inherit" /> : <Undo2 size={14} />}
         onClick={() => void confirm()}
         disabled={!canRevert || !preview || isWriting}
-        sx={{borderRadius: 100}}
       >
         {confirmRemovals
           ? t('revertPanel.submitConfirm', 'Roll back and remove {{count}}', {count: removals})

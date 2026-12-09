@@ -16,16 +16,19 @@ Create a project for each product or team on the control plane, then create its 
 
 ## Work in a Project in the Console
 
-The control plane Console opens in the **Default** project. The project you work in is part of the page address, such as `/project/default/applications`, so a reload or a shared link opens the same project.
+The control plane Console opens on the organization's **Overview**, outside any project. The project you work in is part of the page address, such as `/project/default/applications`, so a reload or a shared link opens the same project.
 
-- **Switch projects**: select another project from the **Project** list in the header. The Console stays on the same page, such as **Applications**, in the project you select.
-- **Leave the project**: click **Clear project selection** beside the **Project** list to open the projects list. With no project open, click **Select project** in the header to open one.
+Inside a project, the header shows **Home**, then the project's name.
+
+- **Open a project**: outside a project, click **Open project** in the header and select a project. The Console opens the project's **Overview**.
+- **Switch projects**: inside a project, open the **Switch project** menu beside the project name and select another project. The Console stays on the same page, such as **Applications**, in the project you select.
+- **Leave the project**: click **Home** in the header to return to the organization's **Overview**.
 
 Inside a project, the sidebar shows the project's **Overview** and **Deployment pipeline**, followed by its resources under **Build**, **Identities**, and **Customize**. Outside a project, the sidebar shows **Projects**, **Administrators**, and **Deployment**, and lists the resources that are not in any project under **Shared by all projects**.
 
 ## Create a Project
 
-1. In the control plane Console, click **Clear project selection** in the header to leave the project you are in.
+1. In the control plane Console, if you are in a project, click **Home** in the header to leave it.
 2. Select **Projects** in the sidebar and click **Add project**.
 3. Enter a **Name** for the project.
 4. Check the **Handle**. The Console fills it in from the name until you edit it. The handle cannot change after you create the project.
@@ -58,7 +61,7 @@ The response is `201 Created` with the project, including its `id` and `createdA
 
 ## List and View Projects
 
-In the Console, click **Clear project selection** in the header, then select **Projects** in the sidebar. Search by name, handle, or description, and click a project to open it.
+In the Console, if you are in a project, click **Home** in the header. Then select **Projects** in the sidebar. Search by name, handle, or description, and click a project to open it.
 
 Through the REST API, `GET /projects` returns the projects, oldest first. Page through them with `limit`, from 1 to 100 and 30 by default, and `offset`.
 
@@ -88,7 +91,7 @@ The handle cannot change. Leave `handle` out or send the current one. A differen
 
 ## Delete a Project
 
-1. In the control plane Console, click **Clear project selection** in the header to leave the project you are in.
+1. In the control plane Console, if you are in a project, click **Home** in the header to leave it.
 2. Select **Projects** in the sidebar.
 3. Hover over or focus the project's card, then click the trash icon.
 4. Click **Delete** to confirm.

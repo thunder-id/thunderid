@@ -5,7 +5,7 @@ import type {PropSidebarItemLink} from '@docusaurus/plugin-content-docs';
 import {useCurrentSidebarCategory} from '@docusaurus/plugin-content-docs/client';
 import {Box, Typography} from '@wso2/oxygen-ui';
 import React from 'react';
-import {APISIXLogo, AzureAPIMlogo, EnvoyLogo, KongLogo, KrakenDLogo} from './GatewayIntegrationDiagram';
+import {APISIXLogo, AzureAPIMlogo, ChoreoLogo, EnvoyLogo, KongLogo, KrakenDLogo} from './GatewayIntegrationDiagram';
 
 interface GatewayConfig {
   logo: React.ReactNode;
@@ -15,6 +15,7 @@ interface GatewayConfig {
 const GATEWAY_CONFIG: Record<string, GatewayConfig> = {
   'guides/integrations/apim-gateways/apisix':     {bgColor: '#1a0a14', logo: <APISIXLogo color="#fff" />},
   'guides/integrations/apim-gateways/azure-apim': {bgColor: '#002050', logo: <AzureAPIMlogo color="#fff" />},
+  'guides/integrations/apim-gateways/choreo':     {bgColor: '#050A1C', logo: <ChoreoLogo color="#fff" />},
   'guides/integrations/apim-gateways/envoy':      {bgColor: '#1a0a2e', logo: <EnvoyLogo color="#fff" />},
   'guides/integrations/apim-gateways/kong':       {bgColor: '#043558', logo: <KongLogo color="#fff" />},
   'guides/integrations/apim-gateways/krakend':    {bgColor: '#041c36', logo: <KrakenDLogo color="#fff" />},

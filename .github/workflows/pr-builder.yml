@@ -11,9 +11,11 @@ name: 👷🛠️ PR Builder
 # (added when the PR is ready) turns CI on for that push and every subsequent
 # one. Merge queue runs are always on. Remove this gate (restore unconditional
 # pull_request runs) once queue pressure is resolved.
+# Label events start a new run so adding the label builds and removing it cancels.
+# Any label change restarts the build, so a skipped run never hides a real result.
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   merge_group:
   workflow_dispatch:
 
@@ -53,8 +55,8 @@ jobs:
       docs-changed: ${{ steps.filter.outputs.docs }}
       powershell-changed: ${{ steps.filter.outputs.powershell }}
     steps:
-      # A re-run started by the PR Builder Trigger workflow carries the labels of the
-      # original event, so the label is read from the pull request itself.
+      # A manual re-run carries the labels of the original event, so the label is
+      # read from the pull request itself.
       - name: 🏷️ Check Trigger Label
         id: gate
         env:
@@ -1195,7 +1197,7 @@ jobs:
         # both of which are noisy inside containers and add ~15-20s.
         run: |
           corepack enable
-          corepack prepare pnpm@11.21.0 --activate
+          corepack prepare pnpm@12.25.1 --activate
           pnpm --version
 
       - name: 📥 Download Quickstart Pack

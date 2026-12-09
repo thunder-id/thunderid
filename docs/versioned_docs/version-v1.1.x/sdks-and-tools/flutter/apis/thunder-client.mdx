@@ -207,7 +207,7 @@ Future<User> getUser()
 
 ### `getUserProfile()`
 
-Fetches the full user profile from `/scim2/Me`.
+Fetches the full user profile from `GET /users/me`.
 
 ```dart
 Future<UserProfile> getUserProfile()
@@ -215,10 +215,10 @@ Future<UserProfile> getUserProfile()
 
 ### `updateUserProfile(payload)`
 
-Updates the user profile via `/scim2/Me`.
+Updates the user profile via `PUT /users/me`. The call replaces the user's attributes, so pass every attribute to keep.
 
 ```dart
-Future<User> updateUserProfile(Map<String, dynamic> payload)
+Future<UserProfile> updateUserProfile(Map<String, dynamic> payload)
 ```
 
 ## Error Handling

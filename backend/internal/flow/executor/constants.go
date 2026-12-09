@@ -121,7 +121,7 @@ const (
 	userAttributeUserID   = "userID"
 	userAttributeEmail    = "email"
 	userAttributeGroups   = "groups"
-	userAttributeSub      = "sub"
+	claimSub              = "sub"
 
 	userInputCode  = "code"
 	userInputState = "state"
@@ -242,6 +242,7 @@ const (
 	propertyKeyDynamicInputsIncludeOptionalCredentials = "includeOptionalCredentials"
 	propertyKeyMaxDynamicInputsPerPrompt               = "maxPerPrompt"
 	propertyKeyInviteBaseURL                           = "inviteBaseURL"
+	propertyKeyExposeInviteLink                        = "exposeInviteLink"
 	propertyKeyPresentationDefinitionID                = "presentation_definition_id"
 	propertyKeyCallbackType                            = "callbackType"
 	propertyKeyLoginHintAttribute                      = "loginHintAttribute"

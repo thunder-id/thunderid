@@ -408,13 +408,14 @@ func (a *authAssertExecutor) recordDirectSession(ctx *providers.NodeContext, ent
 	binding sessionBinding) error {
 	flowIn := session.SSOInputsFrom(ctx.Context)
 	return a.sessionService.CreateDirect(ctx.Context, session.CreateDirectInput{
-		SessionID:     binding.sessionID,
-		SubjectID:     entityRef.EntityID,
-		FlowID:        flowIn.FlowID,
-		FlowVersion:   flowIn.FlowVersion,
-		AppID:         ctx.Application.ID,
-		TokenFamilyID: binding.tokenFamilyID,
-		ClientInfo:    sessionClientInfo(ctx),
+		SessionID:       binding.sessionID,
+		SubjectID:       entityRef.EntityID,
+		SubjectCategory: providers.EntityCategory(entityRef.EntityCategory),
+		FlowID:          flowIn.FlowID,
+		FlowVersion:     flowIn.FlowVersion,
+		AppID:           ctx.Application.ID,
+		TokenFamilyID:   binding.tokenFamilyID,
+		ClientInfo:      sessionClientInfo(ctx),
 	})
 }
 

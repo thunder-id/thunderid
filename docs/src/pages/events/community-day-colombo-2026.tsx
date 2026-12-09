@@ -35,7 +35,7 @@ const EVENT: CommunityDayEvent = {
   cost: 'Free',
   registrationUrl: 'https://luma.com/2lvipfap',
   heroPartner: LFDT,
-  heroSkyline: {src: '/assets/images/events/colombo-skyline.png', aspectRatio: 2920 / 760, landmarkX: 0.445},
+  heroSkyline: {src: '/assets/images/events/colombo-skyline.png', aspectRatio: 2172 / 724, landmarkX: 0.671, waterlineY: 0.83},
   audience: [
     {
       icon: Bot,

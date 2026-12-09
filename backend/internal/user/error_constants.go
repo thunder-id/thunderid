@@ -193,6 +193,20 @@ var (
 			DefaultValue: "The filter format is invalid",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a user listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1050",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 	// ErrorEntityTypeNotFound is the error returned when the specified user type is not found.
 	ErrorEntityTypeNotFound = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,

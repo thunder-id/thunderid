@@ -50,7 +50,7 @@ The key is off by default. To turn it on, set [`server.security.management_api_k
 API-Key: <management_api_key>
 ```
 
-The key opens the import APIs (`/import`, `/import/managed` and `/import/delete`), the variable store (`/variables`) and the secret store (`/secrets`), and nothing else. Only the managed import marks what it writes as read only.
+The key opens the import APIs (`/import`, `/import/managed` and `/import/delete`), the variable store (`/variables`) and the secret store (`/secrets`), and nothing else. Only the managed import marks what it writes as read only. Once the key is set, the variable store and the secret store answer only the key: a token is refused with `VAR-1016`, whatever its permissions.
 
 ## Managed Import
 
@@ -71,7 +71,7 @@ The refusal answers `403` on update and delete, and on the other writes to the r
 | Group, group member | `GRP-1023`, `GRP-1024` | Theme | `THM-1020` |
 | Language (translations) | `I18N-1009` | User | `USR-1044` |
 | Layout | `LAY-1021` | User type, agent type | `USRS-1023` |
-| Presentation definition | `VP-2021` | SCIM (any of the above) | `SCIM-1042` |
+| Presentation definition | `VP-2021` | | |
 
 A managed import that finds a flow with the same handle that no control plane deployed does not take it over. It reports that item as failed with `IMP-1009`, because the control plane could not later remove a resource it does not know by its own ID. Rename or remove the flow on the data plane first.
 

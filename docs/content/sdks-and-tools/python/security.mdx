@@ -1,0 +1,44 @@
+---
+title: Python SDK Security and Deployment
+docType: concept
+displayed_sidebar: pythonSdkSidebar
+sidebar_label: Security and Deployment
+description: What the {{ProductName}} Python SDK checks, what it stores and where, and what stays the responsibility of the application and the deployment.
+---
+
+# Security and Deployment
+
+The SDK is a client-side protocol participant inside your application's trust boundary. <ProductName /> stays authoritative for issuing access tokens, the token exchange policy, permissions, and revocation. The SDK does not validate incoming access tokens and has no API authorization middleware. Never use the output of `decode_jwt_token()` to authorize a request, interpret actor delegation, or choose a trusted issuer.
+
+## Transport and Identity Validation
+
+- **Issuer and endpoints.** Discovery requires an exact issuer match. Endpoint overrides and discovered endpoints are checked against the configured origin and the explicit HTTPS entries in `allowed_external_urls`, by parsed origin and path boundary.
+- **TLS.** HTTP redirects are refused, and certificate and host name checks cannot be turned off. Plain HTTP is allowed only for redirect-mode development on a loopback address. Embedded mode sends credentials only over HTTPS, even on loopback. A custom CA bundle or a validating SSL context supports private development certificates.
+- **ID tokens.** Returned ID tokens are verified against the trusted JWKS. The client checks an allowlist of asymmetric algorithms, the issuer, the client audience, the lifetime and required claims, and the authorized party. When `scopes` includes `openid`, as it does by default, a browser sign-in must return an ID token, and the client also checks its nonce. The JWKS is cached, and a signature or key failure permits a bounded, rate-limited refetch. Key locations in a token's `jku` or `x5u` header are rejected. A valid signature does not make an ID token fit to use as an API bearer credential.
+- **Authorization code flow.** The client always generates S256 PKCE, a random `state`, and a nonce. The same live client must complete the callback, and `state` is single use and expires after 10 minutes. The server registration must still restrict redirect URIs: the SDK cannot secure a redirect URI your application exposes incorrectly.
+
+## Sessions and Secret Handling
+
+- **Persistence.** By default sessions go to a native OS credential store, and unsupported backends fail closed. `MemoryStorage` opts into process-only storage. A custom adapter must keep data confidential and write it atomically. OS protection does not shield secrets from a compromised application process, a debugger, or a compromised device.
+- **One client per user.** Each client gets its own context by default. In a multi-user service, use a separate client for each user or session. Setting `instance_id` deliberately reuses the persisted storage namespace for the same issuer, client, and mode, so avoid reusing it across users by accident. Imported or restored sessions do not gain on-behalf-of provenance.
+- **Refresh and sign-out.** Refresh is serialized with primary-session updates and sign-out. `sign_out()` tries server revocation before clearing the primary session, and reports a revocation failure while still clearing locally, unless deleting the stored session or cached tokens fails, which it reports instead. `clear_session()` only clears locally. `aclose()` releases resources and ends local ownership of pending and delegation state, but does not sign out or erase the persisted session. Call `sign_out()` when you mean to end the session.
+- **Machine tokens.** Reusable machine tokens go to the configured secure adapter, under separate keys per client, resource, scope set, and lifecycle. The in-process index holds only lookup and expiry metadata. Signing out, clearing, closing, or a successful reinitialization invalidates this cache and any CIBA request state, and deletes the auxiliary machine-token keys. Storage errors are raised, never answered by falling back to a plaintext cache. In-flight agent token writes finish before cleanup, and late agent or CIBA responses cannot repopulate a cleared context.
+- **Tokens already handed out.** Clearing a cache cannot revoke bearer tokens already returned to callers. This release does not revoke agent or CIBA tokens on sign-out, so their remote lifetime and revocation remain the deployment's responsibility. CIBA request state stays local. Returned CIBA tokens belong to the caller, and the SDK holds only weak references to them.
+- **Logging.** The SDK does not print tokens and sanitizes its errors. Credential fields are hidden from model and configuration representations, but callers can still expose them by serializing objects, logging callback URLs, turning on external HTTP tracing, or logging flow data. Keep bearer tokens out of environment variable stores, query strings, screenshots, and logs. Provision client credentials through your application's trusted secret management. Python cannot reliably erase immutable secret strings from process memory.
+
+## Delegation and CIBA Boundaries
+
+- **Agent tokens.** `get_agent_token()` represents the confidential client. It gains no human permissions by itself. Choose the resource and permission scopes deliberately. The SDK keeps cache entries apart per resource and scope set, while the server enforces granted permissions and actor claims.
+- **On-behalf-of tokens.** Delegation is explicit. A current browser session or a CIBA response this client owns reuses an existing token without silently changing its target. A different target needs an explicit token exchange. A `TokenExchangeAuthorization` is authorization material the caller supplies, and the server validates its subject and actor authority. Locally decoded claims never establish that authority.
+- **CIBA.** Only poll mode is supported. The original request object belongs to the client that started it. Polling respects the interval, lengthens it after `slow_down`, stops on terminal errors, and uses a monotonic deadline. Canceling stops local polling and invalidates the request, but does not cancel the approval on the server. The server is responsible for tying `auth_req_id` to the authenticated client, verifying the approver, and delivering tokens only once. Poll mode does not require the push-mode request binding claim in ID tokens; when it is present, the SDK checks it.
+
+## Current Boundaries
+
+The SDK does not provide DPoP, encrypted ID tokens, a back-channel logout endpoint, logout propagation across instances, isolated browser storage, authorization middleware, or background refresh. Applications that need these must use a deliberately designed integration rather than weaken the mandatory checks.
+
+- Process-local cache metadata and CIBA ownership are not shared across replicas.
+- Auxiliary machine-token entries are deleted during orderly cleanup, but an abrupt process exit can leave entries in the OS credential store. The cache index is not restored after a restart, so include expired-entry cleanup in your credential store operations.
+- Returned CIBA and token exchange results, and configured client credentials, live in host memory. The SDK stores no extra copy of these results, and the application owns any further caching or persistence.
+- Your application controls where a returned bearer token is sent. Attach it only to the trusted API it was issued for.
+
+The <RepoLink path="/blob/main/docs-internals/sdk-development/threat-model.md">SDK threat model</RepoLink> defines the baseline shared by every <ProductName /> SDK. The [API reference](./apis/async-thunderid-client.mdx) records how the Python SDK behaves, and [Errors](./apis/errors.mdx#unsupported-features) lists the features it does not support. Offline tests check protocol and security behavior. A passing mock test does not prove that a deployment's registration, flows, approval channel, or permission policy is configured correctly.

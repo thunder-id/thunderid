@@ -502,3 +502,30 @@ export function AzureAPIMlogo({color = undefined}: {color?: string}) {
     </>
   );
 }
+
+/**
+ * Choreo Labs C mark (from choreolabs.com/brand, "C mark") with the product name, sized for the
+ * 240×64 gateway box. The brand allows the mark only in white or Midnight Ink (#0B1633), so pass
+ * color="#fff" on dark backgrounds such as Blackout (#050A1C).
+ */
+export function ChoreoLogo({color = undefined}: {color?: string}) {
+  const textStyle = color ? {fill: color} : undefined;
+  return (
+    <>
+      {/* Mark: viewBox 1334.78×1401.85 scaled to 36px tall, centred vertically in the 64px box */}
+      <g transform="translate(52,14) scale(0.02568)" fill={color ?? '#0B1633'}>
+        <ellipse cx="1121.72" cy="446.86" rx="213.06" ry="96.05" />
+        <ellipse cx="994.89" cy="214.11" rx="205.12" ry="81.09" />
+        <ellipse cx="742.48" cy="38.71" rx="223.72" ry="38.71" />
+        <ellipse cx="1121.72" cy="954.99" rx="213.06" ry="96.05" />
+        <ellipse cx="994.89" cy="1187.74" rx="205.12" ry="81.09" />
+        <ellipse cx="742.48" cy="1363.14" rx="223.72" ry="38.71" />
+        <ellipse cx="213.06" cy="700.92" rx="213.06" ry="96.05" />
+        <ellipse cx="287.14" cy="933.67" rx="173.98" ry="81.09" />
+        <ellipse cx="287.14" cy="468.17" rx="173.98" ry="81.09" />
+      </g>
+      <text x="97" y="26" className="sts-diagram__box-title" style={textStyle}>Choreo API</text>
+      <text x="97" y="42" className="sts-diagram__box-title" style={textStyle}>Management</text>
+    </>
+  );
+}

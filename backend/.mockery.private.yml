@@ -233,6 +233,15 @@ packages:
     interfaces:
       Subscriber:
 
+  github.com/thunder-id/thunderid/internal/flow/rules:
+    interfaces:
+      SignalCatalogInterface:
+        config:
+          dir: internal/flow/rules
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: rules
+          filename: "{{.InterfaceName}}_mock_test.go"
+
   github.com/thunder-id/thunderid/internal/flow/session:
     config:
       # Every interface except TerminationHook, which is only ever the real eventlistener hook.

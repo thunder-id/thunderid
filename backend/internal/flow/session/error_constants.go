@@ -17,10 +17,13 @@ var (
 	// errSessionContextTooLarge is returned when a serialized session context exceeds
 	// MaxSessionContextBytes. The bounded snapshot keeps the sibling row small.
 	errSessionContextTooLarge = errors.New("session context exceeds maximum size")
+
+	// errNilEventBus is returned by Initialize when it is given no event bus to audit on.
+	errNilEventBus = errors.New("the session service needs an event bus")
 )
 
 var (
-	// ErrorInvalidListFilter is returned unless exactly one of userId and appId is given.
+	// ErrorInvalidListFilter is returned unless exactly one of userId, agentId and appId is given.
 	ErrorInvalidListFilter = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "SSM-1001",
@@ -30,7 +33,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.sessionmgt.invalid_filter_description",
-			DefaultValue: "Exactly one of the userId or appId query parameters is required",
+			DefaultValue: "Exactly one of the userId, agentId or appId query parameters is required",
 		},
 	}
 
@@ -62,17 +65,18 @@ var (
 		},
 	}
 
-	// ErrorMissingUserID is returned when revoking a user's sessions without the userId query parameter.
-	ErrorMissingUserID = tidcommon.ServiceError{
+	// errorInvalidRevokeFilter is returned when revoking a subject's sessions unless exactly one of userId and
+	// agentId is given.
+	errorInvalidRevokeFilter = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "SSM-1004",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.sessionmgt.missing_user_id",
-			DefaultValue: "Missing user ID",
+			Key:          "error.sessionmgt.invalid_revoke_filter",
+			DefaultValue: "Invalid session filter",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.sessionmgt.missing_user_id_description",
-			DefaultValue: "The userId query parameter is required",
+			Key:          "error.sessionmgt.invalid_revoke_filter_description",
+			DefaultValue: "Exactly one of the userId or agentId query parameters is required",
 		},
 	}
 

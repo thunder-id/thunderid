@@ -456,7 +456,15 @@ export default function ApplyPanel({
   else if (drawer && check.isSuccess) {
     const deployed = active.filter((change: Change) => selected.has(change.key));
     const count = deployed.filter(isShown).length;
-    if (deployed.length === 0) submitLabel = t('applyPanel.nothingToDeploy', 'Nothing to deploy');
+    // With nothing ticked, a change that could be ticked is pointed to rather than said to be missing.
+    const tickable = active.some(
+      (change: Change) => isShown(change) && !unrun.has(change.key) && change.section !== 'other',
+    );
+    if (deployed.length === 0) {
+      if (!tickable) submitLabel = t('applyPanel.nothingToDeploy', 'Nothing to deploy');
+      else if (promote) submitLabel = t('applyPanel.tickToPromote', 'Tick changes to promote');
+      else submitLabel = t('applyPanel.tickToDeploy', 'Tick changes to deploy');
+    }
     // Only hidden changes ticked still deploy, under the plain label.
     else if (count === 0) submitLabel = t('applyPanel.submit', 'Deploy');
     else if (promote)
@@ -464,7 +472,8 @@ export default function ApplyPanel({
     else
       submitLabel = t('applyPanel.submitCount', 'Deploy {{count}} changes to {{gateway}}', {count, gateway: envName});
   }
-  if (!confirmRemovals && leftOut.length > 0 && check.isSuccess)
+  // With nothing ticked there is nothing to deploy anyway, so the tick prompt stays.
+  if (!confirmRemovals && leftOut.length > 0 && check.isSuccess && selected.size > 0)
     submitLabel = promote
       ? t('applyPanel.promoteAnyway', 'Promote anyway')
       : t('applyPanel.deployAnyway', 'Deploy anyway');
@@ -503,7 +512,6 @@ export default function ApplyPanel({
         }
         onClick={() => void deploy()}
         disabled={!canDeploy}
-        sx={{borderRadius: 100}}
       >
         {submitLabel}
       </Button>

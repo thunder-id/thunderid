@@ -320,7 +320,7 @@ For example, with `email` among the ID token attributes, the `email` scope grant
 |---|---|
 | `access_token` | The ID-JAG JWT |
 | `token_type` | `N_A` (RFC 8693: the value is not a usable access token type; the ID-JAG must not be sent as a Bearer token) |
-| `expires_in` | The configured assertion validity, default 300 seconds |
+| `expires_in` | The configured assertion validity, default 300 seconds, or less when the session the ID token names ends sooner |
 | `scope` | The scope embedded in the grant |
 | `issued_token_type` | `urn:ietf:params:oauth:token-type:id-jag` |
 
@@ -349,12 +349,14 @@ The header sets `typ` to `oauth-id-jag+jwt`.
 | `invalid_request` | ID-JAG requests require subject_token_type urn:ietf:params:oauth:token-type:id_token | Wrong subject token type |
 | `invalid_request` | subject_token must be an ID token issued to this client | Subject token is not a valid self-issued ID token |
 | `invalid_request` | subject_token audience does not match the authenticated client | ID token was issued to a different client |
+| `invalid_request` | The subject_token's session has ended | The session the ID token names has ended or expired, for example because the user signed out |
 | `invalid_target` | The client is not permitted to request ID-JAGs | ID-JAG issuance turned off for the deployment (`oauth.id_jag.issuance.enabled` is `false`), ID-JAG disabled on the client, or no allowed audiences |
 | `invalid_target` | The audience parameter is required for ID-JAG requests / Exactly one audience is required for ID-JAG requests / The requested audience is not permitted for this client | Audience missing, repeated, or not in the allow-list |
 | `invalid_target` | Invalid resource parameter: must be an absolute URI (or must not contain a fragment component) | Malformed resource |
 | `invalid_client` | ID-JAG requests require a confidential client | Public client |
 | `unauthorized_client` | The client is not authorized to use this grant type | Token exchange grant not enabled on the client |
 | `unsupported_grant_type` | Unsupported grant type | The token exchange grant is not in the deployment's `oauth.allowed_grant_types` |
+| `server_error` | Session state could not be verified | The session store couldn't be reached |
 | `server_error` | Failed to process token request | Internal failure, including unavailable revocation status |
 
 ## Related Guides

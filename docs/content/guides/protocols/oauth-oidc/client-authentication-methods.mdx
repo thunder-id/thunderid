@@ -68,7 +68,7 @@ The client builds and signs a JWT with these claims:
 |---|---|
 | `iss` | The `client_id` |
 | `sub` | The `client_id` |
-| `aud` | The token endpoint URL (`https://{{productSlug}}.example.com/oauth2/token`) |
+| `aud` | The <ProductName /> issuer identifier (`https://{{productSlug}}.example.com`) as a single string, not the token endpoint URL |
 | `jti` | A unique identifier; <ProductName /> rejects replays |
 | `exp` | Required. Must not be more than [`oauth.client_assertion.max_lifetime`](../../../../deployment/configuration#oauth-configuration) seconds after `iat`, or after the current time when `iat` is absent |
 | `iat` | Optional. When present, must not be more than [`jwt.leeway`](../../../../deployment/configuration#jwt-configuration) seconds in the future or more than [`oauth.client_assertion.max_iat_age`](../../../../deployment/configuration#oauth-configuration) seconds in the past |
@@ -90,7 +90,9 @@ The `client_assertion_type` value is fixed: `urn:ietf:params:oauth:client-assert
 
 ### Supported Assertion Algorithms
 
-`RS256`, `RS512`, `PS256`, `ES256`, `ES384`, `ES512`, `EdDSA`. Symmetric algorithms (`HS*`) are not accepted.
+`RS256`, `RS512`, `PS256`, `ES256`, `ES384`, `ES512`, `EdDSA`, `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`. Symmetric algorithms (`HS*`) are not accepted.
+
+To sign assertions with ML-DSA, the post-quantum signature algorithm from FIPS 204, publish the client's public key as an `AKP` JWK ([RFC 9964](https://datatracker.ietf.org/doc/rfc9964/)) with `alg` set to the parameter set, for example `ML-DSA-65`. The assertion header must carry the key's `kid`. <ProductName /> accepts ML-DSA assertions whether or not it has an ML-DSA signing key of its own. An inline JWKS holds at most 4,096 characters of serialized JSON. One ML-DSA key without `x5c` fits, but a second key or a certificate chain can exceed the limit. Check the size of the complete JWKS, or publish it at a `JWKS_URI`. See [Post-Quantum Cryptography](../../../key-concepts/post-quantum-cryptography.mdx).
 
 ## `none`
 

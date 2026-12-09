@@ -100,7 +100,7 @@ A token matches by its `sub` claim, which is the user's ID unless the applicatio
 
 Deleting a user, an agent, or an application revokes every token issued to it by subject and terminates its sessions. This happens whichever way it is deleted, for example:
 
-- A user: from the Console, through the `DELETE /users/{id}` API, through SCIM with `DELETE /scim/v2/Users/{id}`, or through the import API.
+- A user: from the Console, through the `DELETE /users/{id}` API, or through the import API.
 - An agent: from the Console, through the `DELETE /agents/{id}` API, by its owner through `DELETE /users/me/agents/{id}`, through the import API, or with its owner, for a personal agent.
 - An application: from the Console, through the `DELETE /applications/{id}` API, through Dynamic Client Registration, or through the import API.
 

@@ -37,6 +37,7 @@ paths:
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/groupFilterQueryParam'
         - $ref: '#/components/parameters/groupProjectIdQueryParam'
+        - $ref: '#/components/parameters/groupIncludeAllQueryParam'
         - $ref: '#/components/parameters/includeGroupQueryParam'
       responses:
         "200":
@@ -108,6 +109,16 @@ paths:
                     description:
                       key: "error.groupservice.invalid_filter_parameter_description"
                       defaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "GRP-1026"
+                    message:
+                      key: "error.groupservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.groupservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "500":
           description: Internal server error
           content:
@@ -1205,6 +1216,19 @@ components:
         type: integer
         minimum: 0
         default: 0
+    groupIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane lists only the groups that belong to no project when the caller
+        can list the groups of every organization unit. An `ouId` filter, or a caller limited to some
+        organization units, lists the groups of those units, project groups included. Set to `true` to list
+        the groups of every project as well. A Data Plane always lists every one, so it ignores this
+        parameter.
+      schema:
+        type: boolean
+        default: false
     groupProjectIdQueryParam:
       in: query
       name: projectId

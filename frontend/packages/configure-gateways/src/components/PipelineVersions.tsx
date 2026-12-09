@@ -128,7 +128,7 @@ export default function PipelineVersions({
               onDeploy(version);
             }}
             disabled={deploying === version.version}
-            sx={{borderRadius: 100, flexShrink: 0, ...(index === 0 ? {} : {borderColor: 'divider'})}}
+            sx={{flexShrink: 0, ...(index === 0 ? {} : {borderColor: 'divider'})}}
           >
             {t('pipeline.deploy', 'Deploy')}
           </Button>

@@ -8,22 +8,27 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 )
 
 // SessionView is the part of a session in the session management API's responses that tests read.
 type SessionView struct {
-	ID              string `json:"id"`
-	Type            string `json:"type"`
-	UserID          string `json:"userId"`
-	UserDisplayName string `json:"userDisplayName"`
-	UserAgent       string `json:"userAgent"`
-	CreationIP      string `json:"creationIp"`
-	LastActiveIP    string `json:"lastActiveIp"`
-	IsCurrent       *bool  `json:"isCurrent"`
-	Participants    []struct {
+	ID                 string    `json:"id"`
+	Type               string    `json:"type"`
+	SubjectType        string    `json:"subjectType"`
+	SubjectID          string    `json:"subjectId"`
+	SubjectDisplayName string    `json:"subjectDisplayName"`
+	UserAgent          string    `json:"userAgent"`
+	CreationIP         string    `json:"creationIp"`
+	LastActiveIP       string    `json:"lastActiveIp"`
+	AbsoluteExpiresAt  time.Time `json:"absoluteExpiresAt"`
+	IsCurrent          *bool     `json:"isCurrent"`
+	Participants       []struct {
 		AppID        string `json:"appId"`
 		OUID         string `json:"ouId"`
+		Type         string `json:"type"`
 		AppName      string `json:"appName"`
+		AppLogoURL   string `json:"appLogoUrl"`
 		Credentials  string `json:"credentials"`
 		Notification string `json:"notification"`
 		Channel      string `json:"channel"`

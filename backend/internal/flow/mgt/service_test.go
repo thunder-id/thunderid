@@ -67,6 +67,29 @@ func (s *stubTransactioner) Transact(ctx context.Context, txFunc func(context.Co
 	return txFunc(ctx)
 }
 
+// txMarkerKey marks a context as the one a transaction hands its function.
+type txMarkerKey struct{}
+
+// recordingTransactioner hands its function a marked context and records how many transactions it ran and whether
+// the last one failed, which a real transactioner rolls back.
+type recordingTransactioner struct {
+	calls      int
+	rolledBack bool
+}
+
+func (t *recordingTransactioner) Transact(ctx context.Context, txFunc func(context.Context) error) error {
+	t.calls++
+	err := txFunc(context.WithValue(ctx, txMarkerKey{}, true))
+	t.rolledBack = err != nil
+	return err
+}
+
+// inTransaction reports whether a context is the one a recordingTransactioner handed its function.
+func inTransaction(ctx context.Context) bool {
+	marked, _ := ctx.Value(txMarkerKey{}).(bool)
+	return marked
+}
+
 // stubDependencyRegistry is a stub implementation of resourcedependency.Registry for testing.
 // The real registry never returns an error from GetDependencies, so a stub is required to
 // exercise the error branch of GetFlowUsages.
@@ -4198,6 +4221,75 @@ func (s *SharingVariablesTestSuite) TestOnlyConnectionVariablesAreCheckedForVisi
 	s.Nil(decl.ValidateMembers(context.Background(), flowIDVar, "variables.gone", "child-ou", []string{"x"}))
 }
 
+func (s *SharingVariablesTestSuite) TestAUnitLosingAConnectionLosesItsValuesNamingIt() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	noConnection := &providers.CompleteFlowDefinition{ID: "f-plain", Nodes: []providers.NodeDefinition{
+		{ID: "start", Type: "START", OnSuccess: "end"}, {ID: "end", Type: "END"}}}
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-lost"}},
+		{ResourceID: flowIDVar, FieldKey: "variables.supportEmail", Value: []string{"c-lost"}},
+		{ResourceID: "f-plain", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, flowIDVar).Return(s.flow, nil)
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-plain").Return(noConnection, nil)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Equal([]sharing.OverlayValueRef{
+		{ResourceType: FlowSharingType, ResourceID: flowIDVar, FieldKey: "variables.social"},
+	}, refs, "only the unit's own value of a connection variable that names the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueNamingAnotherConnectionIsKept() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-kept"}},
+	}
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs, "no flow is loaded for a value that does not name the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueOfAFlowThatIsGoneIsSkipped() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: "f-gone", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-gone").Return(nil, errFlowNotFound)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs)
+}
+
+func (s *SharingVariablesTestSuite) TestOnlyTheLossOfAConnectionIsLookedFor() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"app-1"}},
+	}
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), applicationSharingType, "app-1", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs, "a flow has no value that names an application, so no flow is loaded")
+}
+
+func (s *SharingVariablesTestSuite) TestAFailureToLoadAFlowIsReturned() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: "f-down", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-down").Return(nil, errors.New("store down"))
+
+	_, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().Error(err)
+}
+
 func (s *SharingVariablesTestSuite) TestVisibilityCheckFailuresAreNotRefusals() {
 	decl := newFlowSharingDeclaration(s.store, s.sharing)
 	s.sharing.EXPECT().IsVisible(mock.Anything, connection.ConnectionSharingType, "c1", "child-ou").
@@ -4690,19 +4782,57 @@ func (s *SharingVariablesTestSuite) TestPurgeOrphanedSharingReportsAFailureToRea
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }
 
-// A policy left behind by a delete that could not clean up is not hidden: the delete fails, and a retry finishes it.
-func (s *SharingVariablesTestSuite) TestDeleteFlowFailsWhenItsPoliciesCannotBeRemoved() {
+// A flow and its sharing policies are removed in one transaction, and the cached graph is dropped once it commits.
+func (s *SharingVariablesTestSuite) TestDeleteFlowRemovesTheFlowAndItsPoliciesInOneTransaction() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
 	graphs := newGraphBuilderInterfaceMock(s.T())
 	graphs.EXPECT().InvalidateCache(mock.Anything, flowIDVar).Return()
 	s.service.graphBuilder = graphs
-	s.store.EXPECT().DeleteFlow(mock.Anything, flowIDVar).Return(nil)
-	s.sharing.EXPECT().DeletePoliciesForResource(mock.Anything, FlowSharingType, flowIDVar).
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.store.EXPECT().DeleteFlow(mock.MatchedBy(inTransaction), flowIDVar).Return(nil)
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
+		Return(nil)
+
+	s.Nil(s.service.DeleteFlow(context.Background(), flowIDVar))
+
+	s.Equal(1, tx.calls)
+	s.False(tx.rolledBack)
+}
+
+// A delete that cannot remove the policies is undone with them: the flow and its sharing go together or not at all,
+// so nothing is left behind and the cached graph of a flow that still exists is kept.
+func (s *SharingVariablesTestSuite) TestDeleteFlowIsUndoneWhenItsPoliciesCannotBeRemoved() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
+	s.service.graphBuilder = newGraphBuilderInterfaceMock(s.T())
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
 		Return(&tidcommon.InternalServerError)
 
 	svcErr := s.service.DeleteFlow(context.Background(), flowIDVar)
 
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	s.True(tx.rolledBack, "the flow is kept when its policies cannot be removed")
+}
+
+// A delete that cannot remove the flow after its policies were removed is undone with them, so the flow is not left
+// without its sharing.
+func (s *SharingVariablesTestSuite) TestDeleteFlowIsUndoneWhenTheFlowCannotBeRemoved() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
+	s.service.graphBuilder = newGraphBuilderInterfaceMock(s.T())
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
+		Return(nil)
+	s.store.EXPECT().DeleteFlow(mock.MatchedBy(inTransaction), flowIDVar).Return(errors.New("db error"))
+
+	svcErr := s.service.DeleteFlow(context.Background(), flowIDVar)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	s.True(tx.rolledBack, "the policies are restored with the flow")
 }
 
 func (s *SharingVariablesTestSuite) TestDeleteFlowThatIsAlreadyGoneFinishesTheCleanUp() {

@@ -345,6 +345,7 @@ const translations = {
     // Header
     'header.notifications': 'Coming soon',
     'header.openNotifications': 'Open notifications',
+    'header.home': 'Home',
     'header.project': 'Project',
     'header.changesBehind_one': '{{count}} change behind',
     'header.changesBehind_other': '{{count}} changes behind',
@@ -698,7 +699,7 @@ const translations = {
     title: 'Users',
     administratorsTitle: 'Administrators',
     administratorsNotice:
-      "Administrators sign in to this console to manage the configuration and deploy it. This list also shows the users of each project, which a deploy of the project carries to its gateways. Users added in a gateway's admin portal are managed there.",
+      "Administrators sign in to this console to manage the configuration and deploy it. The users of a project are listed in that project, and a deploy of the project carries them to its gateways. Users added in a gateway's admin portal are managed there.",
     subtitle: 'Manage users, roles, and permissions across your organization',
     addUser: 'Add user',
     inviteUser: 'Invite user',
@@ -1398,6 +1399,7 @@ const translations = {
     'edit.page.tabs.access': 'Access',
     'edit.page.tabs.flows': 'Flows',
     'edit.page.tabs.tokens': 'Tokens',
+    'edit.page.tabs.sessions': 'Sessions',
     'edit.page.tabs.advanced': 'Advanced',
     'edit.page.unsavedChanges': 'You have unsaved changes',
     'edit.page.unsavedChangesInvalid': 'Before saving, {{issues}}.',
@@ -4874,6 +4876,11 @@ const translations = {
     'core.executions.invite.mode.placeholder': 'Select a mode',
     'core.executions.invite.mode.generate': 'Generate',
     'core.executions.invite.mode.verify': 'Verify',
+    'core.executions.invite.exposeInviteLink.label': 'Include the invite link in the flow response',
+    'core.executions.invite.exposeInviteLink.hint':
+      "Adds the link to the flow's API response, so the application that runs the flow can share it instead of an email or SMS.",
+    'core.executions.invite.exposeInviteLink.warning':
+      'Anyone with the link can continue the flow. Turn this on only when the application that runs the flow is meant to have it, and not when the link confirms an email address or phone number.',
 
     // Email executor
     'core.executions.email.description': 'Configure the email executor settings.',
@@ -7403,10 +7410,10 @@ const translations = {
       'This action cannot be undone. A project can be deleted only once it has no applications or agents.',
     'delete.success': 'Project deleted',
     'delete.error': 'Failed to delete the project. Please try again.',
-    'switcher.label': 'Project',
     'switcher.select': 'Select project',
     'switcher.create': 'Create a Project',
     'switcher.clear': 'Clear project selection',
+    'switcher.loadError': 'Could not load the projects.',
   },
 
   // ============================================================================
@@ -7536,6 +7543,7 @@ const translations = {
   sessions: {
     'panel.title': 'Active sessions',
     'panel.userDescription': 'Where this user is signed in.',
+    'panel.agentDescription': 'Where this agent is signed in as itself.',
     'panel.appDescription': 'Sessions that signed in to this application.',
     'panel.loadError': 'Failed to load sessions',
     'panel.empty': 'No active sessions',
@@ -7548,12 +7556,15 @@ const translations = {
     'device.browserOnOs': '{{browser}} on {{os}}',
     'device.unknown': 'Unknown device',
     'details.user': 'User',
+    'details.agent': 'Agent',
     'details.device': 'Device',
     'details.osAndBrowser': 'OS and browser',
-    'details.applications': 'Active applications',
-    'details.noApplications': 'None',
-    'applications.scrollLeft': 'Scroll applications left',
-    'applications.scrollRight': 'Scroll applications right',
+    'details.participants': 'Participants',
+    'details.noParticipants': 'None',
+    'participants.app': '{{name}} (application)',
+    'participants.agent': '{{name}} (agent)',
+    'participants.scrollLeft': 'Scroll participants left',
+    'participants.scrollRight': 'Scroll participants right',
     'details.signedIn': 'Signed in',
     'details.lastAuthenticated': 'Last entered credentials {{time}}',
     'details.lastActive': 'Last active',
@@ -7561,6 +7572,56 @@ const translations = {
     'details.lastActiveIp': 'IP address',
     'details.sessionEnds': 'Session ends',
     'details.notRecorded': 'Not recorded',
+    'panel.revokeAll': 'Revoke all',
+    'item.revoke': 'Revoke session',
+    'revoke.confirm.sessionTitle': 'Revoke session',
+    'revoke.confirm.allTitle': 'Revoke all sessions',
+    'revoke.confirm.sessionMessage': 'The session on {{device}} ends, and its participants lose their access.',
+    'revoke.confirm.allMessage': 'Every session of the user ends, and the participants in them lose their access.',
+    'revoke.confirm.agentAllMessage':
+      'Every session of the agent ends, and the participants in them lose their access.',
+    'revoke.confirm.userSessionMessage':
+      "{{user}}'s session on {{device}} ends, and its participants lose their access.",
+    'revoke.confirm.ownSession':
+      "If this is the session you're using the Console with, the Console loses its access and you'll need to sign in again.",
+    'revoke.confirm.ownAll':
+      "These include the session you're using the Console with, so the Console loses its access and you'll need to sign in again.",
+    'revoke.confirm.disclaimer': "This can't be undone, though the user can sign in again.",
+    'revoke.confirm.agentDisclaimer': "This can't be undone, though the agent can sign in again.",
+    'revoke.confirm.submit': 'Revoke',
+    'revoke.confirm.submitAll': 'Revoke all',
+    'revoke.confirm.pending': 'Revoking...',
+    'revoke.error': 'Failed to revoke the session.',
+    'revoke.errorAll': 'Failed to revoke the sessions.',
+    'revoke.forbidden': "You don't have permission to revoke these sessions.",
+    'revoke.result.sessionTitle': 'Session revoked',
+    'revoke.result.allTitle_one': '{{count}} session revoked',
+    'revoke.result.allTitle_other': '{{count}} sessions revoked',
+    'revoke.result.nothingTitle': 'Nothing to revoke',
+    'revoke.result.alreadyEnded': 'This session had already ended.',
+    'revoke.result.noneLeft': 'There were no sessions left to revoke.',
+    'revoke.result.grouped': 'Grouped by participant',
+    'revoke.result.accessRevokedAll_one': 'Access revoked for the participant',
+    'revoke.result.accessRevokedAll_other': 'Access revoked for all {{count}} participants',
+    'revoke.result.accessRevokedSome': 'Access revoked for {{revoked}} of {{count}} participants',
+    'revoke.result.accessRevokedNone': "No participant's access was revoked",
+    'revoke.result.participants': 'Participants',
+    'revoke.result.inSessions_one': 'In {{count}} session',
+    'revoke.result.inSessions_other': 'In {{count}} sessions',
+    'revoke.result.accessNotRevoked': 'Access not revoked',
+    'revoke.result.requested': 'Sign-out request sent',
+    'revoke.result.notSupported': 'Not supported',
+    'revoke.result.failed': 'Sign-out request failed',
+    'revoke.result.withCount': '{{status}} ({{count}})',
+    'revoke.result.notSupportedHint':
+      "Doesn't accept sign-out requests. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentNotSupportedHint':
+      "Doesn't accept sign-out requests. It may keep the agent signed in until its own session ends.",
+    'revoke.result.failedHint':
+      "The sign-out request couldn't be sent. It may keep the user signed in until its own session ends.",
+    'revoke.result.agentFailedHint':
+      "The sign-out request couldn't be sent. It may keep the agent signed in until its own session ends.",
+    'revoke.result.footnote': 'Each participant decides how to act on a sign-out request.',
   },
 
   // ============================================================================
@@ -7604,6 +7665,8 @@ const translations = {
     'applyPanel.submitConfirm_one': 'Deploy and remove {{count}}',
     'applyPanel.submitConfirm_other': 'Deploy and remove {{count}}',
     'applyPanel.nothingToDeploy': 'Nothing to deploy',
+    'applyPanel.tickToDeploy': 'Tick changes to deploy',
+    'applyPanel.tickToPromote': 'Tick changes to promote',
     'applyPanel.submitCount_one': 'Deploy {{count}} change to {{gateway}}',
     'applyPanel.submitCount_other': 'Deploy {{count}} changes to {{gateway}}',
     'applyPanel.title': 'Deploy {{label}}',
@@ -7764,6 +7827,14 @@ const translations = {
     'deployChanges.sharedProject': 'Shared resources',
     'deployChanges.sharedProjectNote':
       'These belong to no project, such as translations, branding and other flows. Tick what to bring.',
+    'deployChanges.sharedWaiting_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to deploy it.',
+    'deployChanges.sharedWaiting_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to deploy them.',
+    'deployChanges.sharedWaitingPromote_one':
+      '{{count}} shared resource change is waiting. Tick it below, or turn on Bring all shared updates, to promote it.',
+    'deployChanges.sharedWaitingPromote_other':
+      '{{count}} shared resource changes are waiting. Tick them below, or turn on Bring all shared updates, to promote them.',
     'deployChanges.otherProjects': 'Other projects',
     'deployChanges.otherProjectsNote': 'Each project promotes its own, so these stay as they are.',
     'diff.hide': 'Hide changes',

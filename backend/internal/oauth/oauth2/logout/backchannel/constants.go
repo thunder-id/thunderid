@@ -19,6 +19,17 @@ const (
 	reasonShutdown       failureReason = "shutdown"
 )
 
+// notificationAudit is how the audit trail records that an application was told its session ended. The session API's
+// notification status differs: it reports how an application was asked, before any delivery.
+type notificationAudit string
+
+// Notification outcomes the audit trail records.
+const (
+	notificationDelivered    notificationAudit = "delivered"
+	notificationFailed       notificationAudit = "failed"
+	notificationNotSupported notificationAudit = "not_supported"
+)
+
 // lookupResult is what reading a participating application's client found.
 type lookupResult int
 

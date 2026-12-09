@@ -117,8 +117,10 @@ When creating an OU through the API, you can also provide the following optional
 
 **Example: create an OU with branding:**
 
+The following request creates a root OU, so it targets the control plane, on port `8095` by default. A data plane, including the all-in-one server on port `8090`, refuses root OU creation from an access token. See [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
+
 ```bash
-curl -kL -X POST "https://localhost:8090/organization-units" \
+curl -kL -X POST "https://localhost:8095/organization-units" \
   -H 'Authorization: Bearer <access-token>' \
   -H 'Content-Type: application/json' \
   -d '{
@@ -130,6 +132,8 @@ curl -kL -X POST "https://localhost:8090/organization-units" \
     "tosUri": "https://example.com/tos"
   }'
 ```
+
+An OU created on the control plane reaches a data plane only when its project is deployed. See [Deploy One Project](../declarative-configurations/configuration-versions.mdx#deploy-one-project). The data plane then serves it read only, unless the data plane runs an older release that took it through a plain import. See [Apply a Version](../declarative-configurations/configuration-versions.mdx#apply-a-version). For a read-only OU, view and list it on either server, but update or delete it on the control plane on port `8095`, since the data plane refuses those changes with `OU-1026`. The update and delete examples below use port `8090` for an OU created on the data plane itself.
 
 ## View an Organization Unit
 

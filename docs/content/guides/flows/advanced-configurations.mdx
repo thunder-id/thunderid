@@ -1202,6 +1202,8 @@ Creates a user or agent through its management service. User Type Resolver and A
 - `defaultOUID` or `ouId`: the resolved organization unit. The type resolver supplies the default; OU Resolver can select the target unit.
 - For agent onboarding, Owner Resolver can set the verified `ownerId`. If no owner is supplied, the agent service uses the authenticated caller.
 
+In Registration flows, every route from the start to Provisioning must pass User Type Resolver or Agent Type Resolver. A resolver that its condition skips does not count. A flow with a route that reaches Provisioning without one is rejected when you save it.
+
 **Authentication flows:** The executor uses `categoryType` and the OU ID from runtime data when they are present. For user provisioning without a resolved type, it falls back to the application's allowed user types. It takes the only one with self-registration enabled, and provisioning fails when none or more than one is eligible. For agent provisioning, the same fallback reads the application's allowed agent types. Agent self-registration stays unavailable, because provisioning rejects agents in a Registration flow.
 
 **How attribute collection works:** The executor reads the selected user or agent schema. It requests missing required attributes and, when `includeOptional` is enabled, missing optional non-credential attributes. An optional attribute whose schema sets `display.onCreate.hidden` to `true` is requested only when the node declares it in its inputs. Attributes with a `display.order` in the schema are requested first, lowest first and by name for the same order, followed by the others: required before optional, credentials last, and alphabetical within each group. See [Attribute Order and Account Creation](../../users/user-type-reference#attribute-order-and-account-creation). Schema enums are offered as selections. Connect `onIncomplete` to a prompt containing a `DYNAMIC_INPUT_PLACEHOLDER`, then route its submit action back to provisioning. This keeps additional schema fields usable without adding a fixed form field for every attribute.
@@ -2099,7 +2101,7 @@ Sends a transactional email using a configured template. Runs in the background:
 - Template rendering error
 - SMTP server unreachable or rejecting the message (server error)
 
-In a user onboarding or invitation flow, when the step fails because the provider is not configured or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery and self-registration, deliver the link by email only: their response never carries it.
+In a user onboarding or invitation flow, when the step fails because the provider is not configured or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery, return no link when the email fails. A registration flow's response carries the link only when its **Generate Invite** step sets `exposeInviteLink`.
 
 With `bestEffort` set to `true`, none of these fail the step.
 
@@ -2187,11 +2189,18 @@ Generates an invite token and link for user registration. Typically paired with 
 2. Stores the token for Verify Invite to consume
 3. Generates a full invite link (with token embedded)
 4. Forwards the link to downstream Email or SMS executors via `ForwardedData`
-5. In a user onboarding flow, also returns the link to the admin in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
+5. In a user onboarding flow, or a registration flow whose node sets `exposeInviteLink`, also returns the link in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
 
-The link is returned in the flow response only in a User Onboarding flow. **Prepare Verification** discards any link issued before the pin, so the first run after it issues a new token.
+Recovery, sign-in, administrator-initiated and other flows never return the link, because there it proves control of an existing account. **Prepare Verification** discards any link issued before the pin, so the first run after it issues a new token.
 
-**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. A **Send Email** or **Send SMS** executor must follow this one to deliver the invite link.
+**Executor properties:**
+
+| Property | UI Label | Required | Default | Description |
+|---|---|---|---|---|
+| `inviteBaseURL` | Not shown | No | The Gate's `/invite` page | The page the invite link opens. The link adds the execution ID and the invite token to its query string, plus the application ID and the authorization request ID when the flow has them. |
+| `exposeInviteLink` | Include the invite link in the flow response | No | `false` | In a registration flow, when `true`, the step adds the link to the flow's API response, in `additionalData.inviteLink`, so whoever runs the flow can share it instead of a **Send Email** or **Send SMS** step. Anyone with the link can continue the flow, so turn it on only when whoever runs the flow is meant to have it, and not when the link confirms an email address or phone number, as in a self-invite sign-up flow. The link is never added to the response while **Prepare Verification** is checking an email address or phone number, because opening the link is the proof the flow asks for. Other flow types ignore the property: a User Onboarding flow always returns the link, and in a recovery, sign-in, invitation or administrator-initiated flow the link proves control of an account. The flow designer offers the setting only in registration flows. |
+
+**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. Unless the step adds the invite link to the flow response, a **Send Email** or **Send SMS** executor must follow this one to deliver it. A flow other than registration or User Onboarding, or a registration flow where **Prepare Verification** has pinned an email address or phone number, always needs one, even when the node sets `exposeInviteLink`.
 
 **Example:**
 
@@ -3025,7 +3034,7 @@ Interceptors are cross-cutting operations that execute at defined lifecycle poin
 
 ### Declaration
 
-Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership):
+Add an `interceptors` array to the flow definition body when creating or updating a flow. A new flow also names its owner in `ouId`, as described in [Organization Unit Ownership](../flow-concepts#organization-unit-ownership). On the control plane, it sets `projectId` as well, and can leave out `ouId` to belong to the system organization unit, as described in [Scope a Flow to a Project](../flow-concepts#scope-a-flow-to-a-project):
 
 ```json
 {
@@ -3033,6 +3042,7 @@ Add an `interceptors` array to the flow definition body when creating or updatin
   "name": "My Login Flow",
   "flowType": "AUTHENTICATION",
   "ouId": "<organization-unit-id>",
+  "projectId": "<project-id>",
   "interceptors": [
     {
       "name": "CaptchaInterceptor",
