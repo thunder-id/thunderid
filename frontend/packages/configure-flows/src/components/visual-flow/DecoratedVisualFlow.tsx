@@ -1124,6 +1124,12 @@ function DecoratedVisualFlow({
         '& .react-flow__edge.simulation-kind-failure .react-flow__edge-path': {
           stroke: `${theme.palette.error.main} !important`,
         },
+        '& .react-flow__edge.simulation-kind-resume .react-flow__edge-path': {
+          stroke: `${theme.palette.info.main} !important`,
+        },
+        '& .react-flow__edge.simulation-kind-resend .react-flow__edge-path': {
+          stroke: `${theme.palette.secondary.main} !important`,
+        },
         // Mirrors the validation error-pulse (ValidationErrorBoundary.tsx) in the
         // previewed option's kind color — same palette values as the edge strokes above.
         '& .react-flow__node.simulation-preview-target': {
@@ -1133,6 +1139,8 @@ function DecoratedVisualFlow({
           '&.simulation-kind-success': {'--simulation-preview-color': theme.palette.success.main},
           '&.simulation-kind-incomplete': {'--simulation-preview-color': theme.palette.warning.main},
           '&.simulation-kind-failure': {'--simulation-preview-color': theme.palette.error.main},
+          '&.simulation-kind-resume': {'--simulation-preview-color': theme.palette.info.main},
+          '&.simulation-kind-resend': {'--simulation-preview-color': theme.palette.secondary.main},
         },
         // The ring sits on the node's own card element so it follows each node type's
         // border radius. Cards are marked with `data-flow-node-surface` because node

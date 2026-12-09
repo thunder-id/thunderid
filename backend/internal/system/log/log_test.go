@@ -321,6 +321,26 @@ func (suite *LogTestSuite) TestContextLogMethodsWithTraceID() {
 	}
 }
 
+func (suite *LogTestSuite) TestContextFieldsOnEveryRecord() {
+	var buf bytes.Buffer
+	log := newContextTestLogger(&buf)
+
+	ctx := WithContextFields(context.Background(), String("origin", "exec-1"), String("kept", "yes"))
+	ctx = WithContextFields(ctx, String("origin", "exec-2"))
+	log.Info(ctx, "First message")
+	log.With(String("component", "test")).Warn(ctx, "Second message")
+	log.Info(context.Background(), "Unrelated message")
+
+	lines := bytes.Split(bytes.TrimSpace(buf.Bytes()), []byte("\n"))
+	suite.Require().Len(lines, 3)
+	for _, line := range lines[:2] {
+		assert.Contains(suite.T(), string(line), "origin=exec-2")
+		assert.NotContains(suite.T(), string(line), "origin=exec-1", "a field set again replaces the earlier one")
+		assert.Contains(suite.T(), string(line), "kept=yes")
+	}
+	assert.NotContains(suite.T(), string(lines[2]), "origin=")
+}
+
 func (suite *LogTestSuite) TestContextLogMethodsWithoutTraceID() {
 	var buf bytes.Buffer
 	log := newContextTestLogger(&buf)

@@ -1,10 +1,11 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {act} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {DesignContext, type DesignContextType} from '@thunderid/design';
 import {render as testRender, screen, fireEvent, waitFor} from '@thunderid/test-utils';
-import {describe, expect, it, vi, beforeEach} from 'vitest';
+import {afterEach, describe, expect, it, vi, beforeEach, type MockInstance} from 'vitest';
 import AcceptInviteBox, {type FlowChangeResponse} from '../AcceptInviteBox';
 
 const {mockLogger} = vi.hoisted(() => ({
@@ -89,7 +90,7 @@ vi.mock('react-router', () => ({
   useSearchParams: () => [mockSearchParams],
 }));
 
-// Mock ThunderID AcceptInvite component
+// Mock ThunderID BaseAcceptInvite component
 const mockHandleSubmit = vi.fn().mockResolvedValue(undefined);
 const mockHandleInputChange = vi.fn();
 
@@ -129,12 +130,14 @@ const createMockAcceptInviteRenderProps = (
 
 let mockAcceptInviteRenderProps: MockAcceptInviteRenderProps = createMockAcceptInviteRenderProps();
 
-// Track props passed to AcceptInvite
+// Track props passed to BaseAcceptInvite
 let capturedOnGoToSignIn: (() => void) | undefined;
 let capturedOnComplete: (() => void) | undefined;
 let capturedOnError: ((error: Error) => void) | undefined;
 let capturedOnFlowChange: ((response: FlowChangeResponse) => void) | undefined;
-let capturedBaseUrl: string | undefined;
+let capturedOnSubmit: ((payload: Record<string, unknown>) => Promise<unknown>) | undefined;
+let capturedExecutionId: string | undefined;
+let capturedInviteToken: string | undefined;
 const mockUseThunderID = vi.fn().mockReturnValue({
   resolveFlowTemplateLiterals: (template: string) => template,
 });
@@ -144,22 +147,28 @@ vi.mock('@thunderid/react', async () => {
   return {
     ...actual,
     useThunderID: () => mockUseThunderID() as {resolveFlowTemplateLiterals: (t: string) => string; meta: unknown},
-    AcceptInvite: ({
+    BaseAcceptInvite: ({
       children,
-      baseUrl = undefined,
+      onSubmit,
+      executionId = undefined,
+      inviteToken = undefined,
       onGoToSignIn = undefined,
       onComplete = undefined,
       onError = undefined,
       onFlowChange = undefined,
     }: {
       children: (props: typeof mockAcceptInviteRenderProps) => React.ReactNode;
-      baseUrl?: string;
+      onSubmit: (payload: Record<string, unknown>) => Promise<unknown>;
+      executionId?: string;
+      inviteToken?: string;
       onGoToSignIn?: () => void;
       onComplete?: () => void;
       onError?: (error: Error) => void;
       onFlowChange?: (response: FlowChangeResponse) => void;
     }) => {
-      capturedBaseUrl = baseUrl;
+      capturedOnSubmit = onSubmit;
+      capturedExecutionId = executionId;
+      capturedInviteToken = inviteToken;
       capturedOnGoToSignIn = onGoToSignIn;
       capturedOnComplete = onComplete;
       capturedOnError = onError;
@@ -203,7 +212,7 @@ describe('AcceptInviteBox', () => {
       isValidatingToken: true,
     });
     render(<AcceptInviteBox />);
-    expect(screen.getByText(/Checking your link/)).toBeInTheDocument();
+    expect(screen.getByText(/Opening your invitation/)).toBeInTheDocument();
   });
 
   it('shows invalid token error', () => {
@@ -211,8 +220,17 @@ describe('AcceptInviteBox', () => {
       isTokenInvalid: true,
     });
     render(<AcceptInviteBox />);
-    expect(screen.getByText(/This link can't be used/)).toBeInTheDocument();
-    expect(screen.getByText(/It is invalid or has expired/)).toBeInTheDocument();
+    expect(screen.getByText(/This invitation link can’t be used/)).toBeInTheDocument();
+    expect(screen.getByText(/Ask the person who invited you/)).toBeInTheDocument();
+  });
+
+  it('goes to sign in from the invalid link state', () => {
+    mockAcceptInviteRenderProps = createMockAcceptInviteRenderProps({
+      isTokenInvalid: true,
+    });
+    render(<AcceptInviteBox />);
+    screen.getByRole('button', {name: 'Go to Sign In'}).click();
+    expect(mockNavigate).toHaveBeenCalled();
   });
 
   it('shows loading spinner when loading and no components', () => {
@@ -236,7 +254,7 @@ describe('AcceptInviteBox', () => {
     expect(screen.getByTestId('thunderid-accept-invite')).toBeInTheDocument();
   });
 
-  it('does not pass onComplete to AcceptInvite', () => {
+  it('does not pass onComplete to BaseAcceptInvite', () => {
     render(<AcceptInviteBox />);
 
     expect(capturedOnComplete).toBeUndefined();
@@ -611,7 +629,7 @@ describe('AcceptInviteBox', () => {
     expect(mockHandleInputChange).toHaveBeenCalled();
   });
 
-  it('passes onGoToSignIn to AcceptInvite', () => {
+  it('passes onGoToSignIn to BaseAcceptInvite', () => {
     render(<AcceptInviteBox />);
 
     expect(capturedOnGoToSignIn).toBeDefined();
@@ -1424,15 +1442,172 @@ describe('AcceptInviteBox', () => {
     expect(screen.getByTestId('thunderid-accept-invite')).toBeInTheDocument();
   });
 
-  it('passes getServerUrl result as baseUrl when non-null', () => {
-    render(<AcceptInviteBox />);
-    expect(capturedBaseUrl).toBe('https://api.example.com');
+  describe('flow steps', () => {
+    let fetchSpy: MockInstance<typeof fetch>;
+
+    beforeEach(() => {
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() =>
+          Promise.resolve(
+            new Response(JSON.stringify({executionId: 'exec-1', flowStatus: 'INCOMPLETE'}), {status: 200}),
+          ),
+        );
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+    });
+
+    it('sends steps to the getServerUrl result when non-null', async () => {
+      render(<AcceptInviteBox />);
+      await capturedOnSubmit?.({executionId: 'exec-1', inputs: {}});
+
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://api.example.com/flow/execute');
+      expect(JSON.parse(init.body as string)).toEqual({executionId: 'exec-1', inputs: {}, verbose: true});
+    });
+
+    it('falls back to VITE_THUNDER_BASE_URL when getServerUrl returns null', async () => {
+      mockGetServerUrl.mockReturnValue(null);
+      render(<AcceptInviteBox />);
+      await capturedOnSubmit?.({executionId: 'exec-1', inputs: {}});
+
+      const [url] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`${import.meta.env.VITE_THUNDER_BASE_URL as string}/flow/execute`);
+    });
+
+    it('reports a refused step with its status', async () => {
+      fetchSpy.mockResolvedValue(new Response('{"code":"FES-1001"}', {status: 400}));
+      render(<AcceptInviteBox />);
+
+      await expect(capturedOnSubmit?.({executionId: 'exec-1', inputs: {}})).rejects.toMatchObject({statusCode: 400});
+    });
   });
 
-  it('falls back to VITE_THUNDER_BASE_URL as baseUrl when getServerUrl returns null', () => {
-    mockGetServerUrl.mockReturnValue(null);
-    render(<AcceptInviteBox />);
-    expect(capturedBaseUrl).toBe(import.meta.env.VITE_THUNDER_BASE_URL as string);
+  describe('invitation links', () => {
+    let fetchSpy: MockInstance<typeof fetch>;
+
+    beforeEach(() => {
+      capturedExecutionId = undefined;
+      fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation(() =>
+          Promise.resolve(new Response(JSON.stringify({executionId: 'exec-2', challengeToken: 'ct-1'}), {status: 200})),
+        );
+    });
+
+    afterEach(() => {
+      fetchSpy.mockRestore();
+      mockSearchParams.delete('invitationId');
+      mockSearchParams.delete('executionId');
+      mockSearchParams.delete('inviteToken');
+      mockSearchParams.delete('code');
+    });
+
+    it('opens the invitation, then hands the returned execution to the SDK', async () => {
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+
+      expect(screen.getByText(/Opening your invitation/)).toBeInTheDocument();
+      await waitFor(() => expect(capturedExecutionId).toBe('exec-2'));
+      expect(capturedInviteToken).toBe('tok');
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://api.example.com/flow/handoffs/inv-1/resume');
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual({token: 'tok'});
+    });
+
+    it('sends the challenge token of the resume with the first step only', async () => {
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+      await waitFor(() => expect(capturedExecutionId).toBe('exec-2'));
+
+      await capturedOnSubmit?.({executionId: 'exec-2', inputs: {inviteToken: 'tok'}});
+      await capturedOnSubmit?.({executionId: 'exec-2', inputs: {}, challengeToken: 'ct-2'});
+
+      const first = JSON.parse((fetchSpy.mock.calls[1] as [string, RequestInit])[1].body as string) as {
+        challengeToken?: string;
+      };
+      const second = JSON.parse((fetchSpy.mock.calls[2] as [string, RequestInit])[1].body as string) as {
+        challengeToken?: string;
+      };
+      expect(first.challengeToken).toBe('ct-1');
+      expect(second.challengeToken).toBe('ct-2');
+    });
+
+    it('leaves an execution link to the SDK', () => {
+      mockSearchParams.set('executionId', 'exec-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(screen.getByTestId('thunderid-accept-invite')).toBeInTheDocument();
+      expect(capturedExecutionId).toBe('exec-1');
+    });
+
+    it('does not open the invitation again when back from a sign-in provider', () => {
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      mockSearchParams.set('code', 'provider-code');
+      render(<AcceptInviteBox />);
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(screen.getByTestId('thunderid-accept-invite')).toBeInTheDocument();
+      expect(capturedExecutionId).toBeUndefined();
+    });
+
+    it('shows the invalid link screen when the invitation is refused', async () => {
+      fetchSpy.mockResolvedValue(new Response('{"code":"INV-1007"}', {status: 400}));
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+
+      expect(await screen.findByText(/This invitation link can’t be used/)).toBeInTheDocument();
+      expect(screen.queryByTestId('thunderid-accept-invite')).not.toBeInTheDocument();
+    });
+
+    it('shows an error, not the invalid link screen, when the server fails', async () => {
+      fetchSpy.mockResolvedValue(new Response('not json', {status: 500}));
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+
+      expect(await screen.findByText(/An error occurred/)).toBeInTheDocument();
+      expect(screen.queryByText(/This invitation link can’t be used/)).not.toBeInTheDocument();
+    });
+
+    it('shows an error when the server cannot be reached', async () => {
+      fetchSpy.mockRejectedValue(new TypeError('Failed to fetch'));
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+
+      expect(await screen.findByText(/An error occurred/)).toBeInTheDocument();
+    });
+
+    it('tells the invitee when a later step is refused because the run ended', async () => {
+      mockSearchParams.set('invitationId', 'inv-1');
+      mockSearchParams.set('inviteToken', 'tok');
+      render(<AcceptInviteBox />);
+      await waitFor(() => expect(capturedExecutionId).toBe('exec-2'));
+
+      act(() => capturedOnError?.(Object.assign(new Error('{"code":"FES-1004"}'), {statusCode: 400})));
+
+      expect(await screen.findByText(/This invitation can no longer be used/)).toBeInTheDocument();
+    });
+
+    it('keeps the SDK message when a step of an execution link is refused', () => {
+      mockSearchParams.set('executionId', 'exec-1');
+      render(<AcceptInviteBox />);
+
+      act(() => capturedOnError?.(Object.assign(new Error('{"code":"FES-1004"}'), {statusCode: 400})));
+
+      expect(screen.queryByText(/This invitation can no longer be used/)).not.toBeInTheDocument();
+    });
   });
 
   it('shows flowError when onFlowChange is called with an error', async () => {

@@ -30,6 +30,12 @@ type ExecutorBackedNodeInterface interface {
 	SetOnFailure(nodeID string)
 	GetOnIncomplete() string
 	SetOnIncomplete(nodeID string)
+	GetOnResume() string
+	SetOnResume(nodeID string)
+	GetOnResend() string
+	SetOnResend(nodeID string)
+	HandsOff() bool
+	SetHandsOff(handsOff bool)
 	GetMode() string
 	SetMode(mode string)
 }
@@ -44,6 +50,9 @@ type taskExecutionNode struct {
 	onSuccess    string
 	onFailure    string
 	onIncomplete string
+	onResume     string
+	onResend     string
+	handsOff     bool
 	logger       *log.Logger
 }
 
@@ -94,6 +103,9 @@ func (n *taskExecutionNode) Execute(ctx *providers.NodeContext) (*common.NodeRes
 
 	// Set executor mode in context
 	ctx.ExecutorMode = n.mode
+	ctx.ResumeNodeID = n.onResume
+	ctx.ResendNodeID = n.onResend
+	ctx.HandsOff = n.handsOff
 
 	n.enrichRuntimeData(ctx)
 	if svcErr := n.resolveInputValues(ctx, logger); svcErr != nil {
@@ -331,6 +343,36 @@ func (n *taskExecutionNode) GetOnIncomplete() string {
 // SetOnIncomplete sets the onIncomplete node ID
 func (n *taskExecutionNode) SetOnIncomplete(nodeID string) {
 	n.onIncomplete = nodeID
+}
+
+// GetOnResume returns the onResume node ID
+func (n *taskExecutionNode) GetOnResume() string {
+	return n.onResume
+}
+
+// SetOnResume sets the onResume node ID
+func (n *taskExecutionNode) SetOnResume(nodeID string) {
+	n.onResume = nodeID
+}
+
+// GetOnResend returns the onResend node ID
+func (n *taskExecutionNode) GetOnResend() string {
+	return n.onResend
+}
+
+// SetOnResend sets the onResend node ID
+func (n *taskExecutionNode) SetOnResend(nodeID string) {
+	n.onResend = nodeID
+}
+
+// HandsOff reports whether a handoff uses the link the node generates
+func (n *taskExecutionNode) HandsOff() bool {
+	return n.handsOff
+}
+
+// SetHandsOff sets whether a handoff uses the link the node generates
+func (n *taskExecutionNode) SetHandsOff(handsOff bool) {
+	n.handsOff = handsOff
 }
 
 // GetMode returns the mode for the executor that supports multi-step execution

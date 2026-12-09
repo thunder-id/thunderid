@@ -10,6 +10,8 @@ const (
 	LoggerKeyExecutorName = "executorName"
 	// LoggerKeyExecutionID is the key used to identify the flow execution ID in the logger.
 	LoggerKeyExecutionID = "executionID"
+	// LoggerKeyOriginExecutionID is the key of the flow execution that recorded the handoff a run started from.
+	LoggerKeyOriginExecutionID = "originExecutionID"
 	// LoggerKeyNodeID is the key used to identify the node ID in the logger.
 	LoggerKeyNodeID = "nodeID"
 	// LoggerKeyIDPID is the key used to identify the identity provider ID in the logger.

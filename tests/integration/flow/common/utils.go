@@ -274,6 +274,64 @@ func ExecuteFlowWithToken(token string, request map[string]interface{}) (*FlowEx
 	return result, nil
 }
 
+// OpenInvitation opens an invite link as the invitee does, with no bearer token: the resume endpoint starts the
+// invitee's execution from the invitation, and the first flow request continues it with the link's token.
+func OpenInvitation(invitationID, inviteToken string) (*FlowExecutionResult, error) {
+	reqBody, err := json.Marshal(map[string]string{"token": inviteToken})
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request body: %w", err)
+	}
+	req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+"/flow/handoffs/"+invitationID+"/resume",
+		bytes.NewReader(reqBody))
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := testutils.GetRawHTTPClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to send resume request: %w", err)
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read resume response: %w", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		result := &FlowExecutionResult{StatusCode: resp.StatusCode, Body: body}
+		var errorResponse ErrorResponse
+		if err := json.Unmarshal(body, &errorResponse); err != nil {
+			return nil, fmt.Errorf("failed to parse error response body %s: %w", string(body), err)
+		}
+		result.Error = &errorResponse
+		return result, nil
+	}
+	var started struct {
+		ExecutionID    string `json:"executionId"`
+		ChallengeToken string `json:"challengeToken"`
+	}
+	if err := json.Unmarshal(body, &started); err != nil {
+		return nil, fmt.Errorf("failed to parse resume response body %s: %w", string(body), err)
+	}
+	return ExecuteFlowWithToken("", map[string]interface{}{"executionId": started.ExecutionID,
+		"challengeToken": started.ChallengeToken, "inputs": map[string]string{"inviteToken": inviteToken},
+		"verbose": true})
+}
+
+// BackdateInvitationSend moves an invitation's last send two minutes back, past the resend cooldown.
+func BackdateInvitationSend(r *require.Assertions, invitationID string) {
+	raw, err := testutils.QueryRuntimeDB(fmt.Sprintf(`SELECT DATA FROM "FLOW_HANDOFF" WHERE ID = '%s';`,
+		invitationID))
+	r.NoError(err)
+	var data map[string]interface{}
+	r.NoError(json.Unmarshal([]byte(raw), &data), "unreadable invitation data %q", raw)
+	data["sentAt"] = time.Now().UTC().Add(-2 * time.Minute).Format(time.RFC3339Nano)
+	updated, err := json.Marshal(data)
+	r.NoError(err)
+	_, err = testutils.QueryRuntimeDB(fmt.Sprintf(`UPDATE "FLOW_HANDOFF" SET DATA = '%s' WHERE ID = '%s';`,
+		strings.ReplaceAll(string(updated), "'", "''"), invitationID))
+	r.NoError(err)
+}
+
 // CompleteAuthFlowWithError completes the authentication flow and expects an error response
 func CompleteAuthFlowWithError(executionId string, inputs map[string]string, challengeToken string) (
 	*ErrorResponse, error) {

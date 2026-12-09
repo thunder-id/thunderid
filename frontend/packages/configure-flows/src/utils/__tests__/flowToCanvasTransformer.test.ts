@@ -238,6 +238,25 @@ describe('flowToCanvasTransformer', () => {
         expect(result.nodes[0].data.action).not.toHaveProperty('onIncomplete');
       });
 
+      it('should restore the resume outcome the handoff executor declares when the flow omits it', () => {
+        const flowData = createBaseFlowData([
+          {
+            id: 'handoff-node',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'HandoffExecutor'},
+            layout: {position: {x: 300, y: 0}, size: {width: 200, height: 100}},
+          },
+        ]);
+
+        const result = transformFlowToCanvas(flowData);
+
+        expect(result.nodes[0].data.action).toMatchObject({onResume: '', onResend: ''});
+        // A handoff ends its run, so it declares no success or failure outcome.
+        expect(result.nodes[0].data.action?.onSuccess).toBeUndefined();
+        expect(result.nodes[0].data.action).not.toHaveProperty('onFailure');
+        expect(result.nodes[0].data.action).not.toHaveProperty('onIncomplete');
+      });
+
       it('should keep only the persisted outcomes for an executor missing from the catalog', () => {
         const flowData = createBaseFlowData([
           {
@@ -456,6 +475,103 @@ describe('flowToCanvasTransformer', () => {
         );
         expect(incompleteEdge).toBeDefined();
         expect(incompleteEdge?.target).toBe('incomplete-node');
+      });
+
+      it('should generate a resume edge from TASK_EXECUTION node, even without onSuccess', () => {
+        const flowData = createBaseFlowData([
+          {
+            id: 'invite_handoff',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'HandoffExecutor'},
+            onResume: 'invite_verify',
+            layout: {position: {x: 0, y: 0}, size: {width: 200, height: 100}},
+          },
+          {
+            id: 'invite_verify',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'InviteExecutor', mode: 'verify'},
+            layout: {position: {x: 200, y: 200}, size: {width: 200, height: 100}},
+          },
+        ]);
+
+        const result = transformFlowToCanvas(flowData);
+
+        expect(result.edges).toEqual([
+          expect.objectContaining({
+            id: 'invite_handoff-resume-to-invite_verify',
+            source: 'invite_handoff',
+            sourceHandle: `invite_handoff${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`,
+            target: 'invite_verify',
+          }),
+        ]);
+      });
+
+      it('should not generate a resume edge to a node that does not exist', () => {
+        const flowData = createBaseFlowData([
+          {
+            id: 'invite_handoff',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'HandoffExecutor'},
+            onResume: 'missing',
+            layout: {position: {x: 0, y: 0}, size: {width: 200, height: 100}},
+          },
+        ]);
+
+        expect(transformFlowToCanvas(flowData).edges).toHaveLength(0);
+      });
+
+      it('should generate a resend edge from TASK_EXECUTION node apart from its resume edge', () => {
+        const flowData = createBaseFlowData([
+          {
+            id: 'send_invite_email',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'EmailExecutor'},
+            onSuccess: 'invite_handoff',
+            layout: {position: {x: 0, y: 0}, size: {width: 200, height: 100}},
+          },
+          {
+            id: 'invite_handoff',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'HandoffExecutor'},
+            onResume: 'invite_verify',
+            onResend: 'send_invite_email',
+            layout: {position: {x: 300, y: 0}, size: {width: 200, height: 100}},
+          },
+          {
+            id: 'invite_verify',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'InviteExecutor', mode: 'verify'},
+            layout: {position: {x: 300, y: 300}, size: {width: 200, height: 100}},
+          },
+        ]);
+
+        const result = transformFlowToCanvas(flowData);
+
+        expect(result.edges).toContainEqual(
+          expect.objectContaining({
+            id: 'invite_handoff-resend-to-send_invite_email',
+            source: 'invite_handoff',
+            sourceHandle: `invite_handoff${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`,
+            target: 'send_invite_email',
+          }),
+        );
+        expect(result.edges).toContainEqual(
+          expect.objectContaining({id: 'invite_handoff-resume-to-invite_verify', target: 'invite_verify'}),
+        );
+      });
+
+      it('should not generate a resend edge to a node that does not exist', () => {
+        const flowData = createBaseFlowData([
+          {
+            id: 'invite_handoff',
+            type: 'TASK_EXECUTION',
+            executor: {name: 'HandoffExecutor'},
+            onResend: 'missing',
+            layout: {position: {x: 0, y: 0}, size: {width: 200, height: 100}},
+          },
+        ]);
+
+        expect(transformFlowToCanvas(flowData).edges).toHaveLength(0);
       });
 
       it('should not generate edge for non-existent target node', () => {
@@ -1010,6 +1126,97 @@ describe('flowToCanvasTransformer', () => {
           nextNode: 'session_signout',
           type: 'CONFIRM',
         });
+      });
+    });
+
+    describe('Resume Round Trip', () => {
+      it('should keep onResume and onSuccess apart when a handoff flow is loaded and serialized again', () => {
+        const canvas = transformFlowToCanvas(
+          createBaseFlowData([
+            {
+              id: 'start',
+              type: 'START',
+              onSuccess: 'invite_handoff',
+              layout: {position: {x: 0, y: 0}, size: {width: 100, height: 50}},
+            },
+            {
+              id: 'invite_handoff',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'HandoffExecutor'},
+              onSuccess: 'invite_generate',
+              onResume: 'invite_verify',
+              layout: {position: {x: 200, y: 0}, size: {width: 200, height: 100}},
+            },
+            {
+              id: 'invite_generate',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'InviteExecutor', mode: 'generate'},
+              onSuccess: 'end',
+              layout: {position: {x: 500, y: 0}, size: {width: 200, height: 100}},
+            },
+            {
+              id: 'invite_verify',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'InviteExecutor', mode: 'verify'},
+              onSuccess: 'end',
+              layout: {position: {x: 500, y: 300}, size: {width: 200, height: 100}},
+            },
+            {id: 'end', type: 'END', layout: {position: {x: 800, y: 0}, size: {width: 100, height: 50}}},
+          ]),
+        );
+
+        const saved = transformReactFlow({edges: canvas.edges, nodes: canvas.nodes});
+
+        const handoff = saved.nodes.find((node) => node.id === 'invite_handoff');
+        expect(handoff?.onSuccess).toBe('invite_generate');
+        expect(handoff?.onResume).toBe('invite_verify');
+        expect(validateFlowGraph(saved)).toEqual([]);
+      });
+
+      it('should keep onResend apart from onSuccess and onResume when a handoff flow is loaded and serialized again', () => {
+        const canvas = transformFlowToCanvas(
+          createBaseFlowData([
+            {
+              id: 'start',
+              type: 'START',
+              onSuccess: 'send_invite_email',
+              layout: {position: {x: 0, y: 0}, size: {width: 100, height: 50}},
+            },
+            {
+              id: 'send_invite_email',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'EmailExecutor'},
+              onSuccess: 'invite_handoff',
+              layout: {position: {x: 200, y: 0}, size: {width: 200, height: 100}},
+            },
+            {
+              id: 'invite_handoff',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'HandoffExecutor'},
+              onSuccess: 'end',
+              onResume: 'invite_verify',
+              onResend: 'send_invite_email',
+              layout: {position: {x: 500, y: 0}, size: {width: 200, height: 100}},
+            },
+            {
+              id: 'invite_verify',
+              type: 'TASK_EXECUTION',
+              executor: {name: 'InviteExecutor', mode: 'verify'},
+              onSuccess: 'end',
+              layout: {position: {x: 500, y: 300}, size: {width: 200, height: 100}},
+            },
+            {id: 'end', type: 'END', layout: {position: {x: 800, y: 0}, size: {width: 100, height: 50}}},
+          ]),
+        );
+
+        const saved = transformReactFlow({edges: canvas.edges, nodes: canvas.nodes});
+
+        const handoff = saved.nodes.find((node) => node.id === 'invite_handoff');
+        expect(handoff?.onSuccess).toBe('end');
+        expect(handoff?.onResume).toBe('invite_verify');
+        expect(handoff?.onResend).toBe('send_invite_email');
+        expect(saved.nodes.find((node) => node.id === 'send_invite_email')?.onSuccess).toBe('invite_handoff');
+        expect(validateFlowGraph(saved)).toEqual([]);
       });
     });
 

@@ -6,6 +6,8 @@ package flowmgt
 const (
 	// defaultPageSize is the default number of items per page for paginated responses
 	defaultPageSize = 30
+	// maxInvitationSeconds is the longest invitation retention the flow section accepts: ten years.
+	maxInvitationSeconds int64 = 10 * 365 * 24 * 60 * 60
 	// maxPageSize is the maximum number of items per page for paginated responses
 	maxPageSize = 100
 	// maxAllowedVersionHistory is the maximum number of versions to keep for a flow definition

@@ -37,6 +37,10 @@ const (
 	errCodeInvitedRoleNotAllowed       = "FET-1133"
 	errCodeInvitedTypeNotAllowed       = "FET-1054"
 	errCodeInvitationInsufficientPerms = "FET-1027"
+	errCodeExecutionNotFound           = "FES-1004"
+	errCodeInvitationPending           = "FET-1145"
+	errCodeInvitationClosed            = "INV-1003"
+	errCodeInvitationNotUsable         = "INV-1007"
 
 	// The template's two branches, which suffix the actions each one prompts with.
 	branchExisting = "existing"
@@ -73,7 +77,7 @@ type InvitationTestSuite struct {
 
 	ownedRoleID  string
 	closedRoleID string
-	// inviteTokens holds the token each emailed invite carries, by execution.
+	// inviteTokens holds the token each emailed invite carries, by invitation.
 	inviteTokens map[string]string
 
 	userIDs []string
@@ -229,14 +233,16 @@ func (ts *InvitationTestSuite) TestExistingUser_AcceptSharesIntoAAndAssignsRoles
 	email := "invitation-existing@thunderid.test"
 	userID := ts.createUser(ts.parentOUID, "invitation-existing", email)
 
-	executionID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
 	ts.Empty(ts.policyUnits(userID), "nothing is shared before acceptance")
+	ts.Equal("PENDING", ts.invitation(invitationID).Status)
 
-	step := ts.accept(executionID, "action_accept_"+branchExisting)
+	step := ts.accept(invitationID, "action_accept_"+branchExisting)
 
 	ts.NotEqual("ERROR", step.FlowStatus, "%+v", step)
 	ts.Contains(ts.policyUnits(userID), ts.childOUID)
 	ts.Contains(ts.assigneesInChild(ts.ownedRoleID), userID)
+	ts.Equal("ACCEPTED", ts.invitation(invitationID).Status)
 }
 
 // An admin who loses the org permission after inviting assigns no roles: the roles were selected with a copy
@@ -247,11 +253,11 @@ func (ts *InvitationTestSuite) TestAdminWhoLostTheOrgPermission_AssignsNoRoles()
 	admin := ts.adminTokenOn(ts.childOUID, "revoked", []string{"org"}, ts.childRSID, invitationRSIdentifier("child"))
 	email := "invitation-revoked@thunderid.test"
 	userID := ts.createUser(ts.parentOUID, "invitation-revoked", email)
-	executionID := ts.invite(admin.token, email, ts.ownedRoleID, branchExisting)
+	invitationID := ts.invite(admin.token, email, ts.ownedRoleID, branchExisting)
 
 	ts.Require().NoError(testutils.RemoveRoleAssignments(admin.roleID,
 		[]testutils.Assignment{{ID: admin.userID, Type: "user"}}), "revoke the admin's org permission")
-	step := ts.accept(executionID, "action_accept_"+branchExisting)
+	step := ts.accept(invitationID, "action_accept_"+branchExisting)
 
 	ts.NotEqual("ERROR", step.FlowStatus, "%+v", step)
 	ts.Contains(ts.policyUnits(userID), ts.childOUID)
@@ -265,12 +271,12 @@ func (ts *InvitationTestSuite) TestNewUser_CreatedAtAcceptanceInTheRoot() {
 	admin := ts.adminTokenOn(ts.childOUID, "new-user", []string{"system"}, ts.childRSID,
 		invitationRSIdentifier("child"))
 
-	executionID := ts.invite(admin.token, email, ts.ownedRoleID, branchNew)
+	invitationID := ts.invite(admin.token, email, ts.ownedRoleID, branchNew)
 	ts.Nil(ts.findUser(username), "no user exists before acceptance")
 
-	step := ts.accept(executionID, "action_accept_"+branchNew)
+	step := ts.accept(invitationID, "action_accept_"+branchNew)
 	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "%+v", step)
-	step = ts.continueAsInvitee(executionID, step.ChallengeToken, "action_user_details",
+	step = ts.continueAsInvitee(step.ExecutionID, step.ChallengeToken, "action_user_details",
 		map[string]string{"username": username, "password": invitationPassword})
 	ts.NotEqual("ERROR", step.FlowStatus, "%+v", step)
 
@@ -280,6 +286,73 @@ func (ts *InvitationTestSuite) TestNewUser_CreatedAtAcceptanceInTheRoot() {
 	ts.Equal(ts.parentOUID, user.OUID)
 	ts.Contains(ts.policyUnits(user.ID), ts.childOUID)
 	ts.Contains(ts.assigneesInChild(ts.ownedRoleID), user.ID)
+	record := ts.invitation(invitationID)
+	ts.Equal("ACCEPTED", record.Status)
+	ts.Equal(user.ID, record.acceptedUserID())
+}
+
+// The resume endpoint returns the challenge token of the run's first request, so the execution ID alone does not
+// take the first step.
+func (ts *InvitationTestSuite) TestResume_TheLinkTokenProvesTheFirstRequestOnly() {
+	email := "invitation-first-request@thunderid.test"
+	admin := ts.adminTokenOn(ts.childOUID, "first-request", []string{"system"}, ts.childRSID,
+		invitationRSIdentifier("child"))
+	invitationID := ts.invite(admin.token, email, ts.ownedRoleID, branchNew)
+	token := ts.inviteTokens[invitationID]
+	status, run, errResp := ts.resumeLink(invitationID, token)
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+
+	// Verify Invite takes the link's token in place of a challenge token.
+	status, step, errResp := ts.execute("", map[string]interface{}{
+		"executionId": run.ExecutionID, "inputs": map[string]string{"inviteToken": token}, "verbose": true,
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	ts.Require().Nil(step.Error, "%+v", step)
+	ts.Equal("INCOMPLETE", step.FlowStatus, "%+v", step)
+	ts.Require().NotEmpty(step.ChallengeToken)
+
+	for name, challengeToken := range map[string]string{"none": "", "the one resume returned": run.ChallengeToken} {
+		body := map[string]interface{}{"executionId": run.ExecutionID, "action": "action_accept_" + branchNew}
+		if challengeToken != "" {
+			body["challengeToken"] = challengeToken
+		}
+		status, refused, errResp := ts.execute("", body)
+		ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+		ts.Equal("ERROR", refused.FlowStatus, "a later step with %s is refused: %+v", name, refused)
+		ts.Require().NotNil(refused.Error, name)
+		ts.Equal("ICS-1002", refused.Error.Code, name)
+	}
+
+	step = ts.continueAsInvitee(run.ExecutionID, step.ChallengeToken, "action_accept_"+branchNew, nil)
+	ts.NotEqual("ERROR", step.FlowStatus, "the latest challenge token continues: %+v", step)
+}
+
+func (ts *InvitationTestSuite) TestInviteeInputs_CannotChangeTheInvitedEmail() {
+	username, email := "invitation-own-email", "invitation-own-email@thunderid.test"
+	admin := ts.adminTokenOn(ts.childOUID, "own-email", []string{"system"}, ts.childRSID,
+		invitationRSIdentifier("child"))
+	invitationID := ts.invite(admin.token, email, ts.ownedRoleID, branchNew)
+
+	token := ts.inviteTokens[invitationID]
+	status, run, errResp := ts.resumeLink(invitationID, token)
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	status, step, errResp := ts.execute("", map[string]interface{}{
+		"executionId": run.ExecutionID, "challengeToken": run.ChallengeToken, "verbose": true,
+		"inputs": map[string]string{"inviteToken": token, "email": "someone-else@thunderid.test"},
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	ts.Require().Nil(step.Error, "%+v", step)
+	step = ts.continueAsInvitee(step.ExecutionID, step.ChallengeToken, "action_accept_"+branchNew, nil)
+	step = ts.continueAsInvitee(step.ExecutionID, step.ChallengeToken, "action_user_details",
+		map[string]string{"username": username, "password": invitationPassword})
+	ts.NotEqual("ERROR", step.FlowStatus, "%+v", step)
+
+	user := ts.findUser(username)
+	ts.Require().NotNil(user, "the user is created at acceptance")
+	ts.userIDs = append(ts.userIDs, user.ID)
+	var attributes map[string]interface{}
+	ts.Require().NoError(json.Unmarshal(user.Attributes, &attributes))
+	ts.Equal(email, attributes["email"], "the account keeps the invited email")
 }
 
 func (ts *InvitationTestSuite) TestUndeliveredInvite_LinkGoesToTheAdmin() {
@@ -376,14 +449,456 @@ func (ts *InvitationTestSuite) TestExposeInviteLink_IgnoredInInvitation() {
 func (ts *InvitationTestSuite) TestDecline_WritesNothing() {
 	email := "invitation-declines@thunderid.test"
 	userID := ts.createUser(ts.parentOUID, "invitation-declines", email)
-	executionID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
 
-	step := ts.accept(executionID, "action_decline_"+branchExisting)
+	step := ts.accept(invitationID, "action_decline_"+branchExisting)
 
 	ts.Nil(step.Error, "%+v", step)
 	ts.Equal("Invitation declined", step.Data.AdditionalData["message"], "the flow reaches the declined screen")
 	ts.Empty(ts.policyUnits(userID))
 	ts.NotContains(ts.assigneesInChild(ts.ownedRoleID), userID)
+	ts.Equal("DECLINED", ts.invitation(invitationID).Status)
+}
+
+// The admin's execution ends at the status screen: the invitation carries the invitee's part.
+func (ts *InvitationTestSuite) TestAdminExecution_EndsAtTheStatusScreen() {
+	email := "invitation-handoff@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-handoff", email)
+	step := ts.start(ts.childAdminToken, email)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchExisting,
+		map[string]string{"roles": ts.ownedRoleID})
+	ts.Require().Nil(step.Error, "%+v", step)
+	ts.Equal("COMPLETE", step.FlowStatus, "%+v", step)
+	ts.Require().Len(ts.smtp.GetEmails(), 1, "one invite is emailed")
+
+	status, _, errResp := ts.execute(ts.childAdminToken, map[string]interface{}{
+		"executionId": step.ExecutionID, "challengeToken": step.ChallengeToken})
+
+	ts.Require().Equal(http.StatusBadRequest, status, "the admin's execution is not kept")
+	ts.Equal(errCodeExecutionNotFound, errResp.Code)
+}
+
+// A second invitation of a contact with a pending one into the unit is refused before anything is sent, and the
+// first stays usable.
+func (ts *InvitationTestSuite) TestSecondInvitation_Refused() {
+	email := "invitation-twice@thunderid.test"
+	userID := ts.createUser(ts.parentOUID, "invitation-twice", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	ts.smtp.ClearEmails()
+
+	step := ts.start(ts.childAdminToken, email)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchExisting,
+		map[string]string{"roles": ts.ownedRoleID})
+
+	ts.Require().NotNil(step.Error, "the admin is told and asked for another email: %+v", step)
+	ts.Equal(errCodeInvitationPending, step.Error.Code)
+	ts.Equal("INCOMPLETE", step.FlowStatus, "the admin can enter another email")
+	ts.Empty(ts.smtp.GetEmails(), "no second invite is emailed")
+	ts.Equal("PENDING", ts.invitation(invitationID).Status)
+	accepted := ts.accept(invitationID, "action_accept_"+branchExisting)
+	ts.Equal("COMPLETE", accepted.FlowStatus, "%+v", accepted)
+	ts.Contains(ts.policyUnits(userID), ts.childOUID)
+}
+
+// After a refused contact, the admin enters another email in the same execution. The invitation goes to that
+// person and carries what the execution holds now, not what it held when the contact was refused.
+func (ts *InvitationTestSuite) TestRefusedContact_AnotherEmailIsInvitedInstead() {
+	first := "invitation-retry-first@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-retry-first", first)
+	ts.invite(ts.childAdminToken, first, ts.ownedRoleID, branchExisting)
+	ts.smtp.ClearEmails()
+	second := "invitation-retry-second@thunderid.test"
+	secondID := ts.createUser(ts.parentOUID, "invitation-retry-second", second)
+
+	step := ts.start(ts.childAdminToken, first)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchExisting,
+		map[string]string{"roles": ts.ownedRoleID})
+	ts.Require().NotNil(step.Error, "%+v", step)
+	ts.Require().Equal(errCodeInvitationPending, step.Error.Code)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_submit_email", map[string]string{"email": second})
+	ts.Require().Nil(step.Error, "%+v", step)
+	ts.Equal("COMPLETE", step.FlowStatus, "the roles picked before are kept, so the invite is sent: %+v", step)
+
+	emails := ts.smtp.GetEmails()
+	ts.Require().Len(emails, 1, "one invite is emailed")
+	ts.Contains(emails[0].To, second)
+	link := emails[0].ExtractRecoveryLink()
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.inviteTokens[invitationID] = testutils.ExtractQueryParam(link, "inviteToken")
+	accepted := ts.accept(invitationID, "action_accept_"+branchExisting)
+	ts.Equal("COMPLETE", accepted.FlowStatus, "%+v", accepted)
+	ts.Contains(ts.policyUnits(secondID), ts.childOUID, "the second person joins")
+	ts.Equal(secondID, ts.invitation(invitationID).acceptedUserID())
+}
+
+// Resending emails a new link, which stops the one sent before, and restarts the validity, at most once a minute. An
+// execution the old link opened before the resend still finishes.
+func (ts *InvitationTestSuite) TestResend_SendsANewLink() {
+	email := "invitation-resend@thunderid.test"
+	userID := ts.createUser(ts.parentOUID, "invitation-resend", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	token := ts.inviteTokens[invitationID]
+	openedBefore := ts.open(invitationID)
+	ts.Require().Nil(openedBefore.Error, "%+v", openedBefore)
+	ts.smtp.ClearEmails()
+
+	status, raw := ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/resend")
+	ts.Require().Equal(http.StatusTooManyRequests, status, "a resend right after sending waits: %s", raw)
+	ts.Contains(string(raw), `"code":"INV-1008"`)
+	ts.backdateSend(invitationID)
+
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/resend")
+	ts.Require().Equal(http.StatusOK, status, "resend: %s", raw)
+	var resent struct {
+		Invitation invitationRecord `json:"invitation"`
+		InviteLink string           `json:"inviteLink"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &resent))
+	ts.Equal("PENDING", resent.Invitation.Status)
+	ts.Equal(1, resent.Invitation.ResendCount)
+	ts.Empty(resent.InviteLink, "an invitation's admin gets no link when the email is sent")
+	emails := ts.smtp.GetEmails()
+	ts.Require().Len(emails, 1, "the resent invite is emailed")
+	link := emails[0].ExtractRecoveryLink()
+	ts.Equal(invitationID, testutils.ExtractQueryParam(link, "invitationId"))
+	newToken := testutils.ExtractQueryParam(link, "inviteToken")
+	ts.Require().NotEmpty(newToken)
+	ts.NotEqual(token, newToken, "a new link is sent")
+	ts.inviteTokens[invitationID] = newToken
+	status, _, errResp := ts.resumeLink(invitationID, token)
+	ts.Require().Equal(http.StatusBadRequest, status, "the link sent before no longer opens")
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+
+	step := ts.continueAsInvitee(openedBefore.ExecutionID, openedBefore.ChallengeToken,
+		"action_accept_"+branchExisting, nil)
+	ts.Equal("COMPLETE", step.FlowStatus, "the execution opened before the resend finishes: %+v", step)
+	ts.Contains(ts.policyUnits(userID), ts.childOUID)
+	ts.Equal("ACCEPTED", ts.invitation(invitationID).Status)
+}
+
+// Revoking an invitation ends the execution the invitee opened, before anything is written, and its link no longer
+// opens. A closed invitation cannot be revoked or resent again.
+func (ts *InvitationTestSuite) TestRevoke_StopsTheInviteeMidway() {
+	email := "invitation-revoked-midway@thunderid.test"
+	userID := ts.createUser(ts.parentOUID, "invitation-revoked-midway", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	opened := ts.open(invitationID)
+	ts.Require().Nil(opened.Error, "%+v", opened)
+
+	status, raw := ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/revoke")
+	ts.Require().Equal(http.StatusOK, status, "revoke: %s", raw)
+	status, _, errResp := ts.execute("", map[string]interface{}{
+		"executionId": opened.ExecutionID, "challengeToken": opened.ChallengeToken,
+		"action": "action_accept_" + branchExisting})
+
+	ts.Require().Equal(http.StatusBadRequest, status, "the invitee's execution ended")
+	ts.Equal(errCodeExecutionNotFound, errResp.Code)
+	ts.Empty(ts.policyUnits(userID), "nothing is shared")
+	ts.Equal("REVOKED", ts.invitation(invitationID).Status)
+
+	status, _, errResp = ts.resumeLink(invitationID, ts.inviteTokens[invitationID])
+	ts.Require().Equal(http.StatusBadRequest, status, "the revoked link no longer opens")
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+	for _, action := range []string{"revoke", "resend"} {
+		status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/"+action)
+		ts.Equal(http.StatusConflict, status, "%s a revoked invitation: %s", action, raw)
+		ts.Contains(string(raw), errCodeInvitationClosed)
+	}
+}
+
+// A used link does not open again.
+func (ts *InvitationTestSuite) TestAcceptedLink_DoesNotOpenAgain() {
+	email := "invitation-used@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-used", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	step := ts.accept(invitationID, "action_accept_"+branchExisting)
+	ts.Require().Equal("COMPLETE", step.FlowStatus, "%+v", step)
+
+	status, _, errResp := ts.resumeLink(invitationID, ts.inviteTokens[invitationID])
+
+	ts.Require().Equal(http.StatusBadRequest, status)
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+}
+
+// Opening the link again ends the execution it opened before; the newer one finishes.
+func (ts *InvitationTestSuite) TestOpeningAgain_EndsTheEarlierExecution() {
+	email := "invitation-reopened@thunderid.test"
+	userID := ts.createUser(ts.parentOUID, "invitation-reopened", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	first := ts.open(invitationID)
+	ts.Require().Nil(first.Error, "%+v", first)
+
+	second := ts.open(invitationID)
+	ts.Require().Nil(second.Error, "%+v", second)
+	ts.NotEqual(first.ExecutionID, second.ExecutionID)
+
+	status, _, errResp := ts.execute("", map[string]interface{}{
+		"executionId": first.ExecutionID, "challengeToken": first.ChallengeToken,
+		"action": "action_accept_" + branchExisting})
+	ts.Require().Equal(http.StatusBadRequest, status, "the earlier execution ended")
+	ts.Equal(errCodeExecutionNotFound, errResp.Code)
+	step := ts.continueAsInvitee(second.ExecutionID, second.ChallengeToken, "action_accept_"+branchExisting, nil)
+	ts.Equal("COMPLETE", step.FlowStatus, "%+v", step)
+	ts.Contains(ts.policyUnits(userID), ts.childOUID)
+}
+
+// A link opens only with its own token, and an unknown invitation does not open.
+func (ts *InvitationTestSuite) TestResumeRequest_Refused() {
+	email := "invitation-wrong-token@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-wrong-token", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+
+	for name, tc := range map[string]struct{ invitationID, token string }{
+		"a wrong token":         {invitationID: invitationID, token: "not-the-token"},
+		"no token":              {invitationID: invitationID},
+		"an unknown invitation": {invitationID: "01a0c3f2-7c1e-7b10-9e5a-3f1d2c4b5a69", token: "token"},
+	} {
+		ts.Run(name, func() {
+			status, _, errResp := ts.resumeLink(tc.invitationID, tc.token)
+
+			ts.Require().Equal(http.StatusBadRequest, status)
+			ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+		})
+	}
+	ts.Equal("PENDING", ts.invitation(invitationID).Status, "a refused link changes nothing")
+}
+
+// An admin lists, reads, resends and revokes the invitations of their own unit only.
+func (ts *InvitationTestSuite) TestManagement_KeepsToTheAdminsUnit() {
+	email := "invitation-listed@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-listed", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+
+	status, raw := ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`status eq "PENDING"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Contains(ts.listedIDs(raw), invitationID)
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`status eq "ACCEPTED"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.NotContains(ts.listedIDs(raw), invitationID, "the status filter applies")
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet,
+		listPath(`contact.value sw "INVITATION-LISTED@" and status eq "PENDING"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Equal([]string{invitationID}, ts.listedIDs(raw), "the contact search ignores case")
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`contact.value eq "invitation-listed"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Empty(ts.listedIDs(raw), "an exact contact match needs the whole value")
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`contact.value sw "invitation_listed"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Empty(ts.listedIDs(raw), "an underscore in the search is a character, not a wildcard")
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`flowType eq "INVITATION"`))
+	ts.Equal(http.StatusBadRequest, status, "the list has no flow type filter: %s", raw)
+
+	status, raw = ts.requestAs(ts.siblingAdminToken, http.MethodGet, "/users/invitations")
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.NotContains(ts.listedIDs(raw), invitationID, "another unit's admin does not list it")
+	status, raw = ts.requestAs(ts.siblingAdminToken, http.MethodGet, listPath(`ouId eq "`+ts.childOUID+`"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Empty(ts.listedIDs(raw), "a unit the admin cannot list users in has none")
+	for _, call := range []struct{ method, path string }{
+		{http.MethodGet, "/users/invitations/" + invitationID},
+		{http.MethodPost, "/users/invitations/" + invitationID + "/resend"},
+		{http.MethodPost, "/users/invitations/" + invitationID + "/revoke"},
+	} {
+		status, raw = ts.requestAs(ts.siblingAdminToken, call.method, call.path)
+		ts.Equal(http.StatusNotFound, status, "%s %s by another unit's admin: %s", call.method, call.path, raw)
+	}
+
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodGet, "/users/invitations/"+invitationID)
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Equal("PENDING", ts.invitation(invitationID).Status, "nothing the other admin sent changed it")
+}
+
+// An invitation past its validity reads as expired and its link is refused. A resend restarts the validity with a new
+// link, which opens; the expired link stays refused.
+func (ts *InvitationTestSuite) TestExpired_RefusedUntilResent() {
+	email := "invitation-expired@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-expired", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	ts.expire(invitationID)
+
+	ts.Equal("EXPIRED", ts.invitation(invitationID).Status)
+	status, raw := ts.requestAs(ts.childAdminToken, http.MethodGet, listPath(`status eq "EXPIRED"`))
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	ts.Contains(ts.listedIDs(raw), invitationID, "the status filter finds an expired invitation")
+	status, _, errResp := ts.resumeLink(invitationID, ts.inviteTokens[invitationID])
+	ts.Require().Equal(http.StatusBadRequest, status, "an expired link does not open")
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+
+	ts.backdateSend(invitationID)
+	expiredToken := ts.inviteTokens[invitationID]
+	ts.smtp.ClearEmails()
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/resend")
+	ts.Require().Equal(http.StatusOK, status, "an expired invitation can be resent: %s", raw)
+	ts.Equal("PENDING", ts.invitation(invitationID).Status)
+	status, _, errResp = ts.resumeLink(invitationID, expiredToken)
+	ts.Require().Equal(http.StatusBadRequest, status, "the expired link stays refused")
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+	emails := ts.smtp.GetEmails()
+	ts.Require().Len(emails, 1, "the resent invite is emailed")
+	ts.inviteTokens[invitationID] = testutils.ExtractQueryParam(emails[0].ExtractRecoveryLink(), "inviteToken")
+	step := ts.open(invitationID)
+	ts.Nil(step.Error, "the new link opens: %+v", step)
+}
+
+// A new invitation to a contact whose earlier one expired replaces it: the earlier one stays expired, marked
+// closed, and can no longer be resent.
+func (ts *InvitationTestSuite) TestExpired_ReplacedByANewInvitation() {
+	email := "invitation-replaced@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-replaced", email)
+	first := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	ts.expire(first)
+	ts.smtp.ClearEmails()
+
+	second := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+
+	ts.NotEqual(first, second)
+	status, raw := ts.requestAs(ts.childAdminToken, http.MethodGet, "/users/invitations/"+first)
+	ts.Require().Equal(http.StatusOK, status, "%s", raw)
+	var replaced struct {
+		Status   string `json:"status"`
+		ClosedAt string `json:"closedAt"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &replaced))
+	ts.Equal("EXPIRED", replaced.Status)
+	ts.NotEmpty(replaced.ClosedAt, "a replaced invitation is marked closed")
+	ts.backdateSend(first)
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+first+"/resend")
+	ts.Equal(http.StatusConflict, status, "a replaced invitation cannot be resent: %s", raw)
+	ts.Contains(string(raw), `"code":"INV-1003"`)
+	ts.Equal("PENDING", ts.invitation(second).Status)
+}
+
+// An invitation whose flow was deleted can no longer be resent, and its link no longer opens.
+func (ts *InvitationTestSuite) TestDeletedFlow_NotResendable() {
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name: "User Invitation Deleted Flow", FlowType: "INVITATION", Handle: "invitation-deleted-flow",
+		Nodes: ts.templateNodes(), OUID: ts.parentOUID,
+	})
+	ts.Require().NoError(err, "create the flow to delete")
+	status, raw := ts.request(testutils.GetHTTPClient(), http.MethodPost,
+		"/flows/"+flowID+"/sharing-policies", map[string]interface{}{
+			"childUnits": map[string]interface{}{"mode": "selected", "units": []map[string]interface{}{{
+				"ouId": ts.childOUID, "reach": "subtree",
+			}}},
+		})
+	ts.Require().Equal(http.StatusCreated, status, "share the flow with the child's subtree: %s", raw)
+	email := "invitation-deleted-flow@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-deleted-flow", email)
+	status, step, errResp := ts.execute(ts.childAdminToken, map[string]interface{}{
+		"flowId": flowID, "action": "action_submit_email", "inputs": map[string]string{"email": email},
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchExisting,
+		map[string]string{"roles": ts.ownedRoleID})
+	ts.Require().Nil(step.Error, "%+v", step)
+	emails := ts.smtp.GetEmails()
+	ts.Require().Len(emails, 1, "one invite is emailed")
+	link := emails[0].ExtractRecoveryLink()
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.Require().NotEmpty(invitationID)
+	ts.Require().NoError(testutils.DeleteFlow(flowID))
+
+	ts.backdateSend(invitationID)
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/resend")
+	ts.Equal(http.StatusConflict, status, "%s", raw)
+	ts.Contains(string(raw), `"code":"INV-1009"`)
+	status, _, errResp = ts.resumeLink(invitationID, testutils.ExtractQueryParam(link, "inviteToken"))
+	ts.Equal(http.StatusBadRequest, status, "the link no longer opens")
+	ts.Equal(errCodeInvitationNotUsable, errResp.Code)
+	ts.Equal("PENDING", ts.invitation(invitationID).Status, "the invitation itself is unchanged")
+	ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/revoke")
+}
+
+// An invitation flow whose Handoff has no onResend sends nothing on a resend: the validity restarts, and the link,
+// which can accept for an existing account, is not returned. The link sent before still opens.
+func (ts *InvitationTestSuite) TestResend_WithoutOnResendReturnsNoLink() {
+	nodes := ts.templateNodes()
+	for _, node := range nodes {
+		if executor, ok := node["executor"].(map[string]interface{}); ok && executor["name"] == "HandoffExecutor" {
+			delete(node, "onResend")
+		}
+	}
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name: "User Invitation No Resend Flow", FlowType: "INVITATION", Handle: "invitation-no-resend-flow",
+		Nodes: nodes, OUID: ts.parentOUID,
+	})
+	ts.Require().NoError(err, "create the flow without onResend")
+	defer func() { ts.NoError(testutils.DeleteFlow(flowID)) }()
+	status, raw := ts.request(testutils.GetHTTPClient(), http.MethodPost,
+		"/flows/"+flowID+"/sharing-policies", map[string]interface{}{
+			"childUnits": map[string]interface{}{"mode": "selected", "units": []map[string]interface{}{{
+				"ouId": ts.childOUID, "reach": "subtree",
+			}}},
+		})
+	ts.Require().Equal(http.StatusCreated, status, "share the flow with the child's subtree: %s", raw)
+	email := "invitation-no-resend@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-no-resend", email)
+	status, step, errResp := ts.execute(ts.childAdminToken, map[string]interface{}{
+		"flowId": flowID, "action": "action_submit_email", "inputs": map[string]string{"email": email},
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchExisting,
+		map[string]string{"roles": ts.ownedRoleID})
+	ts.Require().Nil(step.Error, "%+v", step)
+	emails := ts.smtp.GetEmails()
+	ts.Require().Len(emails, 1, "one invite is emailed")
+	link := emails[0].ExtractRecoveryLink()
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.Require().NotEmpty(invitationID)
+	ts.smtp.ClearEmails()
+
+	ts.backdateSend(invitationID)
+	status, raw = ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/resend")
+	ts.Require().Equal(http.StatusOK, status, "resend: %s", raw)
+	var resent struct {
+		Invitation invitationRecord `json:"invitation"`
+		InviteLink string           `json:"inviteLink"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &resent))
+	ts.Equal(1, resent.Invitation.ResendCount)
+	ts.Empty(resent.InviteLink, "an invitation flow's link is not returned")
+	ts.Empty(ts.smtp.GetEmails(), "nothing is sent")
+	status, _, errResp = ts.resumeLink(invitationID, testutils.ExtractQueryParam(link, "inviteToken"))
+	ts.Equal(http.StatusOK, status, "the link sent before still opens: %+v", errResp)
+	ts.requestAs(ts.childAdminToken, http.MethodPost, "/users/invitations/"+invitationID+"/revoke")
+}
+
+// The management routes need a token, and one that may read or create users.
+func (ts *InvitationTestSuite) TestManagement_NeedsTheUsersPermissions() {
+	email := "invitation-permissions@thunderid.test"
+	ts.createUser(ts.parentOUID, "invitation-permissions", email)
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	identifier := invitationRSIdentifier("groups")
+	rsID, err := testutils.CreateOrgScopedResourceServer(ts.childOUID, "User Invitation groups RS", identifier, "group")
+	ts.Require().NoError(err)
+	ts.rsIDs = append(ts.rsIDs, rsID)
+	groupAdminToken := ts.adminTokenOn(ts.childOUID, "groups", []string{"org:group"}, rsID, identifier).token
+	viewerToken := ts.adminToken(ts.childOUID, "viewer", []string{"org:user:view"}).token
+
+	for _, call := range []struct {
+		method, path string
+		viewer       int
+	}{
+		{http.MethodGet, "/users/invitations", http.StatusOK},
+		{http.MethodGet, "/users/invitations/" + invitationID, http.StatusOK},
+		{http.MethodPost, "/users/invitations/" + invitationID + "/resend", http.StatusForbidden},
+		{http.MethodPost, "/users/invitations/" + invitationID + "/revoke", http.StatusForbidden},
+	} {
+		req, err := http.NewRequest(call.method, testutils.TestServerURL+call.path, nil)
+		ts.Require().NoError(err)
+		resp, err := testutils.GetRawHTTPClient().Do(req)
+		ts.Require().NoError(err)
+		_ = resp.Body.Close()
+		ts.Equal(http.StatusUnauthorized, resp.StatusCode, "%s %s without a token", call.method, call.path)
+
+		status, raw := ts.requestAs(groupAdminToken, call.method, call.path)
+		ts.Equal(http.StatusForbidden, status, "%s %s without the users' permissions: %s", call.method, call.path,
+			raw)
+
+		status, raw = ts.requestAs(viewerToken, call.method, call.path)
+		ts.Equal(call.viewer, status, "%s %s with the permission to view users only: %s", call.method, call.path, raw)
+	}
+	ts.Equal("PENDING", ts.invitation(invitationID).Status)
 }
 
 // A token that names no organization unit names none for the invitation to act for.
@@ -423,12 +938,11 @@ func (ts *InvitationTestSuite) TestTokenWithoutAnOU_Refused() {
 func (ts *InvitationTestSuite) TestInviteeInputs_CannotChooseRolesOrUnit() {
 	email := "invitation-tampered@thunderid.test"
 	userID := ts.createUser(ts.parentOUID, "invitation-tampered", email)
-	executionID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
-	opened := ts.continueAsInvitee(executionID, "", "",
-		map[string]string{"inviteToken": ts.inviteTokens[executionID]})
+	invitationID := ts.invite(ts.childAdminToken, email, ts.ownedRoleID, branchExisting)
+	opened := ts.open(invitationID)
 	ts.Require().Nil(opened.Error, "%+v", opened)
 
-	step := ts.continueAsInvitee(executionID, opened.ChallengeToken, "action_accept_"+branchExisting,
+	step := ts.continueAsInvitee(opened.ExecutionID, opened.ChallengeToken, "action_accept_"+branchExisting,
 		map[string]string{"roles": ts.closedRoleID, "ouId": ts.siblingOUID})
 
 	ts.Nil(step.Error, "%+v", step)
@@ -663,8 +1177,8 @@ func (ts *InvitationTestSuite) start(token, email string) *common.FlowStep {
 	return step
 }
 
-// invite runs the admin's half down the branch the email leads to: it picks the role and returns the execution
-// the emailed link continues.
+// invite runs the admin's half down the branch the email leads to: it picks the role and returns the invitation
+// the emailed link names.
 func (ts *InvitationTestSuite) invite(token, email, roleID, branch string) string {
 	step := ts.start(token, email)
 	ts.Require().Nil(step.Error, "%+v", step)
@@ -686,17 +1200,129 @@ func (ts *InvitationTestSuite) invite(token, email, roleID, branch string) strin
 	ts.Contains(emails[0].Body, "invited you to join their organization", "the invitation invite, not the sign-up one")
 	link := emails[0].ExtractRecoveryLink()
 	ts.Require().NotEmpty(link, "the invite email carries a link")
-	ts.Equal(step.ExecutionID, testutils.ExtractQueryParam(link, "executionId"))
-	ts.inviteTokens[step.ExecutionID] = testutils.ExtractQueryParam(link, "inviteToken")
-	return step.ExecutionID
+	ts.Empty(testutils.ExtractQueryParam(link, "executionId"), "the link names the invitation, not an execution")
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.Require().NotEmpty(invitationID, "the link names the invitation")
+	ts.inviteTokens[invitationID] = testutils.ExtractQueryParam(link, "inviteToken")
+	return invitationID
 }
 
-// accept opens the invite link as the invitee, with no token, and answers the prompt with action.
-func (ts *InvitationTestSuite) accept(executionID, action string) *common.FlowStep {
-	step := ts.continueAsInvitee(executionID, "", "",
-		map[string]string{"inviteToken": ts.inviteTokens[executionID]})
+// open opens the invite link as the invitee, with no bearer token, as the Gate does: the resume endpoint starts
+// the invitee's execution, and the first flow request continues it with the link's token.
+func (ts *InvitationTestSuite) open(invitationID string) *common.FlowStep {
+	token := ts.inviteTokens[invitationID]
+	status, run, errResp := ts.resumeLink(invitationID, token)
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	status, step, errResp := ts.execute("", map[string]interface{}{
+		"executionId": run.ExecutionID, "challengeToken": run.ChallengeToken,
+		"inputs": map[string]string{"inviteToken": token}, "verbose": true,
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	ts.Equal(run.ExecutionID, step.ExecutionID)
+	return step
+}
+
+// resumedRun is the invitee's execution the resume endpoint started, and the challenge token of its first request.
+type resumedRun struct {
+	ExecutionID    string `json:"executionId"`
+	ChallengeToken string `json:"challengeToken"`
+}
+
+// resumeLink posts an invite link's token to the resume endpoint, with no bearer token, and returns the status and
+// the execution it started, or the error.
+func (ts *InvitationTestSuite) resumeLink(invitationID, token string) (int, resumedRun, *common.ErrorResponse) {
+	raw, err := json.Marshal(map[string]string{"token": token})
+	ts.Require().NoError(err)
+	req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+"/flow/handoffs/"+invitationID+"/resume",
+		bytes.NewReader(raw))
+	ts.Require().NoError(err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := testutils.GetRawHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	if resp.StatusCode != http.StatusOK {
+		var errResp common.ErrorResponse
+		ts.Require().NoError(json.Unmarshal(body, &errResp), string(body))
+		return resp.StatusCode, resumedRun{}, &errResp
+	}
+	var run resumedRun
+	ts.Require().NoError(json.Unmarshal(body, &run), string(body))
+	ts.Require().NotEmpty(run.ChallengeToken, "the first request of the run needs a challenge token")
+	return resp.StatusCode, run, nil
+}
+
+// accept opens the invite link as the invitee and answers the prompt with action.
+func (ts *InvitationTestSuite) accept(invitationID, action string) *common.FlowStep {
+	step := ts.open(invitationID)
 	ts.Require().Nil(step.Error, "%+v", step)
-	return ts.continueAsInvitee(executionID, step.ChallengeToken, action, nil)
+	return ts.continueAsInvitee(step.ExecutionID, step.ChallengeToken, action, nil)
+}
+
+// expire moves an invitation's validity to its creation time, so it reads as expired.
+func (ts *InvitationTestSuite) expire(invitationID string) {
+	_, err := testutils.QueryRuntimeDB(fmt.Sprintf(
+		`UPDATE "FLOW_HANDOFF" SET EXPIRES_AT = CREATED_AT WHERE ID = '%s';`, invitationID))
+	ts.Require().NoError(err)
+}
+
+// backdateSend moves an invitation's last send two minutes back, past the resend cooldown.
+func (ts *InvitationTestSuite) backdateSend(invitationID string) {
+	common.BackdateInvitationSend(ts.Require(), invitationID)
+}
+
+// invitationRecord is an invitation as the API returns it.
+type invitationRecord struct {
+	ID          string            `json:"id"`
+	Status      string            `json:"status"`
+	ResendCount int               `json:"resendCount"`
+	Properties  map[string]string `json:"properties"`
+}
+
+// acceptedUserID returns the account that accepted the invitation.
+func (r invitationRecord) acceptedUserID() string {
+	return r.Properties["acceptedUserId"]
+}
+
+// listPath returns the invitation list path with a filter.
+func listPath(expression string) string {
+	return "/users/invitations?filter=" + url.QueryEscape(expression)
+}
+
+// invitation reads an invitation as the deployment's administrator.
+func (ts *InvitationTestSuite) invitation(invitationID string) invitationRecord {
+	status, raw := ts.request(testutils.GetHTTPClient(), http.MethodGet, "/users/invitations/"+invitationID, nil)
+	ts.Require().Equal(http.StatusOK, status, "read the invitation: %s", raw)
+	var inv invitationRecord
+	ts.Require().NoError(json.Unmarshal(raw, &inv))
+	return inv
+}
+
+// listedIDs returns the IDs of the invitations an invitation list response holds.
+func (ts *InvitationTestSuite) listedIDs(raw []byte) []string {
+	var list struct {
+		Invitations []invitationRecord `json:"invitations"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &list), string(raw))
+	ids := make([]string, 0, len(list.Invitations))
+	for _, inv := range list.Invitations {
+		ids = append(ids, inv.ID)
+	}
+	return ids
+}
+
+// requestAs sends a management request with the token as a bearer token.
+func (ts *InvitationTestSuite) requestAs(token, method, path string) (int, []byte) {
+	req, err := http.NewRequest(method, testutils.TestServerURL+path, nil)
+	ts.Require().NoError(err)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := testutils.GetRawHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	return resp.StatusCode, raw
 }
 
 func (ts *InvitationTestSuite) continueAsAdmin(token string, step *common.FlowStep, action string,

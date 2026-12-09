@@ -14,6 +14,8 @@ export const SimulationOptionKinds = {
   Success: 'success',
   Failure: 'failure',
   Incomplete: 'incomplete',
+  Resume: 'resume',
+  Resend: 'resend',
 } as const;
 
 export type SimulationOptionKinds = (typeof SimulationOptionKinds)[keyof typeof SimulationOptionKinds];
@@ -75,6 +77,14 @@ function resolveOption(edge: Edge, sourceNode: Node | undefined): Omit<Simulatio
     return {kind: SimulationOptionKinds.Incomplete};
   }
 
+  if (sourceHandle.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX)) {
+    return {kind: SimulationOptionKinds.Resume};
+  }
+
+  if (sourceHandle.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX)) {
+    return {kind: SimulationOptionKinds.Resend};
+  }
+
   // Handles are `${elementOrStepId}_NEXT`. When the prefix is a component inside the
   // source node (e.g. a button), the transition is a user action — label it with the
   // component's text.
@@ -109,6 +119,8 @@ function getSimulationOptions(nodeId: string, nodes: Node[], edges: Edge[]): Sim
     [SimulationOptionKinds.Success]: 1,
     [SimulationOptionKinds.Incomplete]: 2,
     [SimulationOptionKinds.Failure]: 3,
+    [SimulationOptionKinds.Resume]: 4,
+    [SimulationOptionKinds.Resend]: 5,
   };
 
   return edges

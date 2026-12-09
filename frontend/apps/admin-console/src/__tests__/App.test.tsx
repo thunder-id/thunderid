@@ -53,7 +53,11 @@ vi.mock('@thunderid/configure-sessions/components/SessionsPanel', () => ({
 }));
 
 vi.mock('@thunderid/configure-users/pages/UsersListPage', () => ({
-  default: () => <div data-testid="users-list-page">Users List Page</div>,
+  default: ({showInvitations = false}: {showInvitations?: boolean}) => (
+    <div data-testid="users-list-page" data-invitations={String(showInvitations)}>
+      Users List Page
+    </div>
+  ),
 }));
 
 vi.mock('@thunderid/configure-agents/pages/AgentsListPage', () => ({
@@ -139,6 +143,13 @@ describe('App', () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByTestId('users-list-page')).toBeInTheDocument();
+    });
+  });
+
+  it('shows the invitations view on the users list', async () => {
+    renderAt('/users');
+    await waitFor(() => {
+      expect(screen.getByTestId('users-list-page')).toHaveAttribute('data-invitations', 'true');
     });
   });
 

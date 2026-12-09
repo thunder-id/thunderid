@@ -1535,6 +1535,296 @@ func (s *ValidatorTestSuite) TestCollectAllNodeReferences_PromptActionNextNode()
 	s.Equal("end", refs[0].targetNodeID)
 }
 
+func (s *ValidatorTestSuite) TestCollectAllNodeReferences_OnResume() {
+	nodes := []providers.NodeDefinition{
+		{ID: "handoff", Type: string(common.NodeTypeTaskExecution), OnResume: "verify"},
+	}
+	refs := collectAllNodeReferences(nodes)
+	s.Len(refs, 1)
+	s.Equal("onResume", refs[0].fieldName)
+	s.Equal("verify", refs[0].targetNodeID)
+}
+
+func (s *ValidatorTestSuite) TestCollectAllNodeReferences_OnResend() {
+	nodes := []providers.NodeDefinition{
+		{ID: "handoff", Type: string(common.NodeTypeTaskExecution), OnResend: "send"},
+	}
+	refs := collectAllNodeReferences(nodes)
+	s.Len(refs, 1)
+	s.Equal("onResend", refs[0].fieldName)
+	s.Equal("send", refs[0].targetNodeID)
+}
+
+// handoffNodes returns a flow whose handoff node ends this run, with no onSuccess, and names verify, reached by no
+// other edge, as where a later run starts.
+func handoffNodes() []providers.NodeDefinition {
+	return []providers.NodeDefinition{
+		{ID: "start", Type: string(common.NodeTypeStart), OnSuccess: "handoff"},
+		{
+			ID: "handoff", Type: string(common.NodeTypeTaskExecution),
+			Executor: &providers.ExecutorDefinition{Name: "HandoffExecutor"},
+			OnResume: "verify",
+		},
+		{
+			ID: "verify", Type: string(common.NodeTypeTaskExecution),
+			Executor:  &providers.ExecutorDefinition{Name: "exec"},
+			OnSuccess: "end",
+		},
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateReachability_ANodeReachedOnResume() {
+	s.Nil(s.v.validateReachability(handoffNodes()))
+}
+
+func (s *ValidatorTestSuite) TestValidateTermination_AHandoffReachesEndThroughTheLaterRun() {
+	s.Nil(s.v.validateTermination(handoffNodes()))
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeReferences_UnknownOnResume() {
+	nodes := handoffNodes()
+	nodes[1].OnResume = "missing"
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeReferences(collectAllNodeReferences(nodes), index)
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidNodeReference.Code, err.Code)
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_OnResumeOnlyOnATaskExecutionNode() {
+	nodes := []providers.NodeDefinition{
+		{ID: "prompt", Type: string(common.NodeTypePrompt), OnResume: "end",
+			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{NextNode: "end"}}}},
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(&nodes[0], index)
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+	s.Contains(err.ErrorDescription.DefaultValue, "onResume")
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AHandoffNamingAStepIsValid() {
+	nodes := handoffNodes()
+	index, _ := buildNodeIndex(nodes)
+
+	s.Nil(s.v.validateNodeFormat(&nodes[1], index))
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AHandoffNamingAResendStepIsValid() {
+	nodes := append(handoffNodes(),
+		providers.NodeDefinition{
+			ID: "send", Type: string(common.NodeTypeTaskExecution),
+			Executor: &providers.ExecutorDefinition{Name: "exec"}, OnSuccess: "sent", OnFailure: "sent",
+		},
+		providers.NodeDefinition{ID: "sent", Type: string(common.NodeTypePrompt), Next: "handoff"},
+	)
+	nodes[1].OnResend = "send"
+	index, _ := buildNodeIndex(nodes)
+
+	s.Nil(s.v.validateNodeFormat(&nodes[1], index), "the send step reaches the handoff through its screen")
+}
+
+// resendNodes is handoffNodes with a resend from send: send leads to confirm, which leads to the sent screen and the
+// handoff. confirm waits for input unless the caller makes it a screen without inputs.
+func resendNodes(confirmWaits bool) []providers.NodeDefinition {
+	confirm := providers.NodeDefinition{ID: "confirm", Type: string(common.NodeTypePrompt), Next: "sent"}
+	if confirmWaits {
+		confirm.Next = ""
+		confirm.Prompts = []providers.PromptDefinition{
+			{Action: &providers.ActionDefinition{Ref: "a", NextNode: "sent"}},
+		}
+	}
+	nodes := append(handoffNodes(),
+		providers.NodeDefinition{
+			ID: "send", Type: string(common.NodeTypeTaskExecution),
+			Executor: &providers.ExecutorDefinition{Name: "exec"}, OnSuccess: "confirm", OnFailure: "retry",
+		},
+		confirm,
+		providers.NodeDefinition{ID: "sent", Type: string(common.NodeTypePrompt), Next: "handoff"},
+		providers.NodeDefinition{ID: "retry", Type: string(common.NodeTypePrompt),
+			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{Ref: "b", NextNode: "send"}}}},
+	)
+	nodes[1].OnResend = "send"
+	return nodes
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AResendMayPassScreensWithoutInputs() {
+	nodes := resendNodes(false)
+	index, _ := buildNodeIndex(nodes)
+
+	s.Nil(s.v.validateNodeFormat(&nodes[1], index), "a prompt on the failure path is not a resend's way back")
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AResendMustNotWaitForInput() {
+	nodes := resendNodes(true)
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(&nodes[1], index)
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+	s.Contains(err.ErrorDescription.DefaultValue, "waits for input")
+	s.Equal("confirm", err.ErrorDescription.Params["promptID"])
+}
+
+// twoInviteNodes is handoffNodes with invite_a and its verify step before invite_b, whose link the handoff keeps.
+// invite_a reaches the handoff on its failure path too when failureToHandoff is set.
+func twoInviteNodes(failureToHandoff bool) []providers.NodeDefinition {
+	invite := func(id, mode, next string) providers.NodeDefinition {
+		return providers.NodeDefinition{ID: id, Type: string(common.NodeTypeTaskExecution), OnSuccess: next,
+			Executor: &providers.ExecutorDefinition{Name: "InviteExecutor", Mode: mode}}
+	}
+	inviteA := invite("invite_a", "generate", "verify_a")
+	if failureToHandoff {
+		inviteA.OnFailure = "failed"
+	}
+	nodes := handoffNodes()
+	nodes[0].OnSuccess = "invite_a"
+	return append(nodes,
+		inviteA,
+		invite("verify_a", "verify", "invite_b"),
+		invite("invite_b", "generate", "handoff"),
+		providers.NodeDefinition{ID: "failed", Type: string(common.NodeTypePrompt), Next: "handoff"},
+	)
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_InviteStepsBeforeAHandoffMayEachServeOneStep() {
+	nodes := twoInviteNodes(false)
+	index, _ := buildNodeIndex(nodes)
+
+	for i := range nodes {
+		s.Nil(s.v.validateNodeFormat(&nodes[i], index), nodes[i].ID)
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AnInviteLinkMustNotServeAHandoffAndAVerifyStep() {
+	nodes := twoInviteNodes(true)
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(index["invite_a"], index)
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+	s.Equal("error.flowmgtservice.invite_link_handoff_and_verify_description", err.ErrorDescription.Key)
+	s.Equal(map[string]string{"nodeID": "invite_a", "handoffID": "handoff", "verifyID": "verify_a"},
+		err.ErrorDescription.Params)
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AScreenMayLeadToAHandoff() {
+	nodes := append(handoffNodes(), providers.NodeDefinition{
+		ID: "sent", Type: string(common.NodeTypePrompt), Next: "handoff",
+	})
+	index, _ := buildNodeIndex(nodes)
+
+	s.Nil(s.v.validateNodeFormat(&nodes[len(nodes)-1], index))
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_AHandoffEndsItsRun() {
+	nodes := handoffNodes()
+	nodes[1].OnSuccess = endNode
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(&nodes[1], index)
+
+	s.Require().NotNil(err)
+	s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+	s.Contains(err.ErrorDescription.DefaultValue, "must not have onSuccess")
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_ATaskOtherThanAHandoffNeedsOnSuccess() {
+	nodes := handoffNodes()
+	nodes[2].OnSuccess = ""
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(&nodes[2], index)
+
+	s.Require().NotNil(err)
+	s.Contains(err.ErrorDescription.DefaultValue, "must have onSuccess")
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_OnResendOnlyOnATaskExecutionNode() {
+	nodes := []providers.NodeDefinition{
+		{ID: "prompt", Type: string(common.NodeTypePrompt), OnResend: "end",
+			Prompts: []providers.PromptDefinition{{Action: &providers.ActionDefinition{NextNode: "end"}}}},
+		{ID: "end", Type: string(common.NodeTypeEnd)},
+	}
+	index, _ := buildNodeIndex(nodes)
+
+	err := s.v.validateNodeFormat(&nodes[0], index)
+
+	s.Require().NotNil(err)
+	s.Contains(err.ErrorDescription.DefaultValue, "onResend")
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_OnResendRules() {
+	cases := []struct {
+		name     string
+		mutate   func(nodes []providers.NodeDefinition)
+		nodeIdx  int
+		contains string
+	}{
+		{"onResend on another executor", func(n []providers.NodeDefinition) { n[2].OnResend = n[2].ID }, 2,
+			"only a HandoffExecutor node may have onResend"},
+		{"resend from END", func(n []providers.NodeDefinition) { n[1].OnResend = endNode }, 1,
+			"onResend must point to another TASK_EXECUTION node"},
+		{"resend from the handoff itself", func(n []providers.NodeDefinition) { n[1].OnResend = "handoff" }, 1,
+			"onResend must point to another TASK_EXECUTION node"},
+		{"resend from a step past the handoff", func(n []providers.NodeDefinition) { n[1].OnResend = n[2].ID }, 1,
+			"reaches the handoff node again"},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			nodes := handoffNodes()
+			tc.mutate(nodes)
+			index, _ := buildNodeIndex(nodes)
+
+			err := s.v.validateNodeFormat(&nodes[tc.nodeIdx], index)
+
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+			s.Contains(err.ErrorDescription.DefaultValue, tc.contains)
+		})
+	}
+}
+
+func (s *ValidatorTestSuite) TestValidateNodeFormat_OnResumeRules() {
+	cases := []struct {
+		name     string
+		mutate   func(nodes []providers.NodeDefinition)
+		nodeIdx  int
+		contains string
+	}{
+		{"handoff without onResume", func(n []providers.NodeDefinition) { n[1].OnResume = "" }, 1,
+			"must have onResume"},
+		{"onResume on another executor", func(n []providers.NodeDefinition) { n[2].OnResume = "verify" }, 2,
+			"only a HandoffExecutor node"},
+		{"resume at END", func(n []providers.NodeDefinition) { n[1].OnResume = endNode }, 1,
+			"another TASK_EXECUTION or PROMPT node"},
+		{"resume at START", func(n []providers.NodeDefinition) { n[1].OnResume = "start" }, 1,
+			"another TASK_EXECUTION or PROMPT node"},
+		{"resume at the handoff itself", func(n []providers.NodeDefinition) { n[1].OnResume = "handoff" }, 1,
+			"another TASK_EXECUTION or PROMPT node"},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			nodes := handoffNodes()
+			tc.mutate(nodes)
+			index, _ := buildNodeIndex(nodes)
+
+			err := s.v.validateNodeFormat(&nodes[tc.nodeIdx], index)
+
+			s.Require().NotNil(err)
+			s.Equal(ErrorInvalidNodeConfig.Code, err.Code)
+			s.Contains(err.ErrorDescription.DefaultValue, tc.contains)
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // validateExecutors
 // ---------------------------------------------------------------------------

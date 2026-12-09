@@ -161,3 +161,31 @@ CREATE TABLE "ENTITY_RUNTIME_DATA" (
     PRIMARY KEY (DEPLOYMENT_ID, ENTITY_ID),
     CHECK (jsonb_typeof(RUNTIME_ATTRIBUTES) = 'object')
 );
+
+-- Table to store flow handoffs: a run hands the flow to someone else and ends, and a link with a token starts that
+-- person's run as a new execution from the stored CONTEXT. TYPE says what the handoff asks that person to do, such
+-- as MEMBER for an invitation to join an organization unit. A value is a column when an index, a write's condition,
+-- the list order or the purge uses it; the rest, such as the type of the flow that recorded it and who started that
+-- flow, is DATA. A row is purged once EXPIRY_TIME passes.
+CREATE TABLE "FLOW_HANDOFF" (
+    DEPLOYMENT_ID   VARCHAR(255) NOT NULL,
+    ID              VARCHAR(36) NOT NULL,
+    TYPE            VARCHAR(50) NOT NULL,
+    OU_ID           VARCHAR(36) NOT NULL,
+    FLOW_ID         VARCHAR(36) NOT NULL DEFAULT '',
+    STATUS          VARCHAR(20) NOT NULL,
+    REVISION        BIGINT NOT NULL,
+    CONTACT_KEY     VARCHAR(512) NOT NULL DEFAULT '',
+    EXPIRES_AT      TIMESTAMPTZ NOT NULL,
+    CREATED_AT      TIMESTAMPTZ NOT NULL,
+    EXPIRY_TIME     TIMESTAMPTZ NOT NULL,
+    DATA            JSONB NOT NULL DEFAULT '{}'::jsonb,
+    CONTEXT         TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (DEPLOYMENT_ID, ID)
+);
+
+-- Index for finding the handoffs of a contact into an organization unit from a flow.
+CREATE INDEX idx_flow_handoff_contact ON "FLOW_HANDOFF" (DEPLOYMENT_ID, TYPE, OU_ID, CONTACT_KEY, FLOW_ID);
+
+-- Index for listing the handoffs of organization units, newest first.
+CREATE INDEX idx_flow_handoff_ou_created ON "FLOW_HANDOFF" (DEPLOYMENT_ID, TYPE, OU_ID, CREATED_AT);

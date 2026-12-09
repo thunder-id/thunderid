@@ -214,6 +214,8 @@ export const PASSKEY_MODES = [
 export const INVITE_MODES = [
   {value: 'generate', translationKey: 'flows:core.executions.invite.mode.generate', displayLabel: 'Generate Invite'},
   {value: 'verify', translationKey: 'flows:core.executions.invite.mode.verify', displayLabel: 'Verify Invite'},
+  {value: 'accept', translationKey: 'flows:core.executions.invite.mode.accept', displayLabel: 'Accept Invite'},
+  {value: 'decline', translationKey: 'flows:core.executions.invite.mode.decline', displayLabel: 'Decline Invite'},
 ] as const;
 
 /**
@@ -277,4 +279,5 @@ export const EXECUTORS_WITH_FIXED_INPUTS = new Set<string>([
   ExecutionTypes.IdentityGovernance,
   ExecutionTypes.ExtensionExecutor,
   ExecutionTypes.SharingExecutor,
+  ExecutionTypes.Handoff,
 ]);

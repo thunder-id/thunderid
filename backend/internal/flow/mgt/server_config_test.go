@@ -418,3 +418,36 @@ func (s *FlowConfigHandlerTestSuite) TestHandleNamedFlowConfiguration() {
 		})
 	}
 }
+
+func (s *FlowConfigHandlerTestSuite) TestValidate_InvitationLifetimes() {
+	for name, tc := range map[string]struct {
+		cfg   flowconfig.InvitationConfig
+		valid bool
+	}{
+		"defaults":           {valid: true},
+		"set":                {cfg: flowconfig.InvitationConfig{RetentionSeconds: 86400}, valid: true},
+		"negative retention": {cfg: flowconfig.InvitationConfig{RetentionSeconds: -1}},
+		"retention too long": {cfg: flowconfig.InvitationConfig{RetentionSeconds: maxInvitationSeconds + 1}},
+	} {
+		s.Run(name, func() {
+			err := s.handler.Validate(context.Background(), flowconfig.FlowSectionConfig{Invitation: tc.cfg}, nil, nil)
+
+			if tc.valid {
+				s.NoError(err)
+				return
+			}
+			s.Error(err)
+		})
+	}
+}
+
+func (s *FlowConfigHandlerTestSuite) TestMerge_InvitationWritableWinsWhenSet() {
+	ro := flowconfig.FlowSectionConfig{Invitation: flowconfig.InvitationConfig{RetentionSeconds: 120}}
+	wr := flowconfig.FlowSectionConfig{Invitation: flowconfig.InvitationConfig{RetentionSeconds: 30}}
+
+	result := s.handler.Merge(ro, wr).(flowconfig.FlowSectionConfig)
+	s.Equal(flowconfig.InvitationConfig{RetentionSeconds: 30}, result.Invitation)
+
+	result = s.handler.Merge(ro, flowconfig.FlowSectionConfig{}).(flowconfig.FlowSectionConfig)
+	s.Equal(flowconfig.InvitationConfig{RetentionSeconds: 120}, result.Invitation)
+}

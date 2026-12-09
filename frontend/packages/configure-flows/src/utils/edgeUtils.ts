@@ -104,6 +104,60 @@ const generateUnconnectedEdges = (currentEdges: Edge[], currentNodes: Node[], ed
           }
         }
       }
+
+      // Process onResume edges
+      if ('onResume' in action && action.onResume) {
+        const expectedResumeTarget: string = action.onResume as string;
+
+        if (nodeIds.has(expectedResumeTarget)) {
+          const existingResumeEdge: Edge | undefined = currentEdges.find(
+            (edge: Edge) =>
+              edge.source === stepId &&
+              edge.sourceHandle === `${stepId}${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`,
+          );
+
+          if (existingResumeEdge?.target !== expectedResumeTarget) {
+            missingEdges.push({
+              animated: false,
+              id: `${stepId}_RESUME_MISSING_EDGE`,
+              markerEnd: {
+                type: MarkerType.Arrow,
+              },
+              source: stepId,
+              sourceHandle: `${stepId}${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`,
+              target: expectedResumeTarget,
+              type: edgeStyle,
+            });
+          }
+        }
+      }
+
+      // Process onResend edges
+      if ('onResend' in action && action.onResend) {
+        const expectedResendTarget: string = action.onResend as string;
+
+        if (nodeIds.has(expectedResendTarget)) {
+          const existingResendEdge: Edge | undefined = currentEdges.find(
+            (edge: Edge) =>
+              edge.source === stepId &&
+              edge.sourceHandle === `${stepId}${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`,
+          );
+
+          if (existingResendEdge?.target !== expectedResendTarget) {
+            missingEdges.push({
+              animated: false,
+              id: `${stepId}_RESEND_MISSING_EDGE`,
+              markerEnd: {
+                type: MarkerType.Arrow,
+              },
+              source: stepId,
+              sourceHandle: `${stepId}${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`,
+              target: expectedResendTarget,
+              type: edgeStyle,
+            });
+          }
+        }
+      }
     }
   };
 

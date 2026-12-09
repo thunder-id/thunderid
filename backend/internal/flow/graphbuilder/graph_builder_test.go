@@ -21,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/executormock"
@@ -2116,5 +2117,163 @@ func (s *GraphBuilderTestSuite) TestSSOFlowDefinitionBuilds() {
 	} {
 		_, ok := graph.GetNode(nodeID)
 		s.Require().True(ok, "expected node %q in built graph", nodeID)
+	}
+}
+
+// buildHandoffGraph builds an onboarding flow whose handoff node has onResume set to resumeAt, with the real
+// executor registry.
+func (s *GraphBuilderTestSuite) buildHandoffGraph(handoffType, resumeAt string) (core.GraphInterface,
+	*tidcommon.ServiceError) {
+	return s.buildResendGraph(handoffType, resumeAt, "")
+}
+
+// buildResendGraph is buildHandoffGraph with onResend set to resendFrom.
+func (s *GraphBuilderTestSuite) buildResendGraph(handoffType, resumeAt, resendFrom string) (core.GraphInterface,
+	*tidcommon.ServiceError) {
+	handoff := providers.NodeDefinition{ID: "handoff", Type: handoffType, OnResume: resumeAt, OnResend: resendFrom}
+	if handoffType == "TASK_EXECUTION" {
+		handoff.Executor = &providers.ExecutorDefinition{Name: executor.ExecutorNameHandoffExecutor}
+	} else {
+		handoff.Prompts = []providers.PromptDefinition{{Action: &providers.ActionDefinition{Ref: "a",
+			NextNode: "end"}}}
+	}
+	def := providers.CompleteFlowDefinition{
+		ID:       "onboarding-handoff-test",
+		Handle:   "onboarding-handoff-test",
+		FlowType: providers.FlowTypeUserOnboarding,
+		Nodes: []providers.NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "handoff"},
+			handoff,
+			{
+				ID:        "assert",
+				Type:      "TASK_EXECUTION",
+				Executor:  &providers.ExecutorDefinition{Name: executor.ExecutorNameAuthAssert},
+				OnSuccess: "end",
+			},
+			{ID: "end", Type: "END"},
+		},
+	}
+	flowFactory, graphCache := core.Initialize(
+		cache.Initialize(config.GetServerRuntime().Config.Cache, "test-deployment"))
+	registry, err := executor.Initialize(
+		executor.ExecutorDependencies{FlowFactory: flowFactory},
+		flowconfig.Config{Flow: engineconfig.FlowConfig{Executors: []string{
+			executor.ExecutorNameHandoffExecutor,
+			executor.ExecutorNameAuthAssert,
+		}}})
+	s.Require().NoError(err)
+	interceptorRegistry, err := interceptor.Initialize(
+		interceptor.InterceptorDependencies{FlowFactory: flowFactory}, engineconfig.FlowConfig{})
+	s.Require().NoError(err)
+
+	return Initialize(flowFactory, registry, interceptorRegistry, graphCache).GetGraph(context.Background(), &def)
+}
+
+func (s *GraphBuilderTestSuite) TestBuildGraph_OnResumeNamesWhereALaterRunStarts() {
+	graph, svcErr := s.buildHandoffGraph("TASK_EXECUTION", "assert")
+
+	s.Require().Nil(svcErr)
+	node, ok := graph.GetNode("handoff")
+	s.Require().True(ok)
+	taskNode, ok := node.(core.ExecutorBackedNodeInterface)
+	s.Require().True(ok)
+	s.Equal("assert", taskNode.GetOnResume())
+	s.Empty(taskNode.GetOnSuccess(), "this run ends at the handoff")
+	_, ok = graph.GetNode("assert")
+	s.True(ok, "a node reached only on resume is kept")
+}
+
+func (s *GraphBuilderTestSuite) TestBuildGraph_OnResendNamesWhereAResendRuns() {
+	graph, svcErr := s.buildResendGraph("TASK_EXECUTION", "assert", "assert")
+
+	s.Require().Nil(svcErr)
+	node, ok := graph.GetNode("handoff")
+	s.Require().True(ok)
+	taskNode, ok := node.(core.ExecutorBackedNodeInterface)
+	s.Require().True(ok)
+	s.Equal("assert", taskNode.GetOnResend())
+	s.Empty(taskNode.GetOnSuccess(), "this run ends at the handoff")
+}
+
+func (s *GraphBuilderTestSuite) TestBuildGraph_OnlyAnInviteStepWhoseLinkAHandoffUsesHandsOff() {
+	invite := func(id, mode, next string) providers.NodeDefinition {
+		return providers.NodeDefinition{ID: id, Type: "TASK_EXECUTION", OnSuccess: next,
+			Executor: &providers.ExecutorDefinition{Name: executor.ExecutorNameInviteExecutor, Mode: mode}}
+	}
+	def := providers.CompleteFlowDefinition{
+		ID:       "onboarding-two-invites-test",
+		Handle:   "onboarding-two-invites-test",
+		FlowType: providers.FlowTypeUserOnboarding,
+		Nodes: []providers.NodeDefinition{
+			{ID: "start", Type: "START", OnSuccess: "invite_a"},
+			invite("invite_a", executor.ExecutorModeGenerate, "verify_a"),
+			invite("verify_a", executor.ExecutorModeVerify, "invite_b"),
+			invite("invite_b", executor.ExecutorModeGenerate, "handoff"),
+			{ID: "handoff", Type: "TASK_EXECUTION", OnResume: "accept",
+				Executor: &providers.ExecutorDefinition{Name: executor.ExecutorNameHandoffExecutor}},
+			invite("accept", executor.ExecutorModeAccept, "end"),
+			{ID: "end", Type: "END"},
+		},
+	}
+	flowFactory, graphCache := core.Initialize(
+		cache.Initialize(config.GetServerRuntime().Config.Cache, "test-deployment"))
+	registry, err := executor.Initialize(
+		executor.ExecutorDependencies{FlowFactory: flowFactory},
+		flowconfig.Config{Flow: engineconfig.FlowConfig{Executors: []string{
+			executor.ExecutorNameInviteExecutor,
+			executor.ExecutorNameHandoffExecutor,
+		}}})
+	s.Require().NoError(err)
+	interceptorRegistry, err := interceptor.Initialize(
+		interceptor.InterceptorDependencies{FlowFactory: flowFactory}, engineconfig.FlowConfig{})
+	s.Require().NoError(err)
+
+	graph, svcErr := Initialize(flowFactory, registry, interceptorRegistry, graphCache).
+		GetGraph(context.Background(), &def)
+
+	s.Require().Nil(svcErr)
+	for id, handsOff := range map[string]bool{
+		"invite_a": false, "verify_a": false, "invite_b": true, "handoff": false, "accept": false,
+	} {
+		node, _ := graph.GetNode(id)
+		taskNode, ok := node.(core.ExecutorBackedNodeInterface)
+		s.Require().True(ok)
+		s.Equal(handsOff, taskNode.HandsOff(), id)
+	}
+}
+
+func (s *GraphBuilderTestSuite) TestBuildGraph_OnResendRefusals() {
+	for _, tc := range []struct {
+		name       string
+		handoffTyp string
+		resendFrom string
+	}{
+		{name: "a node that is not a task", handoffTyp: "PROMPT", resendFrom: "assert"},
+		{name: "a node the flow does not have", handoffTyp: "TASK_EXECUTION", resendFrom: "missing"},
+	} {
+		s.Run(tc.name, func() {
+			graph, svcErr := s.buildResendGraph(tc.handoffTyp, "assert", tc.resendFrom)
+
+			s.Nil(graph)
+			s.NotNil(svcErr)
+		})
+	}
+}
+
+func (s *GraphBuilderTestSuite) TestBuildGraph_OnResumeRefusals() {
+	for _, tc := range []struct {
+		name       string
+		handoffTyp string
+		resumeAt   string
+	}{
+		{name: "a node that is not a task", handoffTyp: "PROMPT", resumeAt: "assert"},
+		{name: "a node the flow does not have", handoffTyp: "TASK_EXECUTION", resumeAt: "missing"},
+	} {
+		s.Run(tc.name, func() {
+			graph, svcErr := s.buildHandoffGraph(tc.handoffTyp, tc.resumeAt)
+
+			s.Nil(graph)
+			s.NotNil(svcErr)
+		})
 	}
 }

@@ -1879,6 +1879,63 @@ var (
 			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
 		},
 	}
+
+	// ErrInvitationAlreadyPending is returned when the invitee already has a pending invitation into the unit from
+	// the same flow.
+	ErrInvitationAlreadyPending = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_already_pending",
+			DefaultValue: "Invitation already pending",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_already_pending_desc",
+			DefaultValue: "This person already has a pending invitation from this flow. Resend that invitation instead",
+		},
+	}
+
+	// ErrInvitationContactInvalid is returned when the invitee's contact is too long to record.
+	ErrInvitationContactInvalid = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1146",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_contact_invalid",
+			DefaultValue: "Invalid invitation contact",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_contact_invalid_desc",
+			DefaultValue: "The email address or mobile number the invitation is sent to is too long",
+		},
+	}
+
+	// ErrInvitationNotIssued is returned when the invitation the run recorded can no longer be sent from this run.
+	ErrInvitationNotIssued = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_not_issued",
+			DefaultValue: "Invitation not sent",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_not_issued_desc",
+			DefaultValue: "The invitation can no longer be sent from here. Start a new invitation",
+		},
+	}
+
+	// ErrInvitationNotOpen is returned when the invitation a run accepts or declines was closed since the run started.
+	ErrInvitationNotOpen = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1148",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_not_open",
+			DefaultValue: "Invitation no longer valid",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.invitation_not_open_desc",
+			DefaultValue: "The invitation has expired, was withdrawn, or was already used. Ask for a new invitation",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

@@ -642,6 +642,94 @@ func (_c *ExecutorBackedNodeInterfaceMock_GetOnIncomplete_Call) RunAndReturn(run
 	return _c
 }
 
+// GetOnResend provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) GetOnResend() string {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOnResend")
+	}
+
+	var r0 string
+	if returnFunc, ok := ret.Get(0).(func() string); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	return r0
+}
+
+// ExecutorBackedNodeInterfaceMock_GetOnResend_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOnResend'
+type ExecutorBackedNodeInterfaceMock_GetOnResend_Call struct {
+	*mock.Call
+}
+
+// GetOnResend is a helper method to define mock.On call
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) GetOnResend() *ExecutorBackedNodeInterfaceMock_GetOnResend_Call {
+	return &ExecutorBackedNodeInterfaceMock_GetOnResend_Call{Call: _e.mock.On("GetOnResend")}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResend_Call) Run(run func()) *ExecutorBackedNodeInterfaceMock_GetOnResend_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResend_Call) Return(s string) *ExecutorBackedNodeInterfaceMock_GetOnResend_Call {
+	_c.Call.Return(s)
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResend_Call) RunAndReturn(run func() string) *ExecutorBackedNodeInterfaceMock_GetOnResend_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetOnResume provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) GetOnResume() string {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOnResume")
+	}
+
+	var r0 string
+	if returnFunc, ok := ret.Get(0).(func() string); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	return r0
+}
+
+// ExecutorBackedNodeInterfaceMock_GetOnResume_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOnResume'
+type ExecutorBackedNodeInterfaceMock_GetOnResume_Call struct {
+	*mock.Call
+}
+
+// GetOnResume is a helper method to define mock.On call
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) GetOnResume() *ExecutorBackedNodeInterfaceMock_GetOnResume_Call {
+	return &ExecutorBackedNodeInterfaceMock_GetOnResume_Call{Call: _e.mock.On("GetOnResume")}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResume_Call) Run(run func()) *ExecutorBackedNodeInterfaceMock_GetOnResume_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResume_Call) Return(s string) *ExecutorBackedNodeInterfaceMock_GetOnResume_Call {
+	_c.Call.Return(s)
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_GetOnResume_Call) RunAndReturn(run func() string) *ExecutorBackedNodeInterfaceMock_GetOnResume_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOnSuccess provides a mock function for the type ExecutorBackedNodeInterfaceMock
 func (_mock *ExecutorBackedNodeInterfaceMock) GetOnSuccess() string {
 	ret := _mock.Called()
@@ -818,6 +906,50 @@ func (_c *ExecutorBackedNodeInterfaceMock_GetType_Call) Return(nodeType common.N
 }
 
 func (_c *ExecutorBackedNodeInterfaceMock_GetType_Call) RunAndReturn(run func() common.NodeType) *ExecutorBackedNodeInterfaceMock_GetType_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// HandsOff provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) HandsOff() bool {
+	ret := _mock.Called()
+
+	if len(ret) == 0 {
+		panic("no return value specified for HandsOff")
+	}
+
+	var r0 bool
+	if returnFunc, ok := ret.Get(0).(func() bool); ok {
+		r0 = returnFunc()
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	return r0
+}
+
+// ExecutorBackedNodeInterfaceMock_HandsOff_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'HandsOff'
+type ExecutorBackedNodeInterfaceMock_HandsOff_Call struct {
+	*mock.Call
+}
+
+// HandsOff is a helper method to define mock.On call
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) HandsOff() *ExecutorBackedNodeInterfaceMock_HandsOff_Call {
+	return &ExecutorBackedNodeInterfaceMock_HandsOff_Call{Call: _e.mock.On("HandsOff")}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_HandsOff_Call) Run(run func()) *ExecutorBackedNodeInterfaceMock_HandsOff_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		run()
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_HandsOff_Call) Return(b bool) *ExecutorBackedNodeInterfaceMock_HandsOff_Call {
+	_c.Call.Return(b)
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_HandsOff_Call) RunAndReturn(run func() bool) *ExecutorBackedNodeInterfaceMock_HandsOff_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1176,6 +1308,46 @@ func (_c *ExecutorBackedNodeInterfaceMock_SetExecutorName_Call) RunAndReturn(run
 	return _c
 }
 
+// SetHandsOff provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) SetHandsOff(handsOff bool) {
+	_mock.Called(handsOff)
+	return
+}
+
+// ExecutorBackedNodeInterfaceMock_SetHandsOff_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetHandsOff'
+type ExecutorBackedNodeInterfaceMock_SetHandsOff_Call struct {
+	*mock.Call
+}
+
+// SetHandsOff is a helper method to define mock.On call
+//   - handsOff bool
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) SetHandsOff(handsOff any) *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call {
+	return &ExecutorBackedNodeInterfaceMock_SetHandsOff_Call{Call: _e.mock.On("SetHandsOff", handsOff)}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call) Run(run func(handsOff bool)) *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 bool
+		if args[0] != nil {
+			arg0 = args[0].(bool)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call) Return() *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call) RunAndReturn(run func(handsOff bool)) *ExecutorBackedNodeInterfaceMock_SetHandsOff_Call {
+	_c.Run(run)
+	return _c
+}
+
 // SetInputs provides a mock function for the type ExecutorBackedNodeInterfaceMock
 func (_mock *ExecutorBackedNodeInterfaceMock) SetInputs(inputs []providers.Input) {
 	_mock.Called(inputs)
@@ -1372,6 +1544,86 @@ func (_c *ExecutorBackedNodeInterfaceMock_SetOnIncomplete_Call) Return() *Execut
 }
 
 func (_c *ExecutorBackedNodeInterfaceMock_SetOnIncomplete_Call) RunAndReturn(run func(nodeID string)) *ExecutorBackedNodeInterfaceMock_SetOnIncomplete_Call {
+	_c.Run(run)
+	return _c
+}
+
+// SetOnResend provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) SetOnResend(nodeID string) {
+	_mock.Called(nodeID)
+	return
+}
+
+// ExecutorBackedNodeInterfaceMock_SetOnResend_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetOnResend'
+type ExecutorBackedNodeInterfaceMock_SetOnResend_Call struct {
+	*mock.Call
+}
+
+// SetOnResend is a helper method to define mock.On call
+//   - nodeID string
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) SetOnResend(nodeID any) *ExecutorBackedNodeInterfaceMock_SetOnResend_Call {
+	return &ExecutorBackedNodeInterfaceMock_SetOnResend_Call{Call: _e.mock.On("SetOnResend", nodeID)}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResend_Call) Run(run func(nodeID string)) *ExecutorBackedNodeInterfaceMock_SetOnResend_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResend_Call) Return() *ExecutorBackedNodeInterfaceMock_SetOnResend_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResend_Call) RunAndReturn(run func(nodeID string)) *ExecutorBackedNodeInterfaceMock_SetOnResend_Call {
+	_c.Run(run)
+	return _c
+}
+
+// SetOnResume provides a mock function for the type ExecutorBackedNodeInterfaceMock
+func (_mock *ExecutorBackedNodeInterfaceMock) SetOnResume(nodeID string) {
+	_mock.Called(nodeID)
+	return
+}
+
+// ExecutorBackedNodeInterfaceMock_SetOnResume_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetOnResume'
+type ExecutorBackedNodeInterfaceMock_SetOnResume_Call struct {
+	*mock.Call
+}
+
+// SetOnResume is a helper method to define mock.On call
+//   - nodeID string
+func (_e *ExecutorBackedNodeInterfaceMock_Expecter) SetOnResume(nodeID any) *ExecutorBackedNodeInterfaceMock_SetOnResume_Call {
+	return &ExecutorBackedNodeInterfaceMock_SetOnResume_Call{Call: _e.mock.On("SetOnResume", nodeID)}
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResume_Call) Run(run func(nodeID string)) *ExecutorBackedNodeInterfaceMock_SetOnResume_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 string
+		if args[0] != nil {
+			arg0 = args[0].(string)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResume_Call) Return() *ExecutorBackedNodeInterfaceMock_SetOnResume_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *ExecutorBackedNodeInterfaceMock_SetOnResume_Call) RunAndReturn(run func(nodeID string)) *ExecutorBackedNodeInterfaceMock_SetOnResume_Call {
 	_c.Run(run)
 	return _c
 }

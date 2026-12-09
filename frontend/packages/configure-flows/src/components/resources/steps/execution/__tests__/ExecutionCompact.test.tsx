@@ -78,6 +78,8 @@ vi.mock('../../../../../constants/VisualFlowConstants', () => ({
   default: {
     FLOW_BUILDER_NEXT_HANDLE_SUFFIX: '-next',
     FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX: '-incomplete',
+    FLOW_BUILDER_RESUME_HANDLE_SUFFIX: '-resume',
+    FLOW_BUILDER_RESEND_HANDLE_SUFFIX: '-resend',
   },
 }));
 
@@ -226,6 +228,62 @@ describe('ExecutionCompact', () => {
       const incompleteHandle = screen.getByTestId('handle-source-execution-handle-incomplete');
       expect(incompleteHandle).toHaveAttribute('data-position', 'top');
       expect(incompleteHandle).toHaveAttribute('data-id', 'test-execution-incomplete');
+    });
+
+    it('should render resume handle on top with the resume-suffixed id when onResume exists', () => {
+      const resource = createMockResource({
+        id: 'test-execution',
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: ''}},
+      });
+      render(<ExecutionCompact resource={resource} />);
+
+      const resumeHandle = screen.getByTestId('handle-source-execution-handle-resume');
+      expect(resumeHandle).toHaveAttribute('data-position', 'top');
+      expect(resumeHandle).toHaveAttribute('data-id', 'test-execution-resume');
+      expect(screen.queryByTestId('handle-source-execution-handle-incomplete')).not.toBeInTheDocument();
+    });
+
+    it('should not render resume handle when onResume is missing', () => {
+      const resource = createMockResource({
+        data: {action: {executor: {name: 'TestExecutor'}, onSuccess: '', onIncomplete: ''}},
+      });
+      render(<ExecutionCompact resource={resource} />);
+
+      expect(screen.queryByTestId('handle-source-execution-handle-resume')).not.toBeInTheDocument();
+    });
+
+    it('should render resend handle at the bottom with the resend-suffixed id when onResend exists', () => {
+      const resource = createMockResource({
+        id: 'test-execution',
+        data: {
+          action: {executor: {name: 'HandoffExecutor'}, onResume: '', onResend: ''},
+        },
+      });
+      render(<ExecutionCompact resource={resource} />);
+
+      const resendHandle = screen.getByTestId('handle-source-execution-handle-resend');
+      expect(resendHandle).toHaveAttribute('data-position', 'bottom');
+      expect(resendHandle).toHaveAttribute('data-id', 'test-execution-resend');
+      expect(screen.getByTestId('handle-source-execution-handle-resume')).toBeInTheDocument();
+    });
+
+    it('should render no success or failure handle on a handoff step, which ends its run', () => {
+      const resource = createMockResource({
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: '', onResend: ''}},
+      });
+      const {container} = render(<ExecutionCompact resource={resource} />);
+
+      expect(container.querySelector('[data-testid^="handle-source"][data-position="right"]')).toBeNull();
+      expect(screen.queryByTestId('handle-source-execution-handle-failure')).not.toBeInTheDocument();
+    });
+
+    it('should not render resend handle when onResend is missing', () => {
+      const resource = createMockResource({
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: ''}},
+      });
+      render(<ExecutionCompact resource={resource} />);
+
+      expect(screen.queryByTestId('handle-source-execution-handle-resend')).not.toBeInTheDocument();
     });
 
     it('should not render incomplete handle when onIncomplete is missing', () => {

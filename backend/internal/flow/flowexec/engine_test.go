@@ -1828,6 +1828,53 @@ func (s *EngineTestSuite) TestHandleDisplayOnlyPromptResponse_ForwardToEndNode()
 	s.Equal("response_value", flowStep.Data.AdditionalData["response_key"])
 }
 
+func (s *EngineTestSuite) TestHandleDisplayOnlyPromptResponse_RunsOnIntoAHandoff() {
+	t := s.T()
+	prompt := coremock.NewPromptNodeInterfaceMock(t)
+	prompt.On("GetNextNode").Return("handoff")
+	handoff := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	handoff.On("GetType").Return(common.NodeTypeTaskExecution)
+	handoff.On("GetOnResume").Return("verify")
+	graph := coremock.NewGraphInterfaceMock(t)
+	graph.On("GetNode", "handoff").Return(handoff, true)
+	ctx := &EngineContext{CurrentNode: prompt, Graph: graph}
+	step := &FlowStep{Data: FlowData{}}
+	meta := map[string]interface{}{"components": []interface{}{"invitation sent"}}
+
+	next, continueExecution, err := (&flowEngine{}).handleDisplayOnlyPromptResponse(ctx,
+		&common.NodeResponse{Status: common.NodeStatusComplete, Meta: meta}, step, log.GetLogger())
+
+	s.Nil(err)
+	s.Equal(handoff, next)
+	s.True(continueExecution)
+	s.Equal(handoff, ctx.CurrentNode)
+	s.Empty(step.Status)
+	s.Equal(meta, step.Data.Meta)
+}
+
+func (s *EngineTestSuite) TestHandleDisplayOnlyPromptResponse_PausesBeforeAnyOtherTask() {
+	t := s.T()
+	prompt := coremock.NewPromptNodeInterfaceMock(t)
+	prompt.On("GetNextNode").Return("task")
+	task := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	task.On("GetType").Return(common.NodeTypeTaskExecution)
+	task.On("GetOnResume").Return("")
+	graph := coremock.NewGraphInterfaceMock(t)
+	graph.On("GetNode", "task").Return(task, true)
+	graph.On("HasSegments").Return(false)
+	ctx := &EngineContext{CurrentNode: prompt, Graph: graph}
+	step := &FlowStep{Data: FlowData{}}
+
+	next, continueExecution, err := (&flowEngine{}).handleDisplayOnlyPromptResponse(ctx,
+		&common.NodeResponse{Status: common.NodeStatusComplete}, step, log.GetLogger())
+
+	s.Nil(err)
+	s.Nil(next)
+	s.False(continueExecution)
+	s.Equal(task, ctx.CurrentNode)
+	s.Equal(providers.FlowStatusIncomplete, step.Status)
+}
+
 func (s *EngineTestSuite) TestHandleDisplayOnlyPromptResponse_DeviceGrantPromptCompletesFlow() {
 	t := s.T()
 	prompt := coremock.NewPromptNodeInterfaceMock(t)
@@ -2943,6 +2990,88 @@ func (s *EngineTestSuite) TestSetNodeExecutor_RegistryError() {
 	s.NotNil(err)
 }
 
+func (s *EngineTestSuite) TestPauseAt_TakesOnlyTheNodesInputs() {
+	t := s.T()
+	exec := coremock.NewExecutorInterfaceMock(t)
+	exec.EXPECT().GetDefaultInputs().Return([]providers.Input{{Identifier: "inviteToken"}})
+	registry := executormock.NewExecutorRegistryInterfaceMock(t)
+	registry.EXPECT().GetExecutor("InviteExecutor").Return(exec, nil).Once()
+	node := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	node.On("GetType").Return(common.NodeTypeTaskExecution)
+	node.On("GetExecutor").Return(nil).Once()
+	node.On("GetExecutorName").Return("InviteExecutor")
+	node.On("SetExecutor", exec).Once()
+	node.On("GetInputs").Return(nil)
+	node.On("GetExecutor").Return(exec)
+	fe := &flowEngine{executorRegistry: registry, logger: log.GetLogger()}
+	ctx := &EngineContext{Context: context.Background()}
+
+	challengeToken, svcErr := fe.PauseAt(ctx, node)
+	s.Require().Nil(svcErr)
+
+	s.Empty(challengeToken, "a run without a graph runs no interceptors")
+	s.Equal(node, ctx.CurrentNode)
+	s.Equal(map[string]string{"inviteToken": "t"},
+		ctx.onlyRequestedInputs(map[string]string{"inviteToken": "t", "email": "sam@example.com"}),
+		"the executor's default inputs are taken, and nothing else")
+}
+
+func (s *EngineTestSuite) TestPauseAt_ReturnsTheChallengeTokenOfThePause() {
+	t := s.T()
+	exec := coremock.NewExecutorInterfaceMock(t)
+	exec.EXPECT().GetDefaultInputs().Return(nil).Maybe()
+	node := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	node.On("GetID").Return("verify").Maybe()
+	node.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	node.On("GetExecutor").Return(exec).Maybe()
+	node.On("GetInputs").Return(nil).Maybe()
+	node.On("GetProperties").Return(nil).Maybe()
+	node.On("GetExecutionPolicy").Return(nil).Maybe()
+	graph := coremock.NewGraphInterfaceMock(t)
+	graph.On("GetInterceptors", mock.Anything).Return(nil).Maybe()
+	graph.On("HasSegments").Return(false).Maybe()
+	runner := NewInterceptorRunnerInterfaceMock(t)
+	runner.On("runInterceptors", providers.InterceptorModePostRequest,
+		mock.MatchedBy(func(c *InterceptorRunnerContext) bool {
+			return c.FlowStatus == providers.FlowStatusIncomplete && c.CurrentNodeID == "verify"
+		})).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete, ChallengeToken: "ct-1"}, nil).
+		Once()
+	fe := &flowEngine{interceptorRunner: runner, logger: log.GetLogger()}
+	ctx := &EngineContext{Context: context.Background(), ExecutionID: "exec-1", Graph: graph}
+
+	challengeToken, svcErr := fe.PauseAt(ctx, node)
+
+	s.Require().Nil(svcErr)
+	s.Equal("ct-1", challengeToken, "the next request carries the token a pause there would give")
+}
+
+func (s *EngineTestSuite) TestPauseAt_AnInterceptorThatRefusesIsAServerError() {
+	t := s.T()
+	exec := coremock.NewExecutorInterfaceMock(t)
+	exec.EXPECT().GetDefaultInputs().Return(nil).Maybe()
+	node := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	node.On("GetID").Return("verify").Maybe()
+	node.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	node.On("GetExecutor").Return(exec).Maybe()
+	node.On("GetInputs").Return(nil).Maybe()
+	node.On("GetProperties").Return(nil).Maybe()
+	node.On("GetExecutionPolicy").Return(nil).Maybe()
+	graph := coremock.NewGraphInterfaceMock(t)
+	graph.On("GetInterceptors", mock.Anything).Return(nil).Maybe()
+	graph.On("HasSegments").Return(false).Maybe()
+	runner := NewInterceptorRunnerInterfaceMock(t)
+	runner.On("runInterceptors", providers.InterceptorModePostRequest, mock.Anything).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusFailure}, nil).Once()
+	fe := &flowEngine{interceptorRunner: runner, logger: log.GetLogger()}
+	ctx := &EngineContext{Context: context.Background(), ExecutionID: "exec-1", Graph: graph}
+
+	_, svcErr := fe.PauseAt(ctx, node)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
 // --- handleIncompleteResponse (view type) ---
 
 func (s *EngineTestSuite) TestHandleIncompleteResponse_ViewType() {
@@ -3212,6 +3341,51 @@ func (s *EngineTestSuite) executeNodePackageCapturingContext(flowType providers.
 	s.Nil(err)
 	s.Require().NotNil(captured)
 	return captured
+}
+
+func (s *EngineTestSuite) TestExecuteNodePackage_FlowIDOnlyOutsideACalledFlow() {
+	for _, tc := range []struct {
+		name   string
+		called bool
+		want   string
+	}{
+		{name: "the started flow", want: "flow-1"},
+		{name: "a called flow", called: true, want: ""},
+	} {
+		s.Run(tc.name, func() {
+			t := s.T()
+			var flowID string
+			_ = config.InitializeServerRuntime("/tmp/test-flow-id", &config.Config{})
+			t.Cleanup(config.ResetServerRuntime)
+			factory, _ := core.Initialize(cache.Initialize(config.GetServerRuntime().Config.Cache, "test-deployment"))
+			graph := factory.CreateGraph("flow-1", providers.FlowTypeUserOnboarding, 1)
+			mockNode := coremock.NewNodeInterfaceMock(t)
+			mockNode.On("GetID").Return("n1").Maybe()
+			mockNode.On("GetType").Return(common.NodeTypeStart).Maybe()
+			mockNode.On("ShouldExecute", mock.Anything).Return(true)
+			mockNode.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+			mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+			mockNode.On("Execute", mock.Anything).Run(func(args mock.Arguments) {
+				flowID = args.Get(0).(*providers.NodeContext).FlowID
+			}).Return(&common.NodeResponse{Status: common.NodeStatusComplete}, nil)
+			runner := NewInterceptorRunnerInterfaceMock(t)
+			runner.On("runInterceptors", mock.Anything, mock.Anything).
+				Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+			fe := &flowEngine{logger: log.GetLogger(), observabilitySvc: setupNodePackageMockObs(t),
+				interceptorRunner: runner}
+			ctx := &EngineContext{Context: context.Background(), ExecutionID: "exec-1", Graph: graph,
+				FlowType: providers.FlowTypeUserOnboarding, CurrentNode: mockNode, UserInputs: map[string]string{},
+				ExecutionHistory: map[string]*providers.NodeExecutionRecord{}}
+			if tc.called {
+				ctx.pushFrame("call")
+			}
+
+			_, _, err := fe.executeNodePackage(ctx, mockNode, &FlowStep{}, 0)
+
+			s.Nil(err)
+			s.Equal(tc.want, flowID)
+		})
+	}
 }
 
 func (s *EngineTestSuite) TestExecuteNodePackage_CarriesSubjectTypeConstraintsOnAuthenticationFlow() {
@@ -3634,6 +3808,71 @@ func (s *EngineTestSuite) TestFlowEngineExecute_FailsWhenNodeExceedsVisitLimit()
 
 	s.NotNil(err)
 	s.Equal(tidcommon.InternalServerError.Code, err.Code)
+}
+
+// A screen that leads to a handoff ends the run in the same request: the handoff runs once with nothing after it,
+// and the step is the screen, COMPLETE.
+func (s *EngineTestSuite) TestFlowEngineExecute_RunsAScreenThenItsHandoffAndEnds() {
+	t := s.T()
+	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("HasSegments").Return(false).Maybe()
+	mockGraph.On("GetID").Return("onboarding-flow").Maybe()
+	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{}).Maybe()
+
+	meta := map[string]interface{}{"components": []interface{}{"invitation sent"}}
+	screen := coremock.NewPromptNodeInterfaceMock(t)
+	screen.On("GetID").Return("invite_sent").Maybe()
+	screen.On("GetType").Return(common.NodeTypePrompt).Maybe()
+	screen.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+	screen.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+	screen.On("GetPrompts").Return([]common.Prompt{}).Maybe()
+	screen.On("IsDisplayOnly").Return(true).Maybe()
+	screen.On("GetNextNode").Return("invite_handoff").Maybe()
+	screen.On("ShouldExecute", mock.Anything).Return(true)
+	screen.On("Execute", mock.Anything).Return(&common.NodeResponse{
+		Status: common.NodeStatusComplete, Type: common.NodeResponseTypeView, Meta: meta,
+	}, nil).Once()
+
+	handoff := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	handoff.On("GetID").Return("invite_handoff").Maybe()
+	handoff.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	handoff.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+	handoff.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+	handoffExecutor := coremock.NewExecutorInterfaceMock(t)
+	handoffExecutor.On("GetName").Return("HandoffExecutor").Maybe()
+	handoffExecutor.On("GetType").Return(providers.ExecutorTypeUtility).Maybe()
+	handoff.On("GetExecutor").Return(handoffExecutor).Maybe()
+	handoff.On("GetInputs").Return([]providers.Input{}).Maybe()
+	handoff.On("GetMode").Return("").Maybe()
+	handoff.On("GetOnResume").Return("invite_verify")
+	handoff.On("ShouldExecute", mock.Anything).Return(true)
+	handoff.On("Execute", mock.Anything).Return(&common.NodeResponse{Status: common.NodeStatusComplete}, nil).Once()
+
+	mockGraph.On("GetNode", "invite_handoff").Return(handoff, true)
+
+	mockRunner := NewInterceptorRunnerInterfaceMock(t)
+	mockRunner.On("runInterceptors", mock.Anything, mock.Anything).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+
+	fe := &flowEngine{
+		logger:            log.GetLogger(),
+		observabilitySvc:  setupNodePackageMockObs(t),
+		interceptorRunner: mockRunner,
+	}
+	ctx := &EngineContext{
+		Context:          context.Background(),
+		ExecutionID:      "exec-handoff",
+		FlowType:         providers.FlowTypeUserOnboarding,
+		Graph:            mockGraph,
+		CurrentNode:      screen,
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{},
+	}
+
+	flowStep, err := fe.Execute(ctx)
+
+	s.Nil(err)
+	s.Equal(providers.FlowStatusComplete, flowStep.Status)
+	s.Equal(meta, flowStep.Data.Meta)
 }
 
 func (s *EngineTestSuite) TestFlowEngineExecute_DropsSubmittedInputsNothingUsedUnlessComplete() {

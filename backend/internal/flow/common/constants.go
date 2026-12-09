@@ -283,6 +283,14 @@ const (
 	RuntimeKeyUserAttributesCacheTTLSeconds = "user_attributes_cache_ttl_seconds"
 	// RuntimeKeyInviteLink holds the generated invite link for downstream executors (e.g., EmailExecutor).
 	RuntimeKeyInviteLink = "inviteLink"
+	// RuntimeKeyHandoffID holds, in shared runtime data, the ID of the handoff a handoff step recorded, until a step
+	// clears it. Every run started from the handoff sees it.
+	RuntimeKeyHandoffID = "handoffId"
+	// RuntimeKeyOriginExecutionID holds, in shared runtime data, the execution that recorded the handoff a run
+	// started from.
+	RuntimeKeyOriginExecutionID = "originExecutionId"
+	// RuntimeKeyHandoffReplay is "true", in shared runtime data, in a run a resend replays from a handoff.
+	RuntimeKeyHandoffReplay = "handoffReplay"
 	// RuntimeKeyMagicLinkURL holds the generated magic link URL for downstream executors.
 	RuntimeKeyMagicLinkURL = "magicLinkURL"
 	// RuntimeKeyMagicLinkExpiryMinutes holds the expiry duration used by the magic-link email template.

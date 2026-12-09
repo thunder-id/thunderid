@@ -162,6 +162,7 @@ function ExecutionExtendedProperties({resource, onChange}: ExecutionExtendedProp
     case ExecutionTypes.OwnerResolver:
     case ExecutionTypes.AccountLinking:
     case ExecutionTypes.AttributeVerification:
+    case ExecutionTypes.Handoff:
       executorSpecificProperties = <NoConfigProperties />;
       break;
     default:

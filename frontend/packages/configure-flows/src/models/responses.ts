@@ -269,6 +269,14 @@ export interface FlowNode {
    */
   onIncomplete?: string;
   /**
+   * Node a later, separate run of the flow starts at after this node hands the flow over (TASK_EXECUTION only)
+   */
+  onResume?: string;
+  /**
+   * Node a resend of the handoff replays the flow at; the current run never follows it (TASK_EXECUTION only)
+   */
+  onResend?: string;
+  /**
    * For display-only PROMPT nodes: ID of the next node. Mutually exclusive with 'prompts'.
    */
   next?: string;

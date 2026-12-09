@@ -733,6 +733,92 @@ describe('reactFlowTransformer', () => {
         expect(execNode?.onIncomplete).toBe('incomplete-1');
       });
 
+      it('should set onResume for EXECUTION node when resume handle exists, without taking it as onSuccess', () => {
+        // The resume edge is listed first so a success lookup that did not skip it would pick it.
+        const canvasData: ReactFlowCanvasData = {
+          nodes: [
+            createNode('handoff-1', StepTypes.Execution),
+            createNode('verify-1', StepTypes.Execution),
+            createNode('success-1', StepTypes.End),
+          ],
+          edges: [
+            createEdge(
+              'edge-1',
+              'handoff-1',
+              'verify-1',
+              `handoff-1${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`,
+            ),
+            createEdge(
+              'edge-2',
+              'handoff-1',
+              'success-1',
+              `handoff-1${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`,
+            ),
+          ],
+        };
+
+        const result = transformReactFlow(canvasData);
+
+        const handoffNode = result.nodes.find((n) => n.id === 'handoff-1');
+        expect(handoffNode?.onSuccess).toBe('success-1');
+        expect(handoffNode?.onResume).toBe('verify-1');
+        expect(handoffNode).not.toHaveProperty('onIncomplete');
+      });
+
+      it('should not set onResume when the resume handle is not connected', () => {
+        const canvasData: ReactFlowCanvasData = {
+          nodes: [createNode('handoff-1', StepTypes.Execution), createNode('success-1', StepTypes.End)],
+          edges: [createEdge('edge-1', 'handoff-1', 'success-1')],
+        };
+
+        const result = transformReactFlow(canvasData);
+
+        expect(result.nodes.find((n) => n.id === 'handoff-1')).not.toHaveProperty('onResume');
+      });
+
+      it('should set onResend for EXECUTION node when resend handle exists, without taking it as onSuccess', () => {
+        // The resend edge is listed first so a success lookup that did not skip it would pick it.
+        const canvasData: ReactFlowCanvasData = {
+          nodes: [
+            createNode('handoff-1', StepTypes.Execution),
+            createNode('send-1', StepTypes.Execution),
+            createNode('success-1', StepTypes.End),
+          ],
+          edges: [
+            createEdge(
+              'edge-1',
+              'handoff-1',
+              'send-1',
+              `handoff-1${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`,
+            ),
+            createEdge(
+              'edge-2',
+              'handoff-1',
+              'success-1',
+              `handoff-1${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`,
+            ),
+          ],
+        };
+
+        const result = transformReactFlow(canvasData);
+
+        const handoffNode = result.nodes.find((n) => n.id === 'handoff-1');
+        expect(handoffNode?.onSuccess).toBe('success-1');
+        expect(handoffNode?.onResend).toBe('send-1');
+        expect(handoffNode).not.toHaveProperty('onResume');
+      });
+
+      it('should not set onResend when the resend handle is not connected', () => {
+        const canvasData: ReactFlowCanvasData = {
+          nodes: [createNode('handoff-1', StepTypes.Execution), createNode('success-1', StepTypes.End)],
+          edges: [createEdge('edge-1', 'handoff-1', 'success-1')],
+        };
+
+        const result = transformReactFlow(canvasData);
+
+        expect(result.nodes.find((n) => n.id === 'handoff-1')).not.toHaveProperty('onResend');
+      });
+
       it('should set onSuccess for DECISION node from edges', () => {
         const canvasData: ReactFlowCanvasData = {
           nodes: [createNode('rule-1', StepTypes.Rule), createNode('view-1', StepTypes.View)],
@@ -2212,6 +2298,44 @@ describe('reactFlowTransformer', () => {
       const errors = validateFlowGraph(flowGraph);
 
       expect(errors).toContain('Node exec-1: onIncomplete references non-existent node non-existent');
+    });
+
+    it('should detect invalid onResume reference', () => {
+      const flowGraph: FlowGraph = {
+        nodes: [
+          {id: 'start-1', type: 'START', layout: {size: {width: 100, height: 50}, position: {x: 0, y: 0}}},
+          {
+            id: 'exec-1',
+            type: 'TASK_EXECUTION',
+            layout: {size: {width: 100, height: 50}, position: {x: 50, y: 0}},
+            onResume: 'non-existent',
+          },
+          {id: 'end-1', type: 'END', layout: {size: {width: 100, height: 50}, position: {x: 100, y: 0}}},
+        ],
+      };
+
+      const errors = validateFlowGraph(flowGraph);
+
+      expect(errors).toContain('Node exec-1: onResume references non-existent node non-existent');
+    });
+
+    it('should detect invalid onResend reference', () => {
+      const flowGraph: FlowGraph = {
+        nodes: [
+          {id: 'start-1', type: 'START', layout: {size: {width: 100, height: 50}, position: {x: 0, y: 0}}},
+          {
+            id: 'exec-1',
+            type: 'TASK_EXECUTION',
+            layout: {size: {width: 100, height: 50}, position: {x: 50, y: 0}},
+            onResend: 'non-existent',
+          },
+          {id: 'end-1', type: 'END', layout: {size: {width: 100, height: 50}, position: {x: 100, y: 0}}},
+        ],
+      };
+
+      const errors = validateFlowGraph(flowGraph);
+
+      expect(errors).toContain('Node exec-1: onResend references non-existent node non-existent');
     });
 
     it('should detect invalid action nextNode reference', () => {

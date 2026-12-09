@@ -452,6 +452,24 @@ func TestResolveAPIPermission(t *testing.T) {
 	assert.Equal(t, p.Root, permission)
 }
 
+// An invitation is a user who has not joined yet: reading one needs the permission to view users, and resending
+// or revoking one the permission to create them.
+func TestResolveAPIPermission_Invitations(t *testing.T) {
+	InitControlPlanePermissions("")
+	p := GetSystemPermissions()
+
+	for request, want := range map[string]string{
+		"GET /users/invitations":               p.UserView,
+		"GET /users/invitations/inv-1":         p.UserView,
+		"POST /users/invitations/inv-1/resend": p.UserCreate,
+		"POST /users/invitations/inv-1/revoke": p.UserCreate,
+	} {
+		permission, ok := ResolveAPIPermission(request)
+		assert.True(t, ok, request)
+		assert.Equal(t, want, permission, request)
+	}
+}
+
 // TestResolveAPIPermissionMatchesRequests checks that each listed pattern resolves to the permission a
 // request to a concrete path under it requires.
 func TestResolveAPIPermissionMatchesRequests(t *testing.T) {
@@ -1420,6 +1438,8 @@ func TestRouteTableUsesCatalogPermissions(t *testing.T) {
 		"GET /scim/v2/ResourceTypes": true, "GET /scim/v2/ResourceTypes/**": true,
 		"GET /capabilities":  true,
 		"POST /flow/execute": true,
+		// A handoff's link opens the next person's run with its token, and no access token.
+		"POST /flow/handoffs/*/resume": true,
 	}
 	root := map[string]bool{
 		"GET /variables": true, "POST /variables": true, "GET /variables/**": true,

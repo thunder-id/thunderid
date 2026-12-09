@@ -74,6 +74,7 @@ const NotificationTemplateEditPage = lazy(
 const NotificationTemplateCreatePage = lazy(
   () => import('@thunderid/configure-notification-templates/pages/NotificationTemplateCreatePage'),
 );
+const InvitationsList = lazy(() => import('@thunderid/configure-users/components/InvitationsList'));
 const UserAddPage = lazy(() => import('@thunderid/configure-users/pages/UserAddRoute'));
 const UserEditPage = lazy(() => import('@thunderid/configure-users/pages/UserEditPage'));
 const UsersListPage = lazy(() => import('@thunderid/configure-users/pages/UsersListPage'));
@@ -191,7 +192,7 @@ export default function App(): JSX.Element {
               >
                 <Route index element={<HomePage />} />
                 <Route path={ROUTE_SEGMENTS.home} element={<HomePage />} />
-                <Route path={ROUTE_SEGMENTS.users} element={<UsersListPage />} />
+                <Route path={ROUTE_SEGMENTS.users} element={<UsersListPage showInvitations />} />
                 <Route
                   path={`${ROUTE_SEGMENTS.users}/:userId`}
                   element={
@@ -281,6 +282,11 @@ export default function App(): JSX.Element {
                     element={
                       <OrganizationUnitEditPage
                         renderDefaultFlowsSettings={(props) => <OrganizationUnitDefaultFlowsSettings {...props} />}
+                        renderUserInvitations={(ouId) => (
+                          <Suspense fallback={<PageLoadingAnimation />}>
+                            <InvitationsList key={ouId} ouId={ouId} />
+                          </Suspense>
+                        )}
                       />
                     }
                   />

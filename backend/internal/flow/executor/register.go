@@ -264,6 +264,11 @@ type ExecutorDependencies struct {
 	// OutboundClients builds the clients HTTP request and extension steps reach their configured
 	// endpoints with. Neither executor is registered without it.
 	OutboundClients httpservice.OutboundClientFactoryInterface
+
+	// HandoffRecorder keeps the handoffs flows record for a later run. Without it a handoff step fails.
+	HandoffRecorder handoffRecorder
+	// HandoffLinks issues and checks the links of the handoffs flows record.
+	HandoffLinks handoffLinks
 }
 
 type builtInExecutorRegistrar func(ExecutorRegistryInterface, ExecutorDependencies)
@@ -350,7 +355,12 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 				deps.FlowFactory, deps.EntityTypeService, deps.OUService))
 		},
 		ExecutorNameInviteExecutor: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
-			reg.RegisterExecutor(ExecutorNameInviteExecutor, newInviteExecutor(deps.FlowFactory))
+			reg.RegisterExecutor(ExecutorNameInviteExecutor,
+				newInviteExecutor(deps.FlowFactory, deps.HandoffLinks))
+		},
+		ExecutorNameHandoffExecutor: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
+			reg.RegisterExecutor(ExecutorNameHandoffExecutor, newHandoffExecutor(deps.FlowFactory,
+				deps.HandoffRecorder))
 		},
 		ExecutorNameEmailExecutor: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameEmailExecutor, newEmailExecutor(

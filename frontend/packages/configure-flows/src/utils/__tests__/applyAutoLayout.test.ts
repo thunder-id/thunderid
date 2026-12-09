@@ -214,6 +214,30 @@ describe('applyAutoLayout', () => {
       expect(sides).toEqual(['NORTH', 'SOUTH']);
     });
 
+    it('should model resume handles as north ports', async () => {
+      const nodes: Node[] = [createNode('handoff', 'TASK_EXECUTION'), createNode('verify', 'TASK_EXECUTION')];
+      const edges: Edge[] = [createEdge('e1', 'handoff', 'verify', 'handoff_RESUME')];
+
+      await applyAutoLayout(nodes, edges);
+
+      const byId = new Map(lastGraph?.children.map((child) => [child.id, child]));
+      const ports = byId.get('handoff')?.ports ?? [];
+
+      expect(ports.map((port) => port.layoutOptions['elk.port.side'])).toEqual(['NORTH']);
+    });
+
+    it('should model resend handles as south ports', async () => {
+      const nodes: Node[] = [createNode('handoff', 'TASK_EXECUTION'), createNode('send', 'TASK_EXECUTION')];
+      const edges: Edge[] = [createEdge('e1', 'handoff', 'send', 'handoff_RESEND')];
+
+      await applyAutoLayout(nodes, edges);
+
+      const byId = new Map(lastGraph?.children.map((child) => [child.id, child]));
+      const ports = byId.get('handoff')?.ports ?? [];
+
+      expect(ports.map((port) => port.layoutOptions['elk.port.side'])).toEqual(['SOUTH']);
+    });
+
     it('should not add ports or port constraints to unconnected nodes', async () => {
       await applyAutoLayout([createNode('lonely', 'VIEW')], []);
 

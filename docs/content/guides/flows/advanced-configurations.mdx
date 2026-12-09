@@ -71,11 +71,12 @@ A prompt entry can carry an action only, or both. The node collects all input va
 <details>
 <summary>Display-Only Mode</summary>
 
-A display-only PROMPT node renders a screen without collecting user input. It is used in three cases:
+A display-only PROMPT node renders a screen without collecting user input. It is used in four cases:
 
 - **Terminal success:** Ends the flow with a `complete` status.
 - **Terminal error:** Ends the flow with a `failure` status.
 - **Intermediate display:** Pauses the flow mid-execution; continuation happens via a separate mechanism.
+- **Before a handoff:** When `next` is a **Handoff** step, the flow runs on through it in the same request, where the run ends, so this screen is the last one, such as an "Invitation sent" screen.
 
 A PROMPT node is treated as display-only when it has a `next` property but no `prompts` entries. The display is rendered to the user and execution automatically advances to the node specified by `next`.
 
@@ -229,6 +230,8 @@ A **TASK EXECUTION** node runs a named executor, a discrete unit of server-side 
 | `onSuccess` | No | ID of the node to advance to when the executor completes successfully. |
 | `onFailure` | No | ID of the node to forward to when the executor reports a failure. The failure reason is stored in runtime data so the target node (typically a PROMPT) can display it. |
 | `onIncomplete` | No | ID of the PROMPT node to forward to when the executor needs additional user input. |
+| `onResume` | No | ID of the node a later run starts at. Required on a **Handoff** node and allowed only there: this run never follows the edge and ends at the **Handoff** node, which has no `onSuccess`. A node reached only through `onResume` still counts as reachable. |
+| `onResend` | No | ID of the **TASK EXECUTION** node a resend runs the flow again from, usually the step that sends the invitation. The flow must reach the **Handoff** node again from it. Only a **Handoff** node uses it, and this run never follows the edge. |
 
 When a node declares its own `inputs`, those replace the executor's defaults for that specific node instance. This lets the same executor be used in different parts of a flow with different field sets. See [Providing Inputs to the Executor](#providing-inputs-to-executor). An input can also carry a default or constant value. See [Default and Constant Input Values](#default-and-constant-input-values).
 
@@ -389,8 +392,11 @@ Every flow you deploy must reference only executors that are registered on the s
 | **Validate Permission** | Checks that the request has required scope/permissions. | - |
 | **OU Creation** | Creates an organizational unit for the user. | - |
 | **Resolve OU** | Resolves or selects an organizational unit based on strategy. | Varies by strategy |
+| **Handoff** | Records what the run holds and where a later run starts, its `onResume` node, so someone else can continue the flow after this run ends. | A User Onboarding or Invitation flow |
 | **Generate Invite** | Generates an invite link for user registration. | - |
 | **Verify Invite** | Verifies an invite token before completing registration. | Generate Invite must have run |
+| **Accept Invite** | Closes the invitation of the run as accepted by the user the flow provisioned or identified. | A run started from an invitation |
+| **Decline Invite** | Closes the invitation of the run as declined. | A run started from an invitation |
 | **Prepare Verification** | Pins the user's email address or mobile number to verify, before a code or link is sent. | A Self, Administrator-initiated, Recovery, Registration, or User Onboarding flow |
 | **Record Verification** | Records that the user verified the pinned email address or mobile number. | Prepare Verification, then a code or link that was sent to the pinned value and verified |
 | **Send Email** | Sends email using configured templates. | Email provider configured |
@@ -2173,6 +2179,41 @@ The number is read from the attribute named by the node's phone-type input, `mob
 #### Invitations and User Onboarding
 
 <details>
+<summary>Handoff</summary>
+
+Records what the invitee's part of an invitation starts from: the step to start at, the step a resend runs from, the run's inputs and runtime data, and the administrator the invitee's steps act for. The administrator's run ends at this node, so it has no `onSuccess`.
+
+**When to use:** As the last step of the administrator's run, after **Generate Invite**, the step that sends the link (or a screen that shows it for the administrator to share), and the screen that tells the administrator the invitation was sent, when the invitee should continue the flow in a run of their own instead of the administrator's paused execution. In a flow with a handoff, **Generate Invite** keeps an invitation record, and the link names the invitation with `invitationId`. The link works once the handoff is recorded. Screens that show only a message, such as "Invitation sent" and "Email failed", can lead to the same **Handoff** node: the run goes on through it in the same request, so the screen is still the last one the administrator sees.
+
+**How it works:**
+1. Records the handoff on the invitation **Generate Invite** wrote, which makes the link work. The run then lets go of the invitation, so a run sent back to **Generate Invite** sends a new one
+2. The run ends here, with the last screen before the node as its response. The End node is reached through the invitee's run
+3. A resend runs the flow again from the `onResend` node to its end, with what the handoff recorded. From **Generate Invite**, the invitation gets a new link and the link sent before no longer opens; from the step that sends the link, the same link is sent again. It passes this step without recording anything. Without `onResend`, a resend only restarts the validity, and in a User Onboarding flow returns the same link
+4. The invitee opens the link: `POST /flow/handoffs/{id}/resume` starts a new execution at the `onResume` node, with what the handoff recorded, and returns its execution ID and the challenge token its first request must carry. It has its own execution ID; the invitation ID links it to the administrator's run, which has ended. Its first request takes only the inputs of that node and the flow's interceptors, so it cannot replace what the administrator entered. In a User Onboarding flow it acts for the administrator who sent the invitation, with only the permissions they still hold; in an Invitation flow it runs with the server's authority, and the share and role steps act as that administrator
+
+**Input Configuration:** None. Set `onResume` to the **Verify Invite** step and `onResend` to the **Generate Invite** step, so a resend sends a new link.
+
+**Example:**
+
+```json
+{
+  "id": "invite_handoff",
+  "type": "TASK_EXECUTION",
+  "executor": {
+    "name": "HandoffExecutor"
+  },
+  "onResume": "invite_verify",
+  "onResend": "invite_generate_email"
+}
+```
+
+**Failure conditions:**
+- The flow is saved with no `onResume` on the node, with `onResume` pointing at a node that is not a **TASK EXECUTION** or **PROMPT** node, with `onResend` pointing at a node that is not a **TASK EXECUTION** node or from which the flow does not reach the node again, with a screen that waits for input on the way from `onResend` back to the node (a resend runs in one request, so only screens that show a message may lie on that way), or with `onSuccess` on the node (the flow is refused)
+- The node runs inside a flow another flow calls, or on a server without a handoff store, such as the embeddable engine (the flow execution fails)
+
+</details>
+
+<details>
 <summary>Generate Invite</summary>
 
 Generates an invite token and link for user registration. Typically paired with Email or SMS Executor to deliver the invite link.
@@ -2186,10 +2227,11 @@ Generates an invite token and link for user registration. Typically paired with 
 
 **How it works:**
 1. Generates a cryptographically secure invite token
-2. Stores the token for Verify Invite to consume
-3. Generates a full invite link (with token embedded)
-4. Forwards the link to downstream Email or SMS executors via `ForwardedData`
-5. In a user onboarding flow, or a registration flow whose node sets `exposeInviteLink`, also returns the link in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
+2. When the run reaches a **Handoff** step from here before any other **Generate Invite** or **Verify Invite** step: writes the invitation record, refusing a contact that already has a pending invitation into the unit from the same flow, and the link carries `invitationId` and `inviteToken`. The link works once the **Handoff** step after it records the handoff. The record keeps only a hash of the token. When a resend runs the flow again from this step, it gives the invitation a new token instead, and the link sent before no longer opens; it writes nothing else, so the inviter and the contact stay as they were
+3. Otherwise, as when a **Verify Invite** step of the same run checks the link: stores the token in the execution for **Verify Invite**, and the link carries `executionId` and `inviteToken`. A flow can do both, each from its own **Generate Invite** step: one whose link is verified in the same run, and a later one whose link the **Handoff** keeps. A **Generate Invite** step that reaches a **Handoff** on one path and a **Verify Invite** step on another is refused on save
+4. Generates a full invite link (with token embedded)
+5. Forwards the link to downstream Email or SMS executors via `ForwardedData`
+6. In a user onboarding flow, or a registration flow whose node sets `exposeInviteLink`, also returns the link in the step's `additionalData.inviteLink`. An invitation flow does not, because with the link the admin could accept for an existing user: **Send Email** returns it only when the email cannot be sent
 
 Recovery, sign-in, administrator-initiated and other flows never return the link, because there it proves control of an existing account. **Prepare Verification** discards any link issued before the pin, so the first run after it issues a new token.
 
@@ -2197,10 +2239,10 @@ Recovery, sign-in, administrator-initiated and other flows never return the link
 
 | Property | UI Label | Required | Default | Description |
 |---|---|---|---|---|
-| `inviteBaseURL` | Not shown | No | The Gate's `/invite` page | The page the invite link opens. The link adds the execution ID and the invite token to its query string, plus the application ID and the authorization request ID when the flow has them. |
+| `inviteBaseURL` | Not shown | No | The Gate's `/invite` page | The page the invite link opens. The link adds the execution ID, or the invitation ID in a flow with a **Handoff** step, and the invite token to its query string, plus the application ID and the authorization request ID when the flow has them. |
 | `exposeInviteLink` | Include the invite link in the flow response | No | `false` | In a registration flow, when `true`, the step adds the link to the flow's API response, in `additionalData.inviteLink`, so whoever runs the flow can share it instead of a **Send Email** or **Send SMS** step. Anyone with the link can continue the flow, so turn it on only when whoever runs the flow is meant to have it, and not when the link confirms an email address or phone number, as in a self-invite sign-up flow. The link is never added to the response while **Prepare Verification** is checking an email address or phone number, because opening the link is the proof the flow asks for. Other flow types ignore the property: a User Onboarding flow always returns the link, and in a recovery, sign-in, invitation or administrator-initiated flow the link proves control of an account. The flow designer offers the setting only in registration flows. |
 
-**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. Unless the step adds the invite link to the flow response, a **Send Email** or **Send SMS** executor must follow this one to deliver it. A flow other than registration or User Onboarding, or a registration flow where **Prepare Verification** has pinned an email address or phone number, always needs one, even when the node sets `exposeInviteLink`.
+**Input Configuration:** None. The recipient email or phone is resolved from prior user inputs or user store. Unless the step adds the invite link to the flow response, a **Send Email** or **Send SMS** executor must follow this one to deliver it. A flow other than registration or User Onboarding, or a registration flow where **Prepare Verification** has pinned an email address or phone number, always needs one, even when the node sets `exposeInviteLink`. In a flow with a **Handoff** step, the invitation records the contact from the attribute named by the node's `EMAIL_INPUT` input, `email` when there is none, or else from the one named by its `PHONE_INPUT` input, `mobileNumber` when there is none. Declare the input only when the user type names the attribute differently, for example `{"identifier": "workEmail", "type": "EMAIL_INPUT", "required": false}`.
 
 **Example:**
 
@@ -2219,6 +2261,7 @@ Recovery, sign-in, administrator-initiated and other flows never return the link
 
 **Failure conditions:**
 - Token generation service error
+- In a flow with a **Handoff** step: the contact already has a pending invitation into the unit from the same flow (`FET-1145`), the contact is too long to record (`FET-1146`), or the invitation was already sent (`FET-1147`)
 
 </details>
 
@@ -2231,12 +2274,13 @@ Validates an invite token provided by the user and completes the invite verifica
 
 **Prerequisites:**
 - An invite token must have been generated and delivered by Generate Invite in a prior flow execution. The token is typically passed as a URL query parameter when the user clicks the invite link.
+- With a **Handoff** step, this is the step `onResume` names: the run the invitee starts with `POST /flow/handoffs/{id}/resume` begins here.
 
 **View pairing:** The invite link includes the token as a query parameter; the View (if present) extracts it and passes it to the executor.
 
 **How it works:**
 1. Reads the user-provided invite token from user inputs
-2. Compares it against the stored token from Generate Invite
+2. Compares it against the stored token from Generate Invite, or, in a run started from an invitation, against the invitation record, which must still be pending
 3. Returns `COMPLETE` if tokens match, `FAILURE` if they do not
 
 **Prepare Verification** discards tokens issued before the pin, so only a token issued after it is accepted.
@@ -2268,8 +2312,77 @@ Validates an invite token provided by the user and completes the invite verifica
 
 **Failure conditions:**
 - Stored invite token not found (Generate Invite did not run)
-- User-provided token does not match stored token
+- User-provided token does not match stored token, or the invitation is no longer pending (`FET-1073`)
 - Token validation error
+
+</details>
+
+<details>
+<summary>Accept Invite</summary>
+
+Closes the invitation of the run as accepted, by the user an earlier step provisioned or identified.
+
+**When to use:** In a run started from an invitation, after **Provisioning** or the step that finds the existing user, before the steps that grant the user anything in the unit, such as roles. A run that was not started from an invitation completes this step without writing anything.
+
+**Prerequisites:** `userID` in runtime data, set by **Provisioning** or the step that identifies the user.
+
+**How it works:**
+1. Reads the invitation the run was started from
+2. Closes it as accepted by `userID` and clears its handoff
+
+**Input Configuration:** None.
+
+**Example:**
+
+```json
+{
+  "id": "invite_accept",
+  "type": "TASK_EXECUTION",
+  "executor": {
+    "name": "InviteExecutor",
+    "mode": "accept"
+  },
+  "onSuccess": "registration_complete"
+}
+```
+
+**Failure conditions:**
+- The invitation was revoked, expired or closed since the invitee opened the link (`FET-1148`). Steps that ran before this one, such as **Provisioning**, are not undone
+- No `userID` in runtime data (a server error: the step is placed before the user is known)
+
+</details>
+
+<details>
+<summary>Decline Invite</summary>
+
+Closes the invitation of the run as declined.
+
+**When to use:** In a run started from an invitation, on the path the invitee takes when they choose not to join, for example after a **Decline** button. A run that was not started from an invitation completes this step without writing anything.
+
+**Prerequisites:** None.
+
+**How it works:**
+1. Reads the invitation the run was started from
+2. Closes it as declined and clears its handoff
+
+**Input Configuration:** None.
+
+**Example:**
+
+```json
+{
+  "id": "invite_decline",
+  "type": "TASK_EXECUTION",
+  "executor": {
+    "name": "InviteExecutor",
+    "mode": "decline"
+  },
+  "onSuccess": "declined"
+}
+```
+
+**Failure conditions:**
+- The invitation was revoked, expired or closed since the invitee opened the link (`FET-1148`)
 
 </details>
 

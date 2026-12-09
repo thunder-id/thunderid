@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 import {CapabilitiesProvider} from '@thunderid/contexts';
@@ -28,6 +28,10 @@ vi.mock('react-router', async () => {
   };
 });
 
+vi.mock('@/components/InvitationsList', () => ({
+  default: () => <div data-testid="invitations-list">Invitations List Component</div>,
+}));
+
 // Mock the UsersList component
 vi.mock('@/components/UsersList', () => ({
   default: () => <div data-testid="users-list">Users List Component</div>,
@@ -47,7 +51,33 @@ describe('UsersListPage', () => {
   it('renders page title', () => {
     render(<UsersListPage />);
 
-    expect(screen.getByText('Users')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Users'})).toBeInTheDocument();
+  });
+
+  it('renders only the users list without the invitations prop', () => {
+    render(<UsersListPage />);
+
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(screen.getByTestId('users-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('invitations-list')).not.toBeInTheDocument();
+  });
+
+  it('shows the users list by default', () => {
+    render(<UsersListPage showInvitations />);
+
+    expect(screen.getByRole('tab', {name: 'Users', selected: true})).toBeInTheDocument();
+    expect(screen.getByTestId('users-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('invitations-list')).not.toBeInTheDocument();
+  });
+
+  it('switches to the invitations list from its tab', async () => {
+    const user = userEvent.setup();
+    render(<UsersListPage showInvitations />);
+
+    await user.click(screen.getByRole('tab', {name: 'Invitations'}));
+
+    expect(screen.getByTestId('invitations-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('users-list')).not.toBeInTheDocument();
   });
 
   it('sets the document title', async () => {

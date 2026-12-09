@@ -73,6 +73,8 @@ export function getExecutionStackWidth(memberCount: number): number {
 const isSuccessHandle = (sourceHandle: string | null | undefined): boolean =>
   sourceHandle !== 'failure' &&
   !sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX) &&
+  !sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) &&
+  !sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX) &&
   !sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_PREVIOUS_HANDLE_SUFFIX);
 
 /**

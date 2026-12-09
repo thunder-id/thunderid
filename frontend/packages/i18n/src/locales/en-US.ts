@@ -736,6 +736,79 @@ const translations = {
     'errors.onboardingFlowUnavailable.description':
       'The user onboarding flow could not be resolved. Check that a user onboarding flow is configured for this deployment and that the flow it names exists.',
 
+    // Invitations
+    'invitations.tabs.label': 'Users or invitations',
+    'invitations.tabs.users': 'Users',
+    'invitations.tabs.invitations': 'Invitations',
+    'invitations.columns.invitee': 'Invitee',
+    'invitations.columns.organizationUnit': 'Organization unit',
+    'invitations.columns.invitedBy': 'Invited by',
+    'invitations.columns.status': 'Status',
+    'invitations.columns.sent': 'Sent',
+    'invitations.columns.expires': 'Expires',
+    'invitations.columns.actions': 'Actions',
+    'invitations.status.PENDING': 'Pending',
+    'invitations.status.EXPIRED': 'Expired',
+    'invitations.status.ACCEPTED': 'Accepted',
+    'invitations.status.DECLINED': 'Declined',
+    'invitations.status.REVOKED': 'Revoked',
+    'invitations.statusHint.PENDING': 'Waiting for the invitee to accept.',
+    'invitations.statusHint.EXPIRED': 'Its validity passed before the invitee accepted.',
+    'invitations.statusHint.ACCEPTED': 'The invitee accepted the invitation.',
+    'invitations.statusHint.DECLINED': 'The invitee declined the invitation.',
+    'invitations.statusHint.REVOKED': 'An administrator revoked it, so its link no longer works.',
+    'invitations.statusHint.replaced': 'A newer invitation to the same contact replaced it.',
+    'invitations.contact.link': 'Shared link',
+    'invitations.kind.invitation': 'Invitation into a unit',
+    'invitations.kind.onboarding': 'User onboarding',
+    'invitations.resends.none': 'Not resent',
+    'invitations.resends.count': 'Resent {{count}} times',
+    'invitations.closedAt': '{{status}} {{date}}',
+    'invitations.replaced': 'Replaced by a newer invitation',
+    'invitations.filter.status': 'Status',
+    'invitations.filter.all': 'All statuses',
+    'invitations.filter.organizationUnit': 'Organization unit',
+    'invitations.filter.allUnits': 'All units',
+    'invitations.filter.search': 'Search by email or mobile number',
+    'invitations.filter.clear': 'Clear filters',
+    'invitations.error': 'Failed to load invitations',
+    'invitations.loadError': 'The invitations could not be loaded. Try again.',
+    'invitations.empty': 'No invitations yet. Invitations appear here once they are sent.',
+    'invitations.emptyFiltered': 'No invitations match these filters.',
+    'invitations.footnote':
+      'An invitation is expired once its validity passes without acceptance. Resending a pending or expired invitation sends a new link, stops the one sent before, and restarts its validity.',
+    'invitations.actions.resend': 'Resend',
+    'invitations.actions.revoke': 'Revoke',
+    'invitations.resend.title': 'Resend invitation?',
+    'invitations.resend.doneTitle': 'Invitation sent again',
+    'invitations.resend.message':
+      'The invitation for {{contact}} is sent again with a new link, and its validity starts over. The link sent before stops working. If it is not delivered, you get the new link to share.',
+    'invitations.resend.messageLink':
+      'This invitation gets a new link, and its validity starts over. The link shared before stops working.',
+    'invitations.resend.sent': 'The invitation was sent to {{contact}} again.',
+    'invitations.resend.sentLink': 'The invitation link works again until its new expiry.',
+    'invitations.resend.shareLinkOnly': 'Share this link with the person you are inviting.',
+    'invitations.resend.shareLink':
+      'The invitation may not have reached {{contact}}. Share this link with them yourself.',
+    'invitations.resend.linkLabel': 'Invitation link',
+    'invitations.resend.copy': 'Copy',
+    'invitations.resend.copied': 'Copied',
+    'invitations.resend.done': 'Done',
+    'invitations.resend.pending': 'Sending...',
+    'invitations.resend.error': 'The invitation could not be sent again. Refresh the list and try again.',
+    'invitations.revoke.title': 'Revoke the invitation to {{contact}}?',
+    'invitations.revoke.titleLink': 'Revoke this invitation?',
+    'invitations.revoke.message':
+      '{{contact}} can no longer use the invitation link. If they have already opened it, they cannot finish.',
+    'invitations.revoke.messageLink':
+      'The invitation link can no longer be used. If someone has already opened it, they cannot finish.',
+    'invitations.revoke.note':
+      'You cannot undo this. The invitation stays in the list as revoked. To invite them again, send a new invitation.',
+    'invitations.revoke.confirm': 'Revoke invitation',
+    'invitations.revoke.pending': 'Revoking...',
+    'invitations.revoke.success': 'Invitation revoked',
+    'invitations.revoke.error': 'The invitation could not be revoked. Refresh the list and try again.',
+
     // Edit page
     'manageUser.title': 'Manage user',
     'manageUser.subtitle': 'View and manage user information',
@@ -848,6 +921,12 @@ const translations = {
     'errors.FET-1139': 'The reset link was not sent, so the current credential still works.',
     'errors.FET-1140':
       'The reset failed after the email was sent. The emailed link will not work, and the current credential may already be removed. Send a new reset link.',
+    'errors.INV-1001': 'This invitation no longer exists, or you cannot manage it.',
+    'errors.INV-1003':
+      'This invitation was already accepted, declined, revoked or replaced by a newer one. Refresh the list.',
+    'errors.INV-1008': 'This invitation was sent less than a minute ago. Wait a moment and try again.',
+    'errors.INV-1009':
+      'This invitation can no longer be sent again from the flow that sent it. Send a new invitation instead.',
     'errors.USR-1003': 'This user no longer exists. It may have already been deleted.',
     'errors.USR-1005': 'The organization unit for this user no longer exists. Refresh and try again.',
     'errors.USR-1014': 'A user with the same unique attribute value already exists.',
@@ -1819,6 +1898,8 @@ const translations = {
     // Users Section
     'edit.users.sections.manage.title': 'Users',
     'edit.users.sections.manage.description': 'View users belonging to this organization unit',
+    'edit.users.sections.invitations.title': 'Invitations',
+    'edit.users.sections.invitations.description': 'Invitations sent into this organization unit',
     'edit.users.sections.manage.listing.columns.id': 'User ID',
     'edit.users.sections.manage.listing.columns.type': 'User type',
     'edit.users.sections.manage.listing.columns.name': 'Display name',
@@ -4881,6 +4962,8 @@ const translations = {
       "Adds the link to the flow's API response, so the application that runs the flow can share it instead of an email or SMS.",
     'core.executions.invite.exposeInviteLink.warning':
       'Anyone with the link can continue the flow. Turn this on only when the application that runs the flow is meant to have it, and not when the link confirms an email address or phone number.',
+    'core.executions.invite.mode.accept': 'Accept',
+    'core.executions.invite.mode.decline': 'Decline',
 
     // Email executor
     'core.executions.email.description': 'Configure the email executor settings.',
@@ -5110,6 +5193,8 @@ const translations = {
     'core.executions.handles.success': 'onSuccess',
     'core.executions.handles.failure': 'onFailure',
     'core.executions.handles.incomplete': 'onIncomplete',
+    'core.executions.handles.resume': 'onResume',
+    'core.executions.handles.resend': 'onResend',
 
     // Canvas hints and tips
     'core.canvas.hints.autoLayout': 'Tip: Use auto-layout to organize your flow',
@@ -5240,6 +5325,26 @@ const translations = {
       'Account linking step <code>{{id}}</code> has no incomplete path, so it cannot show the linking prompt. Connect its incomplete handle to the prompt view.',
     'core.validation.linking.failureLoop':
       'The failure path of account linking step <code>{{id}}</code> leads back to it without a federated sign-in, so the flow will be rejected on save. Route the failure path through a federated sign-in first.',
+
+    // Validation messages - handoff resume edge
+    'core.validation.handoff.resumeNotConnected':
+      'Handoff step <code>{{id}}</code> has no resume path, so a later run has nowhere to continue. Connect its onResume handle to the step the next person starts at.',
+    'core.validation.handoff.resumeWithoutHandoff':
+      'Step <code>{{id}}</code> has a resume path, but only a handoff step can have one. Remove the resume connection.',
+    'core.validation.handoff.resumeInvalidTarget':
+      'The resume path of handoff step <code>{{id}}</code> must lead to another task or prompt step. Connect its onResume handle to a different step.',
+    'core.validation.handoff.resendWithoutHandoff':
+      'Step <code>{{id}}</code> has a resend path, but only a handoff step can have one. Remove the resend connection.',
+    'core.validation.handoff.resendInvalidTarget':
+      'The resend path of handoff step <code>{{id}}</code> must lead to another task step, such as the step that sends the invitation. Connect its onResend handle to a different step.',
+    'core.validation.handoff.resendNotBeforeHandoff':
+      'The resend path of handoff step <code>{{id}}</code> must lead back to it, so a resend runs only the steps before the handoff. Connect its onResend handle to the step that sends the invitation.',
+    'core.validation.handoff.resendWaitsForInput':
+      'The resend path of handoff step <code>{{id}}</code> passes a screen that waits for input. A resend runs in one request with no one to answer, so only screens without inputs may lie between the resend step and the handoff.',
+    'core.validation.handoff.hasNext':
+      'Handoff step <code>{{id}}</code> ends its run, so no step can follow it. Remove the connection after it.',
+    'core.validation.invite.linkHandoffAndVerify':
+      'The link that invite step <code>{{id}}</code> makes reaches a handoff on one path and a verify step on another. A link either waits for the handoff or is checked in the same run, so lead every path from this step to only one of them.',
 
     // Validation messages - rich text links
     'core.validation.richText.actionNotConnected':
@@ -5443,6 +5548,8 @@ const translations = {
     'core.simulation.kinds.success': 'On success',
     'core.simulation.kinds.incomplete': 'On incomplete',
     'core.simulation.kinds.failure': 'On failure',
+    'core.simulation.kinds.resume': 'On resume',
+    'core.simulation.kinds.resend': 'On resend',
     'core.simulation.preview.title': 'End-user preview',
     'core.simulation.preview.noScreen': 'No screen is shown for this step',
     'core.simulation.preview.noScreenHint': 'This step runs in the background before the flow continues',

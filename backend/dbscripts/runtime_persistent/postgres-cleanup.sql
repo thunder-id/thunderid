@@ -113,5 +113,17 @@ BEGIN
         COMMIT;
         EXIT WHEN v_deleted = 0;
     END LOOP;
+
+    -- Flow handoffs past their retention period. EXPIRY_TIME is a TIMESTAMPTZ, so it is
+    -- compared with NOW(), which does not depend on the session's time zone.
+    LOOP
+        DELETE FROM "FLOW_HANDOFF"
+        WHERE ctid IN (
+            SELECT ctid FROM "FLOW_HANDOFF" WHERE EXPIRY_TIME < NOW() LIMIT p_batch_size
+        );
+        GET DIAGNOSTICS v_deleted = ROW_COUNT;
+        COMMIT;
+        EXIT WHEN v_deleted = 0;
+    END LOOP;
 END;
 $$;
