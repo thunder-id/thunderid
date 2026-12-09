@@ -1392,4 +1392,322 @@ describe('computeValidationNotifications', () => {
       expect(compute([createNode({id: 'plain'})]).size).toBe(0);
     });
   });
+
+  describe('Resume edge', () => {
+    // The invitee's steps hang off the handoff's resume handle only: a later run starts there.
+    const nodes = (): Node[] => [
+      createNode({id: 'start', type: 'START'}),
+      createNode({
+        id: 'invite_handoff',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: 'invite_verify'}},
+      }),
+      createNode({
+        id: 'invite_verify',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'InviteExecutor', mode: 'verify'}, onSuccess: 'end'}},
+      }),
+      createNode({id: 'end', type: 'END'}),
+    ];
+    const edges: Edge[] = [
+      {id: 'start-to-handoff', source: 'start', target: 'invite_handoff'},
+      {
+        id: 'invite_handoff-resume-to-invite_verify',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESUME',
+        target: 'invite_verify',
+      },
+      {id: 'verify-to-end', source: 'invite_verify', sourceHandle: 'invite_verify_NEXT', target: 'end'},
+    ];
+
+    it.each([
+      ['common', COMMON_GRAPH_VALIDATION_RULES],
+      ['sign-in', GRAPH_VALIDATION_RULES],
+      ['sign-up', REGISTRATION_GRAPH_VALIDATION_RULES],
+    ])('should not flag a step whose only incoming edge is a resume edge (%s rules)', (_, rules) => {
+      expect(computeValidationNotifications(nodes(), VALIDATION_RULES, t, rules, edges).size).toBe(0);
+    });
+
+    const compute = (graphNodes: Node[], graphEdges: Edge[]) =>
+      computeValidationNotifications(graphNodes, VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, graphEdges);
+
+    it('should warn when a handoff step has no resume edge', () => {
+      const result = compute(
+        nodes(),
+        edges.filter((edge) => edge.sourceHandle !== 'invite_handoff_RESUME'),
+      );
+
+      expect(result.get('invite_handoff_HANDOFF_RESUME_NOT_CONNECTED')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    it('should warn when a step other than a handoff has a resume edge', () => {
+      const result = compute(nodes(), [
+        ...edges,
+        {id: 'verify-resume', source: 'invite_verify', sourceHandle: 'invite_verify_RESUME', target: 'invite_handoff'},
+      ]);
+
+      expect(result.get('invite_verify_RESUME_WITHOUT_HANDOFF')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    it.each([
+      ['an end step', 'end'],
+      ['the handoff step itself', 'invite_handoff'],
+    ])('should warn when the resume edge leads to %s', (_, target) => {
+      const result = compute(
+        nodes(),
+        edges.map((edge) => (edge.sourceHandle === 'invite_handoff_RESUME' ? {...edge, target} : edge)),
+      );
+
+      expect(result.get('invite_handoff_HANDOFF_RESUME_INVALID_TARGET')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    it('should accept a resume edge that leads to a prompt step', () => {
+      const result = compute(
+        [...nodes(), createNode({id: 'invite_prompt', type: 'VIEW'})],
+        edges.map((edge) =>
+          edge.sourceHandle === 'invite_handoff_RESUME' ? {...edge, target: 'invite_prompt'} : edge,
+        ),
+      );
+
+      expect(result.has('invite_handoff_HANDOFF_RESUME_INVALID_TARGET')).toBe(false);
+    });
+  });
+
+  describe('Resend edge', () => {
+    // A resend replays the flow at the send step; the handoff's resend handle points back to it.
+    const nodes = (): Node[] => [
+      createNode({id: 'start', type: 'START'}),
+      createNode({
+        id: 'send_invite_email',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'EmailExecutor'}, onSuccess: 'invite_handoff'}},
+      }),
+      createNode({
+        id: 'invite_handoff',
+        type: 'TASK_EXECUTION',
+        data: {
+          action: {
+            executor: {name: 'HandoffExecutor'},
+            onResume: 'invite_verify',
+            onResend: 'send_invite_email',
+          },
+        },
+      }),
+      createNode({
+        id: 'invite_verify',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'InviteExecutor', mode: 'verify'}, onSuccess: 'end'}},
+      }),
+      createNode({id: 'invite_prompt', type: 'VIEW'}),
+      createNode({id: 'end', type: 'END'}),
+    ];
+    const edges: Edge[] = [
+      {id: 'start-to-send', source: 'start', target: 'send_invite_email'},
+      {
+        id: 'send-to-handoff',
+        source: 'send_invite_email',
+        sourceHandle: 'send_invite_email_NEXT',
+        target: 'invite_handoff',
+      },
+      {
+        id: 'invite_handoff-resume-to-invite_verify',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESUME',
+        target: 'invite_verify',
+      },
+      {
+        id: 'invite_handoff-resend-to-send_invite_email',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESEND',
+        target: 'send_invite_email',
+      },
+      {id: 'verify-to-end', source: 'invite_verify', sourceHandle: 'invite_verify_NEXT', target: 'end'},
+    ];
+
+    const compute = (graphNodes: Node[], graphEdges: Edge[]) =>
+      computeValidationNotifications(graphNodes, VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, graphEdges);
+    const resendKeys = (result: ReturnType<typeof compute>): string[] =>
+      [...result.keys()].filter((key) => key.includes('RESEND'));
+
+    it('should accept a resend edge that leads back to the send step', () => {
+      expect(resendKeys(compute(nodes(), edges))).toEqual([]);
+    });
+
+    it('should accept a handoff step without a resend edge', () => {
+      const result = compute(
+        nodes(),
+        edges.filter((edge) => edge.sourceHandle !== 'invite_handoff_RESEND'),
+      );
+
+      expect(resendKeys(result)).toEqual([]);
+    });
+
+    it('should warn when a step other than a handoff has a resend edge', () => {
+      const result = compute(nodes(), [
+        ...edges,
+        {
+          id: 'verify-resend',
+          source: 'invite_verify',
+          sourceHandle: 'invite_verify_RESEND',
+          target: 'send_invite_email',
+        },
+      ]);
+
+      expect(result.get('invite_verify_RESEND_WITHOUT_HANDOFF')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    it('should warn when the resend edge leads to a step past the handoff', () => {
+      const result = compute(
+        nodes(),
+        edges.map((edge) =>
+          edge.sourceHandle === 'invite_handoff_RESEND' ? {...edge, target: 'invite_verify'} : edge,
+        ),
+      );
+
+      expect(result.get('invite_handoff_HANDOFF_RESEND_NOT_BEFORE_HANDOFF')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    it.each([
+      ['an end step', 'end'],
+      ['a prompt step', 'invite_prompt'],
+      ['the handoff step itself', 'invite_handoff'],
+    ])('should warn when the resend edge leads to %s', (_, target) => {
+      const result = compute(
+        nodes(),
+        edges.map((edge) => (edge.sourceHandle === 'invite_handoff_RESEND' ? {...edge, target} : edge)),
+      );
+
+      expect(result.get('invite_handoff_HANDOFF_RESEND_INVALID_TARGET')?.getType()).toBe(NotificationType.WARNING);
+    });
+
+    // The send step leads to a screen, which leads to the handoff, either by its own next edge or by a button.
+    const throughScreen = (screenHandle: string): Edge[] => [
+      ...edges.filter((edge) => edge.id !== 'send-to-handoff'),
+      {
+        id: 'send-to-prompt',
+        source: 'send_invite_email',
+        sourceHandle: 'send_invite_email_NEXT',
+        target: 'invite_prompt',
+      },
+      {id: 'prompt-to-handoff', source: 'invite_prompt', sourceHandle: screenHandle, target: 'invite_handoff'},
+    ];
+
+    it('should accept a resend path that passes a screen without inputs', () => {
+      expect(resendKeys(compute(nodes(), throughScreen('invite_prompt_NEXT')))).toEqual([]);
+    });
+
+    it('should warn when the resend path passes a screen that waits for input', () => {
+      const result = compute(nodes(), throughScreen('action_submit_NEXT'));
+
+      expect(result.get('invite_handoff_HANDOFF_RESEND_WAITS_FOR_INPUT')?.getType()).toBe(NotificationType.WARNING);
+    });
+  });
+
+  describe('Handoff ends its run', () => {
+    // The handoff is the last step of its run; the invitee's run starts at the resume edge.
+    const nodes = (): Node[] => [
+      createNode({id: 'start', type: 'START'}),
+      createNode({id: 'invite_status', type: 'VIEW'}),
+      createNode({
+        id: 'invite_handoff',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: 'invite_verify'}},
+      }),
+      createNode({
+        id: 'invite_verify',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'InviteExecutor', mode: 'verify'}, onSuccess: 'end'}},
+      }),
+      createNode({id: 'end', type: 'END'}),
+    ];
+    const edges: Edge[] = [
+      {id: 'start-to-status', source: 'start', target: 'invite_status'},
+      {id: 'status-to-handoff', source: 'invite_status', sourceHandle: 'invite_status_NEXT', target: 'invite_handoff'},
+      {
+        id: 'invite_handoff-resume-to-invite_verify',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESUME',
+        target: 'invite_verify',
+      },
+      {id: 'verify-to-end', source: 'invite_verify', sourceHandle: 'invite_verify_NEXT', target: 'end'},
+    ];
+
+    const compute = (graphEdges: Edge[]) =>
+      computeValidationNotifications(nodes(), VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, graphEdges);
+
+    it('should accept a handoff with only its resume edge', () => {
+      expect(compute(edges).has('invite_handoff_HANDOFF_HAS_NEXT')).toBe(false);
+    });
+
+    it.each([
+      ['the end', 'end'],
+      ['another step', 'invite_verify'],
+    ])('should warn when a handoff leads on to %s', (_, target) => {
+      const result = compute([
+        ...edges,
+        {id: 'handoff-next', source: 'invite_handoff', sourceHandle: 'invite_handoff_NEXT', target},
+      ]);
+
+      expect(result.get('invite_handoff_HANDOFF_HAS_NEXT')?.getType()).toBe(NotificationType.WARNING);
+    });
+  });
+
+  describe('Invite link targets', () => {
+    // invite_a's link is checked by verify_a in the same run; invite_b's waits for the handoff.
+    const invite = (id: string, mode: string): Node =>
+      createNode({id, type: 'TASK_EXECUTION', data: {action: {executor: {name: 'InviteExecutor', mode}}}});
+    const nodes = (): Node[] => [
+      createNode({id: 'start', type: 'START'}),
+      invite('invite_a', 'generate'),
+      invite('verify_a', 'verify'),
+      invite('invite_b', 'generate'),
+      createNode({id: 'failed', type: 'VIEW'}),
+      createNode({
+        id: 'invite_handoff',
+        type: 'TASK_EXECUTION',
+        data: {action: {executor: {name: 'HandoffExecutor'}, onResume: 'invite_accept'}},
+      }),
+      invite('invite_accept', 'accept'),
+      createNode({id: 'end', type: 'END'}),
+    ];
+    const edges: Edge[] = [
+      {id: 'start-to-a', source: 'start', target: 'invite_a'},
+      {id: 'a-to-verify', source: 'invite_a', sourceHandle: 'invite_a_NEXT', target: 'verify_a'},
+      {id: 'verify-to-b', source: 'verify_a', sourceHandle: 'verify_a_NEXT', target: 'invite_b'},
+      {id: 'b-to-handoff', source: 'invite_b', sourceHandle: 'invite_b_NEXT', target: 'invite_handoff'},
+      {
+        id: 'handoff-resume',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESUME',
+        target: 'invite_accept',
+      },
+      {
+        id: 'handoff-resend',
+        source: 'invite_handoff',
+        sourceHandle: 'invite_handoff_RESEND',
+        target: 'invite_a',
+      },
+      {id: 'accept-to-end', source: 'invite_accept', sourceHandle: 'invite_accept_NEXT', target: 'end'},
+    ];
+    const linkKeys = (result: ReturnType<typeof compute>) =>
+      [...result.keys()].filter((key) => key.endsWith('_INVITE_LINK_HANDOFF_AND_VERIFY'));
+
+    const compute = (graphEdges: Edge[]) =>
+      computeValidationNotifications(nodes(), VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, graphEdges);
+
+    it('should accept invite steps whose links each serve one step', () => {
+      expect(linkKeys(compute(edges))).toEqual([]);
+    });
+
+    it('should warn when an invite link reaches a handoff on one path and a verify step on another', () => {
+      const result = compute([
+        ...edges,
+        {id: 'a-failure', source: 'invite_a', sourceHandle: 'failure', target: 'failed'},
+        {id: 'failed-to-handoff', source: 'failed', sourceHandle: 'failed_NEXT', target: 'invite_handoff'},
+      ]);
+
+      expect(linkKeys(result)).toEqual(['invite_a_INVITE_LINK_HANDOFF_AND_VERIFY']);
+      expect(result.get('invite_a_INVITE_LINK_HANDOFF_AND_VERIFY')?.getType()).toBe(NotificationType.WARNING);
+    });
+  });
 });

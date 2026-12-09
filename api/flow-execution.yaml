@@ -54,6 +54,13 @@ paths:
         so it acts only on a user the administrator may update. The user continues from the link the flow sends, with the `executionId` and the
         invite token the link carries, and no access token; those steps run with the permissions the
         administrator still holds.
+
+        A `USER_ONBOARDING` or `INVITATION` flow with a handoff step keeps an invitation record, and its
+        link names the invitation with `invitationId` instead. The administrator's execution ends at its
+        status step. The invitee starts their part with `POST /flow/handoffs/{id}/resume`, which returns the
+        `executionId` of a new execution at the step the flow resumes at and its first `challengeToken`, and
+        continues it here with both, the link's `inviteToken` and no access token. Revoking the invitation,
+        or opening the link again, ends that execution.
       tags:
         - Flow Execution
       security:
@@ -353,6 +360,55 @@ paths:
             token issued for no organization unit (`FES-1027`), or for one the flow is not shared with
             (`FES-1029`), or an `ADMIN_INITIATED` flow started by `handle` is neither owned by nor
             shared with the token's organization unit (`FES-1029`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: 'Internal Server Error: An unexpected error occurred while processing the request'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /flow/handoffs/{id}/resume:
+    post:
+      summary: Start the next person's part of a handed-off flow
+      description: >-
+        Starts a new execution of the flow that recorded the handoff, at the step the flow resumes at,
+        with what the flow recorded when it handed off. For an invitation, `id` is the `invitationId`
+        the link carries. The link's token is the proof, so the request takes no access token. Continue
+        the returned execution with `POST /flow/execute`, the returned `challengeToken` and no access
+        token. Opening the link again ends the execution it opened before. A resend keeps the execution
+        working.
+      tags:
+        - Flow Execution
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The handoff's identifier, such as the `invitationId` an invitation link carries
+          schema:
+            type: string
+          example: "01a0c3f2-7c1e-7b10-9e5a-3f1d2c4b5a69"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoffResumeRequest'
+      responses:
+        "200":
+          description: The execution started, paused at the step the flow resumes at.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoffResumeResponse'
+        "400":
+          description: >-
+            The link cannot be used: the handoff is unknown, closed or past its validity, the token is not
+            its current one, or its flow can no longer resume (`INV-1007`). Every case gets the same answer.
           content:
             application/json:
               schema:
@@ -953,6 +1009,28 @@ components:
             Message from the failing validation rule, returned as is from the
             rule's `message` field or the default i18n key for the rule type.
           example: "{{i18n(validation:email.invalid)}}"
+
+    HandoffResumeRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          description: The token the link carries, such as an invitation link's `inviteToken`
+          example: "a205f7bdf663c68d71751caa015adfd1d176a483b872393f9b6350149ba5b14d"
+
+    HandoffResumeResponse:
+      type: object
+      required: [executionId, challengeToken]
+      properties:
+        executionId:
+          type: string
+          description: The new execution, continued with `POST /flow/execute`
+          example: "019fd0f1-2a3b-7c4d-8e5f-6a7b8c9d0e1f"
+        challengeToken:
+          type: string
+          description: The challenge token the execution's first `POST /flow/execute` request must carry
+          example: "a3f2e1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2"
 
     Error:
       type: object

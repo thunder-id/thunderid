@@ -81,10 +81,16 @@ export interface OrganizationUnitEditPageProps {
    * tab is omitted entirely when this is not provided.
    */
   renderDefaultFlowsSettings?: (renderProps: DefaultFlowsSettingsRenderProps) => ReactNode;
+  /**
+   * Renders the invitations into the organization unit on its Users tab. Invitations belong to the users package,
+   * so the consuming app supplies them. The section is omitted when this is not provided.
+   */
+  renderUserInvitations?: (organizationUnitId: string) => ReactNode;
 }
 
 export default function OrganizationUnitEditPage({
   renderDefaultFlowsSettings = undefined,
+  renderUserInvitations = undefined,
 }: OrganizationUnitEditPageProps): JSX.Element {
   const {id} = useParams<{id: string}>();
   const navigate = useNavigate();
@@ -512,7 +518,7 @@ export default function OrganizationUnitEditPage({
 
         {/* Users Tab */}
         <TabPanel value={activeTab} index={2}>
-          <EditUsers organizationUnitId={id!} />
+          <EditUsers organizationUnitId={id!} renderInvitations={renderUserInvitations} />
         </TabPanel>
 
         {/* Groups Tab */}

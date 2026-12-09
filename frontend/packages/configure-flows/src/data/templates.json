@@ -15466,7 +15466,17 @@
         {
           "id": "start",
           "type": "START",
-          "onSuccess": "permission_validator"
+          "onSuccess": "permission_validator",
+          "layout": {
+            "size": {
+              "width": 101,
+              "height": 34
+            },
+            "position": {
+              "x": 65,
+              "y": 556
+            }
+          }
         },
         {
           "id": "permission_validator",
@@ -15477,7 +15487,17 @@
           "executor": {
             "name": "PermissionValidator"
           },
-          "onSuccess": "user_type_resolver"
+          "onSuccess": "user_type_resolver",
+          "layout": {
+            "size": {
+              "width": 206,
+              "height": 113
+            },
+            "position": {
+              "x": 305,
+              "y": 515
+            }
+          }
         },
         {
           "id": "user_type_resolver",
@@ -15486,7 +15506,17 @@
             "name": "UserTypeResolver"
           },
           "onSuccess": "ou_selection",
-          "onIncomplete": "prompt_usertype"
+          "onIncomplete": "prompt_usertype",
+          "layout": {
+            "size": {
+              "width": 205,
+              "height": 113
+            },
+            "position": {
+              "x": 702,
+              "y": 515
+            }
+          }
         },
         {
           "id": "prompt_usertype",
@@ -15545,7 +15575,17 @@
                 "nextNode": "user_type_resolver"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 529
+            },
+            "position": {
+              "x": 829,
+              "y": -141
+            }
+          }
         },
         {
           "id": "ou_selection",
@@ -15557,7 +15597,17 @@
             "name": "OUResolverExecutor"
           },
           "onSuccess": "prompt_onboarding_mode",
-          "onIncomplete": "prompt_ou_selection"
+          "onIncomplete": "prompt_ou_selection",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 1338,
+              "y": 514
+            }
+          }
         },
         {
           "id": "prompt_ou_selection",
@@ -15614,7 +15664,17 @@
                 "nextNode": "ou_selection"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 525
+            },
+            "position": {
+              "x": 1464,
+              "y": -140
+            }
+          }
         },
         {
           "id": "prompt_onboarding_mode",
@@ -15678,7 +15738,17 @@
                 "nextNode": "prompt_email"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 566
+            },
+            "position": {
+              "x": 1931,
+              "y": 290
+            }
+          }
         },
         {
           "id": "direct_create_provisioning",
@@ -15691,7 +15761,17 @@
             "name": "ProvisioningExecutor"
           },
           "onSuccess": "admin_registration_complete",
-          "onIncomplete": "prompt_create_user_details"
+          "onIncomplete": "prompt_create_user_details",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 2706,
+              "y": 45
+            }
+          }
         },
         {
           "id": "prompt_create_user_details",
@@ -15739,7 +15819,17 @@
                 "nextNode": "direct_create_provisioning"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 724
+            },
+            "position": {
+              "x": 2831,
+              "y": -531
+            }
+          }
         },
         {
           "id": "admin_registration_complete",
@@ -15770,7 +15860,17 @@
             ]
           },
           "message": "User added successfully",
-          "next": "end"
+          "next": "end",
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 358
+            },
+            "position": {
+              "x": 4042,
+              "y": -64
+            }
+          }
         },
         {
           "id": "prompt_email",
@@ -15822,7 +15922,17 @@
                 "nextNode": "check_email_uniqueness"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 431
+            },
+            "position": {
+              "x": 2481,
+              "y": 896
+            }
+          }
         },
         {
           "id": "check_email_uniqueness",
@@ -15831,7 +15941,17 @@
             "name": "AttributeUniquenessValidator"
           },
           "onSuccess": "prompt_invite_method",
-          "onIncomplete": "prompt_email"
+          "onIncomplete": "prompt_email",
+          "layout": {
+            "size": {
+              "width": 272,
+              "height": 113
+            },
+            "position": {
+              "x": 2931,
+              "y": 1116
+            }
+          }
         },
         {
           "id": "prompt_invite_method",
@@ -15895,7 +16015,17 @@
                 "nextNode": "invite_generate_manual"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 566
+            },
+            "position": {
+              "x": 3353,
+              "y": 893
+            }
+          }
         },
         {
           "id": "invite_generate_email",
@@ -15904,7 +16034,18 @@
             "name": "InviteExecutor",
             "mode": "generate"
           },
-          "onSuccess": "send_invite_email"
+          "onSuccess": "send_invite_email",
+          "onFailure": "prompt_email",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 3886,
+              "y": 1398
+            }
+          }
         },
         {
           "id": "send_invite_email",
@@ -15924,7 +16065,36 @@
             ]
           },
           "onSuccess": "email_invite_status",
-          "onFailure": "invite_email_service_unavailable"
+          "onFailure": "invite_email_service_unavailable",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 4213,
+              "y": 1398
+            }
+          }
+        },
+        {
+          "id": "invite_handoff",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "HandoffExecutor"
+          },
+          "onResume": "invite_verify",
+          "onResend": "invite_generate_email",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 5050,
+              "y": 1450
+            }
+          }
         },
         {
           "id": "email_invite_status",
@@ -15955,7 +16125,17 @@
             ]
           },
           "message": "Invitation sent",
-          "next": "invite_verify"
+          "next": "invite_handoff",
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 381
+            },
+            "position": {
+              "x": 4560,
+              "y": 1180
+            }
+          }
         },
         {
           "id": "invite_email_service_unavailable",
@@ -15992,7 +16172,17 @@
             ]
           },
           "message": "Email delivery failed",
-          "next": "invite_link_status"
+          "next": "invite_handoff",
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 433
+            },
+            "position": {
+              "x": 4560,
+              "y": 1620
+            }
+          }
         },
         {
           "id": "invite_generate_manual",
@@ -16001,7 +16191,37 @@
             "name": "InviteExecutor",
             "mode": "generate"
           },
-          "onSuccess": "invite_link_status"
+          "onSuccess": "invite_link_status",
+          "onFailure": "prompt_email",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 3893,
+              "y": 865
+            }
+          }
+        },
+        {
+          "id": "invite_handoff_link",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "HandoffExecutor"
+          },
+          "onResume": "invite_verify",
+          "onResend": "invite_generate_manual",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 4760,
+              "y": 865
+            }
+          }
         },
         {
           "id": "invite_link_status",
@@ -16038,7 +16258,17 @@
             ]
           },
           "message": "The invite link is ready to share",
-          "next": "invite_verify"
+          "next": "invite_handoff_link",
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 410
+            },
+            "position": {
+              "x": 4300,
+              "y": 726
+            }
+          }
         },
         {
           "id": "invite_verify",
@@ -16055,7 +16285,17 @@
             "name": "InviteExecutor",
             "mode": "verify"
           },
-          "onSuccess": "provisioning"
+          "onSuccess": "provisioning",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 5512,
+              "y": 1114
+            }
+          }
         },
         {
           "id": "provisioning",
@@ -16067,8 +16307,37 @@
           "executor": {
             "name": "ProvisioningExecutor"
           },
+          "onSuccess": "invite_accept",
+          "onIncomplete": "prompt_user_details",
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 5921,
+              "y": 1116
+            }
+          }
+        },
+        {
+          "id": "invite_accept",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "InviteExecutor",
+            "mode": "accept"
+          },
           "onSuccess": "registration_complete",
-          "onIncomplete": "prompt_user_details"
+          "layout": {
+            "size": {
+              "width": 200,
+              "height": 113
+            },
+            "position": {
+              "x": 6250,
+              "y": 1300
+            }
+          }
         },
         {
           "id": "prompt_user_details",
@@ -16116,7 +16385,17 @@
                 "nextNode": "provisioning"
               }
             }
-          ]
+          ],
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 590
+            },
+            "position": {
+              "x": 6046,
+              "y": 528
+            }
+          }
         },
         {
           "id": "registration_complete",
@@ -16147,11 +16426,31 @@
             ]
           },
           "message": "Registration complete",
-          "next": "end"
+          "next": "end",
+          "layout": {
+            "size": {
+              "width": 350,
+              "height": 358
+            },
+            "position": {
+              "x": 6574,
+              "y": 1006
+            }
+          }
         },
         {
           "id": "end",
-          "type": "END"
+          "type": "END",
+          "layout": {
+            "size": {
+              "width": 85,
+              "height": 34
+            },
+            "position": {
+              "x": 7103,
+              "y": 637
+            }
+          }
         }
       ]
     },
@@ -16434,7 +16733,8 @@
             "name": "InviteExecutor",
             "mode": "generate"
           },
-          "onSuccess": "send_invite_email_existing"
+          "onSuccess": "send_invite_email_existing",
+          "onFailure": "prompt_email"
         },
         {
           "id": "send_invite_email_existing",
@@ -16455,6 +16755,15 @@
           },
           "onSuccess": "invite_sent_existing",
           "onFailure": "invite_email_unavailable_existing"
+        },
+        {
+          "id": "invite_handoff_existing",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "HandoffExecutor"
+          },
+          "onResume": "invite_verify_existing",
+          "onResend": "invite_generate_existing"
         },
         {
           "id": "invite_sent_existing",
@@ -16485,7 +16794,7 @@
             ]
           },
           "message": "Invitation sent",
-          "next": "invite_verify_existing"
+          "next": "invite_handoff_existing"
         },
         {
           "id": "invite_email_unavailable_existing",
@@ -16522,7 +16831,7 @@
             ]
           },
           "message": "Email delivery failed",
-          "next": "invite_verify_existing"
+          "next": "invite_handoff_existing"
         },
         {
           "id": "invite_verify_existing",
@@ -16600,7 +16909,7 @@
             {
               "action": {
                 "ref": "action_decline_existing",
-                "nextNode": "declined"
+                "nextNode": "decline_existing"
               }
             }
           ]
@@ -16695,7 +17004,8 @@
             "name": "InviteExecutor",
             "mode": "generate"
           },
-          "onSuccess": "send_invite_email_new"
+          "onSuccess": "send_invite_email_new",
+          "onFailure": "prompt_email"
         },
         {
           "id": "send_invite_email_new",
@@ -16716,6 +17026,15 @@
           },
           "onSuccess": "invite_sent_new",
           "onFailure": "invite_email_unavailable_new"
+        },
+        {
+          "id": "invite_handoff_new",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "HandoffExecutor"
+          },
+          "onResume": "invite_verify_new",
+          "onResend": "invite_generate_new"
         },
         {
           "id": "invite_sent_new",
@@ -16746,7 +17065,7 @@
             ]
           },
           "message": "Invitation sent",
-          "next": "invite_verify_new"
+          "next": "invite_handoff_new"
         },
         {
           "id": "invite_email_unavailable_new",
@@ -16783,7 +17102,7 @@
             ]
           },
           "message": "Email delivery failed",
-          "next": "invite_verify_new"
+          "next": "invite_handoff_new"
         },
         {
           "id": "invite_verify_new",
@@ -16861,7 +17180,7 @@
             {
               "action": {
                 "ref": "action_decline_new",
-                "nextNode": "declined"
+                "nextNode": "decline_new"
               }
             }
           ]
@@ -16940,6 +17259,15 @@
             "name": "SharingExecutor",
             "mode": "share"
           },
+          "onSuccess": "accept_invitation"
+        },
+        {
+          "id": "accept_invitation",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "InviteExecutor",
+            "mode": "accept"
+          },
           "onSuccess": "assign_roles"
         },
         {
@@ -17013,6 +17341,24 @@
           },
           "message": "Invitation accepted without roles",
           "next": "end"
+        },
+        {
+          "id": "decline_existing",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "InviteExecutor",
+            "mode": "decline"
+          },
+          "onSuccess": "declined"
+        },
+        {
+          "id": "decline_new",
+          "type": "TASK_EXECUTION",
+          "executor": {
+            "name": "InviteExecutor",
+            "mode": "decline"
+          },
+          "onSuccess": "declined"
         },
         {
           "id": "declined",

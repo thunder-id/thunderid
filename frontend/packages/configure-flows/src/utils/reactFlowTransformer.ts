@@ -61,6 +61,8 @@ interface FlowNode {
   onSuccess?: string;
   onFailure?: string;
   onIncomplete?: string;
+  onResume?: string;
+  onResend?: string;
   next?: string;
   condition?: FlowNodeCondition;
   flow?: {ref: string};
@@ -481,12 +483,14 @@ function extractPrompts(components: Element[], nodeId: string, edges: Edge[]): F
  */
 function findNextNode(canvasNode: Node<StepData>, edges: Edge[]): string | undefined {
   // Try to find from edges (these are the source of truth for connections)
-  // Exclude 'failure' and 'incomplete' edges, as they map to specific handles properties
+  // Exclude 'failure', 'incomplete', 'resume' and 'resend' edges, as they map to specific handles properties
   const outgoingEdges = edges.filter(
     (edge) =>
       edge.source === canvasNode.id &&
       edge.sourceHandle !== 'failure' &&
-      !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX),
+      !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX) &&
+      !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) &&
+      !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX),
   );
 
   if (outgoingEdges.length > 0) {
@@ -597,6 +601,26 @@ function transformNode(canvasNode: Node<StepData>, edges: Edge[]): FlowNode {
     );
     if (incompleteEdge) {
       flowNode.onIncomplete = incompleteEdge.target;
+    }
+
+    // Check for onResume connection (if there's a sourceHandle with resume suffix)
+    const resumeEdge = edges.find(
+      (edge) =>
+        edge.source === canvasNode.id &&
+        edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX),
+    );
+    if (resumeEdge) {
+      flowNode.onResume = resumeEdge.target;
+    }
+
+    // Check for onResend connection (if there's a sourceHandle with resend suffix)
+    const resendEdge = edges.find(
+      (edge) =>
+        edge.source === canvasNode.id &&
+        edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX),
+    );
+    if (resendEdge) {
+      flowNode.onResend = resendEdge.target;
     }
 
     // Note: inputs for TASK_EXECUTION nodes are collected in a second pass
@@ -976,6 +1000,16 @@ export function validateFlowGraph(flowGraph: FlowGraph): string[] {
     // Check onIncomplete references
     if (node.onIncomplete && !nodeIds.has(node.onIncomplete)) {
       errors.push(`Node ${node.id}: onIncomplete references non-existent node ${node.onIncomplete}`);
+    }
+
+    // Check onResume references
+    if (node.onResume && !nodeIds.has(node.onResume)) {
+      errors.push(`Node ${node.id}: onResume references non-existent node ${node.onResume}`);
+    }
+
+    // Check onResend references
+    if (node.onResend && !nodeIds.has(node.onResend)) {
+      errors.push(`Node ${node.id}: onResend references non-existent node ${node.onResend}`);
     }
 
     // Check condition onSkip references

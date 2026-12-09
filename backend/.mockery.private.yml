@@ -556,6 +556,14 @@ packages:
       pkgname: consent
       filename: "{{.InterfaceName}}_mock_test.go"
 
+  github.com/thunder-id/thunderid/internal/flowhandoff:
+    config:
+      all: true
+      dir: internal/flowhandoff
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: flowhandoff
+      filename: "{{.InterfaceName}}_mock_test.go"
+
   github.com/thunder-id/thunderid/internal/attributecache:
     config:
       all: true

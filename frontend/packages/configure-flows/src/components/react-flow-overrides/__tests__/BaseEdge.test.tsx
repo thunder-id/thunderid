@@ -390,6 +390,38 @@ describe('BaseEdge', () => {
       expect(edge).toHaveStyle('stroke: rgb(255, 0, 0)');
     });
 
+    it('should dash an edge that leaves a resume handle', () => {
+      render(<BaseEdge {...defaultProps} sourceHandleId="handoff_RESUME" />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(screen.getByTestId('base-edge-edge-1').style.strokeDasharray).not.toBe('');
+    });
+
+    it('should dash an edge that leaves a resend handle apart from a resume edge', () => {
+      const {unmount} = render(<BaseEdge {...defaultProps} sourceHandleId="handoff_RESUME" />, {
+        wrapper: createWrapper(),
+      });
+      const resumeDash = screen.getByTestId('base-edge-edge-1').style.strokeDasharray;
+      unmount();
+
+      render(<BaseEdge {...defaultProps} sourceHandleId="handoff_RESEND" />, {
+        wrapper: createWrapper(),
+      });
+
+      const resendDash = screen.getByTestId('base-edge-edge-1').style.strokeDasharray;
+      expect(resendDash).not.toBe('');
+      expect(resendDash).not.toBe(resumeDash);
+    });
+
+    it('should not dash an edge that leaves another handle', () => {
+      render(<BaseEdge {...defaultProps} sourceHandleId="handoff_NEXT" />, {
+        wrapper: createWrapper(),
+      });
+
+      expect(screen.getByTestId('base-edge-edge-1').style.strokeDasharray).toBe('');
+    });
+
     it('should use edge style from context', () => {
       render(<BaseEdge {...defaultProps} />, {
         wrapper: createWrapper({edgeStyle: EdgeStyleTypes.Bezier}),

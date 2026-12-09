@@ -63,6 +63,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/interceptor"
 	flowmgt "github.com/thunder-id/thunderid/internal/flow/mgt"
 	flowsession "github.com/thunder-id/thunderid/internal/flow/session"
+	"github.com/thunder-id/thunderid/internal/flowhandoff"
 	"github.com/thunder-id/thunderid/internal/gateway"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
@@ -471,6 +472,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	sessionService, terminationHook := initSessionService(ctx, mux, serverConfigService, flowConfig,
 		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, auditBus,
 		logger)
+	flowHandoffService, handoffLinks := flowhandoff.Initialize(mux, ouAuthzService, serverConfigService,
+		runtimeCryptoSvc)
 	flowFactory, execRegistry, interceptorRegistry, graphBuilder := initializeFlowCoreAndExecutor(ctx, logger,
 		cacheManager, executor.ExecutorDependencies{
 			OUService:              ouProvider,
@@ -510,6 +513,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			SharingService:         sharingService,
 			DeviceCodeVerifier:     deviceCodeVerifier,
 			OutboundClients:        outboundClients,
+			HandoffRecorder:        handoffLinks,
+			HandoffLinks:           handoffLinks,
 		},
 		interceptor.InterceptorDependencies{},
 		flowConfig,
@@ -683,11 +688,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// The flow endpoint and the authorize endpoint share one SSO handle transport. The SSO cookie is
 	// marked Secure unless the deployment is configured to serve over plain HTTP.
 	ssoTransport := flowsession.NewHandleTransport(flowsession.TransportConfig{SecureCookies: flowConfig.SecureCookies})
-	flowExecService, err := flowexec.Initialize(mux, mcpServer, flowMgtService, actorProvider, ouProvider,
-		execRegistry, interceptorRegistry, observabilitySvc, runtimeCryptoSvc, attestationProvider,
+	flowExecService, handoffRunner, err := flowexec.Initialize(mux, mcpServer, flowMgtService, actorProvider,
+		ouProvider, execRegistry, interceptorRegistry, observabilitySvc, runtimeCryptoSvc, attestationProvider,
 		graphBuilder, jwtService, runtimeStoreProvider, transactioner, serverConfigService, ssoTransport,
 		sessionService, governanceProvider, flowMgtService, flowMgtService, permissionResolver, flowConfig)
 	fatalOnError(ctx, logger, err, "Failed to initialize flow execution service")
+	err = flowhandoff.SetFlowRunner(flowHandoffService, handoffRunner)
+	fatalOnError(ctx, logger, err, "Failed to inject the flow runner into the flow handoff service")
 	err = entity.SetSystemFlowProvider(entityService, flowExecService)
 	fatalOnError(ctx, logger, err, "Failed to inject the system flow provider into the entity service")
 	err = inboundclient.SetSystemFlowProvider(inboundClientService, flowExecService)

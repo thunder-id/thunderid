@@ -218,6 +218,31 @@ type SystemFlowContext struct {
 	RuntimeData map[string]string
 }
 
+// FlowHandoff is what a flow hands to a later run that starts at a node a step names: the flow, the node, what the
+// steps after it can read, and the caller the run acts for.
+type FlowHandoff struct {
+	ID                string            `json:"id"`
+	FlowID            string            `json:"flowId"`
+	ResumeNodeID      string            `json:"resumeNodeId"`
+	ResendNodeID      string            `json:"resendNodeId,omitempty"`
+	AppID             string            `json:"appId,omitempty"`
+	UserInputs        map[string]string `json:"userInputs,omitempty"`
+	RuntimeData       map[string]string `json:"runtimeData,omitempty"`
+	SharedRuntimeData map[string]string `json:"sharedRuntimeData,omitempty"`
+	Caller            *HandoffCaller    `json:"caller,omitempty"`
+	// ExecutionID is the run that handed off and FlowType its flow's type. The record keeps them; the copy does not.
+	ExecutionID string             `json:"-"`
+	FlowType    providers.FlowType `json:"-"`
+}
+
+// HandoffCaller is the caller a flow acted for when it handed off. A run started from the handoff acts for that
+// caller only with the permissions the caller still holds.
+type HandoffCaller struct {
+	Subject     string   `json:"subject"`
+	OUID        string   `json:"ouId"`
+	Permissions []string `json:"permissions"`
+}
+
 // SystemFlowResult is the outcome of a system flow that ran to completion.
 type SystemFlowResult struct {
 	// ExecutionID identifies the run in the logs.

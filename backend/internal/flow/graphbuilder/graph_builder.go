@@ -14,6 +14,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
+	"github.com/thunder-id/thunderid/internal/flow/executormeta"
 	"github.com/thunder-id/thunderid/internal/flow/interceptor"
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
@@ -136,6 +137,7 @@ func (b *graphBuilder) buildGraph(
 	if err := b.addGraphEdges(graph, edges); err != nil {
 		return nil, err
 	}
+	markHandingOffInvites(graph, flow.Nodes)
 
 	if err := b.determineAndSetStartNode(graph); err != nil {
 		return nil, err
@@ -289,7 +291,43 @@ func (b *graphBuilder) configureNodeNavigation(nodeDef *providers.NodeDefinition
 		edges[nodeDef.ID] = append(edges[nodeDef.ID], nodeDef.OnIncomplete)
 	}
 
+	// Set onResume if defined. A later run starts there; this run never follows it.
+	if nodeDef.OnResume != "" {
+		taskNode, ok := node.(core.ExecutorBackedNodeInterface)
+		if !ok || nodeDef.Type != string(common.NodeTypeTaskExecution) {
+			return fmt.Errorf("node %s: 'onResume' is allowed only on TASK_EXECUTION nodes", nodeDef.ID)
+		}
+		if !hasNode(allNodes, nodeDef.OnResume) {
+			return fmt.Errorf("invalid onResume configuration for node %s: target node not found", nodeDef.ID)
+		}
+		taskNode.SetOnResume(nodeDef.OnResume)
+		edges[nodeDef.ID] = append(edges[nodeDef.ID], nodeDef.OnResume)
+	}
+
+	// Set onResend if defined. A resend runs the flow again from there; this run never follows it.
+	if nodeDef.OnResend != "" {
+		taskNode, ok := node.(core.ExecutorBackedNodeInterface)
+		if !ok || nodeDef.Type != string(common.NodeTypeTaskExecution) {
+			return fmt.Errorf("node %s: 'onResend' is allowed only on TASK_EXECUTION nodes", nodeDef.ID)
+		}
+		if !hasNode(allNodes, nodeDef.OnResend) {
+			return fmt.Errorf("invalid onResend configuration for node %s: target node not found", nodeDef.ID)
+		}
+		taskNode.SetOnResend(nodeDef.OnResend)
+		edges[nodeDef.ID] = append(edges[nodeDef.ID], nodeDef.OnResend)
+	}
+
 	return nil
+}
+
+// hasNode reports whether nodes holds a node with the given ID.
+func hasNode(nodes []providers.NodeDefinition, nodeID string) bool {
+	for _, node := range nodes {
+		if node.ID == nodeID {
+			return true
+		}
+	}
+	return false
 }
 
 // validateOnFailureTarget validates that the onFailure target node is a PROMPT node.
@@ -684,4 +722,27 @@ func (b *graphBuilder) determineAndSetStartNode(graph core.GraphInterface) error
 type segmentBoundary struct {
 	boundaryNodeID string
 	nextNodeID     string
+}
+
+// markHandingOffInvites tells each invite step whose link a handoff uses, so it keeps its invitation for the handoff
+// step. An invite step whose link a verify step of the same run uses keeps its token in the run.
+func markHandingOffInvites(graph core.GraphInterface, nodes []providers.NodeDefinition) {
+	index := make(map[string]*providers.NodeDefinition, len(nodes))
+	for i := range nodes {
+		index[nodes[i].ID] = &nodes[i]
+	}
+	for i := range nodes {
+		if nodes[i].Executor == nil || nodes[i].Executor.Name != executormeta.ExecutorNameInviteExecutor ||
+			nodes[i].Executor.Mode != executormeta.ExecutorModeGenerate {
+			continue
+		}
+		if handoffs, _ := executormeta.InviteLinkTargets(nodes[i].ID, index); len(handoffs) == 0 {
+			continue
+		}
+		if node, ok := graph.GetNode(nodes[i].ID); ok {
+			if taskNode, ok := node.(core.ExecutorBackedNodeInterface); ok {
+				taskNode.SetHandsOff(true)
+			}
+		}
+	}
 }

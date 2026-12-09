@@ -66,6 +66,8 @@ var unscopedQueries = map[string]string{
 	"buildFilterQueryWithOffset": "extends a base query its callers pass in and scope with " +
 		"utils.AppendDeploymentIDToFilterQuery; the identifier subquery is scoped through the entity's own id",
 	"SHQ-SHARING_MGT-19": "built by a closure whose text ends in p.DEPLOYMENT_ID = <parameter>",
+	"FHQ-HO-06":          "flowhandoff.buildListCondition always ends its WHERE with DEPLOYMENT_ID = <parameter>",
+	"FHQ-HO-07":          "flowhandoff.buildListCondition always ends its WHERE with DEPLOYMENT_ID = <parameter>",
 }
 
 // backendRoot is the backend module, from this package's directory.

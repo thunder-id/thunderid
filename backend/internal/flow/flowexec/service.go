@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"strconv"
 	"time"
@@ -82,7 +83,7 @@ func newFlowExecService(flowProvider providers.FlowProvider,
 	flowVisibility flowVisibilityProvider,
 	permissionProvider providers.PermissionProvider,
 	cfg flowconfig.Config,
-	sessions sessionLifetime) FlowExecServiceInterface {
+	sessions sessionLifetime) *flowExecService {
 	return &flowExecService{
 		flowProvider:        flowProvider,
 		flowStore:           flowStore,
@@ -390,10 +391,17 @@ func (s *flowExecService) continuationAuthority(ctx context.Context, engineCtx *
 	if flowType == providers.FlowTypeAdministration || s.permissionProvider == nil {
 		return nil, &ErrorFlowAuthenticationRequired
 	}
+	return s.recordedAuthority(ctx, authority, engineCtx.ExecutionID, logger)
+}
+
+// recordedAuthority returns ctx acting as a recorded caller, with the permissions that caller still holds. A
+// caller who holds no administration permission now, or is suspended, is refused.
+func (s *flowExecService) recordedAuthority(ctx context.Context, authority *flowAuthority, executionID string,
+	logger *log.Logger) (context.Context, *tidcommon.ServiceError) {
 	current, err := s.permissionProvider.GetEntityPermissions(ctx, authority.Subject)
 	if err != nil {
 		logger.Error(ctx, "Failed to resolve the permissions of the caller who started the flow",
-			log.String(log.LoggerKeyExecutionID, engineCtx.ExecutionID), log.Error(err))
+			log.String(log.LoggerKeyExecutionID, executionID), log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 	held := security.HeldPermissions(authority.Permissions, current)
@@ -1507,6 +1515,170 @@ func (s *flowExecService) InitiateAndExecute(ctx context.Context,
 	return &flowStep, nil
 }
 
+// ResumeHandoff starts a run of the flow a handoff recorded, at the handoff's resume node, seeded with what the
+// handoff carries, and stores it without executing it. The run is continued by its execution ID and the challenge
+// token returned with it, like a flow an authorization request initiates. It acts as its flow type acts for whoever
+// continues it: an onboarding flow for the caller the handoff recorded, with the permissions that caller still holds.
+func (s *flowExecService) ResumeHandoff(ctx context.Context, handoff *common.FlowHandoff) (string, string,
+	*tidcommon.ServiceError) {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowExecService"))
+	if handoff == nil {
+		return "", "", &ErrorInvalidFlowInitContext
+	}
+
+	engineCtx, challengeToken, svcErr := s.startFromHandoff(ctx, handoff, handoff.ResumeNodeID, false, logger)
+	if svcErr != nil {
+		return "", "", svcErr
+	}
+	if storeErr := s.storeContext(ctx, engineCtx, 0, logger); storeErr != nil {
+		logger.Error(ctx, "Failed to store the flow context of a resumed handoff",
+			log.String(log.LoggerKeyExecutionID, engineCtx.ExecutionID), log.Error(storeErr))
+		return "", "", &tidcommon.InternalServerError
+	}
+	return engineCtx.ExecutionID, challengeToken, nil
+}
+
+// ReplayHandoff runs the flow a handoff recorded again from nodeID, seeded with what the handoff carries, to its
+// end, and returns the data its last step returned, or nil when the run did not start. The run acts for the caller,
+// who the handoff's keeper has authorized. It is never stored, so one that pauses is refused, with the data of the
+// step it paused at.
+func (s *flowExecService) ReplayHandoff(ctx context.Context, handoff *common.FlowHandoff, nodeID string) (
+	map[string]string, *tidcommon.ServiceError) {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowExecService"))
+	if handoff == nil {
+		return nil, &ErrorInvalidFlowInitContext
+	}
+
+	engineCtx, _, svcErr := s.startFromHandoff(ctx, handoff, nodeID, true, logger)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	flowStep, svcErr := s.flowEngine.Execute(engineCtx)
+	if svcErr != nil {
+		return nil, svcErr
+	}
+	data := flowStep.Data.AdditionalData
+	if data == nil {
+		data = map[string]string{}
+	}
+	switch flowStep.Status {
+	case providers.FlowStatusComplete:
+		return data, nil
+	case providers.FlowStatusError:
+		if flowStep.Error != nil {
+			return data, flowStep.Error
+		}
+		logger.Error(ctx, "The replayed handoff failed without a reason",
+			log.String(log.LoggerKeyExecutionID, engineCtx.ExecutionID))
+		return nil, &tidcommon.InternalServerError
+	default:
+		// Nothing it did counts: no one can continue it, so the resend is refused.
+		return nil, &ErrorHandoffReplayPaused
+	}
+}
+
+// AbortExecution ends a paused execution, so it can no longer be continued.
+func (s *flowExecService) AbortExecution(ctx context.Context, executionID string) *tidcommon.ServiceError {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "FlowExecService"))
+	if err := s.removeContext(ctx, executionID, logger); err != nil {
+		logger.Error(ctx, "Failed to remove the flow context of an aborted execution",
+			log.String(log.LoggerKeyExecutionID, executionID), log.Error(err))
+		return &tidcommon.InternalServerError
+	}
+	return nil
+}
+
+// startFromHandoff builds the engine context of a new run of the flow a handoff recorded, positioned at nodeID of
+// the flow's current version. A replay acts for the caller; any other run as handoffAuthority says, and pauses at
+// nodeID with the challenge token returned.
+func (s *flowExecService) startFromHandoff(ctx context.Context, handoff *common.FlowHandoff, nodeID string,
+	replay bool, logger *log.Logger) (*EngineContext, string, *tidcommon.ServiceError) {
+	if handoff.FlowID == "" || nodeID == "" {
+		return nil, "", &ErrorInvalidFlowInitContext
+	}
+	flow, svcErr := s.flowProvider.GetFlow(security.WithRuntimeContext(ctx), handoff.FlowID)
+	if svcErr != nil {
+		if svcErr.Type == tidcommon.ClientErrorType {
+			return nil, "", &ErrorHandoffNotResumable
+		}
+		logger.Error(ctx, "Failed to get the handed-off flow", log.String("flowID", handoff.FlowID),
+			log.String("errorCode", svcErr.Code))
+		return nil, "", &tidcommon.InternalServerError
+	}
+
+	// A resume acts for the recorded caller; a replay for the caller resending it, as the flow type allows.
+	runCtx := ctx
+	if !replay {
+		if runCtx, svcErr = s.handoffAuthority(ctx, flow.FlowType, handoff.Caller, logger); svcErr != nil {
+			return nil, "", svcErr
+		}
+	} else if !actsForCaller(flow.FlowType) {
+		runCtx = security.WithRuntimeContext(ctx)
+	}
+	engineCtx, svcErr := s.initContext(runCtx, flow.ID, handoff.AppID, flow.FlowType, flow,
+		maps.Clone(handoff.RuntimeData), true, logger)
+	if svcErr != nil {
+		return nil, "", svcErr
+	}
+	if svcErr := s.refuseHeldApplication(ctx, engineCtx.Application.ID, logger); svcErr != nil {
+		return nil, "", svcErr
+	}
+
+	// A node the flow's current version no longer has cannot be resumed.
+	node, ok := engineCtx.Graph.GetNode(nodeID)
+	if !ok {
+		logger.Debug(ctx, "Handed-off flow no longer has the node to start at",
+			log.String("flowID", flow.ID), log.String(log.LoggerKeyNodeID, nodeID))
+		return nil, "", &ErrorHandoffNotResumable
+	}
+	engineCtx.CurrentNode = node
+	engineCtx.TraceID = sysContext.GetTraceID(ctx)
+	withOriginLogs(engineCtx, handoff.ExecutionID)
+	// A resumed run's first request may carry only what the resume node takes, not what the handoff holds.
+	var challengeToken string
+	if !replay {
+		if challengeToken, svcErr = s.flowEngine.PauseAt(engineCtx, node); svcErr != nil {
+			return nil, "", svcErr
+		}
+	}
+
+	// Seeded as held, not as submitted, so a pause does not drop them as unused.
+	engineCtx.UserInputs = maps.Clone(handoff.UserInputs)
+	if engineCtx.UserInputs == nil {
+		engineCtx.UserInputs = make(map[string]string)
+	}
+	for key, value := range handoff.SharedRuntimeData {
+		engineCtx.setSharedRuntimeData(key, value)
+	}
+	engineCtx.setSharedRuntimeData(common.RuntimeKeyHandoffID, handoff.ID)
+	if handoff.ExecutionID != "" {
+		engineCtx.setSharedRuntimeData(common.RuntimeKeyOriginExecutionID, handoff.ExecutionID)
+	}
+	// Set on every run, so a value the handoff carries never marks a resumed run as a replay.
+	engineCtx.setSharedRuntimeData(common.RuntimeKeyHandoffReplay, strconv.FormatBool(replay))
+	prepareContext(engineCtx, "", nil)
+	return engineCtx, challengeToken, nil
+}
+
+// handoffAuthority returns the context a run started from a handoff runs with. A flow that records its caller
+// acts for the caller the handoff recorded, with the permissions that caller still holds; any other flow follows
+// its own rule, as on continuation.
+func (s *flowExecService) handoffAuthority(ctx context.Context, flowType providers.FlowType,
+	caller *common.HandoffCaller, logger *log.Logger) (context.Context, *tidcommon.ServiceError) {
+	if !actsForCaller(flowType) {
+		return security.WithRuntimeContext(ctx), nil
+	}
+	if !recordsAuthority(flowType) {
+		return ctx, nil
+	}
+	if caller == nil || caller.Subject == "" || flowType == providers.FlowTypeAdministration ||
+		s.permissionProvider == nil {
+		return nil, &ErrorHandoffNotResumable
+	}
+	return s.recordedAuthority(ctx, &flowAuthority{Subject: caller.Subject, OUID: caller.OUID,
+		Permissions: caller.Permissions}, "", logger)
+}
+
 // ExecuteSystemFlow runs the system flow sysCtx names to completion, with its inputs as the user
 // inputs and its runtime data as what the steps share, and returns what the steps shared. A step's
 // refusal is returned as it is. The context is never stored, since a system flow cannot pause.
@@ -1613,26 +1785,7 @@ func (s *flowExecService) getFlowSectionConfig(ctx context.Context) flowconfig.F
 
 // getFlowExpirySeconds returns the context TTL for the given flow type.
 func (s *flowExecService) getFlowExpirySeconds(ctx context.Context, flowType providers.FlowType) int64 {
-	cfg := s.getFlowSectionConfig(ctx)
-
-	switch flowType {
-	case providers.FlowTypeAuthentication:
-		return firstPositiveExpiry(cfg.AuthFlow.ExpirySeconds, defaultAuthFlowExpiry)
-	case providers.FlowTypeRegistration:
-		return firstPositiveExpiry(cfg.RegistrationFlow.ExpirySeconds, defaultRegistrationFlowExpiry)
-	case providers.FlowTypeUserOnboarding, providers.FlowTypeInvitation:
-		return firstPositiveExpiry(cfg.UserOnboardingFlow.ExpirySeconds, defaultUserOnboardingFlowExpiry)
-	case providers.FlowTypeSelf:
-		return firstPositiveExpiry(cfg.SelfFlow.ExpirySeconds, defaultSelfFlowExpiry)
-	case providers.FlowTypeAdminInitiated:
-		return firstPositiveExpiry(cfg.AdminInitiatedFlow.ExpirySeconds, defaultAdminInitiatedFlowExpiry)
-	case providers.FlowTypeRecovery:
-		return firstPositiveExpiry(cfg.RecoveryFlow.ExpirySeconds, defaultRecoveryFlowExpiry)
-	case providers.FlowTypeSignOut:
-		return firstPositiveExpiry(cfg.SignOutFlow.ExpirySeconds, defaultSignOutFlowExpiry)
-	default:
-		return defaultAuthFlowExpiry
-	}
+	return s.getFlowSectionConfig(ctx).ExpirySeconds(flowType)
 }
 
 // resolveDefaultFlowHandle returns the server-level default handle for the given flow type, or ""
@@ -1654,14 +1807,6 @@ func (s *flowExecService) resolveDefaultFlowHandle(ctx context.Context, flowType
 	default:
 		return ""
 	}
-}
-
-// firstPositiveExpiry returns the first positive value between v and fallback, or fallback if v is non-positive.
-func firstPositiveExpiry(v, fallback int64) int64 {
-	if v > 0 {
-		return v
-	}
-	return fallback
 }
 
 // isContextEncrypted reports whether a context string is in encrypted form by checking for an alg field.

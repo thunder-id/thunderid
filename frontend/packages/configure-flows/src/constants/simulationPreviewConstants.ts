@@ -70,6 +70,8 @@ export const KIND_LABEL_KEYS: Record<SimulationOptionKinds, string> = {
   [SimulationOptionKinds.Success]: 'flows:core.simulation.kinds.success',
   [SimulationOptionKinds.Incomplete]: 'flows:core.simulation.kinds.incomplete',
   [SimulationOptionKinds.Failure]: 'flows:core.simulation.kinds.failure',
+  [SimulationOptionKinds.Resume]: 'flows:core.simulation.kinds.resume',
+  [SimulationOptionKinds.Resend]: 'flows:core.simulation.kinds.resend',
 };
 
 /**
@@ -80,17 +82,24 @@ export const KIND_LABEL_FALLBACKS: Record<SimulationOptionKinds, string> = {
   [SimulationOptionKinds.Success]: 'On success',
   [SimulationOptionKinds.Incomplete]: 'On incomplete',
   [SimulationOptionKinds.Failure]: 'On failure',
+  [SimulationOptionKinds.Resume]: 'On resume',
+  [SimulationOptionKinds.Resend]: 'On resend',
 };
 
 /**
  * Palette color per transition kind — matches the edge stroke color coding on
  * the canvas.
  */
-export const KIND_COLORS: Record<SimulationOptionKinds, 'primary' | 'success' | 'warning' | 'error'> = {
+export const KIND_COLORS: Record<
+  SimulationOptionKinds,
+  'primary' | 'success' | 'warning' | 'error' | 'info' | 'secondary'
+> = {
   [SimulationOptionKinds.Action]: 'primary',
   [SimulationOptionKinds.Success]: 'success',
   [SimulationOptionKinds.Incomplete]: 'warning',
   [SimulationOptionKinds.Failure]: 'error',
+  [SimulationOptionKinds.Resume]: 'info',
+  [SimulationOptionKinds.Resend]: 'secondary',
 };
 
 /**

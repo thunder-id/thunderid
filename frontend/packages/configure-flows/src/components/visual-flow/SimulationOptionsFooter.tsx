@@ -3,7 +3,15 @@
 
 import {useTemplateLiteralResolver} from '@thunderid/hooks';
 import {Box, Button, Stack, Typography} from '@wso2/oxygen-ui';
-import {ArrowRight, CheckCircle, CircleAlert, CircleX, MousePointerClick} from '@wso2/oxygen-ui-icons-react';
+import {
+  ArrowRight,
+  CheckCircle,
+  CircleAlert,
+  CircleX,
+  Hourglass,
+  MousePointerClick,
+  RefreshCw,
+} from '@wso2/oxygen-ui-icons-react';
 import DOMPurify from 'dompurify';
 import type {ReactElement, Ref} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -15,6 +23,8 @@ function kindIcon(kind: SimulationOptionKinds): ReactElement {
   if (kind === SimulationOptionKinds.Success) return <CheckCircle size={15} />;
   if (kind === SimulationOptionKinds.Incomplete) return <CircleAlert size={15} />;
   if (kind === SimulationOptionKinds.Failure) return <CircleX size={15} />;
+  if (kind === SimulationOptionKinds.Resume) return <Hourglass size={15} />;
+  if (kind === SimulationOptionKinds.Resend) return <RefreshCw size={15} />;
   return <MousePointerClick size={15} />;
 }
 

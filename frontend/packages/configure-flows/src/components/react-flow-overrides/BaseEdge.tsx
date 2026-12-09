@@ -13,6 +13,7 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 import {useContext, useEffect, useMemo, useState, type ReactElement, type SyntheticEvent} from 'react';
+import VisualFlowConstants from '../../constants/VisualFlowConstants';
 import EdgeGeometryContext from '../../context/EdgeGeometryContext';
 import EdgePathsContext from '../../context/EdgePathsContext';
 import useFlowConfig from '../../hooks/useFlowConfig';
@@ -44,6 +45,7 @@ function BaseEdge({
   label,
   data,
   style,
+  sourceHandleId,
   deletable,
   markerEnd,
   markerStart,
@@ -140,6 +142,14 @@ function BaseEdge({
         id={id}
         path={edgePath}
         style={{
+          // Dashed: a resume edge marks where a later run starts, not a path this run follows.
+          ...(sourceHandleId?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) && {
+            strokeDasharray: '5 4',
+          }),
+          // Dash-dot: a resend edge marks where a resend replays the flow, not a path this run follows.
+          ...(sourceHandleId?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX) && {
+            strokeDasharray: '8 4 2 4',
+          }),
           ...style,
           strokeWidth: isHovered ? 3 : 2,
           transition: 'stroke-width 0.2s ease',

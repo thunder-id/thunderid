@@ -12,6 +12,8 @@ interface Node {
   onSuccess?: string;
   onFailure?: string;
   onIncomplete?: string;
+  onResume?: string;
+  onResend?: string;
   condition?: unknown;
   properties?: Record<string, unknown>;
   executor?: {name: string; mode?: string};
@@ -43,6 +45,8 @@ const targetsOf = (n: Node): string[] =>
     n.onSuccess,
     n.onFailure,
     n.onIncomplete,
+    n.onResume,
+    n.onResend,
     ...(n.prompts ?? []).map((prompt) => prompt.action?.nextNode),
   ].filter((target): target is string => Boolean(target));
 
@@ -131,15 +135,73 @@ describe('invitation template', () => {
     expect(reachableFrom('validate_new', ['create_user', 'prompt_email']).has('share_user')).toBe(false);
   });
 
+  it('should generate the invitation right after the admin picks the roles on both branches', () => {
+    for (const branch of ['existing', 'new']) {
+      expect(node(`select_roles_${branch}`).onSuccess).toBe(`invite_generate_${branch}`);
+      expect(node(`select_roles_${branch}`).onIncomplete).toBe(`prompt_roles_${branch}`);
+      expect(node(`invite_generate_${branch}`).onSuccess).toBe(`send_invite_email_${branch}`);
+    }
+  });
+
+  it("should show the admin's screen after the send step, then hand off, on both branches", () => {
+    for (const branch of ['existing', 'new']) {
+      const send = node(`send_invite_email_${branch}`);
+      const handoff = node(`invite_handoff_${branch}`);
+
+      expect(send.onSuccess).toBe(`invite_sent_${branch}`);
+      expect(send.onFailure).toBe(`invite_email_unavailable_${branch}`);
+      expect(node(`invite_sent_${branch}`).next).toBe(`invite_handoff_${branch}`);
+      expect(node(`invite_email_unavailable_${branch}`).next).toBe(`invite_handoff_${branch}`);
+
+      expect(handoff.executor).toEqual({name: 'HandoffExecutor'});
+      // The handoff ends the admin's run, so nothing follows it.
+      expect(handoff.onSuccess).toBeUndefined();
+      expect(handoff.onResume).toBe(`invite_verify_${branch}`);
+      // A resend runs the invite step again, which makes a new link and stops the old one.
+      expect(handoff.onResend).toBe(`invite_generate_${branch}`);
+      expect(node(`invite_verify_${branch}`).executor).toEqual({name: 'InviteExecutor', mode: 'verify'});
+    }
+  });
+
+  // onResume and onResend belong to later runs, so the admin's run ends at its own screens.
+  it("should end the admin's run without reaching the invitee's steps", () => {
+    const adminRun = (id: string): string[] => {
+      const n = node(id);
+
+      return [
+        n.next,
+        n.onSuccess,
+        n.onFailure,
+        n.onIncomplete,
+        ...(n.prompts ?? []).map((p) => p.action?.nextNode),
+      ].filter((target): target is string => Boolean(target));
+    };
+    const seen = new Set<string>();
+    const queue = ['start'];
+    while (queue.length > 0) {
+      const id = queue.shift() ?? '';
+      if (!seen.has(id)) {
+        seen.add(id);
+        queue.push(...adminRun(id));
+      }
+    }
+
+    for (const branch of ['existing', 'new']) {
+      expect(seen.has(`invite_verify_${branch}`), branch).toBe(false);
+    }
+  });
+
   it('should send its own invitation email on both branches', () => {
     for (const branch of ['existing', 'new']) {
       expect(node(`send_invite_email_${branch}`).properties).toMatchObject({emailTemplate: 'invitation'});
     }
   });
 
-  it('should share, then assign the roles as the admin', () => {
+  it('should share, record the acceptance, then assign the roles as the admin', () => {
     expect(node('share_user').executor).toEqual({name: 'SharingExecutor', mode: 'share'});
-    expect(node('share_user').onSuccess).toBe('assign_roles');
+    expect(node('share_user').onSuccess).toBe('accept_invitation');
+    expect(node('accept_invitation').executor).toEqual({name: 'InviteExecutor', mode: 'accept'});
+    expect(node('accept_invitation').onSuccess).toBe('assign_roles');
     expect(node('assign_roles').executor).toEqual({name: 'RoleExecutor', mode: 'role_assignment'});
   });
 
@@ -149,7 +211,15 @@ describe('invitation template', () => {
         .filter((entry) => entry.display?.showOnResourcePanel !== false)
         .map((entry) => `${entry.data?.action?.executor?.name}/${entry.data?.action?.executor?.mode ?? ''}`),
     );
-    for (const id of ['permission_validator', 'validate_existing', 'select_roles_new', 'share_user', 'assign_roles']) {
+    for (const id of [
+      'permission_validator',
+      'validate_existing',
+      'select_roles_new',
+      'invite_handoff_new',
+      'share_user',
+      'accept_invitation',
+      'assign_roles',
+    ]) {
       const used = node(id).executor;
 
       expect(offered.has(`${used?.name}/${used?.mode ?? ''}`), id).toBe(true);

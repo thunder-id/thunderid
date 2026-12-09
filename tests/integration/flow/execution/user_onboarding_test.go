@@ -26,6 +26,7 @@ const (
 	onboardingInviteFlowHandle  = "user_onboarding_invite_test"
 
 	onboardingInviteNoProviderFlowHandle = "user_onboarding_invite_no_provider_test"
+	onboardingInviteLinkFlowHandle       = "user_onboarding_invite_link_test"
 
 	errCodeOUNotFound            = "FET-1030"
 	errCodeUserTypeNotAllowed    = "FET-1054"
@@ -765,6 +766,65 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_InviteGoesToTheEnteredEmail() 
 
 	email := common.AwaitEmail(ts.Require(), smtp)
 	ts.Equal([]string{"invitee@onboarding.test"}, email.To, "The invite goes to the entered email")
+	link := email.ExtractRecoveryLink()
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.Require().NotEmpty(invitationID, "The invite link names the invitation")
+	ts.T().Cleanup(func() { ts.revokeInvitation(invitationID) })
+
+	opened, err := common.OpenInvitation(invitationID, testutils.ExtractQueryParam(link, "inviteToken"))
+	ts.Require().NoError(err)
+	ts.Require().NotNil(opened.Step, "The invitee opens the link: %+v", opened.Error)
+	ts.Nil(opened.Step.Error, "The link's token is accepted: %+v", opened.Step.Error)
+	ts.NotEqual(step.ExecutionID, opened.Step.ExecutionID, "The invitee gets an execution of their own")
+
+	smtp.ClearEmails()
+	common.BackdateInvitationSend(ts.Require(), invitationID)
+	req, err := http.NewRequest(http.MethodPost,
+		testutils.TestServerURL+"/users/invitations/"+invitationID+"/resend", nil)
+	ts.Require().NoError(err)
+	resp, err := testutils.GetHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, "resend: %s", raw)
+	var resent struct {
+		InviteLink string `json:"inviteLink"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &resent))
+	ts.Empty(resent.InviteLink, "A resend that emails the link does not return it")
+	newLink := common.AwaitEmail(ts.Require(), smtp).ExtractRecoveryLink()
+	ts.Equal(invitationID, testutils.ExtractQueryParam(newLink, "invitationId"), "The resend names the same invitation")
+	ts.NotEqual(testutils.ExtractQueryParam(link, "inviteToken"), testutils.ExtractQueryParam(newLink, "inviteToken"),
+		"A new link is emailed")
+	stale, err := common.OpenInvitation(invitationID, testutils.ExtractQueryParam(link, "inviteToken"))
+	ts.Require().NoError(err)
+	ts.Nil(stale.Step, "The link sent before no longer opens")
+	ts.Require().NotNil(stale.Error)
+	ts.Equal("INV-1007", stale.Error.Code)
+
+	again := ts.initiateOnboarding(nil)
+	again, err = common.CompleteFlow(again.ExecutionID, map[string]string{"email": "invitee@onboarding.test"},
+		"action_email", again.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the invitee's email again")
+	ts.Require().NotNil(again.Error, "A second invite to a pending contact is refused: %+v", again)
+	ts.Equal("FET-1145", again.Error.Code)
+}
+
+// revokeInvitation withdraws an invitation the test sent, so a later run can invite the same contact.
+func (ts *UserOnboardingTestSuite) revokeInvitation(invitationID string) {
+	req, err := http.NewRequest(http.MethodPost,
+		testutils.TestServerURL+"/users/invitations/"+invitationID+"/revoke", nil)
+	if err != nil {
+		ts.T().Logf("Failed to build the revoke request: %v", err)
+		return
+	}
+	resp, err := testutils.GetHTTPClient().Do(req)
+	if err != nil {
+		ts.T().Logf("Failed to revoke the invitation: %v", err)
+		return
+	}
+	defer resp.Body.Close()
 }
 
 func (ts *UserOnboardingTestSuite) TestOnboarding_UndeliveredInviteKeepsTheLink() {
@@ -778,10 +838,105 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_UndeliveredInviteKeepsTheLink(
 	ts.setOnboardingDefaultHandle(onboardingInviteNoProviderFlowHandle)
 
 	step := ts.initiateOnboarding(nil)
-	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": "invitee@onboarding.test"},
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": "undelivered@onboarding.test"},
 		"action_email", step.ChallengeToken)
 	ts.Require().NoError(err, "Failed to submit the invitee's email")
-	ts.NotEmpty(step.Data.AdditionalData["inviteLink"], "The onboarding admin gets the invite link to share")
+	link := step.Data.AdditionalData["inviteLink"]
+	ts.NotEmpty(link, "The onboarding admin gets the invite link to share")
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.T().Cleanup(func() { ts.revokeInvitation(invitationID) })
+
+	common.BackdateInvitationSend(ts.Require(), invitationID)
+	req, err := http.NewRequest(http.MethodPost,
+		testutils.TestServerURL+"/users/invitations/"+invitationID+"/resend", nil)
+	ts.Require().NoError(err)
+	resp, err := testutils.GetHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, "A resend that cannot email the link still succeeds: %s", raw)
+	var resent struct {
+		Invitation struct {
+			ResendCount int `json:"resendCount"`
+		} `json:"invitation"`
+		InviteLink string `json:"inviteLink"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &resent))
+	ts.Equal(1, resent.Invitation.ResendCount)
+	ts.Equal(invitationID, testutils.ExtractQueryParam(resent.InviteLink, "invitationId"))
+	ts.NotEqual(link, resent.InviteLink, "The admin gets the new link the resend could not email")
+}
+
+// A flow that shares the link by hand has a Handoff with no onResend: a resend renews the invitation and returns
+// the same link, which still opens.
+func (ts *UserOnboardingTestSuite) TestOnboarding_SharedLinkResendReturnsTheLink() {
+	flowID, err := testutils.CreateFlow(onboardingInviteLinkFlow(onboardingInviteLinkFlowHandle))
+	ts.Require().NoError(err, "Failed to create the onboarding flow that shares the link")
+	defer func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("Failed to delete the onboarding flow that shares the link: %v", err)
+		}
+	}()
+	ts.setOnboardingDefaultHandle(onboardingInviteLinkFlowHandle)
+
+	step := ts.initiateOnboarding(nil)
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": "shared@onboarding.test"},
+		"action_email", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the invitee's email")
+	ts.Equal("COMPLETE", step.FlowStatus, "The handoff after the link screen ends the admin's run: %+v", step)
+	link := step.Data.AdditionalData["inviteLink"]
+	ts.Require().NotEmpty(link, "The onboarding admin gets the link to share")
+	invitationID := testutils.ExtractQueryParam(link, "invitationId")
+	ts.Require().NotEmpty(invitationID, "The link names the invitation")
+	ts.T().Cleanup(func() { ts.revokeInvitation(invitationID) })
+
+	common.BackdateInvitationSend(ts.Require(), invitationID)
+	req, err := http.NewRequest(http.MethodPost,
+		testutils.TestServerURL+"/users/invitations/"+invitationID+"/resend", nil)
+	ts.Require().NoError(err)
+	resp, err := testutils.GetHTTPClient().Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, "resend: %s", raw)
+	var resent struct {
+		Invitation struct {
+			ResendCount int `json:"resendCount"`
+		} `json:"invitation"`
+		InviteLink string `json:"inviteLink"`
+	}
+	ts.Require().NoError(json.Unmarshal(raw, &resent))
+	ts.Equal(1, resent.Invitation.ResendCount)
+	ts.Equal(link, resent.InviteLink, "A resend of a shared link returns the same link")
+
+	opened, err := common.OpenInvitation(invitationID, testutils.ExtractQueryParam(link, "inviteToken"))
+	ts.Require().NoError(err)
+	ts.Require().NotNil(opened.Step, "The invitee opens the link: %+v", opened.Error)
+	ts.Nil(opened.Step.Error, "The link's token is accepted after the resend: %+v", opened.Step.Error)
+}
+
+// onboardingInviteLinkFlow is onboardingInviteFlow with the link shown to the admin instead of emailed, and a Handoff
+// with no onResend.
+func onboardingInviteLinkFlow(handle string) testutils.Flow {
+	flow := onboardingInviteFlow(handle, "")
+	flow.Name = "User Onboarding Invite Link Test Flow"
+	all := flow.Nodes.([]map[string]interface{})
+	nodes := make([]map[string]interface{}, 0, len(all))
+	for _, node := range all {
+		switch node["id"] {
+		case "send_invite_email", "invite_unavailable":
+			continue
+		case "invite_generate":
+			node["onSuccess"] = "invite_sent"
+		case "invite_handoff":
+			delete(node, "onResend")
+		}
+		nodes = append(nodes, node)
+	}
+	flow.Nodes = nodes
+	return flow
 }
 
 // onboardingInviteFlow asks for the invitee's email and emails them an invite. An empty senderID leaves the email
@@ -815,6 +970,7 @@ func onboardingInviteFlow(handle, senderID string) testutils.Flow {
 				"type":      "TASK_EXECUTION",
 				"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "generate"},
 				"onSuccess": "send_invite_email",
+				"onFailure": "prompt_email",
 			},
 			{
 				"id":         "send_invite_email",
@@ -828,9 +984,19 @@ func onboardingInviteFlow(handle, senderID string) testutils.Flow {
 					},
 				},
 				"onSuccess": "invite_sent",
-				"onFailure": "invite_sent",
+				"onFailure": "invite_unavailable",
 			},
-			{"id": "invite_sent", "type": "PROMPT", "next": "invite_verify"},
+			// Shows the link the email could not carry.
+			{"id": "invite_unavailable", "type": "PROMPT", "next": "invite_handoff"},
+			{"id": "invite_sent", "type": "PROMPT", "next": "invite_handoff"},
+			// The handoff after the screen makes the link work and ends the run; a resend makes a new link and sends it.
+			{
+				"id":       "invite_handoff",
+				"type":     "TASK_EXECUTION",
+				"executor": map[string]interface{}{"name": "HandoffExecutor"},
+				"onResume": "invite_verify",
+				"onResend": "invite_generate",
+			},
 			{
 				"id":   "invite_verify",
 				"type": "TASK_EXECUTION",
@@ -853,6 +1019,12 @@ func onboardingInviteFlow(handle, senderID string) testutils.Flow {
 				"id":        "provisioning",
 				"type":      "TASK_EXECUTION",
 				"executor":  map[string]interface{}{"name": "ProvisioningExecutor"},
+				"onSuccess": "invite_accept",
+			},
+			{
+				"id":        "invite_accept",
+				"type":      "TASK_EXECUTION",
+				"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "accept"},
 				"onSuccess": "end",
 			},
 			{"id": "end", "type": "END"},

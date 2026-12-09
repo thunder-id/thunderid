@@ -114,11 +114,14 @@ var catalog = map[string]providers.ExecutorMeta{
 		SupportedFlowTypes: []providers.FlowType{"ADMINISTRATION", "RECOVERY", "ADMIN_INITIATED"},
 	},
 	ExecutorNameInviteExecutor: {
-		SupportedModes: []string{"generate", "verify"},
+		SupportedModes: []string{"generate", "verify", "accept", "decline"},
 		SupportedProperties: []providers.ExecutorSupportedProperties{
 			{Property: "inviteBaseURL"},
 			{Property: "exposeInviteLink"},
 		},
+	},
+	ExecutorNameHandoffExecutor: {
+		SupportedFlowTypes: []providers.FlowType{"USER_ONBOARDING", "INVITATION"},
 	},
 	ExecutorNameMagicLink: {
 		SupportedModes: []string{"generate", "verify"},

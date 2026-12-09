@@ -112,6 +112,10 @@ func (h *FlowConfigHandler) Validate(ctx context.Context, incoming, _, _ any) er
 		}
 	}
 
+	if seconds := cfg.Invitation.RetentionSeconds; seconds < 0 || seconds > maxInvitationSeconds {
+		return fmt.Errorf("flow: invitation.retentionSeconds must be between 0 and %d", maxInvitationSeconds)
+	}
+
 	return nil
 }
 
@@ -164,6 +168,7 @@ func (h *FlowConfigHandler) Merge(readOnly, writable any) any {
 		ApplicationSuspendFlow: mergeFlowTypeConfig(ro.ApplicationSuspendFlow, wr.ApplicationSuspendFlow),
 		ApplicationUnsuspendFlow: mergeFlowTypeConfig(ro.ApplicationUnsuspendFlow,
 			wr.ApplicationUnsuspendFlow),
+		Invitation: mergeInvitationConfig(ro.Invitation, wr.Invitation),
 	}
 }
 
@@ -186,6 +191,15 @@ func mergeFlowTypeConfig(ro, wr flowconfig.FlowTypeConfig) flowconfig.FlowTypeCo
 	}
 	if wr.ExpirySeconds > 0 {
 		merged.ExpirySeconds = wr.ExpirySeconds
+	}
+	return merged
+}
+
+// mergeInvitationConfig overlays the writable (db) layer onto the read-only (declarative) layer for invitations.
+func mergeInvitationConfig(ro, wr flowconfig.InvitationConfig) flowconfig.InvitationConfig {
+	merged := ro
+	if wr.RetentionSeconds > 0 {
+		merged.RetentionSeconds = wr.RetentionSeconds
 	}
 	return merged
 }

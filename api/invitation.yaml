@@ -1,0 +1,407 @@
+openapi: 3.0.3
+info:
+  title: Invitation Management API
+  version: "1.0"
+  description: List, read, resend and revoke the invitations user onboarding and invitation flows send. Each invitation is kept as a record from when it is sent, apart from the flow execution that sent it, until its retention period after it closes. The invitee starts their part of the flow that sent it with `POST /flow/handoffs/{id}/resume` (Flow Execution API), and accepts or declines through that flow.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: https://{host}:{port}
+    variables:
+      host:
+        default: "localhost"
+      port:
+        default: "8090"
+
+tags:
+  - name: Invitations
+    description: Manage the invitations sent to people who have not joined yet.
+
+security:
+  - OAuth2: [system]
+
+paths:
+  /users/invitations:
+    get:
+      tags:
+        - Invitations
+      summary: List invitations
+      description: |
+        Lists invitations into the organization units the caller may list users in, newest first. A
+        caller with the `system` permission lists every unit. An invitation whose validity has passed
+        without acceptance is listed as `EXPIRED`. An invitation sent before its flow chose an organization
+        unit has no `ouId`, and only a caller who may list users in every unit lists it. Requires the
+        permission to view users.
+      parameters:
+        - in: query
+          name: filter
+          schema:
+            type: string
+          description: |
+            Narrows the list. Terms are joined with `and`, each attribute at most once, and values are in
+            double quotes:
+            - `ouId eq "<id>"`: the invitations into this organization unit, not its child units. A unit the
+              caller cannot list users in has none.
+            - `status eq "<status>"`: one status. `EXPIRED` includes pending invitations past their validity.
+            - `contact.value eq "<value>"` or `contact.value sw "<prefix>"`: the contact, matched exactly or by
+              its start, ignoring case.
+          examples:
+            unit-and-status:
+              summary: Pending invitations into one unit
+              value: 'ouId eq "019fd0e4-de6c-7ea5-9541-7982f40beeb9" and status eq "PENDING"'
+            contact-search:
+              summary: Contacts that start with a value
+              value: 'contact.value sw "alex@"'
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 30
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of invitations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationList'
+        "400":
+          description: The limit (`INV-1004`), offset (`INV-1005`) or filter (`INV-1006`) is not valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: No valid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "403":
+          description: The token lacks the permission to view users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: The server could not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/invitations/{id}:
+    get:
+      tags:
+        - Invitations
+      summary: Get an invitation
+      description: Returns one invitation. Requires the permission to read users in the invitation's organization unit, or in every unit for an invitation with no `ouId`; an invitation the caller may not read is reported as not found.
+      parameters:
+        - $ref: '#/components/parameters/InvitationID'
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        "404":
+          description: No invitation with the ID exists in the units the caller can manage (`INV-1001`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: No valid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "403":
+          description: The token lacks the permission to view users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: The server could not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/invitations/{id}/resend:
+    post:
+      tags:
+        - Invitations
+      summary: Resend an invitation
+      description: |
+        Sends an invitation that is not closed, within its validity (`PENDING`) or past it (`EXPIRED`
+        with no `closedAt`), again by running the flow once more from the step its Handoff names in
+        `onResend`, with the state recorded when it was sent. Those steps act for the caller, with the
+        caller's permissions; the invitee's steps after the link is opened still act for the administrator
+        who started the invitation. When `onResend` names the Generate Invite step, as in the default
+        flows, the run makes a new link and the link sent before no longer opens; when it names a later
+        step, the same link is sent again. An invitee's execution already under way continues.
+        The validity starts over only after that run ends: if the run completes, or stops at a step that
+        failed, such as the email step, the invitation is renewed, and the link is returned in `inviteLink`
+        when no step delivered it. If the run cannot start, for example because the flow was deleted or
+        the step was removed, or stops at a step that waits for input, the request is refused with
+        `INV-1009` and nothing changes. A server error
+        during the run does not renew the invitation, so the request can be retried; a new link the run
+        already made stays the only one that opens.
+        A flow whose Handoff has no `onResend` sends nothing: a resend renews the invitation, and for a user
+        onboarding flow returns the same link in `inviteLink`.
+        An invitation can be sent at most once a minute: a resend within a minute of the last renewal is
+        refused with `INV-1008`. Requires the permission to create users in the invitation's
+        organization unit, or in every unit for an invitation with no `ouId`.
+      parameters:
+        - $ref: '#/components/parameters/InvitationID'
+      responses:
+        "200":
+          description: The invitation was sent again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResendResult'
+        "404":
+          description: No invitation with the ID exists in the units the caller can manage (`INV-1001`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "409":
+          description: The invitation is closed, because it was accepted, declined, revoked or replaced by a newer one (`INV-1003`), or it cannot be sent again from the flow that sent it, for example because the flow was deleted or changed, or what it recorded can no longer be read after the server's encryption key changed (`INV-1009`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "429":
+          description: The invitation was sent less than a minute ago (`INV-1008`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: No valid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "403":
+          description: The token lacks the permission to create users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: The server could not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /users/invitations/{id}/revoke:
+    post:
+      tags:
+        - Invitations
+      summary: Revoke an invitation
+      description: Withdraws an invitation that is not closed, within its validity or past it. Its link stops working, and the execution the invitee opened from it ends. The record is kept until its retention period ends. Requires the permission to create users in the invitation's organization unit, or in every unit for an invitation with no `ouId`.
+      parameters:
+        - $ref: '#/components/parameters/InvitationID'
+      responses:
+        "200":
+          description: The invitation was revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        "404":
+          description: No invitation with the ID exists in the units the caller can manage (`INV-1001`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "409":
+          description: The invitation is closed, because it was accepted, declined, revoked or replaced by a newer one (`INV-1003`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "401":
+          description: No valid access token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "403":
+          description: The token lacks the permission to create users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "500":
+          description: The server could not complete the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://localhost:8090/oauth2/authorize
+          tokenUrl: https://localhost:8090/oauth2/token
+          scopes:
+            system: Access to system management APIs
+        clientCredentials:
+          tokenUrl: https://localhost:8090/oauth2/token
+          scopes:
+            system: Access to system management APIs
+  parameters:
+    InvitationID:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+      description: Identifier of the invitation
+  schemas:
+    InvitationStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, DECLINED, REVOKED, EXPIRED]
+      description: |
+        `EXPIRED` covers two cases, told apart by `closedAt`. Without it, the validity passed without
+        acceptance, and the invitation can still be resent or revoked. With it, a newer invitation to the
+        same contact replaced it, and it is closed.
+    Invitation:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "01a0c3f2-7c1e-7b10-9e5a-3f1d2c4b5a69"
+        ouId:
+          type: string
+          description: The organization unit the invitee joins. Empty when the flow sent the invitation before it chose a unit.
+          example: "019fd0e4-de6c-7ea5-9541-7982f40beeb9"
+        status:
+          $ref: '#/components/schemas/InvitationStatus'
+        contact:
+          type: object
+          properties:
+            attribute:
+              type: string
+              example: "email"
+            value:
+              type: string
+              example: "alex@example.com"
+            channel:
+              type: string
+              example: "EMAIL"
+        sentAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type: string
+          format: date-time
+        resendCount:
+          type: integer
+        closedAt:
+          type: string
+          format: date-time
+          description: When the invitation closed. A closed invitation can no longer be resent or revoked.
+        properties:
+          $ref: '#/components/schemas/InvitationProperties'
+    InvitationProperties:
+      type: object
+      description: What the flow that sent the invitation added, as text values. A property with no value is left out, and later versions may add properties.
+      additionalProperties:
+        type: string
+      properties:
+        flowType:
+          type: string
+          description: The type of the flow that sent it. `USER_ONBOARDING` invites a new user; `INVITATION` invites a user, new or existing, into the inviter's organization unit.
+          example: "INVITATION"
+        invitedById:
+          type: string
+          description: Who started that flow. Absent when the caller was not a local entity.
+          example: "019fd0aa-1b2c-7d3e-8f40-5a6b7c8d9e0f"
+        invitedByType:
+          type: string
+          enum: [user, app, agent]
+          description: The kind of entity that started that flow.
+        userType:
+          type: string
+          example: "customer-user"
+        acceptedUserId:
+          type: string
+          description: The user who accepted the invitation, new or existing.
+    InvitationList:
+      type: object
+      properties:
+        totalResults:
+          type: integer
+        startIndex:
+          type: integer
+        count:
+          type: integer
+        invitations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+        links:
+          type: array
+          description: The first, previous, next and last pages, where they exist.
+          items:
+            type: object
+            properties:
+              href:
+                type: string
+                example: "/users/invitations?offset=30&limit=30"
+              rel:
+                type: string
+                example: "next"
+    ResendResult:
+      type: object
+      properties:
+        invitation:
+          $ref: '#/components/schemas/Invitation'
+        inviteLink:
+          type: string
+          description: The invitation link, returned only when it was not delivered, because a later step failed or a user onboarding flow shares it by hand.
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: "INV-1001"
+        message:
+          $ref: '#/components/schemas/I18nMessage'
+        description:
+          $ref: '#/components/schemas/I18nMessage'
+    I18nMessage:
+      type: object
+      description: Internationalized message with translation key and default value.
+      required:
+        - key
+        - defaultValue
+      properties:
+        key:
+          type: string
+          description: Translation key for fetching localized message.
+        defaultValue:
+          type: string
+          description: Default message text.

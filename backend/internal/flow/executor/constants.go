@@ -35,6 +35,7 @@ const (
 	ExecutorNameHTTPRequest                  = executormeta.ExecutorNameHTTPRequest
 	ExecutorNameUserTypeResolver             = executormeta.ExecutorNameUserTypeResolver
 	ExecutorNameInviteExecutor               = executormeta.ExecutorNameInviteExecutor
+	ExecutorNameHandoffExecutor              = executormeta.ExecutorNameHandoffExecutor
 	ExecutorNameEmailExecutor                = executormeta.ExecutorNameEmailExecutor
 	ExecutorNameCredentialSetter             = executormeta.ExecutorNameCredentialSetter
 	ExecutorNameConsent                      = executormeta.ExecutorNameConsent
@@ -67,6 +68,8 @@ const (
 	ExecutorModeSend       = executormeta.ExecutorModeSend
 	ExecutorModeGenerate   = executormeta.ExecutorModeGenerate
 	ExecutorModeVerify     = executormeta.ExecutorModeVerify
+	ExecutorModeDecline    = executormeta.ExecutorModeDecline
+	ExecutorModeAccept     = executormeta.ExecutorModeAccept
 	ExecutorModeIdentify   = executormeta.ExecutorModeIdentify
 	ExecutorModeResolve    = executormeta.ExecutorModeResolve
 	ExecutorModeCheckState = executormeta.ExecutorModeCheckState
@@ -300,4 +303,10 @@ var nonSearchableInputs = []string{
 const (
 	contactMask               = "•••"
 	maskedMobileVisibleDigits = 2
+)
+
+// Query parameters of an invite link.
+const (
+	queryParamExecutionID  = "executionId"
+	queryParamInvitationID = "invitationId"
 )

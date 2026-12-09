@@ -73,9 +73,11 @@ const DEFAULT_LAYOUT = {
 };
 
 /**
- * Branching outcomes whose presence on a node's action drives the failure/incomplete output handles
+ * Branching outcomes whose presence on a node's action drives the failure/incomplete/resume/resend output handles
  */
-const BRANCHING_OUTCOME_KEYS = ['onFailure', 'onIncomplete'] as const;
+const BRANCHING_OUTCOME_KEYS = ['onFailure', 'onIncomplete', 'onResume', 'onResend'] as const;
+
+type BranchingOutcomeKey = (typeof BRANCHING_OUTCOME_KEYS)[number];
 
 /**
  * Shape of an executor definition read from the resource catalog
@@ -86,6 +88,8 @@ interface ExecutorDefinition {
       executor?: {name?: string; mode?: string};
       onFailure?: string;
       onIncomplete?: string;
+      onResume?: string;
+      onResend?: string;
     };
   };
 }
@@ -110,7 +114,7 @@ const EXECUTOR_DECLARED_OUTCOMES = new Map<string, string[]>(
 
     return [
       getExecutorKey(action?.executor?.name, action?.executor?.mode),
-      BRANCHING_OUTCOME_KEYS.filter((key: string) => action?.[key as 'onFailure' | 'onIncomplete'] !== undefined),
+      BRANCHING_OUTCOME_KEYS.filter((key: BranchingOutcomeKey) => action?.[key] !== undefined),
     ];
   }),
 );
@@ -134,7 +138,7 @@ function resolveBranchingOutcomes(apiNode: FlowNode): Record<string, string> {
     outcomes[key] = '';
   });
 
-  BRANCHING_OUTCOME_KEYS.forEach((key: 'onFailure' | 'onIncomplete') => {
+  BRANCHING_OUTCOME_KEYS.forEach((key: BranchingOutcomeKey) => {
     if (apiNode[key] !== undefined) {
       outcomes[key] = apiNode[key];
     }
@@ -583,6 +587,36 @@ function generateEdgesFromNodes(apiNodes: FlowNode[]): Edge[] {
           },
         });
       }
+    }
+
+    // Handle onResume for TASK_EXECUTION nodes: a later run starts there, this run never follows it
+    if (stepType === StepTypes.Execution && node.onResume && nodeIds.has(node.onResume)) {
+      edges.push({
+        id: `${node.id}-resume-to-${node.onResume}`,
+        source: node.id,
+        sourceHandle: `${node.id}${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`,
+        target: node.onResume,
+        type: 'smoothstep',
+        animated: false,
+        markerEnd: {
+          type: MarkerType.Arrow,
+        },
+      });
+    }
+
+    // Handle onResend for TASK_EXECUTION nodes: a resend replays the flow there, this run never follows it
+    if (stepType === StepTypes.Execution && node.onResend && nodeIds.has(node.onResend)) {
+      edges.push({
+        id: `${node.id}-resend-to-${node.onResend}`,
+        source: node.id,
+        sourceHandle: `${node.id}${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`,
+        target: node.onResend,
+        type: 'smoothstep',
+        animated: false,
+        markerEnd: {
+          type: MarkerType.Arrow,
+        },
+      });
     }
 
     // Handle DECISION/RULE node connections

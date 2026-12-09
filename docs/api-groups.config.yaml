@@ -91,6 +91,7 @@ fileGroupNames:
   registration.yaml: ~           # Passkeys (registration) claimed by Authentication
   resource.yaml: ~               # all tags claimed by Access Control
   role.yaml: ~                   # Roles claimed by Access Control
+  invitation.yaml: ~             # Invitations claimed by Identities
   session.yaml: ~                # Sessions claimed by Identities
   user.yaml: ~                   # all tags claimed by Identities
   openid4vci.yaml: Verifiable Credentials
@@ -110,6 +111,7 @@ explicitSubGroups:
       - Organization Units
       - Agents
       - Agent Types
+      - Invitations
       - Sessions
 
   # ── RBAC ─────────────────────────────────────────────────────────────────────

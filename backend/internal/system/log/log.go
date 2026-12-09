@@ -11,6 +11,7 @@ import (
 	stdlog "log"
 	"log/slog"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -165,9 +166,26 @@ type OutputOptions struct {
 
 // contextHandler decorates a slog.Handler to add the trace ID (correlation ID)
 // from the context to every log record, when present. The trace ID is set in
-// the request context by the CorrelationIDMiddleware.
+// the request context by the CorrelationIDMiddleware. It also adds the fields
+// WithContextFields put in the context.
 type contextHandler struct {
 	slog.Handler
+}
+
+// contextFieldsKey is the context key of the fields every log record written with the context carries.
+type contextFieldsKey struct{}
+
+// WithContextFields returns a context whose log records carry fields, in place of any it already carries under
+// the same keys.
+func WithContextFields(ctx context.Context, fields ...Field) context.Context {
+	existing, _ := ctx.Value(contextFieldsKey{}).([]Field)
+	merged := make([]Field, 0, len(existing)+len(fields))
+	for _, field := range existing {
+		if !slices.ContainsFunc(fields, func(f Field) bool { return f.Key == field.Key }) {
+			merged = append(merged, field)
+		}
+	}
+	return context.WithValue(ctx, contextFieldsKey{}, append(merged, fields...))
 }
 
 // Handle adds the trace ID from the context to the record before delegating
@@ -179,6 +197,11 @@ func (h *contextHandler) Handle(ctx context.Context, record slog.Record) error {
 	if ctx != nil {
 		if traceID, ok := ctx.Value(sysContext.TraceIDKey).(string); ok && traceID != "" {
 			record.AddAttrs(slog.String(LoggerKeyTraceID, traceID))
+		}
+		if fields, ok := ctx.Value(contextFieldsKey{}).([]Field); ok {
+			for _, field := range fields {
+				record.AddAttrs(slog.Any(field.Key, field.Value))
+			}
 		}
 	}
 	return h.Handler.Handle(ctx, record)

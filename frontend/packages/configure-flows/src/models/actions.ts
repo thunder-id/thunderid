@@ -14,6 +14,8 @@ export const ActionTypes = {
   Next: 'NEXT',
   Previous: 'PREVIOUS',
   Incomplete: 'INCOMPLETE',
+  Resume: 'RESUME',
+  Resend: 'RESEND',
   Executor: 'EXECUTOR',
 } as const;
 

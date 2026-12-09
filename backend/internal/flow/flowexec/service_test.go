@@ -2409,7 +2409,7 @@ func (s *ServiceTestSuite) TestExecute_NewFlow_IncompleteStoresContext() {
 	s.Nil(svcErr)
 	s.NotNil(flowStep)
 	s.Equal(providers.FlowStatusIncomplete, flowStep.Status)
-	s.WithinDuration(time.Now().Add(time.Duration(defaultAuthFlowExpiry)*time.Second), flowStep.ExpiresAt,
+	s.WithinDuration(time.Now().Add(time.Hour), flowStep.ExpiresAt,
 		time.Minute)
 	s.Equal(stored.ExpiryTime, flowStep.ExpiresAt)
 }
@@ -4304,20 +4304,6 @@ func (s *ServiceTestSuite) TestInitiateAndExecute_IgnoresConstantInitialInputs()
 	s.NotContains(capturedCtx.UserInputs, "locale")
 }
 
-// ----- firstPositiveExpiry -----
-
-func (s *ServiceTestSuite) TestFirstPositiveExpiry_PositiveVWins() {
-	s.Equal(int64(300), firstPositiveExpiry(300, 1800))
-}
-
-func (s *ServiceTestSuite) TestFirstPositiveExpiry_ZeroVFallsBack() {
-	s.Equal(int64(1800), firstPositiveExpiry(0, 1800))
-}
-
-func (s *ServiceTestSuite) TestFirstPositiveExpiry_NegativeVFallsBack() {
-	s.Equal(int64(1800), firstPositiveExpiry(-5, 1800))
-}
-
 // ----- resolveDefaultFlowHandle -----
 
 func (s *ServiceTestSuite) TestResolveDefaultFlowHandle_Authentication() {
@@ -4429,7 +4415,7 @@ func (s *ServiceTestSuite) TestGetFlowExpirySeconds_SignOutFallsBackToDefault() 
 	svc := &flowExecService{
 		serverConfigSvc: stubServerConfig{cfg: flowconfig.FlowSectionConfig{}}, cfg: testFlowExecCfg,
 	}
-	s.Equal(defaultSignOutFlowExpiry, svc.getFlowExpirySeconds(context.Background(), providers.FlowTypeSignOut))
+	s.Equal(int64(1800), svc.getFlowExpirySeconds(context.Background(), providers.FlowTypeSignOut))
 }
 
 // noopAuthnMgr returns an authentication-provider mock with no expectations, for tests that
@@ -5321,7 +5307,7 @@ func (s *ServiceTestSuite) TestExecute_StoresANewSelfFlowExecutionWithItsExpiry(
 
 func (s *ServiceTestSuite) TestGetFlowExpirySeconds_SelfFlow() {
 	service := &flowExecService{}
-	s.Equal(defaultSelfFlowExpiry, service.getFlowExpirySeconds(context.Background(),
+	s.Equal(int64(1800), service.getFlowExpirySeconds(context.Background(),
 		providers.FlowTypeSelf))
 
 	service.serverConfigSvc = stubServerConfig{cfg: flowconfig.FlowSectionConfig{
@@ -5984,11 +5970,291 @@ func (s *ServiceTestSuite) TestContinuationAuthority_AdminInitiatedFlowRefusedOn
 
 func (s *ServiceTestSuite) TestGetFlowExpirySeconds_AdminInitiatedFlow() {
 	service := &flowExecService{}
-	s.Equal(defaultAdminInitiatedFlowExpiry, service.getFlowExpirySeconds(context.Background(),
+	s.Equal(int64(21600), service.getFlowExpirySeconds(context.Background(),
 		providers.FlowTypeAdminInitiated))
 
 	service.serverConfigSvc = stubServerConfig{cfg: flowconfig.FlowSectionConfig{
 		AdminInitiatedFlow: flowconfig.FlowTypeConfig{ExpirySeconds: 600},
 	}}
 	s.Equal(int64(600), service.getFlowExpirySeconds(context.Background(), providers.FlowTypeAdminInitiated))
+}
+
+// handoffService returns a service for runs started from a handoff of flow-1, a flowType flow with the nodes
+// verify and send, with the flow provider, store and engine it uses.
+func (s *ServiceTestSuite) handoffService(flowType providers.FlowType) (*flowExecService, *FlowProviderMock,
+	*flowStoreInterfaceMock, *flowEngineInterfaceMock) {
+	_ = config.InitializeServerRuntime("/tmp/test-handoff", &config.Config{})
+	s.T().Cleanup(config.ResetServerRuntime)
+	factory, _ := core.Initialize(cache.Initialize(config.GetServerRuntime().Config.Cache, "test-deployment"))
+	graph := factory.CreateGraph("flow-1", flowType, 1)
+	for _, id := range []string{"verify", "send"} {
+		node, err := factory.CreateNode(id, string(common.NodeTypeTaskExecution), nil, false, false)
+		s.Require().NoError(err)
+		s.Require().NoError(graph.AddNode(node))
+	}
+	flowProvider := NewFlowProviderMock(s.T())
+	flowProvider.EXPECT().GetFlow(mock.Anything, "flow-1").
+		Return(&providers.CompleteFlowDefinition{ID: "flow-1", FlowType: flowType}, nil).Maybe()
+	graphBuilder := NewGraphBuilderInterfaceMock(s.T())
+	graphBuilder.EXPECT().GetGraph(mock.Anything, mock.Anything).Return(graph, nil).Maybe()
+	store := newFlowStoreInterfaceMock(s.T())
+	engine := newFlowEngineInterfaceMock(s.T())
+	engine.EXPECT().PauseAt(mock.Anything, mock.Anything).Return("ct-1", nil).Maybe()
+	crypto := cryptomock.NewRuntimeCryptoProviderMock(s.T())
+	crypto.EXPECT().Encrypt(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return([]byte("encrypted"), nil, nil).Maybe()
+	service := &flowExecService{flowStore: store, graphBuilder: graphBuilder, flowProvider: flowProvider,
+		flowEngine: engine, transactioner: &stubTransactioner{}, cryptoSvc: crypto, cfg: testFlowExecCfg}
+	return service, flowProvider, store, engine
+}
+
+// testHandoff returns a handoff of flow-1 that resumes at verify.
+func testHandoff(caller *common.HandoffCaller) *common.FlowHandoff {
+	return &common.FlowHandoff{ID: "handoff-1", FlowID: "flow-1", ResumeNodeID: "verify",
+		UserInputs: map[string]string{"email": "alex@example.com"}, RuntimeData: map[string]string{"ouId": "ou-2"},
+		SharedRuntimeData: map[string]string{"k": "v"}, Caller: caller}
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_SeedsTheRunAtTheNode() {
+	service, _, _, _ := s.handoffService(providers.FlowTypeInvitation)
+	handoff := testHandoff(nil)
+
+	engineCtx, _, svcErr := service.startFromHandoff(context.Background(), handoff, "verify", false, log.GetLogger())
+
+	s.Require().Nil(svcErr)
+	s.NotEmpty(engineCtx.ExecutionID)
+	s.Equal("verify", engineCtx.CurrentNode.GetID())
+	s.True(engineCtx.Verbose, "a run started from a handoff is verbose, since it cannot be asked for later")
+	s.Equal(map[string]string{"email": "alex@example.com"}, engineCtx.UserInputs)
+	s.Equal("ou-2", engineCtx.RuntimeData["ouId"])
+	s.Equal(map[string]string{"k": "v", common.RuntimeKeyHandoffID: "handoff-1",
+		common.RuntimeKeyHandoffReplay: "false"}, engineCtx.sharedRuntimeData)
+	s.Equal(map[string]string{"email": "alex@example.com"}, handoff.UserInputs, "the handoff is not changed")
+	engineCtx.RuntimeData["ouId"] = "ou-3"
+	s.Equal("ou-2", handoff.RuntimeData["ouId"], "the handoff is not changed")
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_KeepsTheRunThatHandedOff() {
+	service, _, _, _ := s.handoffService(providers.FlowTypeInvitation)
+	handoff := testHandoff(nil)
+	handoff.ExecutionID = "exec-admin"
+
+	engineCtx, _, svcErr := service.startFromHandoff(context.Background(), handoff, "verify", false, log.GetLogger())
+
+	s.Require().Nil(svcErr)
+	origin, _ := engineCtx.getSharedRuntimeData(common.RuntimeKeyOriginExecutionID)
+	s.Equal("exec-admin", origin, "later requests of the run log it too")
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_MarksOnlyAReplay() {
+	service, _, _, _ := s.handoffService(providers.FlowTypeInvitation)
+	handoff := testHandoff(nil)
+	handoff.SharedRuntimeData[common.RuntimeKeyHandoffReplay] = "true"
+
+	replayed, _, svcErr := service.startFromHandoff(context.Background(), handoff, "send", true, log.GetLogger())
+	s.Require().Nil(svcErr)
+	s.Equal("true", replayed.sharedRuntimeData[common.RuntimeKeyHandoffReplay])
+
+	resumed, _, svcErr := service.startFromHandoff(context.Background(), handoff, "verify", false, log.GetLogger())
+	s.Require().Nil(svcErr)
+	s.Equal("false", resumed.sharedRuntimeData[common.RuntimeKeyHandoffReplay],
+		"a value the handoff carries does not mark a resumed run")
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_PausesAResumedRunAtTheNode() {
+	service, _, _, engine := s.handoffService(providers.FlowTypeInvitation)
+
+	_, _, svcErr := service.startFromHandoff(context.Background(), testHandoff(nil), "send", true, log.GetLogger())
+	s.Require().Nil(svcErr)
+	engine.AssertNotCalled(s.T(), "PauseAt", mock.Anything, mock.Anything)
+
+	_, _, svcErr = service.startFromHandoff(context.Background(), testHandoff(nil), "verify", false, log.GetLogger())
+	s.Require().Nil(svcErr)
+	engine.AssertCalled(s.T(), "PauseAt", mock.Anything, mock.MatchedBy(func(node core.NodeInterface) bool {
+		return node.GetID() == "verify"
+	}))
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_ANodeThatCannotRunIsAServerError() {
+	service, _, _, _ := s.handoffService(providers.FlowTypeInvitation)
+	engine := newFlowEngineInterfaceMock(s.T())
+	engine.EXPECT().PauseAt(mock.Anything, mock.Anything).Return("", &tidcommon.InternalServerError).Once()
+	service.flowEngine = engine
+
+	_, _, svcErr := service.startFromHandoff(context.Background(), testHandoff(nil), "verify", false, log.GetLogger())
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_ActsForTheRecordedCaller() {
+	security.InitControlPlanePermissions("")
+	service, _, _, _ := s.handoffService(providers.FlowTypeUserOnboarding)
+	permissions := permissionprovidermock.NewPermissionProviderMock(s.T())
+	permissions.EXPECT().GetEntityPermissions(mock.Anything, "admin-1").
+		Return(security.PermissionSet{"rs-1": {"system:user:create"}}, nil).Once()
+	service.permissionProvider = permissions
+
+	engineCtx, _, svcErr := service.startFromHandoff(security.WithRuntimeContext(context.Background()),
+		testHandoff(&common.HandoffCaller{Subject: "admin-1", OUID: "ou-1",
+			Permissions: []string{"system:user:create", "system:group:view"}}), "verify", false, log.GetLogger())
+
+	s.Require().Nil(svcErr)
+	s.True(security.IsRecordedCaller(engineCtx.Context))
+	s.Equal("admin-1", security.GetSubject(engineCtx.Context))
+	s.Equal([]string{"system:user:create"}, security.GetPermissions(engineCtx.Context), "only what is held now")
+	s.Equal(&flowAuthority{Subject: "admin-1", OUID: "ou-1", Permissions: []string{"system:user:create"}},
+		engineCtx.authority, "the run records the caller for its later steps")
+}
+
+func (s *ServiceTestSuite) TestStartFromHandoff_Refusals() {
+	for _, tc := range []struct {
+		name     string
+		flowType providers.FlowType
+		handoff  func() *common.FlowHandoff
+		nodeID   string
+		prepare  func(*flowExecService, *FlowProviderMock)
+		code     string
+	}{
+		{name: "no flow", flowType: providers.FlowTypeInvitation, nodeID: "verify",
+			handoff: func() *common.FlowHandoff { h := testHandoff(nil); h.FlowID = ""; return h },
+			code:    ErrorInvalidFlowInitContext.Code},
+		{name: "no node", flowType: providers.FlowTypeInvitation,
+			handoff: func() *common.FlowHandoff { return testHandoff(nil) }, code: ErrorInvalidFlowInitContext.Code},
+		{name: "a flow deleted since", flowType: providers.FlowTypeInvitation, nodeID: "verify",
+			handoff: func() *common.FlowHandoff { h := testHandoff(nil); h.FlowID = "flow-gone"; return h },
+			prepare: func(_ *flowExecService, provider *FlowProviderMock) {
+				provider.EXPECT().GetFlow(mock.Anything, "flow-gone").
+					Return(nil, &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "FMS-1001"}).Once()
+			},
+			code: ErrorHandoffNotResumable.Code},
+		{name: "a node the flow no longer has", flowType: providers.FlowTypeInvitation, nodeID: "removed",
+			handoff: func() *common.FlowHandoff { return testHandoff(nil) }, code: ErrorHandoffNotResumable.Code},
+		{name: "an onboarding flow with no recorded caller", flowType: providers.FlowTypeUserOnboarding,
+			nodeID: "verify", handoff: func() *common.FlowHandoff { return testHandoff(nil) },
+			prepare: func(service *flowExecService, _ *FlowProviderMock) {
+				service.permissionProvider = permissionprovidermock.NewPermissionProviderMock(s.T())
+			},
+			code: ErrorHandoffNotResumable.Code},
+	} {
+		s.Run(tc.name, func() {
+			service, provider, _, _ := s.handoffService(tc.flowType)
+			if tc.prepare != nil {
+				tc.prepare(service, provider)
+			}
+
+			_, _, svcErr := service.startFromHandoff(context.Background(), tc.handoff(), tc.nodeID, false,
+				log.GetLogger())
+
+			s.Require().NotNil(svcErr)
+			s.Equal(tc.code, svcErr.Code)
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestResumeHandoff_StoresTheRunWithoutExecutingIt() {
+	service, _, store, engine := s.handoffService(providers.FlowTypeInvitation)
+	var stored FlowContextDB
+	store.EXPECT().StoreFlowContext(mock.Anything, mock.Anything, mock.Anything).
+		Run(func(_ context.Context, ctx FlowContextDB, _ int64) { stored = ctx }).Return(nil).Once()
+
+	executionID, challengeToken, svcErr := service.ResumeHandoff(context.Background(), testHandoff(nil))
+
+	s.Require().Nil(svcErr)
+	s.NotEmpty(executionID)
+	s.Equal("ct-1", challengeToken, "the first request carries the token of the pause")
+	s.Equal(executionID, stored.ExecutionID)
+	engine.AssertNotCalled(s.T(), "Execute", mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestResumeHandoff_AStoreFailureIsAServerError() {
+	service, _, store, _ := s.handoffService(providers.FlowTypeInvitation)
+	store.EXPECT().StoreFlowContext(mock.Anything, mock.Anything, mock.Anything).Return(errors.New("down")).Once()
+
+	_, _, svcErr := service.ResumeHandoff(context.Background(), testHandoff(nil))
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
+func (s *ServiceTestSuite) TestReplayHandoff_RunsFromTheNodeToTheEnd() {
+	refusal := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "INV-1001"}
+	for _, tc := range []struct {
+		name string
+		step FlowStep
+		data map[string]string
+		code string
+	}{
+		{name: "completes", step: FlowStep{Status: providers.FlowStatusComplete,
+			Data: FlowData{AdditionalData: map[string]string{"inviteLink": "https://gate/invite"}}},
+			data: map[string]string{"inviteLink": "https://gate/invite"}},
+		{name: "a step refuses", step: FlowStep{Status: providers.FlowStatusError, Error: refusal,
+			Data: FlowData{AdditionalData: map[string]string{"inviteLink": "https://gate/invite"}}},
+			data: map[string]string{"inviteLink": "https://gate/invite"}, code: refusal.Code},
+		{name: "a failure with no error", step: FlowStep{Status: providers.FlowStatusError},
+			code: tidcommon.InternalServerError.Code},
+		{name: "pauses", step: FlowStep{Status: providers.FlowStatusIncomplete,
+			Data: FlowData{AdditionalData: map[string]string{"inviteLink": "https://gate/invite"}}},
+			code: ErrorHandoffReplayPaused.Code},
+	} {
+		s.Run(tc.name, func() {
+			service, _, store, engine := s.handoffService(providers.FlowTypeInvitation)
+			engine.EXPECT().Execute(mock.MatchedBy(func(ctx *EngineContext) bool {
+				return ctx.CurrentNode.GetID() == "send"
+			})).Return(tc.step, nil).Once()
+
+			data, svcErr := service.ReplayHandoff(context.Background(), testHandoff(nil), "send")
+
+			store.AssertNotCalled(s.T(), "StoreFlowContext", mock.Anything, mock.Anything, mock.Anything)
+			if tc.code == "" {
+				s.Require().Nil(svcErr)
+				s.Equal(tc.data, data)
+				return
+			}
+			s.Require().NotNil(svcErr)
+			s.Equal(tc.code, svcErr.Code)
+			s.Equal(tc.data, data, "an ended run's data is kept, such as a link it shows; a paused run's is not")
+			if tc.code == ErrorHandoffReplayPaused.Code {
+				s.Equal(tidcommon.ClientErrorType, svcErr.Type, "a pause is the flow's answer, not a server failure")
+			}
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestReplayHandoff_ActsForTheCaller() {
+	service, _, _, engine := s.handoffService(providers.FlowTypeUserOnboarding)
+	ctx := security.WithSecurityContextTest(context.Background(),
+		security.NewSecurityContextForTest("admin-2", "ou-1", "", []string{"system:user"}, nil))
+	engine.EXPECT().Execute(mock.MatchedBy(func(engineCtx *EngineContext) bool {
+		return security.GetSubject(engineCtx.Context) == "admin-2" && !security.IsRecordedCaller(engineCtx.Context)
+	})).Return(FlowStep{Status: providers.FlowStatusComplete}, nil).Once()
+
+	_, svcErr := service.ReplayHandoff(ctx, testHandoff(&common.HandoffCaller{Subject: "admin-1", OUID: "ou-1",
+		Permissions: []string{"system:user"}}), "send")
+
+	s.Nil(svcErr, "the recorded caller is not checked: the resend's caller is the one who sends")
+}
+
+func (s *ServiceTestSuite) TestReplayHandoff_AFlowThatActsForNoCallerRunsAsTheRuntime() {
+	service, _, _, engine := s.handoffService(providers.FlowTypeSelf)
+	ctx := security.WithSecurityContextTest(context.Background(),
+		security.NewSecurityContextForTest("admin-2", "ou-1", "", []string{"system:user"}, nil))
+	engine.EXPECT().Execute(mock.MatchedBy(func(engineCtx *EngineContext) bool {
+		return security.IsRuntimeContext(engineCtx.Context)
+	})).Return(FlowStep{Status: providers.FlowStatusComplete}, nil).Once()
+
+	_, svcErr := service.ReplayHandoff(ctx, testHandoff(nil), "send")
+
+	s.Nil(svcErr)
+}
+
+func (s *ServiceTestSuite) TestAbortExecution_RemovesTheRun() {
+	service, _, store, _ := s.handoffService(providers.FlowTypeInvitation)
+	store.EXPECT().DeleteFlowContext(mock.Anything, "exec-1").Return(nil).Once()
+	store.EXPECT().DeleteFlowContext(mock.Anything, "exec-2").Return(errors.New("down")).Once()
+
+	s.Nil(service.AbortExecution(context.Background(), "exec-1"))
+	svcErr := service.AbortExecution(context.Background(), "exec-2")
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }

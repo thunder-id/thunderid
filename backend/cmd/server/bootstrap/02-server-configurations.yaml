@@ -14,6 +14,8 @@ value:
   userOnboardingFlow:
     defaultHandle: default-flow
     expirySeconds: 86400
+  invitation:
+    retentionSeconds: 2592000
   selfFlow:
     expirySeconds: 1800
   adminInitiatedFlow:

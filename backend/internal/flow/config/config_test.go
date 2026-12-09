@@ -10,6 +10,7 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
@@ -161,4 +162,22 @@ func (s *FlowConfigTestSuite) TestReadFlowSectionConfig() {
 
 func (s *FlowConfigTestSuite) TestReadFlowSectionConfig_NilReader() {
 	s.Equal(FlowSectionConfig{}, ReadFlowSectionConfig(context.Background(), nil))
+}
+
+func (s *FlowConfigTestSuite) TestExpirySeconds_UsesTheSettingOfTheFlowsType() {
+	cfg := FlowSectionConfig{
+		UserOnboardingFlow: FlowTypeConfig{ExpirySeconds: 600},
+		SelfFlow:           FlowTypeConfig{ExpirySeconds: 120},
+	}
+	s.Equal(int64(600), cfg.ExpirySeconds(providers.FlowTypeUserOnboarding))
+	s.Equal(int64(600), cfg.ExpirySeconds(providers.FlowTypeInvitation))
+	s.Equal(int64(120), cfg.ExpirySeconds(providers.FlowTypeSelf))
+}
+
+func (s *FlowConfigTestSuite) TestExpirySeconds_FallsBackToTheBuiltInDefault() {
+	cfg := FlowSectionConfig{SelfFlow: FlowTypeConfig{ExpirySeconds: -5}}
+	s.Equal(int64(1800), cfg.ExpirySeconds(providers.FlowTypeSelf))
+	s.Equal(int64(86400), cfg.ExpirySeconds(providers.FlowTypeInvitation))
+	s.Equal(int64(21600), cfg.ExpirySeconds(providers.FlowTypeAdminInitiated))
+	s.Equal(int64(3600), cfg.ExpirySeconds(providers.FlowType("UNKNOWN")))
 }

@@ -41,6 +41,14 @@ const UserQueryKeys = {
    * Key for a single user type query.
    */
   USER_TYPE: 'userType',
+  /**
+   * Base key for invitation list queries.
+   */
+  INVITATIONS: 'invitations',
+  /**
+   * Key for an organization unit's handle, shown in the invitation list.
+   */
+  OU_HANDLE: 'user-ou-handle',
 } as const;
 
 export default UserQueryKeys;

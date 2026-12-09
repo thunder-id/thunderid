@@ -6,6 +6,7 @@ package flowexecmock
 
 import (
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/flow/flowexec"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -104,6 +105,74 @@ func (_c *flowEngineInterfaceMock_Execute_Call) Return(flowStep flowexec.FlowSte
 }
 
 func (_c *flowEngineInterfaceMock_Execute_Call) RunAndReturn(run func(ctx *flowexec.EngineContext) (flowexec.FlowStep, *common.ServiceError)) *flowEngineInterfaceMock_Execute_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// PauseAt provides a mock function for the type flowEngineInterfaceMock
+func (_mock *flowEngineInterfaceMock) PauseAt(ctx *flowexec.EngineContext, node core.NodeInterface) (string, *common.ServiceError) {
+	ret := _mock.Called(ctx, node)
+
+	if len(ret) == 0 {
+		panic("no return value specified for PauseAt")
+	}
+
+	var r0 string
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(*flowexec.EngineContext, core.NodeInterface) (string, *common.ServiceError)); ok {
+		return returnFunc(ctx, node)
+	}
+	if returnFunc, ok := ret.Get(0).(func(*flowexec.EngineContext, core.NodeInterface) string); ok {
+		r0 = returnFunc(ctx, node)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(*flowexec.EngineContext, core.NodeInterface) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, node)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// flowEngineInterfaceMock_PauseAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'PauseAt'
+type flowEngineInterfaceMock_PauseAt_Call struct {
+	*mock.Call
+}
+
+// PauseAt is a helper method to define mock.On call
+//   - ctx *flowexec.EngineContext
+//   - node core.NodeInterface
+func (_e *flowEngineInterfaceMock_Expecter) PauseAt(ctx any, node any) *flowEngineInterfaceMock_PauseAt_Call {
+	return &flowEngineInterfaceMock_PauseAt_Call{Call: _e.mock.On("PauseAt", ctx, node)}
+}
+
+func (_c *flowEngineInterfaceMock_PauseAt_Call) Run(run func(ctx *flowexec.EngineContext, node core.NodeInterface)) *flowEngineInterfaceMock_PauseAt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 *flowexec.EngineContext
+		if args[0] != nil {
+			arg0 = args[0].(*flowexec.EngineContext)
+		}
+		var arg1 core.NodeInterface
+		if args[1] != nil {
+			arg1 = args[1].(core.NodeInterface)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *flowEngineInterfaceMock_PauseAt_Call) Return(s string, serviceError *common.ServiceError) *flowEngineInterfaceMock_PauseAt_Call {
+	_c.Call.Return(s, serviceError)
+	return _c
+}
+
+func (_c *flowEngineInterfaceMock_PauseAt_Call) RunAndReturn(run func(ctx *flowexec.EngineContext, node core.NodeInterface) (string, *common.ServiceError)) *flowEngineInterfaceMock_PauseAt_Call {
 	_c.Call.Return(run)
 	return _c
 }

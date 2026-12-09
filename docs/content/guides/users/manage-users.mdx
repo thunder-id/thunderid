@@ -51,6 +51,27 @@ If the email service is unavailable, <ProductName /> still provides a copyable i
 The attributes available during onboarding depend on the selected user type. See [User Type Reference](../user-type-reference) to understand the defaults, or [User Types](../user-types) to create your own.
 :::
 
+### Manage Invitations
+
+An invitation is kept as a record from when it is sent until its retention period after it closes (on PostgreSQL, whose cleanup procedure removes it then), when the flow that sends it has a **Handoff** step after the step that sends the link (see [Executors](../flows/advanced-configurations.mdx)). The default onboarding flow of a new deployment has one, and so does the Console's invitation flow template. A deployment upgraded from an earlier version keeps its flows; until you change them, their invitations work as before but are not listed. To change a flow, compare it with the default onboarding flow of the release: the screens that follow **Generate Invite** lead to a **Handoff** step, whose `onResume` names **Verify Invite** and whose `onResend` names the step that sends the link, and which ends the administrator's run. Add **Accept Invite** after the step that provisions the user, or the invitation stays pending after the invitee joins, and **Decline Invite** on the path where the invitee declines, if the flow has one. Before you add it, create the `FLOW_HANDOFF` table and its indexes in the runtime persistent database, from the release's `dbscripts/runtime_persistent` script for your database. On PostgreSQL, also apply the release's `postgres-cleanup.sql` from the same folder again, so closed invitations are removed after their retention period. To see the records, navigate to **Users** and select the **Invitations** tab. Each row shows who was invited, or **Shared link** for a link with no contact, the organization unit, who sent it, its status, when it was sent and how often it was resent, and when it expires. You see the invitations into the organization units you can list users in. An invitation sent before its flow chose an organization unit has none, and only an administrator who can list users in every unit sees it.
+
+| Status | Meaning |
+|---|---|
+| **Pending** | Sent and within its validity. The invitee can accept it. |
+| **Expired** | Its validity passed without acceptance. You can still resend or revoke it. When the row says **Replaced by a newer invitation**, a later invitation to the same contact closed it, and it can no longer be changed. |
+| **Accepted** | The invitee completed the flow. |
+| **Declined** | The invitee declined it. |
+| **Revoked** | An administrator withdrew it. |
+
+Administrators who can create users can act on a pending or expired invitation:
+
+- **Resend**: sends a new link and restarts the validity, which is the expiry of the flow that sent it (`flow.userOnboardingFlow.expirySeconds` for onboarding and invitation flows). The link sent before no longer opens, so a resend also stops a link that was forwarded or reached the wrong mailbox. An invitee who already opened the old link can carry on. You can resend an invitation at most once a minute. When the flow reports that the link was not sent, for example because no email sender is set, the dialog shows it so you can share it yourself. An invitation sent with **Get Invite Link** is not emailed: a resend restarts its validity and shows the new link. When sending fails with a server error, for example because the mail server cannot be reached, the resend fails and the link sent before no longer opens; resend again, or revoke the invitation and send a new one with **Get Invite Link** to share the link yourself.
+- **Revoke**: the link stops working at once, and an invitee part way through cannot continue. You cannot undo a revoke; to invite the person again, send a new invitation. The invitation stays in the list as revoked until its retention period ends.
+
+Filter the list by **Status** or **Organization unit**, or search for an email address or mobile number by its start. To see the invitations into one unit only, you can also open the unit under **Organization Units**: its **Users** tab lists the unit's invitations below its users. Neither view includes invitations into child units. Through the API, the same filters are terms of the `filter` parameter, for example `filter=ouId eq "<unit-id>" and status eq "PENDING"` or `filter=contact.value sw "alex@"`. Each invitation's `properties` say which kind of flow sent it (`flowType`), who started that flow (`invitedById`, `invitedByType`) and, once accepted, which account joined (`acceptedUserId`).
+
+A resend needs the flow that sent the invitation. When that flow was deleted, the resend is refused with `INV-1009` and the link is refused too. When the flow was changed so that the step its **Handoff** step names in `onResend` is gone, or so that the resend stops at a screen that waits for input, the resend is refused; when the step the invitee starts at is gone, the link is refused. Send a new invitation instead. Invitations sent before the server's encryption key changed can no longer be opened or resent; revoke them and send new ones. To manage invitations through the API, see the [Invitations API](../../apis.mdx#tag/invitations).
+
 ## Update a User
 
 1. Open the user from the **Users** list.

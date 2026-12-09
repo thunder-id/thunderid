@@ -2207,7 +2207,7 @@ components:
             - $ref: '#/components/schemas/FlowReference'
         onSuccess:
           type: string
-          description: Next node ID on successful execution (START, TASK_EXECUTION, CALL, and VARIABLES nodes)
+          description: Next node ID on successful execution (START, TASK_EXECUTION, CALL, and VARIABLES nodes). Not allowed on a HandoffExecutor node, which ends its run.
           example: node_003
         onFailure:
           type: string
@@ -2219,6 +2219,21 @@ components:
             For TASK_EXECUTION nodes: ID of the PROMPT node to transition to when user input
             is required to complete the task.
           example: node_003
+        onResume:
+          type: string
+          description: |
+            For HandoffExecutor TASK_EXECUTION nodes (required there, not allowed elsewhere): ID of
+            the TASK_EXECUTION or PROMPT node a later run of the flow starts at, such as the
+            invitee's run of an invitation. Never followed in the run that executes the node.
+          example: node_008
+        onResend:
+          type: string
+          description: |
+            For HandoffExecutor TASK_EXECUTION nodes (optional, not allowed elsewhere): ID of the
+            TASK_EXECUTION node a resend runs the flow again from, such as the Generate Invite step,
+            which gives the invitation a new link. The resend runs from there to the end of the flow.
+            Never followed in the run that executes the node.
+          example: node_006
         next:
           type: string
           description: |

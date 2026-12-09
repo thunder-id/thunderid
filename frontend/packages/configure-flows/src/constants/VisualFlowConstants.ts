@@ -39,6 +39,10 @@ class VisualFlowConstants {
 
   public static readonly FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX: string = `_${ActionTypes.Incomplete}`;
 
+  public static readonly FLOW_BUILDER_RESUME_HANDLE_SUFFIX: string = `_${ActionTypes.Resume}`;
+
+  public static readonly FLOW_BUILDER_RESEND_HANDLE_SUFFIX: string = `_${ActionTypes.Resend}`;
+
   // Rendered size of the circular executor chip in compact (non-verbose) mode.
   // Must match the dimensions in ExecutionCompact.tsx; used to feed the
   // auto-layout engine the post-toggle node size before it is measured.

@@ -14,6 +14,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/log"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // Config holds configuration values required by flow services.
@@ -49,6 +50,12 @@ type FlowTypeConfig struct {
 	ExpirySeconds int64  `json:"expirySeconds,omitempty"`
 }
 
+// InvitationConfig holds how long a closed invitation is kept before it may be purged. A zero value falls back to
+// the built-in default. An invitation stays valid for its flow type's ExpirySeconds after it is sent.
+type InvitationConfig struct {
+	RetentionSeconds int64 `json:"retentionSeconds,omitempty"`
+}
+
 // FlowSectionConfig is the value of the server-config "flow" section. It carries per-type default
 // handles and context TTLs. A zero ExpirySeconds falls back to the built-in default for that type.
 // The lifecycle entries name the suspend, unsuspend and unlock administration flows. Applications
@@ -79,6 +86,8 @@ type FlowSectionConfig struct {
 	AgentUnsuspendFlow       FlowTypeConfig `json:"agentUnsuspendFlow"`
 	ApplicationSuspendFlow   FlowTypeConfig `json:"applicationSuspendFlow"`
 	ApplicationUnsuspendFlow FlowTypeConfig `json:"applicationUnsuspendFlow"`
+
+	Invitation InvitationConfig `json:"invitation"`
 }
 
 // FromServerRuntime builds flow configuration from the global server runtime.
@@ -136,4 +145,35 @@ func ReadFlowSectionConfig(ctx context.Context, reader ServerConfigReader) FlowS
 	}
 
 	return cfg
+}
+
+// ExpirySeconds returns how long a paused flow of flowType lives: the section's value for the type, else the
+// built-in default.
+func (c FlowSectionConfig) ExpirySeconds(flowType providers.FlowType) int64 {
+	switch flowType {
+	case providers.FlowTypeAuthentication:
+		return firstPositiveExpiry(c.AuthFlow.ExpirySeconds, defaultAuthFlowExpiry)
+	case providers.FlowTypeRegistration:
+		return firstPositiveExpiry(c.RegistrationFlow.ExpirySeconds, defaultRegistrationFlowExpiry)
+	case providers.FlowTypeUserOnboarding, providers.FlowTypeInvitation:
+		return firstPositiveExpiry(c.UserOnboardingFlow.ExpirySeconds, defaultUserOnboardingFlowExpiry)
+	case providers.FlowTypeSelf:
+		return firstPositiveExpiry(c.SelfFlow.ExpirySeconds, defaultSelfFlowExpiry)
+	case providers.FlowTypeAdminInitiated:
+		return firstPositiveExpiry(c.AdminInitiatedFlow.ExpirySeconds, defaultAdminInitiatedFlowExpiry)
+	case providers.FlowTypeRecovery:
+		return firstPositiveExpiry(c.RecoveryFlow.ExpirySeconds, defaultRecoveryFlowExpiry)
+	case providers.FlowTypeSignOut:
+		return firstPositiveExpiry(c.SignOutFlow.ExpirySeconds, defaultSignOutFlowExpiry)
+	default:
+		return defaultAuthFlowExpiry
+	}
+}
+
+// firstPositiveExpiry returns the first positive value between v and fallback, or fallback if v is non-positive.
+func firstPositiveExpiry(v, fallback int64) int64 {
+	if v > 0 {
+		return v
+	}
+	return fallback
 }

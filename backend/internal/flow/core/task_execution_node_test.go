@@ -813,6 +813,31 @@ func (s *TaskExecutionNodeTestSuite) TestOnIncomplete() {
 	s.Equal("another-prompt-node", execNode.GetOnIncomplete())
 }
 
+func (s *TaskExecutionNodeTestSuite) TestOnResume() {
+	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+	execNode, ok := node.(ExecutorBackedNodeInterface)
+	s.True(ok)
+
+	s.Empty(execNode.GetOnResume())
+
+	execNode.SetOnResume("verify")
+	s.Equal("verify", execNode.GetOnResume())
+}
+
+func (s *TaskExecutionNodeTestSuite) TestOnResendAndHandsOff() {
+	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)
+	execNode, ok := node.(ExecutorBackedNodeInterface)
+	s.True(ok)
+
+	s.Empty(execNode.GetOnResend())
+	s.False(execNode.HandsOff())
+
+	execNode.SetOnResend("send")
+	execNode.SetHandsOff(true)
+	s.Equal("send", execNode.GetOnResend())
+	s.True(execNode.HandsOff())
+}
+
 func (s *TaskExecutionNodeTestSuite) TestExecuteIncompleteWithOnIncompleteHandler() {
 	mockExec := NewExecutorInterfaceMock(s.T())
 	node := newTaskExecutionNode("task-1", map[string]interface{}{}, false, false)

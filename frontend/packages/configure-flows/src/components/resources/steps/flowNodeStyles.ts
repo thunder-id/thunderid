@@ -7,11 +7,13 @@ import type {ComponentType} from 'react';
 /**
  * Outcome a source handle stands for. Each maps onto a palette color below.
  */
-export type OutcomeHandleKind = 'success' | 'failure' | 'incomplete';
+export type OutcomeHandleKind = 'success' | 'failure' | 'incomplete' | 'resume' | 'resend';
 
-const OUTCOME_COLORS: Record<OutcomeHandleKind, 'success' | 'error' | 'warning'> = {
+const OUTCOME_COLORS: Record<OutcomeHandleKind, 'success' | 'error' | 'warning' | 'info' | 'secondary'> = {
   failure: 'error',
   incomplete: 'warning',
+  resend: 'secondary',
+  resume: 'info',
   success: 'success',
 };
 
@@ -113,6 +115,10 @@ const OutcomeHandleWrapper: ComponentType<BoxProps & OutcomeHandleWrapperProps> 
   ...(kind === 'success' && {right: -6, top: '50%', transform: 'translateY(-50%)'}),
   ...(kind === 'failure' && {bottom: -6, left: '50%', transform: 'translateX(-50%)'}),
   ...(kind === 'incomplete' && {left: '50%', top: -6, transform: 'translateX(-50%)'}),
+  // Off center so it never sits on an incomplete handle.
+  ...(kind === 'resume' && {left: '75%', top: -6, transform: 'translateX(-50%)'}),
+  // Off center so it never sits on a failure handle.
+  ...(kind === 'resend' && {bottom: -6, left: '75%', transform: 'translateX(-50%)'}),
   // The class is doubled so these win over the canvas-wide `.react-flow__handle`
   // sizing rule in DecoratedVisualFlow without reaching for `!important`.
   '& .react-flow__handle.react-flow__handle': {

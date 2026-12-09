@@ -488,3 +488,33 @@ var ErrorFlowRestartRequired = tidcommon.ServiceError{
 		DefaultValue: "This flow was started by an earlier server version. Start the flow again",
 	},
 }
+
+// ErrorHandoffNotResumable is returned when a run cannot start from a handoff, because the flow or the node to
+// start at is gone, or the flow cannot act for the caller the handoff recorded.
+var ErrorHandoffNotResumable = tidcommon.ServiceError{
+	Code: "FES-1034",
+	Type: tidcommon.ClientErrorType,
+	Error: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.handoff_not_resumable",
+		DefaultValue: "Flow cannot be resumed",
+	},
+	ErrorDescription: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.handoff_not_resumable_description",
+		DefaultValue: "The flow that handed off, its step to start at, or the caller it acts for is gone",
+	},
+}
+
+// ErrorHandoffReplayPaused is returned when a replayed handoff pauses for input before its end, such as when a step
+// refuses and the flow goes back to a prompt. A replay has no one to continue it.
+var ErrorHandoffReplayPaused = tidcommon.ServiceError{
+	Code: "FES-1035",
+	Type: tidcommon.ClientErrorType,
+	Error: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.handoff_replay_paused",
+		DefaultValue: "Flow cannot be run again",
+	},
+	ErrorDescription: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.handoff_replay_paused_description",
+		DefaultValue: "The flow stopped for input before its end, so it cannot run again without a user",
+	},
+}

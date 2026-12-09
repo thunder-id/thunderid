@@ -37,6 +37,7 @@ const maxCallDepth = 10
 // flowEngineInterface defines the interface for the flow engine.
 type flowEngineInterface interface {
 	Execute(ctx *EngineContext) (FlowStep, *tidcommon.ServiceError)
+	PauseAt(ctx *EngineContext, node core.NodeInterface) (string, *tidcommon.ServiceError)
 }
 
 // variableValueProvider supplies the values the variables of a flow hold for an organization unit it was shared with,
@@ -81,6 +82,8 @@ func newFlowEngine(
 
 // Execute executes a step in the flow
 func (fe *flowEngine) Execute(ctx *EngineContext) (FlowStep, *tidcommon.ServiceError) {
+	origin, _ := ctx.getSharedRuntimeData(common.RuntimeKeyOriginExecutionID)
+	withOriginLogs(ctx, origin)
 	flowStep, svcErr := fe.executeRequest(ctx)
 	if svcErr == nil && flowStep.Status != providers.FlowStatusComplete {
 		requested := fe.pausedStepInputs(ctx, &flowStep)
@@ -88,6 +91,28 @@ func (fe *flowEngine) Execute(ctx *EngineContext) (FlowStep, *tidcommon.ServiceE
 		fe.recordRequestedInputs(ctx, &flowStep, requested)
 	}
 	return flowStep, svcErr
+}
+
+// PauseAt places a run that has not executed at node, as a pause there would: the next request may carry only the
+// inputs of node and of the flow's interceptors, and must carry the challenge token it returns.
+func (fe *flowEngine) PauseAt(ctx *EngineContext, node core.NodeInterface) (string, *tidcommon.ServiceError) {
+	if svcErr := fe.setNodeExecutor(ctx.Context, node, fe.logger); svcErr != nil {
+		return "", svcErr
+	}
+	ctx.CurrentNode = node
+	flowStep := FlowStep{ExecutionID: ctx.ExecutionID, Status: providers.FlowStatusIncomplete}
+	requested := make(map[string]struct{})
+	addInputs(requested, fe.nodeOwnInputs(node))
+	fe.recordRequestedInputs(ctx, &flowStep, requested)
+	if _, svcErr := fe.runInterceptors(providers.InterceptorModePostRequest, ctx, nil, &flowStep); svcErr != nil {
+		return "", svcErr
+	}
+	if flowStep.Status == providers.FlowStatusError {
+		fe.logger.Error(ctx.Context, "An interceptor refused to pause a run",
+			log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
+		return "", &tidcommon.InternalServerError
+	}
+	return flowStep.ChallengeToken, nil
 }
 
 // executeRequest runs the flow from the current node until it needs the user, ends, or fails.
@@ -247,6 +272,10 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 		Application:       ctx.Application,
 		AuthUser:          ctx.AuthUser,
 		ExecutionHistory:  ctx.ExecutionHistory,
+	}
+	// A called flow's nodes cannot be started at by a later run, so they get no flow ID.
+	if ctx.Graph != nil && ctx.frameDepth() == 0 {
+		nodeCtx.FlowID = ctx.Graph.GetID()
 	}
 	nodeCtx.SetInitiatorRequest(ctx.GetInitiatorRequest())
 	nodeCtx.SetBoundSubject(ctx.boundSubject)
@@ -1096,6 +1125,7 @@ func (fe *flowEngine) handleDisplayOnlyPromptResponse(ctx *EngineContext,
 	promptNode := ctx.CurrentNode.(core.PromptNodeInterface)
 	nextNodeID := promptNode.GetNextNode()
 	continueExecution := false
+	var runNext core.NodeInterface
 
 	nextNode, exists := ctx.Graph.GetNode(nextNodeID)
 	if !exists || nextNode == nil {
@@ -1104,11 +1134,16 @@ func (fe *flowEngine) handleDisplayOnlyPromptResponse(ctx *EngineContext,
 		return nil, continueExecution, &tidcommon.InternalServerError
 	}
 
-	// If the next node is END, complete the flow
-	if nextNode.GetType() == common.NodeTypeEnd {
+	switch {
+	case nextNode.GetType() == common.NodeTypeEnd:
 		flowStep.Status = providers.FlowStatusComplete
 		continueExecution = true
-	} else {
+	case handsOff(nextNode):
+		// The handoff ends the run in this request, with this prompt as the last screen.
+		ctx.CurrentNode = nextNode
+		runNext = nextNode
+		continueExecution = true
+	default:
 		// Set current node to the next node so that flow can be resumed from there in the next execution
 		ctx.CurrentNode = nextNode
 		flowStep.Status = providers.FlowStatusIncomplete
@@ -1140,7 +1175,21 @@ func (fe *flowEngine) handleDisplayOnlyPromptResponse(ctx *EngineContext,
 		maps.Copy(flowStep.Data.AdditionalData, nodeResp.AdditionalData)
 	}
 
-	return nil, continueExecution, nil
+	return runNext, continueExecution, nil
+}
+
+// withOriginLogs makes every log line of a run started from a handoff carry the execution that recorded it, so
+// that execution's ID finds all the runs it led to.
+func withOriginLogs(ctx *EngineContext, origin string) {
+	if origin != "" {
+		ctx.Context = log.WithContextFields(ctx.Context, log.String(log.LoggerKeyOriginExecutionID, origin))
+	}
+}
+
+// handsOff reports whether node hands the run to a later one: only a handoff node has onResume.
+func handsOff(node core.NodeInterface) bool {
+	task, ok := node.(core.ExecutorBackedNodeInterface)
+	return ok && task.GetOnResume() != ""
 }
 
 // handleCompletedResponse handles the completed node and returns the next node to execute.

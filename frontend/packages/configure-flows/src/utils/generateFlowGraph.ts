@@ -334,6 +334,8 @@ function getOutgoingNodeIds(node: FlowNode): string[] {
   if (node.onSuccess) ids.push(node.onSuccess);
   if (node.onFailure) ids.push(node.onFailure);
   if (node.onIncomplete) ids.push(node.onIncomplete);
+  if (node.onResume) ids.push(node.onResume);
+  if (node.onResend) ids.push(node.onResend);
   if (node.next) ids.push(node.next);
   if (node.condition?.onSkip) ids.push(node.condition.onSkip);
   node.prompts?.forEach((prompt) => {

@@ -42,7 +42,7 @@ export default function App(): JSX.Element {
                 }
               >
                 <Route index element={<Navigate to={RouteConfig.users.list()} replace />} />
-                <Route path={ROUTE_SEGMENTS.users} element={<UsersListPage />} />
+                <Route path={ROUTE_SEGMENTS.users} element={<UsersListPage showInvitations />} />
                 <Route
                   path={`${ROUTE_SEGMENTS.users}/:userId`}
                   element={

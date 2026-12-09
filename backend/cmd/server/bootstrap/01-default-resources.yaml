@@ -2434,6 +2434,7 @@ nodes:
     name: InviteExecutor
     mode: generate
   onSuccess: send_invite_email
+  onFailure: prompt_email
   layout:
     size:
       width: 200
@@ -2461,6 +2462,19 @@ nodes:
     position:
       x: 4213
       y: 1398
+- id: invite_handoff
+  type: TASK_EXECUTION
+  executor:
+    name: HandoffExecutor
+  onResume: invite_verify
+  onResend: invite_generate_email
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 5050
+      y: 1450
 - id: email_invite_status
   type: PROMPT
   meta:
@@ -2477,14 +2491,14 @@ nodes:
       label: '{{ t(onboarding:forms.invite_email_sent.message) }}'
       variant: HEADING_6
   message: Invitation sent
-  next: invite_verify
+  next: invite_handoff
   layout:
     size:
       width: 350
       height: 381
     position:
-      x: 4876
-      y: 1288
+      x: 4560
+      y: 1180
 - id: invite_email_service_unavailable
   type: PROMPT
   meta:
@@ -2505,26 +2519,40 @@ nodes:
       label: '{{ t(onboarding:forms.invite_link_status.link_label) }}'
       source: inviteLink
   message: Email delivery failed
-  next: invite_link_status
+  next: invite_handoff
   layout:
     size:
       width: 350
       height: 433
     position:
-      x: 4338
-      y: 1618
+      x: 4560
+      y: 1620
 - id: invite_generate_manual
   type: TASK_EXECUTION
   executor:
     name: InviteExecutor
     mode: generate
   onSuccess: invite_link_status
+  onFailure: prompt_email
   layout:
     size:
       width: 200
       height: 113
     position:
       x: 3893
+      y: 865
+- id: invite_handoff_link
+  type: TASK_EXECUTION
+  executor:
+    name: HandoffExecutor
+  onResume: invite_verify
+  onResend: invite_generate_manual
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 4760
       y: 865
 - id: invite_link_status
   type: PROMPT
@@ -2545,13 +2573,13 @@ nodes:
       label: '{{ t(onboarding:forms.invite_link_status.link_label) }}'
       source: inviteLink
   message: The invite link is ready to share
-  next: invite_verify
+  next: invite_handoff_link
   layout:
     size:
       width: 350
       height: 410
     position:
-      x: 4798
+      x: 4300
       y: 726
 - id: invite_verify
   type: TASK_EXECUTION
@@ -2573,7 +2601,7 @@ nodes:
     includeOptionalCredentials: true
   executor:
     name: ProvisioningExecutor
-  onSuccess: registration_complete
+  onSuccess: invite_accept
   onIncomplete: prompt_user_details
   layout:
     size:
@@ -2582,6 +2610,19 @@ nodes:
     position:
       x: 5921
       y: 1116
+- id: invite_accept
+  type: TASK_EXECUTION
+  executor:
+    name: InviteExecutor
+    mode: accept
+  onSuccess: registration_complete
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 6250
+      y: 1300
 - id: prompt_user_details
   type: PROMPT
   meta:
@@ -6255,14 +6296,16 @@ translations:
     allow: Allow
     deny: Deny
   invite:
-    validating: Checking your link...
+    validating: Opening your invitation...
     complete.title: Welcome Aboard!
     complete.description: Your account has been successfully set up. You can now sign in.
     complete.description.withApp: Your account has been successfully set up for {{appName}}. You can now sign in.
     complete.backToApp: Back to Application
     complete.backToApp.withApp: Back to {{appName}}
-    errors.invalid.title: This link can't be used
-    errors.invalid.description: It is invalid or has expired. Ask for a new one.
+    errors.invalid.title: This invitation link can't be used
+    errors.invalid.description: It may have expired, been withdrawn or already been used. Ask the person who invited you to send it again.
+    errors.invalid.signIn: Already joined? Sign in with your account.
+    errors.changed: This invitation can no longer be used. It may have expired or been withdrawn after you opened it. Ask the person who invited you to send it again.
     errors.failed.title: Error
     errors.failed.description: An error occurred. Please try again.
     goToSignIn: Go to Sign In

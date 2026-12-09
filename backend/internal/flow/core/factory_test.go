@@ -181,6 +181,9 @@ func (s *FlowFactoryTestSuite) TestCloneNodeSuccess() {
 	if execNode, ok := node.(ExecutorBackedNodeInterface); ok {
 		execNode.SetExecutorName("test-executor")
 		execNode.SetInputs([]providers.Input{{Identifier: "input1", Required: true}})
+		execNode.SetOnResume("resume-1")
+		execNode.SetOnResend("resend-1")
+		execNode.SetHandsOff(true)
 	}
 
 	clonedNode, err := s.factory.CloneNode(node)
@@ -198,6 +201,9 @@ func (s *FlowFactoryTestSuite) TestCloneNodeSuccess() {
 		if clonedExecNode, ok := clonedNode.(ExecutorBackedNodeInterface); ok {
 			s.Equal(sourceExecNode.GetExecutorName(), clonedExecNode.GetExecutorName())
 			s.Len(clonedExecNode.GetInputs(), len(sourceExecNode.GetInputs()))
+			s.Equal("resume-1", clonedExecNode.GetOnResume())
+			s.Equal("resend-1", clonedExecNode.GetOnResend())
+			s.True(clonedExecNode.HandsOff())
 		}
 	}
 
@@ -555,6 +561,24 @@ func (f *fakeExecutorBackedNode) GetOnIncomplete() string {
 }
 
 func (f *fakeExecutorBackedNode) SetOnIncomplete(nodeID string) {}
+
+func (f *fakeExecutorBackedNode) GetOnResume() string {
+	return ""
+}
+
+func (f *fakeExecutorBackedNode) SetOnResume(nodeID string) {}
+
+func (f *fakeExecutorBackedNode) GetOnResend() string {
+	return ""
+}
+
+func (f *fakeExecutorBackedNode) SetOnResend(nodeID string) {}
+
+func (f *fakeExecutorBackedNode) HandsOff() bool {
+	return false
+}
+
+func (f *fakeExecutorBackedNode) SetHandsOff(handsOff bool) {}
 
 func (f *fakeExecutorBackedNode) GetMode() string {
 	return ""

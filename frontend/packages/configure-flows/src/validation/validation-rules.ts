@@ -612,7 +612,9 @@ const FAILURE_HANDLE = 'failure';
 function isSuccessEdge(edge: Edge): boolean {
   return (
     edge.sourceHandle !== FAILURE_HANDLE &&
-    !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX)
+    !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX) &&
+    !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) &&
+    !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX)
   );
 }
 
@@ -690,6 +692,291 @@ export const linkingExecutorWiringRule: GraphValidationRule = (nodes: Node[], ed
 
   return notifications;
 };
+
+/**
+ * Mirrors the server's save checks on the resume edge: a handoff step needs one, only a handoff step
+ * may have one, and it must lead to another task or prompt step. Warnings, like
+ * `linkingExecutorWiringRule`, so they do not block the author mid-draw.
+ */
+export const handoffResumeWiringRule: GraphValidationRule = (nodes: Node[], edges: Edge[]): Notification[] => {
+  const notifications: Notification[] = [];
+  const nodeTypes = new Map(nodes.map((node) => [node.id, node.type]));
+
+  for (const node of nodes) {
+    const isHandoff = getNodeExecutorName(node) === ExecutionTypes.Handoff;
+    const resumeEdge = edges.find(
+      (edge) =>
+        edge.source === node.id && edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX),
+    );
+
+    if (!resumeEdge) {
+      if (isHandoff) {
+        notifications.push(
+          createGraphErrorNotification(
+            `${node.id}_HANDOFF_RESUME_NOT_CONNECTED`,
+            'flows:core.validation.handoff.resumeNotConnected',
+            node,
+            NotificationType.WARNING,
+          ),
+        );
+      }
+      continue;
+    }
+
+    if (!isHandoff) {
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_RESUME_WITHOUT_HANDOFF`,
+          'flows:core.validation.handoff.resumeWithoutHandoff',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+      continue;
+    }
+
+    const targetType = nodeTypes.get(resumeEdge.target);
+
+    if (
+      resumeEdge.target === node.id ||
+      (targetType !== undefined && targetType !== StepTypes.Execution && targetType !== StepTypes.View)
+    ) {
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_HANDOFF_RESUME_INVALID_TARGET`,
+          'flows:core.validation.handoff.resumeInvalidTarget',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+    }
+  }
+
+  return notifications;
+};
+
+/**
+ * Mirrors the server's save checks on the optional resend edge: only a handoff step may have one,
+ * it must lead to another task step, and no screen on its way back to the handoff may wait for
+ * input. Warnings, like `handoffResumeWiringRule`.
+ */
+export const handoffResendWiringRule: GraphValidationRule = (nodes: Node[], edges: Edge[]): Notification[] => {
+  const notifications: Notification[] = [];
+  const nodeTypes = new Map(nodes.map((node) => [node.id, node.type]));
+
+  for (const node of nodes) {
+    const resendEdge = edges.find(
+      (edge) =>
+        edge.source === node.id && edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX),
+    );
+
+    if (!resendEdge) {
+      continue;
+    }
+
+    if (getNodeExecutorName(node) !== ExecutionTypes.Handoff) {
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_RESEND_WITHOUT_HANDOFF`,
+          'flows:core.validation.handoff.resendWithoutHandoff',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+      continue;
+    }
+
+    const targetType = nodeTypes.get(resendEdge.target);
+
+    if (resendEdge.target === node.id || (targetType !== undefined && targetType !== StepTypes.Execution)) {
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_HANDOFF_RESEND_INVALID_TARGET`,
+          'flows:core.validation.handoff.resendInvalidTarget',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+    } else if (!reachesOnRun(resendEdge.target, node.id, edges)) {
+      // A resend runs only the steps before the handoff; the next person's steps lie past it.
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_HANDOFF_RESEND_NOT_BEFORE_HANDOFF`,
+          'flows:core.validation.handoff.resendNotBeforeHandoff',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+    } else if (waitsOnResend(resendEdge.target, node.id, nodeTypes, edges)) {
+      // A resend runs in one request, so no screen on its way back may wait for input.
+      notifications.push(
+        createGraphErrorNotification(
+          `${node.id}_HANDOFF_RESEND_WAITS_FOR_INPUT`,
+          'flows:core.validation.handoff.resendWaitsForInput',
+          node,
+          NotificationType.WARNING,
+        ),
+      );
+    }
+  }
+
+  return notifications;
+};
+
+/**
+ * Whether a resend from `from` meets a screen that waits for input before the handoff, on the edges a
+ * run follows when its steps succeed. A screen without inputs connects from its own handle.
+ */
+function waitsOnResend(
+  from: string,
+  handoff: string,
+  nodeTypes: Map<string, string | undefined>,
+  edges: Edge[],
+): boolean {
+  const visited = new Set<string>();
+  const pending = [from];
+
+  while (pending.length > 0) {
+    const current = pending.shift()!;
+
+    if (current !== handoff && !visited.has(current)) {
+      visited.add(current);
+      const outgoing = edges.filter((edge) => edge.source === current);
+
+      if (nodeTypes.get(current) === StepTypes.View) {
+        const next = outgoing.find(
+          (edge) => edge.sourceHandle === `${current}${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`,
+        );
+
+        if (!next) {
+          return true;
+        }
+        pending.push(next.target);
+      } else {
+        outgoing.filter(isSuccessEdge).forEach((edge) => pending.push(edge.target));
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Whether a run at `from` reaches `to` over the edges a run follows: not resume or resend edges.
+ */
+function reachesOnRun(from: string, to: string, edges: Edge[]): boolean {
+  const visited = new Set<string>();
+  const pending = [from];
+
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+
+    if (current === to) {
+      return true;
+    }
+    if (!visited.has(current)) {
+      visited.add(current);
+      edges
+        .filter(
+          (edge) =>
+            edge.source === current &&
+            !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) &&
+            !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX),
+        )
+        .forEach((edge) => pending.push(edge.target));
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Mirrors the server's save check that a handoff step ends its run: nothing may follow it. Warnings,
+ * like `handoffResumeWiringRule`.
+ */
+export const handoffEndsRunRule: GraphValidationRule = (nodes: Node[], edges: Edge[]): Notification[] =>
+  nodes
+    .filter(
+      (node) =>
+        getNodeExecutorName(node) === ExecutionTypes.Handoff &&
+        edges.some((edge) => edge.source === node.id && isSuccessEdge(edge)),
+    )
+    .map((node) =>
+      createGraphErrorNotification(
+        `${node.id}_HANDOFF_HAS_NEXT`,
+        'flows:core.validation.handoff.hasNext',
+        node,
+        NotificationType.WARNING,
+      ),
+    );
+
+/**
+ * Mirrors the server's save check that the link a Generate Invite step makes serves one kind of step: a handoff,
+ * which keeps it on the invitation, or a verify step of the same run, which checks it against the token the run
+ * keeps. Warnings, like `handoffResumeWiringRule`.
+ */
+export const inviteLinkTargetsRule: GraphValidationRule = (nodes: Node[], edges: Edge[]): Notification[] =>
+  nodes
+    .filter(
+      (node) => getNodeExecutorName(node) === ExecutionTypes.InviteExecutor && getNodeExecutorMode(node) === 'generate',
+    )
+    .filter((node) => {
+      const {handoff, verify} = inviteLinkTargets(node.id, nodes, edges);
+
+      return handoff && verify;
+    })
+    .map((node) =>
+      createGraphErrorNotification(
+        `${node.id}_INVITE_LINK_HANDOFF_AND_VERIFY`,
+        'flows:core.validation.invite.linkHandoffAndVerify',
+        node,
+        NotificationType.WARNING,
+      ),
+    );
+
+function getNodeExecutorMode(node: Node): string | undefined {
+  return ((node.data as StepData | undefined)?.action?.executor as {mode?: string} | undefined)?.mode;
+}
+
+/**
+ * Whether a run at the invite step `from` reaches a handoff, and an invite verify step, before any other invite
+ * step, over the edges a run follows: not resume or resend edges.
+ */
+function inviteLinkTargets(from: string, nodes: Node[], edges: Edge[]): {handoff: boolean; verify: boolean} {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const visited = new Set<string>([from]);
+  const followed = (source: string): string[] =>
+    edges
+      .filter(
+        (edge) =>
+          edge.source === source &&
+          !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX) &&
+          !edge.sourceHandle?.endsWith(VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX),
+      )
+      .map((edge) => edge.target);
+  const pending = followed(from);
+  const found = {handoff: false, verify: false};
+
+  while (pending.length > 0) {
+    const current = pending.shift()!;
+    const node = byId.get(current);
+
+    if (node && !visited.has(current)) {
+      visited.add(current);
+      const executor = getNodeExecutorName(node);
+
+      if (executor === ExecutionTypes.Handoff) {
+        found.handoff = true;
+      } else if (executor === ExecutionTypes.InviteExecutor) {
+        found.verify ||= getNodeExecutorMode(node) === 'verify';
+      } else {
+        pending.push(...followed(current));
+      }
+    }
+  }
+
+  return found;
+}
 
 /**
  * Collects every rich text that is wired as an interactive link, including ones
@@ -895,6 +1182,10 @@ export const roleAssignmentRolesRule: GraphValidationRule = (nodes: Node[]): Not
  */
 export const COMMON_GRAPH_VALIDATION_RULES: GraphValidationRule[] = [
   richTextActionWiringRule,
+  handoffResumeWiringRule,
+  handoffResendWiringRule,
+  handoffEndsRunRule,
+  inviteLinkTargetsRule,
   promptInputHeldConstantRule,
   variablesDeclaredRule,
   variablesFailureTargetRule,

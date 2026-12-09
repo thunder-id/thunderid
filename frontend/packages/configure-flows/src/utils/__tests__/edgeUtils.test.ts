@@ -532,6 +532,66 @@ describe('generateUnconnectedEdges', () => {
     });
   });
 
+  describe('onResume edges', () => {
+    it('should not generate resume edge when edge already exists with correct target', () => {
+      const nodes: Node[] = [
+        createMockNode({id: 'step-1', data: {action: {onResume: 'step-3'}}}),
+        createMockNode({id: 'step-3'}),
+      ];
+
+      const existingEdges: Edge[] = [
+        createMockEdge({id: 'existing-resume', source: 'step-1', sourceHandle: 'step-1_RESUME', target: 'step-3'}),
+      ];
+
+      expect(generateUnconnectedEdges(existingEdges, nodes, 'default')).toEqual([]);
+    });
+
+    it('should generate edge for step-level action with onResume', () => {
+      const nodes: Node[] = [
+        createMockNode({id: 'step-1', data: {action: {onSuccess: 'step-2', onResume: 'step-3'}}}),
+        createMockNode({id: 'step-2'}),
+        createMockNode({id: 'step-3'}),
+      ];
+
+      const result = generateUnconnectedEdges([], nodes, 'smoothstep');
+
+      expect(result).toHaveLength(2);
+      const resumeEdge = result.find((edge) => edge.id === 'step-1_RESUME_MISSING_EDGE');
+      expect(resumeEdge?.sourceHandle).toBe('step-1_RESUME');
+      expect(resumeEdge?.target).toBe('step-3');
+    });
+  });
+
+  describe('onResend edges', () => {
+    it('should not generate resend edge when edge already exists with correct target', () => {
+      const nodes: Node[] = [
+        createMockNode({id: 'step-1', data: {action: {onResend: 'step-3'}}}),
+        createMockNode({id: 'step-3'}),
+      ];
+
+      const existingEdges: Edge[] = [
+        createMockEdge({id: 'existing-resend', source: 'step-1', sourceHandle: 'step-1_RESEND', target: 'step-3'}),
+      ];
+
+      expect(generateUnconnectedEdges(existingEdges, nodes, 'default')).toEqual([]);
+    });
+
+    it('should generate edge for step-level action with onResend apart from onResume', () => {
+      const nodes: Node[] = [
+        createMockNode({id: 'step-1', data: {action: {onResume: 'step-2', onResend: 'step-3'}}}),
+        createMockNode({id: 'step-2'}),
+        createMockNode({id: 'step-3'}),
+      ];
+
+      const result = generateUnconnectedEdges([], nodes, 'smoothstep');
+
+      expect(result).toHaveLength(2);
+      const resendEdge = result.find((edge) => edge.id === 'step-1_RESEND_MISSING_EDGE');
+      expect(resendEdge?.sourceHandle).toBe('step-1_RESEND');
+      expect(resendEdge?.target).toBe('step-3');
+    });
+  });
+
   describe('Edge cases', () => {
     it('should handle action with falsy onSuccess value', () => {
       const nodes: Node[] = [

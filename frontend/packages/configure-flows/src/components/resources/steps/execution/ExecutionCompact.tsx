@@ -56,11 +56,15 @@ function ExecutionCompact({resource}: ExecutionCompactPropsInterface): ReactElem
   const stepData = resource.data as StepData | undefined;
   const hasBranchingSupport = stepData?.action && 'onFailure' in stepData.action;
   const hasIncompleteSupport = stepData?.action && 'onIncomplete' in stepData.action;
+  const hasResumeSupport = stepData?.action && 'onResume' in stepData.action;
+  const hasResendSupport = stepData?.action && 'onResend' in stepData.action;
 
   const outcomeLabels = resource.display?.outcomes;
   const successLabel = outcomeLabels?.success ?? t('flows:core.executions.handles.success', 'Success');
   const failureLabel = outcomeLabels?.failure ?? t('flows:core.executions.handles.failure', 'Failure');
   const incompleteLabel = outcomeLabels?.incomplete ?? t('flows:core.executions.handles.incomplete', 'Incomplete');
+  const resumeLabel = t('flows:core.executions.handles.resume', 'onResume');
+  const resendLabel = t('flows:core.executions.handles.resend', 'onResend');
 
   const handleOpenProperties = (): void => {
     if (stepId !== null) {
@@ -183,25 +187,26 @@ function ExecutionCompact({resource}: ExecutionCompactPropsInterface): ReactElem
         </Tooltip>
       )}
       <Handle type="target" position={Position.Left} />
-      {/* Success handle - always shown on the right */}
-      {hasBranchingSupport ? (
-        <Tooltip title={successLabel} placement="right">
-          <OutcomeHandleWrapper kind="success" handleSize={8}>
-            <Handle
-              type="source"
-              position={Position.Right}
-              id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`}
-              data-handle="execution-handle-success"
-            />
-          </OutcomeHandleWrapper>
-        </Tooltip>
-      ) : (
-        <Handle
-          type="source"
-          position={Position.Right}
-          id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`}
-        />
-      )}
+      {/* Success handle - on the right, except on a handoff step, which ends its run */}
+      {!hasResumeSupport &&
+        (hasBranchingSupport ? (
+          <Tooltip title={successLabel} placement="right">
+            <OutcomeHandleWrapper kind="success" handleSize={8}>
+              <Handle
+                type="source"
+                position={Position.Right}
+                id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`}
+                data-handle="execution-handle-success"
+              />
+            </OutcomeHandleWrapper>
+          </Tooltip>
+        ) : (
+          <Handle
+            type="source"
+            position={Position.Right}
+            id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_NEXT_HANDLE_SUFFIX}`}
+          />
+        ))}
       {/* Failure handle - shown at the bottom when the action supports branching (has onFailure property) */}
       {hasBranchingSupport && (
         <Tooltip title={failureLabel} placement="bottom">
@@ -219,6 +224,32 @@ function ExecutionCompact({resource}: ExecutionCompactPropsInterface): ReactElem
               position={Position.Top}
               id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_INCOMPLETE_HANDLE_SUFFIX}`}
               data-handle="execution-handle-incomplete"
+            />
+          </OutcomeHandleWrapper>
+        </Tooltip>
+      )}
+      {/* Resume handle - shown at the top when the action hands the flow to a later run (has onResume property) */}
+      {hasResumeSupport && (
+        <Tooltip title={resumeLabel} placement="top">
+          <OutcomeHandleWrapper kind="resume" handleSize={8}>
+            <Handle
+              type="source"
+              position={Position.Top}
+              id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_RESUME_HANDLE_SUFFIX}`}
+              data-handle="execution-handle-resume"
+            />
+          </OutcomeHandleWrapper>
+        </Tooltip>
+      )}
+      {/* Resend handle - shown at the bottom when a resend replays the flow at another step (has onResend property) */}
+      {hasResendSupport && (
+        <Tooltip title={resendLabel} placement="bottom">
+          <OutcomeHandleWrapper kind="resend" handleSize={8}>
+            <Handle
+              type="source"
+              position={Position.Bottom}
+              id={`${resource.id}${VisualFlowConstants.FLOW_BUILDER_RESEND_HANDLE_SUFFIX}`}
+              data-handle="execution-handle-resend"
             />
           </OutcomeHandleWrapper>
         </Tooltip>

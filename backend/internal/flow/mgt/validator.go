@@ -794,6 +794,16 @@ func collectAllNodeReferences(nodes []providers.NodeDefinition) []nodeReference 
 				sourceNodeID: node.ID, targetNodeID: node.OnIncomplete, fieldName: "onIncomplete",
 			})
 		}
+		if node.OnResume != "" {
+			refs = append(refs, nodeReference{
+				sourceNodeID: node.ID, targetNodeID: node.OnResume, fieldName: "onResume",
+			})
+		}
+		if node.OnResend != "" {
+			refs = append(refs, nodeReference{
+				sourceNodeID: node.ID, targetNodeID: node.OnResend, fieldName: "onResend",
+			})
+		}
 		if node.Next != "" {
 			refs = append(refs, nodeReference{
 				sourceNodeID: node.ID, targetNodeID: node.Next, fieldName: "next",
@@ -933,6 +943,12 @@ func buildAdjacencyList(nodes []providers.NodeDefinition) map[string][]string {
 		if node.OnIncomplete != "" {
 			adj[node.ID] = append(adj[node.ID], node.OnIncomplete)
 		}
+		if node.OnResume != "" {
+			adj[node.ID] = append(adj[node.ID], node.OnResume)
+		}
+		if node.OnResend != "" {
+			adj[node.ID] = append(adj[node.ID], node.OnResend)
+		}
 		if node.Next != "" {
 			adj[node.ID] = append(adj[node.ID], node.Next)
 		}
@@ -979,6 +995,20 @@ func (v *flowValidator) validateNodes(
 func (v *flowValidator) validateNodeFormat(
 	node *providers.NodeDefinition, nodeIndex map[string]*providers.NodeDefinition,
 ) *tidcommon.ServiceError {
+	if node.OnResume != "" && node.Type != string(common.NodeTypeTaskExecution) {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.node_has_on_resume_description",
+			DefaultValue: "Node '{{param(nodeID)}}': only a TASK_EXECUTION node may have onResume",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
+	if node.OnResend != "" && node.Type != string(common.NodeTypeTaskExecution) {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.node_has_on_resend_description",
+			DefaultValue: "Node '{{param(nodeID)}}': only a TASK_EXECUTION node may have onResend",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
 	switch node.Type {
 	case string(common.NodeTypeStart):
 		return v.validateStartNode(node)
@@ -1111,7 +1141,8 @@ func (v *flowValidator) validateTaskExecutionNode(
 			Params:       map[string]string{"nodeID": node.ID},
 		})
 	}
-	if node.OnSuccess == "" {
+	// A handoff ends its run, so it is the one task node with no onSuccess.
+	if node.OnSuccess == "" && node.Executor.Name != executormeta.ExecutorNameHandoffExecutor {
 		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
 			Key:          "error.flowmgtservice.task_node_missing_on_success_description",
 			DefaultValue: "TASK_EXECUTION node '{{param(nodeID)}}' must have onSuccess",
@@ -1138,10 +1169,179 @@ func (v *flowValidator) validateTaskExecutionNode(
 				})
 		}
 	}
+	if err := validateOnResume(node, nodeIndex); err != nil {
+		return err
+	}
+	if err := validateOnResend(node, nodeIndex); err != nil {
+		return err
+	}
+	if err := validateInviteLinkTargets(node, nodeIndex); err != nil {
+		return err
+	}
 	if err := v.validateInputIdentifiers(node.ID, node.Executor.Inputs); err != nil {
 		return err
 	}
 	return v.validateExecutorInputDefaults(node.ID, node.Executor.Inputs)
+}
+
+// validateOnResume checks that a handoff node names the step a later run starts at, and that only a handoff does.
+func validateOnResume(
+	node *providers.NodeDefinition, nodeIndex map[string]*providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	isHandoff := node.Executor.Name == executormeta.ExecutorNameHandoffExecutor
+	if !isHandoff {
+		if node.OnResume == "" {
+			return nil
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.on_resume_without_handoff_description",
+			DefaultValue: "TASK_EXECUTION node '{{param(nodeID)}}': only a HandoffExecutor node may have onResume",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
+	if node.OnResume == "" {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.handoff_missing_on_resume_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}' must have onResume",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
+	if node.OnSuccess != "" {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.handoff_has_on_success_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}' ends its run and must not have onSuccess",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
+	if target, ok := nodeIndex[node.OnResume]; ok && (target.ID == node.ID ||
+		(target.Type != string(common.NodeTypeTaskExecution) && target.Type != string(common.NodeTypePrompt))) {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.handoff_invalid_resume_target_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}': onResume must point to another " +
+				"TASK_EXECUTION or PROMPT node",
+			Params: map[string]string{"nodeID": node.ID},
+		})
+	}
+	return nil
+}
+
+// validateOnResend checks that only a handoff node names the step a resend runs from, and that the step is another
+// TASK_EXECUTION node from which the run reaches the handoff again. It is optional.
+func validateOnResend(
+	node *providers.NodeDefinition, nodeIndex map[string]*providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	if node.OnResend == "" {
+		return nil
+	}
+	if node.Executor.Name != executormeta.ExecutorNameHandoffExecutor {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.on_resend_without_handoff_description",
+			DefaultValue: "TASK_EXECUTION node '{{param(nodeID)}}': only a HandoffExecutor node may have onResend",
+			Params:       map[string]string{"nodeID": node.ID},
+		})
+	}
+	if target, ok := nodeIndex[node.OnResend]; ok && (target.ID == node.ID ||
+		target.Type != string(common.NodeTypeTaskExecution)) {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.handoff_invalid_resend_target_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}': onResend must point to another " +
+				"TASK_EXECUTION node",
+			Params: map[string]string{"nodeID": node.ID},
+		})
+	}
+	// A resend runs only the administrator's steps; the invitee's steps lie past the handoff.
+	if _, ok := nodeIndex[node.OnResend]; ok && !reaches(node.OnResend, node.ID, nodeIndex) {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.handoff_resend_not_before_handoff_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}': onResend must point to a node from " +
+				"which the flow reaches the handoff node again",
+			Params: map[string]string{"nodeID": node.ID},
+		})
+	}
+	// A resend runs in one request, so nothing on its way back to the handoff may wait for input.
+	if prompt := waitsOnResend(node.OnResend, node.ID, nodeIndex); prompt != "" {
+		return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.handoff_resend_waits_for_input_description",
+			DefaultValue: "HandoffExecutor node '{{param(nodeID)}}': the resend from onResend passes PROMPT node " +
+				"'{{param(promptID)}}', which waits for input",
+			Params: map[string]string{"nodeID": node.ID, "promptID": prompt},
+		})
+	}
+	return nil
+}
+
+// validateInviteLinkTargets checks that the link an invite step generates serves one kind of step: a handoff, which
+// keeps it on the invitation, or a verify step of the same run, which checks it against the token the run keeps.
+func validateInviteLinkTargets(
+	node *providers.NodeDefinition, nodeIndex map[string]*providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	if node.Executor.Name != executormeta.ExecutorNameInviteExecutor ||
+		node.Executor.Mode != executormeta.ExecutorModeGenerate {
+		return nil
+	}
+	handoffs, verifies := executormeta.InviteLinkTargets(node.ID, nodeIndex)
+	if len(handoffs) == 0 || len(verifies) == 0 {
+		return nil
+	}
+	return tidcommon.CustomServiceError(ErrorInvalidNodeConfig, tidcommon.I18nMessage{
+		Key: "error.flowmgtservice.invite_link_handoff_and_verify_description",
+		DefaultValue: "InviteExecutor node '{{param(nodeID)}}': its link reaches HandoffExecutor node " +
+			"'{{param(handoffID)}}' on one path and verify node '{{param(verifyID)}}' on another; it can serve " +
+			"only one of them",
+		Params: map[string]string{"nodeID": node.ID, "handoffID": handoffs[0], "verifyID": verifies[0]},
+	})
+}
+
+// waitsOnResend returns the first PROMPT node with prompts a resend from from meets before the handoff, on the edges
+// a run follows when its steps succeed, or "" when there is none.
+func waitsOnResend(from, handoff string, nodeIndex map[string]*providers.NodeDefinition) string {
+	visited := map[string]bool{}
+	pending := []string{from}
+	for len(pending) > 0 {
+		id := pending[0]
+		pending = pending[1:]
+		node, ok := nodeIndex[id]
+		if id == handoff || !ok || visited[id] {
+			continue
+		}
+		visited[id] = true
+		if node.Type == string(common.NodeTypePrompt) && len(node.Prompts) > 0 {
+			return id
+		}
+		pending = append(pending, node.OnSuccess, node.Next)
+		if node.Condition != nil {
+			pending = append(pending, node.Condition.OnSkip)
+		}
+	}
+	return ""
+}
+
+// reaches reports whether a run at from can reach to, over the edges a run follows: not onResume or onResend.
+func reaches(from, to string, nodeIndex map[string]*providers.NodeDefinition) bool {
+	visited := map[string]bool{}
+	pending := []string{from}
+	for len(pending) > 0 {
+		id := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if id == to {
+			return true
+		}
+		node, ok := nodeIndex[id]
+		if !ok || visited[id] {
+			continue
+		}
+		visited[id] = true
+		pending = append(pending, node.OnSuccess, node.OnFailure, node.OnIncomplete, node.Next)
+		if node.Condition != nil {
+			pending = append(pending, node.Condition.OnSkip)
+		}
+		for _, prompt := range node.Prompts {
+			if prompt.Action != nil {
+				pending = append(pending, prompt.Action.NextNode)
+			}
+		}
+	}
+	return false
 }
 
 // validatePromptNode validates a PROMPT node by dispatching to the appropriate sub-validator.

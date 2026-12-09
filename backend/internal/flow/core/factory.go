@@ -159,6 +159,9 @@ func (f *flowFactory) CloneNode(source NodeInterface) (NodeInterface, error) {
 			executableCopy.SetOnSuccess(executableSource.GetOnSuccess())
 			executableCopy.SetOnFailure(executableSource.GetOnFailure())
 			executableCopy.SetOnIncomplete(executableSource.GetOnIncomplete())
+			executableCopy.SetOnResume(executableSource.GetOnResume())
+			executableCopy.SetOnResend(executableSource.GetOnResend())
+			executableCopy.SetHandsOff(executableSource.HandsOff())
 		} else {
 			return nil, errors.New("mismatch in node types during cloning. copy is not executor-backed")
 		}

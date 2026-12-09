@@ -41,6 +41,15 @@ export interface StepAction {
    */
   onIncomplete?: string;
   /**
+   * The ID of the step a later, separate run of the flow starts at after this step hands the flow over.
+   * Used for TASK_EXECUTION nodes.
+   */
+  onResume?: string;
+  /**
+   * The ID of the step a resend of the handoff replays the flow at. Used for TASK_EXECUTION nodes.
+   */
+  onResend?: string;
+  /**
    * The executor configuration for this action.
    */
   executor?: {
@@ -127,6 +136,7 @@ export const ExecutionTypes = {
   Authorization: 'AuthorizationExecutor',
   AccountLinking: 'AccountLinkingExecutor',
   SharingExecutor: 'SharingExecutor',
+  Handoff: 'HandoffExecutor',
 } as const;
 
 export const ExecutionStepViewTypes = {

@@ -25,3 +25,18 @@ type FlowExecServiceInterface interface {
 		*tidcommon.ServiceError)
 	GetExecutionPosition(ctx context.Context, executionID string) (string, string, *tidcommon.ServiceError)
 }
+
+// HandoffRunnerInterface starts and ends the runs of a flow that recorded a handoff. Only the service that keeps the
+// handoffs holds it.
+type HandoffRunnerInterface interface {
+	// ResumeHandoff stores a new run of the handoff's flow at its resume node and returns its execution ID and the
+	// challenge token its first request must carry.
+	ResumeHandoff(ctx context.Context, handoff *common.FlowHandoff) (string, string, *tidcommon.ServiceError)
+	// ReplayHandoff runs the handoff's flow again from nodeID to its end, for the caller, and returns the data its
+	// last step returned, or nil when the run did not start. A run that pauses returns the data of the step it paused
+	// at with FES-1035.
+	ReplayHandoff(ctx context.Context, handoff *common.FlowHandoff, nodeID string) (map[string]string,
+		*tidcommon.ServiceError)
+	// AbortExecution ends a paused execution.
+	AbortExecution(ctx context.Context, executionID string) *tidcommon.ServiceError
+}

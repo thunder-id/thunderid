@@ -69,6 +69,28 @@ describe('getSimulationOptions', () => {
     ]);
   });
 
+  it('should classify a resume transition apart from success, after the other outcomes', () => {
+    const edges = [
+      createEdge('e1', 'executor-1', 'executor-1_RESUME', 'view-1'),
+      createEdge('e2', 'executor-1', 'executor-1_NEXT', 'end-1'),
+    ];
+
+    const options = getSimulationOptions('executor-1', nodes, edges);
+
+    expect(options.map((option) => option.kind)).toEqual([SimulationOptionKinds.Success, SimulationOptionKinds.Resume]);
+  });
+
+  it('should classify a resend transition apart from resume, after it', () => {
+    const edges = [
+      createEdge('e1', 'executor-1', 'executor-1_RESEND', 'view-1'),
+      createEdge('e2', 'executor-1', 'executor-1_RESUME', 'end-1'),
+    ];
+
+    const options = getSimulationOptions('executor-1', nodes, edges);
+
+    expect(options.map((option) => option.kind)).toEqual([SimulationOptionKinds.Resume, SimulationOptionKinds.Resend]);
+  });
+
   it('should ignore edges pointing to missing nodes and other sources', () => {
     const edges = [
       createEdge('e1', 'executor-1', 'executor-1_NEXT', 'nonexistent'),

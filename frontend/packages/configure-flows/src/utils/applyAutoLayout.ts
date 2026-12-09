@@ -58,18 +58,20 @@ const getElk = async (): Promise<ELK> => {
 
 const FAILURE_HANDLE = 'failure';
 const INCOMPLETE_HANDLE_SUFFIX = '_INCOMPLETE';
+const RESUME_HANDLE_SUFFIX = '_RESUME';
+const RESEND_HANDLE_SUFFIX = '_RESEND';
 const PREVIOUS_HANDLE_SUFFIX = '_PREVIOUS';
 
 /**
  * Which side of the node an edge leaves from, derived from the canvas handle
- * conventions: success/next handles sit on the right, failure on the bottom,
- * incomplete on the top, previous on the left.
+ * conventions: success/next handles sit on the right, failure and resend on the bottom,
+ * incomplete and resume on the top, previous on the left.
  */
 const sourcePortSide = (sourceHandle: string | null | undefined): 'EAST' | 'SOUTH' | 'NORTH' | 'WEST' => {
-  if (sourceHandle === FAILURE_HANDLE) {
+  if (sourceHandle === FAILURE_HANDLE || sourceHandle?.endsWith(RESEND_HANDLE_SUFFIX)) {
     return 'SOUTH';
   }
-  if (sourceHandle?.endsWith(INCOMPLETE_HANDLE_SUFFIX)) {
+  if (sourceHandle?.endsWith(INCOMPLETE_HANDLE_SUFFIX) || sourceHandle?.endsWith(RESUME_HANDLE_SUFFIX)) {
     return 'NORTH';
   }
   if (sourceHandle?.endsWith(PREVIOUS_HANDLE_SUFFIX)) {

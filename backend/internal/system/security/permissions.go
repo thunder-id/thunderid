@@ -24,6 +24,8 @@ var publicPaths = []string{
 	"/health/**",
 	"/flow/execute/**",
 	"/flow/meta",
+	// A handoff's link opens the next person's run without an access token; the link's token is the proof.
+	"/flow/handoffs/*/resume",
 	"/oauth2/**",
 	// OpenID4VP wallet- and RP-facing endpoints are public; management endpoints
 	// (e.g. /openid4vp/presentation-definitions) are deliberately excluded.
@@ -643,6 +645,7 @@ func activatePermissions(p *SystemPermissions) {
 		{"* /mcp/**", ""},
 		// Flow execution: a token reaches the flow engine as its caller, which decides what each flow type needs.
 		{"POST /flow/execute", ""},
+		{"POST /flow/handoffs/*/resume", ""},
 
 		// Organization unit APIs. "/tree/{path...}" addresses an organization unit by its handle path.
 		{"GET /organization-units", p.OUListRoots},
@@ -650,6 +653,13 @@ func activatePermissions(p *SystemPermissions) {
 		{"GET /organization-units/**", p.OUView},
 		{"PUT /organization-units/**", p.OUUpdate},
 		{"DELETE /organization-units/**", p.OUDelete},
+
+		// User invitation APIs, before the user rules. An invitation is a user who has not joined yet: reading
+		// one needs the permission to read users, and resending or revoking one the permission to create them.
+		{"GET /users/invitations", p.UserView},
+		{"GET /users/invitations/**", p.UserView},
+		{"POST /users/invitations/*/resend", p.UserCreate},
+		{"POST /users/invitations/*/revoke", p.UserCreate},
 
 		// User APIs. Credentials and sharing policies are part of the user they belong to, so changing
 		// one updates the user. "/tree/{path...}" creates a user in the organization unit at that path.

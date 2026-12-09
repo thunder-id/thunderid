@@ -18,7 +18,8 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
-// Initialize creates and configures the flow execution service components.
+// Initialize creates and configures the flow execution service components. It also returns the runner for the runs
+// of flows that recorded a handoff, for the service that keeps the handoffs.
 //
 // mcpServer is optional. Given one, the onboard_agents and onboard_users MCP tools are registered with it.
 func Initialize(
@@ -44,7 +45,7 @@ func Initialize(
 	flowVisibility flowVisibilityProvider,
 	permissionProvider providers.PermissionProvider,
 	cfg flowconfig.Config,
-) (FlowExecServiceInterface, error) {
+) (FlowExecServiceInterface, HandoffRunnerInterface, error) {
 	flowStore := newFlowStore(storeProvider)
 	interceptorRunner := newInterceptorRunner(interceptorRegistry)
 	flowEngine := newFlowEngine(executorRegistry, interceptorRunner, observabilitySvc,
@@ -61,7 +62,7 @@ func Initialize(
 			service: flowExecService, flows: flowProvider, serverConfig: serverConfigSvc})
 	}
 
-	return flowExecService, nil
+	return flowExecService, flowExecService, nil
 }
 
 func registerRoutes(mux *http.ServeMux, handler *flowExecutionHandler) {

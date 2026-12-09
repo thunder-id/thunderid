@@ -283,6 +283,8 @@ type NodeDefinition struct {
 	OnSuccess    string                   `json:"onSuccess,omitempty"    yaml:"onSuccess,omitempty"    jsonschema:"ID of the next node to execute on successful completion"`
 	OnFailure    string                   `json:"onFailure,omitempty"    yaml:"onFailure,omitempty"    jsonschema:"ID of the next node to execute on failure"`
 	OnIncomplete string                   `json:"onIncomplete,omitempty" yaml:"onIncomplete,omitempty" jsonschema:"For TASK_EXECUTION nodes: ID of the PROMPT node to forward to when user input is required."`
+	OnResume     string                   `json:"onResume,omitempty"     yaml:"onResume,omitempty"     jsonschema:"For TASK_EXECUTION nodes: ID of the node a later run of the flow starts at, when the node hands the flow to someone else. Never followed in the run that executes the node."`
+	OnResend     string                   `json:"onResend,omitempty"     yaml:"onResend,omitempty"     jsonschema:"For handoff TASK_EXECUTION nodes: ID of the node a resend runs the flow again from, such as the step that sends the invitation. Never followed in the run that executes the node."`
 	Condition    *ConditionDefinition     `json:"condition,omitempty"    yaml:"condition,omitempty"    jsonschema:"Optional condition to determine if this node should execute"`
 	Flow         *FlowReferenceDefinition `json:"flow,omitempty"       yaml:"flow,omitempty"         jsonschema:"For CALL nodes: identifies the target flow to invoke by its ID."`
 }
@@ -1794,6 +1796,15 @@ type NodeContext struct {
 	CurrentAction string
 	CurrentNodeID string
 	ExecutorMode  string
+	// FlowID is the ID of the flow the current node belongs to; empty inside a called flow.
+	FlowID string
+	// ResumeNodeID is the current node's onResume target, where a later run of the flow starts.
+	ResumeNodeID string
+	// ResendNodeID is the current node's onResend target, where a resend runs the flow again from.
+	ResendNodeID string
+	// HandsOff reports whether a handoff uses the link the node generates: one a run reaches from it before any
+	// other invite step.
+	HandsOff bool
 
 	NodeProperties map[string]interface{}
 	NodeInputs     []Input
