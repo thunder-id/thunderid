@@ -5,6 +5,7 @@ package ou
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -205,4 +206,23 @@ type OURoleResolver interface {
 	// GetRoleListByOUID returns one page of the roles an organization unit owns, followed by the ones
 	// shared with it, and the total across every page.
 	GetRoleListByOUID(ctx context.Context, ouID string, limit, offset int) ([]Role, int, error)
+}
+
+// OUEntityStore keeps the entity that holds the attributes of an organization unit with a type. The entity has
+// the organization unit's ID. It is implemented outside this package, since the entity service imports it.
+type OUEntityStore interface {
+	// ValidateOUEntity checks attributes against the schema of the organization unit type without writing
+	// anything. Uniqueness is checked when the entity is written, since it depends on the values stored then.
+	ValidateOUEntity(ctx context.Context, ouType string, attributes json.RawMessage) *tidcommon.ServiceError
+	// CreateOUEntity creates the entity of an organization unit that gets a type, checking its attributes
+	// against the type's schema and the values other entities hold.
+	CreateOUEntity(ctx context.Context, ouID, projectID, ouType string,
+		attributes json.RawMessage) *tidcommon.ServiceError
+	// GetOUEntity returns the type and attributes of an organization unit. The type is empty when it has none.
+	GetOUEntity(ctx context.Context, ouID string) (string, json.RawMessage, *tidcommon.ServiceError)
+	// UpdateOUEntity replaces the type and attributes of an organization unit with a type, checking them as
+	// CreateOUEntity does.
+	UpdateOUEntity(ctx context.Context, ouID, ouType string, attributes json.RawMessage) *tidcommon.ServiceError
+	// DeleteOUEntity deletes the entity of an organization unit. An organization unit without one is left as is.
+	DeleteOUEntity(ctx context.Context, ouID string) *tidcommon.ServiceError
 }

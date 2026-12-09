@@ -234,13 +234,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exporters = append(exporters, agentTypeExporter)
 	exporters = append(exporters, ouTypeExporter)
 
-	ouTypeService, err := outype.Initialize(mux, entityTypeService, auditBus)
-	fatalOnError(ctx, logger, err, "Failed to initialize OUTypeService")
-
 	// Initialize entity service
 	entityService, err := entity.Initialize(cacheManager, hashService, entityTypeService, ouService,
 		sharingService, observabilitySvc)
 	fatalOnError(ctx, logger, err, "Failed to initialize EntityService")
+
+	ouTypeService, ouEntityStore, err := outype.Initialize(mux, entityTypeService, entityService, auditBus)
+	fatalOnError(ctx, logger, err, "Failed to initialize OUTypeService")
+	// Two-phase initialization: the entity service imports the OU package, so the OU service reaches the
+	// entities that hold OU attributes through a store injected here.
+	ouService.SetOUEntityStore(ouEntityStore)
 
 	// Initialize entity provider
 	entityProvider := entityprovider.InitializeEntityProvider(entityService, ouAuthzService)

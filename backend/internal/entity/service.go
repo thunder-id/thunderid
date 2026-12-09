@@ -224,7 +224,8 @@ type entityService struct {
 // usesEntityType reports whether entities of the given category route through the entity type
 // infrastructure for attribute validation, credential extraction, and uniqueness checks.
 func usesEntityType(category providers.EntityCategory) bool {
-	return category == providers.EntityCategoryUser || category == providers.EntityCategoryAgent
+	return category == providers.EntityCategoryUser || category == providers.EntityCategoryAgent ||
+		category == providers.EntityCategoryOU
 }
 
 // newEntityService creates a new entity service.
@@ -2239,8 +2240,8 @@ func (s *entityService) extractAndHashSchemaCredentials(
 	return s.hashPlaintextCredentials(plaintextJSON)
 }
 
-// declaredCredentialTypes returns the attributes an entity type declares as credentials. Only user and
-// agent entities have a type to declare them. A type the lookup refuses, such as one that no longer
+// declaredCredentialTypes returns the attributes an entity type declares as credentials. Only user, agent and
+// organization unit entities have a type to declare them. A type the lookup refuses, such as one that no longer
 // exists, fails schema validation, as it does when an entity of that type is written.
 func (s *entityService) declaredCredentialTypes(
 	ctx context.Context, category providers.EntityCategory, entityType string,

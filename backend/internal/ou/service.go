@@ -126,6 +126,7 @@ type ConfigurableOUService interface {
 	SetOUGroupResolver(resolver OUGroupResolver)
 	SetOURoleResolver(resolver OURoleResolver)
 	SetProjectChecker(checker projectChecker)
+	SetOUEntityStore(store OUEntityStore)
 	SetDependencyRegistry(r resourcedependency.Registry)
 	GetResourceDependencies(
 		ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error)
@@ -151,6 +152,8 @@ type organizationUnitService struct {
 	// managed says which organization units a control plane deployed, which stay read only here. Nil
 	// where nothing is deployed from one.
 	managed managedresource.StoreInterface
+	// entityStore keeps the entity that holds the attributes of an organization unit with a type.
+	entityStore OUEntityStore
 }
 
 // projectChecker reports whether the project an organization unit names exists.
@@ -180,6 +183,12 @@ func (ous *organizationUnitService) SetOURoleResolver(resolver OURoleResolver) {
 // the project service, which depends on this service, is initialized.
 func (ous *organizationUnitService) SetProjectChecker(checker projectChecker) {
 	ous.projectChecker = checker
+}
+
+// SetOUEntityStore injects the store of the entities that hold organization unit attributes. Called by
+// servicemanager once the entity service, which depends on this service, is initialized.
+func (ous *organizationUnitService) SetOUEntityStore(store OUEntityStore) {
+	ous.entityStore = store
 }
 
 // refuseChange refuses a change to an organization unit declared in a file, or deployed by a control
