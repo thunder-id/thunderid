@@ -258,7 +258,7 @@ export const INPUT_TYPES = [
 
 /**
  * Executors that have fixed/programmatic inputs and should not show the input editor.
- * OAuth executors get a fixed 'code' input; ConsentExecutor gets 'consent_decisions'.
+ * OAuth executors get a fixed 'code' input; ConsentExecutor gets 'consent_decisions'; TOTPAuthExecutor gets 'totp'.
  */
 export const EXECUTORS_WITH_FIXED_INPUTS = new Set<string>([
   ExecutionTypes.GoogleFederation,
@@ -277,4 +277,5 @@ export const EXECUTORS_WITH_FIXED_INPUTS = new Set<string>([
   ExecutionTypes.IdentityGovernance,
   ExecutionTypes.ExtensionExecutor,
   ExecutionTypes.SharingExecutor,
+  ExecutionTypes.TOTPAuth,
 ]);

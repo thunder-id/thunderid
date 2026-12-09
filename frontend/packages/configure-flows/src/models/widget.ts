@@ -32,6 +32,7 @@ export const WidgetTypes = {
   GithubFederation: 'GITHUB_FEDERATION',
   EUDIWallet: 'EUDI_WALLET',
   PasskeyAuthentication: 'PASSKEY_AUTHENTICATION',
+  TOTPAuthentication: 'TOTP_AUTHENTICATION',
   Provisioning: 'PROVISIONING',
   AgentOwnerResolution: 'AGENT_OWNER_RESOLUTION',
   AgentDelegation: 'AGENT_DELEGATION',

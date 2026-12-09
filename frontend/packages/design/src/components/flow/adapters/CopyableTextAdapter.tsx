@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {Box, IconButton, InputAdornment, TextField, Typography} from '@wso2/oxygen-ui';
+import {Box, IconButton, InputAdornment, Link, TextField, Typography} from '@wso2/oxygen-ui';
 import {Check, Copy, Eye, EyeOff} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useRef, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -24,7 +24,8 @@ interface CopyableTextAdapterProps {
  *
  * The copy control is an icon button inside the field in both layouts. When the component is `masked`, the value
  * sits in a read-only password field that can be revealed and copied, so a secret is copyable without being readable
- * at a glance.
+ * at a glance. When the component is `collapsed`, only its label shows, as a control that reveals the value, so a
+ * fallback most End-Users do not need takes one line.
  *
  * @param {CopyableTextAdapterProps} props - The properties for the adapter, including the flow component
  * configuration, the resolve function for template strings, and any additional data needed to source the value.
@@ -38,6 +39,7 @@ export default function CopyableTextAdapter({
   const {t} = useTranslation();
   const [copied, setCopied] = useState(false);
   const [isRevealed, setIsRevealed] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -72,6 +74,34 @@ export default function CopyableTextAdapter({
     copyTimeoutRef.current = setTimeout(() => setCopied(false), 3000);
   }, [value]);
 
+  const isCollapsible = Boolean(component.collapsed && label);
+  const isValueShown = !isCollapsible || isExpanded;
+  const valueId = `${component.id ?? sourceKey ?? 'copyable-text'}-value`;
+
+  let labelElement: JSX.Element | null = null;
+  if (isCollapsible) {
+    labelElement = (
+      <Link
+        component="button"
+        type="button"
+        variant="body2"
+        underline="hover"
+        aria-expanded={isExpanded}
+        aria-controls={valueId}
+        onClick={() => setIsExpanded((previous) => !previous)}
+        sx={{alignSelf: 'flex-start', fontWeight: 500, textAlign: 'left'}}
+      >
+        {label}
+      </Link>
+    );
+  } else if (label) {
+    labelElement = (
+      <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 500}}>
+        {label}
+      </Typography>
+    );
+  }
+
   const copyLabel = copied ? t('common:actions.copied', 'Copied!') : t('common:actions.copy', 'Copy');
 
   const copyButton = (
@@ -90,80 +120,79 @@ export default function CopyableTextAdapter({
   if (component.masked) {
     return (
       <Box sx={{display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%'}}>
-        {label && (
-          <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 500}}>
-            {label}
-          </Typography>
+        {labelElement}
+        {isValueShown && (
+          <Box id={valueId}>
+            <TextField
+              fullWidth
+              size="small"
+              id={component.id ?? sourceKey}
+              data-testid={component.id ?? sourceKey}
+              type={isRevealed ? 'text' : 'password'}
+              value={value}
+              slotProps={{
+                htmlInput: {'aria-label': label, autoComplete: 'off'},
+                input: {
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton
+                        aria-label={isRevealed ? t('common:actions.hide', 'Hide') : t('common:actions.show', 'Show')}
+                        onClick={() => setIsRevealed((previous) => !previous)}
+                        edge="end"
+                        size="small"
+                      >
+                        {isRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </IconButton>
+                      <Box component="span" sx={{ml: 0.5}}>
+                        {copyButton}
+                      </Box>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+            />
+          </Box>
         )}
-        <TextField
-          fullWidth
-          size="small"
-          id={component.id ?? sourceKey}
-          data-testid={component.id ?? sourceKey}
-          type={isRevealed ? 'text' : 'password'}
-          value={value}
-          slotProps={{
-            htmlInput: {'aria-label': label, autoComplete: 'off'},
-            input: {
-              readOnly: true,
-              endAdornment: (
-                <InputAdornment position="end">
-                  <IconButton
-                    aria-label={isRevealed ? t('common:actions.hide', 'Hide') : t('common:actions.show', 'Show')}
-                    onClick={() => setIsRevealed((previous) => !previous)}
-                    edge="end"
-                    size="small"
-                  >
-                    {isRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </IconButton>
-                  <Box component="span" sx={{ml: 0.5}}>
-                    {copyButton}
-                  </Box>
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
       </Box>
     );
   }
 
   return (
     <Box sx={{display: 'flex', flexDirection: 'column', gap: 0.5, width: '100%'}}>
-      {label && (
-        <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 500}}>
-          {label}
-        </Typography>
-      )}
-      <Box
-        sx={{
-          alignItems: 'center',
-          backgroundColor: 'background.default',
-          border: '1px solid',
-          borderColor: 'divider',
-          borderRadius: 1,
-          display: 'flex',
-          gap: 1,
-          pl: 1.5,
-          pr: 1,
-          py: 0.75,
-        }}
-      >
-        <Typography
-          variant="body2"
+      {labelElement}
+      {isValueShown && (
+        <Box
+          id={valueId}
           sx={{
-            flex: 1,
-            fontFamily: 'monospace',
-            fontSize: '0.85rem',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            alignItems: 'center',
+            backgroundColor: 'background.default',
+            border: '1px solid',
+            borderColor: 'divider',
+            borderRadius: 1,
+            display: 'flex',
+            gap: 1,
+            pl: 1.5,
+            pr: 1,
+            py: 0.75,
           }}
         >
-          {value}
-        </Typography>
-        {copyButton}
-      </Box>
+          <Typography
+            variant="body2"
+            sx={{
+              flex: 1,
+              fontFamily: 'monospace',
+              fontSize: '0.85rem',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {value}
+          </Typography>
+          {copyButton}
+        </Box>
+      )}
     </Box>
   );
 }

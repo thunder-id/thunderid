@@ -133,8 +133,14 @@ export default function ConfigureSignInOptions({
 }: ConfigureSignInOptionsProps): JSX.Element {
   const {t} = useTranslation();
   const theme = useTheme();
-  const {selectedAuthFlow, setSelectedAuthFlow, setIntegrations, setIsEmailOtpMfaEnabled, setIsSmsOtpMfaEnabled} =
-    useApplicationCreateContext();
+  const {
+    selectedAuthFlow,
+    setSelectedAuthFlow,
+    setIntegrations,
+    setIsEmailOtpMfaEnabled,
+    setIsSmsOtpMfaEnabled,
+    setIsTotpMfaEnabled,
+  } = useApplicationCreateContext();
 
   const {projectId, onManageTypes} = useProjectScope();
   // Where the generated flow goes: the project when it manages flows, otherwise the organization.
@@ -294,6 +300,7 @@ export default function ConfigureSignInOptions({
       setIntegrations({});
       setIsEmailOtpMfaEnabled(false);
       setIsSmsOtpMfaEnabled(false);
+      setIsTotpMfaEnabled(false);
     }
   };
 

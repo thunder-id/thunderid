@@ -47,6 +47,7 @@ const translations = {
     'accountStatus.locked.method.untilReleased': '{{method}}: locked until released',
     'accountStatus.method.credential': 'Password or other stored credential',
     'accountStatus.method.otp': 'One-time password',
+    'accountStatus.method.totp': 'Authenticator app',
     'accountStatus.suspended.label': 'Suspended',
     'accountStatus.suspended.hint.user':
       'The account is suspended and cannot sign in until an administrator unsuspends it.',
@@ -3405,6 +3406,11 @@ const translations = {
     'onboarding.configure.security.mfa.title': 'Multi-factor login',
     'onboarding.configure.security.mfa.disabledForPreConfiguredFlow':
       "MFA isn't available for the selected pre-configured flow. Clear it, or choose individual sign-in methods above instead.",
+    'onboarding.configure.security.mfa.totp': 'Authenticator app (TOTP)',
+    'onboarding.configure.security.mfa.totp.declarativeUsers':
+      "Users declared in a resource file can't set up an authenticator app, so they can't sign in to this application.",
+    'onboarding.configure.security.mfa.totp.declarativeUsersWithChoice':
+      "Users declared in a resource file can't set up an authenticator app, so they need to choose another second factor.",
     'onboarding.configure.security.mfa.emailOtp': 'Email OTP',
     'onboarding.configure.security.mfa.emailOtp.hint': "Send a one-time code to the user's email",
     'onboarding.configure.security.mfa.smsOtp.hint': 'Send a one-time code via SMS',
@@ -4653,6 +4659,8 @@ const translations = {
     'buttons.google.text': 'Continue with Google',
     'buttons.submit.text': 'Continue',
     'display.divider.or_separator': 'OR',
+    'display.qr_code.open_wallet': 'Open wallet on this device',
+    'display.timer.timed_out': 'Timed out',
     'fields.first_name.label': 'First name',
     'fields.first_name.placeholder': 'Enter your first name',
     'fields.last_name.label': 'Last name',
@@ -5275,6 +5283,8 @@ const translations = {
     // Execution steps - tooltips and messages
     // No-config executors
     'core.executions.noConfig.description': 'This executor has no configurable properties.',
+    'core.executions.totp.declarativeUsers':
+      "Users declared in a resource file can't set up an authenticator app, so they can't get past this step.",
 
     'core.executions.tooltip.configurationHint': 'Click to configure this step',
     'core.executions.landing.message': 'This {{executor}} step will redirect users to a landing page.',
@@ -5422,6 +5432,11 @@ const translations = {
 
     // Elements - runtime data bound
     'core.elements.dataSource.noSourceBound': 'No source bound',
+
+    // Elements - timer
+    'core.elements.timer.whenExpired': 'When the timer runs out',
+    'core.elements.timer.whenExpiredHint':
+      "Taken automatically when the countdown ends. The user doesn't press anything.",
 
     // Elements - rich text
     'core.elements.richText.placeholder': 'Enter text here...',
@@ -5630,6 +5645,8 @@ const translations = {
     'core.simulation.preview.devices.desktop': 'Desktop',
     'core.simulation.preview.consentEssentialPlaceholder': 'Attributes requested by the application',
     'core.simulation.preview.consentOptionalPlaceholder': 'Optional attributes the user can toggle',
+    'core.simulation.preview.sampleLabel': 'Sample',
+    'core.simulation.preview.sampleValue': 'Sample value',
     'core.simulation.preview.dynamicFieldsHint': 'Input fields resolved at runtime',
     'core.simulation.preview.darkMode': 'Switch to dark preview',
     'core.simulation.preview.lightMode': 'Switch to light preview',
@@ -5646,7 +5663,7 @@ const translations = {
     'core.resourcePanel.search.noResults': 'No matching resources',
     'core.resourcePanel.search.noResultsHint': 'Try a different keyword, such as "OTP", "Google", or "passkey"',
     'core.resourcePanel.widgets.title': 'Widgets',
-    'core.resourcePanel.widgets.description': 'Ready-made blocks like social login, OTP, and passkey',
+    'core.resourcePanel.widgets.description': 'Ready-made blocks like social login, OTP, TOTP, and passkey',
     'core.resourcePanel.steps.title': 'Steps',
     'core.resourcePanel.steps.description': 'Screens and logic that shape your flow',
     'core.resourcePanel.components.title': 'Components',

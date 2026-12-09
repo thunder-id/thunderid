@@ -1902,6 +1902,32 @@ describe('ExecutionExtendedProperties', () => {
     });
   });
 
+  describe('Authenticator App Executor', () => {
+    const totpResource = (mode: string): Resource =>
+      ({
+        id: `totp-${mode}`,
+        data: {
+          action: {
+            executor: {
+              name: ExecutionTypes.TOTPAuth,
+              mode,
+            },
+          },
+          properties: {},
+        },
+      }) as unknown as Resource;
+
+    // Users declared in a resource file cannot set up an authenticator app, so every step tells the admin.
+    it.each(['challenge', 'verify', 'register'])(
+      'notes that users declared in a resource file cannot pass the %s step',
+      (mode) => {
+        render(<ExecutionExtendedProperties resource={totpResource(mode)} onChange={mockOnChange} />);
+
+        expect(screen.getByText('flows:core.executions.totp.declarativeUsers')).toBeInTheDocument();
+      },
+    );
+  });
+
   describe('Pre Suspend Executor', () => {
     const preSuspendResource = {
       id: 'pre-suspend-1',

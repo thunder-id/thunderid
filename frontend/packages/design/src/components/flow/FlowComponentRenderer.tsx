@@ -122,12 +122,36 @@ export default function FlowComponentRenderer({
 
   // TIMER (standalone countdown timer component)
   if (comp.type === 'TIMER') {
+    // A timer with a source counts down the seconds left that its step publishes under that key, such as how
+    // long an authenticator app QR code lasts. Without one it counts down to the step's own expiry.
+    const sourceKey = comp.source;
     const stepTimeout = additionalData?.['stepTimeout'];
-    // eslint-disable-next-line react-hooks/purity -- Date.now() is intentional for computing remaining time
-    const expiresIn = stepTimeout != null ? Math.max(0, Math.floor((Number(stepTimeout) - Date.now()) / 1000)) : 0;
+    let expiresIn = 0;
+    if (sourceKey) {
+      expiresIn = Math.max(0, Math.floor(Number(additionalData?.[sourceKey]) || 0));
+    } else if (stepTimeout != null) {
+      // eslint-disable-next-line react-hooks/purity -- Date.now() is intentional for computing remaining time
+      expiresIn = Math.max(0, Math.floor((Number(stepTimeout) - Date.now()) / 1000));
+    }
     const textTemplate = resolve(comp.label) ?? 'Time remaining: {time}';
+    // Once the timer runs out it says what happened and sends the action nested in it by itself, such as asking
+    // for a new QR code. The action carries no inputs, so a half-typed code is not submitted with it.
+    const {expiredLabel} = comp;
+    const expiredActionComponent = comp.components?.find(
+      (child) =>
+        child.type === 'RESEND' || (child.type as EmbeddedFlowComponentType) === EmbeddedFlowComponentType.Action,
+    );
 
-    return <TimerAdapter expiresIn={expiresIn} textTemplate={textTemplate} />;
+    return (
+      <TimerAdapter
+        expiresIn={expiresIn}
+        textTemplate={textTemplate}
+        expiredText={expiredLabel ? resolve(expiredLabel) : undefined}
+        onExpired={expiredActionComponent ? () => onSubmit(expiredActionComponent, {}) : undefined}
+        isLoading={isLoading}
+        restartKey={additionalData}
+      />
+    );
   }
 
   // DIVIDER
@@ -219,7 +243,7 @@ export default function FlowComponentRenderer({
 
   // QR_CODE
   if (comp.type === 'QR_CODE') {
-    return <QrCodeAdapter component={comp} additionalData={additionalData} />;
+    return <QrCodeAdapter component={comp} resolve={resolve} additionalData={additionalData} />;
   }
 
   // Standalone RESEND (outside of a block, so it dispatches its own action)

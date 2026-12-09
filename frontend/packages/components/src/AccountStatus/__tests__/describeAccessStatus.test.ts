@@ -143,6 +143,17 @@ describe('describeAccessStatus', () => {
     );
   });
 
+  // Wrong authenticator app codes lock the totp method alone, which is named for what the user knows it as.
+  it('names an authenticator app lock', () => {
+    const {description, keys} = describe_({
+      details: {lockedMethods: [{expiresAt: EXPIRES_AT, method: 'totp'}], reason: 'FAILED_ATTEMPTS'},
+      value: 'LOCKED',
+    });
+
+    expect(description?.locks).toEqual([`Authenticator app: locked until ${EXPIRES_AT_TEXT}`]);
+    expect(keys).toContain('common:accountStatus.method.totp');
+  });
+
   it('uses the authentication wording for an agent locked on some methods', () => {
     const {description} = describe_(
       {details: {lockedMethods: [{method: 'credential'}], reason: 'FAILED_ATTEMPTS'}, value: 'LOCKED'},

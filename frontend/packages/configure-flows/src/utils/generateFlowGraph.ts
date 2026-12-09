@@ -25,6 +25,8 @@ export interface FlowGeneratorOptions {
   hasSmsOtpMfa?: boolean;
   /** SMS provider connection ID used to deliver SMS OTP MFA codes. Required when hasSmsOtpMfa is true. */
   smsOtpSenderId?: string;
+  /** Require a code from an authenticator app (TOTP) after the first factor succeeds. */
+  hasTotpMfa?: boolean;
 }
 
 /** Converts an arbitrary display name into a URL/handle-safe slug (lowercase, hyphenated). */
@@ -164,6 +166,165 @@ function buildMfaChannelChain(
   ];
 
   return {nodes, entryNodeId: generateId};
+}
+
+/**
+ * Builds the authenticator app (TOTP) chain, the same as the "Password + TOTP" template: the challenge sends a
+ * user who has an app to the code prompt and one who has none to the setup prompt, whose QR code is replaced by
+ * itself once it expires. Runs after an already-authenticated first factor, which the TOTP steps require.
+ *
+ * @param idSuffix - Node ID suffix, empty when this is the only MFA option, `_totp` when the user chooses
+ *   between several (see `mfa_choose_channel`)
+ * @param onVerified - ID of the node to continue to once a code is checked (`authorization_check`)
+ * @returns The chain's nodes and the ID of its entry node (where a first factor should route to)
+ */
+function buildTotpChain(idSuffix: string, onVerified: string): {nodes: FlowNode[]; entryNodeId: string} {
+  const challengeId = `totp_challenge${idSuffix}`;
+  const codePromptId = `prompt_totp${idSuffix}`;
+  const verifyId = `totp_verify${idSuffix}`;
+  const enrollPromptId = `prompt_totp_enroll${idSuffix}`;
+  const registerId = `totp_register${idSuffix}`;
+
+  const codeInput = (id: string) => ({
+    id,
+    ref: 'totp',
+    type: 'OTP_INPUT',
+    label: '{{t(signin:forms.totp.fields.totp.label)}}',
+    required: true,
+  });
+  const codePromptInput = (ref: string) => ({ref, identifier: 'totp', type: 'OTP_INPUT', required: true});
+
+  const nodes: FlowNode[] = [
+    {
+      id: challengeId,
+      type: FlowNodeType.TASK_EXECUTION,
+      executor: {name: 'TOTPAuthExecutor', mode: 'challenge'},
+      onSuccess: codePromptId,
+      onIncomplete: enrollPromptId,
+    },
+    {
+      id: codePromptId,
+      type: FlowNodeType.PROMPT,
+      meta: {
+        components: [
+          {
+            type: 'TEXT',
+            id: `text_totp_heading${idSuffix}`,
+            label: '{{t(signin:forms.totp.title)}}',
+            variant: 'HEADING_3',
+          },
+          {
+            type: 'TEXT',
+            id: `text_totp_desc${idSuffix}`,
+            label: '{{t(signin:forms.totp.description)}}',
+            variant: 'BODY',
+          },
+          {type: 'KEY_VALUE_LIST', id: `list_totp_entry${idSuffix}`, source: 'totpEntry'},
+          {
+            type: 'BLOCK',
+            id: `block_totp${idSuffix}`,
+            showErrorAbove: true,
+            components: [
+              codeInput(`otp_input_totp${idSuffix}`),
+              {
+                type: 'ACTION',
+                id: `action_totp${idSuffix}`,
+                label: '{{t(signin:forms.totp.actions.submit.label)}}',
+                variant: 'PRIMARY',
+                eventType: 'SUBMIT',
+              },
+            ],
+          },
+        ],
+      },
+      prompts: [
+        {
+          inputs: [codePromptInput(`otp_input_totp${idSuffix}`)],
+          action: {ref: `action_totp${idSuffix}`, nextNode: verifyId},
+        },
+      ],
+    },
+    {
+      id: verifyId,
+      type: FlowNodeType.TASK_EXECUTION,
+      executor: {name: 'TOTPAuthExecutor', mode: 'verify'},
+      onSuccess: onVerified,
+      onIncomplete: codePromptId,
+    },
+    {
+      id: enrollPromptId,
+      type: FlowNodeType.PROMPT,
+      meta: {
+        components: [
+          {
+            type: 'TEXT',
+            id: `text_totp_enroll_heading${idSuffix}`,
+            label: '{{t(signin:forms.totp.enroll.title)}}',
+            variant: 'HEADING_3',
+          },
+          {
+            type: 'TEXT',
+            id: `text_totp_enroll_desc${idSuffix}`,
+            label: '{{t(signin:forms.totp.enroll.description)}}',
+            variant: 'BODY',
+          },
+          {
+            type: 'QR_CODE',
+            id: `qr_totp${idSuffix}`,
+            source: 'totpUri',
+            label: '{{t(signin:forms.totp.enroll.qr.label)}}',
+          },
+          {
+            type: 'COPYABLE_TEXT',
+            id: `key_totp${idSuffix}`,
+            source: 'totpSecret',
+            label: '{{t(signin:forms.totp.enroll.manual_key.label)}}',
+            collapsed: true,
+          },
+          {
+            type: 'TIMER',
+            id: `timer_totp${idSuffix}`,
+            source: 'totpExpiresIn',
+            label: '{{t(signin:forms.totp.enroll.expiry)}}',
+            expiredLabel: '{{t(signin:forms.totp.enroll.expired)}}',
+            // Sent by the Gate itself once the QR code expires, so the setup screen gets a new one.
+            components: [{type: 'RESEND', id: `action_totp_new_qr${idSuffix}`, eventType: 'SUBMIT'}],
+          },
+          {
+            type: 'BLOCK',
+            id: `block_totp_enroll${idSuffix}`,
+            showErrorAbove: true,
+            components: [
+              codeInput(`otp_input_totp_enroll${idSuffix}`),
+              {
+                type: 'ACTION',
+                id: `action_totp_enroll${idSuffix}`,
+                label: '{{t(signin:forms.totp.enroll.actions.submit.label)}}',
+                variant: 'PRIMARY',
+                eventType: 'SUBMIT',
+              },
+            ],
+          },
+        ],
+      },
+      prompts: [
+        {
+          inputs: [codePromptInput(`otp_input_totp_enroll${idSuffix}`)],
+          action: {ref: `action_totp_enroll${idSuffix}`, nextNode: registerId},
+        },
+        {action: {ref: `action_totp_new_qr${idSuffix}`, nextNode: registerId}},
+      ],
+    },
+    {
+      id: registerId,
+      type: FlowNodeType.TASK_EXECUTION,
+      executor: {name: 'TOTPAuthExecutor', mode: 'register'},
+      onSuccess: onVerified,
+      onIncomplete: enrollPromptId,
+    },
+  ];
+
+  return {nodes, entryNodeId: challengeId};
 }
 
 /**
@@ -407,6 +568,7 @@ export default function generateFlowGraph(options: FlowGeneratorOptions): Omit<C
     hasEmailOtpMfa = false,
     hasSmsOtpMfa = false,
     smsOtpSenderId,
+    hasTotpMfa = false,
   } = options;
 
   // 1. Generate Flow Name and Handle. The name is app name + flow type (e.g. "React Quickstart
@@ -634,56 +796,66 @@ export default function generateFlowGraph(options: FlowGeneratorOptions): Omit<C
   const mfaNodes: FlowNode[] = [];
   let postAuthNodeId = 'authorization_check';
 
-  if (hasEmailOtpMfa && hasSmsOtpMfa) {
-    const emailChain = buildMfaChannelChain('email', '_email', undefined, 'authorization_check');
-    const smsChain = buildMfaChannelChain('sms', '_sms', smsOtpSenderId, 'authorization_check');
+  // Each enabled option has its own chain. With more than one, the user picks one first, so each chain gets a
+  // suffix to keep its node IDs apart.
+  const isMfaChoice = [hasTotpMfa, hasEmailOtpMfa, hasSmsOtpMfa].filter(Boolean).length > 1;
+  const mfaOptions: {chain: {nodes: FlowNode[]; entryNodeId: string}; actionId: string; label: string}[] = [];
+  if (hasTotpMfa) {
+    mfaOptions.push({
+      chain: buildTotpChain(isMfaChoice ? '_totp' : '', 'authorization_check'),
+      actionId: 'action_mfa_choose_totp',
+      label: '{{t(signin:forms.mfa_choose.actions.totp.label)}}',
+    });
+  }
+  if (hasEmailOtpMfa) {
+    mfaOptions.push({
+      chain: buildMfaChannelChain('email', isMfaChoice ? '_email' : '', undefined, 'authorization_check'),
+      actionId: 'action_mfa_choose_email',
+      label: '{{t(signin:forms.mfa_choose.actions.email.label)}}',
+    });
+  }
+  if (hasSmsOtpMfa) {
+    mfaOptions.push({
+      chain: buildMfaChannelChain('sms', isMfaChoice ? '_sms' : '', smsOtpSenderId, 'authorization_check'),
+      actionId: 'action_mfa_choose_sms',
+      label: '{{t(signin:forms.mfa_choose.actions.sms.label)}}',
+    });
+  }
 
+  if (isMfaChoice) {
     mfaNodes.push(
       {
         id: 'mfa_choose_channel',
         type: FlowNodeType.PROMPT,
         meta: {
           components: [
-            {type: 'TEXT', id: 'text_mfa_choose_heading', label: 'Verify your identity', variant: 'HEADING_3'},
+            {
+              type: 'TEXT',
+              id: 'text_mfa_choose_heading',
+              label: '{{t(signin:forms.mfa_choose.title)}}',
+              variant: 'HEADING_3',
+            },
             {
               type: 'BLOCK',
               id: 'block_mfa_choose',
-              components: [
-                {
-                  type: 'ACTION',
-                  id: 'action_mfa_choose_email',
-                  label: 'Email me a code',
-                  variant: 'PRIMARY',
-                  eventType: 'TRIGGER',
-                },
-                {
-                  type: 'ACTION',
-                  id: 'action_mfa_choose_sms',
-                  label: 'Text me a code',
-                  variant: 'SECONDARY',
-                  eventType: 'TRIGGER',
-                },
-              ],
+              components: mfaOptions.map((option, index: number) => ({
+                type: 'ACTION',
+                id: option.actionId,
+                label: option.label,
+                variant: index === 0 ? 'PRIMARY' : 'SECONDARY',
+                eventType: 'TRIGGER',
+              })),
             },
           ],
         },
-        prompts: [
-          {action: {ref: 'action_mfa_choose_email', nextNode: emailChain.entryNodeId}},
-          {action: {ref: 'action_mfa_choose_sms', nextNode: smsChain.entryNodeId}},
-        ],
+        prompts: mfaOptions.map((option) => ({action: {ref: option.actionId, nextNode: option.chain.entryNodeId}})),
       },
-      ...emailChain.nodes,
-      ...smsChain.nodes,
+      ...mfaOptions.flatMap((option) => option.chain.nodes),
     );
     postAuthNodeId = 'mfa_choose_channel';
-  } else if (hasEmailOtpMfa) {
-    const emailChain = buildMfaChannelChain('email', '', undefined, 'authorization_check');
-    mfaNodes.push(...emailChain.nodes);
-    postAuthNodeId = emailChain.entryNodeId;
-  } else if (hasSmsOtpMfa) {
-    const smsChain = buildMfaChannelChain('sms', '', smsOtpSenderId, 'authorization_check');
-    mfaNodes.push(...smsChain.nodes);
-    postAuthNodeId = smsChain.entryNodeId;
+  } else if (mfaOptions.length === 1) {
+    mfaNodes.push(...mfaOptions[0].chain.nodes);
+    postAuthNodeId = mfaOptions[0].chain.entryNodeId;
   }
 
   // 4. Executor Nodes

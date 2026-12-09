@@ -6,7 +6,7 @@ import {useTemplateLiteralResolver} from '@thunderid/hooks';
 import {SignIn, useThunderID, type EmbeddedFlowComponent} from '@thunderid/react';
 import {TemplateLiteralType} from '@thunderid/utils';
 import {Box, Alert, CircularProgress, Link, Typography} from '@wso2/oxygen-ui';
-import {useEffect, useRef, useState, type JSX} from 'react';
+import {Fragment, useEffect, useRef, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import useFlowForm from '../../hooks/useFlowForm';
 import FlowExpired from '../FlowExpired/FlowExpired';
@@ -37,6 +37,34 @@ function ClearInputsOnNewStep({components, hasFieldErrors, onNewStep}: ClearInpu
   }, [components, onNewStep]);
 
   return null;
+}
+
+/**
+ * Index of the form a step's error is shown above: the first block that sets `showErrorAbove`, as the
+ * authenticator app steps do. -1 when no block asks for it, and the error stays at the top of the step.
+ */
+function errorFormIndexOf(components: EmbeddedFlowComponent[] | undefined): number {
+  return (
+    components?.findIndex(
+      (component: EmbeddedFlowComponent) =>
+        component.type === 'BLOCK' && (component as {showErrorAbove?: boolean}).showErrorAbove === true,
+    ) ?? -1
+  );
+}
+
+/**
+ * The error of a step. A form that sets `showErrorAbove` shows it right above itself, so a long step such as
+ * setting up an authenticator app does not push it out of sight while the user fills the form in.
+ */
+function StepError({message = undefined, sx = undefined}: {message?: string; sx?: {mb: number}}): JSX.Element {
+  const {t} = useTranslation();
+
+  return (
+    <Alert severity="error" sx={sx}>
+      {message ??
+        t('signin:errors.signin.failed.description', 'We are sorry, something has gone wrong here. Please try again.')}
+    </Alert>
+  );
 }
 
 export default function SignInBox(): JSX.Element {
@@ -91,14 +119,8 @@ export default function SignInBox(): JSX.Element {
                   {t('auth:flowExpired.restarted', 'Your session expired, so we started again.')}
                 </Alert>
               )}
-              {error && !isLoading && (
-                <Alert severity="error" sx={{mb: 2}}>
-                  {error.message ??
-                    t(
-                      'signin:errors.signin.failed.description',
-                      'We are sorry, something has gone wrong here. Please try again.',
-                    )}
-                </Alert>
+              {error && !isLoading && errorFormIndexOf(components) < 0 && (
+                <StepError message={error.message} sx={{mb: 2}} />
               )}
               <ClearInputsOnNewStep
                 components={components}
@@ -121,40 +143,44 @@ export default function SignInBox(): JSX.Element {
                 });
 
                 if (renderComponents.length > 0) {
+                  const errorFormIndex = errorFormIndexOf(renderComponents);
+
                   return (
                     <Box sx={{display: 'flex', flexDirection: 'column', gap: 2}}>
                       {renderComponents.map((component: EmbeddedFlowComponent, index: number) => (
-                        <FlowComponentRenderer
-                          key={component.id ?? index}
-                          component={component}
-                          index={index}
-                          values={formInputs}
-                          touched={visibleTouched}
-                          fieldErrors={visibleFieldErrors}
-                          isLoading={isLoading}
-                          additionalData={additionalData}
-                          resolve={(template) =>
-                            resolveAll(template, {
-                              [TemplateLiteralType.TRANSLATION]: t,
-                              [TemplateLiteralType.META]: (path: string) => {
-                                const keys = path.split('.');
-                                const value: unknown = keys.reduce<unknown>((acc: unknown, key: string): unknown => {
-                                  if (acc == null || typeof acc !== 'object') return acc;
-                                  const record = acc as Record<string, unknown>;
-                                  return record[key] ?? record[key.replace(/([A-Z])/g, '_$1').toLowerCase()];
-                                }, flowMeta as unknown);
+                        <Fragment key={component.id ?? index}>
+                          {index === errorFormIndex && error && !isLoading && <StepError message={error.message} />}
+                          <FlowComponentRenderer
+                            component={component}
+                            index={index}
+                            values={formInputs}
+                            touched={visibleTouched}
+                            fieldErrors={visibleFieldErrors}
+                            isLoading={isLoading}
+                            additionalData={additionalData}
+                            resolve={(template) =>
+                              resolveAll(template, {
+                                [TemplateLiteralType.TRANSLATION]: t,
+                                [TemplateLiteralType.META]: (path: string) => {
+                                  const keys = path.split('.');
+                                  const value: unknown = keys.reduce<unknown>((acc: unknown, key: string): unknown => {
+                                    if (acc == null || typeof acc !== 'object') return acc;
+                                    const record = acc as Record<string, unknown>;
+                                    return record[key] ?? record[key.replace(/([A-Z])/g, '_$1').toLowerCase()];
+                                  }, flowMeta as unknown);
 
-                                return (value as string | undefined) ?? `{{meta(${path})}}`;
-                              },
-                            })
-                          }
-                          onInputChange={updateInput}
-                          onValidate={validateForm}
-                          onSubmit={(action, inputs) => {
-                            setSubmittedInputs(inputs);
-                            void onSubmit({inputs, action: action.id});
-                          }}
-                        />
+                                  return (value as string | undefined) ?? `{{meta(${path})}}`;
+                                },
+                              })
+                            }
+                            onInputChange={updateInput}
+                            onValidate={validateForm}
+                            onSubmit={(action, inputs) => {
+                              setSubmittedInputs(inputs);
+                              void onSubmit({inputs, action: action.id});
+                            }}
+                          />
+                        </Fragment>
                       ))}
                     </Box>
                   );
