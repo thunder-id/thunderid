@@ -222,6 +222,7 @@ func (s *UtilsTestSuite) TestIsLockLive() {
 func (s *UtilsTestSuite) TestLockableMethods() {
 	s.True(isLockable(providers.AuthenticationMethodCredential))
 	s.True(isLockable(providers.AuthenticationMethodOTP))
+	s.True(isLockable(providers.AuthenticationMethodTOTP))
 	s.True(isLockable(AuthenticationMethodAccount))
 	s.False(isLockable(providers.AuthenticationMethodSystemCredential),
 		"a client secret is never counted, whatever the category's configuration")

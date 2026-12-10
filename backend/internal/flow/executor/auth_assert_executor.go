@@ -591,6 +591,9 @@ func (a *authAssertExecutor) extractAuthenticatorReferences(
 		if record.Status != providers.FlowStatusComplete {
 			continue
 		}
+		if provesNoFactor(record) {
+			continue
+		}
 
 		// Map executor name to the authn service name
 		authnServiceName := getAuthnServiceName(record.ExecutorName)

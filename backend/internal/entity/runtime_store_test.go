@@ -612,3 +612,38 @@ func (s *RuntimeStoreTestSuite) TestClearAccessSuspensionWritesTheHoldInTheSameS
 		s.False(cleared, "that suspension is no longer there")
 	})
 }
+
+func (s *RuntimeStoreTestSuite) TestSetTOTPTimeStep() {
+	for rowsAffected, written := range map[int64]bool{1: true, 0: false} {
+		s.Run(fmt.Sprintf("written/%t", written), func() {
+			s.SetupTest()
+			revision := int64(7)
+			s.expectClient()
+			s.client.On("ExecuteContext", s.ctx, querySetTOTPTimeStep, "e1", uint64(37037037),
+				mock.AnythingOfType("time.Time"), revision, testDeploymentID).Return(rowsAffected, nil).Once()
+
+			got, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 37037037, revision)
+
+			s.Require().NoError(err)
+			s.Equal(written, got, "a row with another revision is not written")
+		})
+	}
+}
+
+func (s *RuntimeStoreTestSuite) TestSetTOTPTimeStepFailures() {
+	s.Run("client", func() {
+		s.SetupTest()
+		s.expectClientError()
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 1, 0)
+		s.Error(err)
+		s.False(written)
+	})
+	s.Run("write", func() {
+		s.SetupTest()
+		s.expectClient()
+		s.client.On("ExecuteContext", anyArgs(7)...).Return(int64(0), s.testErr).Once()
+		written, err := s.store.SetTOTPTimeStep(s.ctx, "e1", 1, 0)
+		s.Error(err)
+		s.False(written)
+	})
+}

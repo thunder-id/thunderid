@@ -9,6 +9,7 @@ import (
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
+	"github.com/thunder-id/thunderid/internal/authn/totp"
 	authnprovidercm "github.com/thunder-id/thunderid/internal/authnprovider/common"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -33,6 +34,23 @@ func otpFailureOf(failure *otp.VerificationFailure) *attributedFailure {
 	return &attributedFailure{
 		recipient: map[string]interface{}{failure.RecipientAttr: failure.Recipient},
 	}
+}
+
+// totpProviderError maps an authenticator app service error to a provider error. A wrong or reused code takes
+// wrongCodeError, an unknown user is user not found, and other client errors are invalid requests. The service
+// logs its server failures, so they are returned without logging again.
+func totpProviderError(svcErr *tidcommon.ServiceError, wrongCodeError string) *tidcommon.ServiceError {
+	if svcErr.Type != tidcommon.ClientErrorType {
+		return &tidcommon.InternalServerError
+	}
+	code := authnprovidercm.ErrorCodeInvalidRequest
+	switch svcErr.Code {
+	case totp.ErrorInvalidCode.Code:
+		code = wrongCodeError
+	case totp.ErrorUserNotFound.Code:
+		code = authnprovidercm.ErrorCodeUserNotFound
+	}
+	return newClientError(code, svcErr.Error.DefaultValue, svcErr.ErrorDescription.DefaultValue)
 }
 
 // credentialFailureOf turns the entity whose stored credential did not match into failure evidence, or

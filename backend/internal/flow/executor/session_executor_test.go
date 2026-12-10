@@ -98,6 +98,13 @@ func freshCtx() *providers.NodeContext {
 			"basic_auth": {NodeID: "basic_auth", ExecutorName: "CredentialsAuthExecutor",
 				ExecutorType: providers.ExecutorTypeAuthentication, Status: providers.FlowStatusComplete,
 				EndTime: 1700000005000},
+			// A TOTP challenge checks no code, so it is not a completed authentication step.
+			"totp_challenge": {NodeID: "totp_challenge", ExecutorName: ExecutorNameTOTPAuth,
+				ExecutorMode: totpExecutorModeChallenge, ExecutorType: providers.ExecutorTypeAuthentication,
+				Status: providers.FlowStatusComplete, EndTime: 1700000006000},
+			"totp_verify": {NodeID: "totp_verify", ExecutorName: ExecutorNameTOTPAuth,
+				ExecutorMode: totpExecutorModeVerify, ExecutorType: providers.ExecutorTypeAuthentication,
+				Status: providers.FlowStatusComplete, EndTime: 1700000007000},
 		},
 		Application: providers.Application{ID: "app-123"},
 	}
@@ -140,10 +147,12 @@ func (suite *SessionExecutorTestSuite) TestFreshSave() {
 	var snapAuthUser providers.AuthUser
 	suite.Require().NoError(json.Unmarshal(in.AuthUser, &snapAuthUser))
 	suite.True(snapAuthUser.IsAuthenticated())
-	// Only the completed authentication step is recorded (control node excluded), ms → s.
+	// Completed authentication steps are recorded (the control node and the TOTP challenge excluded), ms → s.
 	suite.Contains(in.CompletedSteps, "basic_auth")
 	suite.NotContains(in.CompletedSteps, "sso_check")
 	suite.Equal(int64(1700000005), in.CompletedSteps["basic_auth"].CompletedAt)
+	suite.NotContains(in.CompletedSteps, "totp_challenge", "a TOTP challenge checks no code")
+	suite.Contains(in.CompletedSteps, "totp_verify")
 
 	// A minted session emits the handle to the transport (EngineData, never returned to the client)
 	// and records it per-checkpoint for idempotency plus as the shared hint.
