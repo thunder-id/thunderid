@@ -3638,6 +3638,16 @@ components:
                 description:
                   key: "error.userservice.cannot_modify_declarative_resource_description"
                   defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: The owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
             noSection:
               summary: No section stated
               value:
@@ -3839,11 +3849,32 @@ components:
                 description:
                   key: "error.userservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            declarativeStore:
+              summary: An edit while users are in the declarative store mode
+              value:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: An edit of the owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
 
     UserSharingPolicyDeleteBadRequest:
       description: |
-        The policy exists but is not this endpoint's to remove. A policy that is simply absent
-        answers 204, because a delete says what the state should be afterwards.
+        The policy exists but cannot be removed here: a resource file or a Control Plane owns it, the
+        store is declarative, or revoking its tokens needs more criteria than one change may record. A
+        policy that is simply absent answers 204, because a delete says what the state should be afterwards.
       content:
         application/json:
           schema:
@@ -3859,6 +3890,36 @@ components:
                 description:
                   key: "error.userservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            declarativeStore:
+              summary: A delete while users are in the declarative store mode
+              value:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+            deployedUser:
+              summary: A delete of the owner's policy of a user a Control Plane deployed, on a Data Plane
+              value:
+                code: "USR-1044"
+                message:
+                  key: "error.userservice.managed_user"
+                  defaultValue: "Cannot modify a user deployed by the control plane"
+                description:
+                  key: "error.userservice.managed_user_description"
+                  defaultValue: "The user was deployed by the control plane and can only be changed there"
+            entryLimit:
+              summary: A delete whose token revocation would need more criteria than one change may record
+              value:
+                code: "USR-1029"
+                message:
+                  key: "error.userservice.invalid_sharing_policy"
+                  defaultValue: "Invalid sharing policy"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 10001 revocation entries, more than the 10000 allowed for one change"
 
     UserOverlayRulesBadRequest:
       description: The request does not say which organization unit to resolve for.

@@ -599,7 +599,7 @@ components:
                 type: string
               initiatingOuId:
                 type: string
-                description: The organization unit that issued the policy. Omitted for the resource's owner.
+                description: The organization unit that issued the policy; for the owner's policy, the unit that owns the resource.
               reshare:
                 type: boolean
                 description: True if an organization unit issued the policy to pass the resource on.
