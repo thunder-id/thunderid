@@ -14,7 +14,8 @@ import {
   FlowType,
   useGetFlows,
 } from '@thunderid/configure-flows';
-import {Typography, Stack, CircularProgress, Alert, Box, Divider, useTheme} from '@wso2/oxygen-ui';
+import {useProjectIdFor, useProjectScope} from '@thunderid/contexts';
+import {Typography, Stack, CircularProgress, Alert, Box, Button, Divider, useTheme} from '@wso2/oxygen-ui';
 import {Lightbulb} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useEffect, useMemo, useCallback} from 'react';
@@ -135,6 +136,9 @@ export default function ConfigureSignInOptions({
   const {selectedAuthFlow, setSelectedAuthFlow, setIntegrations, setIsEmailOtpMfaEnabled, setIsSmsOtpMfaEnabled} =
     useApplicationCreateContext();
 
+  const {projectId, onManageTypes} = useProjectScope();
+  // Where the generated flow goes: the project when it manages flows, otherwise the organization.
+  const flowProjectId = useProjectIdFor('flow');
   const {data, isLoading, error, refetch} = useIdentityProviders();
   const {
     data: flowsData,
@@ -143,6 +147,9 @@ export default function ConfigureSignInOptions({
     refetch: refetchFlows,
   } = useGetFlows({
     flowType: FlowType.AUTHENTICATION,
+    limit: 100,
+    fetchAllPages: true,
+    includeAll: true,
   });
 
   // Resolves an error through the code's owning namespace. `t` defaults to the `common`
@@ -327,6 +334,28 @@ export default function ConfigureSignInOptions({
           </Typography>
         </Stack>
       </Stack>
+
+      {projectId && !flowProjectId && (
+        <Alert
+          severity="info"
+          data-testid="organization-flow-note"
+          action={
+            onManageTypes && (
+              <Button color="inherit" size="small" onClick={onManageTypes}>
+                {t(
+                  'applications:onboarding.configure.SignInOptions.manageFlowsInProject',
+                  'Manage flows in this project instead',
+                )}
+              </Button>
+            )
+          }
+        >
+          {t(
+            'applications:onboarding.configure.SignInOptions.organizationFlowNote',
+            "This project doesn't manage flows, so the sign-in flow is created in the organization, where other projects can use it too.",
+          )}
+        </Alert>
+      )}
 
       {/* Validation warning if no options selected */}
       {!hasAtLeastOneSelectedOption && (

@@ -1,7 +1,7 @@
 # Projects Specification
 
 - **Status:** Draft
-- **Version:** 0.6
+- **Version:** 0.7
 - **Related documents:** [Discussion #5862: Projects in ThunderID](https://github.com/thunder-id/thunderid/discussions/5862), [Issue #5861: Projects in ThunderID](https://github.com/thunder-id/thunderid/issues/5861), [#3310: Resource modeling first principles](https://github.com/thunder-id/thunderid/issues/3310), [#3346: Common resource architecture](https://github.com/thunder-id/thunderid/issues/3346), [#5511: Resource sharing](https://github.com/thunder-id/thunderid/issues/5511), [Issue #7313: Make projects optional with per-project managed resource types](https://github.com/thunder-id/thunderid/issues/7313), [Discussion #7278: Making project scoping optional](https://github.com/thunder-id/thunderid/discussions/7278)
 
 ## Summary
@@ -10,7 +10,7 @@ Inside one ThunderID deployment, every application, agent, resource server, role
 
 This feature adds projects to the Control Plane. A project is a first-class record with an ID, a handle, a display name, and a description. A resource belongs to a project because it stores the project's ID in its own `projectId` field.
 
-Every project includes the **system organization unit**, the one that the `server.system_ou_id` deployment configuration names. A resource in a project is placed in the system organization unit, or in an organization unit that belongs to the same project. Organization units are project-scoped resources too: an organization unit carries a `projectId`, and its parent is the system organization unit or another organization unit of the same project.
+Every project includes the **system organization unit**, the one that the `server.system_ou_id` deployment configuration names. A resource in a project is placed in any organization unit: the system organization unit, one of the project's own, one at the organization level, or one of another project. Organization units are project-scoped resources too: an organization unit carries a `projectId`, and its parent is the system organization unit or another organization unit of the same project.
 
 Whether a project is required is a Control Plane deployment setting, `project.required` in `deployment.yaml`, `false` by default and read once at startup (see [Optional and required projects](#optional-and-required-projects)). Each resource type has a level:
 
@@ -168,12 +168,14 @@ A Control Plane create or update request may carry a `projectId`. A resource tha
 |---|---|
 | `projectId` only | Stored in the system organization unit, where the type places a resource without an organization unit |
 | `projectId` and the system organization unit | Stored there |
-| `projectId` and an organization unit of the same project | Stored there |
-| `projectId` and an organization unit of another project, or of no project | Refused, organization unit not in project |
+| `projectId` and any other existing organization unit, of the same project, of another project, or of no project | Stored there |
+| `projectId` and an organization unit that does not exist | Refused, organization unit not found |
 | `projectId` that does not exist | Refused, invalid project |
 | `projectId` of a project that does not manage the type | Refused with `PRJ-1017` |
 | No `projectId`, for a type that requires one, with projects required | Refused, project required |
 | No `projectId`, otherwise | Stored as an organization-level resource |
+
+This rule is provisional. It follows the first open question of Discussion #7278, under which a picker in a project lists every organization unit, and may be narrowed again when that question is settled.
 
 Organization units, intents, themes, and layouts are not placed in an organization unit, so they are checked with `ValidateProjectType(projectId, resourceType)` alone. An update that omits `projectId` keeps the resource's current project.
 
@@ -202,7 +204,7 @@ Every one of these errors is returned with `400`. The types that require a proje
 
 An organization unit's `projectId` names the project it belongs to. Its parent is the system organization unit, another organization unit of the same project, or none. The system organization unit is shared by every project and cannot belong to one (`OU-1025`). A unit that moves to another project carries its descendants along.
 
-A list with a `projectId` returns the project's top organization units: those whose parent is not in the project. A placement list returns the organization units a resource of the project can be placed in: the system organization unit first, then the project's top organization units, each with its children.
+A list with a `projectId` returns the project's top organization units: those whose parent is not in the project. A placement list returns the suggested organization units for a resource of the project: the system organization unit first, then the project's top organization units, each with its children.
 
 ### Listing the resources of a project
 
@@ -334,7 +336,7 @@ Errors:
 | `PRJ-1006` | `409` | Supplied project ID already exists |
 | `PRJ-1007` | `400` | The request changes the handle |
 | `PRJ-1008`, `PRJ-1009` | `400` | Invalid `limit` or `offset` |
-| `PRJ-1010` | Not returned | Organization unit outside the project. Each resource API returns its own error for it |
+| `PRJ-1010` | Not returned | Organization unit that does not exist. Each resource API returns its own error for it |
 | `PRJ-1011` | `400` | Handle missing, longer than 100 characters, or with characters other than lowercase letters, numbers, hyphens, and underscores |
 | `PRJ-1012` | `409` | Handle already used by another project |
 | `PRJ-1013` | `409` | Delete refused, the project still holds a resource |
@@ -413,13 +415,13 @@ The Data Plane and the all-in-one server ignore the key, and their capabilities 
 
 ### R3. A caller places a resource in a project
 
-**Requirement:** A Control Plane caller creates and updates project-scoped resources with a project ID, and places them in the system organization unit or an organization unit of the same project.
+**Requirement:** A Control Plane caller creates and updates project-scoped resources with a project ID, and places them in any existing organization unit.
 
 **Acceptance criteria:**
 
 - **AC3.1:** Given a project, when a caller creates an application, agent, or flow with only its `projectId`, then the resource stores the project ID and is placed in the system organization unit.
 - **AC3.2:** Given a project and one of its organization units, when a caller creates a resource with both, then the resource is placed in that organization unit.
-- **AC3.3:** Given an organization unit of another project, or of no project, when a caller creates a resource with the project and that organization unit, then the request is refused with the resource's not-in-project error.
+- **AC3.3:** Given an organization unit of another project, or of no project, when a caller creates a resource with the project and that organization unit, then the resource is placed in that organization unit; and given an organization unit that does not exist, then the request is refused with the resource's own error for a unit that does not exist.
 - **AC3.4:** Given a project ID that does not exist, when a caller creates a resource with it, then the request is refused with the resource's invalid-project error.
 - **AC3.5:** Given `project.required: true` and a project-level type, when a caller creates one without a `projectId`, then the request is refused with the resource's project-required error; and given `project.required: false`, then it is created at organization level.
 - **AC3.6:** Given a user, group, role, or resource server, when a caller creates one without a `projectId`, then it is created at organization level.
@@ -541,3 +543,4 @@ The questions below come from optional projects ([Issue #7313](https://github.co
 | 0.4 | 2026-12-11 | In a project, a flow's Provisioning step pickers also list the groups and roles that belong to no project (#7329). |
 | 0.5 | 2026-12-14 | Adds the `project.required` deployment setting, the resource types a project manages (`managedTypes`, `PRJ-1015`, `PRJ-1016`, `PRJ-1017`), the Default project only when projects are required, organization lists that leave out project resources unless `includeAll` is set when projects are optional, `projects.required` in the capabilities, `managedTypes` on import and in the project MCP tools, dry runs that check flows and authorization details types against the managed types of a project the same import creates or upserts, the upgrade path and switching between modes, and export limited to a project. The project Import / Export and managed types in the Console, the Console opening the Default project at the root, and export from a project in the Console are not built yet; they ship with the separate Console change. |
 | 0.6 | 2026-12-14 | Flow execution accepts and stores `projectId` on the start of a user or agent onboarding flow, so a user or agent onboarded in the Console belongs to the project being worked in. |
+| 0.7 | 2026-12-14 | A resource in a project can be placed in any existing organization unit, not only the system organization unit or one of the project's, and the Console's organization unit pickers in a project list every unit. A unit that does not exist is refused with each type's own error. Provisional, pending the first open question of Discussion #7278. |

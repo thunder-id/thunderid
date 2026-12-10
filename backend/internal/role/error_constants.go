@@ -563,12 +563,11 @@ var (
 		Code: "ROL-1041",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.roleservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.roleservice.ou_not_in_project_description",
-			DefaultValue: "A role in a project must be in the system organization unit " +
-				"or in an organization unit of the project",
+			Key:          "error.roleservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorTooManyAssignments is returned when a removal request names more assignments than allowed.

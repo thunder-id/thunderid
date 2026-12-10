@@ -628,7 +628,7 @@ describe('CreateRolePage', () => {
       });
     });
 
-    describe('when the project has organization units', () => {
+    describe('when there is more than one organization unit', () => {
       beforeEach(() => {
         vi.mocked(useHasMultipleOUs).mockReturnValue({
           hasMultipleOUs: true,

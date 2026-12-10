@@ -4,7 +4,7 @@
 import {DocumentTitle} from '@thunderid/components';
 import {useRuntimeManagement, useVersions, versionLabel, type Gateway} from '@thunderid/configure-gateways';
 import {useProjectSelection} from '@thunderid/configure-projects';
-import {useRoutes} from '@thunderid/contexts';
+import {useCapabilitiesContext, useRoutes} from '@thunderid/contexts';
 import {
   Avatar,
   Box,
@@ -47,6 +47,8 @@ interface Onboarding {
   /** What the kind is for. */
   description: string;
   path: string;
+  /** The resource type the kind creates, as a project's managed types name it. */
+  type?: string;
 }
 
 /** One step of the pipeline: a runtime or the version between them. */
@@ -144,18 +146,21 @@ function OnboardCard({kind}: {kind: Onboarding}): JSX.Element {
 }
 
 /** The kinds of resource a project secures, each opening its own setup in the project. */
-function OnboardResources(): JSX.Element {
+function OnboardResources(): JSX.Element | null {
   const {t} = useTranslation();
   const paths = useRoutes<typeof RouteConfig>();
+  const {projectsRequired} = useCapabilitiesContext();
+  const {selectedProject: project} = useProjectSelection();
   // An application of one type, created through the application wizard with that type chosen.
   const applicationOf = (type: string): string => `${paths.applications.types()}?type=${type}`;
-  const kinds: Onboarding[] = [
+  const offered: Onboarding[] = [
     {
       id: 'web',
       icon: <Globe size={20} />,
       title: t('home:project.onboard.web', 'Web application'),
       description: t('home:project.onboard.webHint', 'Sign users in with OpenID Connect'),
       path: applicationOf('FULL_STACK'),
+      type: 'app',
     },
     {
       id: 'mobile',
@@ -163,6 +168,7 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.mobile', 'Mobile app'),
       description: t('home:project.onboard.mobileHint', 'Native sign-in with PKCE'),
       path: applicationOf('MOBILE'),
+      type: 'app',
     },
     {
       id: 'm2m',
@@ -170,6 +176,7 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.m2m', 'M2M / service'),
       description: t('home:project.onboard.m2mHint', 'Client credentials for backends'),
       path: applicationOf('BACKEND'),
+      type: 'app',
     },
     {
       id: 'api',
@@ -177,6 +184,7 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.api', 'API'),
       description: t('home:project.onboard.apiHint', 'Protect endpoints with scopes'),
       path: paths.resourceServers.create(),
+      type: 'rs',
     },
     {
       id: 'agent',
@@ -184,6 +192,7 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.agent', 'AI agent'),
       description: t('home:project.onboard.agentHint', 'Give an agent its own identity'),
       path: paths.agents.create(),
+      type: 'agent',
     },
     {
       id: 'mcp',
@@ -191,6 +200,7 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.mcp', 'MCP server or client'),
       description: t('home:project.onboard.mcpHint', 'Secure tool access for agents'),
       path: applicationOf('MCP_CLIENT'),
+      type: 'app',
     },
     {
       id: 'workforce',
@@ -205,8 +215,18 @@ function OnboardResources(): JSX.Element {
       title: t('home:project.onboard.wallet', 'Digital wallet'),
       description: t('home:project.onboard.walletHint', 'Issue and verify credentials'),
       path: applicationOf('WALLET'),
+      type: 'app',
     },
   ];
+  // Where projects are optional, a project offers only the kinds it manages.
+  const kinds = projectsRequired
+    ? offered
+    : offered.filter(
+        (kind: Onboarding) => kind.type !== undefined && project?.managedTypes.some((managed) => managed === kind.type),
+      );
+  if (kinds.length === 0) {
+    return null;
+  }
   return (
     <Card
       variant="outlined"

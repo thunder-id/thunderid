@@ -68,7 +68,7 @@ describe('FlowOrganizationUnitStep', () => {
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
-  it("passes the project on to the picker so it offers the project's organization units", () => {
+  it('passes the project on to the picker so it lists every organization unit', () => {
     render(
       <FlowOrganizationUnitStep
         isLoading={false}

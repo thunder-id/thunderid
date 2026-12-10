@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useQueries} from '@tanstack/react-query';
+import {useQueries, useQuery} from '@tanstack/react-query';
 import {DocumentTitle} from '@thunderid/components';
 import {useProjects, useRuntimeManagement, useVersions, type Project} from '@thunderid/configure-gateways';
 import {useProjectSelection} from '@thunderid/configure-projects';
@@ -38,8 +38,15 @@ import useProjectCounts, {agentsPath, applicationsPath, countKey, useCountReader
 const applicationsOf = (project: Project): string => applicationsPath(project.id);
 const agentsOf = (project: Project): string => agentsPath(project.id);
 
-/** How many applications or agents the projects hold together, and how many projects hold any. */
-function useAcross(projects: Project[], pathOf: (project: Project) => string): {total?: number; projects: number} {
+/**
+ * How many applications or agents there are, and how many projects hold any. Where projects are optional,
+ * the total also counts those of the organization, read from everyPath; otherwise every one is in a project.
+ */
+function useAcross(
+  projects: Project[],
+  pathOf: (project: Project) => string,
+  everyPath: string | undefined,
+): {total?: number; projects: number} {
   const {read, runtimeId, ready} = useCountReader();
   const results = useQueries({
     queries: projects.map((project: Project) => ({
@@ -50,12 +57,22 @@ function useAcross(projects: Project[], pathOf: (project: Project) => string): {
       staleTime: 60_000,
     })),
   });
-  if (results.some((result) => result.data === undefined)) return {projects: 0};
+  const every = useQuery<number>({
+    queryKey: countKey(runtimeId, everyPath),
+    queryFn: () => read(everyPath ?? ''),
+    enabled: ready && everyPath !== undefined,
+    retry: false,
+    staleTime: 60_000,
+  });
+  const allRead = results.every((result) => result.data !== undefined);
   const counts = results.map((result) => result.data ?? 0);
-  return {
-    total: counts.reduce((sum: number, count: number) => sum + count, 0),
-    projects: counts.filter((count: number) => count > 0).length,
-  };
+  const projectsHolding = allRead ? counts.filter((count: number) => count > 0).length : 0;
+  // Where the total is read on its own, it does not wait on the projects' counts.
+  if (everyPath !== undefined) {
+    return every.data === undefined ? {projects: projectsHolding} : {total: every.data, projects: projectsHolding};
+  }
+  if (!allRead) return {projects: 0};
+  return {total: counts.reduce((sum: number, count: number) => sum + count, 0), projects: projectsHolding};
 }
 
 /** A section of the overview: a heading with what it holds. */
@@ -189,14 +206,18 @@ export interface OrganizationHomePageProps {
 export default function OrganizationHomePage({canCreateProject = true}: OrganizationHomePageProps): JSX.Element {
   const {t} = useTranslation();
   const navigate = useNavigate();
-  const {can} = useCapabilitiesContext();
+  const {can, projectsRequired} = useCapabilitiesContext();
   const mayCreateProject = canCreateProject && can('project', 'create');
   const {enabled: multiRuntime, canRegister} = useRuntimeManagement();
   const versions = useVersions();
   const {projects, selectProject: select} = useProjectSelection();
   const projectList = useProjects();
-  const applications = useAcross(projects, applicationsOf);
-  const agents = useAcross(projects, agentsOf);
+  const applications = useAcross(
+    projects,
+    applicationsOf,
+    projectsRequired ? undefined : '/applications?includeAll=true',
+  );
+  const agents = useAcross(projects, agentsOf, projectsRequired ? undefined : '/agents?includeAll=true');
   const [picking, setPicking] = useState<Pick | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -208,6 +229,12 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
   const pick = (purpose: Pick, preferred: string | undefined = undefined): void => {
     setChosen(preferred ?? projects[0]?.id ?? null);
     setPicking(purpose);
+  };
+  // On a deployment that requires projects a new application or agent is created in a project the admin picks;
+  // otherwise it is created at the organization level.
+  const createIn = (purpose: Pick, path: string): void => {
+    if (projectsRequired) pick(purpose);
+    else void navigate(path);
   };
   const proceed = (): void => {
     const handle = chosen ? handleOf(chosen) : undefined;
@@ -333,8 +360,10 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
         <RuntimeManagementCard />
 
         <QuickActionsCard
-          onNewApplication={can('app', 'create') ? () => pick('application') : undefined}
-          onNewAgent={can('agent', 'create') ? () => pick('agent') : undefined}
+          onNewApplication={
+            can('app', 'create') ? () => createIn('application', RouteConfig.applications.types()) : undefined
+          }
+          onNewAgent={can('agent', 'create') ? () => createIn('agent', RouteConfig.agents.create()) : undefined}
           withRuntimes={multiRuntime}
           canRegister={canRegister && can('gateway', 'create')}
         />

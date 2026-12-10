@@ -121,6 +121,18 @@ describe('useGetOrganizationUnits', () => {
     });
   });
 
+  it('also lists the root organization units of a project when includeAll is asked for', async () => {
+    mockHttpRequest.mockResolvedValue({data: mockOrganizationUnitList});
+
+    renderHook(() => useGetOrganizationUnits({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledWith(
+        expect.objectContaining({url: expect.stringContaining('includeAll=true'), method: 'GET'}),
+      );
+    });
+  });
+
   it('lists every root organization unit without a project', async () => {
     mockHttpRequest.mockResolvedValue({data: mockOrganizationUnitList});
 

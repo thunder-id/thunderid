@@ -3347,8 +3347,8 @@ components:
         projectId:
           type: string
           description: |
-            ID of the project this resource server belongs to. A resource server in a project must be in
-            the system organization unit or in an organization unit of the project. Leaving it out keeps the resource server in its current
+            ID of the project this resource server belongs to. A resource server in a project can be in any
+            organization unit. Leaving it out keeps the resource server in its current
             project, and a different project moves it. On a Control Plane, the project must manage
             resource servers (`PRJ-1017`).
         authorizationEngine:

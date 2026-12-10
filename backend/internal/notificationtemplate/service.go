@@ -876,7 +876,7 @@ func (ts *notificationTemplateService) resolveCreateOU(ctx context.Context, proj
 
 // resolveTemplateOU returns the organization unit a new template is placed in. A deployment that requires a
 // project refuses a template without one. A template in a project may leave the organization unit out to be
-// placed in the system organization unit, and one it names has to belong to the project.
+// placed in the system organization unit, and one it names has to exist.
 func (ts *notificationTemplateService) resolveTemplateOU(ctx context.Context, projectID, ouID string) (
 	string, *tidcommon.ServiceError) {
 	if projectID == "" {

@@ -193,11 +193,11 @@ components:
                 message: {key: error.vci.configuration_invalid_project, defaultValue: Invalid project}
                 description: {key: error.vci.configuration_invalid_project_description, defaultValue: No project exists with the given project ID}
             ouNotInProject:
-              summary: Organization unit outside the project
+              summary: Organization unit not found
               value:
                 code: VCI-2014
-                message: {key: error.vci.configuration_ou_not_in_project, defaultValue: Organization unit not in project}
-                description: {key: error.vci.configuration_ou_not_in_project_description, defaultValue: The organization unit must belong to the project}
+                message: {key: error.vci.configuration_ou_not_in_project, defaultValue: Organization unit not found}
+                description: {key: error.vci.configuration_ou_not_in_project_description, defaultValue: The organization unit does not exist}
             typeNotManaged:
               summary: Project does not manage verifiable credentials
               value:
@@ -245,7 +245,7 @@ components:
       required: [handle, vct]
       properties:
         handle: {type: string, description: Unique credential configuration handle.}
-        ouId: {type: string, description: ID of the organization unit that owns this configuration. Required unless projectId is given; a configuration in a project is in the system organization unit when it is left out, and otherwise must be in an organization unit of the project.}
+        ouId: {type: string, description: ID of the organization unit that owns this configuration. Required unless projectId is given; a configuration in a project is in the system organization unit when it is left out, and otherwise can be in any organization unit.}
         projectId: {type: string, description: "ID of the project this configuration belongs to. Required on a Control Plane where project.required is set, where a request without it fails with VCI-2015. A project that does not exist fails with VCI-2013. On update, leaving it out keeps the configuration's project. On a Control Plane, the project must manage verifiable credentials (PRJ-1017)."}
         name: {type: string}
         description: {type: string}

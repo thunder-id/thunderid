@@ -479,15 +479,15 @@ paths:
                       key: "error.agentservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "AGT-1048"
                     message:
                       key: "error.agentservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage agents
                   value:
@@ -1206,15 +1206,15 @@ paths:
                       key: "error.agentservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "AGT-1048"
                     message:
                       key: "error.agentservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage agents
                   value:
@@ -2642,8 +2642,8 @@ components:
           description: |
             The ID of the project the agent belongs to. On a Control Plane where `project.required`
             is set, creating an agent without one is refused (`AGT-1050`). On a Control Plane, the
-            project must manage agents (`PRJ-1017`). The agent's organization unit, the given `ouId`
-            or the default one, must belong to the project.
+            project must manage agents (`PRJ-1017`). The agent's organization unit can be any that
+            exists.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:
           type: string
@@ -2777,8 +2777,7 @@ components:
           description: |
             The ID of the project the agent belongs to. Leaving it out keeps the agent in its project,
             and an agent can't be taken out of a project.
-            The agent's organization unit, the new one when `ouId` is given or the current one
-            otherwise, must belong to the project. A project never moves the agent on its own. On a
+            The agent's organization unit can be any that exists. A project never moves the agent on its own. On a
             Control Plane, the project must manage agents (`PRJ-1017`).
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:

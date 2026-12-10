@@ -907,7 +907,7 @@ describe('FlowCreatePage', () => {
         expect(mockUpdateMutateAsync).not.toHaveBeenCalled();
       });
 
-      describe('when the project has organization units', () => {
+      describe('when there is more than one organization unit', () => {
         beforeEach(() => {
           ouState.hasMultipleOUs = true;
           ouState.ouList = [{id: 'ou-p1'}];

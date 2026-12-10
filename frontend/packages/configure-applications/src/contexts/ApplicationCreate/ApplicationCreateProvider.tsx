@@ -156,7 +156,7 @@ const INITIAL_STATE: {
  * @public
  */
 export default function ApplicationCreateProvider({children}: ApplicationCreateProviderProps) {
-  const {data: applicationsData} = useGetApplications({limit: 1, offset: 0});
+  const {data: applicationsData} = useGetApplications({limit: 1, offset: 0, includeAll: true});
   const [currentStep, setCurrentStep] = useState<ApplicationCreateFlowStep>(INITIAL_STATE.currentStep);
   const [appName, setAppName] = useState<string>(INITIAL_STATE.appName);
   const [ouId, setOuId] = useState<string>(INITIAL_STATE.ouId);

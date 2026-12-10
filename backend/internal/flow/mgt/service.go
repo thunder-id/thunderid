@@ -462,7 +462,7 @@ func (s *flowMgtService) checkProjectGiven(projectID string) *tidcommon.ServiceE
 // ResolveFlowOU sets the organization unit a flow is owned by. A flow has to name one, by id or by handle, and it has
 // to exist. The handle is replaced by the id it resolves to. It is only recorded: nothing restricts what an
 // organization unit can do with a flow it does not own. A flow in a project may leave the organization unit out to be
-// placed in the system organization unit; one it names has to belong to the project.
+// placed in the system organization unit; one it names may be any that exists.
 func (s *flowMgtService) ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError {
 	var ouID string
 	var svcErr *tidcommon.ServiceError

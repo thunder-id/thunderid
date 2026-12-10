@@ -184,15 +184,15 @@ paths:
                       key: "error.notificationtemplateservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ouNotInProject:
-                  summary: Organization unit outside the project
+                  summary: Organization unit not found
                   value:
                     code: "NTM-1030"
                     message:
                       key: "error.notificationtemplateservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.notificationtemplateservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 typeNotManaged:
                   summary: Project does not manage notification templates
                   value:
@@ -351,15 +351,15 @@ paths:
                       key: "error.notificationtemplateservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ouNotInProject:
-                  summary: Organization unit outside the project
+                  summary: Organization unit not found
                   value:
                     code: "NTM-1030"
                     message:
                       key: "error.notificationtemplateservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.notificationtemplateservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 typeNotManaged:
                   summary: Project does not manage notification templates
                   value:

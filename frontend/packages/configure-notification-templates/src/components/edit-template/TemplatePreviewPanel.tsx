@@ -41,7 +41,11 @@ export default function TemplatePreviewPanel({
   const isEmail = channel === 'email';
 
   const {data: languagesData, isLoading: languagesLoading} = useGetLanguages();
-  const {data: themesData, isLoading: themesLoading} = useGetThemes();
+  const {data: themesData, isLoading: themesLoading} = useGetThemes({
+    limit: 100,
+    includeAll: true,
+    fetchAllPages: true,
+  });
 
   const themes = themesData?.themes ?? [];
 

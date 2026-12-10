@@ -607,11 +607,11 @@ var (
 		Code: "FLM-1046",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.flowmgtservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.flowmgtservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorProjectRequired is returned when a flow is created without a project.

@@ -23,9 +23,13 @@ export interface UseGetNotificationTemplatesParams {
    */
   offset?: number;
   /**
-   * List only the templates of this project. Without it, every template is listed.
+   * List only the templates of this project. Without it, the templates outside every project are listed.
    */
   projectId?: string;
+  /**
+   * Without a project, also lists the templates of a project, which the control plane otherwise leaves out.
+   */
+  includeAll?: boolean;
 }
 
 /**
@@ -43,10 +47,14 @@ export default function useGetNotificationTemplates(
 ): UseQueryResult<TemplateListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {limit = 30, offset = 0, projectId} = params ?? {};
+  const {limit = 30, offset = 0, projectId, includeAll} = params ?? {};
 
   return useQuery<TemplateListResponse>({
-    queryKey: [NotificationTemplateQueryKeys.TEMPLATES, channel, {limit, offset, ...(projectId ? {projectId} : {})}],
+    queryKey: [
+      NotificationTemplateQueryKeys.TEMPLATES,
+      channel,
+      {limit, offset, ...(projectId ? {projectId} : {}), ...(includeAll ? {includeAll} : {})},
+    ],
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<TemplateListResponse> => {
       const serverUrl: string = getServerUrl();
@@ -56,6 +64,9 @@ export default function useGetNotificationTemplates(
       });
       if (projectId) {
         queryParams.append('projectId', projectId);
+      }
+      if (includeAll) {
+        queryParams.append('includeAll', 'true');
       }
 
       const response: {

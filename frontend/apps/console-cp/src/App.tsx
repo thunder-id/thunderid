@@ -8,12 +8,14 @@ import {
   AdministrationProvider,
   RoutesProvider,
   ToastProvider,
+  useCapabilitiesContext,
   type AdministrationConfig,
 } from '@thunderid/contexts';
 import {ProtectedRoute} from '@thunderid/react-router';
 import {lazy, Suspense, type JSX} from 'react';
 import {BrowserRouter, Navigate, Outlet, Route, Routes} from 'react-router';
 import AdministratorsScope from './components/AdministratorsScope';
+import DefaultProjectRedirect from './components/DefaultProjectRedirect';
 import RouteProjectScope from './components/RouteProjectScope';
 import RouteConfig, {ROUTE_SEGMENTS} from './configs/RouteConfig';
 import DashboardLayout from './layouts/DashboardLayout';
@@ -203,12 +205,15 @@ const CONTROL_PLANE_ADMINISTRATION: AdministrationConfig = {mode: Administration
 
 /**
  * The pages in the dashboard frame that work in a project. They are mounted under a project's path, where
- * they work in that project, and at the root, where they work across every project.
+ * they work in that project, and at the root, where they work at the organization level.
  */
-function projectDashboardRoutes(): JSX.Element {
+function projectDashboardRoutes(createInProjectsOnly: boolean): JSX.Element {
   return (
     <>
-      <Route path={ROUTE_SEGMENTS.applications} element={<ApplicationsListPage createInProjectsOnly />} />
+      <Route
+        path={ROUTE_SEGMENTS.applications}
+        element={<ApplicationsListPage createInProjectsOnly={createInProjectsOnly} />}
+      />
       {/* An application's client ID and endpoints differ in each environment it is deployed to. */}
       <Route
         path={`${ROUTE_SEGMENTS.applications}/:applicationId`}
@@ -218,7 +223,7 @@ function projectDashboardRoutes(): JSX.Element {
           </RuntimeEnvironmentsProvider>
         }
       />
-      <Route path={ROUTE_SEGMENTS.agents} element={<AgentsListPage createInProjectsOnly />} />
+      <Route path={ROUTE_SEGMENTS.agents} element={<AgentsListPage createInProjectsOnly={createInProjectsOnly} />} />
       {/* An agent's client ID and endpoints differ in each environment too. */}
       <Route
         path={`${ROUTE_SEGMENTS.agents}/:agentId`}
@@ -232,7 +237,7 @@ function projectDashboardRoutes(): JSX.Element {
       <Route path={`${ROUTE_SEGMENTS.resourceServers}/:resourceServerId`} element={<ResourceServerEditPage />} />
       <Route
         path={ROUTE_SEGMENTS.authorizationDetailTypes}
-        element={<AuthorizationDetailTypesListPage createInProjectsOnly />}
+        element={<AuthorizationDetailTypesListPage createInProjectsOnly={createInProjectsOnly} />}
       />
       <Route path={`${ROUTE_SEGMENTS.authorizationDetailTypes}/:id`} element={<AuthorizationDetailTypeEditPage />} />
       <Route path={ROUTE_SEGMENTS.roles} element={<RolesListPage />} />
@@ -252,15 +257,15 @@ function projectDashboardRoutes(): JSX.Element {
       </Route>
       <Route path={ROUTE_SEGMENTS.groups} element={<GroupsListPage />} />
       <Route path={`${ROUTE_SEGMENTS.groups}/:groupId`} element={<GroupEditPage />} />
-      <Route path={ROUTE_SEGMENTS.flows} element={<FlowsListPage createInProjectsOnly />} />
+      <Route path={ROUTE_SEGMENTS.flows} element={<FlowsListPage createInProjectsOnly={createInProjectsOnly} />} />
       <Route
         path={ROUTE_SEGMENTS.verifiablePresentations}
-        element={<VerifiablePresentationsListPage createInProjectsOnly />}
+        element={<VerifiablePresentationsListPage createInProjectsOnly={createInProjectsOnly} />}
       />
       <Route path={`${ROUTE_SEGMENTS.verifiablePresentations}/:vpId`} element={<VerifiablePresentationEditPage />} />
       <Route
         path={ROUTE_SEGMENTS.verifiableCredentials}
-        element={<VerifiableCredentialsListPage createInProjectsOnly />}
+        element={<VerifiableCredentialsListPage createInProjectsOnly={createInProjectsOnly} />}
       />
       <Route path={`${ROUTE_SEGMENTS.verifiableCredentials}/:vcId`} element={<VerifiableCredentialEditPage />} />
       <Route path={`${ROUTE_SEGMENTS.deployTargets}/:gatewayId`} element={<OrganizationGatewayPage />} />
@@ -284,13 +289,13 @@ function projectDashboardRoutes(): JSX.Element {
  * The pages with a frame of their own (create wizards, builders and the deploy pages) that work in a
  * project, mounted the same two ways as {@link projectDashboardRoutes}.
  */
-function projectFullScreenRoutes(): JSX.Element {
+function projectFullScreenRoutes(createInProjectsOnly: boolean): JSX.Element {
   return (
     <>
       {/* Organization units keep their tree state across navigation in OrganizationUnitProvider. */}
       <Route path={ROUTE_SEGMENTS.organizationUnits} element={<OrganizationUnitProvider />}>
         <Route element={<DashboardLayout />}>
-          <Route index element={<OrganizationUnitsListPage createInProjectsOnly />} />
+          <Route index element={<OrganizationUnitsListPage createInProjectsOnly={createInProjectsOnly} />} />
           <Route
             path=":id"
             element={
@@ -305,7 +310,7 @@ function projectFullScreenRoutes(): JSX.Element {
             index
             element={
               <CapabilityGuard resource="ou" action="create">
-                <CreateOrganizationUnitPage createInProjectsOnly />
+                <CreateOrganizationUnitPage createInProjectsOnly={createInProjectsOnly} />
               </CapabilityGuard>
             }
           />
@@ -372,6 +377,27 @@ function projectFullScreenRoutes(): JSX.Element {
           }
         />
       </Route>
+      {/* In a project, an export holds only the project's own resources. */}
+      <Route path={ROUTE_SEGMENTS.importExport} element={<FullScreenLayout />}>
+        <Route
+          index
+          element={
+            <CapabilityGuard anyOf={IMPORT_OR_EXPORT}>
+              <ImportExportPage />
+            </CapabilityGuard>
+          }
+        />
+      </Route>
+      <Route path={ROUTE_SEGMENTS.export} element={<FullScreenLayout />}>
+        <Route
+          index
+          element={
+            <CapabilityGuard resource="export" action="create">
+              <ExportPage />
+            </CapabilityGuard>
+          }
+        />
+      </Route>
       <Route path={ROUTE_SEGMENTS.deploy} element={<FullScreenLayout />}>
         <Route
           index
@@ -413,7 +439,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="vc" action="create">
-              <VerifiablePresentationCreatePage createInProjectsOnly />
+              <VerifiablePresentationCreatePage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -423,7 +449,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="vc" action="create">
-              <VerifiableCredentialCreatePage createInProjectsOnly />
+              <VerifiableCredentialCreatePage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -433,7 +459,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="authzdetail" action="create">
-              <CreateAuthorizationDetailTypePage createInProjectsOnly />
+              <CreateAuthorizationDetailTypePage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -450,7 +476,7 @@ function projectFullScreenRoutes(): JSX.Element {
             index
             element={
               <CapabilityGuard resource="app" action="create">
-                <ApplicationTemplateSelectPage createInProjectsOnly />
+                <ApplicationTemplateSelectPage createInProjectsOnly={createInProjectsOnly} />
               </CapabilityGuard>
             }
           />
@@ -460,7 +486,7 @@ function projectFullScreenRoutes(): JSX.Element {
             index
             element={
               <CapabilityGuard resource="app" action="create">
-                <ApplicationCreatePage createInProjectsOnly />
+                <ApplicationCreatePage createInProjectsOnly={createInProjectsOnly} />
               </CapabilityGuard>
             }
           />
@@ -471,7 +497,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="agent" action="create">
-              <AgentOnboardPage createInProjectsOnly />
+              <AgentOnboardPage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -491,7 +517,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="flow" action="create">
-              <FlowCreatePage createInProjectsOnly />
+              <FlowCreatePage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -534,7 +560,10 @@ function projectFullScreenRoutes(): JSX.Element {
       </Route>
       <Route path={ROUTE_SEGMENTS.notificationTemplates} element={<DashboardLayout />}>
         <Route index element={<Navigate to="email" replace />} />
-        <Route path=":channel" element={<NotificationTemplatesListPage createInProjectsOnly />} />
+        <Route
+          path=":channel"
+          element={<NotificationTemplatesListPage createInProjectsOnly={createInProjectsOnly} />}
+        />
         <Route path=":channel/:id" element={<NotificationTemplateEditPage />} />
       </Route>
       <Route path={`${ROUTE_SEGMENTS.notificationTemplates}/:channel/create`} element={<FullScreenLayout />}>
@@ -542,7 +571,7 @@ function projectFullScreenRoutes(): JSX.Element {
           index
           element={
             <CapabilityGuard resource="notificationtemplate" action="create">
-              <NotificationTemplateCreatePage createInProjectsOnly />
+              <NotificationTemplateCreatePage createInProjectsOnly={createInProjectsOnly} />
             </CapabilityGuard>
           }
         />
@@ -556,6 +585,10 @@ function projectFullScreenRoutes(): JSX.Element {
  * configuration is deployed to.
  */
 export default function App(): JSX.Element {
+  // A deployment that requires projects creates project-scoped resources only inside a project, and opens
+  // in the default project.
+  const projectsRequired = Boolean(useCapabilitiesContext().projectsRequired);
+
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <RoutesProvider paths={RouteConfig}>
@@ -571,8 +604,7 @@ export default function App(): JSX.Element {
                     </ProtectedRoute>
                   }
                 >
-                  {/* Opening the console leads to the organization's home; no project is opened for the user. */}
-                  <Route index element={<Navigate to={RouteConfig.home.list()} replace />} />
+                  <Route index element={<DefaultProjectRedirect />} />
                   <Route path={ROUTE_SEGMENTS.home} element={<OrganizationHomePage />} />
                   <Route path={ROUTE_SEGMENTS.userTypes} element={<UserTypesListPage />} />
                   <Route path={`${ROUTE_SEGMENTS.userTypes}/:id`} element={<ViewUserTypePage />} />
@@ -586,7 +618,7 @@ export default function App(): JSX.Element {
                     element={<Navigate to={RouteConfig.connections.list()} replace />}
                   />
                   <Route path={`${ROUTE_SEGMENTS.trustedIssuers}/:id`} element={<TrustedIssuerDetailPage />} />
-                  {projectDashboardRoutes()}
+                  {projectDashboardRoutes(projectsRequired)}
                   <Route path={ROUTE_SEGMENTS.settings} element={<SettingsPage />} />
                   <Route path={ROUTE_SEGMENTS.projects} element={<ProjectsListPage />} />
                   <Route path={ROUTE_SEGMENTS.gateways} element={<GatewaysListPage />} />
@@ -604,9 +636,9 @@ export default function App(): JSX.Element {
                   <Route element={<DashboardLayout />}>
                     <Route index element={<ProjectHomePage />} />
                     <Route path="pipeline" element={<ProjectPipelinePage />} />
-                    {projectDashboardRoutes()}
+                    {projectDashboardRoutes(projectsRequired)}
                   </Route>
-                  {projectFullScreenRoutes()}
+                  {projectFullScreenRoutes(projectsRequired)}
                 </Route>
                 <Route
                   element={
@@ -615,7 +647,7 @@ export default function App(): JSX.Element {
                     </ProtectedRoute>
                   }
                 >
-                  {projectFullScreenRoutes()}
+                  {projectFullScreenRoutes(projectsRequired)}
                 </Route>
                 <Route
                   path={RouteConfig.projects.create()}
@@ -702,40 +734,6 @@ export default function App(): JSX.Element {
                     element={
                       <CapabilityGuard resource="connection" action="create">
                         <ConnectionConfigureWizardPage />
-                      </CapabilityGuard>
-                    }
-                  />
-                </Route>
-                <Route
-                  path={RouteConfig.importExport.list()}
-                  element={
-                    <ProtectedRoute>
-                      <FullScreenLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route
-                    index
-                    element={
-                      <CapabilityGuard anyOf={IMPORT_OR_EXPORT}>
-                        <ImportExportPage />
-                      </CapabilityGuard>
-                    }
-                  />
-                </Route>
-                <Route
-                  path={RouteConfig.export.page()}
-                  element={
-                    <ProtectedRoute>
-                      <FullScreenLayout />
-                    </ProtectedRoute>
-                  }
-                >
-                  <Route
-                    index
-                    element={
-                      <CapabilityGuard resource="export" action="create">
-                        <ExportPage />
                       </CapabilityGuard>
                     }
                   />

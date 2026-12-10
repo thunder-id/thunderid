@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {ProjectScopeProvider} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor, within} from '@thunderid/test-utils';
 import {afterEach, describe, it, expect, vi, beforeEach, type MockInstance} from 'vitest';
 import DashboardLayout from '../DashboardLayout';
@@ -27,7 +28,12 @@ const mockUseGetApplications = vi.fn<(params: unknown) => MockUseGetApplications
 let mockDiscovery: {wellKnown?: {end_session_endpoint?: string}} | undefined;
 let mockIsTrustedIssuerGenericOidc = false;
 let mockSdkConfig: Record<string, unknown> | undefined;
-let mockCapabilities: {can: (resource: string, action?: string) => boolean; isLoading: boolean; error?: Error};
+let mockCapabilities: {
+  can: (resource: string, action?: string) => boolean;
+  isLoading: boolean;
+  error?: Error;
+  projectsRequired?: boolean;
+};
 let mockPathname: string | undefined;
 
 // The banner over every page reads the pipeline's pending changes; it has tests of its own.
@@ -38,15 +44,41 @@ vi.mock('../../components/GatewayScopedOutlet', async () => {
   return {default: () => <Outlet />};
 });
 
+interface MockProject {
+  id: string;
+  handle: string;
+  displayName: string;
+  managedTypes: string[];
+}
+
 interface MockProjectSelection {
-  projects: {id: string; handle: string; displayName: string}[];
-  selectedProject?: {id: string; handle: string; displayName: string};
+  projects: MockProject[];
+  selectedProject?: MockProject;
   isLoading: boolean;
   error: Error | null;
 }
 
 const mockUseProjectSelection = vi.fn<() => MockProjectSelection>();
-const shop = {id: 'p-shop', handle: 'shop', displayName: 'Shop'};
+// The Shop project manages every type a project can, so its navigation lists each of them.
+const shop: MockProject = {
+  id: 'p-shop',
+  handle: 'shop',
+  displayName: 'Shop',
+  managedTypes: [
+    'app',
+    'agent',
+    'rs',
+    'authzdetail',
+    'role',
+    'flow',
+    'vc',
+    'user',
+    'group',
+    'ou',
+    'design',
+    'notificationtemplate',
+  ],
+};
 
 function projectSelection(overrides: Partial<MockProjectSelection> = {}): MockProjectSelection {
   return {
@@ -265,7 +297,7 @@ describe('DashboardLayout', () => {
     expect(screen.getByText('navigation:pages.overview').closest('a')).toHaveAttribute('href', '/project/shop');
     // The deployment pipeline is left out of the navigation.
     expect(screen.queryByText('navigation:pages.deploymentPipeline')).not.toBeInTheDocument();
-    expect(screen.getByText('navigation:categories.build')).toBeInTheDocument();
+    expect(screen.getByText('navigation:categories.managedInProject')).toBeInTheDocument();
     expect(screen.getAllByText('navigation:pages.applications')).toHaveLength(1);
     expect(screen.getAllByText('navigation:pages.agents')).toHaveLength(1);
     expect(screen.getAllByText('navigation:pages.resourceServers')).toHaveLength(1);
@@ -283,14 +315,12 @@ describe('DashboardLayout', () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     render(<DashboardLayout />);
 
-    expect(screen.getByText('navigation:categories.identities')).toBeInTheDocument();
     expect(screen.getByText('navigation:pages.users').closest('a')).toHaveAttribute('href', '/project/shop/users');
     expect(screen.getByText('navigation:pages.groups').closest('a')).toHaveAttribute('href', '/project/shop/groups');
     expect(screen.getByText('navigation:pages.organizationUnits').closest('a')).toHaveAttribute(
       'href',
       '/project/shop/organization-units',
     );
-    expect(screen.getByText('navigation:categories.customize')).toBeInTheDocument();
     expect(screen.getByText('navigation:pages.design').closest('a')).toHaveAttribute('href', '/project/shop/design');
     expect(screen.getByText('navigation:pages.verifiableCredentials')).toBeInTheDocument();
   });
@@ -601,9 +631,11 @@ describe('DashboardLayout', () => {
 
     // The organization's navigation, grouped as its overview lays it out.
     for (const category of [
+      'navigation:categories.build',
+      'navigation:categories.identities',
+      'navigation:categories.customize',
       'navigation:categories.identitySetup',
       'navigation:categories.signInExperience',
-      'navigation:categories.apisAndCredentials',
       'navigation:categories.organization',
     ]) {
       expect(screen.getByText(category)).toBeInTheDocument();
@@ -611,21 +643,85 @@ describe('DashboardLayout', () => {
     expect(screen.getByText('navigation:pages.overview')).toBeInTheDocument();
   });
 
-  it('keeps the resources every project shares together in a band of their own', () => {
+  it('lists the intents not in any project at the organization level', () => {
+    render(<DashboardLayout />);
+
+    expect(screen.getByText('navigation:pages.authorizationDetailTypes').closest('a')).toHaveAttribute(
+      'href',
+      '/authorization-detail-types',
+    );
+  });
+
+  it('lists only the resource types a project manages, with a way to add or remove them', async () => {
+    mockUseProjectSelection.mockReturnValue(
+      projectSelection({projects: [shop], selectedProject: {...shop, managedTypes: ['role', 'flow']}}),
+    );
+    const onManageTypes = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ProjectScopeProvider project={shop} onManageTypes={onManageTypes}>
+        <DashboardLayout />
+      </ProjectScopeProvider>,
+    );
+
+    expect(screen.getByText('navigation:categories.managedInProject')).toBeInTheDocument();
+    expect(screen.getByText('navigation:pages.roles').closest('a')).toHaveAttribute('href', '/project/shop/roles');
+    expect(screen.getByText('navigation:pages.flows').closest('a')).toHaveAttribute('href', '/project/shop/flows');
+    expect(screen.queryByText('navigation:pages.applications')).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.users')).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.design')).not.toBeInTheDocument();
+    expect(screen.getByText('navigation:hints.inheritedFromOrganization')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'navigation:actions.manageProjectTypes'}));
+
+    expect(onManageTypes).toHaveBeenCalled();
+  });
+
+  it('offers no way to change the resource types when the project scope offers none', () => {
+    mockUseProjectSelection.mockReturnValue(inShop());
+    render(<DashboardLayout />);
+
+    expect(screen.getByText('navigation:categories.managedInProject')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'navigation:actions.manageProjectTypes'})).not.toBeInTheDocument();
+  });
+
+  it('lists every resource type in a project, grouped, when projects are required', () => {
+    mockUseProjectSelection.mockReturnValue(inShop());
+    mockCapabilities = {can: () => true, isLoading: false, projectsRequired: true};
+    render(<DashboardLayout />);
+
+    expect(screen.getByText('navigation:categories.build')).toBeInTheDocument();
+    expect(screen.getByText('navigation:categories.identities')).toBeInTheDocument();
+    expect(screen.getByText('navigation:pages.applications').closest('a')).toHaveAttribute(
+      'href',
+      '/project/shop/applications',
+    );
+    expect(screen.getByText('navigation:pages.users').closest('a')).toHaveAttribute('href', '/project/shop/users');
+    expect(screen.queryByText('navigation:categories.managedInProject')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'navigation:actions.manageProjectTypes'})).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:hints.inheritedFromOrganization')).not.toBeInTheDocument();
+  });
+
+  it('lists only what every project shares at the organization level when projects are required', () => {
+    mockCapabilities = {can: () => true, isLoading: false, projectsRequired: true};
     render(<DashboardLayout />);
 
     const shared = screen.getByTestId('nav-shared');
-    expect(within(shared).getByText('navigation:categories.shared')).toBeInTheDocument();
     expect(within(shared).getByText('navigation:categories.identitySetup')).toBeInTheDocument();
-    expect(within(shared).getByText('navigation:pages.settings')).toBeInTheDocument();
-    expect(within(shared).queryByText('navigation:pages.projects')).not.toBeInTheDocument();
-    expect(within(shared).queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
+    expect(within(shared).getByText('navigation:pages.roles')).toBeInTheDocument();
+    expect(within(shared).getByText('navigation:pages.groups')).toBeInTheDocument();
+    expect(within(shared).getByText('navigation:pages.resourceServers')).toBeInTheDocument();
+    expect(within(shared).getByText('navigation:pages.administrators')).toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.applications')).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.flows')).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:categories.build')).not.toBeInTheDocument();
   });
 
-  it('lists intents only inside a project, since each belongs to one', () => {
+  it('keeps every organization resource together when projects are optional', () => {
     render(<DashboardLayout />);
 
-    expect(screen.queryByText('navigation:pages.authorizationDetailTypes')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nav-shared')).not.toBeInTheDocument();
+    expect(screen.getByText('navigation:pages.applications')).toBeInTheDocument();
   });
 
   it('offers no Deploy in the header or the navigation', () => {
@@ -642,22 +738,23 @@ describe('DashboardLayout', () => {
     expect(screen.getByText('navigation:pages.administrators')).toBeInTheDocument();
     expect(screen.getByText('navigation:pages.userTypes')).toBeInTheDocument();
     expect(screen.getByText('navigation:pages.connections')).toBeInTheDocument();
-    // Applications, agents, flows, themes and notification templates belong to projects, so the organization
-    // lists none of them.
-    expect(screen.queryByText('navigation:pages.applications')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.agents')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.flows')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.design')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.notifications')).not.toBeInTheDocument();
-    expect(screen.getByText('navigation:pages.resourceServers')).toBeInTheDocument();
-    // Deployment is left out of the navigation.
+    // Runtimes are reached through the runtime switcher, not the navigation.
     expect(screen.queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
-    // Users and groups are listed in projects as well as the organization.
-    expect(screen.getByText('navigation:pages.groups')).toBeInTheDocument();
-    // Organization units, design and verifiable credentials belong to projects.
-    expect(screen.queryByText('navigation:pages.organizationUnits')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.design')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.verifiableCredentials')).not.toBeInTheDocument();
+    // Every resource that is in no project is listed at the organization level, once.
+    for (const page of [
+      'navigation:pages.applications',
+      'navigation:pages.agents',
+      'navigation:pages.resourceServers',
+      'navigation:pages.roles',
+      'navigation:pages.flows',
+      'navigation:pages.groups',
+      'navigation:pages.organizationUnits',
+      'navigation:pages.design',
+      'navigation:pages.notifications',
+      'navigation:pages.verifiableCredentials',
+    ]) {
+      expect(screen.getAllByText(page)).toHaveLength(1);
+    }
   });
 
   it('should list Agent types under Identity setup directly after User types', () => {
@@ -793,6 +890,21 @@ describe('DashboardLayout', () => {
       render(<DashboardLayout />);
 
       expect(screen.getByRole('button', {name: 'navigation:pages.importExport'})).toBeInTheDocument();
+    });
+
+    it("opens Import / Export on the project's own resources inside a project", async () => {
+      mockUseProjectSelection.mockReturnValue(inShop());
+      const {unmount} = render(<DashboardLayout />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'navigation:pages.importExport'}));
+      expect(mockNavigate).toHaveBeenLastCalledWith(`/project/${shop.handle}/import-export`);
+      unmount();
+
+      mockUseProjectSelection.mockReturnValue(projectSelection());
+      render(<DashboardLayout />);
+
+      await userEvent.click(screen.getByRole('button', {name: 'navigation:pages.importExport'}));
+      expect(mockNavigate).toHaveBeenLastCalledWith('/import-export');
     });
 
     it('shows a notice instead of a page the admin cannot view', () => {

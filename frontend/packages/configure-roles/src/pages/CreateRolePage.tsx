@@ -36,9 +36,9 @@ export default function CreateRolePage(): JSX.Element {
     useRoleCreate();
 
   const {projectId} = useProjectScope();
-  // Inside a project the role goes to the system organization unit or one of the project's own,
-  // picked on the organization unit step. The step is offered only when the project has
-  // organization units; without any, the API places the role in the system organization unit.
+  // Inside a project the role can go to any organization unit, picked on the organization unit step.
+  // The step is offered only when there is more than one; otherwise the API places the role in the
+  // system organization unit.
   const isInProject = Boolean(projectId);
   const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
 

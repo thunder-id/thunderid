@@ -16,7 +16,7 @@ export default function StartBuildingSection(): JSX.Element {
   const {applications: applicationRoutes} = useApplicationRoutes();
   const theme = useTheme();
   const {t} = useTranslation('home');
-  const {data} = useGetApplications({limit: 1});
+  const {data} = useGetApplications({limit: 1, includeAll: true});
   const {config} = useConfig();
   const {can} = useCapabilitiesContext();
   const canCreate = can('app', 'create');

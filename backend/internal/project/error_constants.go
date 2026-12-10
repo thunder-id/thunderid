@@ -139,19 +139,18 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is the error returned when an organization unit is outside the organization
-	// units a project includes.
+	// ErrorOUNotInProject is the error returned when the organization unit a resource in a project names does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: projectscope.OUNotInProjectErrorCode,
 		Error: tidcommon.I18nMessage{
 			Key:          "error.projectservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.projectservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must be the system organization unit " +
-				"or one that belongs to the project",
+			Key:          "error.projectservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 

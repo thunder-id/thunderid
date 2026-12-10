@@ -163,6 +163,9 @@ describe('RouteConfig', () => {
     expect(inShop.notificationTemplates.channel('email')).toBe('/project/shop/notification-templates/email');
     expect(inShop.deploy.gateway('gw-1')).toBe('/project/shop/deploy/gateways/gw-1');
     expect(inShop.deploy.project?.('p-shop')).toBe('/project/shop');
+    expect(inShop.importExport.list()).toBe('/project/shop/import-export');
+    expect(inShop.export.page()).toBe('/project/shop/export');
+    expect(inShop.importConfiguration.upload()).toBe('/import-configuration');
     expect(inShop.connections.list()).toBe('/connections');
     expect(inShop.projects.list()).toBe('/projects');
     expect(inShop.home.list()).toBe('/home');

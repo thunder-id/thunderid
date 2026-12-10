@@ -1673,6 +1673,33 @@ direct_api:
   enabled: false
 ```
 
+## Project Configuration
+
+Controls how the deployment uses projects. Set it when you set up the deployment, and don't change it once resources exist.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `project.required` | `false` | If `true`, applications, agents, flows, designs, notification templates, organization units, authorization detail types and verifiable credentials can be created only in a project, and every project manages every resource type. The Console opens in the project with the handle `default` when there is one. If `false`, resources live at the organization level and each project manages only the resource types you choose |
+
+**Example:**
+```yaml
+project:
+  required: true
+```
+
+When `project.required` is `true`, the first-run bootstrap creates the default resources in a project with the handle `default`. Applications, agents, authorization detail types, flows, credential configurations, presentation definitions, themes, layouts and notification templates that don't name a project in the bootstrap files go to that project. The default organization unit, users, groups, roles, resource servers and other resources stay at the organization level.
+
+To use a project of your own for these resources, add a project with the handle `default` to a bootstrap file. The bootstrap then uses that project instead of creating one:
+
+```yaml
+resource_type: project
+id: <project-id>
+handle: default
+displayName: Shop
+```
+
+A resource that names a project in its `projectId` field keeps that project.
+
 ## Security Configuration
 
 Controls server-wide security behavior that is not specific to any single authenticator. Maps to `SecurityConfig` in the backend, nested under `server.security`.

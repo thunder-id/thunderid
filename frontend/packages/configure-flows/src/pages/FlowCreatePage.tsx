@@ -74,9 +74,8 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
   const [selectedOuId, setSelectedOuId] = useState('');
 
   // The organization unit is the wizard's first step whenever there is a choice to make. A single-unit deployment
-  // uses its one unit, so once that is known the step is skipped. Inside a project the flow goes to the system
-  // organization unit or one of the project's own, and the step is offered only when the project has organization
-  // units; without any, the API places the flow in the system organization unit.
+  // uses its one unit, so once that is known the step is skipped. Inside a project the flow can go to any
+  // organization unit, and with only one the API places the flow in the system organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
   const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
@@ -179,9 +178,9 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
         flowType: selectedType,
         ...(isInProject ? {projectId} : {}),
         ...(ouId ? {ouId} : {}),
-        // A Resolve OU step's parent OU defaults to the organization unit the flow is created in. A project without
-        // organization units has the API place the flow in the system organization unit, known only once the flow
-        // exists.
+        // A Resolve OU step's parent OU defaults to the organization unit the flow is created in. Inside a project
+        // with no organization unit to pick, the API places the flow in the system organization unit, known only once
+        // the flow exists.
         nodes: fillParentOrganizationUnit(
           resolveConnectionPlaceholders(selectedTemplate.config.nodes, {
             identityProviders: identityProviders.data,

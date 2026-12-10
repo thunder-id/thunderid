@@ -845,11 +845,11 @@ var (
 		Code: "APP-1064",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.applicationservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.applicationservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorDeviceGrantFlowRequired is returned when Device Code is enabled without an assigned flow.

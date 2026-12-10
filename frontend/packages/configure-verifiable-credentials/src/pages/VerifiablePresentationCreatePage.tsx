@@ -58,9 +58,9 @@ export default function VerifiablePresentationCreatePage({
   const routes = useVerifiableCredentialRoutes();
   const createVP = useCreateVerifiablePresentation();
 
-  // Inside a project the definition goes to the system organization unit or one of the project's own, picked
-  // on the organization unit step. The step is offered only when the project has organization units; without
-  // any, the API places the definition in the system organization unit.
+  // Inside a project the definition can go to any organization unit, picked on the organization unit step. The
+  // step is offered only when there is more than one; otherwise the API places the definition in the system
+  // organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
   const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);

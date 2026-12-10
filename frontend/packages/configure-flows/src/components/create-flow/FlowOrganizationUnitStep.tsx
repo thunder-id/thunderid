@@ -12,7 +12,7 @@ interface FlowOrganizationUnitStepProps {
   isLoading: boolean;
   /** The selected organization unit id. */
   value: string;
-  /** The project the flow is created in. The system organization unit and the project's own are offered. */
+  /** The project the flow is created in. Every organization unit, project ones included, is offered. */
   projectId?: string;
   /** Call when the user picks a different organization unit. */
   onChange: (ouId: string) => void;
@@ -24,8 +24,7 @@ interface FlowOrganizationUnitStepProps {
 
 /**
  * The full-screen step that asks which organization unit a new flow belongs to. It is shown only when the
- * deployment has more than one organization unit; a single-unit deployment uses that unit without asking. In a
- * project it is shown only when the project has organization units of its own.
+ * deployment has more than one organization unit; a single-unit deployment uses that unit without asking.
  */
 export default function FlowOrganizationUnitStep({
   isLoading,

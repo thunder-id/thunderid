@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {SettingsCard} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
 import {useGetLayouts, useGetThemes} from '@thunderid/design';
 import {Box, Typography, TextField, Autocomplete, CircularProgress, Stack} from '@wso2/oxygen-ui';
 import type {JSX} from 'react';
@@ -44,9 +43,17 @@ export default function AppearanceSection({
   onFieldChange,
 }: AppearanceSectionProps): JSX.Element {
   const {t} = useTranslation();
-  const {data: themesData, isLoading: loadingThemes} = useGetThemes();
-  const {projectId} = useProjectScope();
-  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({projectId});
+  // Every theme and layout, those of projects too, read a page of the most the server returns at a time.
+  const {data: themesData, isLoading: loadingThemes} = useGetThemes({
+    limit: 100,
+    includeAll: true,
+    fetchAllPages: true,
+  });
+  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({
+    limit: 100,
+    includeAll: true,
+    fetchAllPages: true,
+  });
 
   const themeOptions = themesData?.themes ?? [];
   const layoutOptions = layoutsData?.layouts ?? [];

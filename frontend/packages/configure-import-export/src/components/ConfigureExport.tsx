@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BotCogIcon} from '@thunderid/components';
-import {useConfig} from '@thunderid/contexts';
+import {useConfig, useProjectScope} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Button, Chip, ColorSchemeSVG, IconButton, Paper, Stack, Typography} from '@wso2/oxygen-ui';
 import {
@@ -18,6 +18,7 @@ import {
   LayoutGrid,
   Layout as LayoutIcon,
   ListChecks,
+  Mail,
   Palette,
   Server,
   Settings,
@@ -78,6 +79,7 @@ export default function ConfigureExport({
   isExporting = false,
 }: ConfigureExportProps): JSX.Element {
   const {t} = useTranslation(['applications', 'importExport']);
+  const {projectId} = useProjectScope();
   const logger = useLogger('ConfigureExport');
   const {config} = useConfig();
   const productName = config.brand.product_name;
@@ -104,6 +106,7 @@ export default function ConfigureExport({
   const [expandedServerConfigs, setExpandedServerConfigs] = useState(false);
   const [expandedCredentialConfigurations, setExpandedCredentialConfigurations] = useState(false);
   const [expandedPresentationDefinitions, setExpandedPresentationDefinitions] = useState(false);
+  const [expandedNotificationTemplates, setExpandedNotificationTemplates] = useState(false);
 
   const nextSteps = [
     t('importExport:configureExport.nextSteps.startWithConfig', {productName}),
@@ -293,6 +296,9 @@ export default function ConfigureExport({
   const presentationDefinitionsCount =
     resourceCounts?.['presentation_definition'] ??
     (Array.isArray(configData?.['presentation_definition']) ? configData['presentation_definition'].length : 0);
+  const notificationTemplatesCount =
+    resourceCounts?.['notification_template'] ??
+    (Array.isArray(configData?.['notification_template']) ? configData['notification_template'].length : 0);
 
   const items: ConfigSummaryItem[] = [];
 
@@ -1452,12 +1458,75 @@ export default function ConfigureExport({
     });
   }
 
+  // Add notification templates if present
+  if (notificationTemplatesCount > 0) {
+    const notificationTemplates =
+      (configData?.['notification_template'] as {displayName?: string; handle?: string; channel?: string}[]) ?? [];
+    const displayedNotificationTemplates = expandedNotificationTemplates
+      ? notificationTemplates
+      : notificationTemplates.slice(0, 5);
+    const remainingCount = notificationTemplates.length - 5;
+
+    items.push({
+      id: 'notification-templates',
+      label: t('importExport:configureExport.labels.notificationTemplates', 'Notification templates'),
+      icon: <Mail size={16} />,
+      value: notificationTemplatesCount,
+      status: 'ready',
+      dependencyCount: 0,
+      content: (
+        <Box sx={{px: 3, py: 2, bgcolor: 'background.default'}}>
+          <Stack spacing={2}>
+            <Stack spacing={2} divider={<Box sx={{borderBottom: 1, borderColor: 'divider'}} />}>
+              {displayedNotificationTemplates.map((template, idx) => (
+                <Stack
+                  key={`${template.channel ?? ''}:${template.handle ?? template.displayName ?? `notification-template-${idx}`}`}
+                  spacing={0.5}
+                >
+                  <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
+                    <Mail size={14} />
+                    <Typography variant="body2" fontWeight={600}>
+                      {template.displayName ??
+                        template.handle ??
+                        t('importExport:configureExport.fallback.unnamedNotificationTemplate', 'Unnamed template')}
+                    </Typography>
+                    {template.channel && (
+                      <Chip label={template.channel} size="small" sx={{height: 18, fontSize: '0.65rem'}} />
+                    )}
+                  </Stack>
+                </Stack>
+              ))}
+            </Stack>
+            {remainingCount > 0 && (
+              <Box sx={{pt: 1, textAlign: 'center'}}>
+                <Chip
+                  label={
+                    expandedNotificationTemplates
+                      ? t('importExport:configureExport.actions.showLess', 'Show less')
+                      : t('importExport:configureExport.actions.more', {
+                          count: remainingCount,
+                          defaultValue: '+ {{count}} more',
+                        })
+                  }
+                  size="small"
+                  variant="outlined"
+                  onClick={() => setExpandedNotificationTemplates(!expandedNotificationTemplates)}
+                  sx={{cursor: 'pointer'}}
+                />
+              </Box>
+            )}
+          </Stack>
+        </Box>
+      ),
+    });
+  }
+
   return (
     <Stack direction="column" spacing={3} sx={{width: '100%'}}>
       {/* Page title */}
       <Stack direction="column" spacing={0.5}>
         <Typography variant="h3" component="h1">
-          {t('export.title')}
+          {projectId ? t('export.projectTitle', 'Project export summary') : t('export.title')}
         </Typography>
         <Typography variant="body1" color="text.secondary">
           {t('export.subtitle')}

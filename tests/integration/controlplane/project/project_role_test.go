@@ -46,20 +46,26 @@ func (ts *ProjectAPITestSuite) TestCreateRoleInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A role in a project is in the system organization unit; one below it is refused.
+// A role in a project is placed in any existing organization unit, here the system one and one of another
+// project below it, and stays in its project. A unit that does not exist is refused.
 func (ts *ProjectAPITestSuite) TestRoleInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("role-ou-shop")))
 	childOUID := ts.createChildOU("role-ou-child", defaultOUID)
 	inShop := ts.createRole(ts.roleBody("ou-default", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 
-	status, body := ts.do(http.MethodPost, "/roles", ts.roleBody("ou-child", `"projectId":%q,"ouId":%q`,
-		shop.ID, childOUID))
+	inChild := ts.createRole(ts.roleBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+
+	status, body := ts.do(http.MethodPost, "/roles", ts.roleBody("ou-unknown", `"projectId":%q,"ouId":%q`,
+		shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
 	ts.Equal("ROL-1041", codeOf(ts.T(), body))
 
 	ts.Equal([]string{inShop.ID}, ts.roleIDs(ts.listRoles(
 		"?limit=100&projectId="+url.QueryEscape(shop.ID)+roleOUFilter(defaultOUID))))
-	ts.Empty(ts.listRoles("?limit=100&projectId=" + url.QueryEscape(shop.ID) + roleOUFilter(childOUID)).Roles)
+	ts.Equal([]string{inChild.ID}, ts.roleIDs(ts.listRoles(
+		"?limit=100&projectId="+url.QueryEscape(shop.ID)+roleOUFilter(childOUID))))
 }
 
 // An update keeps a role in its organization unit and project unless it names others, and moves it between

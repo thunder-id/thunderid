@@ -61,18 +61,23 @@ func (ts *ProjectAPITestSuite) TestCreateTemplateInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A template in a project is in the system organization unit, and no other.
+// A template in a project is placed in any existing organization unit: the system one, or one of another
+// project below it. It stays in its project, and a unit that does not exist is refused before the project is
+// checked.
 func (ts *ProjectAPITestSuite) TestTemplateInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("tpl-ou-shop")))
 	childOUID := ts.createChildOU("tpl-ou-child", defaultOUID)
 
 	inDefault := ts.createTemplate(ts.templateBody("ou-default", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 	ts.Equal(defaultOUID, inDefault.OUID)
+	inChild := ts.createTemplate(ts.templateBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
 
-	status, body := ts.do(http.MethodPost, templatesPath,
-		ts.templateBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	status, body := ts.do(http.MethodPost, templatesPath, ts.templateBody("ou-unknown",
+		`"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("NTM-1030", codeOf(ts.T(), body))
+	ts.Equal("NTM-1025", codeOf(ts.T(), body))
 }
 
 // An update keeps a template in its project unless it names another one, and moves it between projects.

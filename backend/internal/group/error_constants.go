@@ -246,12 +246,11 @@ var (
 		Code: "GRP-1022",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.groupservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.groupservice.ou_not_in_project_description",
-			DefaultValue: "A group in a project must be in the system organization unit " +
-				"or in an organization unit of the project",
+			Key:          "error.groupservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 )

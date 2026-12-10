@@ -207,15 +207,20 @@ vi.mock('../../utils/getConfigurationTypeFromTemplate', () => ({
   default: vi.fn(() => 'URL'),
 }));
 
-const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit} = vi.hoisted(() => ({
+const {mockUseHasMultipleOUs, mockUseGetOrganizationUnit, mockUseGetOrganizationUnits} = vi.hoisted(() => ({
   mockUseHasMultipleOUs: vi.fn(),
   mockUseGetOrganizationUnit: vi.fn(),
+  // The placement listing names the system organization unit the deployment configures first.
+  mockUseGetOrganizationUnits: vi.fn(() => ({
+    data: {organizationUnits: [{id: 'configured-system-ou', handle: 'default', name: 'Default', isSystem: true}]},
+  })),
 }));
 
 vi.mock('@thunderid/configure-organization-units', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/configure-organization-units')>()),
   useHasMultipleOUs: mockUseHasMultipleOUs,
   useGetOrganizationUnit: mockUseGetOrganizationUnit,
+  useGetOrganizationUnits: mockUseGetOrganizationUnits,
   OrganizationUnitPickerScreen: ({
     value,
     projectId = undefined,
@@ -1187,9 +1192,9 @@ describe('ApplicationCreatePage', () => {
   });
 
   describe('Inside a project', () => {
-    const renderInProject = () =>
+    const renderInProject = (project: {id: string; managedTypes?: string[]} = {id: 'project-1'}) =>
       render(
-        <ProjectScopeProvider project={{id: 'project-1'}}>
+        <ProjectScopeProvider project={project}>
           <ApplicationCreateProvider>
             <ApplicationCreatePage />
             <TemplateSeeder />
@@ -1231,7 +1236,7 @@ describe('ApplicationCreatePage', () => {
       expect(screen.getByTestId('application-configure-name')).toBeInTheDocument();
     });
 
-    it("asks for one of the project's organization units when the project has any", () => {
+    it('asks for an organization unit when there is more than one', () => {
       mockProjectOus();
 
       renderInProject();
@@ -1269,7 +1274,10 @@ describe('ApplicationCreatePage', () => {
       expect(request).toMatchObject({projectId: 'project-1', ouId: 'ou-1'});
     });
 
-    it('creates the generated sign-in flow in the project when the project has no organization units', async () => {
+    const generateFlowInProject = async (project?: {
+      id: string;
+      managedTypes?: string[];
+    }): Promise<Record<string, unknown>> => {
       mockCreateFlow.mockImplementation((_data, {onSuccess}: {onSuccess: (flow: unknown) => void}) => {
         onSuccess({id: 'generated-flow-id', name: 'Generated Flow', handle: 'generated-flow'});
       });
@@ -1298,7 +1306,7 @@ describe('ApplicationCreatePage', () => {
         },
       );
 
-      renderInProject();
+      renderInProject(project);
       await user.type(screen.getByTestId('app-name-input'), 'My App');
       await user.click(screen.getByRole('button', {name: /continue/i}));
       await waitFor(() => {
@@ -1322,10 +1330,39 @@ describe('ApplicationCreatePage', () => {
         expect(mockCreateFlow).toHaveBeenCalled();
       });
       const flowRequest = mockCreateFlow.mock.calls[0][0] as Record<string, unknown>;
+      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(DefaultConfigureSignInOptionsImpl);
+      return flowRequest;
+    };
+
+    it('creates the generated sign-in flow in the project when the project has no organization units', async () => {
+      const flowRequest = await generateFlowInProject();
       expect(flowRequest.projectId).toBe('project-1');
       expect(flowRequest).not.toHaveProperty('ouId');
+    });
 
-      vi.mocked(ConfigureSignInOptionsModule.default).mockImplementation(DefaultConfigureSignInOptionsImpl);
+    it("creates the generated sign-in flow in the organization's system unit when the project does not manage flows", async () => {
+      const flowRequest = await generateFlowInProject({id: 'project-1', managedTypes: ['app']});
+      expect(flowRequest).not.toHaveProperty('projectId');
+      expect(flowRequest.ouId).toBe('configured-system-ou');
+      expect(mockUseGetOrganizationUnits).toHaveBeenCalledWith(
+        expect.objectContaining({projectId: 'project-1', placement: true}),
+        true,
+      );
+    });
+
+    it('shows a failed read of the organization unit for the sign-in flow, with a retry', async () => {
+      const refetch = vi.fn().mockResolvedValue(undefined);
+      const original = mockUseGetOrganizationUnits.getMockImplementation();
+      mockUseGetOrganizationUnits.mockImplementation(
+        () => ({isLoading: false, data: undefined, error: new Error('forbidden'), refetch}) as never,
+      );
+      try {
+        renderInProject({id: 'project-1', managedTypes: ['app']});
+        await user.click(screen.getByRole('button', {name: /refresh/i}));
+        expect(refetch).toHaveBeenCalled();
+      } finally {
+        if (original) mockUseGetOrganizationUnits.mockImplementation(original);
+      }
     });
 
     it('creates the application with the project alone', async () => {

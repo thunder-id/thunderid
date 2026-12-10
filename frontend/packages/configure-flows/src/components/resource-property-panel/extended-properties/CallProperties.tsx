@@ -17,7 +17,7 @@ export type CallPropertiesPropsInterface = CommonResourcePropertiesPropsInterfac
 function CallProperties({resource, onChange}: CallPropertiesPropsInterface): ReactElement {
   const {t} = useTranslation();
   const {flowId} = useParams<{flowId: string}>();
-  const {data, isLoading, error} = useGetFlows({limit: 100});
+  const {data, isLoading, error} = useGetFlows({limit: 100, fetchAllPages: true, includeAll: true});
 
   const flowData = resource?.data as (StepData & {flow?: {ref?: string; filterFlowType?: string}}) | undefined;
   const currentRef = flowData?.flow?.ref ?? '';

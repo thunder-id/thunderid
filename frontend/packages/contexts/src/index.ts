@@ -65,6 +65,7 @@ export {default as useHiddenResources, type HiddenResourceChecks} from './Hidden
 export {default as ProjectScopeContext} from './ProjectScope/ProjectScopeContext';
 export {default as ProjectScopeProvider, type ProjectScopeProviderProps} from './ProjectScope/ProjectScopeProvider';
 export {default as useProjectScope} from './ProjectScope/useProjectScope';
+export {default as useProjectIdFor} from './ProjectScope/useProjectIdFor';
 export {default as CapabilitiesContext} from './Capabilities/CapabilitiesContext';
 export {default as CapabilitiesProvider, type CapabilitiesProviderProps} from './Capabilities/CapabilitiesProvider';
 export {default as useCapabilitiesContext} from './Capabilities/useCapabilitiesContext';

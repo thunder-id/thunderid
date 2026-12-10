@@ -654,7 +654,7 @@ describe('CreateResourceServerPage', () => {
       });
     });
 
-    describe('when the project has organization units', () => {
+    describe('when there is more than one organization unit', () => {
       beforeEach(() => {
         mockUseHasMultipleOUs.mockReturnValue({
           hasMultipleOUs: true,

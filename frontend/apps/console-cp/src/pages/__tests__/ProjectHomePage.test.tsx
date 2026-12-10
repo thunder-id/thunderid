@@ -3,7 +3,7 @@
 
 import {RoutesProvider} from '@thunderid/contexts';
 import {render, screen, userEvent} from '@thunderid/test-utils';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {projectRouteConfig} from '../../configs/RouteConfig';
 import ProjectHomePage from '../ProjectHomePage';
 
@@ -23,8 +23,17 @@ function renderInShop(): void {
   );
 }
 
+const scope = vi.hoisted(() => ({projectsRequired: true, managedTypes: [] as string[]}));
+
+vi.mock('@thunderid/contexts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/contexts')>()),
+  useCapabilitiesContext: () => ({projectsRequired: scope.projectsRequired}),
+}));
+
 vi.mock('@thunderid/configure-projects', () => ({
-  useProjectSelection: () => ({selectedProject: {id: 'p-shop', handle: 'shop', displayName: 'Shop'}}),
+  useProjectSelection: () => ({
+    selectedProject: {id: 'p-shop', handle: 'shop', displayName: 'Shop', managedTypes: scope.managedTypes},
+  }),
 }));
 
 vi.mock('@thunderid/configure-gateways', () => ({
@@ -90,5 +99,30 @@ describe('ProjectHomePage', () => {
     renderInShop();
 
     expect(screen.queryByTestId('project-pipeline')).not.toBeInTheDocument();
+  });
+
+  describe('where projects are optional', () => {
+    afterEach(() => {
+      scope.projectsRequired = true;
+      scope.managedTypes = [];
+    });
+
+    it('offers only the kinds of resource the project manages', () => {
+      scope.projectsRequired = false;
+      scope.managedTypes = ['agent', 'role'];
+      renderInShop();
+
+      expect(screen.getByText('AI agent')).toBeInTheDocument();
+      expect(screen.queryByText('Web application')).not.toBeInTheDocument();
+      expect(screen.queryByText('Workforce SSO')).not.toBeInTheDocument();
+    });
+
+    it('offers nothing to set up when the project manages none of the kinds', () => {
+      scope.projectsRequired = false;
+      scope.managedTypes = ['role'];
+      renderInShop();
+
+      expect(screen.queryByTestId('project-onboard')).not.toBeInTheDocument();
+    });
   });
 });
