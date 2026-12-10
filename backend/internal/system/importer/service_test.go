@@ -393,6 +393,9 @@ type fakeFlowService struct {
 	// updateCheck, when set, runs as an update starts and refuses it with what it returns, as the real service
 	// does when a policy the flow holds no longer fits the new definition.
 	updateCheck func() *tidcommon.ServiceError
+	// createCheck, when set, runs as a create starts and refuses it with what it returns, as the real service does
+	// when a flow the new one calls is not stored yet.
+	createCheck func(flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError
 	// valuesSet records the values each unit was given, in order, and valuesErr refuses them.
 	valuesSet []flowmgt.SetVariablesRequest
 	valuesErr *tidcommon.ServiceError
@@ -933,6 +936,12 @@ func (f *fakeUserService) UpdateUserCredentials(
 func (f *fakeFlowService) CreateFlow(
 	_ context.Context, flowDef *flowmgt.FlowDefinition,
 ) (*providers.CompleteFlowDefinition, *tidcommon.ServiceError) {
+	if f.createCheck != nil {
+		if svcErr := f.createCheck(flowDef); svcErr != nil {
+			f.refused = append(f.refused, "create:"+flowDef.Handle)
+			return nil, svcErr
+		}
+	}
 	if _, ok := f.byKey[string(flowDef.FlowType)+":"+flowDef.Handle]; ok {
 		f.refused = append(f.refused, "create:"+flowDef.Handle)
 		return nil, &tidcommon.ServiceError{
