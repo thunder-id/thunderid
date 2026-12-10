@@ -540,6 +540,22 @@ function TemplateSeeder(): JSX.Element {
       </button>
       <button
         type="button"
+        data-testid="seed-ou-default-sign-in-and-sign-out"
+        onClick={() =>
+          setOuDefaults({
+            [OrganizationUnitDefaultItem.SIGN_IN]: true,
+            [OrganizationUnitDefaultItem.SIGN_UP]: false,
+            [OrganizationUnitDefaultItem.RECOVERY]: false,
+            [OrganizationUnitDefaultItem.SIGN_OUT]: true,
+            [OrganizationUnitDefaultItem.THEME]: false,
+            [OrganizationUnitDefaultItem.LAYOUT]: false,
+          })
+        }
+      >
+        Seed Sign-In and Sign-Out OU Default
+      </button>
+      <button
+        type="button"
         aria-label="seed server template"
         data-testid="select-backend-platform"
         onClick={() =>
@@ -1738,6 +1754,39 @@ describe('ApplicationCreatePage', () => {
         expect(mockCreateApplication).toHaveBeenCalled();
       });
       expect((mockCreateApplication.mock.calls[0][0] as Application).type).toBe('fullstack');
+    });
+  });
+
+  describe('Organization Unit Defaults (create payload)', () => {
+    it("should send the organization unit's sign-out flow without an isSignOutFlowEnabled field", async () => {
+      mockUseGetOrganizationUnit.mockReturnValue({
+        data: {id: 'ou-1', authFlowId: 'auth-flow-1', signOutFlowId: 'signout-flow-1', isSignOutFlowEnabled: true},
+        isLoading: false,
+      });
+      renderWithProviders();
+
+      await user.click(screen.getByTestId('select-browser-platform'));
+      await user.click(screen.getByTestId('seed-ou-default-sign-in-and-sign-out'));
+      await user.type(screen.getByTestId('app-name-input'), 'My App');
+      // DETAILS → DESIGN (SECURITY is skipped)
+      await user.click(screen.getByRole('button', {name: /continue/i}));
+      await waitFor(() => {
+        expect(screen.getByTestId('application-configure-design')).toBeInTheDocument();
+      });
+      // DESIGN → CONFIGURE
+      await user.click(screen.getByRole('button', {name: /continue/i}));
+      await waitFor(() => {
+        expect(screen.getByTestId('application-configure-details')).toBeInTheDocument();
+      });
+      // CONFIGURE → create
+      await user.click(screen.getByTestId('application-wizard-next-button'));
+
+      await waitFor(() => {
+        expect(mockCreateApplication).toHaveBeenCalled();
+      });
+      const payload = mockCreateApplication.mock.calls[0][0] as Record<string, unknown>;
+      expect(payload['signOutFlowId']).toBe('signout-flow-1');
+      expect(payload).not.toHaveProperty('isSignOutFlowEnabled');
     });
   });
 

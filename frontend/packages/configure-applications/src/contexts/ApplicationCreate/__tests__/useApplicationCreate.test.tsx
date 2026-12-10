@@ -263,7 +263,7 @@ describe('useApplicationCreate', () => {
     errorSpy.mockRestore();
   });
 
-  it('has exactly 74 properties in the context interface', () => {
+  it('has exactly 72 properties in the context interface', () => {
     function TestContextProperties() {
       const context = useApplicationCreate();
 
@@ -282,6 +282,6 @@ describe('useApplicationCreate', () => {
       </TestWrapper>,
     );
 
-    expect(screen.getByTestId('property-count')).toHaveTextContent('74');
+    expect(screen.getByTestId('property-count')).toHaveTextContent('72');
   });
 });

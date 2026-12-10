@@ -114,7 +114,6 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     recoveryFlowId,
     isRecoveryFlowEnabled,
     signOutFlowId,
-    isSignOutFlowEnabled,
     redirectUris,
     postLogoutRedirectUris,
     corsOrigins,
@@ -646,9 +645,6 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
     const finalSignOutFlowId: string | undefined = ouDefaults[OrganizationUnitDefaultItem.SIGN_OUT]
       ? (resolvedOrganizationUnit?.signOutFlowId ?? undefined)
       : (signOutFlowId ?? undefined);
-    const finalIsSignOutFlowEnabled: boolean = ouDefaults[OrganizationUnitDefaultItem.SIGN_OUT]
-      ? Boolean(resolvedOrganizationUnit?.isSignOutFlowEnabled)
-      : isSignOutFlowEnabled;
     const finalThemeId: string | undefined = ouDefaults[OrganizationUnitDefaultItem.THEME]
       ? (resolvedOrganizationUnit?.themeId ?? undefined)
       : (themeId ?? undefined);
@@ -752,10 +748,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
         mcpClientType === McpClientTypes.USER_DELEGATED && {
           isRegistrationFlowEnabled: true,
         }),
-      ...(finalSignOutFlowId && {
-        signOutFlowId: finalSignOutFlowId,
-        isSignOutFlowEnabled: finalIsSignOutFlowEnabled,
-      }),
+      ...(finalSignOutFlowId && {signOutFlowId: finalSignOutFlowId}),
       ...(allowedUserTypes && {allowedUserTypes}),
       ...(!skipOAuthConfig && {
         inboundAuthConfig: [{type: 'oauth2', config: cimdOAuth2Config ?? mcpOAuth2Config ?? effectiveOauthConfig}],

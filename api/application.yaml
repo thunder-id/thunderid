@@ -64,6 +64,7 @@ paths:
                     isRegistrationFlowEnabled: true
                     recoveryFlowId: "f60d3e8a-8c9a-4b2f-9e1a-5b3c8d7e2f4a"
                     isRecoveryFlowEnabled: true
+                    signOutFlowId: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
                     isOwnedByOU: true
                   - id: "660e8400-e29b-41d4-a716-446655440001"
                     name: "Mobile App"
@@ -75,6 +76,7 @@ paths:
                     isRegistrationFlowEnabled: false
                     recoveryFlowId: "f60d3e8a-8c9a-4b2f-9e1a-5b3c8d7e2f4a"
                     isRecoveryFlowEnabled: false
+                    signOutFlowId: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
                     isOwnedByOU: true
         "400":
           description: Bad request
@@ -206,6 +208,7 @@ paths:
                 isRegistrationFlowEnabled: true
                 recoveryFlowId: "f60d3e8a-8c9a-4b2f-9e1a-5b3c8d7e2f4a"
                 isRecoveryFlowEnabled: true
+                signOutFlowId: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
                 url: "https://myapp.example.com"
                 logoUrl: "https://myapp.example.com/logo.png"
                 tosUri: "https://myapp.example.com/terms"
@@ -388,6 +391,7 @@ paths:
                 isRegistrationFlowEnabled: true
                 recoveryFlowId: "f60d3e8a-8c9a-4b2f-9e1a-5b3c8d7e2f4a"
                 isRecoveryFlowEnabled: true
+                signOutFlowId: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
                 url: "https://myapp.example.com"
                 logoUrl: "https://myapp.example.com/logo.png"
                 tosUri: "https://myapp.example.com/terms"
@@ -601,6 +605,7 @@ paths:
                 isRegistrationFlowEnabled: true
                 recoveryFlowId: "f60d3e8a-8c9a-4b2f-9e1a-5b3c8d7e2f4a"
                 isRecoveryFlowEnabled: true
+                signOutFlowId: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
                 url: "https://myapp.example.com"
                 logoUrl: "https://myapp.example.com/updated-logo.png"
                 tosUri: "https://myapp.example.com/terms"
@@ -1796,6 +1801,13 @@ components:
             field to true will result in a 400 error.
           example: true
           default: false
+        signOutFlowId:
+          type: string
+          description: >
+            The ID of the sign-out flow, which ends the session established
+            by the authentication flow. When omitted, the default sign-out
+            flow is assigned if one exists.
+          example: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
         themeId:
           type: string
           format: uuid
@@ -1950,6 +1962,10 @@ components:
           type: boolean
           description: Indicates if the recovery flow is enabled for the application.
           example: true
+        signOutFlowId:
+          type: string
+          description: The ID of the sign-out flow.
+          example: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
         themeId:
           type: string
           format: uuid
@@ -2106,6 +2122,10 @@ components:
           type: boolean
           description: Indicates if the recovery flow is enabled for the application.
           example: true
+        signOutFlowId:
+          type: string
+          description: The ID of the sign-out flow.
+          example: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
         themeId:
           type: string
           format: uuid
@@ -2265,6 +2285,10 @@ components:
           type: boolean
           description: Indicates if the recovery flow is enabled for the application.
           example: true
+        signOutFlowId:
+          type: string
+          description: The ID of the sign-out flow.
+          example: "3b8f2c1d-6e4a-4f7b-9c2d-1a5e8b7f4c3d"
         themeId:
           type: string
           format: uuid

@@ -70,7 +70,6 @@ const INITIAL_STATE: {
   recoveryFlowId: string | null;
   isRecoveryFlowEnabled: boolean;
   signOutFlowId: string | null;
-  isSignOutFlowEnabled: boolean;
   redirectUris: string[];
   postLogoutRedirectUris: string[];
   corsOrigins: AllowedOriginDraftRow[];
@@ -108,7 +107,6 @@ const INITIAL_STATE: {
   recoveryFlowId: null,
   isRecoveryFlowEnabled: false,
   signOutFlowId: null,
-  isSignOutFlowEnabled: false,
   redirectUris: [],
   postLogoutRedirectUris: [],
   corsOrigins: [],
@@ -183,7 +181,6 @@ export default function ApplicationCreateProvider({children}: ApplicationCreateP
   const [recoveryFlowId, setRecoveryFlowId] = useState<string | null>(INITIAL_STATE.recoveryFlowId);
   const [isRecoveryFlowEnabled, setIsRecoveryFlowEnabled] = useState<boolean>(INITIAL_STATE.isRecoveryFlowEnabled);
   const [signOutFlowId, setSignOutFlowId] = useState<string | null>(INITIAL_STATE.signOutFlowId);
-  const [isSignOutFlowEnabled, setIsSignOutFlowEnabled] = useState<boolean>(INITIAL_STATE.isSignOutFlowEnabled);
   const [redirectUris, setRedirectUris] = useState<string[]>(INITIAL_STATE.redirectUris);
   const [postLogoutRedirectUris, setPostLogoutRedirectUris] = useState<string[]>(INITIAL_STATE.postLogoutRedirectUris);
   const [corsOrigins, setCorsOrigins] = useState<AllowedOriginDraftRow[]>(INITIAL_STATE.corsOrigins);
@@ -226,7 +223,6 @@ export default function ApplicationCreateProvider({children}: ApplicationCreateP
     recoveryFlowId,
     isRecoveryFlowEnabled,
     signOutFlowId,
-    isSignOutFlowEnabled,
     redirectUris,
     postLogoutRedirectUris,
     corsOrigins,
@@ -288,7 +284,6 @@ export default function ApplicationCreateProvider({children}: ApplicationCreateP
     setRecoveryFlowId(INITIAL_STATE.recoveryFlowId);
     setIsRecoveryFlowEnabled(INITIAL_STATE.isRecoveryFlowEnabled);
     setSignOutFlowId(INITIAL_STATE.signOutFlowId);
-    setIsSignOutFlowEnabled(INITIAL_STATE.isSignOutFlowEnabled);
     setRedirectUris(INITIAL_STATE.redirectUris);
     setPostLogoutRedirectUris(INITIAL_STATE.postLogoutRedirectUris);
     setCorsOrigins(INITIAL_STATE.corsOrigins);
@@ -347,8 +342,6 @@ export default function ApplicationCreateProvider({children}: ApplicationCreateP
       setIsRecoveryFlowEnabled,
       signOutFlowId,
       setSignOutFlowId,
-      isSignOutFlowEnabled,
-      setIsSignOutFlowEnabled,
       redirectUris,
       setRedirectUris,
       postLogoutRedirectUris,
@@ -403,7 +396,6 @@ export default function ApplicationCreateProvider({children}: ApplicationCreateP
       recoveryFlowId,
       isRecoveryFlowEnabled,
       signOutFlowId,
-      isSignOutFlowEnabled,
       redirectUris,
       postLogoutRedirectUris,
       corsOrigins,
