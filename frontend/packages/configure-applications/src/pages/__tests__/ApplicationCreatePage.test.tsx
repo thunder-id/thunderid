@@ -3,6 +3,7 @@
 
 import userEvent from '@testing-library/user-event';
 import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {SettingsQueryKeys} from '@thunderid/configure-settings';
 import type {Theme} from '@thunderid/design';
 import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
 import type {JSX} from 'react';
@@ -148,15 +149,15 @@ vi.mock('../../api/useCreateApplication', () => {
   return {default: useMockCreateApplication};
 });
 
-// Spy on the CORS update hook so tests can check how the wizard configures it
-const mockUseUpdateCorsConfig = vi.hoisted(() => vi.fn());
+// Spy on the server-config update hook so tests can check how the wizard configures CORS saves
+const mockUseUpdateServerConfigSection = vi.hoisted(() => vi.fn());
 vi.mock('@thunderid/configure-settings', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/configure-settings')>();
   return {
     ...actual,
-    useUpdateCorsConfig: (options?: {showSuccessToast?: boolean}) => {
-      mockUseUpdateCorsConfig(options);
-      return actual.useUpdateCorsConfig(options);
+    useUpdateServerConfigSection: <T,>(...args: [name: string, successMessage?: string]) => {
+      mockUseUpdateServerConfigSection(...args);
+      return actual.useUpdateServerConfigSection<T>(...args);
     },
   };
 });
@@ -897,7 +898,7 @@ describe('ApplicationCreatePage', () => {
     it('saves CORS origins without their own success toast, so the create confirmation stays visible', () => {
       renderWithProviders();
 
-      expect(mockUseUpdateCorsConfig).toHaveBeenCalledWith({showSuccessToast: false});
+      expect(mockUseUpdateServerConfigSection).toHaveBeenCalledWith(SettingsQueryKeys.CORS);
     });
 
     it('should render the name step by default', () => {

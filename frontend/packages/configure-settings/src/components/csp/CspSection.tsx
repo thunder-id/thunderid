@@ -9,14 +9,19 @@ import type {JSX} from 'react';
 import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
 import CspScopeCard from './CspScopeCard';
-import useGetCspConfig from '../../api/useGetCspConfig';
-import useUpdateCspConfig from '../../api/useUpdateCspConfig';
+import useGetServerConfigSection from '../../api/useGetServerConfigSection';
+import useUpdateServerConfigSection from '../../api/useUpdateServerConfigSection';
+import SettingsQueryKeys from '../../constants/settings-query-keys';
 import useCspDraft from '../../hooks/useCspDraft';
+import type {CspValue} from '../../models/responses';
 
 export default function CspSection(): JSX.Element {
   const {t} = useTranslation();
-  const {data, isLoading, error, refetch} = useGetCspConfig();
-  const updateCsp = useUpdateCspConfig();
+  const {data, isLoading, error, refetch} = useGetServerConfigSection<CspValue>(SettingsQueryKeys.CSP);
+  const updateCsp = useUpdateServerConfigSection<CspValue>(
+    SettingsQueryKeys.CSP,
+    t('settings:csp.save.success', 'Content security policy updated.'),
+  );
   const csp = useCspDraft(data);
   const {can} = useCapabilitiesContext();
 

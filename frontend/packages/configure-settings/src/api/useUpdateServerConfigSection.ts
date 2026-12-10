@@ -24,14 +24,16 @@ export interface UpdateServerConfigSectionVariables<T> {
  * Replaces the writable layer of one server-config section.
  *
  * @param name - The section name, such as `session`
- * @param successMessage - The confirmation shown once the section is saved
+ * @param successMessage - The confirmation shown once the section is saved. Omit when the caller
+ * saves a section as a side step of another action that shows its own confirmation, so one action
+ * gives one success message.
  * @returns TanStack Query mutation for writing the section.
  *
  * @public
  */
 export default function useUpdateServerConfigSection<T>(
   name: string,
-  successMessage: string,
+  successMessage?: string,
 ): UseMutationResult<ServerConfigLayers<T>, Error, UpdateServerConfigSectionVariables<T>> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
@@ -61,7 +63,9 @@ export default function useUpdateServerConfigSection<T>(
       await queryClient.cancelQueries({queryKey: [SettingsQueryKeys.SERVER_CONFIG, name]});
       // PUT returns the recomputed layers, so the card shows them without a refetch.
       queryClient.setQueryData([SettingsQueryKeys.SERVER_CONFIG, name], section);
-      showToast(successMessage, 'success');
+      if (successMessage) {
+        showToast(successMessage, 'success');
+      }
     },
   });
 }

@@ -2,18 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // APIs
-export {default as useGetAccountAccessConfig} from './api/useGetAccountAccessConfig';
 export {default as useGetAccountLifecycleFlows} from './api/useGetAccountLifecycleFlows';
-export {default as useGetCorsConfig} from './api/useGetCorsConfig';
-export {default as useGetCspConfig} from './api/useGetCspConfig';
 export {default as useGetServerConfigSection} from './api/useGetServerConfigSection';
 export {default as useGetServerConfigSections} from './api/useGetServerConfigSections';
-export {default as useUpdateAccountAccessConfig} from './api/useUpdateAccountAccessConfig';
-export type {UpdateAccountAccessConfigVariables} from './api/useUpdateAccountAccessConfig';
-export {default as useUpdateCorsConfig} from './api/useUpdateCorsConfig';
-export type {UpdateCorsConfigVariables} from './api/useUpdateCorsConfig';
-export {default as useUpdateCspConfig} from './api/useUpdateCspConfig';
-export type {UpdateCspConfigVariables} from './api/useUpdateCspConfig';
 export {default as useUpdateServerConfigSection} from './api/useUpdateServerConfigSection';
 export type {UpdateServerConfigSectionVariables} from './api/useUpdateServerConfigSection';
 
