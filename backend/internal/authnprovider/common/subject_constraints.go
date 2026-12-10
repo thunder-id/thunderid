@@ -16,7 +16,7 @@ import (
 // below the flow graph: a flow author cannot omit the check by rewriting a flow definition, and no
 // executor has to opt in.
 type SubjectTypeConstraints struct {
-	// AllowedUserTypes are the user type handles accepted as a subject
+	// AllowedUserTypes are the user type handles accepted as a subject. Empty accepts a user of any type.
 	AllowedUserTypes []string
 	// AllowedAgentTypes are the agent type handles accepted as a subject. Empty accepts no agent, and
 	// providers.AnyAgentType as the only entry accepts an agent of any agent type.
@@ -27,12 +27,15 @@ type SubjectTypeConstraints struct {
 }
 
 // PermitsSubject reports whether an entity of the given category and type may authenticate under
-// these constraints. Only agent types are subject to these constraints for now.
-// Constraints on user types can be enforced after ongoing discussions are complete on the topic.
+// these constraints. An empty user type list leaves users unrestricted, so an application that lists
+// no user types keeps accepting every user.
 func (c SubjectTypeConstraints) PermitsSubject(category providers.EntityCategory, entityType string) bool {
-	if category == providers.EntityCategoryAgent {
+	switch category {
+	case providers.EntityCategoryAgent:
 		return slices.Equal(c.AllowedAgentTypes, []string{providers.AnyAgentType}) ||
 			slices.Contains(c.AllowedAgentTypes, entityType)
+	case providers.EntityCategoryUser:
+		return len(c.AllowedUserTypes) == 0 || slices.Contains(c.AllowedUserTypes, entityType)
 	}
 	return true
 }

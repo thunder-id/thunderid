@@ -268,27 +268,41 @@ func (s *ManagerTestSuite) TestAuthenticateUser_InvalidRequest() {
 	)
 }
 
-func (s *ManagerTestSuite) TestAuthenticateUser_ResolvedAgentRejectedByConstraints() {
-	credentials := map[string]interface{}{"password": "secret"}
-	meta := &providers.AuthnMetadata{}
-	ctx := authnprovidercm.WithSubjectTypeConstraints(context.Background(),
-		authnprovidercm.SubjectTypeConstraints{AllowedUserTypes: []string{"customer"}})
+func (s *ManagerTestSuite) TestAuthenticateUser_ResolvedSubjectRejectedByConstraints() {
+	testCases := []struct {
+		name      string
+		entityRef providers.EntityReference
+	}{
+		{"agent", providers.EntityReference{
+			EntityID: "agent-1", EntityCategory: "agent", EntityType: "default", OUID: "ou-1",
+		}},
+		{"user of an unlisted type", providers.EntityReference{
+			EntityID: "user-1", EntityCategory: "user", EntityType: "employee", OUID: "ou-1",
+		}},
+	}
 
-	s.mockProvider.On("Authenticate", ctx, mock.Anything, credentials, meta).
-		Return(&providers.AuthnResult{
-			EntityReference: &providers.EntityReference{
-				EntityID: "agent-1", EntityCategory: "agent", EntityType: "default", OUID: "ou-1",
-			},
-			Attributes: &providers.AttributesResponse{},
-		}, (*tidcommon.ServiceError)(nil))
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			credentials := map[string]interface{}{"password": "secret"}
+			meta := &providers.AuthnMetadata{}
+			ctx := authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+				authnprovidercm.SubjectTypeConstraints{AllowedUserTypes: []string{"customer"}})
 
-	returnedAuthUser, rtAttrs, svcErr := s.mgr.AuthenticateUser(ctx, nil, credentials,
-		nil, meta, providers.AuthUser{})
+			s.mockProvider.On("Authenticate", ctx, mock.Anything, credentials, meta).
+				Return(&providers.AuthnResult{
+					EntityReference: &tc.entityRef,
+					Attributes:      &providers.AttributesResponse{},
+				}, (*tidcommon.ServiceError)(nil)).Once()
 
-	s.Require().NotNil(svcErr)
-	s.Equal(ErrorSubjectNotAllowed.Code, svcErr.Code)
-	s.Nil(rtAttrs)
-	s.False(returnedAuthUser.IsAuthenticated())
+			returnedAuthUser, rtAttrs, svcErr := s.mgr.AuthenticateUser(ctx, nil, credentials,
+				nil, meta, providers.AuthUser{})
+
+			s.Require().NotNil(svcErr)
+			s.Equal(ErrorSubjectNotAllowed.Code, svcErr.Code)
+			s.Nil(rtAttrs)
+			s.False(returnedAuthUser.IsAuthenticated())
+		})
+	}
 }
 
 func (s *ManagerTestSuite) TestAuthenticateUser_ResolvedAgentAllowedByConstraints() {

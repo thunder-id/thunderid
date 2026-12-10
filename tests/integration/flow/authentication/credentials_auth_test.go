@@ -771,3 +771,71 @@ func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_LegacyUserTypeCl
 	ts.Require().Empty(jwtClaims.UserTypeHandle, "userTypeHandle should NOT be present when not configured")
 	ts.Require().Empty(jwtClaims.UserTypeName, "userTypeName should NOT be present when not configured")
 }
+
+func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_UserOfUnlistedTypeRejected() {
+	inputs := ts.createUserOfOtherType()
+
+	flowStep, err := common.InitiateAuthenticationFlow(ts.createAppAllowing([]string{testUserType.Handle},
+		"unlisted_type"), false, inputs, "")
+	ts.Require().NoError(err, "Failed to initiate authentication flow")
+
+	ts.Require().NotEqual("COMPLETE", flowStep.FlowStatus, "A user of an unlisted type must not sign in")
+	ts.Require().Empty(flowStep.Assertion, "No assertion should be issued to a user of an unlisted type")
+	ts.Require().NotNil(flowStep.Error, "The rejected sign-in should report an error")
+	ts.Equal("FET-1006", flowStep.Error.Code, "The sign-in should fail on the subject, not on the credentials")
+}
+
+func (ts *CredentialsAuthFlowTestSuite) TestCredentialsAuthFlow_NoAllowedUserTypesAcceptsAnyType() {
+	inputs := ts.createUserOfOtherType()
+
+	flowStep, err := common.InitiateAuthenticationFlow(ts.createAppAllowing(nil, "any_type"), false, inputs, "")
+	ts.Require().NoError(err, "Failed to initiate authentication flow")
+
+	ts.Require().Equal("COMPLETE", flowStep.FlowStatus, "An application listing no user types accepts any user")
+	ts.Require().NotEmpty(flowStep.Assertion, "JWT assertion should be returned")
+}
+
+// createUserOfOtherType creates a user of a second user type, removed after the test, and returns its
+// sign-in inputs.
+func (ts *CredentialsAuthFlowTestSuite) createUserOfOtherType() map[string]string {
+	ts.T().Helper()
+	typeID, err := testutils.CreateUserType(testutils.UserType{
+		Handle:      "credentials_auth_other_user",
+		DisplayName: "Credentials Auth Other User",
+		OUID:        ts.ouID,
+		Schema: map[string]interface{}{
+			"username": map[string]interface{}{"type": "string"},
+			"password": map[string]interface{}{"type": "string", "credential": true},
+		},
+	})
+	ts.Require().NoError(err, "Failed to create the second user type")
+	ts.T().Cleanup(func() { _ = testutils.DeleteUserType(typeID) })
+
+	userID, err := testutils.CreateUser(testutils.User{
+		Type:       "credentials_auth_other_user",
+		OUID:       ts.ouID,
+		Attributes: json.RawMessage(`{"username": "otheruser", "password": "otherpassword"}`),
+	})
+	ts.Require().NoError(err, "Failed to create the user of the second type")
+	ts.T().Cleanup(func() { _ = testutils.DeleteUser(userID) })
+
+	return map[string]string{"username": "otheruser", "password": "otherpassword"}
+}
+
+// createAppAllowing creates an application that signs users in without a prompt and allows the given user
+// types, removed after the test, and returns its ID.
+func (ts *CredentialsAuthFlowTestSuite) createAppAllowing(userTypes []string, suffix string) string {
+	ts.T().Helper()
+	appID, err := testutils.CreateApplication(testutils.Application{
+		Name:             "Flow Test Application " + suffix,
+		OUID:             ts.ouID,
+		ClientID:         "flow_test_client_" + suffix,
+		ClientSecret:     "flow_test_secret_" + suffix,
+		RedirectURIs:     []string{"http://localhost:3000/callback"},
+		AllowedUserTypes: userTypes,
+		AuthFlowID:       ts.config.CreatedFlowIDs[1],
+	})
+	ts.Require().NoError(err, "Failed to create the application")
+	ts.T().Cleanup(func() { _ = testutils.DeleteApplication(appID) })
+	return appID
+}
