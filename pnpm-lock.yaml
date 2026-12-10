@@ -2285,6 +2285,9 @@ importers:
       '@thunderid/components':
         specifier: workspace:^
         version: link:../components
+      '@thunderid/configure-agent-types':
+        specifier: workspace:^
+        version: link:../configure-agent-types
       '@thunderid/configure-connections':
         specifier: workspace:^
         version: link:../configure-connections

@@ -1,13 +1,17 @@
 // Copyright 2025 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {QueryErrorNotice} from '@thunderid/components';
+import {useGetAgentTypeAttributes} from '@thunderid/configure-agent-types';
 import {useGetUserTypeAttributes, type AggregatedUserTypeAttribute} from '@thunderid/configure-user-types';
 import {FormHelperText, Stack} from '@wso2/oxygen-ui';
+import {useEdges, useNodes} from '@xyflow/react';
 import {useMemo, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import UserAttributeAutocomplete from './UserAttributeAutocomplete';
 import useResourceFieldError from '../../../hooks/useResourceFieldError';
 import {ElementTypes, type Element} from '../../../models/elements';
+import isAgentAttributeField from '../../../utils/isAgentAttributeField';
 import type {CommonResourcePropertiesPropsInterface} from '../CommonResourceProperties';
 
 /**
@@ -24,9 +28,23 @@ export type FieldExtendedPropertiesPropsInterface = CommonResourcePropertiesProp
 function FieldExtendedProperties({resource, onChange}: FieldExtendedPropertiesPropsInterface): ReactNode {
   const {t} = useTranslation();
 
-  // The user type applicable at runtime is not known while the flow is being authored, so
-  // attributes from every user type are offered as suggestions and custom values stay allowed.
-  const {attributes: allAttributes, isLoading} = useGetUserTypeAttributes();
+  const nodes = useNodes();
+  const edges = useEdges();
+  const isAgentField: boolean = useMemo(
+    () => isAgentAttributeField(resource?.id, nodes, edges),
+    [resource?.id, nodes, edges],
+  );
+
+  // The user or agent type applicable at runtime is not known while the flow is being authored, so
+  // attributes from every type in the target category are offered as suggestions and custom values stay allowed.
+  const userAttributes = useGetUserTypeAttributes({enabled: !isAgentField});
+  const agentAttributes = useGetAgentTypeAttributes({enabled: isAgentField});
+  const {
+    attributes: allAttributes,
+    isLoading,
+    error: attributesError,
+    refetch: refetchAttributes,
+  } = isAgentField ? agentAttributes : userAttributes;
 
   const isCredentialField: boolean = resource.type === ElementTypes.PasswordInput;
 
@@ -80,6 +98,16 @@ function FieldExtendedProperties({resource, onChange}: FieldExtendedPropertiesPr
           }
         }}
       />
+      {attributesError && (
+        <QueryErrorNotice
+          error={attributesError}
+          t={t}
+          variant="inline"
+          fallbackKey="flows:core.fieldExtendedProperties.attributesLoadError"
+          fallbackDefaultValue="Failed to load attribute suggestions."
+          onRetry={refetchAttributes}
+        />
+      )}
       {errorMessage && <FormHelperText error>{errorMessage}</FormHelperText>}
     </Stack>
   );
