@@ -91,6 +91,7 @@ const maxOperatorNoteLength = 100
 // Lifecycle audit messages, published with a successful operation.
 const (
 	messageLocksReleased              = "Every automatic lock released"
+	messageMethodLockReleased         = "Method lock released"
 	messageSuspensionPlaced           = "Suspension placed"
 	messageSuspensionInPlace          = "Suspension already in place"
 	messageOwnerSuspensionPlaced      = "Owner's suspension placed"

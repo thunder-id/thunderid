@@ -425,9 +425,9 @@ func (s *PayloadTestSuite) TestValidate() {
 		{"a user suspend note", EventUserSuspend,
 			NewPayload(ctx, testTarget, ActionSuspend, OutcomeSucceeded).
 				WithDetails(map[string]string{"operator_note": "fraud"}), errDetailNotAllowed},
-		{"a user unlock method", EventUserUnlock,
+		{"a user unlock applier", EventUserUnlock,
 			NewPayload(ctx, testTarget, ActionUnlock, OutcomeSucceeded).
-				WithDetails(map[string]string{DetailAuthenticationMethod: "credential"}), errDetailNotAllowed},
+				WithDetails(map[string]string{DetailAppliedBy: "organization"}), errDetailNotAllowed},
 		{"an event that is not audited", "user.rename",
 			NewPayload(ctx, testTarget, ActionUpdate, OutcomeSucceeded), errUnknownEvent},
 		{"a detail the event does not allow", EventUserUpdate,

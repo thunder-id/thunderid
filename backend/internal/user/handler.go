@@ -561,6 +561,90 @@ func (uh *userHandler) HandleSelfUserCredentialUpdateRequest(w http.ResponseWrit
 		log.MaskedString(log.LoggerKeyUserID, userID))
 }
 
+// HandleSelfTOTPGetRequest reports whether the signed-in user has an authenticator app set up.
+func (uh *userHandler) HandleSelfTOTPGetRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if _, ok := selfCredentialUserID(ctx, w); !ok {
+		return
+	}
+
+	enrollment, svcErr := uh.userService.GetSelfTOTPEnrollment(ctx)
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK, enrollment)
+}
+
+// HandleSelfTOTPRegisterStartRequest starts setting up an authenticator app for the signed-in user.
+func (uh *userHandler) HandleSelfTOTPRegisterStartRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, handlerLoggerComponentName))
+	userID, ok := selfCredentialUserID(ctx, w)
+	if !ok {
+		return
+	}
+
+	setup, svcErr := uh.userService.StartSelfTOTPEnrollment(ctx)
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	sysutils.WriteSuccessResponse(ctx, w, http.StatusOK, setup)
+	logger.Debug(ctx, "Authenticator app setup response sent", log.MaskedString(log.LoggerKeyUserID, userID))
+}
+
+// HandleSelfTOTPRegisterFinishRequest finishes setting up the signed-in user's authenticator app with the first code
+// the app shows.
+func (uh *userHandler) HandleSelfTOTPRegisterFinishRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, handlerLoggerComponentName))
+	userID, ok := selfCredentialUserID(ctx, w)
+	if !ok {
+		return
+	}
+
+	finishRequest, err := sysutils.DecodeJSONBody[SelfTOTPEnrollmentFinishRequest](r)
+	if err != nil {
+		var valErr *sysutils.ValidationError
+		if errors.As(err, &valErr) {
+			sysutils.WriteStructuredErrorResponse(w, http.StatusBadRequest, "Validation Failed", valErr.Errors)
+			return
+		}
+		handleError(ctx, w, &ErrorInvalidRequestFormat)
+		return
+	}
+	if finishRequest == nil {
+		handleError(ctx, w, &ErrorInvalidRequestFormat)
+		return
+	}
+
+	enrollment, svcErr := uh.userService.FinishSelfTOTPEnrollment(ctx, *finishRequest)
+	if svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	sysutils.WriteSuccessResponse(ctx, w, http.StatusCreated, enrollment)
+	logger.Debug(ctx, "Authenticator app setup finish response sent", log.MaskedString(log.LoggerKeyUserID, userID))
+}
+
+// HandleSelfTOTPDeleteRequest removes the signed-in user's authenticator app.
+func (uh *userHandler) HandleSelfTOTPDeleteRequest(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, handlerLoggerComponentName))
+	userID, ok := selfCredentialUserID(ctx, w)
+	if !ok {
+		return
+	}
+
+	if svcErr := uh.userService.RemoveSelfTOTPEnrollment(ctx); svcErr != nil {
+		handleError(ctx, w, svcErr)
+		return
+	}
+	sysutils.WriteSuccessResponse(ctx, w, http.StatusNoContent, nil)
+	logger.Debug(ctx, "Authenticator app removal response sent", log.MaskedString(log.LoggerKeyUserID, userID))
+}
+
 // HandleUserCredentialUpdateRequest handles credential updates for a user by an admin.
 func (uh *userHandler) HandleUserCredentialUpdateRequest(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -630,6 +714,21 @@ func parsePaginationParams(query url.Values) (int, int, *tidcommon.ServiceError)
 	return limit, offset, nil
 }
 
+// selfCredentialUserID returns the user the access token names. It writes the error response and returns false when
+// the token names no user or is delegated, since a user's authenticator app is managed only with their own token.
+func selfCredentialUserID(ctx context.Context, w http.ResponseWriter) (string, bool) {
+	userID := security.GetSubject(ctx)
+	if strings.TrimSpace(userID) == "" {
+		handleError(ctx, w, &ErrorAuthenticationFailed)
+		return "", false
+	}
+	if security.IsDelegated(ctx) {
+		handleError(ctx, w, &ErrorDelegatedTokenNotAllowed)
+		return "", false
+	}
+	return userID, true
+}
+
 // handleError handles service errors and writes appropriate HTTP responses.
 func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.ServiceError) {
 	var statusCode int
@@ -645,7 +744,8 @@ func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.S
 			ErrorUserHasBlockingDependencies.Code,
 			ErrorSharingPolicyExists.Code,
 			ErrorSharingPolicyVersionMismatch.Code,
-			ErrorSharedUserCannotMove.Code:
+			ErrorSharedUserCannotMove.Code,
+			ErrorTOTPAlreadyEnrolled.Code:
 			statusCode = http.StatusConflict
 		case ErrorHandlePathRequired.Code,
 			ErrorInvalidHandlePath.Code,
@@ -659,7 +759,8 @@ func handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.S
 			security.SetAuthenticationAgeChallenge(w, svcErr.ErrorDescription.Params[apierror.ErrorParamMaxAge])
 			statusCode = http.StatusUnauthorized
 		case tidcommon.ErrorUnauthorized.Code, sysauthz.ErrorGrantNotPermitted.Code, ErrorSharedUserReadOnly.Code,
-			ErrorDelegatedTokenNotAllowed.Code, ErrorInvalidCurrentCredential.Code:
+			ErrorDelegatedTokenNotAllowed.Code, ErrorInvalidCurrentCredential.Code,
+			ErrorUserSuspended.Code, ErrorUserExpired.Code:
 			statusCode = http.StatusForbidden
 		default:
 			statusCode = http.StatusBadRequest

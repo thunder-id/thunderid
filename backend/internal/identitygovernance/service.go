@@ -56,6 +56,11 @@ type IdentityGovernanceServiceInterface interface {
 	// Unlock releases every automatic lock in every method and resets the escalation.
 	Unlock(ctx context.Context, entityID string) *tidcommon.ServiceError
 
+	// ReleaseMethodLock releases the lock entry of one authentication method, keeping the other methods' entries,
+	// an account-wide entry and a suspension. It writes and records nothing when the method has no entry.
+	ReleaseMethodLock(ctx context.Context, entityID string,
+		method providers.AuthenticationMethod) *tidcommon.ServiceError
+
 	// Suspend places an administrative hold. It writes state only and does not revoke sessions or
 	// tokens. The operator note is optional. On an already suspended identity it writes nothing and
 	// succeeds, keeping the first placement time and note.
@@ -306,6 +311,36 @@ func (s *identityGovernanceService) Unlock(ctx context.Context, entityID string)
 		return s.serverError(ctx, "Failed to release account locks", entityID, err)
 	}
 	record.message = messageLocksReleased
+	return nil
+}
+
+// ReleaseMethodLock clears one method's lock entry, under the same checks as Unlock. A removed credential, such as
+// an authenticator app the user lost, uses it so the user can set up a new one at once, without releasing a lock of
+// another method.
+func (s *identityGovernanceService) ReleaseMethodLock(ctx context.Context, entityID string,
+	method providers.AuthenticationMethod) *tidcommon.ServiceError {
+	record := lifecycleAudit{succeeded: event.EventTypeIdentityUnlocked,
+		failed: event.EventTypeIdentityUnlockFailed, auditAction: audit.ActionUnlock, entityID: entityID,
+		method: method}
+	if security.IsRuntimeContext(ctx) {
+		record.succeeded, record.failed = event.EventTypeIdentitySelfUnlocked, event.EventTypeIdentitySelfUnlockFailed
+	}
+
+	entity, svcErr := s.governedForLifecycle(ctx, entityID, &record)
+	if svcErr != nil {
+		s.audit(ctx, &record, svcErr)
+		return svcErr
+	}
+	if _, held := entity.AccessState.Lock.AuthenticationMethods[method]; !held {
+		return nil
+	}
+	if err := s.entityState.ClearAccessState(ctx, entityID, []providers.AuthenticationMethod{method}); err != nil {
+		svcErr = s.serverError(ctx, "Failed to release the method lock", entityID, err)
+		s.audit(ctx, &record, svcErr)
+		return svcErr
+	}
+	record.message = messageMethodLockReleased
+	s.audit(ctx, &record, nil)
 	return nil
 }
 
@@ -878,14 +913,18 @@ func (s *identityGovernanceService) audit(ctx context.Context, record *lifecycle
 }
 
 // lifecycleAuditDetails returns the details of a lifecycle audit event: who applied a suspension or
-// unsuspension, and whether an unlock was a self-service recovery.
+// unsuspension, whether an unlock was a self-service recovery, and the one method an unlock released.
 func (s *identityGovernanceService) lifecycleAuditDetails(ctx context.Context,
 	record *lifecycleAudit) map[string]string {
 	switch record.auditAction {
 	case audit.ActionSuspend, audit.ActionUnsuspend:
 		return map[string]string{audit.DetailAppliedBy: string(record.appliedBy)}
 	case audit.ActionUnlock:
-		return map[string]string{audit.DetailSelfService: strconv.FormatBool(security.IsRuntimeContext(ctx))}
+		details := map[string]string{audit.DetailSelfService: strconv.FormatBool(security.IsRuntimeContext(ctx))}
+		if record.method != "" {
+			details[audit.DetailAuthenticationMethod] = string(record.method)
+		}
+		return details
 	}
 	return nil
 }

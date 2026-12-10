@@ -95,6 +95,45 @@ func SetSelfFlowHandleProvider(service UserServiceInterface, provider selfFlowHa
 	return nil
 }
 
+// RegisterSelfTOTPRoutes registers the routes through which a signed-in user reads, sets up and removes their own
+// authenticator app. Only a server that signs users in registers them, after binding the authenticator app service
+// to the entity service, and only when the authenticator app is not routed to another authentication provider.
+func RegisterSelfTOTPRoutes(mux *http.ServeMux, service UserServiceInterface) {
+	handler := newUserHandler(service)
+	opts := middleware.CORSOptions{
+		AllowedMethods:   []string{"GET", "DELETE"},
+		AllowedHeaders:   middleware.DefaultAllowedHeaders,
+		ExposedHeaders:   []string{serverconst.WWWAuthenticateHeaderName},
+		AllowCredentials: true,
+		MaxAge:           600,
+	}
+	mux.HandleFunc(middleware.WithCORS("GET /users/me/totp", handler.HandleSelfTOTPGetRequest, opts))
+	mux.HandleFunc(middleware.WithCORS("DELETE /users/me/totp", handler.HandleSelfTOTPDeleteRequest, opts))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/totp", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}, opts))
+
+	optsRegister := middleware.CORSOptions{
+		AllowedMethods:   []string{"POST"},
+		AllowedHeaders:   middleware.DefaultAllowedHeaders,
+		ExposedHeaders:   []string{serverconst.WWWAuthenticateHeaderName},
+		AllowCredentials: true,
+		MaxAge:           600,
+	}
+	mux.HandleFunc(middleware.WithCORS("POST /users/me/totp/register/start",
+		handler.HandleSelfTOTPRegisterStartRequest, optsRegister))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/totp/register/start",
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}, optsRegister))
+	mux.HandleFunc(middleware.WithCORS("POST /users/me/totp/register/finish",
+		handler.HandleSelfTOTPRegisterFinishRequest, optsRegister))
+	mux.HandleFunc(middleware.WithCORS("OPTIONS /users/me/totp/register/finish",
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		}, optsRegister))
+}
+
 // getUserStoreMode determines the store mode for users from config.
 func getUserStoreMode() serverconst.StoreMode {
 	store := strings.ToLower(strings.TrimSpace(config.GetServerRuntime().Config.User.Store))

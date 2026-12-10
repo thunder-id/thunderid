@@ -61,3 +61,6 @@ const (
 	// defaultOUHandle is the handle of the organization unit a user is created in when none is named.
 	defaultOUHandle = "default"
 )
+
+// auditReasonAccountSuspended is the audit reason of an enrollment refused by a suspension of the user.
+const auditReasonAccountSuspended = "account_suspended"

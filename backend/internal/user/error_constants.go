@@ -602,6 +602,73 @@ var (
 			DefaultValue: "A credential change needs the name and newValue fields",
 		},
 	}
+	// ErrorInvalidTOTPCode is the error returned when the code does not match the authenticator app being set up.
+	ErrorInvalidTOTPCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_code",
+			DefaultValue: "Invalid code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_code_description",
+			DefaultValue: "Enter the code the authenticator app shows now",
+		},
+	}
+	// ErrorInvalidTOTPEnrollmentSession is the error returned when the user has no authenticator app setup to
+	// finish: none was started, or it expired, was ended by a removal, or ran out of attempts.
+	ErrorInvalidTOTPEnrollmentSession = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1052",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_enrollment_session",
+			DefaultValue: "Invalid authenticator app setup",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_enrollment_session_description",
+			DefaultValue: "The setup has ended or cannot be finished. Start setting up the authenticator app again",
+		},
+	}
+	// ErrorTOTPAlreadyEnrolled is the error returned when the user already has an authenticator app set up.
+	ErrorTOTPAlreadyEnrolled = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1053",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.totp_already_enrolled",
+			DefaultValue: "Authenticator app already set up",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.totp_already_enrolled_description",
+			DefaultValue: "Remove the current authenticator app before setting up another",
+		},
+	}
+	// ErrorUserSuspended is the error returned when the user's suspension refuses a change to their credentials.
+	ErrorUserSuspended = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1054",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_suspended",
+			DefaultValue: "Account suspended",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_suspended_description",
+			DefaultValue: "This account is suspended. Contact an administrator",
+		},
+	}
+	// ErrorUserExpired is the error returned when the end of the user's lifespan refuses a change to their
+	// credentials.
+	ErrorUserExpired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1055",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_expired",
+			DefaultValue: "Account expired",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.user_expired_description",
+			DefaultValue: "This account's lifespan has ended. Contact an administrator",
+		},
+	}
 )
 
 // Error variables

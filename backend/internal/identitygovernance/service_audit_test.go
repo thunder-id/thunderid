@@ -172,6 +172,8 @@ func (s *ServiceAuditTestSuite) requireOnlyEvent(events []publishedEvent, name s
 func (s *ServiceAuditTestSuite) TestLifecycleOperationsPublishTheirAuditEvents() {
 	user := audit.Ref{Type: audit.TargetTypeUser, ID: "e1"}
 	suspended := s.suspendedEntity()
+	totpLocked := s.activeEntity()
+	putLockEntry(&totpLocked.AccessState, providers.AuthenticationMethodTOTP, LockEntry{LockCount: 1})
 
 	cases := []struct {
 		name    string
@@ -204,6 +206,15 @@ func (s *ServiceAuditTestSuite) TestLifecycleOperationsPublishTheirAuditEvents()
 			func(svc *identityGovernanceService) *tidcommon.ServiceError {
 				return svc.Unlock(adminContext(), "e1")
 			}, map[string]string{audit.DetailSelfService: "false"}},
+		{"release one method's lock", audit.EventUserUnlock, audit.ActionUnlock, totpLocked,
+			func() {
+				s.port.On("ClearAccessState", mock.Anything, "e1",
+					[]providers.AuthenticationMethod{providers.AuthenticationMethodTOTP}).Return(nil).Once()
+			},
+			func(svc *identityGovernanceService) *tidcommon.ServiceError {
+				return svc.ReleaseMethodLock(adminContext(), "e1", providers.AuthenticationMethodTOTP)
+			}, map[string]string{audit.DetailSelfService: "false",
+				audit.DetailAuthenticationMethod: string(providers.AuthenticationMethodTOTP)}},
 	}
 	for _, tc := range cases {
 		s.Run(tc.name, func() {

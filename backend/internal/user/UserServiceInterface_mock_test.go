@@ -396,6 +396,76 @@ func (_c *UserServiceInterfaceMock_DeleteUser_Call) RunAndReturn(run func(ctx co
 	return _c
 }
 
+// FinishSelfTOTPEnrollment provides a mock function for the type UserServiceInterfaceMock
+func (_mock *UserServiceInterfaceMock) FinishSelfTOTPEnrollment(ctx context.Context, request SelfTOTPEnrollmentFinishRequest) (*SelfTOTPEnrollment, *common.ServiceError) {
+	ret := _mock.Called(ctx, request)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FinishSelfTOTPEnrollment")
+	}
+
+	var r0 *SelfTOTPEnrollment
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, SelfTOTPEnrollmentFinishRequest) (*SelfTOTPEnrollment, *common.ServiceError)); ok {
+		return returnFunc(ctx, request)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, SelfTOTPEnrollmentFinishRequest) *SelfTOTPEnrollment); ok {
+		r0 = returnFunc(ctx, request)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*SelfTOTPEnrollment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, SelfTOTPEnrollmentFinishRequest) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, request)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FinishSelfTOTPEnrollment'
+type UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// FinishSelfTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - request SelfTOTPEnrollmentFinishRequest
+func (_e *UserServiceInterfaceMock_Expecter) FinishSelfTOTPEnrollment(ctx any, request any) *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call {
+	return &UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call{Call: _e.mock.On("FinishSelfTOTPEnrollment", ctx, request)}
+}
+
+func (_c *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call) Run(run func(ctx context.Context, request SelfTOTPEnrollmentFinishRequest)) *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 SelfTOTPEnrollmentFinishRequest
+		if args[1] != nil {
+			arg1 = args[1].(SelfTOTPEnrollmentFinishRequest)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call) Return(selfTOTPEnrollment *SelfTOTPEnrollment, serviceError *common.ServiceError) *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call {
+	_c.Call.Return(selfTOTPEnrollment, serviceError)
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context, request SelfTOTPEnrollmentFinishRequest) (*SelfTOTPEnrollment, *common.ServiceError)) *UserServiceInterfaceMock_FinishSelfTOTPEnrollment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetAccessibleOrganizationUnits provides a mock function for the type UserServiceInterfaceMock
 func (_mock *UserServiceInterfaceMock) GetAccessibleOrganizationUnits(ctx context.Context, scope string, limit int, offset int) (*AccessibleOrganizationUnitListResponse, *common.ServiceError) {
 	ret := _mock.Called(ctx, scope, limit, offset)
@@ -619,6 +689,70 @@ func (_c *UserServiceInterfaceMock_GetSelfFlows_Call) Return(selfFlows SelfFlows
 }
 
 func (_c *UserServiceInterfaceMock_GetSelfFlows_Call) RunAndReturn(run func(ctx context.Context) SelfFlows) *UserServiceInterfaceMock_GetSelfFlows_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetSelfTOTPEnrollment provides a mock function for the type UserServiceInterfaceMock
+func (_mock *UserServiceInterfaceMock) GetSelfTOTPEnrollment(ctx context.Context) (*SelfTOTPEnrollment, *common.ServiceError) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSelfTOTPEnrollment")
+	}
+
+	var r0 *SelfTOTPEnrollment
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (*SelfTOTPEnrollment, *common.ServiceError)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *SelfTOTPEnrollment); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*SelfTOTPEnrollment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) *common.ServiceError); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSelfTOTPEnrollment'
+type UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// GetSelfTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *UserServiceInterfaceMock_Expecter) GetSelfTOTPEnrollment(ctx any) *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call {
+	return &UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call{Call: _e.mock.On("GetSelfTOTPEnrollment", ctx)}
+}
+
+func (_c *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call) Run(run func(ctx context.Context)) *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call) Return(selfTOTPEnrollment *SelfTOTPEnrollment, serviceError *common.ServiceError) *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call {
+	_c.Call.Return(selfTOTPEnrollment, serviceError)
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context) (*SelfTOTPEnrollment, *common.ServiceError)) *UserServiceInterfaceMock_GetSelfTOTPEnrollment_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -1589,6 +1723,59 @@ func (_c *UserServiceInterfaceMock_ListSharingPolicies_Call) RunAndReturn(run fu
 	return _c
 }
 
+// RemoveSelfTOTPEnrollment provides a mock function for the type UserServiceInterfaceMock
+func (_mock *UserServiceInterfaceMock) RemoveSelfTOTPEnrollment(ctx context.Context) *common.ServiceError {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveSelfTOTPEnrollment")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *common.ServiceError); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveSelfTOTPEnrollment'
+type UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// RemoveSelfTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *UserServiceInterfaceMock_Expecter) RemoveSelfTOTPEnrollment(ctx any) *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call {
+	return &UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call{Call: _e.mock.On("RemoveSelfTOTPEnrollment", ctx)}
+}
+
+func (_c *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call) Run(run func(ctx context.Context)) *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call) Return(serviceError *common.ServiceError) *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context) *common.ServiceError) *UserServiceInterfaceMock_RemoveSelfTOTPEnrollment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // RemoveUserCredential provides a mock function for the type UserServiceInterfaceMock
 func (_mock *UserServiceInterfaceMock) RemoveUserCredential(ctx context.Context, userID string, credentialType string) (string, *common.ServiceError) {
 	ret := _mock.Called(ctx, userID, credentialType)
@@ -1833,6 +2020,70 @@ func (_c *UserServiceInterfaceMock_SetDependencyRegistry_Call) Return() *UserSer
 
 func (_c *UserServiceInterfaceMock_SetDependencyRegistry_Call) RunAndReturn(run func(r resourcedependency.Registry)) *UserServiceInterfaceMock_SetDependencyRegistry_Call {
 	_c.Run(run)
+	return _c
+}
+
+// StartSelfTOTPEnrollment provides a mock function for the type UserServiceInterfaceMock
+func (_mock *UserServiceInterfaceMock) StartSelfTOTPEnrollment(ctx context.Context) (*SelfTOTPEnrollmentStart, *common.ServiceError) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StartSelfTOTPEnrollment")
+	}
+
+	var r0 *SelfTOTPEnrollmentStart
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (*SelfTOTPEnrollmentStart, *common.ServiceError)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) *SelfTOTPEnrollmentStart); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*SelfTOTPEnrollmentStart)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) *common.ServiceError); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StartSelfTOTPEnrollment'
+type UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// StartSelfTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *UserServiceInterfaceMock_Expecter) StartSelfTOTPEnrollment(ctx any) *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call {
+	return &UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call{Call: _e.mock.On("StartSelfTOTPEnrollment", ctx)}
+}
+
+func (_c *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call) Run(run func(ctx context.Context)) *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call) Return(selfTOTPEnrollmentStart *SelfTOTPEnrollmentStart, serviceError *common.ServiceError) *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call {
+	_c.Call.Return(selfTOTPEnrollmentStart, serviceError)
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context) (*SelfTOTPEnrollmentStart, *common.ServiceError)) *UserServiceInterfaceMock_StartSelfTOTPEnrollment_Call {
+	_c.Call.Return(run)
 	return _c
 }
 

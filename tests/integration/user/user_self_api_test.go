@@ -476,9 +476,10 @@ func (s *SelfUserEndpointsSuite) TestSelfUserSetsACredentialNotHeldYet() {
 	s.requireSelfError(again, http.StatusBadRequest, "USR-1047")
 }
 
-// With a sign-in older than the maximum authentication age, setting a credential the user does not hold and
-// changing a contact attribute get 401 with an RFC 9470 challenge, while other changes and a change that
-// gives the current value do not. The server restarts with a one-second age.
+// With a sign-in older than the maximum authentication age, setting a credential the user does not hold,
+// changing a contact attribute, and starting or removing an authenticator app get 401 with an RFC 9470
+// challenge, while other changes and a change that gives the current value do not. The server restarts with a
+// one-second age.
 func (s *SelfUserEndpointsSuite) TestSelfServiceChangesNeedARecentSignIn() {
 	t := s.T()
 	restore, err := testutils.RestartWithConfigSection("user", func(section map[string]interface{}) {
@@ -507,6 +508,8 @@ func (s *SelfUserEndpointsSuite) TestSelfServiceChangesNeedARecentSignIn() {
 			payload: map[string]interface{}{"name": "backupcode", "newValue": "BackupCode-1357"}},
 		{name: "mobile change", method: http.MethodPut, path: "/users/me",
 			payload: map[string]interface{}{"attributes": withAttribute(profile, "mobile", "+14155550123")}},
+		{name: "authenticator app setup", method: http.MethodPost, path: "/users/me/totp/register/start"},
+		{name: "authenticator app removal", method: http.MethodDelete, path: "/users/me/totp"},
 	}
 	for _, tc := range challenged {
 		s.Run(tc.name, func() {

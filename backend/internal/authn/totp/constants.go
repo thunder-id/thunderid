@@ -21,6 +21,10 @@ const (
 	uriAlgorithm = "SHA1"
 )
 
+// entityEnrollmentKeyPrefix starts the runtime store key of an enrollment kept under its entity rather than a
+// session token. A session token is hex, so it never contains the colon.
+const entityEnrollmentKeyPrefix = "entity:"
+
 // Enrollment and verification limits. They are fixed.
 const (
 	// timeStepWriteAttempts is how many times recording a time step is tried when another request recorded one

@@ -10,6 +10,7 @@ import (
 	mock "github.com/stretchr/testify/mock"
 	"github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/totp"
+	"github.com/thunder-id/thunderid/internal/entity"
 	common0 "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -119,6 +120,52 @@ func (_c *TOTPServiceInterfaceMock_Authenticate_Call) RunAndReturn(run func(ctx 
 	return _c
 }
 
+// DiscardTOTPEnrollment provides a mock function for the type TOTPServiceInterfaceMock
+func (_mock *TOTPServiceInterfaceMock) DiscardTOTPEnrollment(ctx context.Context, entityID string) {
+	_mock.Called(ctx, entityID)
+	return
+}
+
+// TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DiscardTOTPEnrollment'
+type TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// DiscardTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+func (_e *TOTPServiceInterfaceMock_Expecter) DiscardTOTPEnrollment(ctx any, entityID any) *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call {
+	return &TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call{Call: _e.mock.On("DiscardTOTPEnrollment", ctx, entityID)}
+}
+
+func (_c *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call) Run(run func(ctx context.Context, entityID string)) *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call) Return() *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context, entityID string)) *TOTPServiceInterfaceMock_DiscardTOTPEnrollment_Call {
+	_c.Run(run)
+	return _c
+}
+
 // FinishEnrollment provides a mock function for the type TOTPServiceInterfaceMock
 func (_mock *TOTPServiceInterfaceMock) FinishEnrollment(ctx context.Context, req *totp.EnrollmentFinishRequest) (*common.AuthnResult, *common0.ServiceError) {
 	ret := _mock.Called(ctx, req)
@@ -189,6 +236,69 @@ func (_c *TOTPServiceInterfaceMock_FinishEnrollment_Call) RunAndReturn(run func(
 	return _c
 }
 
+// FinishTOTPEnrollment provides a mock function for the type TOTPServiceInterfaceMock
+func (_mock *TOTPServiceInterfaceMock) FinishTOTPEnrollment(ctx context.Context, entityID string, code string) error {
+	ret := _mock.Called(ctx, entityID, code)
+
+	if len(ret) == 0 {
+		panic("no return value specified for FinishTOTPEnrollment")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) error); ok {
+		r0 = returnFunc(ctx, entityID, code)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'FinishTOTPEnrollment'
+type TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// FinishTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+//   - code string
+func (_e *TOTPServiceInterfaceMock_Expecter) FinishTOTPEnrollment(ctx any, entityID any, code any) *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call {
+	return &TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call{Call: _e.mock.On("FinishTOTPEnrollment", ctx, entityID, code)}
+}
+
+func (_c *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call) Run(run func(ctx context.Context, entityID string, code string)) *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call) Return(err error) *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context, entityID string, code string) error) *TOTPServiceInterfaceMock_FinishTOTPEnrollment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetEnrollment provides a mock function for the type TOTPServiceInterfaceMock
 func (_mock *TOTPServiceInterfaceMock) GetEnrollment(ctx context.Context, entityID string) (*totp.Enrollment, *common0.ServiceError) {
 	ret := _mock.Called(ctx, entityID)
@@ -255,6 +365,74 @@ func (_c *TOTPServiceInterfaceMock_GetEnrollment_Call) Return(enrollment *totp.E
 }
 
 func (_c *TOTPServiceInterfaceMock_GetEnrollment_Call) RunAndReturn(run func(ctx context.Context, entityID string) (*totp.Enrollment, *common0.ServiceError)) *TOTPServiceInterfaceMock_GetEnrollment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetTOTPEnrollment provides a mock function for the type TOTPServiceInterfaceMock
+func (_mock *TOTPServiceInterfaceMock) GetTOTPEnrollment(ctx context.Context, entityID string) (*entity.TOTPEnrollment, error) {
+	ret := _mock.Called(ctx, entityID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetTOTPEnrollment")
+	}
+
+	var r0 *entity.TOTPEnrollment
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*entity.TOTPEnrollment, error)); ok {
+		return returnFunc(ctx, entityID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *entity.TOTPEnrollment); ok {
+		r0 = returnFunc(ctx, entityID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*entity.TOTPEnrollment)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, entityID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// TOTPServiceInterfaceMock_GetTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetTOTPEnrollment'
+type TOTPServiceInterfaceMock_GetTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// GetTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+func (_e *TOTPServiceInterfaceMock_Expecter) GetTOTPEnrollment(ctx any, entityID any) *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call {
+	return &TOTPServiceInterfaceMock_GetTOTPEnrollment_Call{Call: _e.mock.On("GetTOTPEnrollment", ctx, entityID)}
+}
+
+func (_c *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call) Run(run func(ctx context.Context, entityID string)) *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call) Return(tOTPEnrollment *entity.TOTPEnrollment, err error) *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call {
+	_c.Call.Return(tOTPEnrollment, err)
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context, entityID string) (*entity.TOTPEnrollment, error)) *TOTPServiceInterfaceMock_GetTOTPEnrollment_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -395,6 +573,74 @@ func (_c *TOTPServiceInterfaceMock_StartEnrollment_Call) Return(enrollmentStartD
 }
 
 func (_c *TOTPServiceInterfaceMock_StartEnrollment_Call) RunAndReturn(run func(ctx context.Context, req *totp.EnrollmentStartRequest) (*totp.EnrollmentStartData, *common0.ServiceError)) *TOTPServiceInterfaceMock_StartEnrollment_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// StartTOTPEnrollment provides a mock function for the type TOTPServiceInterfaceMock
+func (_mock *TOTPServiceInterfaceMock) StartTOTPEnrollment(ctx context.Context, entityID string) (*entity.TOTPEnrollmentStart, error) {
+	ret := _mock.Called(ctx, entityID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for StartTOTPEnrollment")
+	}
+
+	var r0 *entity.TOTPEnrollmentStart
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*entity.TOTPEnrollmentStart, error)); ok {
+		return returnFunc(ctx, entityID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *entity.TOTPEnrollmentStart); ok {
+		r0 = returnFunc(ctx, entityID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*entity.TOTPEnrollmentStart)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, entityID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// TOTPServiceInterfaceMock_StartTOTPEnrollment_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'StartTOTPEnrollment'
+type TOTPServiceInterfaceMock_StartTOTPEnrollment_Call struct {
+	*mock.Call
+}
+
+// StartTOTPEnrollment is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entityID string
+func (_e *TOTPServiceInterfaceMock_Expecter) StartTOTPEnrollment(ctx any, entityID any) *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call {
+	return &TOTPServiceInterfaceMock_StartTOTPEnrollment_Call{Call: _e.mock.On("StartTOTPEnrollment", ctx, entityID)}
+}
+
+func (_c *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call) Run(run func(ctx context.Context, entityID string)) *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call) Return(tOTPEnrollmentStart *entity.TOTPEnrollmentStart, err error) *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call {
+	_c.Call.Return(tOTPEnrollmentStart, err)
+	return _c
+}
+
+func (_c *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call) RunAndReturn(run func(ctx context.Context, entityID string) (*entity.TOTPEnrollmentStart, error)) *TOTPServiceInterfaceMock_StartTOTPEnrollment_Call {
 	_c.Call.Return(run)
 	return _c
 }
