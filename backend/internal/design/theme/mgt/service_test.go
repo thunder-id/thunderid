@@ -822,7 +822,7 @@ func (suite *ThemeServiceTestSuite) TestCreateTheme_AtOrganizationLevel() {
 // A project ID longer than the column is refused before anything is checked, with or without projects.
 func (suite *ThemeServiceTestSuite) TestCreateTheme_ProjectIDTooLong() {
 	req := projectThemeRequest()
-	req.ProjectID = strings.Repeat("p", maxProjectIDLength+1)
+	req.ProjectID = strings.Repeat("p", projectscope.MaxProjectIDLength+1)
 	suite.mockStore.On("IsThemeHandleConflict", testCtx(), req.Handle, "").Return(false, nil)
 
 	unchecked := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))

@@ -201,6 +201,18 @@ configuration:
     #     issuer: "https://cp.example.com"
     #     jwksUrl: "https://cp.example.com/oauth2/jwks"
     #     audience: "FEDERATED_CONSOLE"
+    #     # A PEM file of the authorities the issuer's endpoints are verified against, for an issuer
+    #     # whose certificate the system does not already trust. The chart mounts it from an existing
+    #     # Secret (or ConfigMap, with kind: configMap) at /opt/thunderid/config/trusted-issuer/ca.pem
+    #     # and points the server at it:
+    #     #   kubectl create secret generic issuer-ca --from-file=ca.pem=<path to the PEM file>
+    #     caCertRef:
+    #       name: "issuer-ca"
+    #       key: "ca.pem"
+    #       kind: "secret"
+    #     # Or set caCertFile to a path the image already holds, or that you mount yourself, and omit
+    #     # caCertRef. Do not point it into config/certs: that volume belongs to the setup job.
+    #     # caCertFile: "/path/in/the/pod/issuer-ca.pem"
     #     requiredClaims:
     #       - claim: "ouId"
     #         value: "<tenant-ou-id>"

@@ -250,7 +250,8 @@ func (s *service) update(ctx context.Context, id string,
 	if strings.TrimSpace(id) == "" {
 		return nil, &ErrorInvalidGatewayID
 	}
-	if req.Name == nil && req.BaseURL == nil && req.CACertificate == nil && req.Key == nil {
+	if req.Name == nil && req.BaseURL == nil && req.CACertificate == nil && req.Key == nil &&
+		req.IsDefault == nil {
 		return nil, &ErrorNothingToUpdate
 	}
 
@@ -320,6 +321,10 @@ func (s *service) update(ctx context.Context, id string,
 			return nil, svcErr
 		}
 		existing.Key = stored
+	}
+
+	if req.IsDefault != nil {
+		existing.IsDefault = *req.IsDefault
 	}
 
 	if err := s.store.Update(ctx, existing); err != nil {

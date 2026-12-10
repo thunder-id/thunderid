@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"testing"
-	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -18,6 +17,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -204,7 +204,8 @@ func (e *typeExporter) GetResourceRules() *declarativeresource.ResourceRules {
 }
 
 // GetResourceRulesForResource externalizes each processor credential of a type to a template variable.
-func (e *typeExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *typeExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	t, ok := resource.(*typeDeclarativeResource)
 	if !ok || t.Processor == nil {
 		return nil
@@ -431,7 +432,7 @@ func validateTypeWrapper(data interface{}, fileStore *typeFileBasedStore, dbStor
 		return fmt.Errorf("invalid authorization details type '%s': %s", t.ID,
 			ErrorProjectRequired.ErrorDescription.String())
 	}
-	if utf8.RuneCountInString(t.ProjectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(t.ProjectID) {
 		return fmt.Errorf("invalid authorization details type '%s': %s", t.ID,
 			ErrorInvalidProject.ErrorDescription.String())
 	}

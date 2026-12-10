@@ -1391,7 +1391,7 @@ func (s *NotificationTemplateServiceTestSuite) TestListTemplatesByProject_EmptyP
 
 func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_RefusesAnOverlongProjectWithoutProjects() {
 	request := s.projectRequest("")
-	request.ProjectID = strings.Repeat("p", maxProjectIDLength+1)
+	request.ProjectID = strings.Repeat("p", projectscope.MaxProjectIDLength+1)
 
 	_, err := s.svc.CreateTemplate(s.ctx, ChannelTypeEmail, request)
 	s.Require().NotNil(err)

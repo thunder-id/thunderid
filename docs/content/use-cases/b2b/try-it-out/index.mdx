@@ -84,11 +84,10 @@ The fastest way to create the resources the walkthroughs need. First, [get <Prod
    **Organization Access** tab. Choose **Default and chosen organization units**, keep
    **All child organization units**, and choose **Save**.
 
-:::note Deploy to the Data Plane
-The Control Plane deploys the imported resources to the Data Plane. If **Auto deploy** is off, open the Default
-project's **Deployment pipeline** and choose **Deploy**. The System resource server belongs to no project and is
-already on the Data Plane, so the deploy brings its new sharing only when you tick **System**. The deploy lists it
-under **What they need** or **Shared resources**.
+:::note The Data Plane holds the resources
+The resource pages run against the Data Plane, the default gateway, so the import and the sharing take effect there
+at once and nothing is deployed. The System resource server belongs to the Default project in a new deployment. A
+deployment set up before that keeps it outside any project.
 :::
 
 ### What the Import Creates

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {getInitials} from '@thunderid/components';
+import {hostOf} from '@thunderid/utils';
 import {Avatar, Box, Button, Chip, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {ExternalLink, Server} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
@@ -18,15 +19,6 @@ export interface GatewayAdministrationProps {
   tag: string;
   /** Where the gateway's admin portal is, if it has one. */
   adminConsoleUrl?: string;
-}
-
-/** The host an address names, or the address itself when it names none. */
-function hostOf(url: string): string {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 }
 
 function nameOf(user: Administrator): string {
@@ -61,7 +53,7 @@ export default function GatewayAdministration({
   return (
     <Box
       component="section"
-      aria-label={t('gateway.manageRegion', 'Manage this gateway')}
+      aria-label={t('gateway.manageRegion', 'Manage this runtime')}
       data-testid="gateway-administration"
       sx={{
         display: 'grid',
@@ -105,7 +97,7 @@ export default function GatewayAdministration({
         <Typography variant="body2" color="text.secondary">
           {t(
             'gateway.adminPortalLead',
-            'Manage the resources that live in this gateway, such as its users, groups, agents and roles.',
+            'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
           )}
         </Typography>
         <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap', rowGap: 0.75}}>

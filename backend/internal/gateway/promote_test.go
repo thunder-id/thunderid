@@ -23,7 +23,7 @@ func TestPromoteTestSuite(t *testing.T) {
 func (s *PromoteTestSuite) SetupTest() {
 	s.f = newVersionFixture(s.T())
 	second := s.f.gateways.gateways[0]
-	second.ID, second.Name = "gw-2", "prod"
+	second.ID, second.Name = scopeTarget, testProdName
 	s.f.gateways.gateways = append(s.f.gateways.gateways, second)
 }
 

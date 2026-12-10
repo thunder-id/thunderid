@@ -30,7 +30,7 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
 
 const gateway = {id: 'gw-1', name: 'production', baseUrl: 'https://dp.example.com'};
 
-describe('gateway API hooks', () => {
+describe('runtime API hooks', () => {
   beforeEach(() => {
     mockHttpRequest.mockReset();
   });
@@ -39,7 +39,7 @@ describe('gateway API hooks', () => {
     vi.clearAllMocks();
   });
 
-  it('lists gateways, treating an empty body as no gateways', async () => {
+  it('lists runtimes, treating an empty body as no runtimes', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter({'GET /gateways': null}));
 
     const {result} = renderHook(() => useGetGateways());
@@ -47,7 +47,7 @@ describe('gateway API hooks', () => {
     await waitFor(() => expect(result.current.data).toEqual([]));
   });
 
-  it('gets one gateway, and waits for an id', async () => {
+  it('gets one runtime, and waits for an id', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter({'GET /gateways/gw-1': gateway}));
 
     const {result: idle} = renderHook(() => useGetGateway(''));
@@ -57,7 +57,7 @@ describe('gateway API hooks', () => {
     await waitFor(() => expect(result.current.data).toEqual(gateway));
   });
 
-  it('registers a gateway and refreshes the listing', async () => {
+  it('registers a runtime and refreshes the listing', async () => {
     const registration = {...gateway, key: 'generated-key'};
     mockHttpRequest.mockImplementation(createHttpRouter({'POST /gateways': registration}));
 
@@ -75,7 +75,7 @@ describe('gateway API hooks', () => {
     expect(invalidate).toHaveBeenCalledWith({queryKey: [DeployQueryKeys.GATEWAYS]});
   });
 
-  it('updates a gateway, caches the result and confirms the edit', async () => {
+  it('updates a runtime, caches the result and confirms the edit', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter({'PUT /gateways/gw-1': {...gateway, name: 'prod'}}));
 
     const {result, queryClient} = renderHook(() => useUpdateGateway());
@@ -85,7 +85,7 @@ describe('gateway API hooks', () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
 
     expect(queryClient.getQueryData([GatewayQueryKeys.GATEWAY, 'gw-1'])).toEqual({...gateway, name: 'prod'});
-    expect(mockShowToast).toHaveBeenCalledWith('Gateway updated.', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Runtime updated.', 'success');
   });
 
   it('confirms a key rotation in its own words', async () => {
@@ -100,7 +100,7 @@ describe('gateway API hooks', () => {
     expect(mockShowToast).toHaveBeenCalledWith('The key was rotated.', 'success');
   });
 
-  it('removes a gateway', async () => {
+  it('removes a runtime', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter({'DELETE /gateways/gw-1': null}));
 
     const {result, queryClient} = renderHook(() => useDeleteGateway());
@@ -112,6 +112,6 @@ describe('gateway API hooks', () => {
 
     expect(invalidate).toHaveBeenCalledWith({queryKey: [GatewayQueryKeys.GATEWAYS]});
     expect(invalidate).toHaveBeenCalledWith({queryKey: [DeployQueryKeys.GATEWAYS]});
-    expect(mockShowToast).toHaveBeenCalledWith('Gateway removed.', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Runtime removed.', 'success');
   });
 });

@@ -144,8 +144,8 @@ func (ts *ExportEntityResourcesTestSuite) TearDownSuite() {
 }
 
 // setTranslationOverride writes one override so the language becomes exportable. A language with no
-// overrides is not a resource the exporter can enumerate. A data plane takes translations only from an
-// import with the management API key, and an import replaces every override of the language.
+// overrides is not a resource the exporter can enumerate. The override is written through an import with
+// the management API key, which replaces every override of the language.
 func (ts *ExportEntityResourcesTestSuite) setTranslationOverride() {
 	ts.T().Helper()
 

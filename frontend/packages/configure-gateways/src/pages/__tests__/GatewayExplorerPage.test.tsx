@@ -97,7 +97,7 @@ beforeEach(() => {
 });
 
 describe('GatewayExplorerPage', () => {
-  it('marks what the gateway refused, and tells how the selected resource got there', async () => {
+  it('marks what the runtime refused, and tells how the selected resource got there', async () => {
     routes['GET /gateways/gw-dev/master'] = {
       gatewayId: 'gw-dev',
       number: 3,
@@ -171,7 +171,7 @@ describe('GatewayExplorerPage', () => {
     consoleError.mockRestore();
   });
 
-  it('says why the gateway refused a resource when its answer gives a code and a description but no message', async () => {
+  it('says why the runtime refused a resource when its answer gives a code and a description but no message', async () => {
     routes['GET /gateways/gw-dev/master'] = {
       gatewayId: 'gw-dev',
       number: 3,
@@ -330,7 +330,7 @@ describe('GatewayExplorerPage', () => {
     requestFullscreen.mockRestore();
   });
 
-  it('maps what the gateway runs into lanes with lines between them, and sums it up', async () => {
+  it('maps what the runtime runs into lanes with lines between them, and sums it up', async () => {
     render(<GatewayExplorerPage />);
 
     expect(await screen.findByTestId('explorer-node-application/app-1')).toBeInTheDocument();
@@ -358,7 +358,7 @@ describe('GatewayExplorerPage', () => {
     expect(tip).toHaveTextContent('Signs users in with Sign in');
   });
 
-  it('shows the selected resource"s values and saves what changed to the gateway', async () => {
+  it('shows the selected resource"s values and saves what changed to the runtime', async () => {
     render(<GatewayExplorerPage />);
     await userEvent.click(await screen.findByTestId('explorer-node-application/app-1'));
 
@@ -399,7 +399,7 @@ describe('GatewayExplorerPage', () => {
     expect(await screen.findByText('Saved 1 value to Dev.')).toBeInTheDocument();
   });
 
-  it("locks the values to an admin who may not update both of the gateway's stores", async () => {
+  it("locks the values to an admin who may not update both of the runtime's stores", async () => {
     render(
       <CapabilitiesProvider
         capabilities={{
@@ -422,7 +422,7 @@ describe('GatewayExplorerPage', () => {
     ).toBeDisabled();
   });
 
-  it("doesn't read the gateway's secrets for an admin who may not view them", async () => {
+  it("doesn't read the runtime's secrets for an admin who may not view them", async () => {
     render(
       <CapabilitiesProvider capabilities={{can: (resource) => resource !== 'gatewaysecret', isLoading: false}}>
         <GatewayExplorerPage />
@@ -513,12 +513,12 @@ describe('GatewayExplorerPage', () => {
     expect(within(panel).getByRole('heading', {name: 'Sign in'})).toBeInTheDocument();
     expect(
       within(panel).getByText(
-        'This resource has no gateway-specific values. Its configuration is the same on every gateway and changes through a captured version.',
+        'This resource has no runtime-specific values. Its configuration is the same on every runtime and changes through a captured version.',
       ),
     ).toBeInTheDocument();
   });
 
-  it('switches to another gateway and goes back home', async () => {
+  it('switches to another runtime and goes back home', async () => {
     render(<GatewayExplorerPage />);
     await screen.findByTestId('explorer-node-application/app-1');
 
@@ -532,7 +532,7 @@ describe('GatewayExplorerPage', () => {
     expect(navigate).toHaveBeenCalledWith('/home');
   });
 
-  it('goes back to the page of the stage the gateway stands for', async () => {
+  it('goes back to the page of the stage the runtime stands for', async () => {
     routes['GET /gateways/pipeline'] = {
       stages: [{name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
     };
@@ -543,7 +543,7 @@ describe('GatewayExplorerPage', () => {
     expect(navigate).toHaveBeenCalledWith('/deploy/gateways/gw-dev');
   });
 
-  it("stays within the project: exits to the gateway's page there, and switches to another gateway's map", async () => {
+  it("stays within the project: exits to the runtime's page there, and switches to another runtime's map", async () => {
     routes['GET /gateways/pipeline'] = {
       stages: [{name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
     };
@@ -572,7 +572,7 @@ describe('GatewayExplorerPage', () => {
     expect(navigate).toHaveBeenLastCalledWith('/projects/p-shop');
   });
 
-  it('says when nothing is deployed, or the gateway is unknown', async () => {
+  it('says when nothing is deployed, or the runtime is unknown', async () => {
     routes['GET /gateways/gw-dev/applied-configuration'] = {gatewayId: 'gw-dev', resources: []};
     const {unmount} = render(<GatewayExplorerPage />);
     expect(await screen.findByText('Nothing has been deployed to Dev yet.')).toBeInTheDocument();
@@ -580,10 +580,10 @@ describe('GatewayExplorerPage', () => {
 
     gatewayId = 'gw-gone';
     render(<GatewayExplorerPage />);
-    expect(await screen.findByText('No gateway is registered under this id.')).toBeInTheDocument();
+    expect(await screen.findByText('No runtime is registered under this id.')).toBeInTheDocument();
   });
 
-  it('says when the values the gateway refers to could not be read, and keeps the map', async () => {
+  it('says when the values the runtime refers to could not be read, and keeps the map', async () => {
     routes[`GET /configuration-versions/${hash}`] = new Error('down');
     render(<GatewayExplorerPage />);
 

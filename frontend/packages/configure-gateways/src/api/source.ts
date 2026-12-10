@@ -99,6 +99,8 @@ export interface DeploySource {
   autoApply(): Promise<AutoApplySetting>;
   /** Turns deploying a saved change to the first gateway on or off: the default for projects. */
   setAutoApply(enabled: boolean): Promise<void>;
+  /** How many runtimes this deployment may register, as its configuration sets it. */
+  maxRuntimes(): Promise<number>;
   /**
    * Turns deploying a project's saved changes to its first gateway on or off, or, with null, has
    * the project follow the organization's default again.

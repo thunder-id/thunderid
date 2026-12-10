@@ -95,10 +95,6 @@ import (
 // observabilitySvc is the observability service instance. This is used for graceful shutdown.
 var observabilitySvc observability.ObservabilityServiceInterface
 
-// changeCapture captures the configuration as the current version after each change to it, and is
-// wrapped around the routes by createHTTPServer.
-var changeCapture = gateway.NewChangeCapture()
-
 // registerServices registers the Control Plane management services with the provided HTTP
 // multiplexer, with the services that audit what they change publishing on auditBus. It also returns
 // the import service so the bootstrap subcommand can create default resources in-process through the
@@ -129,12 +125,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	runtime := config.GetServerRuntime()
 	joseCfg := joseconfig.Config{
-		Issuer:         runtime.Config.JWT.Issuer,
-		ValidityPeriod: runtime.Config.JWT.ValidityPeriod,
-		Audience:       runtime.Config.JWT.Audience,
-		PreferredKeyID: runtime.Config.JWT.PreferredKeyID,
-		Leeway:         runtime.Config.JWT.Leeway,
-		JWKSCacheTTL:   time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		Issuer:                  runtime.Config.JWT.Issuer,
+		ValidityPeriod:          runtime.Config.JWT.ValidityPeriod,
+		Audience:                runtime.Config.JWT.Audience,
+		PreferredKeyID:          runtime.Config.JWT.PreferredKeyID,
+		Leeway:                  runtime.Config.JWT.Leeway,
+		JWKSCacheTTL:            time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		TrustedIssuerCACertFile: runtime.Config.Server.SecurityConfig.TrustedIssuer.CACertFile,
 	}
 	// Calls to destinations an administrator configures, such as identity providers' JWKS and
 	// notification providers, go through clients from this factory, which refuse private addresses
@@ -261,7 +258,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		serverconfig.ConfigNameCSP:                   csp.PolicyHandler{},
 		serverconfig.ConfigNameAccountAccess:         identitygovernance.NewAccountAccessHandler(governanceCfg),
 		serverconfig.ConfigNameNotification:          notificationConfigHandler,
-		serverconfig.ConfigNameGateway:               gateway.NewSettingsConfigHandler(),
+		serverconfig.ConfigNameGateway:               gateway.NewSettingsConfigHandler(runtime.Config.Gateway),
 	}
 	serverConfigService, serverConfigExporter, err := serverconfig.Initialize(mux, cacheManager, serverConfigHandlers,
 		observabilitySvc, auditBus, ouAuthzService)
@@ -460,12 +457,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus, projectService)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
-	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways,
-	// which is one unless a deployment raises it.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, valueCapture, exporters,
-		changeCapture, serverConfigService, projectService, auditBus, outboundClients,
+	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways.
+	// Versions are captured from the default gateway, where the configuration is authored, so no
+	// exporter or value capture of this plane's own is given.
+	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, nil, true, nil, exporters,
+		serverConfigService, projectService, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
+	// The console works on each gateway's management API from the browser, so the page may connect to
+	// every gateway registered, including one registered after the server started.
+	csp.InitializeConnectSources("/console/", gatewayOrigins(gatewayService))
 
 	// Initialize import service
 	importService, err := importer.Initialize(

@@ -36,6 +36,10 @@ type TrustedIssuerConfig struct {
 	JWKSURL        string          `yaml:"jwks_url"        json:"jwks_url"`
 	Audience       string          `yaml:"audience"        json:"audience"`
 	RequiredClaims []RequiredClaim `yaml:"required_claims" json:"required_claims"`
+	// CACertFile is a PEM file of the certificate authorities the issuer's endpoints are verified
+	// against, for an issuer whose certificate the system does not already trust. Unset, the system's
+	// authorities are used.
+	CACertFile string `yaml:"ca_cert_file" json:"ca_cert_file"`
 	// UserIDClaim names the claim a caller's id is read from where the caller is recorded, such as who
 	// captured a configuration version or applied one to a gateway. It defaults to sub.
 	UserIDClaim string `yaml:"user_id_claim" json:"user_id_claim"`

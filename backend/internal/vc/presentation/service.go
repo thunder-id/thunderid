@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -22,9 +21,6 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
-
-// maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
-const maxProjectIDLength = 36
 
 // PresentationDefinitionServiceInterface manages OpenID4VP presentation
 // definitions in the configdb store, which the verifier engine reads on demand.
@@ -610,7 +606,7 @@ func (s *definitionService) placeInSystemOU(
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project ID
 // as given so that imported configuration retains it, but refuses one longer than the column holds.
 func (s *definitionService) validateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorDefinitionInvalidProject
 	}
 	if s.projectValidator == nil {

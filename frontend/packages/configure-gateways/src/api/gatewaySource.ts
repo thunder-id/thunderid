@@ -36,6 +36,8 @@ const SETTINGS_SECTION = '/server-config/gateway';
 interface GatewaySettings {
   autoApply?: boolean;
   projects?: Record<string, unknown>;
+  /** How many runtimes may be registered. Read only, and present in the merged layer alone. */
+  maxRuntimes?: number;
 }
 
 /** The gateway section's layers, as the server configuration API reads them. */
@@ -137,6 +139,10 @@ export default function useGatewaySource(): DeploySource {
           enabled: layers.merged?.autoApply ?? false,
           locked: layers.readOnly?.autoApply !== undefined && layers.readOnly?.autoApply !== null,
         };
+      },
+      maxRuntimes: async (): Promise<number> => {
+        const layers = await request<SettingsLayers>('GET', SETTINGS_SECTION);
+        return layers.merged?.maxRuntimes ?? 0;
       },
       setAutoApply: async (enabled: boolean): Promise<void> => {
         const layers = await request<SettingsLayers>('GET', SETTINGS_SECTION);

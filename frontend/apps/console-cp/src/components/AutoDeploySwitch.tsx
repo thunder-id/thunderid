@@ -195,7 +195,7 @@ export default function AutoDeploySwitch(): JSX.Element {
                 {confirming
                   ? t(
                       'home:organization.autoSyncOnBody',
-                      'Every change saved in this console will deploy to {{target}}.',
+                      'Every version created from everything the default runtime holds will deploy to {{target}}.',
                       {
                         target: firstTag,
                       },

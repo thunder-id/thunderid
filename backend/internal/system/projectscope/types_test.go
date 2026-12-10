@@ -4,6 +4,7 @@
 package projectscope
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -64,4 +65,12 @@ func (suite *TypesTestSuite) TestDefaultProjectDocumentTypes() {
 		managedresource.TypeLayout:                  true,
 		managedresource.TypeNotificationTemplate:    true,
 	}, DefaultProjectDocumentTypes())
+}
+
+func (s *TypesTestSuite) TestProjectIDTooLong() {
+	s.False(ProjectIDTooLong(""))
+	s.False(ProjectIDTooLong(strings.Repeat("p", MaxProjectIDLength)))
+	s.True(ProjectIDTooLong(strings.Repeat("p", MaxProjectIDLength+1)))
+	s.False(ProjectIDTooLong(strings.Repeat("é", MaxProjectIDLength)), "counted in characters, not bytes")
+	s.True(ProjectIDTooLong(strings.Repeat("é", MaxProjectIDLength+1)))
 }

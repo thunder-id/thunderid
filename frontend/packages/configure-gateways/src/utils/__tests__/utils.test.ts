@@ -18,7 +18,7 @@ describe('formatTimestamp', () => {
     expect(formatTimestamp('not-a-date')).toBe('not-a-date');
   });
 
-  it("renders a dash for Go's zero time, which a declared gateway reports", () => {
+  it("renders a dash for Go's zero time, which a declared runtime reports", () => {
     expect(formatTimestamp('0001-01-01T00:00:00Z')).toBe('-');
   });
 });

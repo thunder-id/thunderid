@@ -5,8 +5,6 @@ package controlplane
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
 
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
@@ -31,40 +29,6 @@ type gatewayMaster struct {
 	Entries []masterEntry `json:"entries"`
 }
 
-// registerDataPlane registers the suite's Data Plane as a gateway of this Control Plane for one test.
-func (ts *ControlPlaneTestSuite) registerDataPlane() string {
-	ts.T().Helper()
-	return ts.registerDataPlaneAs(false)
-}
-
-// registerDataPlaneAs registers the suite's Data Plane for one test, as the default gateway when isDefault
-// is set, so the values a write captures reach it.
-func (ts *ControlPlaneTestSuite) registerDataPlaneAs(isDefault bool) string {
-	ts.T().Helper()
-	// The data plane is bootstrapped in a home of its own, beside the control plane's, with a
-	// certificate of its own.
-	outDir := filepath.Dir(filepath.Dir(testutils.GetExtractedProductHome()))
-	certificates, err := filepath.Glob(filepath.Join(outDir, filepath.Base(testutils.DataPlaneExtractedDir), "*",
-		"config", "certs", "server.cert"))
-	ts.Require().NoError(err)
-	ts.Require().Len(certificates, 1, "the data plane's certificate was not found")
-	certificate, err := os.ReadFile(certificates[0])
-	ts.Require().NoError(err, "the data plane's certificate is what it is trusted by")
-	var registered struct {
-		ID string `json:"id"`
-	}
-	status, raw := ts.call(http.MethodPost, "/gateways", map[string]any{
-		"name":          unique("data-plane"),
-		"baseUrl":       testutils.DataPlaneURL,
-		"key":           testutils.ManagementAPIKey,
-		"caCertificate": string(certificate),
-		"isDefault":     isDefault,
-	}, &registered)
-	ts.Require().Equal(http.StatusCreated, status, string(raw))
-	ts.T().Cleanup(func() { ts.call(http.MethodDelete, "/gateways/"+registered.ID, nil, nil) })
-	return registered.ID
-}
-
 func (ts *ControlPlaneTestSuite) masterOf(gatewayID string) gatewayMaster {
 	ts.T().Helper()
 	var held gatewayMaster
@@ -73,39 +37,30 @@ func (ts *ControlPlaneTestSuite) masterOf(gatewayID string) gatewayMaster {
 	return held
 }
 
-// Applied to the Data Plane, a version the Control Plane captured leaves a master that records the
+// Applied to a gateway, a version the Control Plane captured from the default gateway leaves a master that records the
 // resource deployed from it, none refused; a later version that dropped the resource leaves it
 // recorded removed.
 //
-// The Data Plane is shared with the suite's other tests, so the apply sends only the test's own unit,
+// The gateway is shared with the suite's other tests, so the apply sends only the test's own unit,
 // which needs no variable or secret: the rest of the configuration is left alone, and the second apply
-// removes the unit, leaving the Data Plane as it found it.
+// removes the unit, leaving the gateway as it found it.
 func (ts *ControlPlaneTestSuite) TestApplyingToTheDataPlaneRecordsItsMaster() {
-	gatewayID := ts.registerDataPlane()
-	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: unique("mastered"), Name: "Mastered on the data plane", ProjectID: defaultProjectID,
-	})
-	ts.Require().NoError(err)
-	defer func() { _ = testutils.DeleteOrganizationUnit(ouID) }()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
+	ouID := ts.authorUnit("mastered")
 	key := "organization_unit/" + ouID
 
-	var withUnit, withoutUnit struct {
-		Version string `json:"version"`
-	}
-	status, raw := ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "with the unit"}, &withUnit)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
-	ts.Require().NoError(testutils.DeleteOrganizationUnit(ouID))
-	status, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "without the unit"},
-		&withoutUnit)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	withUnit := ts.captureVersion("with the unit", map[string]any{"organizationUnits": []string{ouID}})
+	ts.atSource(func() { ts.Require().NoError(testutils.DeleteOrganizationUnit(ouID)) })
+	withoutUnit := ts.captureVersion("without the unit", nil)
 
 	var applied struct {
 		Recorded bool   `json:"recorded"`
 		Master   string `json:"master"`
 		Import   any    `json:"import"`
 	}
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{
-		"version": withUnit.Version, "origin": "control-plane", "selection": []string{key},
+	status, raw := ts.applyToTarget(gatewayID, map[string]any{
+		"version": withUnit, "origin": "control-plane", "selection": []string{key},
 	}, &applied)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	ts.Require().True(applied.Recorded, "the apply was not recorded: %s", raw)
@@ -121,12 +76,12 @@ func (ts *ControlPlaneTestSuite) TestApplyingToTheDataPlaneRecordsItsMaster() {
 	entry := held.Entries[0]
 	ts.Equal(key, entry.Key)
 	ts.Equal("deployed", entry.State)
-	ts.Equal(withUnit.Version, entry.SourceVersion)
+	ts.Equal(withUnit, entry.SourceVersion)
 	ts.Equal("control-plane", entry.Origin)
 	ts.Len(entry.ContentHash, 64)
 
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
-		map[string]any{"version": withoutUnit.Version, "selection": []string{key}}, &applied)
+	status, raw = ts.applyToTarget(gatewayID,
+		map[string]any{"version": withoutUnit, "selection": []string{key}}, &applied)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	ts.Require().True(applied.Recorded, "the apply was not recorded: %s", raw)
 
@@ -139,6 +94,6 @@ func (ts *ControlPlaneTestSuite) TestApplyingToTheDataPlaneRecordsItsMaster() {
 	ts.Require().Len(held.Entries, 1)
 	ts.Equal(key, held.Entries[0].Key)
 	ts.Equal("removed", held.Entries[0].State)
-	ts.Equal(withoutUnit.Version, held.Entries[0].SourceVersion)
+	ts.Equal(withoutUnit, held.Entries[0].SourceVersion)
 	ts.Empty(held.Entries[0].ContentHash)
 }

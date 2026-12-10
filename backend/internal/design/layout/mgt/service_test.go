@@ -793,7 +793,7 @@ func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectKeptUncheckedWithou
 }
 
 func (suite *LayoutServiceTestSuite) TestCreateLayout_ProjectIDTooLong() {
-	longProjectID := strings.Repeat("p", maxProjectIDLength+1)
+	longProjectID := strings.Repeat("p", projectscope.MaxProjectIDLength+1)
 
 	suite.Run("WithoutProjects", func() {
 		suite.SetupTest()
@@ -828,7 +828,7 @@ func (suite *LayoutServiceTestSuite) TestUpdateLayout_ProjectIDTooLongWithoutPro
 
 	result, err := suite.service.UpdateLayout(testCtx(), "layout-123", UpdateLayoutRequest{
 		DisplayName: "Updated",
-		ProjectID:   strings.Repeat("p", maxProjectIDLength+1),
+		ProjectID:   strings.Repeat("p", projectscope.MaxProjectIDLength+1),
 		Layout:      json.RawMessage(`{"a": 1}`),
 	})
 

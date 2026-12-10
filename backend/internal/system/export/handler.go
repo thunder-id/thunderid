@@ -52,9 +52,12 @@ func (eh *exportHandler) HandleExportRequest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	jsonResponse := JSONExportResponse{
-		Resources:            buildCombinedResources(exportResponse.Files),
-		EnvironmentVariables: "",
+	jsonResponse := JSONExportResponse{EnvironmentVariables: ""}
+	if exportRequest.Options != nil && exportRequest.Options.ValueReferences {
+		jsonResponse.Files = exportResponse.Files
+		jsonResponse.Summary = exportResponse.Summary
+	} else {
+		jsonResponse.Resources = buildCombinedResources(exportResponse.Files)
 	}
 	if exportResponse.EnvFile != nil {
 		jsonResponse.EnvironmentVariables = exportResponse.EnvFile.Content
@@ -84,7 +87,11 @@ func buildCombinedResources(files []ExportFile) string {
 // handleError handles service errors and sends appropriate HTTP responses.
 func (eh *exportHandler) handleError(ctx context.Context, w http.ResponseWriter, svcErr *tidcommon.ServiceError) {
 	statusCode := http.StatusInternalServerError
-	if svcErr.Type == tidcommon.ClientErrorType {
+	switch {
+	case svcErr.Code == ErrorValueReferencesNeedManagementKey.Code ||
+		svcErr.Code == ErrorManagementKeyNeedsValueReferences.Code:
+		statusCode = http.StatusForbidden
+	case svcErr.Type == tidcommon.ClientErrorType:
 		statusCode = http.StatusBadRequest
 	}
 

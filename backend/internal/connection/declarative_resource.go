@@ -275,7 +275,7 @@ func (e *connectionExporter) GetResourceRules() *declarativeresource.ResourceRul
 // GetResourceRulesForResource returns per-vendor parameterization rules: the secret field (if
 // any) for the resource's vendor is externalized to a template variable on export.
 func (e *connectionExporter) GetResourceRulesForResource(
-	resource interface{}) *declarativeresource.ResourceRules {
+	ctx context.Context, resource interface{}) *declarativeresource.ResourceRules {
 	model, ok := resource.(*connectionExportModel)
 	if !ok {
 		return e.GetResourceRules()

@@ -204,7 +204,7 @@ describe('DeployChanges', () => {
   });
 });
 
-describe('MissingValuesFields for a gateway', () => {
+describe('MissingValuesFields for a runtime', () => {
   it('groups the values by resource, names each for a person and folds away', async () => {
     renderWithProviders(
       <MissingValuesFields

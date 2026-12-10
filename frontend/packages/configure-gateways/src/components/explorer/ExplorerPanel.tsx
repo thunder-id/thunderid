@@ -197,7 +197,7 @@ export default function ExplorerPanel({
         <Stack spacing={2} sx={{p: 2.5}}>
           <Box>
             <Typography variant="overline" color="text.secondary">
-              {t('explorer.panel.gateway', 'Gateway')}
+              {t('explorer.panel.gateway', 'Runtime')}
             </Typography>
             <Typography variant="h6" fontWeight={600}>
               {gateway.name}
@@ -304,7 +304,7 @@ export default function ExplorerPanel({
           <Typography variant="body2" color="text.secondary">
             {t(
               'explorer.panel.noValues',
-              'This resource has no gateway-specific values. Its configuration is the same on every gateway and changes through a captured version.',
+              'This resource has no runtime-specific values. Its configuration is the same on every runtime and changes through a captured version.',
             )}
           </Typography>
         )}

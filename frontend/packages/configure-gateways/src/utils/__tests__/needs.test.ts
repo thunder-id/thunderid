@@ -25,7 +25,7 @@ const changes: Change[] = [
 ];
 
 describe('withNeeded', () => {
-  it('brings along what a selection needs that the gateway lacks, through what those need', () => {
+  it('brings along what a selection needs that the runtime lacks, through what those need', () => {
     const required = withNeeded(new Set(['application/app-1']), changes);
 
     expect([...required.entries()]).toEqual([
@@ -34,7 +34,7 @@ describe('withNeeded', () => {
     ]);
   });
 
-  it('leaves out what the gateway already holds and what is ticked by hand', () => {
+  it('leaves out what the runtime already holds and what is ticked by hand', () => {
     const required = withNeeded(new Set(['application/app-1', 'organization_unit/ou-2']), changes);
 
     expect([...required.keys()]).toEqual(['organization_unit/ou-1']);

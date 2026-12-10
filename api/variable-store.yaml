@@ -458,8 +458,8 @@ components:
       name: API-Key
       description: >
         The deployment's management API key, whose SHA-256 digest is configured as
-        `server.security.management_api_key_hash`. Where it is configured, it is the only caller these
-        routes answer.
+        `server.security.management_api_key_hash`. Where it is configured, it is the only caller the variable
+        and secret store routes answer.
     OAuth2:
       type: oauth2
       flows:

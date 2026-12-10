@@ -18,6 +18,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/security"
 )
 
 // templateVariablePattern matches only uppercase-only parameter names in the exact forms
@@ -118,10 +119,25 @@ func newExportService(
 
 // ExportResources exports the specified resources as YAML files. The request is recorded once, as failed
 // when any resource it names could not be exported; what it names and what it returns are never recorded.
+//
+// Value references are exported to the management API key alone, and the key is exported nothing else,
+// so it never reads a value.
 func (es *exportService) ExportResources(
 	ctx context.Context, request *ExportRequest,
 ) (*ExportResponse, *tidcommon.ServiceError) {
-	response, svcErr := es.exportResources(ctx, request)
+	references := request != nil && request.Options != nil && request.Options.ValueReferences
+	var response *ExportResponse
+	var svcErr *tidcommon.ServiceError
+	switch {
+	case references && !security.IsManagementAPIKey(ctx):
+		svcErr = &ErrorValueReferencesNeedManagementKey
+	case !references && security.IsManagementAPIKey(ctx):
+		svcErr = &ErrorManagementKeyNeedsValueReferences
+	case references:
+		response, svcErr = es.exportResources(declarativeresource.WithValueReferences(ctx), request)
+	default:
+		response, svcErr = es.exportResources(ctx, request)
+	}
 	itemFailed := response != nil && response.Summary != nil && len(response.Summary.Errors) > 0
 	target := audit.Ref{Type: audit.TargetTypeConfiguration}
 	eventbus.TryPublish(ctx, es.bus, eventbus.NewEvent(ctx, audit.EventConfigurationExport).With(
@@ -219,12 +235,7 @@ func (es *exportService) exportResources(
 		files, vars, errors, duplicate := es.exportResourcesWithExporter(ctx, exporter, resourceIDs, options,
 			variableOwners, request.ProjectID)
 		if duplicate != nil {
-			return nil, tidcommon.CustomServiceError(ErrorDuplicateTemplateVariable, tidcommon.I18nMessage{
-				Key: "error.exportservice.duplicate_template_variable_description",
-				DefaultValue: fmt.Sprintf(
-					"%s and %s derive the same template variable, so both would import the same value",
-					duplicate.previous, duplicate.owner),
-			})
+			return nil, duplicateVariableError(duplicate)
 		}
 		exportFiles = append(exportFiles, files...)
 		for k, v := range vars {
@@ -236,6 +247,24 @@ func (es *exportService) exportResources(
 		}
 		exportErrors = append(exportErrors, errors...)
 		resourceCounts[resourceType] = len(files)
+	}
+
+	// What the selection names comes with it, so it can be imported where those are not held. A request
+	// that takes every resource of every type has nothing more to add.
+	if options.IncludeDependencies && len(exportFiles) > 0 {
+		files, vars, errors, duplicate := es.includeDependencies(ctx, resourceMap, exportFiles, options,
+			variableOwners, request.ProjectID)
+		if duplicate != nil {
+			return nil, duplicateVariableError(duplicate)
+		}
+		for _, file := range files {
+			resourceCounts[file.ResourceType]++
+		}
+		exportFiles = append(exportFiles, files...)
+		for k, v := range vars {
+			allVariables[k] = v
+		}
+		exportErrors = append(exportErrors, errors...)
 	}
 
 	if len(exportFiles) == 0 {
@@ -516,7 +545,7 @@ func (es *exportService) PlaceholderValues(ctx context.Context, resourceType str
 		return nil, nil, fmt.Errorf("the %s cannot be exported: %s", resourceType, exportErr.Error)
 	}
 	return es.parameterizer.PlaceholderValues(ctx, resource, exporter.GetParameterizerType(),
-		resourceIDOf(exporter, resource), rulesFor(exporter, resource))
+		resourceIDOf(exporter, resource), rulesFor(ctx, exporter, resource))
 }
 
 // resourceIDOf returns the ID of a resource, read by an exporter that can, or "" when it cannot.
@@ -528,10 +557,10 @@ func resourceIDOf(exporter declarativeresource.ResourceExporter, resource interf
 }
 
 // rulesFor returns the parameterization rules an exporter applies to one resource.
-func rulesFor(exporter declarativeresource.ResourceExporter,
+func rulesFor(ctx context.Context, exporter declarativeresource.ResourceExporter,
 	data interface{}) *declarativeresource.ResourceRules {
 	if pr, ok := exporter.(declarativeresource.PerResourceRuler); ok {
-		return pr.GetResourceRulesForResource(data)
+		return pr.GetResourceRulesForResource(ctx, data)
 	}
 	return exporter.GetResourceRules()
 }
@@ -540,7 +569,7 @@ func (es *exportService) generateTemplateFromStruct(ctx context.Context, data in
 	paramResourceType, resourceID string,
 	exporter declarativeresource.ResourceExporter) (string, map[string]string, error) {
 	template, vars, _, err := es.parameterizer.ToParameterizedYAML(ctx,
-		data, paramResourceType, resourceID, rulesFor(exporter, data))
+		data, paramResourceType, resourceID, rulesFor(ctx, exporter, data))
 	if err != nil {
 		return "", nil, err
 	}
@@ -665,4 +694,14 @@ type duplicateVariable struct {
 	owner    string
 	previous string
 	name     string
+}
+
+// duplicateVariableError is the refusal of an export where two resources derive one template variable.
+func duplicateVariableError(duplicate *duplicateVariable) *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrorDuplicateTemplateVariable, tidcommon.I18nMessage{
+		Key: "error.exportservice.duplicate_template_variable_description",
+		DefaultValue: fmt.Sprintf(
+			"%s and %s derive the same template variable, so both would import the same value",
+			duplicate.previous, duplicate.owner),
+	})
 }

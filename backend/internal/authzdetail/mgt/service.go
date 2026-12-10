@@ -45,8 +45,6 @@ const (
 	maxSchemaLength = 64 << 10
 	// maxTypeIDLength bounds a supplied type id to the width of the store's ID column.
 	maxTypeIDLength = 36
-	// maxProjectIDLength is the width of the PROJECT_ID column. A longer project ID names no project.
-	maxProjectIDLength = 36
 )
 
 // templateBraces matches any text between double braces in a consent template.
@@ -416,7 +414,7 @@ func (s *authorizationDetailMgtService) validateProject(ctx context.Context, pro
 	if projectID == "" {
 		return nil
 	}
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if s.projects == nil {

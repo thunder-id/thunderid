@@ -2,8 +2,10 @@
 
 Read with the root [AGENTS.md](../AGENTS.md). The frontend is a pnpm monorepo under `frontend/` with three React apps,
 `frontend/apps/console` (admin console), `frontend/apps/console-cp` (the console the control plane serves: the same
-shell plus gateway management, with every administration operation running natively rather than through a flow) and
-`frontend/apps/gate` (login, registration, recovery), plus shared and feature packages under `frontend/packages/`.
+shell plus runtime management, deploy and versions; the pages that work on a runtime's resources run against the runtime
+chosen in the switcher, the default one where none is chosen, and run its lifecycle operations through that runtime's
+administration flows) and `frontend/apps/gate` (login, registration, recovery), plus shared and feature packages under
+`frontend/packages/`.
 
 For feature-package layout and app boundaries, see the
 [Frontend Development overview](../docs/community/contributing/contributing-code/frontend-development/overview.mdx).

@@ -73,8 +73,8 @@ func (suite *DefaultResourceServerAPITestSuite) mustPut(body string) int {
 	return status
 }
 
-// put writes the section through an import with the management API key, the only way a data plane
-// takes server configuration, and returns the status and body the API would answer with.
+// put writes the section through an import with the management API key, and returns the status and
+// body the API would answer with.
 func (suite *DefaultResourceServerAPITestSuite) put(body string) (int, []byte) {
 	status, respBody, err := testutils.PutWritableServerConfigWithStatus("defaultResourceServer", []byte(body))
 	suite.Require().NoError(err)

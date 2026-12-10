@@ -334,7 +334,7 @@ func TestHandleUpdatePassesThePartialThrough(t *testing.T) {
 	if svc.updatedID != testGatewayID {
 		t.Fatalf("the id did not reach the service: %q", svc.updatedID)
 	}
-	if svc.req.Name == nil || *svc.req.Name != "prod" {
+	if svc.req.Name == nil || *svc.req.Name != testProdName {
 		t.Fatal("the name did not reach the service")
 	}
 	// What the body omits must arrive as omitted, not as an empty string.

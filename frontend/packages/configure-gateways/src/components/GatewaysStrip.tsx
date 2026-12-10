@@ -71,15 +71,15 @@ export default function GatewaysStrip({
     <Stack spacing={1.25} sx={{flex: '999 1 640px', minWidth: 0}}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
         <Typography variant="overline" color="text.secondary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
-          {t('pipeline.gatewaysLabel', 'Gateways · where it runs')}
+          {t('pipeline.gatewaysLabel', 'Runtimes · where it runs')}
         </Typography>
         <Stack direction="row" alignItems="center" spacing={0.5}>
           {actions}
           <Typography variant="caption" color="text.secondary" sx={{mr: 0.5}}>
             {t('pipeline.gatewayCount', {
               count,
-              defaultValue_one: '{{count}} gateway',
-              defaultValue_other: '{{count}} gateways',
+              defaultValue_one: '{{count}} runtime',
+              defaultValue_other: '{{count}} runtimes',
             })}
           </Typography>
           {editUrl && (
@@ -100,7 +100,7 @@ export default function GatewaysStrip({
                 size="small"
                 onClick={() => scroll(-STEP)}
                 disabled={atStart}
-                aria-label={t('pipeline.scrollLeft', 'Scroll gateways left')}
+                aria-label={t('pipeline.scrollLeft', 'Scroll runtimes left')}
               >
                 <ChevronLeft size={16} />
               </IconButton>
@@ -108,7 +108,7 @@ export default function GatewaysStrip({
                 size="small"
                 onClick={() => scroll(STEP)}
                 disabled={atEnd}
-                aria-label={t('pipeline.scrollRight', 'Show more gateways')}
+                aria-label={t('pipeline.scrollRight', 'Show more runtimes')}
               >
                 <ChevronRight size={16} />
               </IconButton>
@@ -122,7 +122,7 @@ export default function GatewaysStrip({
           onScroll={measure}
           tabIndex={0}
           role="region"
-          aria-label={t('pipeline.gatewaysRegion', 'Gateways, scroll sideways')}
+          aria-label={t('pipeline.gatewaysRegion', 'Runtimes, scroll sideways')}
           data-testid="gateways-strip"
           sx={{
             flex: 1,

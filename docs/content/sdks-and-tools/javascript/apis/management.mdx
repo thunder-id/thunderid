@@ -114,7 +114,7 @@ An authorization details type defines what clients may request in [RFC 9396 auth
 | `updateAuthorizationDetailType({authorizationDetailTypeId, payload})` | `PUT /authorization-detail-types/{authorizationDetailTypeId}` | `AuthorizationDetailType` |
 | `deleteAuthorizationDetailType({authorizationDetailTypeId})` | `DELETE /authorization-detail-types/{authorizationDetailTypeId}` | `void` |
 
-On a data plane, including the all-in-one server, no access token creates, updates, or deletes an authorization details type: the server answers `403`, and the functions throw `ThunderIDAPIError` with the code `<function>-ForbiddenError-001`. Call these three against a control plane, or import the types. See [Resources Imported Only With the Management API Key](../../../../guides/declarative-configurations/import-resources#resources-imported-only-with-the-management-api-key). `getAuthorizationDetailTypes()` and `getAuthorizationDetailType()` work with any token that may read them.
+A token with the matching permission creates, updates, or deletes an authorization details type on any plane, a data plane included. A token without it is answered `403`, and the functions throw `ThunderIDAPIError` with the code `<function>-ForbiddenError-001`. See [Resources That Apply to the Whole Deployment](../../../../guides/declarative-configurations/import-resources#resources-that-apply-to-the-whole-deployment). `getAuthorizationDetailTypes()` and `getAuthorizationDetailType()` work with any token that may read them.
 
 ```ts
 import { createAuthorizationDetailType } from '@thunderid/javascript'

@@ -12,7 +12,7 @@ An intent describes one kind of fine-grained permission that a client asks a use
 
 To request intents from a client, see [Rich Authorization Requests](./protocols/oauth-oidc/rich-authorization-requests.mdx).
 
-Intents apply to the whole deployment, so where you write them depends on the plane. On a control plane, an access token with the intent permissions creates, changes, and deletes them through the Console or the API, as described below. On a data plane, which includes the all-in-one server, no access token writes an intent, whatever its permissions: a write fails with `403` (`SSE-4030` for a token that carries the root `system` permission), the Console hides **Add intent** and the **Advanced** tab, and the MCP server offers only the tools that read intents. Add or change intents there through an import with the management API key, or as declarative files. See [Resources Imported Only With the Management API Key](./declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key) and [Declarative Intents](#declarative-intents).
+Intents apply to the whole deployment. On any plane, including the all-in-one server, an access token with the intent permissions creates, changes, and deletes them through the Console or the API, as described below. An intent a control plane deployed to a data plane is read only there, and changes only through a later deploy. You can also add intents through an import, or as declarative files. See [Resources That Apply to the Whole Deployment](./declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment) and [Declarative Intents](#declarative-intents).
 
 ## Prerequisites
 
@@ -328,7 +328,7 @@ curl -kL -X DELETE https://localhost:8095/authorization-detail-types/<intent-id>
   -H 'Authorization: Bearer <access-token>'
 ```
 
-The response is `204`, also when no intent has the ID. On a data plane, the request fails with `403` instead (`SSE-4030` for a token that carries the root `system` permission). After a delete, clients can no longer request the type, the type leaves `authorization_details_types_supported` in the [server metadata](./protocols/oauth-oidc/server-metadata.mdx), and refreshed tokens leave out the details granted on it.
+The response is `204`, also when no intent has the ID. After a delete, clients can no longer request the type, the type leaves `authorization_details_types_supported` in the [server metadata](./protocols/oauth-oidc/server-metadata.mdx), and refreshed tokens leave out the details granted on it.
 
 ## Declarative Intents
 
@@ -350,7 +350,7 @@ The management API returns these errors. Each response carries the code, a messa
 
 | Code | Status | Cause |
 |---|---|---|
-| `SSE-4030` | 403 | The caller may not write intents. On a data plane, no access token writes them. |
+| `SSE-4030` | 403 | The caller may not write intents. The token lacks the permission. |
 | `RAR-1001` | 400 | The body is malformed, larger than 1 MiB, or has a field the API does not define. |
 | `RAR-1002` | 404 | No intent has the ID. |
 | `RAR-1003` | 409 | Another intent has the same type identifier. |

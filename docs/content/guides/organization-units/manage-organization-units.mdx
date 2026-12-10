@@ -117,7 +117,7 @@ When creating an OU through the API, you can also provide the following optional
 
 **Example: create an OU with branding:**
 
-The following request creates a root OU, so it targets the control plane, on port `8095` by default. A data plane, including the all-in-one server on port `8090`, refuses root OU creation from an access token. See [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
+The following request creates a root OU. A root OU lies outside every OU's boundary, so it needs the root `system` permission: a token bounded to an OU with a narrower permission is refused with `403` (`SSE-4030`). See [Resources That Apply to the Whole Deployment](../declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment).
 
 ```bash
 curl -kL -X POST "https://localhost:8095/organization-units" \

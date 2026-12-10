@@ -202,6 +202,12 @@ spec:
               mountPath: /opt/thunderid/config/secrets/user-lookup
               readOnly: true
             {{- end }}
+            {{- if (dig "server" "security" "trustedIssuer" "caCertRef" "name" "" .Values.configuration) }}
+            # The trusted issuer's CA file, from the Secret or ConfigMap the values name.
+            - name: trusted-issuer-ca
+              mountPath: /opt/thunderid/config/trusted-issuer
+              readOnly: true
+            {{- end }}
             {{- include "thunderid.redisTLSVolumeMounts" . | nindent 12 }}
             {{- /* Validate bootstrap configuration - patterns are mutually exclusive */ -}}
             {{- if and .Values.bootstrap.scripts .Values.bootstrap.configMap.name }}
@@ -273,6 +279,24 @@ spec:
             items:
               - key: {{ .key | default "client-secret" | quote }}
                 path: client_secret
+        {{- end }}
+        {{- end }}
+        {{- with (dig "server" "security" "trustedIssuer" "caCertRef" (dict) .Values.configuration) }}
+        {{- if .name }}
+        - name: trusted-issuer-ca
+          {{- if eq (.kind | default "secret") "configMap" }}
+          configMap:
+            name: {{ .name | quote }}
+            items:
+              - key: {{ .key | default "ca.pem" | quote }}
+                path: ca.pem
+          {{- else }}
+          secret:
+            secretName: {{ .name | quote }}
+            items:
+              - key: {{ .key | default "ca.pem" | quote }}
+                path: ca.pem
+          {{- end }}
         {{- end }}
         {{- end }}
         {{- include "thunderid.redisTLSVolumes" . | nindent 8 }}

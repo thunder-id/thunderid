@@ -4428,7 +4428,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_RefusesATooLongProjectID() {
 			service, _ := newProjectGroupService(suite.T(), newGroupStoreInterfaceMock(suite.T()), validator)
 
 			_, err := service.CreateGroup(context.Background(), CreateGroupRequest{
-				Name: "Shoppers", OUID: testOUID1, ProjectID: strings.Repeat("p", maxProjectIDLength+1)})
+				Name: "Shoppers", OUID: testOUID1, ProjectID: strings.Repeat("p", projectscope.MaxProjectIDLength+1)})
 
 			require.NotNil(suite.T(), err)
 			require.Equal(suite.T(), ErrorInvalidProject.Code, err.Code)

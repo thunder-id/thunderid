@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"unicode/utf8"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
@@ -31,9 +30,6 @@ const loggerComponentName = "LayoutMgtService"
 
 // projectIDQueryParam is the query parameter that lists the layouts of one project.
 const projectIDQueryParam = "projectId"
-
-// maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
-const maxProjectIDLength = 36
 
 // LayoutMgtServiceInterface defines the interface for the layout management service.
 type LayoutMgtServiceInterface interface {
@@ -568,7 +564,7 @@ func (ls *layoutMgtService) GetLayoutUsages(
 // ID as given so that imported configuration retains it.
 func (ls *layoutMgtService) validateProject(ctx context.Context, projectID string) *tidcommon.ServiceError {
 	// The column holds 36 characters, so a longer ID is refused on every deployment, checked or not.
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if ls.projectChecker == nil {

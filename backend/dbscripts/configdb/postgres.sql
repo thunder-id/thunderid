@@ -561,7 +561,12 @@ CREATE TABLE "CONFIGURATION_VERSION" (
     RESOURCES TEXT NOT NULL,
     VARIABLES TEXT,
     NOTE TEXT,
+    -- Kept only for upgrades from earlier releases, which marked the current version with it. It is
+    -- unused: the latest version is the one with the highest SEQ.
     IS_CURRENT CHAR(1) NOT NULL DEFAULT '0',
+    -- Set on a version captured from a selection, which holds only the resources it names. Such a
+    -- version is never the one auto apply or "latest" deploys.
+    IS_PARTIAL BOOLEAN NOT NULL DEFAULT FALSE,
     CREATED_AT TIMESTAMPTZ DEFAULT NOW(),
     CREATED_BY VARCHAR(255),
     UNIQUE (DEPLOYMENT_ID, SEQ)

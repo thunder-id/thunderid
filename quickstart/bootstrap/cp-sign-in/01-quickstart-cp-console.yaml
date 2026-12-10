@@ -1,19 +1,15 @@
-# The Data Plane's own admin app (Users, Agents, Groups, Roles), as an application of its own rather than a
-# second user of the CONSOLE one. The Control Plane's console is the CONSOLE application; this
-# one, with its own client ID and redirect URI, is what shows up as "Admin Console" on the Control
-# Plane once it is synced there, instead of a second, confusing "Console".
-#
-# Layered onto the Data Plane and the Control Plane alike, with the same fixed ID, so that the
-# Control Plane's copy replaces the Data Plane's own on sync rather than adding a duplicate.
-# ADMIN_CONSOLE_URL is the Data Plane's console URL, exported by quickstart/setup.sh (and by
-# build.sh's dev run). Named to sort after 01-default-resources.yaml, whose flows it references.
+# Quickstart-only: the Control Plane console's OAuth2 client on the Data Plane, which signs
+# operators into that console. quickstart/setup.sh writes it with the managed import, with the
+# Control Plane resource server and administrator role beside it, so it is read only there and a
+# version never carries it. CP_CONSOLE_URL is the Control Plane's console URL, sent by setup.sh as
+# an import variable.
 resource_type: application
-id: 01900000-0000-7000-8000-0000000000f1
-name: Admin Console
-description: Admin console of the Data Plane
+id: 01900000-0000-7000-8000-0000000000f2
+name: Control Plane Console
+description: Sign-in client of the Control Plane console
 type: browser
 ouId: 01900000-0000-7000-8000-000000000001
-url: "{{ .ADMIN_CONSOLE_URL }}"
+url: "{{ .CP_CONSOLE_URL }}"
 logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=cube,colors=0"
 authFlowId: 01900000-0000-7000-8000-000000000068
 registrationFlowId: 01900000-0000-7000-8000-000000000069
@@ -26,11 +22,11 @@ allowedUserTypes:
 inboundAuthConfig:
   - type: oauth2
     config:
-      clientId: ADMIN_CONSOLE
+      clientId: CP_CONSOLE
       redirectUris:
-        - "{{ .ADMIN_CONSOLE_URL }}"
+        - "{{ .CP_CONSOLE_URL }}"
       postLogoutRedirectUris:
-        - "{{ .ADMIN_CONSOLE_URL }}"
+        - "{{ .CP_CONSOLE_URL }}"
       grantTypes:
         - authorization_code
         - refresh_token

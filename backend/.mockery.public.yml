@@ -811,6 +811,15 @@ packages:
           pkgname: permissionprovidermock
           filename: "{{.InterfaceName}}_mock.go"
 
+  github.com/thunder-id/thunderid/internal/gateway:
+    config:
+      dir: tests/mocks/gatewaymock
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: gatewaymock
+      filename: "{{.InterfaceName}}_mock.go"
+    interfaces:
+      ServiceInterface:
+
   github.com/thunder-id/thunderid/internal/sharing:
     config:
       dir: tests/mocks/sharingmock
