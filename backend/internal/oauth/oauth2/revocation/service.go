@@ -384,7 +384,7 @@ func isSupportedCriterionType(criterionType CriterionType) bool {
 		CriterionTypeGroup, CriterionTypeConsent, CriterionTypeCredentialVersion,
 		CriterionTypeEntityScope, CriterionTypeEntityScopeSubtree, CriterionTypeScope,
 		CriterionTypeSubjectOU, CriterionTypeApplicationKeyOU, CriterionTypeEntityScopeOU,
-		CriterionTypeEntityScopeSubtreeOU:
+		CriterionTypeEntityScopeSubtreeOU, CriterionTypeAudienceOU:
 		return true
 	default:
 		return false

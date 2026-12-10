@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -112,8 +113,8 @@ func (s *AccessChangeValidatorTestSuite) TestMetaDeclaresEveryModeAndNoDefault()
 	s.Empty(meta.DefaultMode)
 	s.Equal([]string{
 		ExecutorModeActionDeletion, ExecutorModeGroupDeletion, ExecutorModeGroupMembershipRemoval,
-		ExecutorModeMandateRemoval, ExecutorModeRoleAssignmentRemoval, ExecutorModeRoleDeletion,
-		ExecutorModeRolePermissionRemoval, ExecutorModeRoleUnshare,
+		ExecutorModeMandateRemoval, ExecutorModeResourceServerUnshare, ExecutorModeRoleAssignmentRemoval,
+		ExecutorModeRoleDeletion, ExecutorModeRolePermissionRemoval, ExecutorModeRoleUnshare,
 	}, meta.SupportedModes)
 	s.Equal([]providers.FlowType{providers.FlowTypeAdministration, providers.FlowTypeSystem}, meta.SupportedFlowTypes)
 }
@@ -139,6 +140,7 @@ func (s *AccessChangeValidatorTestSuite) TestHasRequiredInputsPerMode() {
 		ExecutorModeGroupMembershipRemoval: {revocationInputGroup, revocationInputMember},
 		ExecutorModeActionDeletion:         {revocationInputResourceServer, revocationInputAction},
 		ExecutorModeRoleUnshare:            {revocationInputRole, revocationInputOU},
+		ExecutorModeResourceServerUnshare:  {revocationInputResourceServer, revocationInputOUs},
 		ExecutorModeMandateRemoval: {
 			revocationInputRole, revocationInputAssignee, revocationInputAssignmentOU},
 	}
@@ -716,6 +718,77 @@ func (s *AccessChangeValidatorTestSuite) TestRoleUnshare_WithoutARoleServiceIsAn
 	_, err := newAccessChangeValidator(s.factory, nil, s.assignments, s.resources).Execute(roleUnshareContext())
 
 	s.ErrorContains(err, "role service is not configured")
+}
+
+// testOtherUnsharedOUID is a second organization unit the resource server unshare tests take the server from.
+const testOtherUnsharedOUID = "ou-b"
+
+// resourceServerUnshareContext is a system flow's node unsharing resource server testRSID from the units it lists.
+func resourceServerUnshareContext(ouIDs string) *providers.NodeContext {
+	ctx := administrationNodeContext(ExecutorModeResourceServerUnshare,
+		map[string]string{revocationInputResourceServer: testRSID, revocationInputOUs: ouIDs})
+	ctx.FlowType = providers.FlowTypeSystem
+	return ctx
+}
+
+// Every unit losing a resource server loses every token issued there for it, whoever holds it, in one run.
+func (s *AccessChangeValidatorTestSuite) TestResourceServerUnshare_RevokesTheAudienceWithinEachUnit() {
+	s.resources.EXPECT().GetUnshareRevocationTarget(mock.Anything, testRSID).Return(
+		&revocation.AccessRevocationTarget{Audiences: []string{testCaliforniaAud}}, nil)
+
+	resp, err := s.validator().Execute(resourceServerUnshareContext(
+		`["` + testUnsharedOUID + `","` + testOtherUnsharedOUID + `"]`))
+
+	s.Require().NoError(err)
+	plan := s.planFrom(resp)
+	s.Equal(revocation.ReasonResourceUnshared, plan.Reason)
+	s.Equal(testRSID, plan.TargetID)
+	s.Empty(plan.OUID)
+	s.False(plan.NothingToRevoke)
+	s.Equal(slices.Concat(revocation.OUAudienceCriteria(testUnsharedOUID, []string{testCaliforniaAud}),
+		revocation.OUAudienceCriteria(testOtherUnsharedOUID, []string{testCaliforniaAud})), plan.Criteria)
+	s.Len(plan.Criteria, 2)
+}
+
+func (s *AccessChangeValidatorTestSuite) TestResourceServerUnshare_WithMalformedUnitsIsAnError() {
+	for name, ouIDs := range map[string]string{"not json": "ou-a", "empty": "[]", "empty unit": `[""]`} {
+		s.Run(name, func() {
+			s.resources.EXPECT().GetUnshareRevocationTarget(mock.Anything, testRSID).Return(
+				&revocation.AccessRevocationTarget{Audiences: []string{testCaliforniaAud}}, nil).Once()
+
+			_, err := s.validator().Execute(resourceServerUnshareContext(ouIDs))
+
+			s.Error(err)
+		})
+	}
+}
+
+func (s *AccessChangeValidatorTestSuite) TestResourceServerUnshare_WithNoAudienceRevokesNothing() {
+	s.resources.EXPECT().GetUnshareRevocationTarget(mock.Anything, testRSID).Return(
+		&revocation.AccessRevocationTarget{}, nil)
+
+	resp, err := s.validator().Execute(resourceServerUnshareContext(`["ou-a"]`))
+
+	s.Require().NoError(err)
+	s.True(s.planFrom(resp).NothingToRevoke)
+}
+
+func (s *AccessChangeValidatorTestSuite) TestResourceServerUnshare_RefusalIsReported() {
+	refusal := tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "RES-1003"}
+	s.resources.EXPECT().GetUnshareRevocationTarget(mock.Anything, testRSID).Return(nil, &refusal)
+
+	resp, err := s.validator().Execute(resourceServerUnshareContext(`["ou-a"]`))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Equal(&refusal, resp.Error)
+}
+
+func (s *AccessChangeValidatorTestSuite) TestResourceServerUnshare_WithoutAResourceServiceIsAnError() {
+	_, err := newAccessChangeValidator(s.factory, s.roles, s.assignments, nil).Execute(
+		resourceServerUnshareContext(`["ou-a"]`))
+
+	s.ErrorContains(err, "resource service is not configured")
 }
 
 // mandateRemovalContext is a system flow's node revoking role testRoleID from testAssigneeID in testUnsharedOUID.

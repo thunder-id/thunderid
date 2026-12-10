@@ -32,11 +32,19 @@ var (
 	_ sharing.FieldDelimiterResolver = (*resourceServerSharingDeclaration)(nil)
 	_ sharing.PolicyWriteHooks       = (*resourceServerSharingDeclaration)(nil)
 	_ sharing.OverlayCleaner         = (*resourceServerSharingDeclaration)(nil)
+	_ sharing.UnshareRevoker         = (*resourceServerSharingDeclaration)(nil)
 )
 
 // newResourceServerSharingDeclaration returns the declaration registered with the sharing framework.
 func newResourceServerSharingDeclaration(service *resourceService) *resourceServerSharingDeclaration {
 	return &resourceServerSharingDeclaration{service: service}
+}
+
+// UnshareRevocationFlow revokes, in every unit that loses the resource server, every token issued there for it,
+// whoever holds it. It runs once for all the units, since each takes one entry.
+func (d *resourceServerSharingDeclaration) UnshareRevocationFlow() sharing.UnshareFlow {
+	return sharing.UnshareFlow{Handle: systemFlowResourceServerUnsharePre, ResourceInput: systemFlowInputResourceServer,
+		EveryUnit: true}
 }
 
 // ResourceType identifies resource servers to the sharing framework.

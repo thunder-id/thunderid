@@ -73,6 +73,10 @@ func (e *enforcer) isOUScopedRevoked(identity security.RevocationIdentity) bool 
 			if e.cache.isEntityScopeSubtreeOURevoked(criterion.Value, identity.EstablishedAt) {
 				return true
 			}
+		case revocation.CriterionTypeAudienceOU:
+			if e.cache.isAudienceOURevoked(criterion.Value, identity.EstablishedAt) {
+				return true
+			}
 		}
 	}
 	return false

@@ -1879,6 +1879,19 @@ var (
 			DefaultValue: "Add a trusted issuer certificate to the presentation definition to sign users in with it",
 		},
 	}
+	// errResourceServerUnshareNotAllowed is returned when a resource server unshare cannot be planned.
+	errResourceServerUnshareNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed",
+			DefaultValue: "Resource server unshare not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed_description",
+			DefaultValue: "The tokens the organization units lose with the resource server could not be found",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

@@ -43,4 +43,6 @@ type revokedSnapshot struct {
 	EntityScopeOUs []revokedEntry
 	// EntityScopeSubtreeOUs holds per-principal subtree rules frozen within one organization unit.
 	EntityScopeSubtreeOUs []revokedEntry
+	// AudienceOUs holds resource server audiences revoked within one organization unit, keyed by digest.
+	AudienceOUs []revokedEntry
 }

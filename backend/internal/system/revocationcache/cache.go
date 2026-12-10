@@ -27,6 +27,7 @@ type revokedCache struct {
 	appKeyOUs             map[string]revokedEntry
 	entityScopeOUs        map[string]revokedEntry
 	entityScopeSubtreeOUs map[string]revokedEntry
+	audienceOUs           map[string]revokedEntry
 }
 
 // newRevokedCache creates an empty cache. It holds nothing until the first snapshot is loaded.
@@ -43,6 +44,7 @@ func newRevokedCache() *revokedCache {
 		appKeyOUs:             make(map[string]revokedEntry),
 		entityScopeOUs:        make(map[string]revokedEntry),
 		entityScopeSubtreeOUs: make(map[string]revokedEntry),
+		audienceOUs:           make(map[string]revokedEntry),
 	}
 }
 
@@ -60,6 +62,7 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	appKeyOUs := indexEntriesByValue(snapshot.AppKeyOUs)
 	entityScopeOUs := indexEntriesByValue(snapshot.EntityScopeOUs)
 	entityScopeSubtreeOUs := indexEntriesByValue(snapshot.EntityScopeSubtreeOUs)
+	audienceOUs := indexEntriesByValue(snapshot.AudienceOUs)
 	c.mu.Lock()
 	c.tokens = tokens
 	c.families = families
@@ -72,6 +75,7 @@ func (c *revokedCache) replace(snapshot revokedSnapshot) {
 	c.appKeyOUs = appKeyOUs
 	c.entityScopeOUs = entityScopeOUs
 	c.entityScopeSubtreeOUs = entityScopeSubtreeOUs
+	c.audienceOUs = audienceOUs
 	c.mu.Unlock()
 }
 
@@ -128,6 +132,15 @@ func (c *revokedCache) isAppKeyOURevoked(digest string, establishedAt time.Time)
 func (c *revokedCache) isEntityScopeOURevoked(digest string, establishedAt time.Time) bool {
 	c.mu.RLock()
 	entry, ok := c.entityScopeOUs[digest]
+	c.mu.RUnlock()
+	return matchesEntry(entry, ok, establishedAt)
+}
+
+// isAudienceOURevoked reports whether every token for the audience is revoked within one organization unit,
+// honoring the cutoff.
+func (c *revokedCache) isAudienceOURevoked(digest string, establishedAt time.Time) bool {
+	c.mu.RLock()
+	entry, ok := c.audienceOUs[digest]
 	c.mu.RUnlock()
 	return matchesEntry(entry, ok, establishedAt)
 }

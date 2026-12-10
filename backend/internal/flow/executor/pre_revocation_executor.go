@@ -149,12 +149,9 @@ func (e *preRevocationExecutor) planForClient(ctx *providers.NodeContext, entity
 // OAuth client there when it has one. The client is read once for every unit.
 func (e *preRevocationExecutor) planInOUs(ctx *providers.NodeContext, entityID string, plan *revocationPlan) error {
 	encoded, _ := ctx.ConsumeInput(revocationInputOUs)
-	var ouIDs []string
-	if err := json.Unmarshal([]byte(encoded), &ouIDs); err != nil {
-		return fmt.Errorf("failed to decode the organization units: %w", err)
-	}
-	if len(ouIDs) == 0 || slices.Contains(ouIDs, "") {
-		return fmt.Errorf("organization units are required")
+	ouIDs, err := decodeOUIDs(encoded)
+	if err != nil {
+		return err
 	}
 	if e.actors == nil {
 		return fmt.Errorf("actor provider is not configured")

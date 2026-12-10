@@ -25,5 +25,6 @@ var querySnapshotRevokedTokenFamilies = dbmodel.DBQuery{
 var querySnapshotBoundedCriteria = dbmodel.DBQuery{
 	ID: "RVC-SRC-03",
 	Query: `SELECT CRITERION_TYPE, CRITERION_VALUE, REASON, REVOKED_AT, EXPIRY_TIME FROM "REVOCATION_CRITERIA" ` +
-		`WHERE CRITERION_TYPE IN ($1, $2, $3, $4, $5, $6, $7, $8, $9) AND EXPIRY_TIME > $10 AND DEPLOYMENT_ID = $11`,
+		`WHERE CRITERION_TYPE IN ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) AND EXPIRY_TIME > $11 ` +
+		`AND DEPLOYMENT_ID = $12`,
 }

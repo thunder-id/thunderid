@@ -71,6 +71,9 @@ const (
 	// CriterionTypeEntityScopeSubtreeOU revokes a frozen permission subtree for one principal within one
 	// organization unit.
 	CriterionTypeEntityScopeSubtreeOU CriterionType = "entity.scope.subtree.ou"
+	// CriterionTypeAudienceOU names every token issued within one organization unit for one resource server
+	// audience, whoever holds it.
+	CriterionTypeAudienceOU CriterionType = "audience.ou"
 	// CriterionTypeCredentialVersion names the credential-version dimension. The value is a version
 	// marker, not a credential.
 	CriterionTypeCredentialVersion CriterionType = "credential.version" // #nosec G101 -- dimension name, not a secret
@@ -151,6 +154,8 @@ type AccessRevocationTarget struct {
 	// EntityIDs are the principals losing the scopes, with groups expanded to their members.
 	EntityIDs []string
 	Scopes    []AudienceScope
+	// Audiences are the resource server audiences every token for which is revoked, whoever holds it.
+	Audiences []string
 	// AssigneeType is the public type of the principal leaving a role or group, when the change names one.
 	AssigneeType string
 }

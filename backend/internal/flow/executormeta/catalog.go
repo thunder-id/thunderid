@@ -247,6 +247,7 @@ var catalog = map[string]providers.ExecutorMeta{
 			ExecutorModeGroupDeletion,
 			ExecutorModeGroupMembershipRemoval,
 			ExecutorModeMandateRemoval,
+			ExecutorModeResourceServerUnshare,
 			ExecutorModeRoleAssignmentRemoval,
 			ExecutorModeRoleDeletion,
 			ExecutorModeRolePermissionRemoval,
