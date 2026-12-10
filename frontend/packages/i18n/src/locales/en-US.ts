@@ -4048,6 +4048,8 @@ const translations = {
       'This application does not receive tokens for itself, so there is nothing to configure here.',
     'edit.token.userLock.message':
       'This application does not receive tokens for signed-in users, so there is nothing to configure here.',
+    'edit.token.user.tokenExchangeAttributes.note':
+      'Token exchange keeps only the selected attributes that the incoming token already carries.',
     'edit.token.client.attributes.title': 'Access token attributes',
     'edit.token.client.attributes.description':
       'Extra attributes to add to the access token this application receives for itself.',

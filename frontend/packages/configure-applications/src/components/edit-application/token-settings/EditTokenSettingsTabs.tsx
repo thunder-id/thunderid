@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {Alert} from '@wso2/oxygen-ui';
+import {Alert, Typography} from '@wso2/oxygen-ui';
 import {Lock} from '@wso2/oxygen-ui-icons-react';
 import {useEffect, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -9,7 +9,7 @@ import ClientAccessTokenSection from './ClientAccessTokenSection';
 import EditTokenSettings from './EditTokenSettings';
 import TokenConstants from '../../../constants/token-constants';
 import type {Application} from '../../../models/application';
-import type {OAuth2Config} from '../../../models/oauth';
+import {OAuth2GrantTypes, type OAuth2Config} from '../../../models/oauth';
 import {hasClientAccess, hasUserAccess, isOAuthTokenMode} from '../../../utils/oauth2Rules';
 import TokenAudienceSelector, {type TokenAudienceOption} from '../../common/TokenAudienceSelector';
 
@@ -51,7 +51,13 @@ export default function EditTokenSettingsTabs({
   const grantTypes = oauth2Config?.grantTypes;
   const isOAuthMode = isOAuthTokenMode(oauth2Config);
   const clientUnlocked = hasClientAccess(grantTypes);
-  const userUnlocked = !isOAuthMode || hasUserAccess(grantTypes);
+  const hasSignInGrant = hasUserAccess(grantTypes);
+  const hasTokenExchange = (grantTypes ?? []).includes(OAuth2GrantTypes.TOKEN_EXCHANGE);
+  const userUnlocked = !isOAuthMode || hasSignInGrant || hasTokenExchange;
+  const isAccessTokenOnly = isOAuthMode && !hasSignInGrant;
+  const isTokenExchangeOnly = isAccessTokenOnly && hasTokenExchange;
+  const allowedUserTypes = editedApp.allowedUserTypes ?? application.allowedUserTypes ?? [];
+  const listsAllUserTypes = isTokenExchangeOnly && allowedUserTypes.length === 0;
 
   // Opens on the first audience that has settings to show, so an application whose Application
   // audience does not apply is not greeted by a notice. Both remain selectable afterwards.
@@ -156,6 +162,18 @@ export default function EditTokenSettingsTabs({
           sectionResetKey={sectionResetKey}
           onFieldChange={onFieldChange}
           onValidationChange={setUserTabHasError}
+          accessTokenOnly={isAccessTokenOnly}
+          accessTokenNote={
+            isTokenExchangeOnly ? (
+              <Typography variant="body2">
+                {t(
+                  'applications:edit.token.user.tokenExchangeAttributes.note',
+                  'Token exchange keeps only the selected attributes that the incoming token already carries.',
+                )}
+              </Typography>
+            ) : undefined
+          }
+          userAttributeSource={listsAllUserTypes ? 'allUserTypes' : 'allowedUserTypes'}
         />
       )}
     </TokenAudienceSelector>
