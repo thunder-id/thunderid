@@ -1182,6 +1182,12 @@ func (s *DispatcherTestSuite) TestASignOutGoesAheadOfABulkJobWaitingForAPermit()
 	case <-time.After(5 * time.Second):
 		s.FailNow("the first bulk delivery never started")
 	}
+	// The sign-out waits for the second job to be back in the backlog, so that job can't take the permit freed next.
+	s.Require().Eventually(func() bool {
+		s.d.backlogMu.Lock()
+		defer s.d.backlogMu.Unlock()
+		return len(s.d.backlog) == 1 && s.d.backlog[0].jobs[0].appID == "app-bulk-2"
+	}, 5*time.Second, time.Millisecond, "the worker puts the second bulk job back in the backlog")
 
 	s.d.OnEvent(context.Background(), terminated("app-first"))
 	free()

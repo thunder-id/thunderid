@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	serviceerror "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -69,7 +70,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_Success() {
 	})).Return(nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 }
@@ -89,9 +90,108 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RevokesTokenFamily() {
 	})).Return(nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// testAppID is the revoking client's application, and testActor the client as the actor of the session's audit
+// events.
+const testAppID = "app-1"
+
+var testActor = audit.Actor{Type: audit.ActorTypeApplication, ID: testAppID}
+
+// expectTokenRevoked sets up the revocation of a token of the test client that carries tfid-77, and returns it.
+func (s *RevocationServiceTestSuite) expectTokenRevoked() string {
+	token := buildToken(map[string]interface{}{
+		"jti": "jti-fam", "client_id": testClientID, "tfid": "tfid-77",
+		"exp": float64(time.Now().Add(time.Hour).Unix()),
+	})
+	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
+	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
+	s.obsMock.On("IsEnabled").Return(false)
+	return token
+}
+
+// expectFamilyRevoked sets up the revocation of that token and of its family, tfid-77, and returns the token.
+func (s *RevocationServiceTestSuite) expectFamilyRevoked() string {
+	token := s.expectTokenRevoked()
+	s.storeMock.On("insertCriterion", mock.Anything, mock.MatchedBy(func(c revocationCriterion) bool {
+		return c.Type == CriterionTypeTokenFamily && c.Value == "tfid-77" &&
+			c.Reason == RevocationReasonExplicitTokenFamily
+	})).Return(nil).Once()
+	return token
+}
+
+// Revoking a token family takes the revoking application's participant out of its session, with the client as the
+// actor.
+func (s *RevocationServiceTestSuite) TestRevokeToken_RemovesTheRevokingApplicationsParticipant() {
+	token := s.expectFamilyRevoked()
+	sessions := newParticipantRemoverMock(s.T())
+	sessions.EXPECT().RemoveParticipant(mock.Anything, "tfid-77", "app-1",
+		audit.Actor{Type: audit.ActorTypeApplication, ID: "app-1"}).Return(nil).Once()
+	s.Require().NoError(SetParticipantRemover(s.service, sessions))
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// The token is revoked whether or not its participant can be removed, so a failed removal still succeeds.
+func (s *RevocationServiceTestSuite) TestRevokeToken_AFailedParticipantRemovalStillSucceeds() {
+	token := s.expectFamilyRevoked()
+	sessions := newParticipantRemoverMock(s.T())
+	sessions.EXPECT().RemoveParticipant(mock.Anything, "tfid-77", "app-1", mock.Anything).
+		Return(errors.New("db down")).Once()
+	s.Require().NoError(SetParticipantRemover(s.service, sessions))
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// Without a session service, nothing tracks the participant to remove.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutSessionsRemovesNoParticipant() {
+	token := s.expectFamilyRevoked()
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// Without the revoking client's application there is no participant to remove.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutAnApplicationRemovesNoParticipant() {
+	token := s.expectFamilyRevoked()
+	// No expectation is set, so a removal fails the case.
+	s.Require().NoError(SetParticipantRemover(s.service, newParticipantRemoverMock(s.T())))
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, "", testActor)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+}
+
+// With family revocation off, a revocation revokes only its token, so it leaves the participant in its session.
+func (s *RevocationServiceTestSuite) TestRevokeToken_WithoutFamilyRevocationRemovesNoParticipant() {
+	s.service = newRevocationService(s.jwtServiceMock, s.storeMock, time.Hour, 0, false, true, s.obsMock,
+		testMaxEntriesPerChange)
+	token := s.expectTokenRevoked()
+	s.Require().NoError(SetParticipantRemover(s.service, newParticipantRemoverMock(s.T())))
+
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
+
+	s.NoError(err)
+	s.Equal(RevokeOutcomeRevoked, revokeOutcome)
+	s.storeMock.AssertNotCalled(s.T(), "insertCriterion", mock.Anything, mock.Anything)
+}
+
+func (s *RevocationServiceTestSuite) TestSetParticipantRemover_RejectsAnotherService() {
+	err := SetParticipantRemover(NewRevocationServiceInterfaceMock(s.T()), newParticipantRemoverMock(s.T()))
+
+	s.ErrorContains(err, "does not support participant remover injection")
 }
 
 func (s *RevocationServiceTestSuite) TestRevokeToken_PublishesAuditEvent() {
@@ -101,7 +201,8 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_PublishesAuditEvent() {
 	s.obsMock.On("IsEnabled").Return(true)
 	s.obsMock.On("PublishEvent", mock.Anything, mock.Anything).Return()
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "refresh_token", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "refresh_token", testClientID, testAppID,
+		testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 }
@@ -112,7 +213,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_InvalidSignatureIsNoOp() {
 		Type: serviceerror.ServerErrorType, Code: "INVALID_SIGNATURE",
 	})
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedToken", mock.Anything, mock.Anything)
@@ -128,7 +229,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiredTokenStillRevocable(
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 }
@@ -137,7 +238,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_NotOwnedByClient() {
 	token := buildToken(map[string]interface{}{"jti": "jti-123", "client_id": "another-client"})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeNotOwned, revokeOutcome)
 	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedToken", mock.Anything, mock.Anything)
@@ -149,7 +250,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RefreshTokenNotOwnedByClien
 	token := buildToken(map[string]interface{}{"jti": "rt-jti", "sub": "another-client"})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeNotOwned, revokeOutcome)
 	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedToken", mock.Anything, mock.Anything)
@@ -162,7 +263,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_RefreshTokenOwnedBySubjectS
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(nil)
 	s.obsMock.On("IsEnabled").Return(false)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 }
@@ -171,7 +272,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_NoJtiIsNoOp() {
 	token := buildToken(map[string]interface{}{"client_id": testClientID})
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 	s.storeMock.AssertNotCalled(s.T(), "InsertRevokedToken", mock.Anything, mock.Anything)
@@ -182,7 +283,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_StoreErrorReturnsError() {
 	s.jwtServiceMock.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
 	s.storeMock.On("InsertRevokedToken", mock.Anything, mock.Anything).Return(errors.New("db error"))
 
-	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := s.service.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 	assert.Error(s.T(), err)
 	assert.Equal(s.T(), RevokeOutcomeRevoked, revokeOutcome)
 	assert.Contains(s.T(), err.Error(), "failed to record token revocation")
@@ -694,7 +795,7 @@ func (s *RevocationServiceTestSuite) TestRevokeToken_ExpiryAddsTheLeeway() {
 
 	revoker := newRevocationService(s.jwtServiceMock, s.storeMock, time.Hour, leeway, false, true, s.obsMock,
 		testMaxEntriesPerChange)
-	revokeOutcome, err := revoker.RevokeToken(context.Background(), token, "", testClientID)
+	revokeOutcome, err := revoker.RevokeToken(context.Background(), token, "", testClientID, testAppID, testActor)
 
 	s.NoError(err)
 	s.Equal(RevokeOutcomeRevoked, revokeOutcome)

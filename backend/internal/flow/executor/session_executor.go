@@ -219,6 +219,12 @@ func (e *sessionExecutor) saveCheckpoint(ctx *providers.NodeContext, execResp *p
 		execResp.RuntimeData[common.RuntimeKeySSOSessionID] = ""
 		return nil
 	}
+	// The session ended before this join: drop its id and the family carried from it, which its end may have revoked.
+	if result.Ended {
+		execResp.RuntimeData[common.RuntimeKeySSOSessionID] = ""
+		execResp.RuntimeData[common.RuntimeKeyTokenFamilyID] = tokenFamilyID
+		return nil
+	}
 
 	// The grant carries the participant's family, shared by the application's grants in this session.
 	if result.TokenFamilyID != "" {

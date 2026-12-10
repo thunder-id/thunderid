@@ -91,6 +91,15 @@ type sessionStore interface {
 	// DeleteParticipant removes one application's participation in one session under one organization unit, and
 	// returns the participants it removed.
 	DeleteParticipant(ctx context.Context, sessionID, appID, ouID string) ([]Participant, error)
+	// DeleteParticipantByTokenFamily removes the session's participant while it holds the token family, and returns
+	// the participants it removed.
+	DeleteParticipantByTokenFamily(ctx context.Context, sessionID, tokenFamilyID string) ([]Participant, error)
+	// GetParticipantByTokenFamily returns the participant that holds the token family, in a session of any subject,
+	// or nil when none does.
+	GetParticipantByTokenFamily(ctx context.Context, tokenFamilyID string) (*Participant, error)
+	// LockSession locks the session row for the rest of the transaction ctx carries and returns the session, or nil
+	// when it is gone, so a termination can't delete the session while a participant is written to it.
+	LockSession(ctx context.Context, sessionID string) (*Session, error)
 	// LockSessionForDelete locks the session row against every other writer for the rest of the transaction ctx
 	// carries, and returns the session, or nil when it is gone.
 	LockSessionForDelete(ctx context.Context, sessionID string) (*Session, error)

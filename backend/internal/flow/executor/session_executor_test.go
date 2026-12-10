@@ -864,6 +864,30 @@ func (suite *SessionExecutorTestSuite) TestFreshSave_SkippedClearsCarriedSession
 	suite.Empty(published)
 }
 
+// TestFreshSave_EndedSessionDropsItsIDAndFamily covers a save into a session that ended after an earlier node joined
+// it: the grant takes this join's family and no session id.
+func (suite *SessionExecutorTestSuite) TestFreshSave_EndedSessionDropsItsIDAndFamily() {
+	sso := sessionmock.NewServiceMock(suite.T())
+	var in session.SaveCheckpointInput
+	sso.EXPECT().SaveCheckpoint(mock.Anything, mock.Anything).
+		Run(func(_ context.Context, saveIn session.SaveCheckpointInput) { in = saveIn }).
+		Return(session.SaveCheckpointResult{Ended: true}, nil)
+	exec := suite.newExecutor(sso, suite.saveAuthnMock())
+	ctx := freshCtx()
+	ctx.RuntimeData[common.RuntimeKeySSOSessionID] = "sess-ended"
+	ctx.RuntimeData[common.RuntimeKeyTokenFamilyID] = "tfid-earlier"
+
+	resp, err := exec.Execute(ctx)
+	suite.Require().NoError(err)
+
+	sessionID, present := resp.RuntimeData[common.RuntimeKeySSOSessionID]
+	suite.True(present, "the key must be republished so the merge overwrites the carried value")
+	suite.Empty(sessionID)
+	suite.NotEmpty(in.TokenFamilyID)
+	suite.Equal(in.TokenFamilyID, resp.RuntimeData[common.RuntimeKeyTokenFamilyID],
+		"the grant takes the family this join offered")
+}
+
 // TestFreshSave_TokenFamily covers the family each join offers and the one its grant carries.
 func (suite *SessionExecutorTestSuite) TestFreshSave_TokenFamily() {
 	held := session.SaveCheckpointResult{Handle: "handle-abc", TokenFamilyID: "tfid-held"}
