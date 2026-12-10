@@ -634,7 +634,9 @@ func listenerPIDs(port int) ([]int, error) {
 		out, err = exec.Command("cmd", "/c",
 			fmt.Sprintf("netstat -aon | findstr LISTENING | findstr :%d", port)).Output()
 	} else {
-		out, err = exec.Command("lsof", "-ti", fmt.Sprintf("tcp:%d", port)).Output()
+		// Without -sTCP:LISTEN, lsof also reports every process with a connection to the
+		// port, the CLI itself included, and the caller would signal those too.
+		out, err = exec.Command("lsof", "-ti", fmt.Sprintf("tcp:%d", port), "-sTCP:LISTEN").Output()
 	}
 	if err != nil {
 		// Both tools exit non-zero when nothing matches, which is not a failure.
