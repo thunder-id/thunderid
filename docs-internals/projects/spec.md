@@ -1,7 +1,7 @@
 # Projects Specification
 
 - **Status:** Draft
-- **Version:** 0.3
+- **Version:** 0.4
 - **Related documents:** [Discussion #5862: Projects in ThunderID](https://github.com/thunder-id/thunderid/discussions/5862), [Issue #5861: Projects in ThunderID](https://github.com/thunder-id/thunderid/issues/5861), [#3310: Resource modeling first principles](https://github.com/thunder-id/thunderid/issues/3310), [#3346: Common resource architecture](https://github.com/thunder-id/thunderid/issues/3346), [#5511: Resource sharing](https://github.com/thunder-id/thunderid/issues/5511)
 
 ## Summary
@@ -284,7 +284,7 @@ The project screens are in the Control Plane Console (`console-cp`), mostly in t
 - **Project home** (`/project/{handle}`): the project's name, and cards that start onboarding an application, agent, API, or wallet in the project. The project's deployment pipeline is at `/project/{handle}/pipeline`.
 - **Organization home** (`/home`): applications and agents, whose create actions first ask for a project, how the Console deploys to gateways, and the list of projects.
 - **Delete confirmation:** a dialog that closes only when the deletion succeeds. A refusal, such as `PRJ-1013` for a project that still holds resources, is shown with the reason from the API response.
-- **Project-scoped pages:** each page reads the selected project's ID from `ProjectScopeProvider` in `@thunderid/contexts`, puts it in its query keys, and sends it on list and create requests. Without a project, a list shows every resource. The pages for applications, agents, flows, intents, organization units, notification templates, and verifiable credentials offer create only in a project. A role that belongs to another project opens the roles list instead of its edit page.
+- **Project-scoped pages:** each page reads the selected project's ID from `ProjectScopeProvider` in `@thunderid/contexts`, puts it in its query keys, and sends it on list and create requests. Without a project, a list shows every resource. The pages for applications, agents, flows, intents, organization units, notification templates, and verifiable credentials offer create only in a project. A role that belongs to another project opens the roles list instead of its edit page. In a flow's Provisioning step, the Assign group and Assign role pickers list the project's groups and roles and also those that belong to no project, since a project's flow can assign either.
 
 Export always selects every project, and the import and export summaries list them.
 
@@ -427,3 +427,4 @@ The mockups are in [Discussion #5862](https://github.com/thunder-id/thunderid/di
 | 0.1 | 2026-10-30 | Initial specification, recording the project management API (#6065), projects in export, import, and the bootstrap (#6141), and `projectId` on the application (#6189) and agent APIs. |
 | 0.2 | 2026-11-03 | `projectId` on the application (#6189) and agent (#6271) APIs is merged. Records the Console project switcher, projects page, create and delete, and project-scoped applications (#6253), adds `OU-1004` for a name conflict, states that only applications and agents take a `projectId` so far, and extends the root organization unit restriction to imports. |
 | 0.3 | 2026-11-30 | Records the implemented design: every project includes the system organization unit and resources store their `projectId` (#6348, #6374), replacing the root organization unit per project and the planned restriction on root organization units. Adds the resource levels, `projectId` on every project-scoped type, the project-required rule (#6676), project delete checks and the deletion check endpoint (#6751, #6901), audit events (#6560), gateway deploys scoped to a project, and the project-scoped Console URLs and pages. A project that holds resources directly is no longer out of scope. |
+| 0.4 | 2026-12-11 | In a project, a flow's Provisioning step pickers also list the groups and roles that belong to no project (#7329). |
