@@ -33,6 +33,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
+	"github.com/thunder-id/thunderid/internal/authn/selftotp"
 	"github.com/thunder-id/thunderid/internal/authn/totp"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
 	"github.com/thunder-id/thunderid/internal/authnprovider/federatedsync"
@@ -455,6 +456,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	if err != nil {
 		logger.Fatal(ctx, "Failed to initialize authn provider manager", log.Error(err))
 	}
+	selftotp.Initialize(mux, userService, totpService, authnProvider, governanceService)
 
 	// Initialize authentication services.
 	authAssertGen := authnAssert.Initialize()

@@ -893,6 +893,26 @@ func TestGetRequiredPermissionForAPI(t *testing.T) {
 			wantPerm: "",
 		},
 		{
+			name:   "GET /users/me/totp self-service",
+			method: http.MethodGet, path: "/users/me/totp", wantPerm: "",
+		},
+		{
+			name:     "POST /users/me/totp/register/start self-service",
+			method:   http.MethodPost,
+			path:     "/users/me/totp/register/start",
+			wantPerm: "",
+		},
+		{
+			name:     "POST /users/me/totp/register/finish self-service",
+			method:   http.MethodPost,
+			path:     "/users/me/totp/register/finish",
+			wantPerm: "",
+		},
+		{
+			name:   "DELETE /users/me/totp self-service",
+			method: http.MethodDelete, path: "/users/me/totp", wantPerm: "",
+		},
+		{
 			name:   "GET /users/me/agents self-service",
 			method: http.MethodGet, path: "/users/me/agents", wantPerm: "",
 		},
@@ -1410,6 +1430,8 @@ func TestRouteTableUsesCatalogPermissions(t *testing.T) {
 		"GET /users/me": true, "PUT /users/me": true, "GET /users/me/**": true, "PUT /users/me/**": true,
 		"DELETE /users/me/sessions": true, "DELETE /users/me/sessions/**": true,
 		"POST /users/me/update-credentials": true, "DELETE /users/me/agents/*": true,
+		"POST /users/me/totp/register/start": true, "POST /users/me/totp/register/finish": true,
+		"DELETE /users/me/totp":         true,
 		"POST /users/me/agents/suspend": true, "POST /users/me/agents/*/suspend": true,
 		"POST /users/me/agents/*/unsuspend":          true,
 		"POST /users/me/agents/*/update-credentials": true,

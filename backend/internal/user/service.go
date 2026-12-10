@@ -83,6 +83,10 @@ type UserServiceInterface interface {
 	// RemoveUserCredential removes one credential the user's type declares, so its value no longer
 	// authenticates, and returns the credential marker the removal wrote.
 	RemoveUserCredential(ctx context.Context, userID, credentialType string) (string, *tidcommon.ServiceError)
+	// RemoveUserSystemCredential removes the user's system-managed credential, such as an authenticator app,
+	// without signing the user out, and reports whether one was held.
+	RemoveUserSystemCredential(ctx context.Context, userID string, credentialType CredentialType) (
+		bool, *tidcommon.ServiceError)
 	// IsUserCredentialUnchangedSince reports whether no credential change was written to the user since the
 	// removal that returned marker.
 	IsUserCredentialUnchangedSince(ctx context.Context, userID, marker string) (bool, *tidcommon.ServiceError)
@@ -1491,6 +1495,48 @@ func (us *userService) removeUserCredential(ctx context.Context, userID, credent
 	us.logger.Debug(ctx, "Invalidated user credential", log.MaskedString(log.LoggerKeyUserID, userID),
 		log.String("credentialType", credentialType))
 	return marker, nil
+}
+
+// RemoveUserSystemCredential removes the user's system-managed credential, such as an authenticator app, after the
+// checks a credential change runs, and reports whether one was held. Unlike RemoveUserCredential it signs no one
+// out: removing an extra factor leaves the user's sessions and tokens working. A removal or a refused one is
+// audited; nothing is audited when no credential was held.
+func (us *userService) RemoveUserSystemCredential(ctx context.Context, userID string,
+	credentialType CredentialType) (bool, *tidcommon.ServiceError) {
+	removed, svcErr := us.removeUserSystemCredential(ctx, userID, credentialType)
+	if !removed && svcErr == nil {
+		return false, nil
+	}
+	target := audit.Ref{Type: audit.TargetTypeUser, ID: userID}
+	payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, svcErr).
+		WithDetails(map[string]string{audit.DetailCredentialType: credentialType.String()})
+	eventbus.TryPublish(ctx, us.bus, eventbus.NewEvent(ctx, audit.EventUserCredentialInvalidate).With(payload))
+	return removed, svcErr
+}
+
+// removeUserSystemCredential removes the user's system-managed credential without publishing its audit event.
+func (us *userService) removeUserSystemCredential(ctx context.Context, userID string,
+	credentialType CredentialType) (bool, *tidcommon.ServiceError) {
+	if !credentialType.IsSystemManaged() {
+		return false, &ErrorInvalidCredential
+	}
+	if _, svcErr := us.checkCredentialWrite(ctx, us.logger, userID); svcErr != nil {
+		return false, svcErr
+	}
+
+	removed, err := us.entityService.RemoveSystemCredential(ctx, userID, credentialType.String())
+	if err != nil {
+		if svcErr := mapEntityError(err); svcErr != nil {
+			return false, svcErr
+		}
+		return false, logErrorAndReturnServerError(ctx, us.logger, "Failed to remove the user's system credential",
+			err, log.MaskedString(log.LoggerKeyUserID, userID))
+	}
+	if removed {
+		us.logger.Debug(ctx, "Removed the user's system credential", log.MaskedString(log.LoggerKeyUserID, userID),
+			log.String("credentialType", credentialType.String()))
+	}
+	return removed, nil
 }
 
 // IsUserCredentialUnchangedSince reports whether no credential change was written to the user since the removal

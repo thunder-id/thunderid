@@ -69,7 +69,7 @@ type EntityServiceInterface interface {
 	UpdateSystemCredentials(ctx context.Context, entityID string,
 		plaintextUpdates json.RawMessage) error
 	// AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
-	// only when the entity holds no credential of that type and its credentials have not changed since
+	// only when the entity holds no credential of that type and its credentials have not changed or been removed since
 	// unchangedSince. It reports whether it stored it.
 	AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
 		storedEntries json.RawMessage, unchangedSince time.Time) (bool, error)
@@ -83,6 +83,9 @@ type EntityServiceInterface interface {
 	// RemoveCredential removes the stored values of one declared credential and returns the credential
 	// marker it wrote.
 	RemoveCredential(ctx context.Context, entityID, credentialType string) (string, error)
+	// RemoveSystemCredential removes a system-managed credential, such as an authenticator app, without signing
+	// the entity out, and reports whether one was held.
+	RemoveSystemCredential(ctx context.Context, entityID, credentialType string) (bool, error)
 	// SetValidUntil sets the reserved validUntil system attribute alone. Only the service that owns
 	// the entity type calls it, today the agent service, after authorizing and validating the change.
 	SetValidUntil(ctx context.Context, entityID string, validUntil string) error
@@ -569,7 +572,8 @@ func (s *entityService) UpdateEntity(
 			if err := s.store.UpdateCredentials(txCtx, entityID, mergedCreds); err != nil {
 				return err
 			}
-			if _, err := s.stampCredentialMarker(txCtx, entityID, entity.SystemAttributes); err != nil {
+			if _, err := s.stampCredentialMarker(txCtx, entityID, entity.SystemAttributes,
+				authnprovidercm.SystemAttrCredentialUpdatedAt); err != nil {
 				return err
 			}
 		}
@@ -686,7 +690,8 @@ func (s *entityService) UpdateAttributes(ctx context.Context, entityID string, a
 				return err
 			}
 			// Stamped over the system attributes this transaction wrote, so a cleared verification is kept.
-			_, err := s.stampCredentialMarker(txCtx, entityID, invalidated)
+			_, err := s.stampCredentialMarker(txCtx, entityID, invalidated,
+				authnprovidercm.SystemAttrCredentialUpdatedAt)
 			return err
 		}
 
@@ -1538,7 +1543,8 @@ func (s *entityService) writeCredentials(ctx context.Context, entityID string,
 		// Record the change so the refresh grant can reject tokens established before it. Every
 		// password change lands here, and the marker shares this transaction with the write. The blob
 		// is read under the entity's lock, since a cached copy could drop a concurrent link write.
-		_, err = s.stampCredentialMarker(txCtx, entityID, existingWithCreds.Entity.SystemAttributes)
+		_, err = s.stampCredentialMarker(txCtx, entityID, existingWithCreds.Entity.SystemAttributes,
+			authnprovidercm.SystemAttrCredentialUpdatedAt)
 		return err
 	})
 }
@@ -1609,7 +1615,8 @@ func (s *entityService) removeCredential(ctx context.Context, entityID, credenti
 		if err := s.store.UpdateCredentials(txCtx, entityID, remaining); err != nil {
 			return err
 		}
-		marker, err = s.stampCredentialMarker(txCtx, entityID, existing.Entity.SystemAttributes)
+		marker, err = s.stampCredentialMarker(txCtx, entityID, existing.Entity.SystemAttributes,
+			authnprovidercm.SystemAttrCredentialUpdatedAt)
 		return err
 	})
 	if err != nil {
@@ -1618,11 +1625,52 @@ func (s *entityService) removeCredential(ctx context.Context, entityID, credenti
 	return marker, nil
 }
 
-// stampCredentialMarker writes a new credential marker over systemAttributes, the system attributes the entity
+// RemoveSystemCredential removes the entity's system-managed credential of credentialType, such as an
+// authenticator app, keeping every other credential, and reports whether one was held. It stamps the system
+// credential removal marker under the entity lock, which AddSystemCredentialIfUnchanged checks, so what was started
+// before the removal cannot store a credential after it. The marker is stamped even when none is held, so a
+// removal also ends a setup that has not stored its credential yet. It runs no revocation flows and leaves the
+// credential marker, which the refresh grant checks, unchanged: removing an extra factor signs no one out.
+func (s *entityService) RemoveSystemCredential(ctx context.Context, entityID, credentialType string) (bool, error) {
+	removed := false
+	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		existing, err := s.store.LockEntityWithCredentials(txCtx, entityID)
+		if err != nil {
+			return err
+		}
+
+		creds := make(map[string]json.RawMessage)
+		if len(existing.SystemCredentials) > 0 {
+			if err := json.Unmarshal(existing.SystemCredentials, &creds); err != nil {
+				return fmt.Errorf("failed to unmarshal existing credentials: %w", err)
+			}
+		}
+		_, held := creds[credentialType]
+		if held {
+			delete(creds, credentialType)
+			remaining, err := json.Marshal(creds)
+			if err != nil {
+				return fmt.Errorf("failed to marshal remaining credentials: %w", err)
+			}
+			if err := s.store.UpdateSystemCredentials(txCtx, entityID, remaining); err != nil {
+				return err
+			}
+		}
+		if _, err := s.stampCredentialMarker(txCtx, entityID, existing.Entity.SystemAttributes,
+			authnprovidercm.SystemAttrSystemCredentialRemovedAt); err != nil {
+			return err
+		}
+		removed = held
+		return nil
+	})
+	return removed && err == nil, err
+}
+
+// stampCredentialMarker writes a new marker under key over systemAttributes, the system attributes the entity
 // holds under its lock, including any written earlier in the transaction, and returns it. The marker is always
 // later than the stored one, so no write repeats the marker a reset recorded.
 func (s *entityService) stampCredentialMarker(txCtx context.Context, entityID string,
-	systemAttributes json.RawMessage) (string, error) {
+	systemAttributes json.RawMessage, key string) (string, error) {
 	var attrs map[string]any
 	if len(systemAttributes) > 0 {
 		if err := json.Unmarshal(systemAttributes, &attrs); err != nil {
@@ -1630,13 +1678,13 @@ func (s *entityService) stampCredentialMarker(txCtx context.Context, entityID st
 		}
 	}
 	now := time.Now().UTC()
-	stored, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
+	stored, _ := attrs[key].(string)
 	if previous, err := time.Parse(time.RFC3339Nano, stored); err == nil && !now.After(previous) {
 		now = previous.Add(time.Nanosecond)
 	}
 	marker := now.Format(time.RFC3339Nano)
 
-	updated, err := withSystemAttribute(systemAttributes, authnprovidercm.SystemAttrCredentialUpdatedAt, marker)
+	updated, err := withSystemAttribute(systemAttributes, key, marker)
 	if err != nil {
 		return "", err
 	}
@@ -1882,10 +1930,10 @@ func (s *entityService) UpdateSystemCredentials(ctx context.Context, entityID st
 }
 
 // AddSystemCredentialIfUnchanged stores a system credential already in stored form, under the entity lock and
-// only when the entity holds no credential of that type and its credential marker is not later than
-// unchangedSince, so a credential change after the caller started, such as a removal, ends what it started. The
-// entries are written as given, without hashing, and the entity's other system credentials are kept unchanged.
-// It reports whether it stored them.
+// only when the entity holds no credential of that type and neither its credential marker nor its system
+// credential removal marker is later than unchangedSince, so a credential change or a removal after the caller
+// started ends what it started. The entries are written as given, without hashing, and the entity's other system
+// credentials are kept unchanged. It reports whether it stored them.
 func (s *entityService) AddSystemCredentialIfUnchanged(ctx context.Context, entityID, credentialType string,
 	storedEntries json.RawMessage, unchangedSince time.Time) (bool, error) {
 	added := false
@@ -1920,8 +1968,8 @@ func (s *entityService) AddSystemCredentialIfUnchanged(ctx context.Context, enti
 	return added && err == nil, err
 }
 
-// credentialChangedAfter reports whether the credential marker in systemAttributes is later than at. An entity
-// with no marker has had no credential change.
+// credentialChangedAfter reports whether the credential marker or the system credential removal marker in
+// systemAttributes is later than at. An entity with neither marker has had no credential change or removal.
 func credentialChangedAfter(systemAttributes json.RawMessage, at time.Time) (bool, error) {
 	var attrs map[string]any
 	if len(systemAttributes) > 0 {
@@ -1929,12 +1977,22 @@ func credentialChangedAfter(systemAttributes json.RawMessage, at time.Time) (boo
 			return false, fmt.Errorf("failed to unmarshal system attributes: %w", err)
 		}
 	}
-	stored, _ := attrs[authnprovidercm.SystemAttrCredentialUpdatedAt].(string)
-	if stored == "" {
-		return false, nil
+	for _, key := range []string{
+		authnprovidercm.SystemAttrCredentialUpdatedAt, authnprovidercm.SystemAttrSystemCredentialRemovedAt,
+	} {
+		stored, _ := attrs[key].(string)
+		if stored == "" {
+			continue
+		}
+		marker, err := time.Parse(time.RFC3339Nano, stored)
+		if err != nil {
+			return false, fmt.Errorf("failed to parse the %s marker: %w", key, err)
+		}
+		if marker.After(at) {
+			return true, nil
+		}
 	}
-	marker, err := time.Parse(time.RFC3339Nano, stored)
-	return marker.After(at), err
+	return false, nil
 }
 
 // withoutCreateProtectedAttributes drops incoming linked identities and verification metadata.

@@ -602,6 +602,46 @@ var (
 			DefaultValue: "A credential change needs the name and newValue fields",
 		},
 	}
+	// ErrorTOTPAlreadyEnrolled is the error returned when the user already has an authenticator app set up.
+	ErrorTOTPAlreadyEnrolled = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1053",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.totp_already_enrolled",
+			DefaultValue: "Authenticator app already set up",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.totp_already_enrolled_description",
+			DefaultValue: "Remove the current authenticator app before setting up another",
+		},
+	}
+	// ErrorInvalidTOTPCode is the error returned when the code does not match the authenticator app being set up.
+	ErrorInvalidTOTPCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_code",
+			DefaultValue: "Invalid code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_code_description",
+			DefaultValue: "Enter the code the authenticator app shows now",
+		},
+	}
+	// ErrorInvalidTOTPEnrollmentSession is the error returned when the authenticator app setup to finish is
+	// missing, has expired, was already used, belongs to another user, or ran out of attempts.
+	ErrorInvalidTOTPEnrollmentSession = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1052",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_enrollment_session",
+			DefaultValue: "Invalid authenticator app setup",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_totp_enrollment_session_description",
+			DefaultValue: "The setup has ended or cannot be finished. Start setting up the authenticator app again",
+		},
+	}
 )
 
 // Error variables

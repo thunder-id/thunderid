@@ -2215,6 +2215,264 @@ paths:
                   key: "error.internal_server_error_description"
                   defaultValue: "An unexpected error occurred while processing the request"
 
+  /users/me/totp:
+    get:
+      tags:
+        - Self
+      summary: Get the authenticator app status
+      description: |
+        Reports whether the signed-in user has an authenticator app (TOTP) set up, and since when. It never returns
+        the secret, the `otpauth` URI or the setup key. A delegated token is refused.
+      security:
+        - OAuth2: []
+      responses:
+        "200":
+          description: Authenticator app status. `enrolledAt` is absent when no app is set up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfTOTPEnrollment'
+              examples:
+                enrolled:
+                  summary: An app is set up
+                  value:
+                    enrolled: true
+                    enrolledAt: "2026-11-20T08:15:00Z"
+                not-enrolled:
+                  summary: No app is set up
+                  value:
+                    enrolled: false
+        "401":
+          $ref: '#/components/responses/SelfTOTPUnauthorized'
+        "403":
+          $ref: '#/components/responses/SelfTOTPDelegatedToken'
+        "500":
+          $ref: '#/components/responses/SelfTOTPInternalServerError'
+    delete:
+      tags:
+        - Self
+      summary: Remove the authenticator app
+      description: |
+        Removes the signed-in user's authenticator app. It asks for no current code, so a user who lost the device can
+        remove it, but it needs a sign-in within the server's maximum authentication age
+        (`user.self_service.max_authentication_age_seconds`, 180 seconds by default). The removal signs no one out:
+        the user's sessions and tokens keep working, and ending them is a separate action (`DELETE /users/me/sessions`).
+        A setup started before the removal can no longer be finished. The user sets up a new app at their next sign-in
+        through a flow with the authenticator app step. A user with no app has nothing to remove, which also returns
+        `204`.
+      security:
+        - OAuth2: []
+      responses:
+        "204":
+          description: Removed, or no app was set up. The user stays signed in.
+        "400":
+          description: The user is declared in a resource file, so their credentials cannot be changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+        "401":
+          $ref: '#/components/responses/SelfTOTPRecentSignInRequired'
+        "403":
+          $ref: '#/components/responses/SelfTOTPDelegatedToken'
+        "500":
+          $ref: '#/components/responses/SelfTOTPInternalServerError'
+
+  /users/me/totp/register/start:
+    post:
+      tags:
+        - Self
+      summary: Start setting up an authenticator app
+      description: |
+        Starts setting up an authenticator app for the signed-in user, who must have none. It needs a sign-in within the
+        server's maximum authentication age (`user.self_service.max_authentication_age_seconds`, 180 seconds by
+        default) and refuses a suspended account, an account whose lifespan has ended, and a user declared in a
+        resource file. It returns the `otpauth` URI to show as a QR code, the same secret as a key to type in by hand,
+        and a session token to finish the setup with `POST /users/me/totp/register/finish` within `expiresIn` seconds.
+        The secret is returned only here. No request body.
+      security:
+        - OAuth2: []
+      responses:
+        "200":
+          description: Setup started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfTOTPEnrollmentStart'
+              example:
+                otpauthUri: "otpauth://totp/Acme:alice.wu?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Acme&algorithm=SHA1&digits=6&period=30"
+                manualEntryKey: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
+                sessionToken: "q3Hk9vT0bJmV2xYzN1aC4dEfGhIjKlMnOpQrStUv"
+                expiresIn: 300
+        "400":
+          description: The user is declared in a resource file, so their credentials cannot be changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "USR-1025"
+                message:
+                  key: "error.userservice.cannot_modify_declarative_resource"
+                  defaultValue: "Cannot modify declarative resource"
+                description:
+                  key: "error.userservice.cannot_modify_declarative_resource_description"
+                  defaultValue: "The user is declarative and cannot be modified or deleted"
+        "401":
+          $ref: '#/components/responses/SelfTOTPRecentSignInRequired'
+        "403":
+          description: A delegated token, or an account that is suspended or whose lifespan has ended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                delegated-token:
+                  summary: Delegated token
+                  value:
+                    code: "USR-1046"
+                    message:
+                      key: "error.userservice.delegated_token_not_allowed"
+                      defaultValue: "Delegated token not allowed"
+                    description:
+                      key: "error.userservice.delegated_token_not_allowed_description"
+                      defaultValue: "Credentials cannot be changed with a delegated token"
+                account-suspended:
+                  summary: Account suspended
+                  value:
+                    code: "AUTHN-1012"
+                    message:
+                      key: "error.authnservice.account_suspended"
+                      defaultValue: "Account suspended"
+                    description:
+                      key: "error.authnservice.account_suspended_description"
+                      defaultValue: "This account is suspended. Contact an administrator"
+                account-expired:
+                  summary: Account lifespan ended
+                  value:
+                    code: "AUTHN-1013"
+                    message:
+                      key: "error.authnservice.account_expired"
+                      defaultValue: "Account expired"
+                    description:
+                      key: "error.authnservice.account_expired_description"
+                      defaultValue: "This account's lifespan has ended. Contact an administrator"
+        "409":
+          description: An authenticator app is already set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "USR-1053"
+                message:
+                  key: "error.userservice.totp_already_enrolled"
+                  defaultValue: "Authenticator app already set up"
+                description:
+                  key: "error.userservice.totp_already_enrolled_description"
+                  defaultValue: "Remove the current authenticator app before setting up another"
+        "500":
+          $ref: '#/components/responses/SelfTOTPInternalServerError'
+
+  /users/me/totp/register/finish:
+    post:
+      tags:
+        - Self
+      summary: Finish setting up an authenticator app
+      description: |
+        Stores the authenticator app of a setup the signed-in user started, once the first code the app shows
+        matches. It needs no recent sign-in of its own: it finishes only a setup the same user started with one, and
+        the setup expires. A wrong code counts against the setup's attempts (5 by default); after the last one, the
+        setup ends and the user starts again with `POST /users/me/totp/register/start`.
+      security:
+        - OAuth2: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SelfTOTPEnrollmentFinishRequest'
+            example:
+              sessionToken: "q3Hk9vT0bJmV2xYzN1aC4dEfGhIjKlMnOpQrStUv"
+              code: "492039"
+      responses:
+        "201":
+          description: The code matched and the authenticator app is set up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SelfTOTPEnrollment'
+              example:
+                enrolled: true
+                enrolledAt: "2026-11-26T10:42:07Z"
+        "400":
+          description: >
+            A malformed request, a wrong code, or a setup that is missing, has expired, was ended by a removal, belongs
+            to another user, or ran out of attempts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalid-request-format:
+                  summary: Invalid request format
+                  value:
+                    code: "USR-1001"
+                    message:
+                      key: "error.userservice.invalid_request_format"
+                      defaultValue: "Invalid request format"
+                    description:
+                      key: "error.userservice.invalid_request_format_description"
+                      defaultValue: "The request body is malformed or contains invalid data"
+                invalid-code:
+                  summary: Wrong code
+                  value:
+                    code: "USR-1051"
+                    message:
+                      key: "error.userservice.invalid_totp_code"
+                      defaultValue: "Invalid code"
+                    description:
+                      key: "error.userservice.invalid_totp_code_description"
+                      defaultValue: "Enter the code the authenticator app shows now"
+                invalid-setup:
+                  summary: Setup ended or cannot be finished
+                  value:
+                    code: "USR-1052"
+                    message:
+                      key: "error.userservice.invalid_totp_enrollment_session"
+                      defaultValue: "Invalid authenticator app setup"
+                    description:
+                      key: "error.userservice.invalid_totp_enrollment_session_description"
+                      defaultValue: "The setup has ended or cannot be finished. Start setting up the authenticator app again"
+        "401":
+          $ref: '#/components/responses/SelfTOTPUnauthorized'
+        "403":
+          $ref: '#/components/responses/SelfTOTPDelegatedToken'
+        "409":
+          description: The user has an authenticator app set up by now, by this setup or another one
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "USR-1053"
+                message:
+                  key: "error.userservice.totp_already_enrolled"
+                  defaultValue: "Authenticator app already set up"
+                description:
+                  key: "error.userservice.totp_already_enrolled_description"
+                  defaultValue: "Remove the current authenticator app before setting up another"
+        "500":
+          $ref: '#/components/responses/SelfTOTPInternalServerError'
+
   /users/me/agents:
     get:
       tags:
@@ -4125,6 +4383,88 @@ components:
                   key: "error.sysauthz.grant_not_permitted_description"
                   defaultValue: "The operation would grant permissions that the caller does not hold"
 
+    SelfTOTPUnauthorized:
+      description: Unauthorized - missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "AUTH-4010"
+            message:
+              key: "error.unauthorized"
+              defaultValue: "Unauthorized"
+            description:
+              key: "error.unauthorized_description"
+              defaultValue: "Authentication is required to access this resource"
+    SelfTOTPRecentSignInRequired:
+      description: >
+        Missing or invalid authentication token, or a sign-in older than the maximum authentication age, or a token
+        with no `auth_time` (`AUTH-4011`)
+      headers:
+        WWW-Authenticate:
+          description: >
+            `Bearer error="insufficient_user_authentication"` with `max_age` when the sign-in is too old (RFC 9470).
+            The client signs the user in again with `max_age` and retries.
+          schema:
+            type: string
+          example: 'Bearer error="insufficient_user_authentication", error_description="A more recent authentication is required", max_age="180"'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            unauthorized:
+              summary: Missing or invalid token
+              value:
+                code: "AUTH-4010"
+                message:
+                  key: "error.unauthorized"
+                  defaultValue: "Unauthorized"
+                description:
+                  key: "error.unauthorized_description"
+                  defaultValue: "Authentication is required to access this resource"
+            recent-authentication-required:
+              summary: Sign-in older than the maximum authentication age
+              value:
+                code: "AUTH-4011"
+                message:
+                  key: "error.security.recent_authentication_required"
+                  defaultValue: "Recent authentication required"
+                description:
+                  key: "error.security.recent_authentication_required_description"
+                  defaultValue: "Authenticate again: this change needs an authentication within the last 180 seconds"
+                  params:
+                    maxAge: "180"
+    SelfTOTPDelegatedToken:
+      description: A delegated token, such as an agent's token for its owner, cannot change the user's credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "USR-1046"
+            message:
+              key: "error.userservice.delegated_token_not_allowed"
+              defaultValue: "Delegated token not allowed"
+            description:
+              key: "error.userservice.delegated_token_not_allowed_description"
+              defaultValue: "Credentials cannot be changed with a delegated token"
+    SelfTOTPInternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "SSE-5000"
+            message:
+              key: "error.internal_server_error"
+              defaultValue: "Internal server error"
+            description:
+              key: "error.internal_server_error_description"
+              defaultValue: "An unexpected error occurred while processing the request"
+
   schemas:
     ResourceUsage:
       type: object
@@ -5011,6 +5351,54 @@ components:
           type: object
           description: "User attributes"
           additionalProperties: true
+    SelfTOTPEnrollment:
+      type: object
+      description: Whether the user has an authenticator app set up, and since when.
+      required:
+        - enrolled
+      properties:
+        enrolled:
+          type: boolean
+          description: Whether an authenticator app is set up.
+        enrolledAt:
+          type: string
+          format: date-time
+          description: When the app was set up. Absent when none is.
+    SelfTOTPEnrollmentStart:
+      type: object
+      description: What the user needs to add an authenticator app and finish setting it up.
+      required:
+        - otpauthUri
+        - manualEntryKey
+        - sessionToken
+        - expiresIn
+      properties:
+        otpauthUri:
+          type: string
+          description: The `otpauth` URI to show as a QR code. It holds the secret.
+        manualEntryKey:
+          type: string
+          description: The secret as a base32 key the user types into the app by hand.
+        sessionToken:
+          type: string
+          description: Identifies the setup when it is finished. It works once.
+        expiresIn:
+          type: integer
+          format: int64
+          description: How many seconds the setup can be finished for.
+    SelfTOTPEnrollmentFinishRequest:
+      type: object
+      description: Confirms a setup with the first code the authenticator app shows.
+      required:
+        - sessionToken
+        - code
+      properties:
+        sessionToken:
+          type: string
+          description: The session token `POST /users/me/totp/register/start` returned.
+        code:
+          type: string
+          description: The code the authenticator app shows.
     UpdateSelfUserRequest:
       type: object
       required: [attributes]

@@ -13,6 +13,7 @@ import (
 var reservedSystemAttributes = []string{
 	systemAttrAttributeVerification,
 	authnprovidercm.SystemAttrCredentialUpdatedAt,
+	authnprovidercm.SystemAttrSystemCredentialRemovedAt,
 	authnprovidercm.SystemAttrLinkedIDs,
 	authnprovidercm.SystemAttrValidUntil,
 }

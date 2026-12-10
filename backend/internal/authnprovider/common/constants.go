@@ -45,6 +45,11 @@ func IsFederatedCredential(credentials map[string]interface{}) bool {
 // authentication credential last changed: a user's password, or a client secret.
 const SystemAttrCredentialUpdatedAt = "credentialUpdatedAt" // #nosec G101 -- attribute key, not a secret
 
+// SystemAttrSystemCredentialRemovedAt is the entity system-attribute key recording when a system-managed
+// credential, such as an authenticator app, was last removed. It is kept apart from SystemAttrCredentialUpdatedAt,
+// which the refresh grant checks, so a removal ends what was started before it without signing the entity out.
+const SystemAttrSystemCredentialRemovedAt = "systemCredentialRemovedAt" // #nosec G101 -- attribute key, not a secret
+
 // SystemAttrLinkedIDs is the server-owned entity system-attribute key holding the entity's links
 // to identity provider subjects, keyed by connection ID and then by subject:
 //
@@ -68,7 +73,8 @@ const MaxAccountLinkingFilters = 10
 // from external input into an entity lookup.
 func IsReservedLookupAttribute(name string) bool {
 	switch name {
-	case UserAttributeUserID, UserAttributeFederatedIdpID, SystemAttrCredentialUpdatedAt, SystemAttrLinkedIDs:
+	case UserAttributeUserID, UserAttributeFederatedIdpID, SystemAttrCredentialUpdatedAt,
+		SystemAttrSystemCredentialRemovedAt, SystemAttrLinkedIDs:
 		return true
 	}
 	return strings.HasPrefix(name, SystemAttrLinkedIDs+".")

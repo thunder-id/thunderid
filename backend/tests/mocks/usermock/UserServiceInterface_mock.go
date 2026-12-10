@@ -1664,6 +1664,80 @@ func (_c *UserServiceInterfaceMock_RemoveUserCredential_Call) RunAndReturn(run f
 	return _c
 }
 
+// RemoveUserSystemCredential provides a mock function for the type UserServiceInterfaceMock
+func (_mock *UserServiceInterfaceMock) RemoveUserSystemCredential(ctx context.Context, userID string, credentialType user.CredentialType) (bool, *common.ServiceError) {
+	ret := _mock.Called(ctx, userID, credentialType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveUserSystemCredential")
+	}
+
+	var r0 bool
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, user.CredentialType) (bool, *common.ServiceError)); ok {
+		return returnFunc(ctx, userID, credentialType)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, user.CredentialType) bool); ok {
+		r0 = returnFunc(ctx, userID, credentialType)
+	} else {
+		r0 = ret.Get(0).(bool)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, user.CredentialType) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, userID, credentialType)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// UserServiceInterfaceMock_RemoveUserSystemCredential_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveUserSystemCredential'
+type UserServiceInterfaceMock_RemoveUserSystemCredential_Call struct {
+	*mock.Call
+}
+
+// RemoveUserSystemCredential is a helper method to define mock.On call
+//   - ctx context.Context
+//   - userID string
+//   - credentialType user.CredentialType
+func (_e *UserServiceInterfaceMock_Expecter) RemoveUserSystemCredential(ctx any, userID any, credentialType any) *UserServiceInterfaceMock_RemoveUserSystemCredential_Call {
+	return &UserServiceInterfaceMock_RemoveUserSystemCredential_Call{Call: _e.mock.On("RemoveUserSystemCredential", ctx, userID, credentialType)}
+}
+
+func (_c *UserServiceInterfaceMock_RemoveUserSystemCredential_Call) Run(run func(ctx context.Context, userID string, credentialType user.CredentialType)) *UserServiceInterfaceMock_RemoveUserSystemCredential_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 user.CredentialType
+		if args[2] != nil {
+			arg2 = args[2].(user.CredentialType)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_RemoveUserSystemCredential_Call) Return(b bool, serviceError *common.ServiceError) *UserServiceInterfaceMock_RemoveUserSystemCredential_Call {
+	_c.Call.Return(b, serviceError)
+	return _c
+}
+
+func (_c *UserServiceInterfaceMock_RemoveUserSystemCredential_Call) RunAndReturn(run func(ctx context.Context, userID string, credentialType user.CredentialType) (bool, *common.ServiceError)) *UserServiceInterfaceMock_RemoveUserSystemCredential_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ResolveSharingOverlay provides a mock function for the type UserServiceInterfaceMock
 func (_mock *UserServiceInterfaceMock) ResolveSharingOverlay(ctx context.Context, userID string, ouID string) (sharing.ResolvedOverlay, *common.ServiceError) {
 	ret := _mock.Called(ctx, userID, ouID)
