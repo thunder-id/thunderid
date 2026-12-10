@@ -128,7 +128,7 @@ var idLines = []string{
 }
 
 // slogan is shown under the product name in the banner.
-const slogan = "Auth for Modern Apps and Agents"
+const slogan = "Open source identity for humans, AI agents, and machines"
 
 // BannerWidth returns the outer rendered width of BannerString, so other boxes
 // and dividers in the REPL header can be sized to match it. It mirrors

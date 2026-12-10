@@ -393,11 +393,14 @@ func SampleDir(installPath, sampleName string) string {
 }
 
 // ReadServiceEnv reads key/value pairs from <sampleDir>/<envTarget>/.env so the
-// REPL can pre-populate its prompts on subsequent runs. Returns an empty map if
-// the file does not exist.
-func ReadServiceEnv(sampleDir, envTarget string) map[string]string {
-	vals, _ := parseEnvFile(filepath.Join(sampleDir, envTarget, ".env"))
-	return vals
+// REPL can skip its prompts on subsequent runs, along with the sample's
+// .env.example. The sample ships a .env copied from .env.example, so a value that
+// still matches the example is a placeholder rather than one the user gave.
+// Either map is empty when its file does not exist.
+func ReadServiceEnv(sampleDir, envTarget string) (saved, shipped map[string]string) {
+	saved, _ = parseEnvFile(filepath.Join(sampleDir, envTarget, ".env"))
+	shipped, _ = parseEnvFile(filepath.Join(sampleDir, envTarget, ".env.example"))
+	return saved, shipped
 }
 
 // writeResources splits the multi-document YAML, substitutes template variables,
@@ -557,6 +560,11 @@ func writeServiceEnv(sampleDir, baseURL string, vars map[string]string, opts Opt
 		return err
 	}
 
+	// The collected values go first, so the keys the CLI owns below always win.
+	for k, v := range opts.Config {
+		env[k] = v
+	}
+
 	env["THUNDER_BASE_URL"] = baseURL
 	setIfNotEmpty(env, "AGENT_ID", vars["AGENT_CLIENT_ID"])
 	setIfNotEmpty(env, "AGENT_SECRET", vars["AGENT_CLIENT_SECRET"])
@@ -570,10 +578,6 @@ func writeServiceEnv(sampleDir, baseURL string, vars map[string]string, opts Opt
 	// the operator turned it on themselves.
 	if _, ok := env["UPGRADE_SCHEDULER_ENABLED"]; !ok {
 		env["UPGRADE_SCHEDULER_ENABLED"] = "false"
-	}
-
-	for k, v := range opts.Config {
-		env[k] = v
 	}
 	return writeEnvFile(path, env)
 }

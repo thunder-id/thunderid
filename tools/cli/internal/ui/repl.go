@@ -1132,24 +1132,14 @@ func (m ReplModel) update(msg tea.Msg) (tea.Model, tea.Cmd) { //nolint:cyclop,fu
 			}
 		}
 
-		// Pre-populate from a previous run so the user is not re-prompted.
+		// Reuse the answers of a previous run so the user is not re-prompted.
 		sampleDir := sample.SampleDir(m.installPath, msg.sampleName)
-		m.ucValues = sample.ReadServiceEnv(sampleDir, msg.envTarget)
-
-		// Advance past any steps that already have a non-empty saved value.
-		m.ucStep = 0
-		for m.ucStep < len(m.ucInputs) {
-			if val, ok := m.ucValues[m.ucInputs[m.ucStep].Key]; ok && val != "" {
-				m.ucStep++
-			} else {
-				break
-			}
-		}
-
-		if m.ucStep >= len(m.ucInputs) {
-			// All values already present — launch immediately without prompting.
-			cmds = append(cmds, m.launchTry(m.ucLaunch(m.ucValues)))
+		saved, shipped := sample.ReadServiceEnv(sampleDir, msg.envTarget)
+		if values := savedConfig(m.ucInputs, saved, shipped); values != nil {
+			cmds = append(cmds, m.launchTry(m.ucLaunch(values)))
 		} else {
+			m.ucValues = map[string]string{}
+			m.ucStep = 0
 			m.showUsecaseConfig = true
 			m.input.Blur()
 			m.initUCStep()
