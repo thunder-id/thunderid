@@ -116,6 +116,7 @@ name: System
 description: System resource server
 identifier: https://localhost:8090/mcp
 ouHandle: default
+projectId: 01900000-0000-7000-8000-000000000002
 hierarchicalPermissions: true
 delimiter: ":"
 resources:
@@ -6073,6 +6074,7 @@ resource_type: user
 id: 01900000-0000-7000-8000-000000000030
 type: person
 ouHandle: default
+projectId: 01900000-0000-7000-8000-000000000002
 attributes:
   username: "{{ .ADMIN_USERNAME }}"
   email: admin@example.com
@@ -6088,6 +6090,7 @@ id: 01900000-0000-7000-8000-000000000040
 name: Administrators
 description: System administrators group
 ouHandle: default
+projectId: 01900000-0000-7000-8000-000000000002
 members:
   - id: 01900000-0000-7000-8000-000000000030
     type: user
@@ -6097,6 +6100,7 @@ id: 01900000-0000-7000-8000-000000000050
 name: Administrator
 description: System administrator role with full permissions
 ouHandle: default
+projectId: 01900000-0000-7000-8000-000000000002
 permissions:
   - resourceServerId: 01900000-0000-7000-8000-000000000020
     permissions:

@@ -113,15 +113,15 @@ func (ts *ControlPlaneTestSuite) TestGatewayChangesAreAudited() {
 	ts.Require().NoError(reader.Reset())
 	g := newApplyGateway()
 	ts.T().Cleanup(g.close)
+	ts.registerSource()
 	gatewayID := ts.registerGateway(g.server)
 	var captured struct {
 		Version string `json:"version"`
 	}
-	status, raw := ts.call(http.MethodPost, "/configuration-versions", map[string]any{}, &captured)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	captured.Version = ts.captureVersion("an audited apply", nil)
 	missing := unique("cp-audit-missing-gateway")
 
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
+	status, raw := ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply",
 		map[string]any{"version": captured.Version}, nil)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 	status, raw = ts.call(http.MethodPost, "/gateways/"+missing+"/apply", map[string]any{}, nil)

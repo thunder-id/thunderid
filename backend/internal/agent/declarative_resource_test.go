@@ -343,7 +343,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_PublicClientNoR
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -369,7 +369,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_PublicClientWit
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -394,7 +394,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_ConfidentialCli
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -424,7 +424,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_ClientWithoutSe
 				},
 			}
 
-			rules := pr.GetResourceRulesForResource(a)
+			rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 			assert.NotNil(s.T(), rules)
 			assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -451,7 +451,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_ConfidentialCli
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -466,7 +466,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_NoInboundAuthCo
 
 	a := &model.AgentGetResponse{ID: "agent3", Display: "Entity-only Agent"}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Equal(s.T(), []string{"Credentials"}, rules.DynamicPropertyFields,
@@ -488,7 +488,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_NilOAuthConfig(
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(a)
+	rules := pr.GetResourceRulesForResource(context.Background(), a)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -510,7 +510,21 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_OwnerIsNamedFor
 	owner := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
 		IsLocal: providers.AgentOwnerExternal}
 
-	rules := s.referencingRuler().GetResourceRulesForResource(&model.AgentGetResponse{ID: "agent5", Owner: owner})
+	rules := s.referencingRuler().GetResourceRulesForResource(context.Background(),
+		&model.AgentGetResponse{ID: "agent5", Owner: owner})
+
+	assert.Subset(s.T(), rules.Variables, []string{"Owner.ID", "Owner.IDType", "Owner.IsLocal"})
+}
+
+// An export that asks for references names the owner too, on a plane that otherwise writes templates.
+func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_AnExportAskingForReferencesNamesTheOwner() {
+	pr, ok := s.exporter.(declarativeresource.PerResourceRuler)
+	s.Require().True(ok)
+	owner := &providers.AgentOwner{ID: "jane@example.com", IDType: providers.AgentOwnerIDTypeEmail,
+		IsLocal: providers.AgentOwnerExternal}
+
+	rules := pr.GetResourceRulesForResource(declarativeresource.WithValueReferences(context.Background()),
+		&model.AgentGetResponse{ID: "agent9", Owner: owner})
 
 	assert.Subset(s.T(), rules.Variables, []string{"Owner.ID", "Owner.IDType", "Owner.IsLocal"})
 }
@@ -522,7 +536,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_TemplateExportK
 	owner := &providers.AgentOwner{ID: "#team: ops", IDType: providers.AgentOwnerIDTypeUUID,
 		IsLocal: providers.AgentOwnerExternal}
 
-	rules := pr.GetResourceRulesForResource(&model.AgentGetResponse{ID: "agent8", Owner: owner})
+	rules := pr.GetResourceRulesForResource(context.Background(), &model.AgentGetResponse{ID: "agent8", Owner: owner})
 
 	assert.NotContains(s.T(), rules.Variables, "Owner.ID")
 }
@@ -530,7 +544,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_TemplateExportK
 func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_NoOwnerNamesNone() {
 	pr := s.referencingRuler()
 
-	rules := pr.GetResourceRulesForResource(&model.AgentGetResponse{ID: "agent6"})
+	rules := pr.GetResourceRulesForResource(context.Background(), &model.AgentGetResponse{ID: "agent6"})
 
 	assert.NotContains(s.T(), rules.Variables, "Owner.ID")
 }
@@ -540,7 +554,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_PersonalAgentKe
 	owner := &providers.AgentOwner{ID: "user-1", IDType: providers.AgentOwnerIDTypeUUID,
 		IsLocal: providers.AgentOwnerLocal}
 
-	rules := pr.GetResourceRulesForResource(&model.AgentGetResponse{ID: "agent7", Owner: owner,
+	rules := pr.GetResourceRulesForResource(context.Background(), &model.AgentGetResponse{ID: "agent7", Owner: owner,
 		Kind: providers.AgentKindPersonalAssistant})
 
 	assert.NotContains(s.T(), rules.Variables, "Owner.ID")
@@ -550,7 +564,7 @@ func (s *AgentExporterTestSuite) TestGetResourceRulesForResource_NonAgentType() 
 	pr, ok := s.exporter.(declarativeresource.PerResourceRuler)
 	assert.True(s.T(), ok, "exporter should implement PerResourceRuler")
 
-	rules := pr.GetResourceRulesForResource("not-an-agent")
+	rules := pr.GetResourceRulesForResource(context.Background(), "not-an-agent")
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")

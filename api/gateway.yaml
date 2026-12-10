@@ -490,6 +490,10 @@ paths:
         records lists, and the version's no longer does, is taken off it; one the gateway added
         itself stays. A refused removal leaves the role or group failed, and the next apply retries it.
 
+        On a control plane, versions are captured from the default gateway, so an apply, dry run,
+        revert or promotion that names the default gateway is refused with `400` (`GTW-1044`), and the
+        default gateway is never a stage of the pipeline.
+
         The gateway then holds the version, and the one it held before becomes what a revert returns
         it to. A dry run sends the import as a dry run and records nothing. The gateway's own account
         of the import is returned, including any resource it refused.
@@ -1029,15 +1033,15 @@ components:
           params:
             missing: "variable APP_CLIENT_ID; secret APP_SECRET"
     VersionRemoved:
-      summary: The version was removed or replaced while it was applied
+      summary: The version was removed while it was applied
       value:
         code: "GTW-1018"
         message:
           key: "error.gatewayservice.version_removed"
-          defaultValue: "The version was removed or replaced while it was applied"
+          defaultValue: "The version was removed while it was applied"
         description:
           key: "error.gatewayservice.version_removed.description"
-          defaultValue: "Only the newest versions are kept, and a capture removed this one or replaced it as the current version. Apply a version that is still kept."
+          defaultValue: "Only the newest versions are kept, and a capture removed this one. Apply a version that is still kept."
     AppliedChanged:
       summary: Another apply to the gateway finished first
       value:

@@ -1090,9 +1090,9 @@ func postSharingPolicy(path string, policy map[string]interface{}) error {
 	return nil
 }
 
-// CreateOrganizationUnit creates an organization unit and returns the OU ID. A root OU reaches the
-// data plane only through import with the management API key, so it is imported there; every other
-// OU, and any OU on the Control Plane, is created via API.
+// CreateOrganizationUnit creates an organization unit and returns the OU ID. A root OU on a data plane
+// is imported with the management API key, as a deployment pipeline does; every other OU, and any OU on
+// the Control Plane, is created via API.
 func CreateOrganizationUnit(ou OrganizationUnit) (string, error) {
 	if ou.Parent == nil && !IsControlPlaneRun() {
 		return ImportRootOrganizationUnit(ou)
@@ -1145,8 +1145,8 @@ func ImportRootOrganizationUnit(ou any) (string, error) {
 	return importOrganizationUnit(ou, false)
 }
 
-// MoveOrganizationUnitToRoot makes an existing organization unit a root. Only an import with the
-// management API key does that on a data plane.
+// MoveOrganizationUnitToRoot makes an existing organization unit a root through an import with the
+// management API key.
 func MoveOrganizationUnitToRoot(id, handle, name string) error {
 	_, err := importOrganizationUnit(map[string]any{
 		"id": id, "handle": handle, "name": name, "parent": nil,
@@ -2300,8 +2300,8 @@ func PutWritableServerConfig(section string, body []byte) error {
 // PutWritableServerConfigWithStatus is PutWritableServerConfig for a write the server may refuse: it
 // returns the status and body whatever they are, and an error only when no answer came back.
 //
-// A data plane takes server configuration only from an import with the management API key, so there
-// the section is imported, and the outcome is answered as the server configuration API answers it.
+// On a data plane the section is imported with the management API key, and the outcome is answered as
+// the server configuration API answers it.
 func PutWritableServerConfigWithStatus(section string, body []byte) (int, []byte, error) {
 	if !IsControlPlaneRun() {
 		return importServerConfig(section, body)

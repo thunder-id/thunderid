@@ -201,6 +201,9 @@ configuration:
     #     issuer: "https://cp.example.com"
     #     jwksUrl: "https://cp.example.com/oauth2/jwks"
     #     audience: "FEDERATED_CONSOLE"
+    #     # A PEM file of the authorities the issuer's endpoints are verified against, for an issuer
+    #     # whose certificate the system does not already trust.
+    #     caCertFile: "/opt/thunderid/config/certs/issuer-ca.pem"
     #     requiredClaims:
     #       - claim: "ouId"
     #         value: "<tenant-ou-id>"

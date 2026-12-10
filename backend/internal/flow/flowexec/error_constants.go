@@ -65,6 +65,20 @@ var APIErrorMaxAgeNotAllowed = apierror.ErrorResponse{
 	},
 }
 
+// APIErrorProjectIDNotAllowed defines the error response for a projectId that is too long or named on a request that
+// does not start a user onboarding or administrator flow.
+var APIErrorProjectIDNotAllowed = apierror.ErrorResponse{
+	Code: "FES-1034",
+	Message: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.project_id_not_allowed",
+		DefaultValue: "Invalid request",
+	},
+	Description: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.project_id_not_allowed_description",
+		DefaultValue: "A project can be named only to start a user onboarding flow or a flow selected by its ID",
+	},
+}
+
 // ErrorNodeResponse defines the error response for errors received from nodes.
 var ErrorNodeResponse = tidcommon.ServiceError{
 	Code: "FES-1002",

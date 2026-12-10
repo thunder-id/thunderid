@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/thunder-id/thunderid/internal/serverconfig"
@@ -24,6 +25,10 @@ type settingsValue struct {
 	// Projects sets, by project id, how each project is synced after a capture. Set, each project is
 	// synced on its own: its own changes and the shared ones go to its first gateway.
 	Projects map[string]ProjectSyncSetting `json:"projects,omitempty"`
+	// MaxRuntimes is how many gateways this deployment may register, gateway.max_gateways, so the
+	// console can tell whether there is more than one to manage. It is read only: the merged value
+	// carries it, and a value that sets it is refused.
+	MaxRuntimes *int `json:"maxRuntimes,omitempty"`
 }
 
 // ProjectSyncSetting is how one project is synced after a capture.
@@ -41,7 +46,7 @@ func (v settingsValue) isEmpty() bool {
 	return v.AutoApply == nil && len(v.Projects) == 0
 }
 
-// over lays v over base, field by field.
+// over lays v over base, field by field. MaxRuntimes stays the base's.
 func (v settingsValue) over(base settingsValue) settingsValue {
 	if v.AutoApply != nil {
 		base.AutoApply = v.AutoApply
@@ -52,19 +57,26 @@ func (v settingsValue) over(base settingsValue) settingsValue {
 	return base
 }
 
+// errMaxRuntimesReadOnly refuses a section value that sets maxRuntimes, which only
+// gateway.max_gateways sets.
+var errMaxRuntimesReadOnly = errors.New("maxRuntimes is read only: set gateway.max_gateways instead")
+
 // settingsHandler decodes, validates and merges the gateway section over the deployment
 // configuration.
 type settingsHandler struct {
 	base settingsValue
 }
 
-// NewSettingsConfigHandler builds the gateway server-config handler over gateway.auto_apply.
+// NewSettingsConfigHandler builds the gateway server-config handler over gateway.auto_apply and
+// gateway.max_gateways.
 func NewSettingsConfigHandler() serverconfig.ServerConfigHandlerInterface {
 	autoApply := false
+	maxRuntimes := 0
 	if config.IsServerRuntimeInitialized() {
 		autoApply = config.GetServerRuntime().Config.Gateway.IsAutoApplyEnabled()
+		maxRuntimes = config.GetServerRuntime().Config.Gateway.MaxGatewayCount()
 	}
-	return settingsHandler{base: settingsValue{AutoApply: &autoApply}}
+	return settingsHandler{base: settingsValue{AutoApply: &autoApply, MaxRuntimes: &maxRuntimes}}
 }
 
 // Decode parses a raw section value. Empty input is an absent layer. Unknown fields are refused, so a
@@ -78,6 +90,9 @@ func (h settingsHandler) Decode(raw json.RawMessage) (any, error) {
 	var value settingsValue
 	if err := decoder.Decode(&value); err != nil {
 		return nil, err
+	}
+	if value.MaxRuntimes != nil {
+		return nil, errMaxRuntimesReadOnly
 	}
 	return value, nil
 }

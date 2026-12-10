@@ -348,12 +348,13 @@ func validateEngineContext(ctx *engineContext) error {
 // configuration, decoupling the JOSE services from the global server runtime.
 func (e *engineContext) joseConfig() joseconfig.Config {
 	return joseconfig.Config{
-		Issuer:         e.jwtConfig.Issuer,
-		ValidityPeriod: e.jwtConfig.ValidityPeriod,
-		Audience:       e.jwtConfig.Audience,
-		PreferredKeyID: e.jwtConfig.PreferredKeyID,
-		Leeway:         e.jwtConfig.Leeway,
-		JWKSCacheTTL:   time.Duration(e.serverConfig.SecurityConfig.JWKSCacheTTL) * time.Second,
+		Issuer:                  e.jwtConfig.Issuer,
+		ValidityPeriod:          e.jwtConfig.ValidityPeriod,
+		Audience:                e.jwtConfig.Audience,
+		PreferredKeyID:          e.jwtConfig.PreferredKeyID,
+		Leeway:                  e.jwtConfig.Leeway,
+		JWKSCacheTTL:            time.Duration(e.serverConfig.SecurityConfig.JWKSCacheTTL) * time.Second,
+		TrustedIssuerCACertFile: e.serverConfig.SecurityConfig.TrustedIssuer.CACertFile,
 	}
 }
 

@@ -234,7 +234,7 @@ func (s *ApplicationExporterTestSuite) TestGetResourceRulesForResource_PublicCli
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(app)
+	rules := pr.GetResourceRulesForResource(context.Background(), app)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -259,7 +259,7 @@ func (s *ApplicationExporterTestSuite) TestGetResourceRulesForResource_Confident
 		},
 	}
 
-	rules := pr.GetResourceRulesForResource(app)
+	rules := pr.GetResourceRulesForResource(context.Background(), app)
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -289,7 +289,7 @@ func (s *ApplicationExporterTestSuite) TestGetResourceRulesForResource_ClientWit
 				},
 			}
 
-			rules := pr.GetResourceRulesForResource(app)
+			rules := pr.GetResourceRulesForResource(context.Background(), app)
 
 			assert.NotNil(s.T(), rules)
 			assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
@@ -303,7 +303,7 @@ func (s *ApplicationExporterTestSuite) TestGetResourceRulesForResource_NonApplic
 	pr, ok := s.exporter.(declarativeresource.PerResourceRuler)
 	assert.True(s.T(), ok, "exporter should implement PerResourceRuler")
 
-	rules := pr.GetResourceRulesForResource("not-an-application")
+	rules := pr.GetResourceRulesForResource(context.Background(), "not-an-application")
 
 	assert.NotNil(s.T(), rules)
 	assert.Contains(s.T(), rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")

@@ -39,6 +39,7 @@ const gateways = [
 
 const routes = {
   'GET /gateways': gateways,
+  'GET /server-config/gateway': {merged: {maxRuntimes: 3}},
 };
 
 beforeEach(() => {
@@ -53,21 +54,25 @@ const viewOnly = {
 };
 
 describe('GatewaysListPage', () => {
-  it('lists the gateways, marking the default, and nothing about what they run', async () => {
+  it('lists the runtimes, marking the default, and nothing about what they run', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewaysListPage />);
 
-    expect(screen.getByRole('heading', {name: 'Gateway management'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Runtime management'})).toBeInTheDocument();
     expect(await screen.findByText('production')).toBeInTheDocument();
     expect(screen.getByText('https://staging.example.com')).toBeInTheDocument();
     expect(screen.getAllByText('Default')).toHaveLength(1);
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByText('Applied version')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Capture current configuration'})).not.toBeInTheDocument();
-    expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    // The runtimes and how many may be registered, and nothing from any runtime itself.
+    expect(mockHttpRequest.mock.calls.map(([call]) => call.url.replace(SERVER_URL, '')).sort()).toEqual([
+      '/gateways',
+      '/server-config/gateway',
+    ]);
   });
 
-  it('opens a gateway from its row', async () => {
+  it('opens a runtime from its row', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewaysListPage />);
@@ -79,7 +84,7 @@ describe('GatewaysListPage', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/gateways/gw-2');
   });
 
-  it('offers no register, edit or delete when the admin may only view gateways', async () => {
+  it('offers no register, edit or delete when the admin may only view runtimes', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(
       <CapabilitiesProvider capabilities={viewOnly}>
@@ -88,12 +93,12 @@ describe('GatewaysListPage', () => {
     );
 
     expect(await screen.findByText('production')).toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Register gateway'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Register runtime'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Delete'})).not.toBeInTheDocument();
   });
 
-  it('confirms before removing a gateway', async () => {
+  it('confirms before removing a runtime', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter({...routes, 'DELETE /gateways/gw-1': null}));
     renderWithProviders(<GatewaysListPage />);
@@ -109,7 +114,7 @@ describe('GatewaysListPage', () => {
     expect(mockHttpRequest).toHaveBeenCalledWith(expect.objectContaining({method: 'DELETE'}));
   });
 
-  it('registers a gateway and goes to it once the key is saved', async () => {
+  it('registers a runtime and goes to it once the key is saved', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(
       createHttpRouter({
@@ -119,7 +124,7 @@ describe('GatewaysListPage', () => {
     );
     renderWithProviders(<GatewaysListPage />);
 
-    await user.click(screen.getByRole('button', {name: 'Register gateway'}));
+    await user.click(screen.getByRole('button', {name: 'Register runtime'}));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText(/Name/), 'edge');
     await user.type(within(dialog).getByLabelText(/Base URL/), 'https://edge.example.com');
@@ -140,14 +145,52 @@ describe('GatewaysListPage', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('production')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to load gateways')).not.toBeInTheDocument();
+    expect(screen.queryByText('Failed to load runtimes')).not.toBeInTheDocument();
     focusManager.setFocused(undefined);
+  });
+
+  it('says runtime management is off when the deployment may register one runtime', async () => {
+    mockHttpRequest.mockImplementation(
+      createHttpRouter({...routes, 'GET /server-config/gateway': {merged: {maxRuntimes: 1}}}),
+    );
+    renderWithProviders(<GatewaysListPage />);
+
+    expect(await screen.findByTestId('runtime-management-off')).toHaveTextContent('Runtime management is off.');
+    expect(screen.queryByRole('heading', {name: 'Runtime management'})).not.toBeInTheDocument();
+  });
+
+  it('leads to Deploy once there is a runtime besides the default to deploy to', async () => {
+    const user = userEvent.setup();
+    mockHttpRequest.mockImplementation(createHttpRouter(routes));
+    renderWithProviders(<GatewaysListPage />);
+
+    await user.click(await screen.findByTestId('runtimes-deploy'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/deploy');
+  });
+
+  it('offers no Deploy while only the default runtime is registered', async () => {
+    mockHttpRequest.mockImplementation(createHttpRouter({...routes, 'GET /gateways': [gateways[0]]}));
+    renderWithProviders(<GatewaysListPage />);
+
+    expect(await screen.findByText('production')).toBeInTheDocument();
+    expect(screen.queryByTestId('runtimes-deploy')).not.toBeInTheDocument();
+  });
+
+  it('offers no registration once the limit is reached', async () => {
+    mockHttpRequest.mockImplementation(
+      createHttpRouter({...routes, 'GET /server-config/gateway': {merged: {maxRuntimes: 2}}}),
+    );
+    renderWithProviders(<GatewaysListPage />);
+
+    expect(await screen.findByText('production')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', {name: 'Register runtime'})).not.toBeInTheDocument());
   });
 
   it('shows a failed listing in place of the table', async () => {
     mockHttpRequest.mockRejectedValue(apiError(500));
     renderWithProviders(<GatewaysListPage />);
 
-    expect(await screen.findByText('Failed to load gateways')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to load runtimes')).toBeInTheDocument();
   });
 });

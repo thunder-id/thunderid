@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package packtest holds what the suites that run against the quickstart pack share: a base suite
-// with a client for the Control Plane and one for the Data Plane, and the helpers that author on the
-// Control Plane and wait for the sync.
+// with a client for each plane, and the helpers that author on the default gateway and deploy a
+// version of it to the staging gateway.
 package packtest
 
 import (
@@ -26,12 +26,16 @@ const (
 	DefaultAuthFlowID = "01900000-0000-7000-8000-000000000068"
 )
 
-// Suite is the base of the suites that author on the Control Plane, wait for the sync, and prove the
-// result on the Data Plane. Embed it in a suite and run that with suite.Run.
+// Suite is the base of the suites that author on the default gateway, deploy a version of it to the
+// staging gateway, and prove the result there. Embed it in a suite and run that with suite.Run.
 type Suite struct {
 	suite.Suite
+	// CP is the Control Plane, which captures versions and deploys them.
 	CP *testutils.PackPlane
+	// DP is the Data Plane, the default gateway, where configuration is authored.
 	DP *testutils.PackPlane
+	// Staging is the second Data Plane, which a version is deployed to.
+	Staging *testutils.PackPlane
 }
 
 // SetupSuite gives the suite a client for each plane.
@@ -39,6 +43,7 @@ func (s *Suite) SetupSuite() {
 	s.Require().True(testutils.IsPackRun(), "the pack suite runs through make test_integration_pack")
 	s.CP = testutils.PackCP()
 	s.DP = testutils.PackDP()
+	s.Staging = testutils.PackStaging()
 }
 
 // Unique returns a name no other test, and no earlier run of this one, has used.
@@ -54,31 +59,31 @@ func (s *Suite) Call(plane *testutils.PackPlane, method, path string, in, out an
 	return status, raw
 }
 
-// Sync waits for the Data Plane to hold what the Control Plane holds.
-func (s *Suite) Sync() {
+// Deploy captures a version of the default gateway holding what selection names, as an export request
+// does, and deploys it to the staging gateway after setting values there.
+func (s *Suite) Deploy(selection map[string]any, values ...testutils.PackValue) {
 	s.T().Helper()
-	s.Require().NoError(testutils.PackSyncToDP())
+	s.Require().NoError(testutils.PackDeployToStaging(selection, values))
 }
 
-// RemoveOnCleanup deletes a resource from the Control Plane when the test ends, and waits for the
-// removal to reach the Data Plane so the next test starts from the same configuration.
+// RemoveOnCleanup deletes a resource from the default gateway when the test ends. What a deploy left on
+// the staging gateway goes with the next deploy that does not carry it.
 func (s *Suite) RemoveOnCleanup(path string) {
 	s.T().Cleanup(func() {
-		s.Call(s.CP, http.MethodDelete, path, nil, nil)
-		s.Assert().NoError(testutils.PackSyncToDP(), "the removal of %s did not reach the data plane", path)
+		s.Call(s.DP, http.MethodDelete, path, nil, nil)
 	})
 }
 
-// CreateClientCredentialsApp creates a confidential application on the Control Plane and removes it,
-// and the removal's sync, when the test ends.
-func (s *Suite) CreateClientCredentialsApp(clientID, clientSecret string) string {
+// CreateClientCredentialsApp creates a confidential application on the default gateway and removes it
+// when the test ends. The values a deploy of it needs on the staging gateway are returned.
+func (s *Suite) CreateClientCredentialsApp(clientID, clientSecret string) (string, []testutils.PackValue) {
 	s.T().Helper()
 	var created struct {
 		ID string `json:"id"`
 	}
-	status, raw := s.Call(s.CP, http.MethodPost, "/applications", map[string]any{
+	status, raw := s.Call(s.DP, http.MethodPost, "/applications", map[string]any{
 		"name":                      clientID,
-		"description":               "Created on the control plane by the pack suite",
+		"description":               "Created on the default gateway by the pack suite",
 		"ouId":                      DefaultOUID,
 		"projectId":                 DefaultProjectID,
 		"type":                      "m2m",
@@ -95,5 +100,8 @@ func (s *Suite) CreateClientCredentialsApp(clientID, clientSecret string) string
 	}, &created)
 	s.Require().Equal(http.StatusCreated, status, string(raw))
 	s.RemoveOnCleanup("/applications/" + created.ID)
-	return created.ID
+	return created.ID, []testutils.PackValue{
+		{Name: testutils.PackExportVariable("application", created.ID, "CLIENT_ID"), Value: clientID},
+		{Name: testutils.PackExportVariable("application", created.ID, "CLIENT_SECRET"), Value: clientSecret, Secret: true},
+	}
 }

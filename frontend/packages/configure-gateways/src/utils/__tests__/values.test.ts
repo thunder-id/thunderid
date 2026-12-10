@@ -118,7 +118,7 @@ describe('runnersOf', () => {
 });
 
 describe('gatewayColor', () => {
-  it('marks gateways by their place, repeating after the last, for any place', () => {
+  it('marks runtimes by their place, repeating after the last, for any place', () => {
     expect(gatewayColor(0)).toBe(GATEWAY_COLORS[0]);
     expect(gatewayColor(GATEWAY_COLORS.length)).toBe(GATEWAY_COLORS[0]);
     expect(gatewayColor(-1)).toBe(GATEWAY_COLORS[GATEWAY_COLORS.length - 1]);

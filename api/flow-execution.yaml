@@ -314,6 +314,8 @@ paths:
             `ouId` the application is not accessible from, or that does not exist, with `FES-1028`.
             A negative `maxAge`, or one sent on a request that does not start an `AUTHENTICATION` flow,
             is refused with `FES-1033`.
+            A `projectId` sent on any other request than one that starts a `USER_ONBOARDING` flow or a flow
+            selected by `flowId`, or one longer than 36 characters, is refused with `FES-1034`.
             A flow that runs with the system's authority and calls an `ADMINISTRATION`,
             `USER_ONBOARDING` or `INVITATION` flow is refused with `FES-1031`. A `USER_ONBOARDING` flow
             started before the server recorded who started it cannot be continued and is refused with
@@ -441,6 +443,15 @@ components:
             request that starts a flow; a negative value, or one on any other request, is refused with
             `FES-1033`.
           example: 180
+        projectId:
+          type: string
+          maxLength: 36
+          description: >-
+            Identifier of the project a user onboarding flow, or a flow selected by `flowId`, creates the
+            users and agents it provisions in. Accepted only on a request that starts a flow with
+            `flowType` `USER_ONBOARDING` or with `flowId`; a longer value, or one on any other request,
+            including one that continues a flow by `executionId`, is refused with `FES-1034`.
+          example: "3f6c1a52-7e1b-4d0a-9a43-2c5b8e7d9f10"
 
     SelfFlowRequest:
       type: object

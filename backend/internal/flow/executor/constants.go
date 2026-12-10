@@ -164,6 +164,7 @@ const (
 	governanceInputOperatorNote = "operatorNote"
 
 	ouIDKey        = common.RuntimeKeyOUID
+	projectIDKey   = common.RuntimeKeyProjectID
 	ouHandleKey    = "ouHandle"
 	defaultOUIDKey = "defaultOUID"
 

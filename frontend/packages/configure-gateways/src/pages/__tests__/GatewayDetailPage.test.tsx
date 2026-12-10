@@ -53,7 +53,7 @@ const viewOnly = {
 };
 
 describe('GatewayDetailPage', () => {
-  it('shows the gateway and its settings, and nothing about what it runs', async () => {
+  it('shows the runtime and its settings, and nothing about what it runs', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(<GatewayDetailPage />);
 
@@ -67,12 +67,12 @@ describe('GatewayDetailPage', () => {
     expect(mockHttpRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('removes the gateway once confirmed and goes back to the list', async () => {
+  it('removes the runtime once confirmed and goes back to the list', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter({...routes, 'DELETE /gateways/gw-1': null}));
     renderWithProviders(<GatewayDetailPage />);
 
-    await user.click(await screen.findByRole('button', {name: 'Remove gateway'}));
+    await user.click(await screen.findByRole('button', {name: 'Remove runtime'}));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', {name: 'Remove'}));
 
@@ -80,7 +80,7 @@ describe('GatewayDetailPage', () => {
     expect(mockHttpRequest).toHaveBeenCalledWith(expect.objectContaining({method: 'DELETE'}));
   });
 
-  it('offers no remove or key rotation, and locks the fields, when the admin may only view gateways', async () => {
+  it('offers no remove or key rotation, and locks the fields, when the admin may only view runtimes', async () => {
     mockHttpRequest.mockImplementation(createHttpRouter(routes));
     renderWithProviders(
       <CapabilitiesProvider capabilities={viewOnly}>
@@ -89,7 +89,7 @@ describe('GatewayDetailPage', () => {
     );
 
     const baseUrl = await screen.findByLabelText(/Base URL/);
-    expect(screen.queryByRole('button', {name: 'Remove gateway'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Remove runtime'})).not.toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Rotate key'})).not.toBeInTheDocument();
 
     expect(baseUrl).toBeDisabled();
@@ -156,11 +156,11 @@ describe('GatewayDetailPage', () => {
     expect(await screen.findByRole('alert', {hidden: true})).toBeInTheDocument();
     expect(screen.getByRole('heading', {name: /production/, hidden: true})).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
-    expect(screen.queryByText('Failed to load the gateway')).not.toBeInTheDocument();
+    expect(screen.queryByText('Failed to load the runtime')).not.toBeInTheDocument();
     focusManager.setFocused(undefined);
   });
 
-  it('drops unsaved edits when the page moves to another gateway', async () => {
+  it('drops unsaved edits when the page moves to another runtime', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(
       createHttpRouter({
@@ -196,7 +196,7 @@ describe('GatewayDetailPage', () => {
     expect(name).toHaveValue('production');
   });
 
-  it('shows why a gateway declared in a file cannot be changed', async () => {
+  it('shows why a runtime declared in a file cannot be changed', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation((call: HttpCall) =>
       call.method === 'PUT' ? Promise.reject(apiError(400, 'GTW-1012')) : createHttpRouter(routes)(call),
@@ -228,10 +228,10 @@ describe('GatewayDetailPage', () => {
     mockHttpRequest.mockRejectedValue(apiError(404, 'GTW-1002'));
     renderWithProviders(<GatewayDetailPage />);
 
-    expect(await screen.findByText('Failed to load the gateway')).toBeInTheDocument();
-    expect(screen.getByText('The gateway was not found. It may have been removed.')).toBeInTheDocument();
+    expect(await screen.findByText('Failed to load the runtime')).toBeInTheDocument();
+    expect(screen.getByText('The runtime was not found. It may have been removed.')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', {name: 'Back to gateways'}));
+    await user.click(screen.getByRole('button', {name: 'Back to runtimes'}));
     expect(mockNavigate).toHaveBeenCalledWith('/gateways');
   });
 });

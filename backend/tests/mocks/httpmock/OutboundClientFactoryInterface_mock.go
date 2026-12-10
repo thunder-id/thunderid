@@ -378,3 +378,62 @@ func (_c *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClient_Call) RunAnd
 	_c.Call.Return(run)
 	return _c
 }
+
+// NewUnguardedHTTPClientWithRootCAs provides a mock function for the type OutboundClientFactoryInterfaceMock
+func (_mock *OutboundClientFactoryInterfaceMock) NewUnguardedHTTPClientWithRootCAs(timeout time.Duration, rootCAs *x509.CertPool) http.HTTPClientInterface {
+	ret := _mock.Called(timeout, rootCAs)
+
+	if len(ret) == 0 {
+		panic("no return value specified for NewUnguardedHTTPClientWithRootCAs")
+	}
+
+	var r0 http.HTTPClientInterface
+	if returnFunc, ok := ret.Get(0).(func(time.Duration, *x509.CertPool) http.HTTPClientInterface); ok {
+		r0 = returnFunc(timeout, rootCAs)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(http.HTTPClientInterface)
+		}
+	}
+	return r0
+}
+
+// OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'NewUnguardedHTTPClientWithRootCAs'
+type OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call struct {
+	*mock.Call
+}
+
+// NewUnguardedHTTPClientWithRootCAs is a helper method to define mock.On call
+//   - timeout time.Duration
+//   - rootCAs *x509.CertPool
+func (_e *OutboundClientFactoryInterfaceMock_Expecter) NewUnguardedHTTPClientWithRootCAs(timeout any, rootCAs any) *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call {
+	return &OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call{Call: _e.mock.On("NewUnguardedHTTPClientWithRootCAs", timeout, rootCAs)}
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call) Run(run func(timeout time.Duration, rootCAs *x509.CertPool)) *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 time.Duration
+		if args[0] != nil {
+			arg0 = args[0].(time.Duration)
+		}
+		var arg1 *x509.CertPool
+		if args[1] != nil {
+			arg1 = args[1].(*x509.CertPool)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call) Return(hTTPClientInterface http.HTTPClientInterface) *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call {
+	_c.Call.Return(hTTPClientInterface)
+	return _c
+}
+
+func (_c *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call) RunAndReturn(run func(timeout time.Duration, rootCAs *x509.CertPool) http.HTTPClientInterface) *OutboundClientFactoryInterfaceMock_NewUnguardedHTTPClientWithRootCAs_Call {
+	_c.Call.Return(run)
+	return _c
+}

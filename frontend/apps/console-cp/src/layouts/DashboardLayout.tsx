@@ -7,6 +7,7 @@ import {
   useDeployRoutes,
   usePipeline,
   useProjectChanges,
+  useRuntimeManagement,
   type PipelineStage,
 } from '@thunderid/configure-gateways';
 import {useProjectSelection} from '@thunderid/configure-projects';
@@ -62,10 +63,12 @@ import {
 } from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useMemo, useState, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Link as NavigateLink, Outlet, useLocation, useNavigate} from 'react-router';
+import {Link as NavigateLink, useLocation, useNavigate} from 'react-router';
 import ContextBreadcrumbs from './components/ContextBreadcrumbs';
 import GatewaySwitcher from './components/GatewaySwitcher';
+import RuntimeSwitcher from './components/RuntimeSwitcher';
 import useOpenGatewayId from './useOpenGatewayId';
+import GatewayScopedOutlet from '../components/GatewayScopedOutlet';
 import PendingDeployBanner from '../components/PendingDeployBanner';
 import SignInOnUnauthorized from '../components/SignInOnUnauthorized';
 import RouteConfig, {projectRouteConfig} from '../configs/RouteConfig';
@@ -103,6 +106,8 @@ interface NavRoute {
   onSelect?: () => void;
   /** A line under the entry's name saying what it holds. */
   description?: string;
+  /** Left out of the sidebar. The entry still says who may view its page, and the page stays reachable. */
+  hidden?: boolean;
 }
 
 interface NavCategory {
@@ -112,6 +117,8 @@ interface NavCategory {
   shared?: boolean;
   /** Shown above the group's entries, such as the gateway selector on a gateway's pages. */
   before?: ReactNode;
+  /** Shown below the group's entries, such as the runtime switcher. */
+  after?: ReactNode;
 }
 
 /** Names the organization's resources every project shares, while the sidebar shows names. */
@@ -280,7 +287,12 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     });
   };
 
+  const runtimeManagement = useRuntimeManagement();
   const appRoutes: NavCategory[] = useMemo(() => {
+    // Where the deployment may register more than one runtime, the sidebar has a switcher for the runtime the pages
+    // that work on a runtime's resources run against, below the first entries of the organization's and a project's
+    // navigation.
+    const runtimeSwitcher: ReactNode = runtimeManagement.enabled ? <RuntimeSwitcher /> : undefined;
     // In a project, its pages are under its path.
     const paths = project ? projectRouteConfig(project.handle) : RouteConfig;
     const applications: NavRoute = {
@@ -455,8 +467,10 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
               text: t('navigation:pages.deploymentPipeline', 'Deployment pipeline'),
               icon: <Rocket />,
               path: RouteConfig.projects.home(project.handle, '/pipeline'),
+              hidden: true,
             },
           ],
+          after: runtimeSwitcher,
         },
         {
           category: t('navigation:categories.build', 'Build'),
@@ -558,11 +572,14 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           {
             id: 'gateways',
             resource: 'gateway',
-            text: t('navigation:pages.gateways', 'Deployment'),
+            text: t('navigation:pages.gateways', 'Runtimes'),
             icon: <Network />,
             path: RouteConfig.gateways.list(),
+            // The runtime switcher below is how it is reached. The entry stays to say who may view the page.
+            hidden: true,
           },
         ],
+        after: runtimeSwitcher,
       },
       {
         shared: true,
@@ -621,6 +638,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
             text: t('navigation:pages.administrators', 'Administrators'),
             icon: <UserStar />,
             path: paths.administrators.list(),
+            hidden: true,
           },
           {
             id: 'settings',
@@ -650,6 +668,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     gateway,
     gatewayId,
     deployRoutes,
+    runtimeManagement.enabled,
   ]);
 
   const {can, isLoading: isLoadingCapabilities, error: capabilitiesError} = useCapabilitiesContext();
@@ -667,9 +686,9 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           ...group,
           routes: group.routes
             .map((route) => (route.children ? {...route, children: route.children.filter(isVisible)} : route))
-            .filter((route) => (route.children ? route.children.length > 0 : isVisible(route))),
+            .filter((route) => !route.hidden && (route.children ? route.children.length > 0 : isVisible(route))),
         }))
-        .filter((group) => group.routes.length > 0),
+        .filter((group) => group.routes.length > 0 || group.after !== undefined),
     [appRoutes, isVisible],
   );
 
@@ -814,6 +833,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           </Sidebar.Item>
         ),
       )}
+      {categoryGroup.after}
     </Sidebar.Category>
   );
 
@@ -933,7 +953,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           >
             {/* An environment's own pages tell what it lacks themselves. */}
             {!gatewayId && <PendingDeployBanner />}
-            <Outlet />
+            <GatewayScopedOutlet />
           </Box>
         )}
       </AppShell.Main>

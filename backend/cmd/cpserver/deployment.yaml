@@ -61,3 +61,8 @@ crypto:
 
 jwt:
     preferred_key_id: "default-key"
+
+# The default gateway counts toward the bound, and versions are captured from it rather than deployed to
+# it, so populating one more gateway needs two.
+gateway:
+  max_gateways: 2

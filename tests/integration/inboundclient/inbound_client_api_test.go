@@ -424,8 +424,8 @@ func (suite *InboundClientValidationSuite) assertionUserAttributes(app map[strin
 	return attrs
 }
 
-// createDesignResource creates a theme or layout through an import with the management API key, the only
-// way a data plane takes one, and returns its ID.
+// createDesignResource creates a theme or layout through an import with the management API key, and
+// returns its ID.
 func (suite *InboundClientValidationSuite) createDesignResource(
 	basePath string, body map[string]interface{},
 ) string {

@@ -334,7 +334,7 @@ func (suite *ResolveAPITestSuite) TestResolveDesign_IsPublic() {
 // --- fixtures ---
 
 // createResolveTheme creates a theme with a handle unique to this suite through an import with the
-// management API key, the only way a data plane takes one, and returns its ID.
+// management API key, and returns its ID.
 func (suite *ResolveAPITestSuite) createResolveTheme(handle string) string {
 	id, err := testutils.ImportResource("theme", CreateThemeRequest{
 		Handle:      handle,

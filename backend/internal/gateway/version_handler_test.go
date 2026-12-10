@@ -216,7 +216,7 @@ func TestApplyAndRevertAnswerWithinTheApplyTimeout(t *testing.T) {
 
 	mux := http.NewServeMux()
 	registerVersionRoutes(mux, newVersionHandler(&stubVersionService{delay: 300 * time.Millisecond}))
-	server := httptest.NewUnstartedServer(NewChangeCapture().Middleware(mux))
+	server := httptest.NewUnstartedServer(mux)
 	server.Config.WriteTimeout = 100 * time.Millisecond
 	server.Start()
 	t.Cleanup(server.Close)

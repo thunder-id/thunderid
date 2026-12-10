@@ -187,8 +187,8 @@ export default function StoredValuesList({
       : t('values.noVariablesMatch', 'No variables have a name that starts with {{prefix}}.', {prefix});
   } else {
     noRowsLabel = secret
-      ? t('values.noSecrets', 'This gateway holds no secrets.')
-      : t('values.noVariables', 'This gateway holds no variables.');
+      ? t('values.noSecrets', 'This runtime holds no secrets.')
+      : t('values.noVariables', 'This runtime holds no variables.');
   }
 
   return (

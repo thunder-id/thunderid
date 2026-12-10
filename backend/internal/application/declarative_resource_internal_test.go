@@ -757,7 +757,7 @@ func (s *ApplicationExportInternalTestSuite) TestExporterReadsTheApplicationOutO
 	s.Equal("Public App", name)
 
 	var ruler declarativeresource.PerResourceRuler = exporter
-	rules := ruler.GetResourceRulesForResource(document)
+	rules := ruler.GetResourceRulesForResource(context.Background(), document)
 	s.Require().NotNil(rules)
 	s.Contains(rules.Variables, "InboundAuthConfig[].OAuthConfig.ClientID")
 }
@@ -805,7 +805,8 @@ func (s *ApplicationExportInternalTestSuite) TestExportRefersToAFlowSecretOnlyWh
 
 			s.Empty(exported.FlowSecret, "a read holds no Flow Secret, so none is exported in the clear")
 			s.Equal(tc.wantReference,
-				slices.Contains(exporter.GetResourceRulesForResource(exported).SecretVariables, "FlowSecret"))
+				slices.Contains(exporter.GetResourceRulesForResource(context.Background(), exported).SecretVariables,
+					"FlowSecret"))
 		})
 	}
 }
@@ -832,7 +833,8 @@ func (s *ApplicationExportInternalTestSuite) TestExportOfAClientWithoutAClientSe
 	resource, _, err := exporter.GetResourceByID(context.Background(), "app1")
 	s.Require().Nil(err)
 
-	s.Equal([]string{"FlowSecret"}, exporter.GetResourceRulesForResource(resource).SecretVariables)
+	s.Equal([]string{"FlowSecret"},
+		exporter.GetResourceRulesForResource(context.Background(), resource).SecretVariables)
 }
 
 // A failure to read the Flow Secret fails the export rather than dropping the reference, which would
@@ -867,7 +869,7 @@ func (s *ApplicationExportInternalTestSuite) TestACapturedFlowSecretIsASecretVar
 				FlowSecret:  tc.flowSecret,
 			}
 
-			rules := s.exporter().GetResourceRulesForResource(captured)
+			rules := s.exporter().GetResourceRulesForResource(context.Background(), captured)
 
 			s.Equal(tc.wantReference, slices.Contains(rules.SecretVariables, "FlowSecret"))
 		})

@@ -15,6 +15,7 @@ const DeployQueryKeys = {
   RUNNING_REFERENCES: 'deploy-running-references',
   PIPELINE: 'deploy-pipeline',
   AUTO_APPLY: 'deploy-auto-apply',
+  MAX_RUNTIMES: 'deploy-max-runtimes',
   PROJECTS: 'deploy-projects',
   PROJECT_STATUS: 'deploy-project-status',
 } as const;

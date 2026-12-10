@@ -31,6 +31,17 @@ paths:
       description: >
         Exports the requested resources and returns a JSON response containing
         the combined YAML export content and the generated `.env` file content.
+
+
+        With `options.valueReferences`, each value is written as a reference naming where it is held
+        (`var:NAME` or `sec:NAME`), no `.env` content is returned, and the answer also carries each
+        resource's file and the export summary. A Control Plane asks for this form to capture a version
+        from its default gateway. Only the management API key may ask for it, and the key may ask for
+        nothing else, so it never reads a value: a token that sets `valueReferences`, and the key without
+        it, are refused with `403`.
+      security:
+        - OAuth2: [system]
+        - ManagementAPIKey: []
       requestBody:
         required: true
         content:
@@ -90,6 +101,33 @@ paths:
                       defaultValue: "No valid resources found for the provided identifiers"
         "401":
           $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: The caller may not ask for this form of export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                references-need-key:
+                  summary: A token asked for value references
+                  value:
+                    code: "EXP-1004"
+                    message:
+                      key: "error.exportservice.value_references_need_management_key"
+                      defaultValue: "Value references need the management key"
+                    description:
+                      key: "error.exportservice.value_references_need_management_key_description"
+                      defaultValue: "Only a caller presenting the management API key exports value references"
+                key-needs-references:
+                  summary: The management API key asked for an export that carries values
+                  value:
+                    code: "EXP-1005"
+                    message:
+                      key: "error.exportservice.management_key_needs_value_references"
+                      defaultValue: "The management key exports value references only"
+                    description:
+                      key: "error.exportservice.management_key_needs_value_references_description"
+                      defaultValue: "Set options.valueReferences, since the management API key never reads a value"
         "500":
           description: Internal server error
           content:
@@ -107,6 +145,13 @@ paths:
 
 components:
   securitySchemes:
+    ManagementAPIKey:
+      type: apiKey
+      in: header
+      name: API-Key
+      description: >
+        The deployment's management API key, whose SHA-256 digest is configured as
+        `server.security.management_api_key_hash`. On this endpoint it exports value references only.
     OAuth2:
       type: oauth2
       flows:
@@ -244,6 +289,12 @@ components:
           type: boolean
           description: When true, automatically exports related dependent resources.
           default: false
+        valueReferences:
+          type: boolean
+          description: >
+            When true, writes each value as a reference naming where it is held and returns no values.
+            Only the management API key may set it, and the key must set it.
+          default: false
         format:
           type: string
           enum: [yaml]
@@ -350,10 +401,16 @@ components:
         environment_variables:
           type: string
           description: Generated .env file content. Empty when no template variables are present.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportFile'
+          description: Each exported resource's file. Returned only when `options.valueReferences` is set.
+        summary:
+          $ref: '#/components/schemas/ExportSummary'
 
     ExportFile:
       type: object
-      x-internal: true
       description: A single exported resource file.
       required:
         - fileName
@@ -417,9 +474,8 @@ components:
 
     ExportSummary:
       type: object
-      x-internal: true
       description: >
-        Metadata about the export operation. `totalFiles` and `totalSizeBytes`
+        Metadata about the export operation, returned only when `options.valueReferences` is set. `totalFiles` and `totalSizeBytes`
         include the `.env` file when it is generated.
       properties:
         totalFiles:

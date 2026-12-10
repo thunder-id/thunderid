@@ -32,6 +32,11 @@ let mockPathname: string | undefined;
 
 // The banner over every page reads the pipeline's pending changes; it has tests of its own.
 vi.mock('../../components/PendingDeployBanner', () => ({default: () => null}));
+// A page runs against the default gateway through its own providers, which the layout does not test.
+vi.mock('../../components/GatewayScopedOutlet', async () => {
+  const {Outlet} = await import('react-router');
+  return {default: () => <Outlet />};
+});
 
 interface MockProjectSelection {
   projects: {id: string; handle: string; displayName: string}[];
@@ -67,7 +72,11 @@ vi.mock('../components/ContextBreadcrumbs', () => ({
   ),
 }));
 
+// The runtime choice is tested on its own.
+vi.mock('../components/RuntimeSwitcher', () => ({default: () => <div data-testid="runtime-switcher" />}));
+
 let mockProjectChanges: Record<string, number> = {};
+let mockRuntimesEnabled = false;
 
 let mockPath = '/';
 vi.mock('@thunderid/configure-gateways', async (importOriginal) => {
@@ -80,6 +89,7 @@ vi.mock('@thunderid/configure-gateways', async (importOriginal) => {
       data: {stages: [{name: 'Development', gateway: {id: 'gw-dev', name: 'dev', baseUrl: 'https://dev.test'}}]},
     }),
     useProjectChanges: () => mockProjectChanges,
+    useRuntimeManagement: () => ({enabled: mockRuntimesEnabled}),
     useProjectScope: actual.useProjectScope,
     useProjectStatuses: () => ({
       byGateway: {
@@ -193,6 +203,7 @@ vi.mock('react-router', async () => {
 
 describe('DashboardLayout', () => {
   beforeEach(() => {
+    mockRuntimesEnabled = false;
     vi.clearAllMocks();
     sessionStorage.clear();
     mockUserData.mockReturnValue({name: 'Test User', email: 'test@example.com'});
@@ -252,10 +263,8 @@ describe('DashboardLayout', () => {
     render(<DashboardLayout />);
 
     expect(screen.getByText('navigation:pages.overview').closest('a')).toHaveAttribute('href', '/project/shop');
-    expect(screen.getByText('navigation:pages.deploymentPipeline').closest('a')).toHaveAttribute(
-      'href',
-      '/project/shop/pipeline',
-    );
+    // The deployment pipeline is left out of the navigation.
+    expect(screen.queryByText('navigation:pages.deploymentPipeline')).not.toBeInTheDocument();
     expect(screen.getByText('navigation:categories.build')).toBeInTheDocument();
     expect(screen.getAllByText('navigation:pages.applications')).toHaveLength(1);
     expect(screen.getAllByText('navigation:pages.agents')).toHaveLength(1);
@@ -458,7 +467,7 @@ describe('DashboardLayout', () => {
     focusVisible.mockRestore();
   });
 
-  it("shows the gateway's own navigation on its organization pages, back to the organization's overview", () => {
+  it("shows the runtime's own navigation on its organization pages, back to the organization's overview", () => {
     mockUseProjectSelection.mockReturnValue(projectSelection({projects: [shop]}));
     mockPath = '/deploy/gateways/gw-dev/values';
     render(<DashboardLayout />);
@@ -485,7 +494,7 @@ describe('DashboardLayout', () => {
     expect(screen.queryByText('navigation:pages.applications')).not.toBeInTheDocument();
   });
 
-  it("shows a gateway's own navigation without a project, back to the organization's overview", () => {
+  it("shows a runtime's own navigation without a project, back to the organization's overview", () => {
     mockPath = '/deploy/gateways/gw-dev';
     render(<DashboardLayout />);
 
@@ -495,7 +504,7 @@ describe('DashboardLayout', () => {
     expect(screen.queryByText('navigation:pages.applications')).not.toBeInTheDocument();
   });
 
-  it("offers switching gateways from the sidebar on a gateway's pages only", () => {
+  it("offers switching runtimes from the sidebar on a runtime's pages only", () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     const {unmount} = render(<DashboardLayout />);
 
@@ -515,7 +524,7 @@ describe('DashboardLayout', () => {
     ).toBeTruthy();
   });
 
-  it("names the gateway open, ends the breadcrumb at the organization, and shows no read-only note on a gateway's pages", () => {
+  it("names the runtime open, ends the breadcrumb at the organization, and shows no read-only note on a runtime's pages", () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     mockPath = '/deploy/gateways/gw-dev';
     render(<DashboardLayout />);
@@ -525,7 +534,7 @@ describe('DashboardLayout', () => {
     expect(screen.getByTestId('context-breadcrumbs')).toHaveAttribute('data-show-project', 'false');
   });
 
-  it('lists Projects and Deployment after the overview, and keeps administrators and settings under Organization at the end', () => {
+  it('lists Projects after the overview, leaves Deployment and administrators out, and keeps settings under Organization at the end', () => {
     mockUseProjectSelection.mockReturnValue(projectSelection({projects: [shop]}));
     mockPath = '/home';
 
@@ -538,11 +547,36 @@ describe('DashboardLayout', () => {
     expect(overview.compareDocumentPosition(projects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByTestId('gateway-switcher')).not.toBeInTheDocument();
     const organization = screen.getByText('navigation:categories.organization');
-    const administrators = screen.getByText('navigation:pages.administrators');
     const settings = screen.getByText('navigation:pages.settings');
-    expect(administrators.closest('a')).toHaveAttribute('href', '/administrators');
-    expect(organization.compareDocumentPosition(administrators) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(administrators.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('navigation:pages.administrators')).not.toBeInTheDocument();
+    expect(organization.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // With one runtime to run on, there is no runtime to switch, and the Runtimes page has no entry of its own.
+    expect(screen.queryByTestId('runtime-switcher')).not.toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
+  });
+
+  it('shows the runtime switcher under Projects, in place of a Runtimes entry, when more than one runtime may be registered', () => {
+    mockUseProjectSelection.mockReturnValue(projectSelection({projects: [shop]}));
+    mockPath = '/home';
+    mockRuntimesEnabled = true;
+
+    render(<DashboardLayout />);
+
+    const projects = screen.getByText('navigation:pages.projects');
+    const switcher = screen.getByTestId('runtime-switcher');
+    expect(projects.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
+  });
+
+  it("shows the runtime switcher in a project's navigation too, below its overview", () => {
+    mockUseProjectSelection.mockReturnValue(inShop());
+    mockRuntimesEnabled = true;
+
+    render(<DashboardLayout />);
+
+    const overview = screen.getByText('navigation:pages.overview');
+    const switcher = screen.getByTestId('runtime-switcher');
+    expect(overview.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("leads out of a project from the header's breadcrumb, not the navigation", () => {
@@ -553,7 +587,7 @@ describe('DashboardLayout', () => {
     expect(screen.getByTestId('context-breadcrumbs')).toBeInTheDocument();
   });
 
-  it("shows a gateway's own navigation on its pages in a project, back to the project", () => {
+  it("shows a runtime's own navigation on its pages in a project, back to the project", () => {
     mockUseProjectSelection.mockReturnValue(inShop());
     mockPath = '/project/shop/deploy/gateways/gw-dev';
     render(<DashboardLayout />);
@@ -605,7 +639,7 @@ describe('DashboardLayout', () => {
     render(<DashboardLayout />);
 
     // Check for navigation items using translation keys
-    expect(screen.getByText('navigation:pages.administrators')).toBeInTheDocument();
+    expect(screen.queryByText('navigation:pages.administrators')).not.toBeInTheDocument();
     expect(screen.getByText('navigation:pages.userTypes')).toBeInTheDocument();
     expect(screen.getByText('navigation:pages.connections')).toBeInTheDocument();
     // Applications, agents, flows, themes and notification templates belong to projects, so the organization
@@ -616,7 +650,8 @@ describe('DashboardLayout', () => {
     expect(screen.queryByText('navigation:pages.design')).not.toBeInTheDocument();
     expect(screen.queryByText('navigation:pages.notifications')).not.toBeInTheDocument();
     expect(screen.getByText('navigation:pages.resourceServers')).toBeInTheDocument();
-    expect(screen.getByText('navigation:pages.gateways')).toBeInTheDocument();
+    // Deployment is left out of the navigation.
+    expect(screen.queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
     // Users and groups are listed in projects as well as the organization.
     expect(screen.getByText('navigation:pages.groups')).toBeInTheDocument();
     // Organization units, design and verifiable credentials belong to projects.
@@ -663,9 +698,8 @@ describe('DashboardLayout', () => {
       mockCapabilities = {can: (resource) => resource === 'user', isLoading: false};
       render(<DashboardLayout />);
 
-      // Administrators keep the Organization category showing, without the settings this admin cannot view.
-      expect(screen.getByText('navigation:categories.organization')).toBeInTheDocument();
-      expect(screen.getByText('navigation:pages.administrators')).toBeInTheDocument();
+      // Without the settings this admin cannot view, the Organization category has nothing left to show.
+      expect(screen.queryByText('navigation:categories.organization')).not.toBeInTheDocument();
       expect(screen.getByText('navigation:pages.overview')).toBeInTheDocument();
       expect(screen.queryByText('navigation:pages.gateways')).not.toBeInTheDocument();
       expect(screen.queryByText('navigation:pages.settings')).not.toBeInTheDocument();
@@ -673,7 +707,7 @@ describe('DashboardLayout', () => {
       expect(screen.queryByText('navigation:pages.notifications')).not.toBeInTheDocument();
     });
 
-    it("hides a project's deployment pipeline from admins who cannot view gateways", () => {
+    it("hides a project's deployment pipeline from admins who cannot view runtimes", () => {
       mockUseProjectSelection.mockReturnValue(inShop());
       mockCapabilities = {can: (resource) => resource !== 'gateway', isLoading: false};
       mockPathname = '/project/shop/pipeline';
@@ -705,8 +739,8 @@ describe('DashboardLayout', () => {
       mockCapabilities = {can: () => false, isLoading: true};
       render(<DashboardLayout />);
 
-      expect(screen.getByText('navigation:pages.administrators')).toBeInTheDocument();
-      expect(screen.getByText('navigation:pages.gateways')).toBeInTheDocument();
+      expect(screen.getByText('navigation:pages.settings')).toBeInTheDocument();
+      expect(screen.getByText('navigation:pages.projects')).toBeInTheDocument();
     });
 
     it('keeps a parent entry while one of its children is visible', () => {
@@ -727,7 +761,7 @@ describe('DashboardLayout', () => {
       expect(screen.queryByText('navigation:pages.overview')).not.toBeInTheDocument();
     });
 
-    it("offers a gateway's variables and secrets only to admins who can view both", () => {
+    it("offers a runtime's variables and secrets only to admins who can view both", () => {
       mockUseProjectSelection.mockReturnValue(inShop());
       mockPath = '/deploy/gateways/gw-dev';
       mockCapabilities = {can: (resource) => resource !== 'gatewaysecret', isLoading: false};
@@ -738,7 +772,7 @@ describe('DashboardLayout', () => {
       expect(screen.queryByText('navigation:pages.variablesAndSecrets')).not.toBeInTheDocument();
     });
 
-    it("hides a gateway's releases from admins who cannot view configuration versions", () => {
+    it("hides a runtime's releases from admins who cannot view configuration versions", () => {
       mockUseProjectSelection.mockReturnValue(inShop());
       mockPath = '/deploy/gateways/gw-dev';
       mockCapabilities = {can: (resource) => resource !== 'configversion', isLoading: false};
@@ -770,7 +804,7 @@ describe('DashboardLayout', () => {
       expect(screen.getByText('navigation:forbidden.description')).toBeInTheDocument();
     });
 
-    it("shows a notice instead of a gateway's values the admin cannot view", () => {
+    it("shows a notice instead of a runtime's values the admin cannot view", () => {
       mockUseProjectSelection.mockReturnValue(inShop());
       mockPath = '/deploy/gateways/gw-dev/values';
       mockPathname = mockPath;

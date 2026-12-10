@@ -116,3 +116,6 @@ const (
 		"finishes the flow, such as an invited user opening their link, nothing more is needed from you. " +
 		"Otherwise call the same tool with executionId to go on."
 )
+
+// maxProjectIDLength is the length of the column that holds a project ID. A longer project ID names no project.
+const maxProjectIDLength = 36

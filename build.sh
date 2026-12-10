@@ -94,8 +94,8 @@ LOCAL_CERT_DIR=$OUTPUT_DIR/.cert
 BACKEND_BASE_DIR=backend
 BACKEND_DIR=$BACKEND_BASE_DIR/cmd/server
 REPOSITORY_DB_DIR=$BACKEND_DIR/database
-# Bootstrap resources layered onto the quickstart pack's planes, one directory per plane
-# (dp-cp is layered onto both the managed Data Plane and the Control Plane).
+# Bootstrap resources layered onto the quickstart pack's planes, one directory per plane, and the
+# Control Plane sign-in resources (cp-sign-in) the pack's setup writes to the Data Plane.
 QUICKSTART_DIR=quickstart
 QUICKSTART_BOOTSTRAP_DIR=$QUICKSTART_DIR/bootstrap
 CPSERVER_DIR=$BACKEND_BASE_DIR/cmd/cpserver
@@ -801,13 +801,9 @@ function package_cp() {
     echo "================================================================"
 }
 
-# The quickstart runs three deployments, not two: the Control Plane's own sign-in is kept
-# separate from the Data Plane it manages, so logging into the Control Plane never depends on
-# the one deployment it also pushes applications/connections/roles/flows to. auth-dp is a
-# second, otherwise-ordinary Data Plane build whose only job is backing that sign-in (its own
-# Admin Console, its own admin user); dp remains the "managed" one the gateway bootstrap below
-# registers and the push dispatcher targets.
-QUICKSTART_AUTH_DP_PORT=8091
+# The quickstart runs two deployments: a Data Plane and the Control Plane. The Data Plane is the
+# Control Plane's default gateway, where configuration is authored and versions are captured from,
+# and it signs operators into the Control Plane's console.
 QUICKSTART_CP_PORT=8095
 QUICKSTART_DP_PORT=8090
 
@@ -835,61 +831,25 @@ function strip_console_application() {
     mv "$plane_dir/bootstrap/01-default-resources.yaml.tmp" "$plane_dir/bootstrap/01-default-resources.yaml"
 }
 
-# rename_quickstart_service_desk_admin makes a plane's default resources create the quickstart's
-# Service Desk Admin instead of the default admin: an account authored on the Control Plane and
-# synced to the Data Plane, where it signs into the Admin Console. It is applied to the Control Plane
-# and the Data Plane alike, so the Data Plane holds the account from the start and the Control
-# Plane's copy, the same resource under the same ID, arrives on the first sync unchanged.
-#
-# The account gets a group and role of its own, under IDs of their own. auth-dp keeps the default
-# admin, group and role (the operator who signs into the Control Plane console), and the Control
-# Plane never holds that user, so nothing here shares an ID with it. The email follows the username
-# the pack is started with.
-function rename_quickstart_service_desk_admin() {
-    local plane_dir="$1"
-    sed -i.bak \
-        -e 's#01900000-0000-7000-8000-000000000030#01900000-0000-7000-8000-0000000000f3#g' \
-        -e 's#01900000-0000-7000-8000-000000000040#01900000-0000-7000-8000-0000000000f4#g' \
-        -e 's#01900000-0000-7000-8000-000000000050#01900000-0000-7000-8000-0000000000f5#g' \
-        -e 's#^name: Administrators$#name: Service Desk Administrators#' \
-        -e 's#^name: Administrator$#name: Service Desk Administrator#' \
-        -e 's#^description: System administrators group$#description: Administrators of the service desk#' \
-        -e 's#^description: System administrator role with full permissions$#description: Service desk administrator role with full permissions#' \
-        -e 's#^  email: admin@example.com$#  email: "{{ .ADMIN_USERNAME }}@example.com"#' \
-        -e 's#^  name: Administrator$#  name: Service Desk Admin#' \
-        -e 's#^  given_name: Admin$#  given_name: Service Desk#' \
-        -e 's#^  family_name: User$#  family_name: Admin#' \
-        "$plane_dir/bootstrap/01-default-resources.yaml"
-    rm -f "$plane_dir/bootstrap/01-default-resources.yaml.bak"
-}
-
-# stage_quickstart_pack nests a full auth-only DP pack, a full managed DP pack, and a full CP pack
-# under one folder, pre-wired together: the CP copy's bootstrap gains one extra resource that
-# registers the managed DP as a gateway with a key quickstart/setup.sh generates (which also makes
-# the managed DP trust that key's digest), and the CP copy authenticates against auth-dp instead. Assumes
-# build_backend and build_cp_backend already ran (their binaries are read from $BUILD_DIR, which
-# neither of their own dispatch cases delete before this can run in the same invocation). It
-# leaves the staged folder at $DIST_DIR/$QUICKSTART_PRODUCT_FOLDER for package_quickstart to zip, or
-# for `run` to run from.
+# stage_quickstart_pack nests a full DP pack and a full CP pack under one folder, pre-wired together:
+# the CP copy's bootstrap registers the DP as its default gateway with a key quickstart/setup.sh
+# generates (which also makes the DP trust that key's digest), and the CP trusts the DP's tokens, as
+# the DP is where its operators sign in. Assumes build_backend and build_cp_backend already ran
+# (their binaries are read from $BUILD_DIR, which neither of their own dispatch cases delete before
+# this can run in the same invocation). It leaves the staged folder at
+# $DIST_DIR/$QUICKSTART_PRODUCT_FOLDER for package_quickstart to zip, or for `run` to run from.
 function stage_quickstart_pack() {
     # A staging directory left behind by an interrupted previous run (the final rm -rf below
-    # never ran) must not bleed into this one: nesting three plane types here makes a stale
-    # auth-dp-only file surviving into the dp copy, or vice versa, an easy mistake to miss.
+    # never ran) must not bleed into this one.
     rm -rf "${DIST_DIR:?}/$QUICKSTART_PRODUCT_FOLDER"
-    mkdir -p "$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/auth-dp" \
-        "$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/dp" "$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/cp"
+    mkdir -p "$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/dp" "$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/cp"
 
     # Reuse the existing per-plane packaging functions verbatim, by pointing the product-folder
-    # globals they read at the quickstart's nested auth-dp/, dp/ and cp/ subfolders instead of
-    # their own top-level folders, then restoring them so a later package()/package_cp() in the
-    # same process is unaffected. auth-dp and dp are both ordinary Data Plane builds, so the same
-    # DP packaging functions run twice, once per folder.
+    # globals they read at the quickstart's nested dp/ and cp/ subfolders instead of their own
+    # top-level folders, then restoring them so a later package()/package_cp() in the same process
+    # is unaffected.
     local saved_dp_folder="$PRODUCT_FOLDER"
     local saved_cp_folder="$CP_PRODUCT_FOLDER"
-
-    PRODUCT_FOLDER="$QUICKSTART_PRODUCT_FOLDER/auth-dp"
-    prepare_frontend_for_packaging
-    prepare_backend_for_packaging
 
     PRODUCT_FOLDER="$QUICKSTART_PRODUCT_FOLDER/dp"
     prepare_frontend_for_packaging
@@ -903,7 +863,6 @@ function stage_quickstart_pack() {
     PRODUCT_FOLDER="$saved_dp_folder"
     CP_PRODUCT_FOLDER="$saved_cp_folder"
 
-    local auth_dp_dir="$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/auth-dp"
     local dp_dir="$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/dp"
     local cp_dir="$DIST_DIR/$QUICKSTART_PRODUCT_FOLDER/cp"
 
@@ -911,12 +870,9 @@ function stage_quickstart_pack() {
     # supporting files, the same way package()/package_cp() add these separately. Only setup.sh and start.sh
     # are invoked directly in this pack, but they shell out to these per-plane scripts in turn.
     if [ "$GO_OS" = "windows" ]; then
-        cp "start.ps1" "setup.ps1" "$auth_dp_dir/"
         cp "start.ps1" "setup.ps1" "$dp_dir/"
         cp "start-cp.ps1" "setup-cp.ps1" "$cp_dir/"
     else
-        cp -r "start.sh" "setup.sh" "$auth_dp_dir/"
-        chmod +x "$auth_dp_dir/start.sh" "$auth_dp_dir/setup.sh"
         cp -r "start.sh" "setup.sh" "$dp_dir/"
         chmod +x "$dp_dir/start.sh" "$dp_dir/setup.sh"
         cp -r "start-cp.sh" "setup-cp.sh" "$cp_dir/"
@@ -927,82 +883,57 @@ function stage_quickstart_pack() {
     # CP pack must never see it, since there is no known DP to point at there.
     cp "$QUICKSTART_BOOTSTRAP_DIR/cp"/*.yaml "$cp_dir/bootstrap/"
 
-    # Layer the quickstart-only CORS allowlist onto auth-dp alone: it is the one the Control
-    # Plane's console calls directly from the browser (its /oauth2/token, discovery, and similar
-    # endpoints). The managed dp is never called from the Control Plane's browser session, so it
-    # needs no such allowlist, and the standalone DP pack must never see this file either way,
-    # since there is no known Control Plane console origin to allow there.
-    cp "$QUICKSTART_BOOTSTRAP_DIR/auth-dp"/*.yaml "$auth_dp_dir/bootstrap/"
+    # Layer the Data Plane's quickstart-only resources onto it: the CORS allowlist for the Control
+    # Plane console's origin, which calls it from the browser, and its own admin console's
+    # application. The standalone DP pack must never see them.
+    cp "$QUICKSTART_BOOTSTRAP_DIR/dp"/*.yaml "$dp_dir/bootstrap/"
 
-    # No plane in this pack uses the default CONSOLE application: auth-dp only signs operators
-    # into the Control Plane's console, so it carries just that console's own client
-    # (04-quickstart-cp-console.yaml above) and serves no console UI; the Control Plane's console
-    # signs in through auth-dp; and the managed dp's admin console has its own ADMIN_CONSOLE
-    # client. It is dropped from every bootstrap, so it appears nowhere.
-    strip_console_application "$auth_dp_dir"
+    # The resources operators sign into the Control Plane's console with: its OAuth2 client, the
+    # Control Plane resource server (identified by the Control Plane's URL, the RFC 8707 resource
+    # the console asks a token for) and the role granting its system root to the Administrators
+    # group. They are not bootstrap resources: quickstart/setup.sh writes them with the managed
+    # import, so they are read only on the Data Plane. The resource server is named to go first.
+    mkdir -p "$dp_dir/cp-sign-in"
+    cp "$QUICKSTART_BOOTSTRAP_DIR/cp-sign-in"/*.yaml "$dp_dir/cp-sign-in/"
+    cp "$CPSERVER_DIR/idp-bootstrap/control-plane-resource-server.yaml" \
+        "$dp_dir/cp-sign-in/00-control-plane-resource-server.yaml"
+
+    # No plane in this pack uses the default CONSOLE application: the Control Plane's console signs
+    # in with its own CP_CONSOLE client, and the Data Plane's admin console has its own
+    # ADMIN_CONSOLE client. It is dropped from both bootstraps, so it appears nowhere.
     strip_console_application "$dp_dir"
     strip_console_application "$cp_dir"
 
-    rename_quickstart_service_desk_admin "$dp_dir"
-    rename_quickstart_service_desk_admin "$cp_dir"
-
-    # The Control Plane's console signs in through auth-dp as a trusted issuer, and asks for a token
-    # for the Control Plane's own URL (the RFC 8707 "resource" parameter). auth-dp refuses a resource
-    # no resource server is registered for, so it imports the Control Plane resource server, which
-    # is identified by that URL and declares the permissions the Control Plane enforces. The
-    # quickstart's 05-quickstart-cp-administrator.yaml grants its system root to the admin group.
-    cp "$CPSERVER_DIR/idp-bootstrap"/*.yaml "$auth_dp_dir/bootstrap/"
-    rm -rf "${auth_dp_dir:?}/$CONSOLE_APP_DIST_DIR"
-
-    # Layer the Data Plane's own admin console application onto the managed dp and the cp. It is
-    # the same resource, with the same fixed ID, on both: the cp is where it is administered and
-    # synced from, and the dp needs it to exist before the first sync so its console can sign in.
-    cp "$QUICKSTART_BOOTSTRAP_DIR/dp-cp"/*.yaml "$dp_dir/bootstrap/"
-    cp "$QUICKSTART_BOOTSTRAP_DIR/dp-cp"/*.yaml "$cp_dir/bootstrap/"
-
-    # The managed dp's admin console signs in with its own ADMIN_CONSOLE client rather than the
-    # CONSOLE one every other copy of this app (auth-dp, a standalone Data Plane) uses.
+    # The Data Plane's admin console signs in with its own ADMIN_CONSOLE client rather than the
+    # CONSOLE one every other copy of this app (a standalone Data Plane) uses.
     sed -i.bak "s/client_id: 'CONSOLE'/client_id: 'ADMIN_CONSOLE'/" "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js"
     rm -f "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js.bak"
 
-    # The Control Plane's console gives the administrators it creates the Administrator role, which
-    # rename_quickstart_service_desk_admin above moved to the Service Desk Administrator role's ID.
-    sed -i.bak "s/01900000-0000-7000-8000-000000000050/01900000-0000-7000-8000-0000000000f5/" "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js"
-    rm -f "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js.bak"
-
-    # auth-dp runs on its own port, distinct from the managed dp it shares a generated
-    # certificate and signing keys with (see quickstart/setup.sh). Patched into this copy of
-    # deployment.yaml only — the checked-in source at backend/cmd/server/deployment.yaml is never
-    # touched, and the managed dp copy keeps the default port untouched.
-    awk -v port="$QUICKSTART_AUTH_DP_PORT" '
-        { gsub(/^  port: 8090$/, "  port: " port); print }
-    ' "$auth_dp_dir/deployment.yaml" > "$auth_dp_dir/deployment.yaml.tmp"
-    mv "$auth_dp_dir/deployment.yaml.tmp" "$auth_dp_dir/deployment.yaml"
-
-    # The CP issues no tokens of its own; it validates a caller's bearer token by comparing its
-    # iss claim to its own configured jwt.issuer, then verifying the signature with its own
-    # loaded signing keys (see backend/internal/system/security/jwt_authenticator.go). Since the
-    # CP and auth-dp here share one signing key (copied alongside the certificate below) and
-    # auth-dp is what actually issues the Control Plane's tokens, the CP's copy of deployment.yaml
-    # is patched to claim auth-dp's issuer as its own — otherwise an operator has a running
-    # Console with no way to sign into it.
-    awk -v port="$QUICKSTART_AUTH_DP_PORT" '
+    # The CP issues no tokens of its own: the DP signs its operators in, so the CP trusts the DP as
+    # its issuer. It verifies a token against the DP's published JWKS, fetched over HTTPS, and holds
+    # none of the DP's private keys. It accepts only a token issued for it, one whose audience is the
+    # Control Plane's URL, the resource its console asks a token for, so the DP's other tokens, such
+    # as its own admin console's, do not reach it. The DP's certificate is self-signed, so the JWKS
+    # endpoint is verified against it: setup.sh gives the CP the DP's certificate as its own, at
+    # config/certs/server.cert.
+    awk -v dp_port="$QUICKSTART_DP_PORT" -v cp_port="$QUICKSTART_CP_PORT" '
         { print }
-        /^jwt:/ { print "    issuer: \"https://localhost:" port "\"" }
+        /^  security:/ {
+            print "    trusted_issuer:"
+            print "      issuer: \"https://localhost:" dp_port "\""
+            print "      jwks_url: \"https://localhost:" dp_port "/oauth2/jwks\""
+            print "      audience: \"https://localhost:" cp_port "\""
+            print "      ca_cert_file: \"config/certs/server.cert\""
+        }
     ' "$cp_dir/deployment.yaml" > "$cp_dir/deployment.yaml.tmp"
     mv "$cp_dir/deployment.yaml.tmp" "$cp_dir/deployment.yaml"
 
     # The CP Console has no login of its own to redirect to (the backend above validates tokens,
     # it does not mint them), so its config.js is patched, in this copy only, with a trusted_issuer
-    # block naming auth-dp: the console SDK then sends the actual /oauth2/authorize and
-    # /oauth2/token calls there, while every management-API call it makes (applications, roles,
-    # users, ...) is automatically repointed back to wherever the console itself is served from —
-    # see frontend/packages/contexts/src/Config/ConfigProvider.tsx and withConfig.tsx. Inserted
-    # right before the file's closing "};" so it lands inside the top-level config object. The
-    # same block adds gate_client naming the managed Data Plane: the CP serves no Gate app, so
-    # without it the console would build redirect URIs (e.g. for Google and GitHub connections)
-    # on its own origin instead of the Data Plane's.
-    awk -v port="$QUICKSTART_AUTH_DP_PORT" -v dp_port="$QUICKSTART_DP_PORT" '
+    # block naming the DP: the console SDK then sends the actual /oauth2/authorize and
+    # /oauth2/token calls there. Inserted right before the file's closing "};" so it lands inside
+    # the top-level config object. gate_client names the DP too: the CP serves no Gate app.
+    awk -v port="$QUICKSTART_DP_PORT" '
         /^};$/ {
             print "  trusted_issuer: {"
             print "    hostname: \"localhost\","
@@ -1012,41 +943,35 @@ function stage_quickstart_pack() {
             print "  },"
             print "  gate_client: {"
             print "    hostname: \"localhost\","
-            print "    port: " dp_port ","
+            print "    port: " port ","
             print "  },"
         }
         { print }
     ' "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" > "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js.tmp"
     mv "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js.tmp" "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js"
 
-    # The browser enforces the CP's own Content-Security-Policy, not auth-dp's, on every fetch the
-    # console page makes — including the cross-origin token exchange the trusted_issuer config
-    # above now sends to auth-dp. The shared csp.yaml's default connect-src only allows the page's
-    # own origin plus thunderid.dev, so without this the browser blocks that fetch outright
-    # (visible as a CSP console error, not an API error). Patched into this copy only, right after
-    # the one other allowed connect-src entry.
-    awk -v port="$QUICKSTART_AUTH_DP_PORT" '
+    # The browser enforces the CP's own Content-Security-Policy on every fetch the console page
+    # makes, including those to the DP it signs in at and authors on. Patched into this copy only,
+    # right after the one other allowed connect-src entry.
+    awk -v port="$QUICKSTART_DP_PORT" '
         { print }
         /"https:\/\/thunderid\.dev"/ { print "          - \"https://localhost:" port "\"" }
     ' "$cp_dir/config/resources/server_configs/csp.yaml" > "$cp_dir/config/resources/server_configs/csp.yaml.tmp"
     mv "$cp_dir/config/resources/server_configs/csp.yaml.tmp" "$cp_dir/config/resources/server_configs/csp.yaml"
 
-    # Turns on zero-touch propagation for this pack alone: a write on the Control Plane console
-    # automatically captures a configuration version and applies it to the managed Data Plane,
-    # instead of requiring an operator to call POST /configuration-versions and
-    # POST /gateways/{id}/apply by hand. Off everywhere else (gateway.auto_apply defaults to
-    # false), since a production control plane administering several gateways generally wants to
-    # keep Capture/Apply a deliberate, reviewable action. CP's deployment.yaml has no existing
-    # "gateway:" block to patch into, so this is a plain append, not an anchor-insert.
-    #
-    # allow_private_addresses lets the Control Plane register and reach the managed Data Plane on
+    # allow_private_addresses lets the Control Plane register and reach the Data Plane on
     # localhost, which it refuses by default: a gateway is otherwise reached on public addresses only.
-    {
-        echo ""
-        echo "gateway:"
-        echo "  auto_apply: true"
-        echo "  allow_private_addresses: true"
-    } >> "$cp_dir/deployment.yaml"
+    # Inserted under the gateway section the CP's deployment.yaml already has.
+    awk '
+        { print }
+        /^gateway:[[:space:]]*$/ { print "  allow_private_addresses: true" }
+    ' "$cp_dir/deployment.yaml" > "$cp_dir/deployment.yaml.tmp"
+    mv "$cp_dir/deployment.yaml.tmp" "$cp_dir/deployment.yaml"
+    if ! awk 'prev ~ /^gateway:[[:space:]]*$/ && $0 == "  allow_private_addresses: true" { found = 1 }
+              { prev = $0 } END { exit !found }' "$cp_dir/deployment.yaml"; then
+        echo "Quickstart patch did not apply: expected allow_private_addresses: true under gateway in $cp_dir/deployment.yaml"
+        exit 1
+    fi
 
     # The pack runs every plane, and whatever a user tries with it (a local mail catcher, a mock SMS
     # gateway, an identity provider or HTTP request target on localhost), on one host, so it turns off
@@ -1054,14 +979,12 @@ function stage_quickstart_pack() {
     # defaults to false). Inserted under each plane's existing server section: a second top-level server
     # key would be a duplicate.
     local plane_deployment
-    for plane_deployment in "$auth_dp_dir/deployment.yaml" "$dp_dir/deployment.yaml" "$cp_dir/deployment.yaml"; do
+    for plane_deployment in "$dp_dir/deployment.yaml" "$cp_dir/deployment.yaml"; do
         awk '
             { print }
             !done && /^server:[[:space:]]*$/ { print "  allow_private_addresses: true"; done = 1 }
         ' "$plane_deployment" > "$plane_deployment.tmp"
         mv "$plane_deployment.tmp" "$plane_deployment"
-        # The control plane's gateway section has the same line, so the check is that it sits under
-        # server, not that it appears anywhere.
         if ! awk 'prev ~ /^server:[[:space:]]*$/ && $0 == "  allow_private_addresses: true" { found = 1 }
                   { prev = $0 } END { exit !found }' "$plane_deployment"; then
             echo "Quickstart patch did not apply: expected allow_private_addresses: true under server in $plane_deployment"
@@ -1069,17 +992,15 @@ function stage_quickstart_pack() {
         fi
     done
 
-    assert_patched "$auth_dp_dir/bootstrap/control-plane-resource-server.yaml" "identifier: https://localhost:$QUICKSTART_CP_PORT"
-    assert_patched "$auth_dp_dir/deployment.yaml" "port: $QUICKSTART_AUTH_DP_PORT"
-    assert_patched "$dp_dir/bootstrap/01-default-resources.yaml" "Service Desk Administrators"
-    assert_patched "$cp_dir/bootstrap/01-default-resources.yaml" "Service Desk Administrators"
+    assert_patched "$dp_dir/cp-sign-in/00-control-plane-resource-server.yaml" "identifier: https://localhost:$QUICKSTART_CP_PORT"
     assert_patched "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js" "client_id: 'ADMIN_CONSOLE'"
     assert_patched "$dp_dir/deployment.yaml" "  security:"
-    assert_patched "$cp_dir/deployment.yaml" "issuer: \"https://localhost:$QUICKSTART_AUTH_DP_PORT\""
+    assert_patched "$cp_dir/deployment.yaml" "jwks_url: \"https://localhost:$QUICKSTART_DP_PORT/oauth2/jwks\""
+    assert_patched "$cp_dir/deployment.yaml" "audience: \"https://localhost:$QUICKSTART_CP_PORT\""
+    assert_patched "$cp_dir/deployment.yaml" "ca_cert_file: \"config/certs/server.cert\""
     assert_patched "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" "trusted_issuer"
-    assert_patched "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" "01900000-0000-7000-8000-0000000000f5"
     assert_patched "$cp_dir/$CONSOLE_APP_DIST_DIR/config.js" "  gate_client: {"
-    assert_patched "$cp_dir/config/resources/server_configs/csp.yaml" "https://localhost:$QUICKSTART_AUTH_DP_PORT"
+    assert_patched "$cp_dir/config/resources/server_configs/csp.yaml" "https://localhost:$QUICKSTART_DP_PORT"
 
     if [ "$GO_OS" = "windows" ]; then
         echo "Including orchestration scripts (setup.ps1, start.ps1)..."
@@ -1606,8 +1527,7 @@ function write_cors_bootstrap() {
 function apply_dev_quickstart_overrides() {
     local root="$1"
 
-    # The managed Data Plane's sign-in page is the Gate dev server (HMR), not the built Gate it
-    # serves itself.
+    # The Data Plane's sign-in page is the Gate dev server (HMR), not the built Gate it serves itself.
     {
         echo ""
         echo "gate_client:"
@@ -1615,18 +1535,15 @@ function apply_dev_quickstart_overrides() {
     } >> "$root/dp/deployment.yaml"
     assert_patched "$root/dp/deployment.yaml" "port: $GATE_APP_DEFAULT_PORT"
 
-    write_cors_bootstrap "$root/dp/bootstrap/03-dev-cors.yaml" \
-        "https://localhost:$GATE_APP_DEFAULT_PORT" "https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT"
-    # The Control Plane deploys its own cors list to the managed Data Plane (replacing the Data Plane's
-    # and marking it read-only), so the Control Plane list must also include the Data Plane dev origins.
-    write_cors_bootstrap "$root/cp/bootstrap/03-dev-cors.yaml" \
+    # The Data Plane keeps one CORS list, the pack's own, which allows the Control Plane console's
+    # origin and gains the dev ones: the Control Plane console's, which signs in at the Data Plane
+    # and authors on it, the Gate's and the admin console's. A second list would replace it.
+    write_cors_bootstrap "$root/dp/bootstrap/03-quickstart-cors.yaml" \
+        "https://localhost:$QUICKSTART_CP_PORT" \
         "https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT" \
         "https://localhost:$GATE_APP_DEFAULT_PORT" \
         "https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT"
-    # auth-dp keeps the pack's allowance for the Control Plane's own origin and gains the dev one:
-    # the console calls its /oauth2/token and discovery endpoints from the browser.
-    write_cors_bootstrap "$root/auth-dp/bootstrap/03-quickstart-cors.yaml" \
-        "https://localhost:$QUICKSTART_CP_PORT" "https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT"
+    write_cors_bootstrap "$root/cp/bootstrap/03-dev-cors.yaml" "https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT"
 }
 
 # stage_dev_quickstart builds the binaries and stages the quickstart pack into
@@ -1656,23 +1573,19 @@ function stage_dev_quickstart() {
 
     # A plane's databases are created once and then kept. The pack ships them ready-made, but a
     # staged pack must not take them from the source tree.
-    local plane
-    for plane in auth-dp dp; do
-        (REPOSITORY_DB_DIR="$DEV_QUICKSTART_DIR/$plane/database" initialize_databases)
-    done
+    (REPOSITORY_DB_DIR="$DEV_QUICKSTART_DIR/dp/database" initialize_databases)
     (CP_REPOSITORY_DB_DIR="$DEV_QUICKSTART_DIR/cp/database" initialize_cp_databases)
 }
 
-# run_quickstart runs the quickstart from source: auth-dp, the managed Data Plane and the Control
-# Plane, wired together as in the packaged quickstart, with the frontends on their dev servers.
-# $1 limits it to one side: "dp" runs the Data Plane and its Admin Console, "cp" runs the Control
-# Plane, its console and auth-dp (which its console signs in through). Setup always covers all
-# three, since the planes share key material and the Control Plane registers the Data Plane.
+# run_quickstart runs the quickstart from source: the Data Plane and the Control Plane, wired
+# together as in the packaged quickstart, with the frontends on their dev servers. $1 limits it to
+# one side: "dp" runs the Data Plane and its Admin Console, "cp" runs the Control Plane and its
+# console, with the Data Plane its console signs in at and authors on. Setup always covers both,
+# since the planes share key material and the Control Plane registers the Data Plane.
 function run_quickstart() {
     local scope="${1:-all}"
     local dp_url="https://localhost:$QUICKSTART_DP_PORT"
     local cp_url="https://localhost:$QUICKSTART_CP_PORT"
-    local auth_dp_url="https://localhost:$QUICKSTART_AUTH_DP_PORT"
     local run_dp=false run_cp=false
     case "$scope" in
         all) run_dp=true; run_cp=true ;;
@@ -1690,7 +1603,6 @@ function run_quickstart() {
         pkill -f "pnpm.*dev" 2>/dev/null || true
         pkill -f "vite" 2>/dev/null || true
         kill_dev_port "$QUICKSTART_DP_PORT"
-        kill_dev_port "$QUICKSTART_AUTH_DP_PORT"
         kill_dev_port "$QUICKSTART_CP_PORT"
         echo "✅ All servers stopped successfully."
     }
@@ -1705,12 +1617,10 @@ function run_quickstart() {
 
     stage_dev_quickstart
 
-    # Local dev only: default both accounts to admin/admin. This never produces a shared or
+    # Local dev only: default the account to admin/admin. This never produces a shared or
     # distributed artifact, so a fixed default here is acceptable.
     export ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
     export ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
-    export SERVICE_DESK_USERNAME="${SERVICE_DESK_USERNAME:-admin}"
-    export SERVICE_DESK_PASSWORD="${SERVICE_DESK_PASSWORD:-admin}"
     # The consoles sign in from their dev servers, so those are the origins their OAuth2 clients
     # register (the pack registers the origins the planes serve them from).
     export ADMIN_CONSOLE_URL="https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT/console"
@@ -1723,26 +1633,14 @@ function run_quickstart() {
         exit 1
     fi
 
-    # auth-dp starts first, as in quickstart/start.sh: its start.sh checks the default port 8090
-    # before binding its own, so it has to be up before the Data Plane takes that port.
+    # The Data Plane runs for either side: the Control Plane's console signs in at it and authors on
+    # it.
+    kill_dev_port "$QUICKSTART_DP_PORT"
+    echo "⚡ Starting the Data Plane..."
+    (cd "$DEV_QUICKSTART_DIR/dp" && ./start.sh) &
+    DEV_PIDS+=($!)
     if [ "$run_cp" = "true" ]; then
-        kill_dev_port "$QUICKSTART_AUTH_DP_PORT"
         kill_dev_port "$QUICKSTART_CP_PORT"
-        echo "⚡ Starting auth-dp..."
-        (cd "$DEV_QUICKSTART_DIR/auth-dp" && ./start.sh) &
-        DEV_PIDS+=($!)
-        if ! wait_for_dev_port "$QUICKSTART_AUTH_DP_PORT"; then
-            echo "❌ auth-dp did not start on port $QUICKSTART_AUTH_DP_PORT"
-            exit 1
-        fi
-    fi
-    if [ "$run_dp" = "true" ]; then
-        kill_dev_port "$QUICKSTART_DP_PORT"
-        echo "⚡ Starting the Data Plane..."
-        (cd "$DEV_QUICKSTART_DIR/dp" && ./start.sh) &
-        DEV_PIDS+=($!)
-    fi
-    if [ "$run_cp" = "true" ]; then
         echo "⚡ Starting the Control Plane..."
         (cd "$DEV_QUICKSTART_DIR/cp" && ./start-cp.sh) &
         DEV_PIDS+=($!)
@@ -1759,8 +1657,7 @@ function run_quickstart() {
         DEV_PIDS+=($!)
     fi
     if [ "$run_cp" = "true" ]; then
-        THUNDERID_DEV_SERVER_URL="$cp_url" THUNDERID_DEV_TRUSTED_ISSUER_URL="$auth_dp_url" \
-            THUNDERID_DEV_ADMINISTRATOR_ROLE_ID=01900000-0000-7000-8000-0000000000f5 \
+        THUNDERID_DEV_SERVER_URL="$cp_url" THUNDERID_DEV_TRUSTED_ISSUER_URL="$dp_url" \
             pnpm --filter "@thunderid/console-cp" dev &
         DEV_PIDS+=($!)
     fi
@@ -1768,13 +1665,12 @@ function run_quickstart() {
     echo ""
     echo "🚀 Quickstart running:"
     if [ "$run_dp" = "true" ]; then
-        echo "  📱 Data Plane (managed): $dp_url"
+        echo "  📱 Data Plane: $dp_url"
         echo "      🚪 Gate (Login/Register): https://localhost:$GATE_APP_DEFAULT_PORT/gate"
         echo "      🛠️  Admin Console (Users, Agents, Groups, Roles): https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT/console"
-        echo "      Sign in as $SERVICE_DESK_USERNAME (Service Desk Admin)"
+        echo "      Sign in as $ADMIN_USERNAME"
     fi
     if [ "$run_cp" = "true" ]; then
-        echo "  🔐 auth-dp (Control Plane sign-in): $auth_dp_url"
         echo "  🛠️  Control Plane: $cp_url"
         echo "      Console: https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT/console"
         echo "      Sign in as $ADMIN_USERNAME"
@@ -2033,9 +1929,9 @@ case "$1" in
         echo "  test_integration         - Run integration tests. Use -run and -package for filtering"
         echo "  merge_coverage           - Merge unit and integration test coverage reports"
         echo "  test                     - Run all tests (unit and integration)"
-        echo "  run                      - Run the ${PRODUCT_NAME} quickstart (auth-dp, Data Plane and Control Plane) from source for development"
+        echo "  run                      - Run the ${PRODUCT_NAME} quickstart (Data Plane and Control Plane) from source for development"
         echo "  run_dp                   - Run the Data Plane and its Admin Console from the quickstart for development"
-        echo "  run_cp                   - Run the Control Plane, its console and auth-dp from the quickstart for development"
+        echo "  run_cp                   - Run the Control Plane, its console and the Data Plane it signs in at, from the quickstart, for development"
         echo "  run_backend              - Run the ${PRODUCT_NAME} backend for development"
         echo "  debug_backend            - Run the ${PRODUCT_NAME} backend for development in debug mode"
         echo "  run_frontend             - Run the ${PRODUCT_NAME} frontend for development"

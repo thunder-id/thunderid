@@ -39,6 +39,20 @@ func ssoHandleTTL(ctx context.Context, sessions sessionLifetime) time.Duration {
 	return sessions.AbsoluteTimeout(ctx)
 }
 
+// requestedProjectIDKey carries the project a flow start asked to create its entities in.
+type requestedProjectIDKey struct{}
+
+// withRequestedProjectID records the project a flow start named.
+func withRequestedProjectID(ctx context.Context, projectID string) context.Context {
+	return context.WithValue(ctx, requestedProjectIDKey{}, projectID)
+}
+
+// requestedProjectID returns the project a flow start named, or "" when it named none.
+func requestedProjectID(ctx context.Context) string {
+	projectID, _ := ctx.Value(requestedProjectIDKey{}).(string)
+	return projectID
+}
+
 // requestedMaxAgeKey carries the maximum authentication age a flow start asked for.
 type requestedMaxAgeKey struct{}
 

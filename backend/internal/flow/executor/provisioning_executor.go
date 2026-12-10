@@ -994,6 +994,7 @@ func (p *provisioningExecutor) createUserInStore(nodeCtx *providers.NodeContext,
 
 	user := &providers.User{
 		OUID:       targetRef.ouID,
+		ProjectID:  nodeCtx.RuntimeData[projectIDKey],
 		Type:       targetRef.entityType,
 		Attributes: attributesJSON,
 	}
@@ -1054,6 +1055,7 @@ func (p *provisioningExecutor) createAgentInStore(nodeCtx *providers.NodeContext
 	}
 	agent := &providers.Agent{
 		OUID:        targetRef.ouID,
+		ProjectID:   nodeCtx.RuntimeData[projectIDKey],
 		Type:        targetRef.entityType,
 		Description: collectedValue(nodeCtx, descriptionKey),
 		LogoURL:     collectedValue(nodeCtx, logoURLKey),

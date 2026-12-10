@@ -136,14 +136,15 @@ func (suite *ServerConfigAPITestSuite) TestPutMalformedBodyReturns400() {
 
 // --- Auth gate ---
 
-// TestPutWithTokenIsForbidden checks that a data plane takes server configuration only from an import
-// with the management API key, whatever the token's scopes.
-func (suite *ServerConfigAPITestSuite) TestPutWithTokenIsForbidden() {
+// TestPutWithSystemTokenReplacesWritable checks that a token holding "system" writes server
+// configuration through the API, not only an import with the management API key.
+func (suite *ServerConfigAPITestSuite) TestPutWithSystemTokenReplacesWritable() {
+	defer suite.putCORS(`[]`)
+
 	status, body := suite.putRaw(suite.adminClient, corsBody(fmt.Sprintf(`[%q]`, sampleOrigin)))
 
-	suite.Equal(http.StatusForbidden, status)
-	suite.Equal("SSE-4030", suite.errorCode(body))
-	suite.Empty(suite.getLayers(corsConfigURL).Writable.AllowedOrigins, "a refused write must not persist")
+	suite.Require().Equal(http.StatusOK, status, "body: %s", body)
+	suite.Equal([]string{quoted(sampleOrigin)}, rawStrings(suite.getLayers(corsConfigURL).Writable.AllowedOrigins))
 }
 
 func (suite *ServerConfigAPITestSuite) TestUnauthenticatedRequestsAreRejected() {
@@ -157,8 +158,8 @@ func (suite *ServerConfigAPITestSuite) TestUnauthenticatedRequestsAreRejected() 
 
 // --- helpers ---
 
-// putCORS sets the cors writable layer to the given allowed-origins array through an import with the
-// management API key, the only way a data plane takes it.
+// putCORS sets the cors writable layer to the given allowed-origins array, through an import with the
+// management API key on a data plane.
 func (suite *ServerConfigAPITestSuite) putCORS(allowedOrigins string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("cors", []byte(corsBody(allowedOrigins))))
 }

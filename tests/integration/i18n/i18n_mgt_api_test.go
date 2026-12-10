@@ -19,10 +19,9 @@ import (
 )
 
 // I18nMgtAPITestSuite covers translation management on a data plane: overrides written per language
-// through an import with the management API key, the only way a data plane takes them, read back
-// through the resolve endpoints; the validation branches for language/namespace/key/value; and the
-// gates on the write endpoints, which refuse every token. The resolve endpoints are public; the write
-// endpoints are not (backend/internal/system/security/permissions.go).
+// through an import with the management API key, read back through the resolve endpoints; the
+// validation branches for language/namespace/key/value; and the gates on the write endpoints. The
+// resolve endpoints are public; the write endpoints are not (backend/internal/system/security/permissions.go).
 type I18nMgtAPITestSuite struct {
 	suite.Suite
 	adminClient *http.Client
@@ -290,7 +289,7 @@ func (suite *I18nMgtAPITestSuite) TestResolveLanguageFallsBackToSystemLanguage()
 	suite.NotEmpty(resolved.Translations[systemNamespace])
 }
 
-// --- Gates: resolve is public; writes take no token on a data plane ---
+// --- Gates: resolve is public; writes need a token ---
 
 func (suite *I18nMgtAPITestSuite) TestResolveEndpointsArePublic() {
 	suite.setOverrides(testLanguage, map[string]map[string]string{testNamespace: {"greeting": "Bonjour"}})
@@ -303,34 +302,34 @@ func (suite *I18nMgtAPITestSuite) TestResolveEndpointsArePublic() {
 	suite.Equal(http.StatusOK, bulkStatus)
 }
 
-// TestWriteEndpointsRefuseTokens asserts a data plane takes no translation write from a token, whatever
-// its scopes, and that an unauthenticated write is rejected before that.
-func (suite *I18nMgtAPITestSuite) TestWriteEndpointsRefuseTokens() {
+// TestWriteEndpointsAcceptSystemTokenAndRejectUnauthenticated asserts a token holding "system" writes
+// translations through the API, and that an unauthenticated write is rejected.
+func (suite *I18nMgtAPITestSuite) TestWriteEndpointsAcceptSystemTokenAndRejectUnauthenticated() {
 	suite.setOverrides(testLanguage, map[string]map[string]string{testNamespace: {"greeting": "Bonjour"}})
 
 	writes := []struct {
-		method string
-		target string
-		body   []byte
+		method   string
+		target   string
+		body     []byte
+		expected int
 	}{
-		{http.MethodPost, keyURL(testLanguage, testNamespace, "greeting"), setKeyBody("Salut")},
-		{http.MethodDelete, keyURL(testLanguage, testNamespace, "greeting"), nil},
+		{http.MethodPost, keyURL(testLanguage, testNamespace, "greeting"), setKeyBody("Salut"), http.StatusOK},
+		{http.MethodDelete, keyURL(testLanguage, testNamespace, "greeting"), nil, http.StatusNoContent},
 		{http.MethodPost, translationsURL(testLanguage),
-			setBulkBody(map[string]map[string]string{testNamespace: {"greeting": "Salut"}})},
-		{http.MethodDelete, translationsURL(testLanguage), nil},
+			setBulkBody(map[string]map[string]string{testNamespace: {"greeting": "Salut"}}), http.StatusOK},
+		{http.MethodDelete, translationsURL(testLanguage), nil, http.StatusNoContent},
 	}
 	for _, write := range writes {
-		status, body := suite.do(suite.adminClient, write.method, write.target, write.body)
-		suite.Equal(http.StatusForbidden, status, "%s %s", write.method, write.target)
-		suite.Equal("SSE-4030", suite.errorCode(body))
-
-		status, body = suite.do(suite.plainClient, write.method, write.target, write.body)
+		status, body := suite.do(suite.plainClient, write.method, write.target, write.body)
 		suite.Equal(http.StatusUnauthorized, status, "%s %s", write.method, write.target)
 		suite.Equal("AUTH-4010", suite.errorCode(body))
+
+		status, body = suite.do(suite.adminClient, write.method, write.target, write.body)
+		suite.Equal(write.expected, status, "%s %s: %s", write.method, write.target, body)
 	}
 
-	// The refused writes left the override as it was.
-	suite.Equal("Bonjour", suite.resolveKey(testLanguage, testNamespace, "greeting").Value)
+	// The last write cleared the language.
+	suite.Equal(http.StatusNotFound, suite.resolveKeyStatus(testLanguage, testNamespace, "greeting"))
 }
 
 // --- helpers ---

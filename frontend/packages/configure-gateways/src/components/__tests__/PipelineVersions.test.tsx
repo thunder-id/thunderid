@@ -12,7 +12,7 @@ const versions = Array.from({length: 7}, (_, index: number) => ({
 }));
 
 describe('PipelineVersions', () => {
-  it('offers the versions the first gateway does not run to deploy, the latest first, and marks what the gateways run', async () => {
+  it('offers the versions the first runtime does not run to deploy, the latest first, and marks what the runtimes run', async () => {
     const onDeploy = vi.fn();
     render(
       <PipelineVersions
@@ -67,7 +67,7 @@ describe('PipelineVersions', () => {
     expect(screen.getByText(/Nothing is captured yet/)).toBeInTheDocument();
   });
 
-  it('offers no deploy of the latest while the first gateway runs it, the older ones outlined', () => {
+  it('offers no deploy of the latest while the first runtime runs it, the older ones outlined', () => {
     render(<PipelineVersions versions={versions} runners={{}} firstRuns="hash-7" firstName="Dev" onDeploy={vi.fn()} />);
 
     expect(
@@ -80,7 +80,7 @@ describe('PipelineVersions', () => {
 });
 
 describe('PipelineVersions after a deploy that left changes out', () => {
-  it('offers the version the first gateway runs in part again, to bring the rest', () => {
+  it('offers the version the first runtime runs in part again, to bring the rest', () => {
     render(
       <PipelineVersions
         versions={versions}

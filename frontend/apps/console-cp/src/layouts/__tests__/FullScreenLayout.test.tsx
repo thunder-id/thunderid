@@ -7,6 +7,11 @@ import {render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi} from 'vitest';
 import FullScreenLayout from '../FullScreenLayout';
 
+// A page runs against the default gateway through its own providers, which the layout does not test.
+vi.mock('../../components/GatewayScopedOutlet', () => ({
+  default: () => <div data-testid="outlet">Outlet Content</div>,
+}));
+
 // Mock Outlet
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');

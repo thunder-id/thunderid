@@ -37,6 +37,9 @@ const mockHandleSubmit = vi.fn().mockResolvedValue(undefined);
 const mockResetFlow = vi.fn();
 
 let simulateInviteUserError = false;
+let capturedOnInitialize: ((payload: Record<string, unknown>) => Promise<unknown>) | null = null;
+const mockHttp = {request: vi.fn()};
+let mockProjectId: string | undefined;
 const mockInviteUserError = new Error('Invite user failed');
 
 let capturedOnFlowChange: ((response: unknown) => void) | null = null;
@@ -85,17 +88,22 @@ vi.mock('@thunderid/react', async (importOriginal) => {
   return {
     ...(actual as object),
     useThunderID: () => ({
+      http: mockHttp,
+      isInitialized: true,
       resolveFlowTemplateLiterals: (text: string | undefined) => text ?? '',
     }),
-    InviteUser: ({
+    BaseInviteUser: ({
       children,
       onError,
       onFlowChange,
+      onInitialize,
     }: {
       children: (props: TestInviteUserRenderProps) => JSX.Element;
       onError?: (error: Error) => void;
       onFlowChange?: (response: unknown) => void;
+      onInitialize?: (payload: Record<string, unknown>) => Promise<unknown>;
     }) => {
+      capturedOnInitialize = onInitialize ?? null;
       // Capture onFlowChange and onError so tests can invoke them
       capturedOnFlowChange = onFlowChange ?? null;
       capturedOnError = onError ?? null;
@@ -107,6 +115,16 @@ vi.mock('@thunderid/react', async (importOriginal) => {
       }
       return children(mockInviteUserRenderProps);
     },
+  };
+});
+
+vi.mock('@thunderid/contexts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@thunderid/contexts')>();
+
+  return {
+    ...actual,
+    useConfig: () => ({...actual.useConfig(), getServerUrl: () => 'https://dp.example'}),
+    useProjectScope: () => ({projectId: mockProjectId}),
   };
 });
 
@@ -299,8 +317,35 @@ describe('UserAddPage', () => {
     simulateInviteUserError = false;
     capturedOnFlowChange = null;
     capturedOnError = null;
+    capturedOnInitialize = null;
+    mockProjectId = undefined;
+    mockHttp.request.mockResolvedValue({data: {flowStatus: 'INCOMPLETE'}});
     mockInviteUserRenderProps = {...defaultRenderProps};
     Object.assign(mockInviteUserError, {message: 'Invite user failed', response: undefined});
+  });
+
+  /* ----- Flow start ----- */
+
+  describe('starting the flow', () => {
+    it('should name the project being worked in', async () => {
+      mockProjectId = 'project-1';
+      render(<UserAddPage />);
+
+      await capturedOnInitialize?.({flowType: 'USER_ONBOARDING'});
+
+      const [request] = mockHttp.request.mock.calls[0] as [{data: unknown; url: string}];
+      expect(request.url).toBe('https://dp.example/flow/execute');
+      expect(request.data).toMatchObject({flowType: 'USER_ONBOARDING', verbose: true, projectId: 'project-1'});
+    });
+
+    it('should name no project outside one', async () => {
+      render(<UserAddPage />);
+
+      await capturedOnInitialize?.({flowType: 'USER_ONBOARDING'});
+
+      const [request] = mockHttp.request.mock.calls[0] as [{data: Record<string, unknown>}];
+      expect(request.data).not.toHaveProperty('projectId');
+    });
   });
 
   /* ----- Loading state ----- */

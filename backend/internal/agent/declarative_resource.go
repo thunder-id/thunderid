@@ -137,7 +137,8 @@ func (e *agentExporter) GetResourceByID(
 		return nil, "", &tidcommon.InternalServerError
 	}
 	if len(held) > 0 {
-		a.Credentials = declarativeresource.CredentialPlaceholders(resourceTypeAgent, a.ID, held, e.references)
+		a.Credentials = declarativeresource.CredentialPlaceholders(resourceTypeAgent, a.ID, held,
+			e.references || declarativeresource.WritesValueReferences(ctx))
 	}
 	// An export that silently lost the agent's sharing would declare an agent no other unit can use, so
 	// a failure to read it fails the export.
@@ -230,7 +231,8 @@ func (e *agentExporter) GetResourceRules() *declarativeresource.ResourceRules {
 // A control plane's export refers to the owner, so that each gateway names its own, except a personal
 // agent's, which is the user the agent acts for. A template export writes the owner as it is: a template
 // is filled in as text, which an owner's ID, being free text, could break.
-func (e *agentExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *agentExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	a, ok := resource.(*model.AgentGetResponse)
 	if !ok {
 		return e.GetResourceRules()
@@ -251,7 +253,8 @@ func (e *agentExporter) GetResourceRulesForResource(resource interface{}) *decla
 	}
 
 	variables := []string{"InboundAuthConfig[].OAuthConfig.ClientID"}
-	if e.references && a.Owner != nil && a.Kind != providers.AgentKindPersonalAssistant {
+	if (e.references || declarativeresource.WritesValueReferences(ctx)) && a.Owner != nil &&
+		a.Kind != providers.AgentKindPersonalAssistant {
 		variables = append(variables, ownerVariables...)
 	}
 	var secrets []string

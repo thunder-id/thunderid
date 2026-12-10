@@ -4964,6 +4964,37 @@ func (s *ServiceTestSuite) TestExecute_SignInStartWithoutMaxAgeSetsNone() {
 	s.NotContains(ran.RuntimeData, common.RuntimeKeyMaxAge)
 }
 
+// A start that names a project runs the flow with it under the key the provisioning step reads, and one that
+// names none sets none.
+func (s *ServiceTestSuite) TestExecute_StartCarriesTheRequestedProject() {
+	for name, projectID := range map[string]string{"named": "project-1", "absent": ""} {
+		s.Run(name, func() {
+			f := s.newBoundaryFixture(providers.FlowTypeAuthentication)
+			f.ou.EXPECT().IsApplicationShared(inStartingSignInBoundary()).Return(true, nil).Once()
+			f.actor.EXPECT().GetOAuthProfileByID(mock.Anything, boundaryAppID).Return(nil, nil)
+			f.actor.EXPECT().AuthenticateActor(mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			var ran *EngineContext
+			f.engine.EXPECT().Execute(mock.Anything).Run(func(ctx *EngineContext) { ran = ctx }).
+				Return(FlowStep{Status: providers.FlowStatusComplete}, nil).Once()
+
+			ctx := context.Background()
+			if projectID != "" {
+				ctx = withRequestedProjectID(ctx, projectID)
+			}
+			_, svcErr := f.service.Execute(ctx, boundaryAppID, "", string(providers.FlowTypeAuthentication), "", false,
+				"", nil, "", "flow-secret", "", nil)
+
+			s.Require().Nil(svcErr)
+			s.Require().NotNil(ran)
+			if projectID == "" {
+				s.NotContains(ran.RuntimeData, common.RuntimeKeyProjectID)
+			} else {
+				s.Equal(projectID, ran.RuntimeData[common.RuntimeKeyProjectID])
+			}
+		})
+	}
+}
+
 // boundaryAuthUser is boundaryUserID as the default provider signed it in.
 func boundaryAuthUser() providers.AuthUser {
 	var authUser providers.AuthUser

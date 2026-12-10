@@ -199,3 +199,22 @@ func TestImportGatewayWithoutAServiceIsReported(t *testing.T) {
 		t.Fatalf("expected the missing adapter to be reported, got %+v", outcome)
 	}
 }
+
+// A bootstrap file can name the gateway it registers as the default one.
+func TestImportGatewayRegistersTheDefaultOneItNames(t *testing.T) {
+	svc := &fakeGatewayService{}
+	importer, ok := newGatewayImportService(svc).(*importService)
+	if !ok {
+		t.Fatal("unexpected service type")
+	}
+
+	outcome := importer.importGateway(context.Background(),
+		gatewayDoc(t, gatewayYAML+"isDefault: true\n"), nil, false)
+
+	if outcome.Status != statusSuccess {
+		t.Fatalf("expected success, got %+v", outcome)
+	}
+	if len(svc.registered) != 1 || !svc.registered[0].IsDefault {
+		t.Fatalf("expected one default registration, got %+v", svc.registered)
+	}
+}

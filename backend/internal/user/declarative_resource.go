@@ -180,7 +180,8 @@ func (e *userExporter) exportableCredentials(
 			log.MaskedString(log.LoggerKeyUserID, userID), log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
-	return declarativeresource.CredentialPlaceholders(resourceTypeUser, userID, held, e.references), nil
+	return declarativeresource.CredentialPlaceholders(resourceTypeUser, userID, held,
+		e.references || declarativeresource.WritesValueReferences(ctx)), nil
 }
 
 // GetResourceID returns the ID of an exported user.

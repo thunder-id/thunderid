@@ -361,6 +361,13 @@ components:
               firstGateway:
                 type: string
                 description: The id of the gateway the project's pipeline starts at.
+        maxRuntimes:
+          type: integer
+          readOnly: true
+          description: |
+            How many gateways the control plane may register, `gateway.max_gateways` in the
+            deployment configuration. Present in `merged` only. A `PUT` or declarative document that
+            sets it is rejected.
 
     AccountAccessConfig:
       type: object

@@ -25,28 +25,30 @@ func TestOAuthTestSuite(t *testing.T) {
 	suite.Run(t, new(OAuthTestSuite))
 }
 
-func (ts *OAuthTestSuite) TestAnApplicationAuthoredOnTheControlPlaneIssuesATokenOnTheDataPlane() {
+func (ts *OAuthTestSuite) TestAnApplicationAuthoredOnTheDefaultGatewayIssuesATokenOnAnotherGateway() {
 	clientID := packtest.Unique("pack-client")
 	clientSecret := packtest.Unique("pack-secret")
-	appID := ts.CreateClientCredentialsApp(clientID, clientSecret)
+	appID, values := ts.CreateClientCredentialsApp(clientID, clientSecret)
 
-	// The data plane does not hold the application until the control plane has synced it.
-	ts.Sync()
+	status, raw := ts.Call(ts.Staging, http.MethodGet, "/applications/"+appID, nil, nil)
+	ts.Require().Equal(http.StatusNotFound, status, "the staging gateway held the application before a deploy: %s", raw)
 
-	status, raw := ts.Call(ts.DP, http.MethodGet, "/applications/"+appID, nil, nil)
-	ts.Require().Equal(http.StatusOK, status, "the application did not reach the data plane: %s", raw)
+	ts.Deploy(map[string]any{"applications": []string{appID}}, values...)
+
+	status, raw = ts.Call(ts.Staging, http.MethodGet, "/applications/"+appID, nil, nil)
+	ts.Require().Equal(http.StatusOK, status, "the application did not reach the staging gateway: %s", raw)
 
 	token := ts.requestClientCredentialsToken(clientID, clientSecret)
-	ts.NotEmpty(token, "the data plane issued no access token for the synced client")
+	ts.NotEmpty(token, "the staging gateway issued no access token for the deployed client")
 }
 
-// requestClientCredentialsToken asks the data plane for a token as a client.
+// requestClientCredentialsToken asks the staging gateway for a token as a client.
 func (ts *OAuthTestSuite) requestClientCredentialsToken(clientID, clientSecret string) string {
 	ts.T().Helper()
-	req, err := http.NewRequest(http.MethodPost, testutils.PackDPURL()+"/oauth2/token", nil)
+	req, err := http.NewRequest(http.MethodPost, testutils.PackStagingURL()+"/oauth2/token", nil)
 	ts.Require().NoError(err)
 	req.SetBasicAuth(clientID, clientSecret)
-	status, raw, err := testutils.PackAnonymous(testutils.PackDPURL()).PostForm("/oauth2/token",
+	status, raw, err := testutils.PackAnonymous(testutils.PackStagingURL()).PostForm("/oauth2/token",
 		url.Values{"grant_type": {"client_credentials"}}, map[string]string{"Authorization": req.Header.Get("Authorization")})
 	ts.Require().NoError(err)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
@@ -57,10 +59,10 @@ func (ts *OAuthTestSuite) requestClientCredentialsToken(clientID, clientSecret s
 	return issued.AccessToken
 }
 
-// A person created on the control plane signs in on the data plane through an application created on
-// the control plane. The password is a secret, which the control plane sends to the data plane
-// beside the version, so this also proves the two arrive together.
-func (ts *OAuthTestSuite) TestAPersonSignsInOnTheDataPlaneWithAPasswordSetOnTheControlPlane() {
+// A person and the application they sign in through are authored on the default gateway and deployed to
+// another gateway. The password is a secret the operator sets on that gateway before the deploy, as the
+// version holds a reference to it and never the value.
+func (ts *OAuthTestSuite) TestAPersonSignsInOnAnotherGatewayWithAPasswordSetThere() {
 	clientID := packtest.Unique("pack-login")
 	username := packtest.Unique("pack-person")
 	password := "Pack-" + packtest.Unique("password")
@@ -68,9 +70,9 @@ func (ts *OAuthTestSuite) TestAPersonSignsInOnTheDataPlaneWithAPasswordSetOnTheC
 	var app struct {
 		ID string `json:"id"`
 	}
-	status, raw := ts.Call(ts.CP, http.MethodPost, "/applications", map[string]any{
+	status, raw := ts.Call(ts.DP, http.MethodPost, "/applications", map[string]any{
 		"name":                      clientID,
-		"description":               "Sign-in application created on the control plane by the pack suite",
+		"description":               "Sign-in application created on the default gateway by the pack suite",
 		"type":                      "browser",
 		"ouId":                      packtest.DefaultOUID,
 		"projectId":                 packtest.DefaultProjectID,
@@ -96,7 +98,7 @@ func (ts *OAuthTestSuite) TestAPersonSignsInOnTheDataPlaneWithAPasswordSetOnTheC
 	var user struct {
 		ID string `json:"id"`
 	}
-	status, raw = ts.Call(ts.CP, http.MethodPost, "/users", map[string]any{
+	status, raw = ts.Call(ts.DP, http.MethodPost, "/users", map[string]any{
 		"type": "person",
 		"ouId": packtest.DefaultOUID,
 		"attributes": map[string]any{
@@ -108,12 +110,17 @@ func (ts *OAuthTestSuite) TestAPersonSignsInOnTheDataPlaneWithAPasswordSetOnTheC
 	ts.Require().Equal(http.StatusCreated, status, string(raw))
 	ts.RemoveOnCleanup("/users/" + user.ID)
 
-	ts.Sync()
+	ts.Deploy(map[string]any{"applications": []string{app.ID}, "users": []string{user.ID}},
+		testutils.PackValue{Name: testutils.PackExportVariable("application", app.ID, "CLIENT_ID"), Value: clientID},
+		testutils.PackValue{Name: testutils.PackExportVariable("application", app.ID, "REDIRECT_URIS"),
+			Value: `["` + loginRedirectURI + `"]`},
+		testutils.PackValue{Name: testutils.PackExportVariable("user", user.ID, "PASSWORD"), Value: password,
+			Secret: true})
 
-	token, err := testutils.PackLoginAs(clientID, loginRedirectURI, "openid", username, password)
-	ts.Require().NoError(err, "the person could not sign in on the data plane")
+	token, err := testutils.PackStagingLoginAs(clientID, loginRedirectURI, "openid", username, password)
+	ts.Require().NoError(err, "the person could not sign in on the staging gateway")
 	ts.NotEmpty(token.AccessToken)
 
-	_, err = testutils.PackLoginAs(clientID, loginRedirectURI, "openid", username, "not-"+password)
-	ts.Error(err, "the data plane signed the person in with the wrong password")
+	_, err = testutils.PackStagingLoginAs(clientID, loginRedirectURI, "openid", username, "not-"+password)
+	ts.Error(err, "the staging gateway signed the person in with the wrong password")
 }

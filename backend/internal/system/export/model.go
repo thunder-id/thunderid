@@ -39,6 +39,10 @@ type ExportOptions struct {
 	// IncludeDependencies automatically exports related resources
 	IncludeDependencies bool `json:"includeDependencies,omitempty"`
 
+	// ValueReferences writes each value as a reference naming where it is held, and carries no values.
+	// Only the management API key asks for it, and the key asks for nothing else.
+	ValueReferences bool `json:"valueReferences,omitempty"`
+
 	// Format specifies the output format for individual files (yaml, json)
 	Format string `json:"format,omitempty"` // Default: "yaml"
 
@@ -83,6 +87,10 @@ type ExportResponse struct {
 type JSONExportResponse struct {
 	Resources            string `json:"resources"`
 	EnvironmentVariables string `json:"environment_variables"`
+	// Files and Summary are answered to an export of value references, for a caller that keeps each
+	// resource's document apart.
+	Files   []ExportFile   `json:"files,omitempty"`
+	Summary *ExportSummary `json:"summary,omitempty"`
 }
 
 // EnvironmentFile represents a generated .env file containing template variables.

@@ -1,8 +1,8 @@
-# Quickstart-only: packaged into auth-dp alone. auth-dp exists only to sign operators into the
-# Control Plane's console, so this is the one application it carries: the CP console's OAuth2
-# client. The CONSOLE application every Data Plane bootstraps by default is stripped from auth-dp
-# at package time (see build.sh's package_quickstart), along with its own console UI.
-# CP_CONSOLE_URL is the Control Plane's console URL, exported by quickstart/setup.sh.
+# Quickstart-only: the Control Plane console's OAuth2 client on the Data Plane, which signs
+# operators into that console. quickstart/setup.sh writes it with the managed import, with the
+# Control Plane resource server and administrator role beside it, so it is read only there and a
+# version never carries it. CP_CONSOLE_URL is the Control Plane's console URL, sent by setup.sh as
+# an import variable.
 resource_type: application
 id: 01900000-0000-7000-8000-0000000000f2
 name: Control Plane Console

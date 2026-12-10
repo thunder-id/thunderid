@@ -294,7 +294,7 @@ func (s *VersionServiceAuditTestSuite) TestAFailingBusDoesNotFailTheApply() {
 }
 
 func (s *VersionServiceAuditTestSuite) TestInitializeRefusesANilEventBus() {
-	service, stopper, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	service, stopper, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil, nil, nil, nil)
 
 	s.Require().ErrorIs(err, errNilEventBus)
 	s.Nil(service)
@@ -361,15 +361,6 @@ func (s *VersionServiceAuditTestSuite) TestAFailedCaptureIsRecorded() {
 			},
 			outcome: audit.OutcomeFailed("sse_5000"),
 		},
-		{
-			name: "the store refuses to replace the current version",
-			arrange: func() {
-				s.f.exporter.response = exportOf("", "ou-b")
-				s.f.versions.replaceErr = errors.New("database is down")
-			},
-			req:     CaptureRequest{Current: true},
-			outcome: audit.OutcomeFailed("sse_5000"),
-		},
 	}
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
@@ -388,40 +379,4 @@ func (s *VersionServiceAuditTestSuite) TestAFailedCaptureIsRecorded() {
 			s.Empty(events[0].payload.Details())
 		})
 	}
-}
-
-// A capture as the current version replaces the one held in place, so the event names the version the
-// capture now holds, not the one it replaced.
-func (s *VersionServiceAuditTestSuite) TestACaptureThatReplacesTheCurrentVersionRecordsTheNewOne() {
-	s.f.exporter.response = exportOf("", "ou-b")
-	_, svcErr := s.svc.capture(adminContext(), CaptureRequest{Current: true})
-	s.Require().Nil(svcErr)
-	replaced := s.f.hash(2)
-	s.f.exporter.response = exportOf("", "ou-c")
-
-	version, svcErr := s.svc.Capture(adminContext(), CaptureRequest{Current: true})
-
-	s.Require().Nil(svcErr)
-	s.Require().Len(s.f.versions.versions, 2, "the current version was not replaced in place")
-	s.NotEqual(replaced, version.Hash)
-	events := s.published()
-	s.Require().Len(events, 1)
-	captured := audit.Ref{Type: audit.TargetTypeConfigurationVersion, ID: version.Hash}
-	s.Equal(audit.EventConfigurationVersionCreate, events[0].name)
-	s.Equal(captured, events[0].payload.Target())
-	s.Equal(captured, events[0].payload.Subject())
-	s.Equal(audit.OutcomeSucceeded, events[0].payload.Outcome())
-	s.NotContains(fmt.Sprintf("%+v", events[0].payload), replaced, "the replaced version is not recorded")
-}
-
-// The capture after each change is not an administrator's request, so it publishes nothing of its own,
-// even when it creates a version.
-func (s *VersionServiceAuditTestSuite) TestTheCaptureAfterAChangePublishesNothing() {
-	s.f.exporter.response = exportOf("", "ou-b")
-	changes := NewChangeCapture()
-	changes.bind(s.svc)
-
-	s.Require().NoError(changes.capture(adminContext()))
-
-	s.Empty(s.published())
 }

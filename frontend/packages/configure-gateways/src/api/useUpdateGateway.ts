@@ -37,7 +37,7 @@ export default function useUpdateGateway(): UseMutationResult<
       showToast(
         data.key !== undefined
           ? t('gateways:rotateKey.success', 'The key was rotated.')
-          : t('gateways:edit.success', 'Gateway updated.'),
+          : t('gateways:edit.success', 'Runtime updated.'),
         'success',
       );
     },

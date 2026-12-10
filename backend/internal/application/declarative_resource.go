@@ -366,7 +366,8 @@ func (e *applicationExporter) GetResourceRules() *declarativeresource.ResourceRu
 // the ClientSecret variable is excluded from their export to avoid injecting an empty or invalid
 // placeholder into the YAML template. The FlowSecret variable is included only for a document that
 // refers to a Flow Secret, as a field a rule names is written even when it is empty.
-func (e *applicationExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *applicationExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	rules := e.GetResourceRules()
 	app, ok := applicationOf(resource)
 	if !ok {

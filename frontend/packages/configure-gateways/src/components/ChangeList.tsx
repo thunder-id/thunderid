@@ -82,7 +82,7 @@ export default function ChangeList({
       <Typography variant="body2" color="text.secondary">
         {target
           ? t('changes.noneAt', '{{target}} already runs this version as it is.', {target})
-          : t('changes.none', 'The gateway already runs this version as it is.')}
+          : t('changes.none', 'The runtime already runs this version as it is.')}
       </Typography>
     );
   }

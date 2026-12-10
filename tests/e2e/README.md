@@ -1,6 +1,6 @@
 # ThunderID Data Plane E2E Tests
 
-End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Control Plane, the Data Plane it manages, and auth-dp) and drives the Data Plane at `https://localhost:8090`: its Admin Console (users, agents, groups, roles), and the business applications that sign in through it (the React SDK sample, the Wayfinder sample).
+End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Data Plane and a Control Plane) and drives the Data Plane at `https://localhost:8090`: its Admin Console (users, agents, groups, roles), and the business applications that sign in through it (the React SDK sample, the Wayfinder sample).
 
 Applications, connections, flows, user types and settings are authored on the Control Plane or through the API, so the Console pages for them are not part of this suite; the API and component tests cover them.
 
@@ -52,12 +52,12 @@ This produces the quickstart pack and the sample app packages under `target/dist
 
 ### Start the Server
 
-Extract the quickstart pack, run setup (which bootstraps all three deployments and the Service Desk Admin account the suite signs in with), then start it:
+Extract the quickstart pack, run setup (which bootstraps both deployments and the admin account the suite signs in with), then start it:
 
 ```bash
 mkdir -p tests/e2e/server
 unzip "target/dist/thunderid-[0-9]*.zip" -d tests/e2e/server
-cd tests/e2e/server/thunderid-[0-9]* && SERVICE_DESK_USERNAME=admin SERVICE_DESK_PASSWORD=admin ./setup.sh
+cd tests/e2e/server/thunderid-[0-9]* && ADMIN_USERNAME=admin ADMIN_PASSWORD=admin ./setup.sh
 ./start.sh &
 ```
 

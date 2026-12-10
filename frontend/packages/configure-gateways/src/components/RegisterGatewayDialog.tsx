@@ -101,7 +101,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
           setRegistration(result);
         },
         onError: (err: Error) => {
-          logger.error('Failed to register gateway', {error: err});
+          logger.error('Failed to register runtime', {error: err});
         },
       },
     );
@@ -111,8 +111,8 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
     <Dialog open={open} onClose={handleDialogClose} maxWidth="sm" fullWidth>
       <DialogTitle>
         {registration
-          ? t('gateways:register.keyTitle', 'Save the gateway key')
-          : t('gateways:register.title', 'Register a gateway')}
+          ? t('gateways:register.keyTitle', 'Save the runtime key')
+          : t('gateways:register.title', 'Register a runtime')}
       </DialogTitle>
       <DialogContent>
         {registration ? (
@@ -125,14 +125,14 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
               )}
             </Typography>
             <CopyableField
-              label={t('gateways:register.keyLabel', 'Gateway key')}
+              label={t('gateways:register.keyLabel', 'Runtime key')}
               value={registration.key}
               copyLabel={t('gateways:register.copyKey', 'Copy key')}
             />
             <Alert severity="warning">
               {t(
                 'gateways:register.keyWarning',
-                'This key will not be shown again. Copy it now. If it is lost, rotate the key from the gateway page.',
+                'This key will not be shown again. Copy it now. If it is lost, rotate the key from the runtime page.',
               )}
             </Alert>
           </Stack>
@@ -141,7 +141,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
             <Typography variant="body2" color="text.secondary">
               {t(
                 'gateways:register.description',
-                'Record where a gateway answers. The gateway is not contacted until a configuration is applied to it.',
+                'Record where a runtime answers. The runtime is not contacted until a configuration is applied to it.',
               )}
             </Typography>
             <TextField
@@ -163,7 +163,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
               value={values.baseUrl}
               onChange={(e) => handleChange('baseUrl', e.target.value)}
               placeholder={t('gateways:form.baseUrl.placeholder', 'https://gateway.example.com:8090')}
-              helperText={t('gateways:form.baseUrl.hint', 'Where the gateway answers. Each gateway registers once.')}
+              helperText={t('gateways:form.baseUrl.hint', 'Where the runtime answers. Each runtime registers once.')}
             />
             <TextField
               labelPlacement="top"
@@ -176,7 +176,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
               onChange={(e) => handleChange('key', e.target.value)}
               helperText={t(
                 'gateways:form.key.hint',
-                'Leave empty to generate one. Supply a key only when the gateway already holds one.',
+                'Leave empty to generate one. Supply a key only when the runtime already holds one.',
               )}
             />
             <TextField
@@ -190,7 +190,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
               onChange={(e) => handleChange('caCertificate', e.target.value)}
               helperText={t(
                 'gateways:form.caCertificate.hint',
-                'A PEM certificate to trust when calling this gateway, for one serving a certificate no public authority signed.',
+                'A PEM certificate to trust when calling this runtime, for one serving a certificate no public authority signed.',
               )}
               slotProps={{htmlInput: {sx: {fontFamily: 'monospace', fontSize: '0.8rem'}}}}
             />
@@ -206,7 +206,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
               }
               label={t(
                 'gateways:form.isDefault.label',
-                'Make this the default gateway, whose base URL the console shows for runtime endpoints',
+                'Make this the default runtime, whose base URL the console shows for runtime endpoints',
               )}
             />
             {registerGateway.error && (
@@ -215,7 +215,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
                   registerGateway.error,
                   tForErrors,
                   'register.error',
-                  'The gateway could not be registered. Please try again.',
+                  'The runtime could not be registered. Please try again.',
                 )}
               </Alert>
             )}

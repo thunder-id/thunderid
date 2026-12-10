@@ -177,7 +177,21 @@ func (p *parameterizer) markAsCredential(name string) {
 // of those names whose value is a credential. The third is what lets a caller put a credential
 // where a read cannot return it: the values map alone cannot be told apart, and the isSecret marker
 // the template carries is only readable by parsing the text back.
+//
+// An export whose context asks for value references writes them, whatever this instance's style.
 func (p *parameterizer) ToParameterizedYAML(ctx context.Context, obj interface{},
+	resourceType, resourceID string,
+	rules *declarativeresource.ResourceRules) (string, map[string]string, map[string]bool, error) {
+	if declarativeresource.WritesValueReferences(ctx) && p.style != ValueReferences {
+		referenced := *p
+		referenced.style = ValueReferences
+		p = &referenced
+	}
+	return p.toParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
+}
+
+// toParameterizedYAML converts an object to parameterized YAML in this instance's style.
+func (p *parameterizer) toParameterizedYAML(ctx context.Context, obj interface{},
 	resourceType, resourceID string,
 	rules *declarativeresource.ResourceRules) (string, map[string]string, map[string]bool, error) {
 	// A name without the resource's ID is not its own, and two resources could share it.
@@ -278,7 +292,7 @@ func (p *parameterizer) PlaceholderValues(ctx context.Context, obj interface{},
 
 	reader := *p
 	reader.style = TemplatePlaceholders
-	_, values, credentials, err := reader.ToParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
+	_, values, credentials, err := reader.toParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
 	if err != nil {
 		return nil, nil, err
 	}

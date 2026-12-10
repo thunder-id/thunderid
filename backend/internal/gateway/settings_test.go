@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/serverconfig"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/tests/mocks/serverconfigmock"
@@ -73,6 +74,44 @@ func (s *SettingsTestSuite) TestSettingsMerge() {
 		h.Merge(settingsValue{}, settingsValue{AutoApply: boolPtr(true)}))
 	s.Equal(settingsValue{AutoApply: boolPtr(true)},
 		h.Merge(settingsValue{AutoApply: boolPtr(true)}, settingsValue{AutoApply: boolPtr(false)}))
+}
+
+// maxRuntimes comes from gateway.max_gateways: every merged value carries it, a layer cannot change it,
+// and a value that sets it is refused.
+func (s *SettingsTestSuite) TestSettingsCarryTheRuntimeLimit() {
+	config.ResetServerRuntime()
+	cfg := &config.Config{}
+	limit := 3
+	cfg.Gateway.MaxGateways = &limit
+	s.Require().NoError(config.InitializeServerRuntime("", cfg))
+	s.T().Cleanup(func() {
+		config.ResetServerRuntime()
+		configureGatewayBound(shippedGatewayBound)
+	})
+	h := NewSettingsConfigHandler()
+
+	merged, ok := h.Merge(settingsValue{}, settingsValue{AutoApply: boolPtr(true)}).(settingsValue)
+	s.Require().True(ok)
+	s.Require().NotNil(merged.MaxRuntimes)
+	s.Equal(3, *merged.MaxRuntimes)
+
+	overridden := 9
+	merged, _ = h.Merge(settingsValue{MaxRuntimes: &overridden}, settingsValue{}).(settingsValue)
+	s.Equal(3, *merged.MaxRuntimes)
+
+	_, err := h.Decode(json.RawMessage(`{"maxRuntimes": 9}`))
+	s.ErrorIs(err, errMaxRuntimesReadOnly)
+}
+
+// The limit is none without a runtime configuration, so runtime management stays out of sight.
+func (s *SettingsTestSuite) TestSettingsCarryNoRuntimesWithoutAConfiguration() {
+	config.ResetServerRuntime()
+	s.T().Cleanup(func() { configureGatewayBound(shippedGatewayBound) })
+
+	merged, _ := NewSettingsConfigHandler().Merge(settingsValue{}, settingsValue{}).(settingsValue)
+
+	s.Require().NotNil(merged.MaxRuntimes)
+	s.Equal(0, *merged.MaxRuntimes)
 }
 
 // Auto apply follows the section, and falls back to gateway.auto_apply when there is no reader or the

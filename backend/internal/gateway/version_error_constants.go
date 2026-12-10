@@ -69,12 +69,12 @@ var (
 		Code: "GTW-1018",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.version_removed",
-			DefaultValue: "The version was removed or replaced while it was applied",
+			DefaultValue: "The version was removed while it was applied",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key: "error.gatewayservice.version_removed.description",
-			DefaultValue: "Only the newest versions are kept, and a capture removed this one or replaced it " +
-				"as the current version. Apply a version that is still kept.",
+			DefaultValue: "Only the newest versions are kept, and a capture removed this one. Apply a version " +
+				"that is still kept.",
 		},
 	}
 	// ErrorAppliedChanged is returned when another apply to the same gateway finished between this one
@@ -381,6 +381,65 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.origin_too_long.description",
 			DefaultValue: "Name where the version came from in at most 255 characters.",
+		},
+	}
+	// ErrorDeployToSource is returned when a deploy names the default gateway while versions are captured
+	// from it. A deploy would make what is authored there read only.
+	ErrorDeployToSource = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1044",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.deploy_to_source",
+			DefaultValue: "The default gateway is not deployed to",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.deploy_to_source.description",
+			DefaultValue: "Versions are captured from the default gateway, where the configuration is authored. " +
+				"Deploy them to another gateway.",
+		},
+	}
+	// ErrorCaptureNamesSignIn is returned when a capture would carry a resource that names a resource
+	// the default gateway signs operators in to the control plane with, which no other gateway has.
+	ErrorCaptureNamesSignIn = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1045",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.capture_names_sign_in",
+			DefaultValue: "The selection names a control plane sign-in resource",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.capture_names_sign_in.description",
+			DefaultValue: "No other gateway has the resources operators sign in with, so leave out what names " +
+				"them",
+		},
+	}
+	// ErrorNoSourceGateway is returned when a version is to be captured from the default gateway and none
+	// is registered.
+	ErrorNoSourceGateway = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1046",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.no_source_gateway",
+			DefaultValue: "There is no default gateway to capture from",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.no_source_gateway.description",
+			DefaultValue: "Register the gateway the configuration is authored on as the default gateway.",
+		},
+	}
+	// ErrorSourceRefusedExport is returned when the default gateway refuses the export a version is
+	// captured from.
+	ErrorSourceRefusedExport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1047",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.source_refused_export",
+			DefaultValue: "The default gateway refused the export",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.source_refused_export.description",
+			DefaultValue: "Check that the gateway's key is current and that it exports value references to " +
+				"the key",
 		},
 	}
 )

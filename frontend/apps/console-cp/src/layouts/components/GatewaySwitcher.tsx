@@ -64,7 +64,7 @@ export default function GatewaySwitcher(): ReactNode {
         value={open.gateway.id}
         size="small"
         fullWidth
-        label={t('common:header.gateway', 'Gateway')}
+        label={t('common:header.gateway', 'Runtime')}
         onChange={(event) => choose(String(event.target.value))}
         renderValue={() => (
           <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
@@ -74,7 +74,7 @@ export default function GatewaySwitcher(): ReactNode {
         )}
         data-testid="gateway-switcher"
       >
-        <ComplexSelect.ListHeader>{t('common:header.gateways', 'Gateways')}</ComplexSelect.ListHeader>
+        <ComplexSelect.ListHeader>{t('common:header.gateways', 'Runtimes')}</ComplexSelect.ListHeader>
         {stages.map((stage: PipelineStage, index: number) => (
           <ComplexSelect.MenuItem key={stage.gateway.id} value={stage.gateway.id}>
             <ComplexSelect.MenuItem.Icon>
@@ -89,7 +89,7 @@ export default function GatewaySwitcher(): ReactNode {
             <ComplexSelect.MenuItem.Icon>
               <ExternalLink size={16} />
             </ComplexSelect.MenuItem.Icon>
-            <ComplexSelect.MenuItem.Text primary={t('common:header.manageGateways', 'Manage gateways')} />
+            <ComplexSelect.MenuItem.Text primary={t('common:header.manageGateways', 'Manage runtimes')} />
           </ComplexSelect.MenuItem>
         )}
       </ComplexSelect>

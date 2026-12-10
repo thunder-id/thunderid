@@ -14,10 +14,10 @@ import (
 // auditConfigOrigin is the value these tests write to a section; no line may carry it.
 const auditConfigOrigin = "https://audit-config-origin.example.com"
 
-// A write to a section of the server configuration writes one line naming the section. A data plane takes
-// a section only from an import with the management API key, so the key is the actor of each write, and a
-// token's write is denied with the admin as actor. A write the service refuses names the section the caller
-// asked for and has no subject. No line carries the value written.
+// A write to a section of the server configuration writes one line naming the section. A write through an
+// import names the management API key as the actor, and a write through the management API names the admin.
+// A write the service refuses names the section the caller asked for and has no subject. No line carries
+// the value written.
 func (ts *AuditLogTestSuite) TestAServerConfigWriteRecordsTheSectionOnly() {
 	adminID := ts.adminUserID()
 	previous, err := testutils.GetWritableServerConfig("cors")
@@ -28,8 +28,8 @@ func (ts *AuditLogTestSuite) TestAServerConfigWriteRecordsTheSectionOnly() {
 	written := ts.importSection("cors", `{"allowedOrigins":["`+auditConfigOrigin+`"]}`)
 	refused := ts.importSection("cors", `{"allowedOrigins":"`+auditConfigOrigin+`"}`)
 	unknown := ts.importSection(unknownSection, `{"allowedOrigins":["`+auditConfigOrigin+`"]}`)
-	denied := ts.send(http.MethodPut, "/server-config/cors", `{"allowedOrigins":["`+auditConfigOrigin+`"]}`)
-	ts.Require().Equal(http.StatusForbidden, denied.StatusCode)
+	tokenWritten := ts.send(http.MethodPut, "/server-config/cors", `{"allowedOrigins":["`+auditConfigOrigin+`"]}`)
+	ts.Require().Equal(http.StatusOK, tokenWritten.StatusCode)
 
 	managementAPIKey := testutils.AuditRef{Type: "system", ID: "management-api-key"}
 	failedImport := map[string]string{"result": "failed", "reason": "item_failed"}
@@ -37,7 +37,7 @@ func (ts *AuditLogTestSuite) TestAServerConfigWriteRecordsTheSectionOnly() {
 		ts.resourceLineOfImport(written, map[string]string{"result": "succeeded"}),
 		ts.resourceLineOfImport(refused, failedImport),
 		ts.resourceLineOfImport(unknown, failedImport),
-		ts.linesOf(denied)[0],
+		ts.linesOf(tokenWritten)[0],
 	}
 	ts.Equal(lineKeys, ts.keys(lines[0].Raw))
 	for i, tc := range []struct {
@@ -63,11 +63,10 @@ func (ts *AuditLogTestSuite) TestAServerConfigWriteRecordsTheSectionOnly() {
 			outcome: map[string]string{"result": "failed", "reason": "scf_1001"},
 		},
 		{
-			// A denied change names the section it was refused on as its subject.
 			target:  testutils.AuditRef{Type: "server_config", ID: "cors"},
 			subject: testutils.AuditRef{Type: "server_config", ID: "cors"},
 			actor:   testutils.AuditRef{Type: "user", ID: adminID},
-			outcome: map[string]string{"result": "denied", "reason": "forbidden"},
+			outcome: map[string]string{"result": "succeeded"},
 		},
 	} {
 		line := lines[i]

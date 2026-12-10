@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 
 describe('GatewaysOverview', () => {
-  it('shows the gateways in pipeline order, named', async () => {
+  it('shows the runtimes in pipeline order, named', async () => {
     render(<GatewaysOverview onOpenGateway={navigate} />);
 
     const devCard = await screen.findByTestId('deploy-stage-gw-dev');
@@ -85,7 +85,7 @@ describe('GatewaysOverview', () => {
     expect(navigate).toHaveBeenCalledWith('gw-prod');
   });
 
-  it('opens a gateway on its own page', async () => {
+  it('opens a runtime on its own page', async () => {
     render(<GatewaysOverview />);
 
     await userEvent.click(within(await screen.findByTestId('deploy-stage-gw-dev')).getByTestId('stage-open'));
@@ -93,7 +93,7 @@ describe('GatewaysOverview', () => {
     expect(navigate).toHaveBeenCalledWith('/deploy/gateways/gw-dev');
   });
 
-  it('shows a project that runs in one gateway as a pipeline of one, beside the versions to deploy to it', async () => {
+  it('shows a project that runs in one runtime as a pipeline of one, beside the versions to deploy to it', async () => {
     routes['GET /gateways/pipeline'] = {stages: [{name: 'Development', gateway: dev}]};
 
     render(
@@ -106,7 +106,7 @@ describe('GatewaysOverview', () => {
     expect(within(strip).getByTestId('deploy-stage-gw-dev')).toBeInTheDocument();
     expect(within(strip).queryByRole('button', {name: /Promote/})).not.toBeInTheDocument();
     expect(
-      screen.getByText('This project runs in one gateway. Your configuration deploys straight to it.'),
+      screen.getByText('This project runs in one runtime. Your configuration deploys straight to it.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Project versions')).toBeInTheDocument();
     expect(screen.getByTestId('gateway-connector-gw-dev')).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe('GatewaysOverview', () => {
     ).toBeInTheDocument();
   });
 
-  it("opens a gateway on the organization's own page, even within a project", async () => {
+  it("opens a runtime on the organization's own page, even within a project", async () => {
     render(
       <ProjectScopeProvider project={{id: 'p-shop'}}>
         <GatewaysOverview />
@@ -133,13 +133,13 @@ describe('GatewaysOverview', () => {
     );
 
     const open = within(await screen.findByTestId('deploy-stage-gw-dev')).getByTestId('stage-open');
-    expect(open).toHaveTextContent('Open gateway');
+    expect(open).toHaveTextContent('Open runtime');
     await userEvent.click(open);
 
     expect(navigate).toHaveBeenCalledWith('/deploy/gateways/gw-dev');
   });
 
-  it('offers no way to explore a gateway from its card', async () => {
+  it('offers no way to explore a runtime from its card', async () => {
     render(<GatewaysOverview />);
 
     const prodCard = await screen.findByTestId('deploy-stage-gw-prod');
@@ -163,7 +163,7 @@ describe('GatewaysOverview', () => {
     await screen.findByTestId('deploy-stage-gw-dev');
   });
 
-  it("marks a version with the gateways the project's own resources there came from", async () => {
+  it("marks a version with the runtimes the project's own resources there came from", async () => {
     // The gateway records v2 on Production, but the project's own resources there came from v1.
     routes['GET /gateways/gw-prod/applied-version'] = {gatewayId: 'gw-prod', appliedVersion: v2};
     render(
@@ -178,7 +178,7 @@ describe('GatewaysOverview', () => {
     expect(within(screen.getByTestId('deploy-stage-gw-prod')).getByTestId('card-version')).toHaveTextContent('v1');
   });
 
-  it('says the gateway was rolled back when the project was last rolled back there', async () => {
+  it('says the runtime was rolled back when the project was last rolled back there', async () => {
     routes['GET /gateways/gw-prod/project-status'] = {
       project: {
         versions: [{hash: v1, number: 1, resources: 2}],
@@ -203,7 +203,7 @@ describe('GatewaysOverview', () => {
     );
   });
 
-  it("names, in the drawer's steps, the version the project's own resources run on each gateway", async () => {
+  it("names, in the drawer's steps, the version the project's own resources run on each runtime", async () => {
     // Development records v2, but the project's own resources there came from v1.
     routes['GET /gateways/gw-dev/project-status'] = {
       project: {versions: [{hash: v1, number: 1, resources: 1}], pending: 1, required: 0},
@@ -323,7 +323,7 @@ describe('GatewaysOverview', () => {
     expect(within(devCard).getByTestId('card-shared-refused')).toHaveTextContent('1 shared resource refused');
   });
 
-  it('counts every refused resource of the gateway outside a project', async () => {
+  it('counts every refused resource of the runtime outside a project', async () => {
     routes['GET /gateways/gw-dev/master'] = {
       entries: [
         {key: 'application/shop', resourceType: 'application', state: 'failed'},
@@ -361,7 +361,7 @@ describe('GatewaysOverview', () => {
     expect(await screen.findByTestId('deploy-apply-panel')).toBeInTheDocument();
   });
 
-  it('promotes the version the gateway before runs, to that gateway only', async () => {
+  it('promotes the version the runtime before runs, to that runtime only', async () => {
     render(<GatewaysOverview />);
 
     const promote = await within(await screen.findByTestId('deploy-stage-gw-dev')).findByTestId('card-promote');
@@ -447,7 +447,7 @@ describe('GatewaysOverview', () => {
     const warning = within(panel).getByTestId('deploy-shared-left-out');
     expect(warning).toHaveTextContent("Some shared resources won't be on Production");
     expect(warning).toHaveTextContent(
-      "1 shared resource this gateway doesn't have yet is left out: en. Sign-in pages, branding or text in Production may not work as expected until it is deployed.",
+      "1 shared resource this runtime doesn't have yet is left out: en. Sign-in pages, branding or text in Production may not work as expected until it is deployed.",
     );
     expect(within(panel).getByRole('button', {name: /Promote anyway/})).toBeInTheDocument();
 
@@ -513,7 +513,7 @@ describe('GatewaysOverview', () => {
     );
   });
 
-  it('promotes one resource on its own, from what the gateway before runs, to the gateway named', async () => {
+  it('promotes one resource on its own, from what the runtime before runs, to the runtime named', async () => {
     routes['POST /gateways/gw-prod/apply'] = (call: Call) =>
       (call.data as {dryRun?: boolean}).dryRun
         ? {
@@ -571,7 +571,7 @@ describe('GatewaysOverview', () => {
     expect(within(panel).getByRole('checkbox', {name: 'Write Cart'})).toBeEnabled();
   });
 
-  it('draws the path: a deploy into the first gateway and a promote into each later one', async () => {
+  it('draws the path: a deploy into the first runtime and a promote into each later one', async () => {
     render(<GatewaysOverview />);
 
     const into = await screen.findByTestId('gateway-connector-gw-dev');
@@ -581,7 +581,7 @@ describe('GatewaysOverview', () => {
     expect(within(promote).queryByRole('button')).not.toBeInTheDocument();
   });
 
-  it('has nothing to promote while the gateways run the same version', async () => {
+  it('has nothing to promote while the runtimes run the same version', async () => {
     routes['GET /gateways/gw-prod/applied-version'] = {gatewayId: 'gw-prod', appliedVersion: v2};
 
     render(<GatewaysOverview />);
@@ -591,21 +591,21 @@ describe('GatewaysOverview', () => {
     expect(within(screen.getByTestId('deploy-stage-gw-dev')).queryByTestId('card-promote')).not.toBeInTheDocument();
   });
 
-  it('shows one gateway on its own, with nothing to promote or scroll', async () => {
+  it('shows one runtime on its own, with nothing to promote or scroll', async () => {
     routes['GET /gateways/pipeline'] = {
       stages: [{name: 'dev-gateway', adminConsoleUrl: 'https://dev.test/console', gateway: dev}],
     };
 
     render(<GatewaysOverview />);
 
-    expect(await screen.findByText(/then deploy them to your gateway/)).toBeInTheDocument();
+    expect(await screen.findByText(/then deploy them to your runtime/)).toBeInTheDocument();
     expect(await screen.findByTestId('deploy-stage-gw-dev')).toBeInTheDocument();
     expect(screen.queryByText('Promote')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Show more gateways'})).not.toBeInTheDocument();
-    expect(screen.getByText('1 gateway')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Show more runtimes'})).not.toBeInTheDocument();
+    expect(screen.getByText('1 runtime')).toBeInTheDocument();
   });
 
-  it('marks the versions the gateways run, and offers each the first gateway does not run to deploy', async () => {
+  it('marks the versions the runtimes run, and offers each the first runtime does not run to deploy', async () => {
     render(<GatewaysOverview />);
 
     const latest = await screen.findByTestId(`pipeline-version-${v2}`);
@@ -627,7 +627,7 @@ describe('GatewaysOverview', () => {
     expect(within(screen.getByTestId('deploy-stage-gw-prod')).getByTestId('card-revert')).toBeDisabled();
   });
 
-  it('says how many changes the first gateway is behind, and offers the latest to deploy', async () => {
+  it('says how many changes the first runtime is behind, and offers the latest to deploy', async () => {
     routes['GET /gateways/gw-dev/applied-version'] = {gatewayId: 'gw-dev', appliedVersion: v1};
     routes['POST /gateways/gw-dev/apply'] = {
       gatewayId: 'gw-dev',
@@ -655,7 +655,7 @@ describe('GatewaysOverview', () => {
     );
   });
 
-  it('says how a project stands from its own resources, asking each gateway against the one before', async () => {
+  it('says how a project stands from its own resources, asking each runtime against the one before', async () => {
     routes['GET /gateways/gw-dev/project-status'] = {
       project: {versions: [{hash: v2, number: 2, resources: 1}], pending: 1, required: 1},
       shared: {pending: 0, byType: []},
@@ -740,7 +740,7 @@ describe('GatewaysOverview', () => {
     expect(within(devCard).queryByTestId('card-deploy')).not.toBeInTheDocument();
   });
 
-  it('says when a project has nothing on a gateway yet', async () => {
+  it('says when a project has nothing on a runtime yet', async () => {
     routes['GET /gateways/gw-prod/project-status'] = {
       project: {versions: [], pending: 1, required: 0},
       shared: {pending: 0, byType: []},
@@ -760,7 +760,7 @@ describe('GatewaysOverview', () => {
     expect(within(prodCard).queryByTestId('card-version')).not.toBeInTheDocument();
   });
 
-  it("says inline when a project's status cannot be read, never the whole gateway, and reads it again", async () => {
+  it("says inline when a project's status cannot be read, never the whole runtime, and reads it again", async () => {
     routes['GET /gateways/gw-prod/project-status'] = Object.assign(new Error('boom'), {response: {status: 500}});
 
     render(
@@ -785,7 +785,7 @@ describe('GatewaysOverview', () => {
     await waitFor(() => expect(within(prodCard).getByTestId('card-standing')).toHaveTextContent('Matches Development'));
   });
 
-  it('offers no more actions menu on a card, and shows the gateway name as a heading', async () => {
+  it('offers no more actions menu on a card, and shows the runtime name as a heading', async () => {
     render(<GatewaysOverview />);
 
     const devCard = await screen.findByTestId('deploy-stage-gw-dev');
@@ -808,11 +808,11 @@ describe('GatewaysOverview', () => {
     expect(within(dialog).getByText('v1')).toBeInTheDocument();
   });
 
-  it('names production as where promotions end only when the last gateway is production', async () => {
+  it('names production as where promotions end only when the last runtime is production', async () => {
     render(<GatewaysOverview />);
 
     expect(
-      await screen.findByText(/then promote them through each gateway to production, just like a CI\/CD pipeline/),
+      await screen.findByText(/then promote them through each runtime to production, just like a CI\/CD pipeline/),
     ).toBeInTheDocument();
   });
 
@@ -953,15 +953,15 @@ describe('GatewaysOverview', () => {
     expect(within(devCard).queryByText('Undo last deploy')).not.toBeInTheDocument();
   });
 
-  it('says so when there is no gateway, or the gateways cannot be read', async () => {
+  it('says so when there is no runtime, or the runtimes cannot be read', async () => {
     routes['GET /gateways/pipeline'] = {stages: []};
     const {unmount} = render(<GatewaysOverview />);
-    expect(await screen.findByText('Register a gateway to have a gateway to deploy to.')).toBeInTheDocument();
+    expect(await screen.findByText('Register a runtime to have a runtime to deploy to.')).toBeInTheDocument();
     unmount();
 
     routes['GET /gateways/pipeline'] = new Error('down');
     render(<GatewaysOverview />);
-    expect(await screen.findByText('The gateways could not be read.')).toBeInTheDocument();
+    expect(await screen.findByText('The runtimes could not be read.')).toBeInTheDocument();
   });
 });
 
@@ -1011,8 +1011,8 @@ describe('GatewaysOverview after a promotion that left changes out', () => {
   });
 });
 
-describe('GatewaysOverview after a deploy to the first gateway that left changes out', () => {
-  it("offers the version the first gateway runs again while the project's changes still wait there", async () => {
+describe('GatewaysOverview after a deploy to the first runtime that left changes out', () => {
+  it("offers the version the first runtime runs again while the project's changes still wait there", async () => {
     routes['GET /gateways/gw-dev/project-status'] = {
       project: {versions: [{hash: v2, number: 2, resources: 2}], pending: 1, required: 0, heldBack: 0},
       shared: {pending: 0, heldBack: 0, byType: []},
@@ -1040,7 +1040,7 @@ describe('GatewaysOverview when a value was set since a deploy', () => {
     changed: {variables: ['SHOP_BASE_URL']},
   });
 
-  it('offers the version the first gateway runs again, so the value can be deployed', async () => {
+  it('offers the version the first runtime runs again, so the value can be deployed', async () => {
     routes['POST /gateways/gw-dev/apply'] = changedOnly('gw-dev');
 
     render(<GatewaysOverview />);
@@ -1051,7 +1051,7 @@ describe('GatewaysOverview when a value was set since a deploy', () => {
     await waitFor(() => expect(within(latest).getByRole('button', {name: 'Deploy'})).toBeEnabled());
   });
 
-  it('keeps the promotion open to a later gateway that runs the same version', async () => {
+  it('keeps the promotion open to a later runtime that runs the same version', async () => {
     routes['GET /gateways/gw-prod/applied-version'] = {gatewayId: 'gw-prod', appliedVersion: v2};
     routes['POST /gateways/gw-prod/apply'] = changedOnly('gw-prod');
 

@@ -9,13 +9,16 @@ import {
   PageLoadingAnimation,
 } from '@thunderid/components';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
+import {useConfig, useProjectScope} from '@thunderid/contexts';
 import {CopyableTextAdapter, type FlowComponent, mapEmbeddedFlowTextColor} from '@thunderid/design';
 import {useLogger} from '@thunderid/logger/react';
 import {
   EmbeddedFlowComponentType,
   EmbeddedFlowEventType,
-  InviteUser,
+  BaseInviteUser,
+  useThunderID,
   type EmbeddedFlowComponent,
+  type InviteUserFlowResponse,
   type InviteUserRenderProps,
 } from '@thunderid/react';
 import type {ApiError, I18nMessage} from '@thunderid/types';
@@ -1010,6 +1013,9 @@ export default function UserAddPage(): JSX.Element {
   const {t} = useTranslation();
   const navigate = useNavigate();
   const logger = useLogger('UserAddPage');
+  const {http, isInitialized} = useThunderID();
+  const {getServerUrl} = useConfig();
+  const {projectId} = useProjectScope();
   const [flowError, setFlowError] = useState<string | null>(null);
   // Set when the onboarding flow cannot be resolved at all. The run cannot start, so the page
   // reports it rather than leaving the wizard on a step that will never load.
@@ -1020,6 +1026,29 @@ export default function UserAddPage(): JSX.Element {
   const [breadcrumbs, setBreadcrumbs] = useState<string[]>([t('users:addUser', 'Add user')]);
   const prevStepLabelRef = useRef<string>('');
   const [hasOuStep, setHasOuStep] = useState(false);
+
+  // The users the flow creates belong to the project being worked in, which only the console knows, so it is named
+  // when the flow starts. The SDK's InviteUser wrapper cannot add to that request, which is why this page drives
+  // BaseInviteUser.
+  const executeFlow = useCallback(
+    async (payload: Record<string, unknown>): Promise<InviteUserFlowResponse> => {
+      const response: {data: InviteUserFlowResponse} = await http.request({
+        url: `${getServerUrl()}/flow/execute`,
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        data: payload,
+      } as unknown as Parameters<typeof http.request>[0]);
+
+      return response.data;
+    },
+    [http, getServerUrl],
+  );
+
+  const handleInitialize = useCallback(
+    (payload: Record<string, unknown>): Promise<InviteUserFlowResponse> =>
+      executeFlow({...payload, verbose: true, ...(projectId ? {projectId} : {})}),
+    [executeFlow, projectId],
+  );
 
   const handleClose = useCallback(() => {
     Promise.resolve(navigate(-1)).catch((error: unknown) => {
@@ -1124,7 +1153,10 @@ export default function UserAddPage(): JSX.Element {
       footer={null}
     >
       <DocumentTitle title={t('users:addUser', 'Add user')} />
-      <InviteUser
+      <BaseInviteUser
+        onInitialize={handleInitialize}
+        onSubmit={executeFlow}
+        isInitialized={isInitialized}
         onError={(err: Error) => {
           if (isMissingOnboardingFlow(err)) {
             handleUnavailableFlow();
@@ -1179,7 +1211,7 @@ export default function UserAddPage(): JSX.Element {
             }}
           />
         )}
-      </InviteUser>
+      </BaseInviteUser>
     </FullScreenCreationWizardLayout>
   );
 }

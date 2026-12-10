@@ -145,7 +145,15 @@ export default function useDeployPanels(
       );
     panels = (
       <ApplyPanel
+        // Another version chosen in the dialog starts it over on the runtime chosen so far.
+        key={open.version.version}
         variant={pipeline ? 'drawer' : 'dialog'}
+        versions={pipeline ? undefined : versions}
+        onVersionChange={
+          pipeline
+            ? undefined
+            : (version: Version, gatewayId: string) => setOpen({...open, version, gatewayId, only: undefined})
+        }
         before={pipeline ? <PipelineSteps stages={pipeline} targetId={targetId} runs={runs} /> : undefined}
         targetName={stage?.name}
         sourceName={promotedFrom?.name}

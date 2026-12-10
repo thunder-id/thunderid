@@ -374,7 +374,7 @@ export default function DeployChanges({
         active.filter(isShared),
         t(
           'deployChanges.sharedNote',
-          'Organization resources ship with the deploy, so every gateway runs the same flows, connections and branding.',
+          'Organization resources ship with the deploy, so every runtime runs the same flows, connections and branding.',
         ),
       )}
       {unchanged > 0 && (
