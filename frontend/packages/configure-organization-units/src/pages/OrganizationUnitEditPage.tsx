@@ -201,7 +201,6 @@ export default function OrganizationUnitEditPage({
       recoveryFlowId: editedOU.recoveryFlowId !== undefined ? editedOU.recoveryFlowId : organizationUnit.recoveryFlowId,
       isRecoveryFlowEnabled: editedOU.isRecoveryFlowEnabled ?? organizationUnit.isRecoveryFlowEnabled,
       signOutFlowId: editedOU.signOutFlowId !== undefined ? editedOU.signOutFlowId : organizationUnit.signOutFlowId,
-      isSignOutFlowEnabled: editedOU.isSignOutFlowEnabled ?? organizationUnit.isSignOutFlowEnabled,
       logoUrl: editedOU.logoUrl ?? organizationUnit.logoUrl,
     };
 

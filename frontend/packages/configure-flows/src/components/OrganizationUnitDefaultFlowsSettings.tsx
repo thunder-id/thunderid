@@ -13,7 +13,7 @@ import useFlowRoutes from '../hooks/useFlowRoutes';
 import {FlowType} from '../models/flows';
 
 type DefaultFlowField = 'authFlowId' | 'registrationFlowId' | 'recoveryFlowId' | 'signOutFlowId';
-type DefaultFlowEnabledField = 'isRegistrationFlowEnabled' | 'isRecoveryFlowEnabled' | 'isSignOutFlowEnabled';
+type DefaultFlowEnabledField = 'isRegistrationFlowEnabled' | 'isRecoveryFlowEnabled';
 
 interface DefaultFlowSectionProps extends DefaultFlowsSettingsRenderProps {
   flowType: FlowType;
