@@ -846,6 +846,7 @@ const translations = {
     'errors.FET-1038': 'Email provider is not configured.',
     'errors.FET-1114': 'This user is suspended. Unsuspend the user and try again.',
     'errors.FET-1139': 'The reset link was not sent, so the current credential still works.',
+    'errors.FET-1146': 'The email provider could not deliver the email. Try again later.',
     'errors.FET-1140':
       'The reset failed after the email was sent. The emailed link will not work, and the current credential may already be removed. Send a new reset link.',
     'errors.USR-1003': 'This user no longer exists. It may have already been deleted.',

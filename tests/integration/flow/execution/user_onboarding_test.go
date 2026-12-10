@@ -26,6 +26,7 @@ const (
 	onboardingInviteFlowHandle  = "user_onboarding_invite_test"
 
 	onboardingInviteNoProviderFlowHandle = "user_onboarding_invite_no_provider_test"
+	onboardingShippedFlowHandle          = "user_onboarding_shipped_test"
 
 	errCodeOUNotFound            = "FET-1030"
 	errCodeUserTypeNotAllowed    = "FET-1054"
@@ -782,6 +783,55 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_UndeliveredInviteKeepsTheLink(
 		"action_email", step.ChallengeToken)
 	ts.Require().NoError(err, "Failed to submit the invitee's email")
 	ts.NotEmpty(step.Data.AdditionalData["inviteLink"], "The onboarding admin gets the invite link to share")
+}
+
+// When the shipped flow's provider cannot deliver the invite, the admin gets the failure screen with a link the
+// invitee can open.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ShippedFlowUndeliveredInviteLinkOpens() {
+	closed := testutils.NewMockSMTPServer(0)
+	ts.Require().NoError(closed.Start(), "Failed to reserve a port")
+	unreachablePort := closed.GetPort()
+	ts.Require().NoError(closed.Stop(), "Failed to close the reserved port")
+
+	senderID, err := testutils.CreateSMTPEmailProvider("Onboarding Unreachable Provider",
+		"localhost", unreachablePort, "noreply@thunderid.test")
+	ts.Require().NoError(err, "Failed to create the unreachable email provider")
+	defer func() {
+		if err := testutils.DeleteNotificationSender(senderID); err != nil {
+			ts.T().Logf("Failed to delete the email provider: %v", err)
+		}
+	}()
+	flowID, err := testutils.CopyFlowWithSenders("default-flow", "USER_ONBOARDING", onboardingShippedFlowHandle,
+		map[string]string{"send_invite_email": senderID}, nil)
+	ts.Require().NoError(err, "Failed to copy the shipped onboarding flow")
+	defer func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("Failed to delete the shipped onboarding flow copy: %v", err)
+		}
+	}()
+	ts.setOnboardingDefaultHandle(onboardingShippedFlowHandle)
+
+	step := ts.initiateOnboarding(map[string]string{"userType": ts.rootTypeName})
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"ouId": ts.rootOUID},
+		"action_ou_selection", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the OU selection")
+	step, err = common.CompleteFlow(step.ExecutionID, nil, "action_invite_user", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to choose to invite the user")
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": "unreachable@onboarding.test"},
+		"action_submit_email", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the invitee's email")
+	step, err = common.CompleteFlow(step.ExecutionID, nil, "action_send_email_invite", step.ChallengeToken)
+	ts.Require().NoError(err, "An undelivered invite should still return a flow step")
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "The flow should show its failure screen")
+	ts.Equal("Email delivery failed", step.Data.AdditionalData["message"])
+
+	link, err := url.Parse(step.Data.AdditionalData["inviteLink"])
+	ts.Require().NoError(err, "The failure screen should carry the invite link")
+	opened, err := common.CompleteFlow(link.Query().Get("executionId"),
+		map[string]string{"inviteToken": link.Query().Get("inviteToken")}, "", "")
+	ts.Require().NoError(err, "Failed to open the invite link")
+	ts.Require().Nil(opened.Error, "The invite link should be accepted")
+	ts.True(common.HasInput(opened.Data.Inputs, "username"), "The invitee should be asked for their details")
 }
 
 // onboardingInviteFlow asks for the invitee's email and emails them an invite. An empty senderID leaves the email

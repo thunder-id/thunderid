@@ -226,5 +226,5 @@ func (suite *NotificationSenderServiceTestSuite) TestSendEmail_ClientSendError()
 
 	err := suite.service.SendEmail(context.Background(), "email-sender-001", suite.emailData())
 	suite.NotNil(err)
-	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.Equal(ErrorEmailDeliveryFailed.Code, err.Code)
 }

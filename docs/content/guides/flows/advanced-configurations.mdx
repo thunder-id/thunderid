@@ -2099,9 +2099,9 @@ Sends a transactional email using a configured template. Runs in the background:
 - `senderId` missing, empty, or not the ID of an email provider (`FET-1038`, Email provider is not configured)
 - Recipient email address not resolvable from context or user entity
 - Template rendering error
-- SMTP server unreachable or rejecting the message (server error)
+- SMTP server unreachable or rejecting the message (Email could not be delivered)
 
-In a user onboarding or invitation flow, when the step fails because the provider is not configured or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery, return no link when the email fails. A registration flow's response carries the link only when its **Generate Invite** step sets `exposeInviteLink`.
+In a user onboarding or invitation flow, when the step fails because the provider is not configured or cannot deliver, or no recipient resolves, and the flow generated an invite link, the step's response carries the link in `additionalData.inviteLink`, for the admin's screen that shows it instead. Other flows, such as recovery, return no link when the email fails. A registration flow's response carries the link only when its **Generate Invite** step sets `exposeInviteLink`.
 
 With `bestEffort` set to `true`, none of these fail the step.
 

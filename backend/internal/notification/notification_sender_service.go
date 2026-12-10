@@ -96,7 +96,7 @@ func (s *notificationSenderService) SendEmail(ctx context.Context, senderID stri
 
 	if err := emailClient.Send(ctx, data); err != nil {
 		s.logger.Error(ctx, "Failed to send email", log.Error(err))
-		return &tidcommon.InternalServerError
+		return &ErrorEmailDeliveryFailed
 	}
 
 	return nil

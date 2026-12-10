@@ -2505,7 +2505,7 @@ nodes:
       label: '{{ t(onboarding:forms.invite_link_status.link_label) }}'
       source: inviteLink
   message: Email delivery failed
-  next: invite_link_status
+  next: invite_verify
   layout:
     size:
       width: 350

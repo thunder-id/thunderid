@@ -1442,7 +1442,7 @@ spec:
               x: 4338
               y: 1618
           meta: '{"components":[{"align":"left","color":"ERROR","id":"email_unavailable_heading","label":"{{ t(onboarding:forms.invite_email_unavailable.title) }}","type":"TEXT","variant":"HEADING_1"},{"align":"left","id":"email_unavailable_message","label":"{{ t(onboarding:forms.invite_email_unavailable.message) }}","type":"TEXT","variant":"HEADING_6"},{"id":"email_unavailable_link_copyable","label":"{{ t(onboarding:forms.invite_link_status.link_label) }}","source":"inviteLink","type":"COPYABLE_TEXT"}]}'
-          next: invite_link_status
+          next: invite_verify
           message: Email delivery failed
         - id: invite_generate_manual
           type: TASK_EXECUTION

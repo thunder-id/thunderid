@@ -174,20 +174,27 @@ func (e *emailExecutor) executeSend(ctx *providers.NodeContext) (*providers.Exec
 		IsHTML:  true,
 	})
 	if notifSvcErr != nil {
-		// A client error means the node names no usable email provider, a configuration problem
-		// the flow can surface to the caller; anything else is a server-side delivery failure.
-		if notifSvcErr.Type == tidcommon.ClientErrorType {
-			logger.Debug(ctx.Context, "Email provider not configured", log.String("senderID", senderID))
-			if bestEffort {
-				return bestEffortResponse(execResp), nil
-			}
-			execResp.AdditionalData[common.DataEmailSent] = dataValueFalse
-			execResp.Status = providers.ExecFailure
-			execResp.Error = &ErrEmailProviderNotConfigured
-			withUndeliveredInviteLink(ctx, execResp)
-			return execResp, nil
+		// No usable provider, or a provider that could not deliver, fails the step so the flow can take
+		// its failure path. A best-effort node that could not deliver logs it, like any server failure.
+		var failure *tidcommon.ServiceError
+		switch {
+		case notifSvcErr.Type == tidcommon.ClientErrorType:
+			failure = &ErrEmailProviderNotConfigured
+		case notifSvcErr.Code == notification.ErrorEmailDeliveryFailed.Code && !bestEffort:
+			failure = &ErrEmailDeliveryFailed
+		default:
+			return failOrSkip(fmt.Errorf("email send failed: %s", notifSvcErr.Code))
 		}
-		return failOrSkip(fmt.Errorf("email send failed: %s", notifSvcErr.Code))
+		logger.Debug(ctx.Context, "Email not sent", log.String("senderID", senderID),
+			log.String("reason", failure.Code))
+		if bestEffort {
+			return bestEffortResponse(execResp), nil
+		}
+		execResp.AdditionalData[common.DataEmailSent] = dataValueFalse
+		execResp.Status = providers.ExecFailure
+		execResp.Error = failure
+		withUndeliveredInviteLink(ctx, execResp)
+		return execResp, nil
 	}
 
 	logger.Debug(ctx.Context, "Email sent successfully", log.MaskedString("recipient", recipient))
