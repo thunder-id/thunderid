@@ -2055,6 +2055,46 @@ func (_c *ConfigurableOUServiceMock_SetDependencyRegistry_Call) RunAndReturn(run
 	return _c
 }
 
+// SetOUEntityStore provides a mock function for the type ConfigurableOUServiceMock
+func (_mock *ConfigurableOUServiceMock) SetOUEntityStore(store OUEntityStore) {
+	_mock.Called(store)
+	return
+}
+
+// ConfigurableOUServiceMock_SetOUEntityStore_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetOUEntityStore'
+type ConfigurableOUServiceMock_SetOUEntityStore_Call struct {
+	*mock.Call
+}
+
+// SetOUEntityStore is a helper method to define mock.On call
+//   - store OUEntityStore
+func (_e *ConfigurableOUServiceMock_Expecter) SetOUEntityStore(store any) *ConfigurableOUServiceMock_SetOUEntityStore_Call {
+	return &ConfigurableOUServiceMock_SetOUEntityStore_Call{Call: _e.mock.On("SetOUEntityStore", store)}
+}
+
+func (_c *ConfigurableOUServiceMock_SetOUEntityStore_Call) Run(run func(store OUEntityStore)) *ConfigurableOUServiceMock_SetOUEntityStore_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 OUEntityStore
+		if args[0] != nil {
+			arg0 = args[0].(OUEntityStore)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ConfigurableOUServiceMock_SetOUEntityStore_Call) Return() *ConfigurableOUServiceMock_SetOUEntityStore_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *ConfigurableOUServiceMock_SetOUEntityStore_Call) RunAndReturn(run func(store OUEntityStore)) *ConfigurableOUServiceMock_SetOUEntityStore_Call {
+	_c.Run(run)
+	return _c
+}
+
 // SetOUGroupResolver provides a mock function for the type ConfigurableOUServiceMock
 func (_mock *ConfigurableOUServiceMock) SetOUGroupResolver(resolver OUGroupResolver) {
 	_mock.Called(resolver)
