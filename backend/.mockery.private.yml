@@ -674,6 +674,7 @@ packages:
       translationAdapter:
       groupAdapter:
       userAdapter:
+      flowAdapter:
       RuntimeTarget:
 
   github.com/thunder-id/thunderid/internal/system/export:
