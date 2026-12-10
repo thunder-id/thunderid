@@ -381,6 +381,58 @@ func TestWriteServiceEnvPreservesShippedKeys(t *testing.T) {
 	}
 }
 
+// A run reuses what it reads back from the sample's .env as collected config, so that
+// config can carry the shipped THUNDER_BASE_URL and agent secrets. The keys the CLI owns
+// must still come from this run, or the agent talks to the wrong server.
+func TestWriteServiceEnvKeepsCLIValuesOverConfig(t *testing.T) {
+	sampleDir := t.TempDir()
+	envPath := serviceDir(t, sampleDir, "ai-agent")
+	opts := Options{
+		EnvTarget: "ai-agent",
+		Config: map[string]string{
+			"LLM_API_KEY":      "secret-key",
+			"THUNDER_BASE_URL": "https://localhost:8090",
+			"AGENT_SECRET":     "shipped-secret",
+		},
+	}
+
+	if err := writeServiceEnv(sampleDir, "https://localhost:8091", sampleVars, opts); err != nil {
+		t.Fatalf("writeServiceEnv: %v", err)
+	}
+
+	env := readEnv(t, envPath)
+	if env["THUNDER_BASE_URL"] != "https://localhost:8091" {
+		t.Errorf("THUNDER_BASE_URL: got %q, want the current URL", env["THUNDER_BASE_URL"])
+	}
+	if env["AGENT_SECRET"] != "agent-secret" {
+		t.Errorf("AGENT_SECRET: got %q, want the one from the sample vars", env["AGENT_SECRET"])
+	}
+	if env["LLM_API_KEY"] != "secret-key" {
+		t.Errorf("LLM_API_KEY: got %q, want the collected key", env["LLM_API_KEY"])
+	}
+}
+
+func TestReadServiceEnvReturnsSavedAndShipped(t *testing.T) {
+	sampleDir := t.TempDir()
+	envPath := serviceDir(t, sampleDir, "ai-agent")
+	if err := os.WriteFile(envPath, []byte("LLM_API_KEY=real-key\n"), 0o644); err != nil {
+		t.Fatalf("write env: %v", err)
+	}
+	if err := os.WriteFile(envPath+".example", []byte("LLM_API_KEY=your-api-key\n"), 0o644); err != nil {
+		t.Fatalf("write example: %v", err)
+	}
+
+	saved, shipped := ReadServiceEnv(sampleDir, "ai-agent")
+	if saved["LLM_API_KEY"] != "real-key" || shipped["LLM_API_KEY"] != "your-api-key" {
+		t.Fatalf("got saved=%v shipped=%v", saved, shipped)
+	}
+
+	saved, shipped = ReadServiceEnv(t.TempDir(), "ai-agent")
+	if len(saved) != 0 || len(shipped) != 0 {
+		t.Fatalf("missing files must read as empty, got saved=%v shipped=%v", saved, shipped)
+	}
+}
+
 func TestWriteFrontendEnv(t *testing.T) {
 	sampleDir := t.TempDir()
 	envPath := serviceDir(t, sampleDir, "frontend")
