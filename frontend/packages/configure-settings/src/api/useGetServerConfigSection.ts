@@ -8,8 +8,7 @@ import SettingsQueryKeys from '../constants/settings-query-keys';
 import type {ServerConfigLayers} from '../models/responses';
 
 /**
- * Fetches one server-config section. The CORS, CSP and Account security tabs still use hooks of their
- * own; moving them onto this one is tracked in https://github.com/thunder-id/thunderid/issues/7025.
+ * Fetches one server-config section.
  *
  * @param name - The section name, such as `session`
  * @returns TanStack Query result containing the section's layers.

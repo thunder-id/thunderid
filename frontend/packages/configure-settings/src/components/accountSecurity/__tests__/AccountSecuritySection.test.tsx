@@ -16,7 +16,7 @@ const config = vi.hoisted(() => ({
 }));
 const update = vi.hoisted(() => ({error: null as Error | null, mutate: vi.fn()}));
 
-vi.mock('../../../api/useGetAccountAccessConfig', () => ({
+vi.mock('../../../api/useGetServerConfigSection', () => ({
   default: () => ({
     data: config.isLoading
       ? undefined
@@ -26,7 +26,7 @@ vi.mock('../../../api/useGetAccountAccessConfig', () => ({
     refetch: vi.fn(),
   }),
 }));
-vi.mock('../../../api/useUpdateAccountAccessConfig', () => ({
+vi.mock('../../../api/useUpdateServerConfigSection', () => ({
   default: () => ({
     mutate: update.mutate,
     isPending: false,

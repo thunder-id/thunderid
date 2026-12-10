@@ -19,7 +19,13 @@ import {
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {isRowEmpty, useGetCorsConfig, useUpdateCorsConfig} from '@thunderid/configure-settings';
+import {
+  isRowEmpty,
+  SettingsQueryKeys,
+  useGetServerConfigSection,
+  useUpdateServerConfigSection,
+  type CorsValue,
+} from '@thunderid/configure-settings';
 import {useGetUserTypes} from '@thunderid/configure-user-types';
 import {useCapabilitiesContext, useProjectScope, useToast} from '@thunderid/contexts';
 import {DefaultTheme, useGetTheme, type Theme} from '@thunderid/design';
@@ -177,8 +183,11 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   const createApplication = useCreateApplication();
   const {data: userTypesData} = useGetUserTypes();
   const {data: applicationsData} = useGetApplications({limit: 100});
-  const {data: corsConfigData} = useGetCorsConfig();
-  const updateCorsConfig = useUpdateCorsConfig();
+  const {data: corsConfigData} = useGetServerConfigSection<CorsValue>(SettingsQueryKeys.CORS);
+  const updateCorsConfig = useUpdateServerConfigSection<CorsValue>(
+    SettingsQueryKeys.CORS,
+    t('settings:cors.save.success', 'Allowed origins updated.'),
+  );
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   // Inside a project the application goes to the system organization unit or one of the project's
