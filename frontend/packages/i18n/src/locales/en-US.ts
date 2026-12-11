@@ -2450,6 +2450,7 @@ const translations = {
     'vendor.smtp.description': 'Deliver email through your own SMTP server.',
     'vendor.vc-issuer.description':
       'Trust an issuer of verifiable credentials that wallet holders present, and map their claims to users.',
+    'vendor.email-http.description': 'Send email through your own HTTP endpoint.',
     'vendor.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
     'vendor.trustedIdp.description': 'Trusted token issuer for token exchange and ID-JAG.',
 
@@ -2485,6 +2486,10 @@ const translations = {
     'wizard.type.smtp.label': 'Email provider (SMTP)',
     'wizard.type.smtp.description': 'Deliver email through your own SMTP server.',
     'wizard.type.smtp.tag': 'Message sender · Email',
+    'wizard.type.emailHttp.label': 'Email provider (Custom)',
+    'wizard.type.emailHttp.description':
+      'Send email through your own HTTP endpoint, such as an internal relay or notification service.',
+    'wizard.type.emailHttp.tag': 'Message sender · Email',
     'wizard.type.http.label': 'Service endpoint',
     'wizard.type.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
     'wizard.type.http.tag': 'Extension · HTTP',
@@ -2546,6 +2551,8 @@ const translations = {
       'Configure how {{productName}} authenticates requests sent to this SMS gateway.',
     'detail.authentication.originChanged':
       'The URL origin changed. Enter the credentials again under Authentication before saving.',
+    'detail.authentication.emailHttpUrlChanged':
+      'The endpoint URL or username changed. Enter the credentials again under Authentication before saving.',
     'detail.authentication.smtpServerChanged':
       'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.',
     'detail.authentication.method.label': 'Authentication method',
@@ -2740,6 +2747,16 @@ const translations = {
     'form.fields.smtpFromName.label': 'Sender name',
     'form.fields.smtpFromName.hint':
       'Optional name shown beside the address, for example Acme Support. Leave blank to show the address alone.',
+    'form.fields.emailHttpUrl.label': 'Endpoint URL',
+    'form.fields.emailHttpUrl.hint':
+      'HTTPS endpoint {{productName}} sends each email to. HTTP is allowed only for localhost and loopback IP addresses.',
+    'form.fields.emailHttpFromAddress.hint':
+      'Sender address passed to the endpoint. Required when a sender name is set; otherwise leave blank to let the endpoint choose the sender.',
+    'form.fields.emailHttpFromName.hint':
+      'Optional name passed with the sender address, for example Acme Support. Requires a from address.',
+    'form.fields.emailHttpHttpHeaders.label': 'HTTP headers',
+    'form.fields.emailHttpHttpHeaders.hint':
+      'Other headers your endpoint needs, such as X-Tenant. Values remain visible after saving. Set credentials under Authentication.',
     'form.fields.smtpTls.label': 'Transport security',
     'form.fields.smtpTls.hint':
       'How the connection is secured. STARTTLS upgrades a plain connection, implicit TLS connects over TLS directly. None sends email unencrypted.',
@@ -2933,13 +2950,17 @@ const translations = {
     'validation.httpEndpointTimeoutRange': 'Enter a whole number from 1 to 20000.',
     'validation.httpEndpointNameLength': 'Enter a name of at most 255 characters.',
     'validation.httpEndpointDescriptionLength': 'Enter a description of at most 500 characters.',
+    'validation.urlFragment': 'Remove the fragment (the part after #) from the URL.',
     'validation.httpEndpointUrlUserInfo':
       'Remove the user name and password from the URL. Set credentials under Authentication.',
     'validation.httpEndpointHeaderReserved':
       'Remove reserved headers such as Authorization, Cookie, X-Api-Key, Host or Content-Type. Set credentials under Authentication instead.',
+    'validation.headerSetByAuthentication':
+      'Remove headers that the API key authentication already sends. Each header can be set in one place only.',
     'validation.httpEndpointHeaderDuplicate': 'Use each header name only once. Names are not case-sensitive.',
     'validation.httpsRequiredWithAuthentication':
       'Use an https URL when an authentication method is set, or set the method to None.',
+    'validation.httpsRequired': 'Use an https URL. HTTP is allowed only for localhost and loopback IP addresses.',
     'validation.accountSid': 'Enter a valid Account SID: “AC” followed by 32 hexadecimal characters.',
     'validation.emailAddress': 'Enter a valid email address.',
     'validation.tlsRequiredForAuthentication':

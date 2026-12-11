@@ -299,6 +299,8 @@ func (e *connectionExporter) GetResourceRulesForResource(
 		return authenticationResourceRules(model.Authentication)
 	case emailSMTPVendorName, httpVendorName:
 		return authenticationResourceRules(model.Authentication)
+	case emailHTTPVendorName:
+		return authenticationResourceRules(model.Authentication)
 	default:
 		// Any future vendor with no secret of its own has nothing to externalize.
 		return &declarativeresource.ResourceRules{}
@@ -422,6 +424,9 @@ func connectionModelFromIDPDTO(dto providers.IDPDTO) (connectionExportModel, err
 
 // connectionModelFromSenderDTO builds the unified export model from a notification-sender DTO.
 func connectionModelFromSenderDTO(dto ncommon.NotificationSenderDTO) (connectionExportModel, error) {
+	if isEmailHTTPSender(dto) {
+		return emailHTTPExportModel(dto)
+	}
 	vendor, ok := smsVendorName(dto.Provider)
 	if !ok {
 		if vendor, ok = emailVendorName(dto.Provider); !ok {
@@ -618,6 +623,18 @@ func connectionModelToDTO(model connectionExportModel) (*providers.IDPDTO, *ncom
 			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
 			HTTPMethod: model.HTTPMethod, HTTPHeaders: &model.HTTPHeaders,
 			Authentication: model.Authentication, ContentType: model.ContentType,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return nil, dto, nil
+	case emailHTTPVendorName:
+		dto, err := emailHTTPToSenderDTO(emailHTTPConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
+			Headers: model.Headers, Authentication: model.Authentication,
+			FromAddress: model.FromAddress, FromName: model.FromName,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -960,6 +977,9 @@ func viewIDPConnection(dto providers.IDPDTO) (interface{}, error) {
 
 // viewSenderConnection maps a notification-sender DTO with the mapper its vendor's read uses.
 func viewSenderConnection(dto ncommon.NotificationSenderDTO) (interface{}, error) {
+	if isEmailHTTPSender(dto) {
+		return emailHTTPFromSenderDTO(dto)
+	}
 	switch dto.Provider {
 	case ncommon.NotificationProviderTypeTwilio:
 		return twilioFromSenderDTO(dto)

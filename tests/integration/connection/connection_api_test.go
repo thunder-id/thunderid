@@ -2412,7 +2412,7 @@ func (s *ConnectionAPITestSuite) TestConnectionMetaWithoutVendorDescribesEveryVe
 		}
 	}
 	s.Equal([]string{"google", "github", "oidc", "oauth", "vc-issuer", "twilio", "vonage", "sms-gateway",
-		"email-smtp", "authzen-pdp", "http"}, names)
+		"email-smtp", "email-http", "authzen-pdp", "http"}, names)
 }
 
 func (s *ConnectionAPITestSuite) TestConnectionMetaRejectsUnknownVendor() {

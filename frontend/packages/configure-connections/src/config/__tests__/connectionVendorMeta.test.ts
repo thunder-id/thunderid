@@ -84,12 +84,23 @@ describe('VENDOR_META_BY_TYPE', () => {
       descriptionKey: 'connections:vendor.http.description',
       categories: ['custom'],
       presentation: 'custom',
-      reentersCredentialsOnOriginChange: true,
+      reentersCredentials: {on: 'origin', alertKey: 'detail.authentication.originChanged'},
       showsUsages: true,
       generalSettingsCardCopy: 'configuration',
     });
     expect(VENDOR_META_BY_TYPE[ConnectionTypes.HTTP]?.supportsAuthentication).toBeUndefined();
     expect(VENDOR_META_BY_TYPE[ConnectionTypes.HTTP]?.supportsSubjectMapping).toBeUndefined();
+  });
+
+  it('asks for email provider credentials again when the SMTP server or the HTTP endpoint URL changes', () => {
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.SMTP]?.reentersCredentials).toEqual({
+      on: 'smtp',
+      alertKey: 'detail.authentication.smtpServerChanged',
+    });
+    expect(VENDOR_META_BY_TYPE[ConnectionTypes.EMAIL_HTTP]?.reentersCredentials).toEqual({
+      on: 'url',
+      alertKey: 'detail.authentication.emailHttpUrlChanged',
+    });
   });
 
   it('renders each HTTP endpoint instance as its own custom card', () => {

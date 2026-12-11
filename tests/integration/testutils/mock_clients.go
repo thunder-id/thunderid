@@ -267,6 +267,10 @@ func (m *MockNotificationServer) GetURL() string { return m.url }
 // GetSendSMSURL returns the SMS sending endpoint URL.
 func (m *MockNotificationServer) GetSendSMSURL() string { return m.url + "/send-sms" }
 
+// GetSendEmailURL returns the endpoint URL for an HTTP email provider. Its requests are recorded as
+// messages, with the raw JSON envelope as the message.
+func (m *MockNotificationServer) GetSendEmailURL() string { return m.url + "/send-email" }
+
 // SetResponseStatus makes the gateway answer with the given status. One of 400 or above fails every
 // send; any other restores success.
 func (m *MockNotificationServer) SetResponseStatus(status int) {

@@ -42,7 +42,8 @@ export default function useFlowVariableConnections(ownerOuId: string | undefined
     limit: CONNECTIONS_LIMIT,
   });
 
-  // Only identity providers are listed, so none has a type the SDK does not know, such as a credential issuer.
+  // The SDK's connection types lag the Console's, which may add a type such as an email provider or a credential
+  // issuer first. The list holds identity providers only, and the SDK knows every one of those.
   const connections = (data?.connections ?? []) as FlowVariableConnections['connections'];
 
   return {connections, error, refetch: () => void refetch()};
