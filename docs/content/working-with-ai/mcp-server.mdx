@@ -218,7 +218,8 @@ After connecting, ask your agent to use the <ProductName /> MCP server for tasks
 | `organization_units` | List organization units |
 | `projects` | On a control plane, list, inspect, create, and update projects. See [Manage Projects](../guides/projects/manage-projects.mdx#use-the-mcp-server) |
 | `user_types` | List user types and self-registration settings |
-| `roles` | Find roles by name, by a permission they grant or by project, inspect a role and who holds it, find resource servers (the APIs and MCP servers <ProductName /> protects) and list their permissions, create roles, including in a project, and change a role's permissions and who it is assigned to. On the data plane, removing a permission or revoking a role revokes the tokens that carried the removed access, as the API does. On the control plane, which issues no tokens, the removal is written directly |
+| `roles` | Find roles by name, by a permission they grant or by project, inspect a role and who holds it, create roles, including in a project, and change a role's permissions and who it is assigned to. On the data plane, removing a permission or revoking a role revokes the tokens that carried the removed access, as the API does. On the control plane, which issues no tokens, the removal is written directly |
+| `resource_servers` | Find resource servers, the APIs and MCP servers <ProductName /> protects, and see their permissions. Register an API with its permissions, or an MCP server with its tools and resources, in one call, change its name, identifier, organization unit, project or authorization engine, add and remove permissions, and delete one that has none left. On the data plane, removing an action, including each one beneath a removed resource, revokes the tokens that carried it, as the API does. Tokens that carry a removed resource's own permission stay valid until they expire. On the control plane, which issues no tokens, the removal is written directly |
 | `users` | Find users by an attribute such as email, see a user's attributes, groups, roles and permissions, and change their attributes. On a control plane, also create a user, then give them access with the `roles` and `groups` tools |
 | `agents` | Find agents, including by project, inspect them, change how they prove who they are and act for users, and rotate their credentials. On a control plane, also onboard an agent directly, including in a project |
 | `onboarding` | On a data plane, create an agent with `onboard_agents` or a user with `onboard_users`. Each runs the configured onboarding flow step by step, as the Console does |
@@ -232,6 +233,7 @@ After connecting, ask your agent to use the <ProductName /> MCP server for tasks
 - "Create a new single-page application for my React project"
 - "Show me the current authentication flow"
 - "Which roles can issue refunds on the orders API, and does Alice hold one of them?"
+- "Protect my MCP server at https://mcp.example.com/mcp. It has the tools send_message and list_messages"
 - "Is Alice in the support team? If so, move her to the billing team"
 - "Add a second factor step to the default login flow"
 - "What colors and typography does the default theme use?"

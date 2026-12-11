@@ -86,6 +86,11 @@ type ResourceServiceInterface interface {
 	GetResourceServerByIdentifier(
 		ctx context.Context, identifier string,
 	) (*providers.ResourceServer, *tidcommon.ServiceError)
+	// GetResourceServerForChange reads a resource server for a change the caller is about to make, checking the
+	// caller may make it rather than read the resource server.
+	GetResourceServerForChange(
+		ctx context.Context, id string, action security.Action,
+	) (*providers.ResourceServer, *tidcommon.ServiceError)
 	IsResourceServerDeclarative(id string) bool
 
 	// Resource operations
@@ -637,6 +642,23 @@ func (rs *resourceService) GetResourceServerByIdentifier(
 		return nil, &tidcommon.InternalServerError
 	}
 
+	return rs.withManaged(ctx, &resourceServer)
+}
+
+// GetResourceServerForChange reads the resource server with the given id for a change the caller is about to make,
+// such as security.ActionUpdateResourceServer. It checks the caller may make that change in the organization unit
+// that owns the resource server, as the change itself does, rather than that the caller may read it. The resource
+// server is read as its owner sees it, read only when a control plane deployed it.
+func (rs *resourceService) GetResourceServerForChange(
+	ctx context.Context, id string, action security.Action,
+) (*providers.ResourceServer, *tidcommon.ServiceError) {
+	if id == "" {
+		return nil, &ErrorMissingID
+	}
+	resourceServer, svcErr := rs.validateAndGetResourceServer(ctx, id, action)
+	if svcErr != nil {
+		return nil, svcErr
+	}
 	return rs.withManaged(ctx, &resourceServer)
 }
 
