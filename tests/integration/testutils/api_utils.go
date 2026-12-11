@@ -3254,8 +3254,28 @@ func CreateSTARTTLSEmailProvider(name, host string, port int, fromAddress, usern
 	})
 }
 
+// CreateEmailHTTPProvider creates an HTTP email provider that sends to url, with the given extra
+// fields such as headers or authentication, and returns its ID. An empty ouID names the default
+// connection organization unit. The returned ID is deletable through DeleteNotificationSender.
+func CreateEmailHTTPProvider(name, ouID, url string, extra map[string]interface{}) (string, error) {
+	body := map[string]interface{}{"name": name, "url": url}
+	if ouID != "" {
+		body["ouId"] = ouID
+	}
+	for key, value := range extra {
+		body[key] = value
+	}
+	return createEmailProvider("email-http", body)
+}
+
 // createSMTPEmailProvider posts body to /connections/email-smtp and returns the new provider's ID.
 func createSMTPEmailProvider(body map[string]interface{}) (string, error) {
+	return createEmailProvider("email-smtp", body)
+}
+
+// createEmailProvider posts body to /connections/{vendor} and returns the new provider's ID,
+// registered for DeleteNotificationSender.
+func createEmailProvider(vendor string, body map[string]interface{}) (string, error) {
 	if _, ok := body["ouId"]; !ok {
 		ouID, err := DefaultConnectionOUID()
 		if err != nil {
@@ -3265,10 +3285,10 @@ func createSMTPEmailProvider(body map[string]interface{}) (string, error) {
 	}
 	bodyJSON, err := json.Marshal(body)
 	if err != nil {
-		return "", fmt.Errorf("failed to marshal SMTP connection body: %w", err)
+		return "", fmt.Errorf("failed to marshal %s connection body: %w", vendor, err)
 	}
 
-	req, err := http.NewRequest("POST", TestServerURL+"/connections/email-smtp", bytes.NewReader(bodyJSON))
+	req, err := http.NewRequest("POST", TestServerURL+"/connections/"+vendor, bytes.NewReader(bodyJSON))
 	if err != nil {
 		return "", fmt.Errorf("failed to create request: %w", err)
 	}
@@ -3301,7 +3321,7 @@ func createSMTPEmailProvider(body map[string]interface{}) (string, error) {
 	}
 
 	senderVendorRegistryMu.Lock()
-	senderVendorRegistry[id] = "email-smtp"
+	senderVendorRegistry[id] = vendor
 	senderVendorRegistryMu.Unlock()
 
 	return id, nil

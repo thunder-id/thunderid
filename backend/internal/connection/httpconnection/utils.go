@@ -72,12 +72,3 @@ func defaultPort(scheme string) string {
 	}
 	return defaultPortHTTPS
 }
-
-// lowerCaseSet returns the given values as a set keyed in lower case.
-func lowerCaseSet(values ...string) map[string]struct{} {
-	set := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		set[strings.ToLower(value)] = struct{}{}
-	}
-	return set
-}

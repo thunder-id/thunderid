@@ -39,7 +39,8 @@ type ownedConnectionKind struct {
 }
 
 // ownedConnectionKinds returns an identity provider, a notification sender, an AuthZEN PDP connection and an HTTP
-// connection, one for each service that holds connections and that import and export carry.
+// connection, one for each service that holds connections and that import and export carry. It also returns an HTTP
+// email provider, a notification sender that export and import map by its type rather than its provider.
 func ownedConnectionKinds() []ownedConnectionKind {
 	return []ownedConnectionKind{
 		{
@@ -90,6 +91,23 @@ name: %s
 %saccountSid: AC00000000000000000000000000000000
 authToken: ou-import-token
 senderId: "+15005550006"
+`, id, name, owner)
+			},
+			requiredCode: "MNS-1020",
+			unknownCode:  "MNS-1018",
+		},
+		{
+			vendor: "email-http",
+			create: func(name, ouID string) (string, error) {
+				return testutils.CreateEmailHTTPProvider(name, ouID, "https://notify.example.com/email", nil)
+			},
+			delete: testutils.DeleteNotificationSender,
+			document: func(id, name, owner string) string {
+				return fmt.Sprintf(`resource_type: connection
+id: %s
+type: email-http
+name: %s
+%surl: https://notify.example.com/email
 `, id, name, owner)
 			},
 			requiredCode: "MNS-1020",

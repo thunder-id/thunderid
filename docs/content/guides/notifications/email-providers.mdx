@@ -3,7 +3,7 @@ title: Configure an Email Provider
 docType: guide
 sidebar_position: 1
 persona: iam
-description: Create an email provider connection, such as an SMTP server, in {{ProductName}} and select it on flow email steps to send magic links, invitations, and recovery emails.
+description: Create an email provider connection, such as an SMTP server or an HTTP endpoint, in {{ProductName}} and select it on flow email steps to send magic links, invitations, and recovery emails.
 ---
 
 # Configure an Email Provider
@@ -12,7 +12,7 @@ Magic links, user invitations, password recovery links, and other emails from yo
 
 Each email step in a flow picks the provider it sends through, so you can run several providers side by side, such as one for customers and one for staff. There is no deployment-wide default, so a flow cannot send email until its email steps name a provider.
 
-<ProductName /> currently delivers email over [SMTP](#smtp), so you can use any service that accepts SMTP, such as Gmail, Amazon SES, SendGrid, or your own mail server. Create providers through the Connections API, or declare them as resources alongside the rest of your configuration. To see the email providers in a deployment, call `GET /connections` with the `email-provider` category.
+<ProductName /> delivers email over [SMTP](#smtp), so you can use any service that accepts SMTP, such as Gmail, Amazon SES, SendGrid, or your own mail server. It can also send each email to an [HTTP](#http) endpoint you run, such as an internal relay or a notification service. Create providers through the Connections API, or declare them as resources alongside the rest of your configuration. To see the email providers in a deployment, call `GET /connections` with the `email-provider` category.
 
 ## Prerequisites
 
@@ -135,6 +135,136 @@ Credentials must never travel in plaintext, so <ProductName /> rejects a connect
 
 To update a connection, send the full connection to `PUT /connections/email-smtp/{id}`. Leave out `ouId`, or send the one the connection already has. You can leave out `password` to keep the stored one, as long as `host`, `port`, the authentication `type`, and `username` stay the same. If you change any of those, include the password again. Changing the authentication `type`, or setting it to `none`, discards the stored credentials.
 
+## HTTP
+
+An HTTP email provider sends each email as one JSON `POST` request to an HTTP endpoint you run, such as an internal relay or a notification service, which then delivers it. Use it when your network does not allow outbound SMTP, or when your email must go through a service that accepts only HTTP. HTTP email providers use the connection type `email-http`, and you manage them through `/connections/email-http`. In the Console, the connection type is **Email provider (Custom)**.
+
+Hosted email APIs, such as SendGrid, Mailgun, Postmark, or Amazon SES, each expect their own request format over HTTP. Connect them through [SMTP](#smtp), which each of them accepts, or run a relay that translates the [request](#the-request) into the service's format.
+
+### HTTP Connection Fields
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `name` | Yes | Display name of the connection. |
+| `description` | No | Free-text description. |
+| `ouId` | Yes, on create | ID of the organization unit that owns the connection, with the same rules as for SMTP. See [Organization Unit Ownership](#organization-unit-ownership). |
+| `url` | Yes | Absolute URL of your endpoint. Must use `https`, whether or not the provider has a credential, because the request carries one-time codes and sign-in links. `http` is accepted only for a loopback host, such as `localhost` or `127.0.0.1`, for local testing, which also needs [private addresses](#reaching-a-private-endpoint) allowed. Must not carry a user name, password, or fragment. |
+| `headers` | No | Static headers sent with every request, as a list of `{"name", "value"}` objects, such as `[{"name": "X-Tenant", "value": "acme"}]`. A value can contain a comma. See [Static Headers](#static-headers). |
+| `authentication` | No | How <ProductName /> authenticates to your endpoint. Omit it to send no credentials. See [HTTP Authentication](#http-authentication). |
+| `fromAddress` | No | Sender address passed to your endpoint. Must be a bare email address. Without it, the request carries no sender and your endpoint chooses one. |
+| `fromName` | No | Sender display name passed to your endpoint. Requires `fromAddress`. Must not contain a line break. |
+
+### Create an HTTP Email Provider
+
+1. Send a `POST` request to `/connections/email-http`:
+
+    ```bash
+    curl -k -X POST https://localhost:8090/connections/email-http \
+      -H "Authorization: Bearer $TOKEN" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name": "Notification Service",
+        "ouId": "<organization-unit-id>",
+        "url": "https://notify.example.com/v1/email",
+        "headers": [{"name": "X-Tenant", "value": "acme"}],
+        "authentication": {
+          "type": "bearer",
+          "properties": {
+            "token": "<endpoint-token>"
+          }
+        },
+        "fromAddress": "noreply@example.com",
+        "fromName": "Acme Support"
+      }'
+    ```
+
+2. Copy the `id` from the response, which has `type: email-http` and the token masked as `******`. You use it as `senderId` when you [select this provider on an email step](#select-the-provider-on-an-email-step).
+
+To list the HTTP email providers in a deployment, call `GET /connections/email-http`.
+
+### The Request
+
+For each email, <ProductName /> sends one `POST` to `url` with these headers:
+
+- `Content-Type: application/json`.
+- The headers the authentication sets, if any.
+- Your static headers.
+- `X-Correlation-ID`, set to the trace ID of the request that sent the email, so you can match your logs with <ProductName />'s. A static header named `X-Correlation-ID` replaces it.
+
+The body is the rendered email:
+
+```json
+{
+  "from": {"address": "noreply@example.com", "name": "Acme Support"},
+  "to": [{"address": "user@example.com"}],
+  "subject": "Reset your password",
+  "body": "<html>…</html>",
+  "contentType": "text/html"
+}
+```
+
+| Field | Description |
+|-------|-------------|
+| `from` | The provider's `fromAddress` and `fromName`. Left out when `fromAddress` is not set; `name` is left out when `fromName` is not set. |
+| `to` | The recipients, each as an `{"address"}` object. A recipient has no `name` today. |
+| `subject` | The rendered subject of the email template. |
+| `body` | The rendered body of the email template. |
+| `contentType` | `text/html` for an HTML body, otherwise `text/plain`. Email steps and account-lock notices send HTML. |
+
+Values from the template never change the request's fields or recipients. An email with an empty subject, or a body that is empty or only whitespace, is not sent and counts as a failed send.
+
+### What Your Endpoint Must Do
+
+<ProductName /> cannot check how your endpoint handles a request, so make sure it:
+
+- Answers with a `2xx` status only when it has taken the email, and with any other status when it has not. <ProductName /> discards a response body without reading it, so a `2xx` whose body reports an error counts as sent.
+- Ignores fields it does not know. Fields may be added to the request in later releases.
+- Answers within 10 seconds. An email step waits for the answer, so a slow endpoint holds up the user.
+- Answers without a redirect. <ProductName /> never follows one, and a `3xx` status is a failed send.
+
+A failed send follows the email step's usual rules (see [Select the Provider on an Email Step](#select-the-provider-on-an-email-step)). <ProductName /> logs the status code or the cause of the failure, never the response body or the URL's path and query, and does not retry. If your endpoint took the email but answered after the timeout, a user who asks for another email receives two, each with its own code or link.
+
+### Static Headers
+
+Header names are compared without regard to case. A header cannot appear twice, cannot repeat a header the authentication sets, and its value cannot contain a control character other than tab. Values are stored, returned, and exported as written, and sent with surrounding spaces trimmed.
+
+These headers are refused:
+
+- Headers that carry credentials: `Authorization`, `Proxy-Authorization`, `Cookie`, `API-Key`, `X-Api-Key`, `X-Auth-Token`, and `X-Access-Token`. Set credentials under `authentication` instead, where they are encrypted, masked, and exported only as a variable.
+- Headers the HTTP client sets: `Content-Type`, `Content-Length`, `Host`, `Transfer-Encoding`, `Connection`, `TE`, `Trailer`, `Upgrade`, `Keep-Alive`, and `Expect`.
+
+A secret under any other header name is not protected, so use `api_key` authentication for it. The same goes for a key in the URL's query string: put it under `authentication` instead.
+
+### HTTP Authentication
+
+Set the method in `type` and its fields in `properties`:
+
+| Type | Properties | Sent as |
+|------|------------|---------|
+| `none` | None | No credentials. Omitting `authentication` has the same effect. |
+| `bearer` | `token` | `Authorization: Bearer <token>` |
+| `basic` | `username`, `password` | `Authorization: Basic <base64 of username:password>` |
+| `api_key` | One or more header names, each with its value | Each header with its value, such as `X-Api-Key: <value>` |
+
+To fetch the supported methods and their fields from the server, call `GET /connections/meta?vendor=email-http`.
+
+### Update an HTTP Email Provider
+
+To update a provider, send the full provider to `PUT /connections/email-http/{id}`. The update replaces it: a `fromAddress`, `fromName`, or `headers` you leave out is removed. Headers are returned as written, so send them back to keep them.
+
+<ProductName /> encrypts the credential at rest and returns it masked as `******`. On an update:
+
+- Leaving out `authentication` keeps the stored method and credential, as long as `url` stays the same.
+- A `bearer` token or `basic` password left out or sent as `******` keeps the stored one, as long as `url`, the authentication `type`, and the basic `username` stay the same.
+- An `api_key` header value sent as `******` keeps the stored value of that header, as long as `url` stays the same.
+- If you change `url` of a provider that has a credential, give the credential again, or set the authentication `type` to `none` to remove it. Otherwise the update fails with `MNS-1006`.
+
+An invalid field, such as the URL, a header, or the sender, fails with `MNS-1006`, and the error description names the field and the rule it breaks.
+
+### Reaching a Private Endpoint
+
+An endpoint on a private address, such as an in-cluster service or a relay at `localhost`, is refused by default. See [Private Addresses](../../../deployment/configuration#private-addresses). An endpoint that is not on a loopback host must use HTTPS with a certificate that the server's system trust store accepts.
+
 ## Select the Provider on an Email Step
 
 Each **Send Email** step (`EmailExecutor`) sends through the provider named in its `senderId` node property. Set `senderId` to your provider's `id` on every email step:
@@ -162,6 +292,9 @@ The executor schema lists `senderId` as optional, because the built-in flows inc
 
 - If `senderId` is missing or empty, does not match a connection, or points to a connection that is not an email provider, the step fails with the flow error `FET-1038` (**Email provider is not configured**).
 - If the SMTP server is unreachable, rejects the credentials, or does not offer STARTTLS in `starttls` mode, the flow execution request fails with a server error.
+- If an HTTP email provider's endpoint is unreachable, does not answer within 10 seconds, or answers with a status other than `2xx`, the flow execution request fails with a server error.
+
+A step with `bestEffort` set to `true` completes instead of failing the flow, and the flow response carries `emailSent` as `"false"`.
 
 For the full executor reference, see [Send Email](../../flows/advanced-configurations#executor-details-and-configuration).
 
@@ -189,6 +322,28 @@ authentication:
 ```
 
 Use a template variable for the password to keep the secret out of the file, and supply its value in the environment file you load with the resources. Exports follow the same pattern: <ProductName /> writes each credential of an exported email provider as a template variable instead of its value.
+
+An HTTP email provider uses `type: email-http` and the fields of [its API request](#http-connection-fields):
+
+```yaml
+resource_type: connection
+id: 7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f
+name: Notification Service
+ouHandle: default
+type: email-http
+url: https://notify.example.com/v1/email
+headers:
+  - name: X-Tenant
+    value: acme
+fromAddress: noreply@example.com
+fromName: Acme Support
+authentication:
+  type: bearer
+  properties:
+    token: "{{.NOTIFICATION_SERVICE_TOKEN}}"
+```
+
+Static headers go in `headers`. A document of type `email-http` that sets the SMS gateway's `httpHeaders`, `httpMethod`, or `contentType` is refused. The URL and headers are exported as written, so a document moved to another environment keeps the source environment's endpoint until you edit it.
 
 When it loads the resources, <ProductName /> checks a declarative email provider the same way the API does. If the provider is invalid, or the document names no organization unit, the server does not start, and the server log explains why. An exported email provider carries `ouId`.
 

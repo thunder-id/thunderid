@@ -30,6 +30,7 @@ const SMS_GENERAL_FIELDS = SMS_GATEWAY_FIELDS.filter((field) => !AUTHENTICATION_
 const AUTHZEN_PDP_FIELDS = CONNECTION_FORM_FIELDS['authzen-pdp'];
 const SMTP_FIELDS = CONNECTION_FORM_FIELDS['email-smtp'];
 const HTTP_FIELDS = CONNECTION_FORM_FIELDS.http;
+const EMAIL_HTTP_FIELDS = CONNECTION_FORM_FIELDS['email-http'];
 const REDIRECT = 'https://id.acme.io/oauth/callback/google';
 const VALID_ACCOUNT_SID = `AC${'a1b2c3d4e5f6'.repeat(2)}01234567`;
 
@@ -1123,5 +1124,194 @@ describe('smtpServerChanged', () => {
   it('detects a change of host or port', () => {
     expect(smtpServerChanged(stored, {...stored, host: 'smtp.example.net'})).toBe(true);
     expect(smtpServerChanged(stored, {...stored, port: '465'})).toBe(true);
+  });
+});
+
+describe('HTTP email provider mapping', () => {
+  const valid = {name: 'Notification Service', url: 'https://notify.example.com/email'};
+  const emailHTTPMethods: OutboundAuthMethod[] = [
+    {type: 'none', displayName: 'None'},
+    {
+      type: 'basic',
+      displayName: 'Username and Password',
+      fields: [
+        {key: 'username', type: 'string', required: true, displayName: 'Username'},
+        {key: 'password', type: 'string', required: true, credential: true, displayName: 'Password'},
+      ],
+    },
+    {
+      type: 'api_key',
+      displayName: 'API key',
+      additionalProperties: {key: 'header', type: 'string', credential: true, displayName: 'Header'},
+    },
+  ];
+  const headerPairs = (...pairs: [string, string][]): string =>
+    encodeKeyValuePairs(
+      pairs.map(([name, value]) => ({name, value})),
+      'pairs',
+    );
+
+  it('round-trips the headers array, commas included, the sender, and a stored API key header masked', () => {
+    const response = {
+      id: 'eg-1',
+      type: 'email-http',
+      name: 'Notification Service',
+      url: 'https://notify.example.com/email',
+      headers: [
+        {name: 'X-Tenant', value: 'acme'},
+        {name: 'Accept', value: 'application/json, text/plain'},
+      ],
+      fromAddress: 'no-reply@example.com',
+      fromName: 'Example',
+      authentication: {type: 'api_key', properties: {'X-Api-Key': MASKED_SECRET}},
+    } as unknown as ConnectionResponse;
+    const values = responseToFormValues(response, EMAIL_HTTP_FIELDS, REDIRECT, emailHTTPMethods);
+
+    expect(
+      formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'edit', authenticationMethods: emailHTTPMethods}),
+    ).toMatchObject({
+      authentication: {type: 'api_key', properties: {'X-Api-Key': MASKED_SECRET}},
+      url: 'https://notify.example.com/email',
+      headers: [
+        {name: 'X-Tenant', value: 'acme'},
+        {name: 'Accept', value: 'application/json, text/plain'},
+      ],
+      fromAddress: 'no-reply@example.com',
+      fromName: 'Example',
+    });
+  });
+
+  it('sends an empty header list on edit so the last header can be removed', () => {
+    const values = {...emptyFormValues(EMAIL_HTTP_FIELDS, REDIRECT), ...valid};
+
+    expect(formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'edit'})).toMatchObject({headers: []});
+  });
+
+  it('requires https, except for a loopback address', () => {
+    expect(
+      validateConnectionForm({...valid, url: 'http://notify.example.com/email'}, EMAIL_HTTP_FIELDS, 'create'),
+    ).toEqual({
+      url: 'connections:validation.httpsRequired',
+    });
+    expect(validateConnectionForm({...valid, url: 'http://localhost:8090/email'}, EMAIL_HTTP_FIELDS, 'create')).toEqual(
+      {},
+    );
+    expect(validateConnectionForm(valid, EMAIL_HTTP_FIELDS, 'create')).toEqual({});
+  });
+
+  it('refuses credentials in the URL', () => {
+    expect(
+      validateConnectionForm(
+        {...valid, url: 'https://user:pass@notify.example.com/email'},
+        EMAIL_HTTP_FIELDS,
+        'create',
+      ),
+    ).toHaveProperty('url');
+  });
+
+  it("refuses the HTTP connection's reserved headers, credential and client-managed", () => {
+    for (const name of ['content-type', 'Authorization', 'x-api-key']) {
+      expect(
+        validateConnectionForm({...valid, headers: headerPairs([name, 'x'])}, EMAIL_HTTP_FIELDS, 'create'),
+      ).toEqual({
+        headers: 'connections:validation.httpEndpointHeaderReserved',
+      });
+    }
+  });
+
+  it('sends no method or content type', () => {
+    const values = {...emptyFormValues(EMAIL_HTTP_FIELDS, REDIRECT), ...valid};
+    const request = formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'create'});
+
+    expect(request).not.toHaveProperty('httpMethod');
+    expect(request).not.toHaveProperty('contentType');
+  });
+
+  it('leaves out a stored basic password the user did not replace, so the server keeps it', () => {
+    const response = {
+      id: 'eg-2',
+      type: 'email-http',
+      name: 'Notification Service',
+      url: 'https://notify.example.com/email',
+      authentication: {type: 'basic', properties: {username: 'relay', password: MASKED_SECRET}},
+    } as unknown as ConnectionResponse;
+    const values = responseToFormValues(response, EMAIL_HTTP_FIELDS, REDIRECT, emailHTTPMethods);
+
+    expect(
+      formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'edit', authenticationMethods: emailHTTPMethods}),
+    ).toMatchObject({authentication: {type: 'basic', properties: {username: 'relay'}}});
+  });
+
+  it('sends the method none when authentication is removed', () => {
+    const values = {...emptyFormValues(EMAIL_HTTP_FIELDS, REDIRECT), ...valid, [AUTH_TYPE_FIELD]: 'none'};
+
+    expect(
+      formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'edit', authenticationMethods: emailHTTPMethods}),
+    ).toMatchObject({authentication: {type: 'none'}});
+  });
+
+  it('leaves out a cleared sender on edit, which removes it', () => {
+    const values = {...emptyFormValues(EMAIL_HTTP_FIELDS, REDIRECT), ...valid, fromAddress: '', fromName: ''};
+    const request = formValuesToRequest(values, EMAIL_HTTP_FIELDS, {mode: 'edit'});
+
+    expect(request).not.toHaveProperty('fromAddress');
+    expect(request).not.toHaveProperty('fromName');
+  });
+
+  it('accepts plain http to every loopback form', () => {
+    for (const url of ['http://127.0.0.1:8090/email', 'http://[::1]:8090/email']) {
+      expect(validateConnectionForm({...valid, url}, EMAIL_HTTP_FIELDS, 'create')).toEqual({});
+    }
+  });
+
+  it('refuses a fragment in the URL', () => {
+    expect(
+      validateConnectionForm({...valid, url: 'https://notify.example.com/email#part'}, EMAIL_HTTP_FIELDS, 'create'),
+    ).toEqual({url: 'connections:validation.urlFragment'});
+  });
+
+  it('refuses a repeated header name', () => {
+    expect(
+      validateConnectionForm(
+        {...valid, headers: headerPairs(['X-Tenant', 'a'], ['x-tenant', 'b'])},
+        EMAIL_HTTP_FIELDS,
+        'create',
+      ),
+    ).toEqual({headers: 'connections:validation.httpEndpointHeaderDuplicate'});
+  });
+
+  it('refuses a header that the API key authentication also sends', () => {
+    const apiKey = {
+      [AUTH_TYPE_FIELD]: 'api_key',
+      [AUTH_ADDITIONAL_PROPERTIES_FIELD]: headerPairs(['X-Relay-Key', 'k']),
+    };
+
+    expect(
+      validateConnectionForm(
+        {...valid, ...apiKey, headers: headerPairs(['x-relay-key', 'a'])},
+        EMAIL_HTTP_FIELDS,
+        'create',
+      ),
+    ).toEqual({headers: 'connections:validation.headerSetByAuthentication'});
+    expect(
+      validateConnectionForm(
+        {...valid, ...apiKey, headers: headerPairs(['X-Tenant', 'a'])},
+        EMAIL_HTTP_FIELDS,
+        'create',
+      ),
+    ).toEqual({});
+  });
+
+  it('requires a from address when a from name is set', () => {
+    expect(validateConnectionForm({...valid, fromName: 'Example'}, EMAIL_HTTP_FIELDS, 'create')).toHaveProperty(
+      'fromAddress',
+    );
+    expect(
+      validateConnectionForm(
+        {...valid, fromName: 'Example', fromAddress: 'no-reply@example.com'},
+        EMAIL_HTTP_FIELDS,
+        'create',
+      ),
+    ).toEqual({});
   });
 });

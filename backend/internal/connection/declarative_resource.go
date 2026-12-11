@@ -297,7 +297,7 @@ func (e *connectionExporter) GetResourceRulesForResource(
 		return authenticationResourceRules(model.Authentication)
 	case smsGatewayVendorName:
 		return authenticationResourceRules(model.Authentication)
-	case emailSMTPVendorName, httpVendorName:
+	case emailSMTPVendorName, emailHTTPVendorName, httpVendorName:
 		return authenticationResourceRules(model.Authentication)
 	default:
 		// Any future vendor with no secret of its own has nothing to externalize.
@@ -417,12 +417,18 @@ func connectionModelFromIDPDTO(dto providers.IDPDTO) (connectionExportModel, err
 
 // connectionModelFromSenderDTO builds the unified export model from a notification-sender DTO.
 func connectionModelFromSenderDTO(dto ncommon.NotificationSenderDTO) (connectionExportModel, error) {
-	vendor, ok := smsVendorName(dto.Provider)
+	// The vendor is resolved by the sender type first: the custom provider names the SMS gateway
+	// for a message sender and the HTTP email provider for an email sender.
+	var vendor string
+	var ok bool
+	if dto.Type == ncommon.NotificationSenderTypeEmail {
+		vendor, ok = emailVendorName(dto.Provider)
+	} else {
+		vendor, ok = smsVendorName(dto.Provider)
+	}
 	if !ok {
-		if vendor, ok = emailVendorName(dto.Provider); !ok {
-			return connectionExportModel{}, fmt.Errorf(
-				"unsupported notification provider for connection export: %s", dto.Provider)
-		}
+		return connectionExportModel{}, fmt.Errorf(
+			"unsupported notification provider for connection export: %s", dto.Provider)
 	}
 	values, err := rawPropertyValues(dto.Properties)
 	if err != nil {
@@ -449,13 +455,17 @@ func connectionModelFromSenderDTO(dto ncommon.NotificationSenderDTO) (connection
 		model.URL = values[ncommon.CustomPropKeyURL]
 		model.HTTPMethod = values[ncommon.CustomPropKeyHTTPMethod]
 		auth := outboundauth.AuthenticationFromValues(values)
-		headers, err := smsGatewayHeaderValue(dto.Properties)
-		if err != nil {
-			return connectionExportModel{}, err
-		}
-		model.HTTPHeaders = headers
 		model.Authentication = &auth
 		model.ContentType = values[ncommon.CustomPropKeyContentType]
+		if dto.Type == ncommon.NotificationSenderTypeEmail {
+			if model.Headers, err = emailHTTPHeaders(dto.Properties); err != nil {
+				return connectionExportModel{}, err
+			}
+			model.FromAddress = values[ncommon.SMTPPropKeyFromAddress]
+			model.FromName = values[ncommon.SMTPPropKeyFromName]
+		} else if model.HTTPHeaders, err = gatewayHeaderValue(dto.Properties); err != nil {
+			return connectionExportModel{}, err
+		}
 	case ncommon.NotificationProviderTypeSMTP:
 		model.Host = values[ncommon.SMTPPropKeyHost]
 		model.Port, _ = strconv.Atoi(values[ncommon.SMTPPropKeyPort])
@@ -601,6 +611,24 @@ func connectionModelToDTO(model connectionExportModel) (*providers.IDPDTO, *ncom
 			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
 			HTTPMethod: model.HTTPMethod, HTTPHeaders: &model.HTTPHeaders,
 			Authentication: model.Authentication, ContentType: model.ContentType,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return nil, dto, nil
+	case emailHTTPVendorName:
+		// The SMS gateway's header string, method and encoding have no meaning here; a document that sets
+		// them is refused so a header written in the SMS gateway's form is not silently dropped.
+		if field := smsGatewayOnlyField(model); field != "" {
+			return nil, nil, fmt.Errorf("%s is not a field of %s; static headers go in headers",
+				field, emailHTTPVendorName)
+		}
+		dto, err := emailHTTPToSenderDTO(emailHTTPConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
+			Headers: model.Headers, Authentication: model.Authentication,
+			FromAddress: model.FromAddress, FromName: model.FromName,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -947,10 +975,27 @@ func viewSenderConnection(dto ncommon.NotificationSenderDTO) (interface{}, error
 	case ncommon.NotificationProviderTypeVonage:
 		return vonageFromSenderDTO(dto)
 	case ncommon.NotificationProviderTypeCustom:
+		if dto.Type == ncommon.NotificationSenderTypeEmail {
+			return emailHTTPFromSenderDTO(dto)
+		}
 		return smsGatewayFromSenderDTO(dto)
 	case ncommon.NotificationProviderTypeSMTP:
 		return emailSMTPFromSenderDTO(dto)
 	default:
 		return nil, fmt.Errorf("unsupported notification provider for connection view: %s", dto.Provider)
 	}
+}
+
+// smsGatewayOnlyField names the first field of a connection document that only the SMS gateway has,
+// or returns "" when it sets none.
+func smsGatewayOnlyField(model connectionExportModel) string {
+	switch {
+	case model.HTTPHeaders != "":
+		return "httpHeaders"
+	case model.HTTPMethod != "":
+		return "httpMethod"
+	case model.ContentType != "":
+		return "contentType"
+	}
+	return ""
 }

@@ -55,6 +55,10 @@ func (m *NotificationServer) routes() http.Handler {
 	// Handle SMS sending endpoint
 	mux.HandleFunc("/send-sms", m.handleSendSMS)
 
+	// An HTTP email provider's endpoint. It records the request the same way, so a test can read
+	// the envelope and the headers back.
+	mux.HandleFunc("/send-email", m.handleSendSMS)
+
 	// Handle message retrieval endpoint for testing
 	mux.HandleFunc("/messages", m.handleGetMessages)
 

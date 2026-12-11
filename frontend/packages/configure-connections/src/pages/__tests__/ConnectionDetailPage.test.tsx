@@ -1600,6 +1600,87 @@ describe('ConnectionDetailPage', () => {
     });
   });
 
+  describe('HTTP email provider', () => {
+    const GATEWAY_URL_CHANGED_HINT =
+      'The endpoint URL or username changed. Enter the credentials again under Authentication before saving.';
+
+    beforeEach(() => {
+      mockParams.type = 'email-http';
+      mockParams.id = 'eg1';
+      mockConn.data = {
+        id: 'eg1',
+        type: 'email-http',
+        name: 'Notification Service',
+        url: 'https://risk.example.com/evaluate',
+        headers: [{name: 'X-Tenant', value: 'acme'}],
+        authentication: {type: 'bearer', properties: {token: '******'}},
+      };
+      mockMeta.methods = HTTP_METHODS;
+    });
+
+    function field(id: string): HTMLElement {
+      return document.getElementById(id)!;
+    }
+
+    it('keeps the stored token by omitting it when saving unrelated changes', () => {
+      render(<ConnectionDetailPage />);
+
+      expect(field(TOKEN_FIELD_ID)).toBeDisabled();
+      fireEvent.click(screen.getByTestId('edit-name'));
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(updateMock.mock.calls[0][0]).toMatchObject({
+        name: 'Renamed',
+        url: 'https://risk.example.com/evaluate',
+        headers: [{name: 'X-Tenant', value: 'acme'}],
+        authentication: {type: 'bearer'},
+      });
+      expect(updateMock.mock.calls[0][0]).not.toHaveProperty('authentication.properties.token');
+    });
+
+    // The server keeps the credential only while the whole URL is unchanged, so a path change
+    // asks for it again too, unlike the HTTP endpoint.
+    it('asks for the token again after a URL path change, and not once the URL is changed back', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.click(screen.getByTestId('edit-url-path'));
+      expect(screen.getByText(GATEWAY_URL_CHANGED_HINT)).toBeInTheDocument();
+      expect(screen.getByTestId('save-bar')).toBeDisabled();
+
+      fireEvent.click(screen.getByTestId('edit-url-back'));
+      expect(screen.queryByText(GATEWAY_URL_CHANGED_HINT)).not.toBeInTheDocument();
+    });
+
+    it('asks for the password again after a username change', () => {
+      mockConn.data = {
+        ...mockConn.data,
+        authentication: {type: 'basic', properties: {username: 'relay', password: '******'}},
+      };
+      render(<ConnectionDetailPage />);
+
+      expect(screen.queryByText(GATEWAY_URL_CHANGED_HINT)).not.toBeInTheDocument();
+      fireEvent.change(field(USERNAME_FIELD_ID), {target: {value: 'other'}});
+      expect(screen.getByText(GATEWAY_URL_CHANGED_HINT)).toBeInTheDocument();
+      expect(screen.getByTestId('save-bar')).toBeDisabled();
+
+      fireEvent.change(field(USERNAME_FIELD_ID), {target: {value: 'relay'}});
+      expect(screen.queryByText(GATEWAY_URL_CHANGED_HINT)).not.toBeInTheDocument();
+    });
+
+    it('saves the new URL with the token entered again', () => {
+      render(<ConnectionDetailPage />);
+
+      fireEvent.click(screen.getByTestId('edit-url-path'));
+      fireEvent.change(field(TOKEN_FIELD_ID), {target: {value: 'tok-2'}});
+      fireEvent.click(screen.getByTestId('save-bar'));
+
+      expect(updateMock.mock.calls[0][0]).toMatchObject({
+        url: 'https://risk.example.com/v2/evaluate',
+        authentication: {type: 'bearer', properties: {token: 'tok-2'}},
+      });
+    });
+  });
+
   it('does not show a Usages section for connections that do not list usages', () => {
     render(<ConnectionDetailPage />);
 

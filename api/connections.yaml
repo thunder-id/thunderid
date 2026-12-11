@@ -1001,6 +1001,116 @@ paths:
         "403": { $ref: '#/components/responses/Forbidden' }
         "500": { $ref: '#/components/responses/InternalServerError' }
 
+  /connections/email-http:
+    get:
+      tags: [Connections]
+      summary: List configured HTTP email provider connections
+      responses:
+        "200": { $ref: '#/components/responses/InstanceList' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    post:
+      tags: [Connections]
+      summary: Create an HTTP email provider connection
+      description: >-
+        Creates an email provider that sends each email as one JSON `POST` to an endpoint you
+        run, such as an internal relay or a notification service. Hosted email APIs that expect
+        their own request format need a relay that translates the request, or an SMTP provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailHTTPConnectionCreateRequest' }
+      responses:
+        "201":
+          description: Connection created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmailHTTPConnectionResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/email-http/{id}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get an HTTP email provider connection
+      responses:
+        "200":
+          description: Connection details (secrets masked)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmailHTTPConnectionResponse' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connections]
+      summary: Update an HTTP email provider connection
+      description: >-
+        Replaces the provider: a `fromAddress`, `fromName` or `headers` left out is removed. Omit
+        the authentication block to keep the stored method and credential. A token or password
+        left out or sent as `******`, or an API key header value sent as `******`, keeps its
+        stored value while the URL, the method and the basic username are unchanged. Changing the
+        URL of a provider with a credential requires the credential again, or the method `none`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EmailHTTPConnectionUpdateRequest' }
+      responses:
+        "200":
+          description: Connection updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmailHTTPConnectionResponse' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connections]
+      summary: Delete an HTTP email provider connection
+      responses:
+        "204": { description: Connection deleted }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/ConnectionWriteForbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/email-http/{id}/usages:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connections]
+      summary: Get HTTP email provider connection usages
+      description: |
+        Returns the resources that reference this connection, aggregated across all resource
+        types (for example, flows that use it). Informational only: it drives the pre-delete
+        confirmation dialog in the UI and does not gate deletion on the server.
+
+        Each usage entry includes a `behaviorOnDelete` field describing what happens to the
+        referencing resource if the connection is deleted:
+        - `fallback`: the reference is kept as-is.
+        - `cascade`: the resource is permanently deleted along with the connection.
+        - `restrict`: the resource blocks deletion of the connection.
+
+        When usage data is unavailable (e.g. the server has not fully initialised),
+        `totalResults` and `summary` are `null` rather than `0`/empty. Consumers must treat
+        `null` as "unknown" and `0` as "confirmed empty".
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionUsages' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
   /connections/oauth:
     get:
       tags: [Connections]
@@ -1122,7 +1232,7 @@ paths:
             path. An unregistered vendor is rejected.
           schema:
             type: string
-            enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, email-smtp, authzen-pdp, http]
+            enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, email-smtp, email-http, authzen-pdp, http]
           example: "email-smtp"
       responses:
         "200":
@@ -1875,6 +1985,98 @@ paths:
     get:
       tags: [Connection Sharing]
       summary: Overlay rules of an SMTP connection for an organization unit
+      description: Resolves what one organization unit may do with the connection.
+      parameters:
+        - in: query
+          name: ouId
+          required: true
+          description: The organization unit to resolve for.
+          schema:
+            type: string
+          example: "acme-customer-a"
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionOverlayRules' }
+        "400": { $ref: '#/components/responses/ConnectionOverlayRulesBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionOverlayNotResolvable' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /connections/email-http/{id}/sharing-policies:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    post:
+      tags: [Connection Sharing]
+      summary: Create a sharing policy for an HTTP email provider connection
+      description: Records one organization unit's decision about which other organization units may use this connection.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyCreate'
+      responses:
+        "201": { $ref: '#/components/responses/ConnectionSharingPolicyCreated' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyCreateBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    get:
+      tags: [Connection Sharing]
+      summary: List sharing policies of an HTTP email provider connection
+      description: Returns the connection's sharing policies, declared ones included.
+      parameters:
+        - { $ref: '#/components/parameters/limitQueryParam' }
+        - { $ref: '#/components/parameters/offsetQueryParam' }
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyList' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyListBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/email-http/{id}/sharing-policies/{policyId}:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+      - { $ref: '#/components/parameters/connectionSharingPolicyIdPathParam' }
+    get:
+      tags: [Connection Sharing]
+      summary: Get a sharing policy of an HTTP email provider connection
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    put:
+      tags: [Connection Sharing]
+      summary: Replace a sharing policy of an HTTP email provider connection
+      description: Replaces the policy's sections.
+      requestBody:
+        $ref: '#/components/requestBodies/ConnectionSharingPolicyUpdate'
+      responses:
+        "200": { $ref: '#/components/responses/ConnectionSharingPolicyReturned' }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyUpdateBadRequest' }
+        "404": { $ref: '#/components/responses/ConnectionSharingPolicyNotFound' }
+        "409": { $ref: '#/components/responses/ConnectionSharingPolicyConflict' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+    delete:
+      tags: [Connection Sharing]
+      summary: Delete a sharing policy of an HTTP email provider connection
+      description: Removes the policy and the policies its sharees issued.
+      responses:
+        "204": { description: Sharing policy deleted, or the connection holds no policy under that id }
+        "400": { $ref: '#/components/responses/ConnectionSharingPolicyDeleteBadRequest' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+  /connections/email-http/{id}/overlay-rules:
+    parameters:
+      - { $ref: '#/components/parameters/ConnectionID' }
+    get:
+      tags: [Connection Sharing]
+      summary: Overlay rules of an HTTP email provider connection for an organization unit
       description: Resolves what one organization unit may do with the connection.
       parameters:
         - in: query
@@ -3022,8 +3224,9 @@ components:
         type:
           type: string
           description: >-
-            Lowercase vendor identifier. `sms-gateway` denotes a generic HTTP webhook SMS sender.
-          enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, http]
+            Lowercase vendor identifier. `sms-gateway` denotes a generic HTTP webhook SMS sender, and
+            `email-http` a generic HTTP email sender.
+          enum: [google, github, oidc, oauth, twilio, vonage, sms-gateway, authzen-pdp, email-smtp, email-http, http]
           example: "google"
         categories:
           type: array
@@ -3750,6 +3953,101 @@ components:
         fromName: { type: string, example: "Acme Support" }
         tls: { type: string, enum: [none, starttls, implicit] }
         authentication: { $ref: '#/components/schemas/OutboundAuthentication' }
+        isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
+
+    EmailHTTPConnectionUpdateRequest:
+      type: object
+      required: [name, url]
+      properties:
+        name: { type: string, example: "Notification Service" }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection. Required when the connection is created, and the
+            organization unit has to exist. It cannot be changed afterwards: on an update, leave it out to keep the
+            owner, or give the one the connection has.
+          example: "01900000-0000-7000-8000-000000000001"
+        url:
+          type: string
+          description: |
+            The HTTP endpoint each email is sent to, as one `POST` with a JSON body:
+
+            ```json
+            {
+              "from": {"address": "no-reply@example.com", "name": "Example"},
+              "to": [{"address": "user@example.com"}],
+              "subject": "Reset your password",
+              "body": "<html>...</html>",
+              "contentType": "text/html"
+            }
+            ```
+
+            `from` is left out when `fromAddress` is not set, and its `name` when `fromName` is not
+            set. Each recipient in `to` has an `address`; its `name` is left out, since no recipient
+            name is known. Besides the static headers and the authentication, each
+            request carries `X-Correlation-ID` with the trace ID of the request that sent the email,
+            unless a static header sets it. The URL must use HTTPS, except to a loopback host for
+            local testing, and must not carry user information or a fragment.
+          example: "https://notify.example.com/email"
+        headers:
+          type: array
+          description: >-
+            Static HTTP headers sent with each email, such as `X-Tenant`. A value may contain a
+            comma. Names are compared case-insensitively; a header cannot appear twice or repeat
+            one the authentication sets, and a value cannot contain a control character other than
+            tab. Headers that commonly carry credentials (`Authorization`, `Proxy-Authorization`,
+            `Cookie`, `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `X-Access-Token`), which belong in
+            `authentication`, and headers the HTTP client manages (`Host`, `Content-Length`,
+            `Content-Type`, `Transfer-Encoding`, `Connection`, `TE`, `Trailer`, `Upgrade`,
+            `Keep-Alive`, `Expect`) are refused. An update replaces the list: leave it out or send
+            an empty list to remove every header.
+          items: { $ref: '#/components/schemas/HTTPConnectionHeader' }
+        authentication:
+          allOf:
+            - $ref: '#/components/schemas/OutboundAuthentication'
+          description: >-
+            Optional HTTP authentication. Call `GET /connections/meta?vendor=email-http` for the
+            methods this deployment supports and the fields each one takes. On an update, leave it
+            out to keep the stored method and credential, which is refused when the URL changes. While
+            the URL, the method and the basic username are unchanged, a token or password left out
+            or sent as `******` keeps its stored value, and so does an API key header value sent as
+            `******`.
+        fromAddress:
+          type: string
+          format: email
+          description: "The sender address passed to the endpoint. Optional; a bare address."
+          example: "no-reply@example.com"
+        fromName:
+          type: string
+          description: "The sender's display name. Optional; requires `fromAddress` and must not contain a line break."
+          example: "Example"
+    EmailHTTPConnectionCreateRequest:
+      allOf:
+        - $ref: '#/components/schemas/EmailHTTPConnectionUpdateRequest'
+        - type: object
+          required: [ouId]
+    EmailHTTPConnectionResponse:
+      type: object
+      required: [ouId]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        ouId:
+          type: string
+          description: >-
+            ID of the organization unit that owns the connection.
+          example: "01900000-0000-7000-8000-000000000001"
+        type: { type: string, example: "email-http" }
+        url: { type: string }
+        headers:
+          type: array
+          description: "Static HTTP headers, returned as written."
+          items: { $ref: '#/components/schemas/HTTPConnectionHeader' }
+        authentication: { $ref: '#/components/schemas/OutboundAuthentication' }
+        fromAddress: { type: string, format: email }
+        fromName: { type: string }
         isOwnedByOU: { $ref: '#/components/schemas/ConnectionIsOwnedByOU' }
 
     OutboundAuthentication:

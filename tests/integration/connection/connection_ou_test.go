@@ -143,6 +143,13 @@ func ownedNonIDPVendors() []ownedVendor {
 			requiredCode: "MNS-1020", unknownCode: "MNS-1018", changedCode: "MNS-1019",
 		},
 		{
+			vendor: "email-http", category: "email-provider",
+			body: func(name, ouID string) interface{} {
+				return emailHTTPConnectionRequest{Name: name, OUID: ouID, URL: "https://notify.example.com/email"}
+			},
+			requiredCode: "MNS-1020", unknownCode: "MNS-1018", changedCode: "MNS-1019",
+		},
+		{
 			vendor: "http", category: "http",
 			body: func(name, ouID string) interface{} {
 				return httpConnRequest{Name: name, OUID: ouID, URL: "https://ext.example.com/evaluate"}

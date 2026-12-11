@@ -580,8 +580,8 @@ components:
         defaultEmailSenderId:
           type: string
           description: |
-            The email sender (`/connections/email-smtp`) used by email the server sends outside a
-            flow, such as the account-lock notice. The sender is resolved when sending; an unknown
+            The email sender (`/connections/email-smtp` or `/connections/email-http`) used by email
+            the server sends outside a flow, such as the account-lock notice. The sender is resolved when sending; an unknown
             sender or one that cannot send email causes delivery to fail. Empty means no default
             sender, and such email is not sent. Flow email nodes name their own sender.
       additionalProperties: false

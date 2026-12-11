@@ -162,6 +162,13 @@ func registerRoutes(mux *http.ServeMux, h *handler) {
 		updateSenderHandler(h, email, ncommon.NotificationProviderTypeSMTP,
 			emailSMTPUpdateToSenderDTO, emailSMTPFromSenderDTO),
 		collectionOpts, itemOpts)
+	registerSenderVendorRoutes(mux, h, "/connections/"+emailHTTPVendorName, email,
+		ncommon.NotificationProviderTypeCustom,
+		createSenderHandler(h, emailHTTPToSenderDTO, emailHTTPFromSenderDTO),
+		getSenderHandler(h, email, ncommon.NotificationProviderTypeCustom, emailHTTPFromSenderDTO),
+		updateSenderHandler(h, email, ncommon.NotificationProviderTypeCustom,
+			emailHTTPUpdateToSenderDTO, emailHTTPFromSenderDTO),
+		collectionOpts, itemOpts)
 
 	registerAuthZENPDPVendorRoutes(mux, h, "/connections/authzen-pdp", collectionOpts, itemOpts)
 	registerHTTPConnectionRoutes(mux, h, "/connections/"+httpVendorName, collectionOpts, itemOpts)

@@ -116,7 +116,7 @@ func (s *MetaTestSuite) TestNoVendorDescribesEveryVendor() {
 		s.Equal(s.describe(vendor.Vendor), vendor, vendor.Vendor)
 	}
 	s.Equal([]string{"google", "github", "oidc", "oauth", "twilio", "vonage", smsGatewayVendorName,
-		emailSMTPVendorName, authZENPDPVendorName, httpVendorName}, names)
+		emailSMTPVendorName, emailHTTPVendorName, authZENPDPVendorName, httpVendorName}, names)
 }
 
 // The endpoint must not be able to advertise a method the sender service would reject, so it

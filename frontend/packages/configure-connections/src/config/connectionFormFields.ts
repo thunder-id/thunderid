@@ -49,6 +49,8 @@ export interface ConnectionFieldDef {
   reservedNames?: readonly string[];
   /** Rejects a 'key-value' field holding the same name twice, compared ignoring case. */
   uniqueNames?: boolean;
+  /** Rejects a 'key-value' header name that the selected API key authentication also sets. */
+  rejectsAuthenticationHeaderNames?: boolean;
   /** Value prefilled on create (and used when the API returns none). */
   defaultValue?: string;
   /** Format the value must match (checked only when non-empty). Mirrors backend validation. */
@@ -61,14 +63,20 @@ export interface ConnectionFieldDef {
   revealedBy?: string;
   /** Becomes required when the named switch field is truthy. */
   requiredWhen?: string;
+  /** Becomes required when the named field is not empty. */
+  requiredWhenFilled?: string;
   /** Becomes required when another field has the specified value. */
   requiredWhenValue?: {field: string; value: string};
   /** Requires HTTPS, except for loopback HTTP, when outbound authentication is configured. */
   requiresHttpsWhenAuthenticated?: boolean;
+  /** Requires HTTPS, except for loopback HTTP, whether or not outbound authentication is configured. */
+  requiresHttps?: boolean;
   /** With {@link requiresHttpsWhenAuthenticated}, rejects loopback HTTP too. */
   rejectsLoopbackHttp?: boolean;
   /** Rejects a 'url' field carrying a user name or password. */
   rejectsUserInfo?: boolean;
+  /** Rejects a 'url' field carrying a fragment. */
+  rejectsFragment?: boolean;
   /** Shows validation errors before the user interacts with the field. */
   showErrorImmediately?: boolean;
   /** Which form mode renders this field (default 'both'). Optional fields are edit-only to keep create simple. */
@@ -612,6 +620,51 @@ export const CONNECTION_FORM_FIELDS: Record<ConnectionType, ConnectionFieldDef[]
         {value: 'implicit', label: 'Implicit TLS (SMTPS)', fieldDefaults: {port: SMTP_IMPLICIT_TLS_PORT}},
         {value: 'none', label: 'None'},
       ],
+    },
+  ],
+  [ConnectionTypes.EMAIL_HTTP]: [
+    NAME_FIELD('Notification Service'),
+    {
+      name: 'url',
+      labelKey: 'connections:form.fields.emailHttpUrl.label',
+      hintKey: 'connections:form.fields.emailHttpUrl.hint',
+      kind: 'url',
+      required: true,
+      placeholder: 'https://notify.example.com/email',
+      requiresHttps: true,
+      rejectsUserInfo: true,
+      rejectsFragment: true,
+      showErrorImmediately: true,
+    },
+    {
+      name: 'fromAddress',
+      labelKey: 'connections:form.fields.smtpFromAddress.label',
+      hintKey: 'connections:form.fields.emailHttpFromAddress.hint',
+      kind: 'text',
+      placeholder: 'noreply@example.com',
+      pattern: EMAIL_REGEX,
+      patternErrorKey: 'connections:validation.emailAddress',
+      requiredWhenFilled: 'fromName',
+    },
+    {
+      name: 'fromName',
+      labelKey: 'connections:form.fields.smtpFromName.label',
+      hintKey: 'connections:form.fields.emailHttpFromName.hint',
+      kind: 'text',
+      placeholder: 'Acme Support',
+    },
+    {
+      name: 'headers',
+      labelKey: 'connections:form.fields.emailHttpHttpHeaders.label',
+      hintKey: 'connections:form.fields.emailHttpHttpHeaders.hint',
+      kind: 'key-value',
+      keyValueFormat: 'pairs',
+      reservedNames: HTTP_ENDPOINT_RESERVED_HEADERS,
+      uniqueNames: true,
+      rejectsAuthenticationHeaderNames: true,
+      placeholder: 'X-Tenant',
+      addLabelKey: 'connections:form.fields.smsHttpHeaders.add',
+      showErrorImmediately: true,
     },
   ],
 };
