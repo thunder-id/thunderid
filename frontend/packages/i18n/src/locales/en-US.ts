@@ -2352,6 +2352,7 @@ const translations = {
     'categories.data-store': 'Data store',
     'categories.authorization': 'Authorization',
     'categories.trusted-idp': 'Trusted token issuer',
+    'categories.credential-issuer': 'Credential issuer',
     'categories.custom': 'Custom',
 
     // Card
@@ -2372,6 +2373,8 @@ const translations = {
     'vendor.sms-gateway.description': 'Route SMS through your own HTTP gateway.',
     'vendor.authzen-pdp.description': 'Delegate authorization decisions to an AuthZEN-compatible PDP.',
     'vendor.smtp.description': 'Deliver email through your own SMTP server.',
+    'vendor.vc-issuer.description':
+      'Trust an issuer of verifiable credentials that wallet holders present, and map their claims to users.',
     'vendor.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
     'vendor.trustedIdp.description': 'Trusted token issuer for token exchange and ID-JAG.',
 
@@ -2410,6 +2413,9 @@ const translations = {
     'wizard.type.http.label': 'Service endpoint',
     'wizard.type.http.description': 'Call an HTTP service from a flow, such as a risk engine or a custom check.',
     'wizard.type.http.tag': 'Extension · HTTP',
+    'wizard.type.vcIssuer.label': 'Credential issuer',
+    'wizard.type.vcIssuer.description': 'Trust an issuer of verifiable credentials that wallet holders present.',
+    'wizard.type.vcIssuer.tag': 'Verifiable credentials · Wallet',
     'wizard.type.trustedIdp.label': 'Trusted token issuer',
     'wizard.type.trustedIdp.description':
       "Trust an external IdP's identity assertions and exchange them for access tokens.",
@@ -2478,6 +2484,7 @@ const translations = {
     'detail.usages.unavailable': 'The resources that use this connection could not be determined.',
     'detail.usages.loadError': 'Failed to load the resources that use this connection.',
     'detail.usages.resourceType.flow': 'Flow',
+    'detail.usages.resourceType.presentationDefinition': 'Presentation definition',
     'detail.usages.resourceType.other': 'Resource',
     'detail.dangerZone.title': 'Danger zone',
     'detail.dangerZone.description': 'Actions in this section are irreversible. Proceed with caution.',
@@ -2492,6 +2499,11 @@ const translations = {
       'Permanently delete this policy decision point and all associated data. It cannot be deleted while a resource server uses it for authorization. This action cannot be undone.',
     'detail.dangerZone.delete.httpDescription':
       'Permanently delete this service endpoint and all associated data. It cannot be deleted while a flow calls it. This action cannot be undone.',
+    'detail.dangerZone.delete.vcIssuerDescription':
+      'Permanently delete this credential issuer and all associated data. It cannot be deleted while a presentation definition references it. This action cannot be undone.',
+    'detail.subjectClaim.changeWarning':
+      'Changing the subject claim makes returning wallet holders sign in as new users, because their links record the old claim.',
+    'detail.subjectClaim.affected': 'Presentation definitions that use this issuer:',
     'detail.saveBar.unsaved': 'You have unsaved changes',
     'detail.saveBar.save': 'Save changes',
     'detail.saveBar.saving': 'Saving...',
@@ -2570,6 +2582,21 @@ const translations = {
     'form.fields.authzenBatchEndpoint.label': 'AuthZEN batch evaluation endpoint',
     'form.fields.timeoutMs.label': 'Timeout in milliseconds',
     'form.fields.timeoutMs.hint': 'Maximum time {{productName}} waits for one PDP request.',
+    'form.fields.vcIssuerDescription.label': 'Description',
+    'form.fields.credentialIssuer.label': 'Credential issuer',
+    'form.fields.credentialIssuer.hint':
+      'The issuer identifier, an https URL. It is the iss value of the credentials and cannot be changed after creation.',
+    'form.fields.subjectClaim.label': 'Subject claim',
+    'form.fields.subjectClaim.hint':
+      'The credential claim that identifies the holder. It cannot contain a colon. Holders sign in with this issuer only through a presentation definition that requests this claim as mandatory.',
+    'form.fields.trustedCertificates.label': 'Trusted certificates',
+    'form.fields.trustedCertificates.hint':
+      'Certificates that sign the credentials of this issuer. Add between 1 and 10. Stored certificates cannot be shown again.',
+    'form.fields.certificateName.label': 'Certificate name',
+    'form.fields.certificate.label': 'Certificate (PEM)',
+    'form.fields.certificate.stored': 'Stored. The certificate cannot be shown again.',
+    'form.fields.certificate.add': 'Add certificate',
+    'form.fields.certificate.remove': 'Remove certificate {{name}}',
     'form.fields.httpEndpointDescription.label': 'Description',
     'form.fields.httpEndpointDescription.hint': 'Optional note about what this endpoint does, up to 500 characters.',
     'form.fields.httpEndpointUrl.label': 'Endpoint URL',
@@ -2822,6 +2849,12 @@ const translations = {
     'validation.positiveInteger': 'Enter a positive integer.',
     'validation.nonNegativeInteger': 'Enter zero or a positive integer.',
     'validation.keyValuePair': 'Enter both a name and value for every header.',
+    'validation.httpsUrl': 'Enter a valid https:// URL.',
+    'validation.noColon': 'The subject claim cannot contain a colon.',
+    'validation.certificates.count': 'Add between 1 and 10 certificates.',
+    'validation.certificates.name': 'Give every certificate a name.',
+    'validation.certificates.duplicate': 'Use each certificate name only once.',
+    'validation.certificates.pem': 'Paste a PEM certificate that starts with BEGIN CERTIFICATE.',
     'validation.httpEndpointTimeoutRange': 'Enter a whole number from 1 to 20000.',
     'validation.httpEndpointNameLength': 'Enter a name of at most 255 characters.',
     'validation.httpEndpointDescriptionLength': 'Enter a description of at most 500 characters.',
@@ -2881,6 +2914,17 @@ const translations = {
     'errors.IDP-1014': 'The selected organization unit no longer exists. Choose another one and try again.',
     'errors.IDP-1015': "An identity provider's organization unit can't be changed once it is created.",
     'errors.IDP-1016': 'Choose an organization unit for this identity provider.',
+    'errors.IDP-1017':
+      "A credential issuer connection's credential issuer can't be changed. Create a new connection instead.",
+    'errors.IDP-1018':
+      'The trusted certificate "{{name}}" has no certificate and this connection has no stored certificate with that name.',
+    'errors.IDP-1020':
+      'The credential issuer must be an https URL with a lowercase scheme and host, and no user info, query or fragment.',
+    'errors.IDP-1021': "The subject claim must be a claim name without ':'.",
+    'errors.IDP-1022': 'Add between 1 and {{max}} trusted certificates, each with a name.',
+    'errors.IDP-1023': 'The trusted certificate "{{name}}" is not a single PEM-encoded X.509 certificate.',
+    'errors.IDP-1024': 'The trusted certificate "{{name}}" repeats the name or the certificate of another one.',
+    'errors.IDP-1025': 'The trusted certificate "{{name}}" has expired. Replace it with a current one.',
     'errors.MNS-1001': 'This connection no longer exists. It may have already been deleted.',
     'errors.MNS-1002': 'The connection ID is invalid or missing.',
     'errors.MNS-1004': 'The selected SMS provider is invalid or unsupported.',
@@ -2975,6 +3019,17 @@ const translations = {
     'errors.IDP-1014': 'The selected organization unit no longer exists. Choose another one and try again.',
     'errors.IDP-1015': "A trusted issuer's organization unit can't be changed once it is created.",
     'errors.IDP-1016': 'Choose an organization unit for this trusted issuer.',
+    'errors.IDP-1017':
+      "A credential issuer connection's credential issuer can't be changed. Create a new connection instead.",
+    'errors.IDP-1018':
+      'The trusted certificate "{{name}}" has no certificate and this connection has no stored certificate with that name.',
+    'errors.IDP-1020':
+      'The credential issuer must be an https URL with a lowercase scheme and host, and no user info, query or fragment.',
+    'errors.IDP-1021': "The subject claim must be a claim name without ':'.",
+    'errors.IDP-1022': 'Add between 1 and {{max}} trusted certificates, each with a name.',
+    'errors.IDP-1023': 'The trusted certificate "{{name}}" is not a single PEM-encoded X.509 certificate.',
+    'errors.IDP-1024': 'The trusted certificate "{{name}}" repeats the name or the certificate of another one.',
+    'errors.IDP-1025': 'The trusted certificate "{{name}}" has expired. Replace it with a current one.',
   },
 
   // ============================================================================
@@ -7137,14 +7192,6 @@ const translations = {
     'form.format.label': 'Format',
     'form.format.sdJwt': 'SD-JWT VC (dc+sd-jwt)',
     'form.format.hint': 'Only SD-JWT VC is currently supported.',
-    'form.signIn.allow': 'Allow sign-in using this definition',
-    'form.signIn.subjectClaim.label': 'Subject claim',
-    'form.signIn.subjectClaim.placeholder': 'Select a claim',
-    'form.signIn.subjectClaim.hint': 'A claim that identifies the holder. Mandatory claims only.',
-    'form.signIn.subjectClaim.required': 'Pick a subject claim.',
-    'form.signIn.subjectClaim.notMandatory': 'Must be a mandatory claim.',
-    'form.signIn.claimChanged': 'Returning holders will sign in as new users.',
-    'form.signIn.turnedOff': 'Sign-in flows using this definition will stop working.',
     'form.dangerZone.title': 'Danger zone',
     'form.dangerZone.description': 'Irreversible actions for this presentation definition.',
     'form.dangerZone.delete': 'Delete presentation definition',
@@ -7154,36 +7201,21 @@ const translations = {
 
     // Form - Issuer Trust tab
     'form.issuerTrust.title': 'Issuer trust',
-    'form.issuerTrust.description':
-      'Only credentials whose issuer certificate chain leads to one of these certificates are accepted.',
-    'form.issuerTrust.certificates.title': 'Trusted issuer certificates',
-    'form.issuerTrust.certificates.hint':
-      'Certificates of the issuers, or of the CAs that sign them, that this presentation definition trusts.',
-    'form.issuerTrust.certificates.required': 'Add at least one trusted issuer certificate.',
-    'form.issuerTrust.certificates.missing':
-      'Add a trusted issuer certificate under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
-    'form.issuerTrust.certificates.add': 'Add certificate',
-    'form.issuerTrust.certificates.unsaved': 'Unsaved',
-    'form.issuerTrust.certificates.remove': 'Remove certificate {{name}}',
-    'form.issuerTrust.addDialog.title': 'Add trusted issuer certificate',
-    'form.issuerTrust.addDialog.description': 'Paste a PEM-encoded X.509 certificate or upload a certificate file.',
-    'form.issuerTrust.addDialog.name.label': 'Name',
-    'form.issuerTrust.addDialog.name.placeholder': 'Example issuer CA',
-    'form.issuerTrust.addDialog.name.hint':
-      'A label that identifies this certificate within the presentation definition.',
-    'form.issuerTrust.addDialog.certificate.label': 'Certificate',
-    'form.issuerTrust.addDialog.certificate.placeholder': 'Paste the PEM-encoded certificate here',
-    'form.issuerTrust.addDialog.certificate.hint': 'A single PEM-encoded X.509 certificate.',
-    'form.issuerTrust.addDialog.upload': 'Upload file',
-    'form.issuerTrust.addDialog.uploadHint': 'Accepts .pem, .crt, and .cer files in PEM format.',
-    'form.issuerTrust.addDialog.errors.nameRequired': 'Enter a name for the certificate.',
-    'form.issuerTrust.addDialog.errors.nameDuplicate':
-      'A certificate with this name already exists in this presentation definition.',
-    'form.issuerTrust.addDialog.errors.certificateRequired': 'Paste or upload a certificate.',
-    'form.issuerTrust.addDialog.errors.certificateInvalid':
-      'Enter a single PEM-encoded X.509 certificate, including its BEGIN CERTIFICATE and END CERTIFICATE lines.',
-    'form.issuerTrust.addDialog.errors.fileRead':
-      'The file could not be read. Try again or paste the certificate instead.',
+    'form.issuerTrust.description': 'Only credentials from these credential issuers are accepted.',
+    'form.issuerTrust.missing':
+      'Add a trusted issuer under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
+    'form.issuerTrust.canSignIn':
+      'This definition can be used for sign-in: its issuers share one subject claim, which is a mandatory claim.',
+    'form.issuerTrust.verifyOnly':
+      'This definition only verifies presentations. To use it for sign-in, trust issuers that share one subject claim, and make that a mandatory claim.',
+    'form.issuerTrust.picker.label': 'Trusted issuers',
+    'form.issuerTrust.picker.hint': 'Presentations must come from one of these issuers. Choose 1 to 10.',
+    'form.issuerTrust.picker.placeholder': 'Select credential issuers',
+    'form.issuerTrust.picker.noOptions': 'No matching credential issuers.',
+    'form.issuerTrust.picker.unavailable': 'Unavailable issuer',
+    'form.issuerTrust.picker.loadError': 'Failed to load credential issuers.',
+    'form.issuerTrust.picker.empty': 'No credential issuer is configured yet.',
+    'form.issuerTrust.picker.create': 'Create a credential issuer connection',
 
     // Claims editor
     'claims.empty': 'No claims yet. Add the claims this definition should request from the wallet.',
@@ -7211,6 +7243,7 @@ const translations = {
     'create.steps.claims': 'Claims',
     'create.steps.trustedIssuers': 'Trusted issuers',
     'create.trustedIssuers.title': 'Which issuers do you trust?',
+    'create.trustedIssuers.subtitle': 'Only credentials from these credential issuers are accepted.',
     'create.organizationUnit.title': 'Where should this verifiable presentation belong?',
     'create.organizationUnit.subtitle':
       "Choose the organization unit that will own this verifiable presentation. You can't change this once created.",
@@ -7249,13 +7282,14 @@ const translations = {
     'errors.VP-2006':
       'The number of presentation definitions exceeds the supported limit. Use search to narrow the results.',
     'errors.VP-2007': 'The specified organization unit is not valid.',
-    'errors.VP-2011': 'Each trusted issuer certificate needs a name.',
-    'errors.VP-2012':
-      'The trusted issuer certificate "{{name}}" repeats a name or certificate already added to this presentation definition.',
-    'errors.VP-2013': 'The trusted issuer certificate "{{name}}" is not a valid PEM-encoded X.509 certificate.',
-    'errors.VP-2014': 'The trusted issuer certificate "{{name}}" has expired.',
-    'errors.VP-2015': 'A presentation definition supports at most {{max}} trusted issuer certificates.',
-    'errors.VP-2016': 'Add at least one trusted issuer certificate.',
+    'errors.VP-2012': 'The trusted issuer "{{id}}" is listed more than once on this presentation definition.',
+    'errors.VP-2015': 'A presentation definition supports at most {{max}} trusted issuers.',
+    'errors.VP-2016': 'Add at least one trusted issuer.',
+    'errors.VP-2023': 'The trusted issuer "{{id}}" is not an existing credential issuer connection.',
+    'errors.VP-2024':
+      'The trusted issuer "{{id}}" is not available to the organization unit of this presentation definition. Use an issuer it owns or that was shared with it.',
+    'errors.VP-2025':
+      'The trusted issuers use different subject claims, and one of them is a mandatory claim. Trust issuers that share one subject claim, or make none of their subject claims mandatory.',
     'errors.EUDI-1002': 'This verification request is no longer active. Start a new verification.',
     'errors.EUDI-1004': 'This presentation definition is not registered for verification.',
   },

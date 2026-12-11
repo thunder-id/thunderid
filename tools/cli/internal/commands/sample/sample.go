@@ -6,8 +6,14 @@ package sample
 
 import (
 	"bufio"
+	"crypto"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -228,26 +234,32 @@ func runWithResult(
 		return nil, "", "", fmt.Errorf("could not read env file: %w", err)
 	}
 
-	// Stop the product. The REPL may have moved it off the default port after a
-	// conflict, so every port operation below follows opts.Port when it is set, and
+	// The REPL may have moved the product off the default port after a conflict,
+	// so every port operation below follows opts.Port when it is set, and
 	// otherwise the configured port — the one the server actually binds.
 	port := opts.Port
 	if port <= 0 {
 		port = setup.ServerPort(installPath)
 	}
+
+	// Find ThunderID root and read the signing certificate before stopping the
+	// product, so a failure here leaves it running.
+	thunderRoot, err := setup.FindThunderRoot(installPath)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("could not find %s root: %w", product.Name, err)
+	}
+	if err := setSkyPassCredentialIssuer(vars, thunderRoot, port); err != nil {
+		return nil, "", "", fmt.Errorf("could not prepare the credential signing certificate: %w", err)
+	}
+	if err := setSkyPassIssuerCertificate(vars, thunderRoot); err != nil {
+		return nil, "", "", fmt.Errorf("could not read the credential signing certificate: %w", err)
+	}
+
 	progress("Stopping " + product.Name + "...")
 	if err := setup.FreePort(port, 15*time.Second); err != nil {
 		return nil, "", "", fmt.Errorf("could not stop %s on port %d: %w", product.Name, port, err)
 	}
 
-	// Find ThunderID root and write resource files.
-	thunderRoot, err := setup.FindThunderRoot(installPath)
-	if err != nil {
-		return nil, "", "", fmt.Errorf("could not find %s root: %w", product.Name, err)
-	}
-	if err := setSkyPassIssuerCertificate(vars, thunderRoot); err != nil {
-		return nil, "", "", fmt.Errorf("could not read the credential signing certificate: %w", err)
-	}
 	progress("Writing wayfinder resources...")
 	if err := writeResources(configYAML, vars, thunderRoot); err != nil {
 		return nil, "", "", fmt.Errorf("could not write resources: %w", err)
@@ -454,8 +466,8 @@ func writeResources(yamlPath string, vars map[string]string, thunderRoot string)
 }
 
 // setSkyPassIssuerCertificate fills SKYPASS_ISSUER_CERTIFICATE, which the Wayfinder thunderid.env
-// ships empty, with the server's credential signing certificate, so the Sky Pass presentation
-// definition trusts the passes this server issues. The bundle reads the value inside a
+// ships empty, with the server's credential signing certificate, so the Sky Pass credential issuer
+// connection trusts the passes this server issues. The bundle reads the value inside a
 // double-quoted YAML string, so the PEM line breaks are written as \n escapes.
 func setSkyPassIssuerCertificate(vars map[string]string, thunderRoot string) error {
 	const key = "SKYPASS_ISSUER_CERTIFICATE"
@@ -469,6 +481,98 @@ func setSkyPassIssuerCertificate(vars map[string]string, thunderRoot string) err
 	cert := strings.TrimSpace(strings.ReplaceAll(string(pem), "\r", ""))
 	vars[key] = strings.ReplaceAll(cert, "\n", `\n`)
 	return nil
+}
+
+// setSkyPassCredentialIssuer fills SKYPASS_CREDENTIAL_ISSUER, which the Wayfinder thunderid.env
+// ships as https://localhost:8090, with the URL the server issues passes as, and makes the server's
+// credential signing certificate name it. An https URI SAN off localhost is the public URL the
+// server issues as. Otherwise the server issues as the localhost URL of the port it starts on, which
+// differs from the one setup named when the REPL moved the server off a busy port, so a certificate
+// that does not name it is signed again for it. A value the operator changed is left alone.
+func setSkyPassCredentialIssuer(vars map[string]string, thunderRoot string, port int) error {
+	const key = "SKYPASS_CREDENTIAL_ISSUER"
+	shipped := "https://localhost:" + strconv.Itoa(health.DefaultPort)
+	if value, ok := vars[key]; !ok || (value != "" && value != shipped) {
+		return nil
+	}
+	certDir := filepath.Join(thunderRoot, "config", "certs")
+	pemBytes, err := os.ReadFile(filepath.Join(certDir, "ecdsa-signing.cert"))
+	if err != nil {
+		return err
+	}
+	block, _ := pem.Decode(pemBytes)
+	if block == nil {
+		return errors.New("ecdsa-signing.cert holds no PEM certificate")
+	}
+	cert, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return err
+	}
+	issuer := fmt.Sprintf("https://localhost:%d", port)
+	named := false
+	for _, uri := range cert.URIs {
+		if uri.Scheme != "https" {
+			continue
+		}
+		san := *uri
+		if san.Path == "/" {
+			san.Path = ""
+		}
+		if san.Hostname() != "localhost" {
+			issuer, named = san.String(), true
+			break
+		}
+		named = named || san.String() == issuer
+	}
+	vars[key] = issuer
+	if named {
+		return nil
+	}
+	return resignForIssuer(certDir, cert, issuer)
+}
+
+// resignForIssuer signs the credential signing certificate again with its own key, keeping
+// everything but the URI SAN, which becomes issuer.
+func resignForIssuer(certDir string, cert *x509.Certificate, issuer string) error {
+	keyPEM, err := os.ReadFile(filepath.Join(certDir, "ecdsa-signing.key"))
+	if err != nil {
+		return err
+	}
+	block, _ := pem.Decode(keyPEM)
+	if block == nil {
+		return errors.New("ecdsa-signing.key holds no PEM key")
+	}
+	// setup.sh writes a SEC 1 key with openssl, setup.ps1 without openssl writes PKCS #8.
+	var key any
+	if block.Type == "EC PRIVATE KEY" {
+		key, err = x509.ParseECPrivateKey(block.Bytes)
+	} else {
+		key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
+	}
+	if err != nil {
+		return err
+	}
+	signer, ok := key.(crypto.Signer)
+	if !ok {
+		return errors.New("ecdsa-signing.key cannot sign")
+	}
+	uri, err := url.Parse(issuer)
+	if err != nil {
+		return err
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return err
+	}
+	tmpl := *cert
+	tmpl.SerialNumber = serial
+	tmpl.URIs = []*url.URL{uri}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, signer.Public(), signer)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(certDir, "ecdsa-signing.cert"),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644)
 }
 
 // substituteVars replaces {{.KEY}} template placeholders with values from vars.

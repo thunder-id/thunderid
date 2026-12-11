@@ -31,17 +31,10 @@ import {Navigate, useNavigate} from 'react-router';
 import useCreateVerifiablePresentation from '../api/useCreateVerifiablePresentation';
 import ConfigureName from '../components/create-verifiable-presentation/ConfigureName';
 import ClaimsEditor from '../components/PresentationClaimsEditor';
-import PresentationSignInCard from '../components/PresentationSignInCard';
-import TrustedIssuerCertificates from '../components/TrustedIssuerCertificates';
+import TrustedIssuerPicker from '../components/TrustedIssuerPicker';
 import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoutes';
-import {
-  claimRowsToRequest,
-  emptyClaimRow,
-  findDuplicateClaimNames,
-  isSignInValid,
-  type ClaimRow,
-} from '../models/presentation-claims';
-import type {TrustedAuthorityInput} from '../models/presentation-requests';
+import {isIssuerError, MAX_TRUSTED_ISSUERS} from '../models/credential-issuer';
+import {claimRowsToRequest, emptyClaimRow, findDuplicateClaimNames, type ClaimRow} from '../models/presentation-claims';
 
 type Step = 'ORGANIZATION_UNIT' | 'NAME' | 'DETAILS' | 'CLAIMS' | 'TRUSTED_ISSUERS';
 
@@ -80,9 +73,7 @@ export default function VerifiablePresentationCreatePage({
   const [vct, setVct] = useState<string>('');
   const [format, setFormat] = useState<string>('dc+sd-jwt');
   const [claims, setClaims] = useState<ClaimRow[]>([emptyClaimRow()]);
-  const [allowSignIn, setAllowSignIn] = useState<boolean>(false);
-  const [subjectClaim, setSubjectClaim] = useState<string>('');
-  const [trustedAuthorities, setTrustedAuthorities] = useState<TrustedAuthorityInput[]>([]);
+  const [trustedIssuers, setTrustedIssuers] = useState<string[]>([]);
 
   const effectiveOuId: string =
     ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
@@ -118,11 +109,8 @@ export default function VerifiablePresentationCreatePage({
     ORGANIZATION_UNIT: effectiveOuId !== '',
     NAME: name.trim() !== '' && handle.trim() !== '',
     DETAILS: vct.trim() !== '' && (isInProject || effectiveOuId !== ''),
-    CLAIMS:
-      claims.some((c) => c.name.trim() !== '') &&
-      Object.keys(duplicateClaimNames).length === 0 &&
-      isSignInValid(allowSignIn, subjectClaim, claims),
-    TRUSTED_ISSUERS: trustedAuthorities.length > 0,
+    CLAIMS: claims.some((c) => c.name.trim() !== '') && Object.keys(duplicateClaimNames).length === 0,
+    TRUSTED_ISSUERS: trustedIssuers.length > 0 && trustedIssuers.length <= MAX_TRUSTED_ISSUERS,
   };
 
   const stepIndex = stepOrder.indexOf(effectiveStep);
@@ -147,8 +135,7 @@ export default function VerifiablePresentationCreatePage({
         vct: vct.trim(),
         format: format.trim() || undefined,
         ...claimRowsToRequest(claims),
-        subjectClaim: subjectClaim || undefined,
-        trustedAuthorities,
+        trustedIssuers,
       },
       {
         onSuccess: () => {
@@ -203,6 +190,12 @@ export default function VerifiablePresentationCreatePage({
     />
   );
 
+  // A refusal over the issuers shows under the picker; any other failure shows above the step.
+  const issuerError: string | undefined =
+    createVP.error && isIssuerError(createVP.error)
+      ? getErrorMessage(createVP.error, t, 'create.error', 'Failed to create presentation definition')
+      : undefined;
+
   const renderStep = (): JSX.Element => {
     if (effectiveStep === 'NAME') {
       return (
@@ -253,17 +246,13 @@ export default function VerifiablePresentationCreatePage({
     }
     if (effectiveStep === 'TRUSTED_ISSUERS') {
       return (
-        <TrustedIssuerCertificates
-          certificates={trustedAuthorities}
-          onAdd={(entry: TrustedAuthorityInput): void => {
+        <TrustedIssuerPicker
+          value={trustedIssuers}
+          error={issuerError}
+          ouId={effectiveOuId || undefined}
+          onChange={(ids: string[]): void => {
             clearCreateError();
-            setTrustedAuthorities((prev: TrustedAuthorityInput[]) => [...prev, entry]);
-          }}
-          onRemove={(certificateName: string): void => {
-            clearCreateError();
-            setTrustedAuthorities((prev: TrustedAuthorityInput[]) =>
-              prev.filter((entry: TrustedAuthorityInput) => entry.name !== certificateName),
-            );
+            setTrustedIssuers(ids);
           }}
         />
       );
@@ -279,20 +268,6 @@ export default function VerifiablePresentationCreatePage({
           onChange={(rows: ClaimRow[]): void => {
             clearCreateError();
             setClaims(rows);
-          }}
-        />
-        <PresentationSignInCard
-          claims={claims}
-          allowSignIn={allowSignIn}
-          subjectClaim={subjectClaim}
-          onAllowSignInChange={(on: boolean): void => {
-            clearCreateError();
-            setAllowSignIn(on);
-            if (!on) setSubjectClaim('');
-          }}
-          onSubjectClaimChange={(claim: string): void => {
-            clearCreateError();
-            setSubjectClaim(claim);
           }}
         />
       </Stack>
@@ -387,16 +362,13 @@ export default function VerifiablePresentationCreatePage({
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
-              ? t(
-                  'form.issuerTrust.description',
-                  'Only credentials whose issuer certificate chain leads to one of these certificates are accepted.',
-                )
+              ? t('create.trustedIssuers.subtitle', 'Only credentials from these credential issuers are accepted.')
               : t('create.subtitle', 'Configure the credential type and the claims to request from the wallet.')}
           </Typography>
         </>
       )}
 
-      {createVP.error && (
+      {createVP.error && (!issuerError || effectiveStep !== 'TRUSTED_ISSUERS') && (
         <Alert severity="error" sx={{mb: 3}}>
           {getErrorMessage(createVP.error, t, 'create.error', 'Failed to create presentation definition')}
         </Alert>

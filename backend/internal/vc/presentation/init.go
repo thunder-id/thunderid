@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/sharing"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
@@ -42,6 +44,7 @@ import (
 func Initialize(
 	mux *http.ServeMux, ouService ou.OrganizationUnitServiceInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
+	idpService idp.IDPServiceInterface, sharingService sharing.SharingServiceInterface,
 	projectValidator projectOUValidator,
 ) (PresentationDefinitionServiceInterface, declarativeresource.ResourceExporter, error) {
 	store, fileStore, dbStore, err := initializeStore()
@@ -50,8 +53,8 @@ func Initialize(
 	}
 	projectRequired := projectValidator != nil &&
 		projectscope.ProjectRequired(security.ResourceTypeVerifiableCredential)
-	svc := newPresentationDefinitionService(store, ouService, authzService, projectValidator,
-		projectRequired)
+	svc := newPresentationDefinitionService(store, ouService, authzService, idpService, sharingService,
+		projectValidator, projectRequired)
 	setManagedStore(svc, managedresource.GetStore())
 	if fileStore != nil {
 		if err := loadDeclarativeResources(fileStore, dbStore, svc); err != nil {

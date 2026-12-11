@@ -2700,7 +2700,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 **Prerequisites:**
 - The OpenID4VP service must be configured in <ProductName /> with at least one presentation definition (see the [OpenID4VP protocol guide](../../protocols/openid4vc/openid4vp)).
 - A certificate-backed signing key and an ephemeral encryption key must be registered in the key store.
-- The presentation definition must have a subject claim. In the Console, turn on **Allow sign-in using this definition** under **Claims** and pick a mandatory claim.
+- The presentation definition must be able to sign users in. Every credential issuer connection in its trusted issuers must share one subject claim, and that claim must be a mandatory claim of the definition. The definition's `canSignIn` field shows whether this holds.
 
 **View pairing:** Use the **EUDI Wallet** widget (or manually pair with a custom View that renders `openid4vpWalletUri` as a QR code). The View must post back to the same TASK EXECUTION node to trigger the poll step.
 
@@ -2715,7 +2715,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 **How it works:**
 
-1. On **first execution** (no state in runtime data): calls the OpenID4VP service to initiate a new request. Fails the flow before showing a QR code if the presentation definition has no subject claim. Sets runtime data with the request state and surfaces the following additional data:
+1. On **first execution** (no state in runtime data): calls the OpenID4VP service to initiate a new request. Fails the flow before showing a QR code if the presentation definition cannot sign users in. Sets runtime data with the request state and surfaces the following additional data:
    - `openid4vpWalletUri`: the `openid4vp://` authorization URI for the wallet (QR code target or deep link)
    - `openid4vpClientId`: the verifier's `client_id`
    - `openid4vpRequestUri`: the signed request object URI
@@ -2723,7 +2723,7 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires.
 
-3. On **completion**: resolves the holder through the link recorded for the presentation definition, the credential issuer, and the value of the definition's subject claim, the same way a federated sign-in resolves a user through its connection. If a local user holds that link, `AuthenticatedUser.UserID` is populated. A holder is never matched to an existing user by `sub` or any other disclosed attribute. The selectively disclosed credential claims are available to the rest of the flow. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account and record the link.
+3. On **completion**: resolves the holder through the link recorded for the credential issuer connection that verified the credential and the value of its subject claim, the same way a federated sign-in resolves a user through its connection. If a local user holds that link, `AuthenticatedUser.UserID` is populated. A disclosed attribute never signs a holder in directly. To match a holder without a link to an existing user, follow this node with an [Account Linking](#identity-and-user-resolution) node, which matches the connection's account linking attributes and has the user verify the account before linking it. The selectively disclosed credential claims are available to the rest of the flow. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account and record the link.
 
 **Example:**
 
@@ -2746,10 +2746,10 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 **Failure conditions:**
 - OpenID4VP service not configured in the server
 - Presentation definition ID not registered
-- Presentation definition has no subject claim (`FET-1143`)
-- Presentation definition has no trusted issuer certificate (`FET-1144`)
+- Presentation definition cannot sign users in (`FET-1143`)
+- Presentation definition references no credential issuer connection, or a referenced connection no longer exists or is no longer shared with its organization unit (`FET-1144`)
 - Request expired before the wallet responded (state TTL elapsed)
-- Credential issuer not trusted for sign-in: the credential `iss` does not match its certificate
+- Credential issuer not trusted for sign-in: no credential issuer connection matches the credential's `iss` and signing certificate
 - Subject claim value missing from the presentation or not a string
 - Wallet presented an untrusted credential (issuer not in the trust store)
 - Credential signature or key binding verification failed

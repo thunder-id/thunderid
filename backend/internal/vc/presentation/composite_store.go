@@ -111,6 +111,22 @@ func (c *compositeDefinitionStore) ListPresentationDefinitionSummariesByProject(
 	return mergeSummaries(dbSummaries, fileSummaries)
 }
 
+// ListPresentationDefinitionSummariesByTrustedIssuer retrieves summaries of the presentation definitions that trust a
+// credential issuer connection from both stores and merges them.
+func (c *compositeDefinitionStore) ListPresentationDefinitionSummariesByTrustedIssuer(
+	ctx context.Context, issuerID string,
+) ([]PresentationDefinitionList, error) {
+	dbSummaries, err := c.dbStore.ListPresentationDefinitionSummariesByTrustedIssuer(ctx, issuerID)
+	if err != nil {
+		return nil, err
+	}
+	fileSummaries, err := c.fileStore.ListPresentationDefinitionSummariesByTrustedIssuer(ctx, issuerID)
+	if err != nil {
+		return nil, err
+	}
+	return mergeSummaries(dbSummaries, fileSummaries)
+}
+
 // CountPresentationDefinitionsByProject returns the number of presentation definitions of a project in both stores.
 // An ID is unique across the stores, so the counts add up exactly.
 func (c *compositeDefinitionStore) CountPresentationDefinitionsByProject(

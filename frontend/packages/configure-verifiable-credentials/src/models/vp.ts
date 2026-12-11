@@ -4,7 +4,7 @@
 /**
  * An OpenID4VP presentation definition managed in the console. The verifier
  * identity is deployment-level configuration shared by all definitions, while
- * the trusted issuer certificates belong to each definition.
+ * the trusted credential issuers belong to each definition.
  */
 export interface VerifiablePresentation {
   id: string;
@@ -25,16 +25,15 @@ export interface VerifiablePresentation {
    */
   claimValues?: Record<string, string[]>;
   /**
-   * Names of the trusted issuer certificates registered on this definition. The
-   * issuer's x5c chain must verify against one of them. The certificates
-   * themselves are never returned.
+   * IDs of the credential issuer connections this definition trusts. A presentation must come
+   * from one of them. Omitted when the definition trusts none.
    */
-  trustedAuthorities?: string[];
+  trustedIssuers?: string[];
   /**
-   * The mandatory claim that identifies the holder at sign-in. Omitted means the
-   * definition only verifies presentations and cannot sign users in.
+   * Read-only. Whether the definition can sign users in: its issuers share one subject claim and
+   * it is a mandatory claim. Otherwise the definition only verifies presentations.
    */
-  subjectClaim?: string;
+  canSignIn?: boolean;
 }
 
 /**

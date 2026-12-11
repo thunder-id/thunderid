@@ -230,7 +230,137 @@ var (
 			DefaultValue: "An identity provider needs an organization unit. Give its ouId in the request",
 		},
 	}
+	// ErrorIDPCredentialIssuerImmutable is the error returned when an update changes the credential issuer of a
+	// credential issuer connection.
+	ErrorIDPCredentialIssuerImmutable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1017",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_credential_issuer_immutable",
+			DefaultValue: "Credential issuer update not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_credential_issuer_immutable_description",
+			DefaultValue: "The credential issuer of a connection cannot be changed. Create a new connection instead",
+		},
+	}
+	// ErrorIDPTrustedCertificateMissing is the error returned when an update names a trusted certificate without
+	// its PEM and the connection has no stored certificate of that name.
+	ErrorIDPTrustedCertificateMissing = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1018",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_trusted_certificate_missing",
+			DefaultValue: "Trusted certificate missing",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.idpservice.idp_trusted_certificate_missing_description",
+			DefaultValue: "Trusted certificate '{{param(name)}}' has no certificate and the connection has no " +
+				"stored certificate of that name",
+		},
+	}
+	// ErrorIDPTypeImmutable is the error returned when an update changes the type of a connection to or from a
+	// credential issuer.
+	ErrorIDPTypeImmutable = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1019",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_type_immutable",
+			DefaultValue: "Connection type update not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_type_immutable_description",
+			DefaultValue: "The type of a connection cannot be changed. Create a new connection instead",
+		},
+	}
+	// ErrorIDPInvalidCredentialIssuer is the error returned when a credential issuer connection's credential
+	// issuer is not a valid issuer identifier.
+	ErrorIDPInvalidCredentialIssuer = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1020",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_credential_issuer",
+			DefaultValue: "Invalid credential issuer",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.idpservice.idp_invalid_credential_issuer_description",
+			DefaultValue: "The credential issuer must be an absolute https URL with a lowercase scheme and host, " +
+				"and no user info, query or fragment",
+		},
+	}
+	// ErrorIDPInvalidSubjectClaim is the error returned when a credential issuer connection's subject claim is
+	// not a claim name.
+	ErrorIDPInvalidSubjectClaim = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1021",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_subject_claim",
+			DefaultValue: "Invalid subject claim",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_subject_claim_description",
+			DefaultValue: "The subject claim must be a claim name without ':'",
+		},
+	}
+	// ErrorIDPInvalidTrustedCertificates is the error returned when a credential issuer connection's trusted
+	// certificates are not a list of named certificates within the supported count.
+	ErrorIDPInvalidTrustedCertificates = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1022",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_trusted_certificates",
+			DefaultValue: "Invalid trusted certificates",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_trusted_certificates_description",
+			DefaultValue: "Provide a JSON array of 1 to {{param(max)}} trusted certificates, each with a name",
+		},
+	}
+	// ErrorIDPInvalidTrustedCertificate is the error returned when a trusted certificate is not a single
+	// PEM-encoded X.509 certificate.
+	ErrorIDPInvalidTrustedCertificate = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1023",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_trusted_certificate",
+			DefaultValue: "Invalid trusted certificate",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_invalid_trusted_certificate_description",
+			DefaultValue: "Trusted certificate '{{param(name)}}' is not a single PEM-encoded X.509 certificate",
+		},
+	}
+	// ErrorIDPDuplicateTrustedCertificate is the error returned when a trusted certificate repeats the name or
+	// the certificate of another one.
+	ErrorIDPDuplicateTrustedCertificate = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1024",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_duplicate_trusted_certificate",
+			DefaultValue: "Duplicate trusted certificate",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_duplicate_trusted_certificate_description",
+			DefaultValue: "Trusted certificate '{{param(name)}}' repeats the name or the certificate of another one",
+		},
+	}
+	// ErrorIDPTrustedCertificateExpired is the error returned when a trusted certificate has expired.
+	ErrorIDPTrustedCertificateExpired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "IDP-1025",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_trusted_certificate_expired",
+			DefaultValue: "Expired trusted certificate",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.idpservice.idp_trusted_certificate_expired_description",
+			DefaultValue: "Trusted certificate '{{param(name)}}' has expired. Replace it with a current one",
+		},
+	}
 )
+
+// errInvalidCertificatePEM is returned when a trusted certificate is not a single PEM-encoded X.509 certificate.
+var errInvalidCertificatePEM = errors.New("certificate is not a single PEM-encoded X.509 certificate")
 
 // errNilEventBus is returned when the service is initialized without the event bus it audits on.
 var errNilEventBus = errors.New("the identity provider service needs an event bus")

@@ -103,9 +103,13 @@ func (e *definitionExporter) GetResourceRules() *declarativeresource.ResourceRul
 }
 
 // ViewResource shows an exported presentation definition as a read of it returns it.
-func (e *definitionExporter) ViewResource(_ context.Context, document *yaml.Node) (interface{}, error) {
+func (e *definitionExporter) ViewResource(ctx context.Context, document *yaml.Node) (interface{}, error) {
 	return declarativeresource.DecodeView(document, func(dto *PresentationDefinitionDTO) (interface{}, error) {
-		return toResponse(*dto), nil
+		resolved, svcErr := e.service.ResolveIssuers(ctx, dto)
+		if svcErr != nil {
+			return nil, errors.New(svcErr.Error.DefaultValue)
+		}
+		return toResponse(*dto, resolved.CanSignIn), nil
 	})
 }
 
@@ -113,21 +117,20 @@ func (e *definitionExporter) ViewResource(_ context.Context, document *yaml.Node
 // definition: the management request body plus the stable resource ID. The
 // claim sets, claim/value constraints and trust fields mirror the JSON request.
 type definitionRequestWithID struct {
-	ID                 string              `yaml:"id"`
-	Handle             string              `yaml:"handle"`
-	OUID               string              `yaml:"ouId"`
-	OUHandle           string              `yaml:"ouHandle"`
-	ProjectID          string              `yaml:"projectId"`
-	Name               string              `yaml:"name"`
-	Description        string              `yaml:"description"`
-	VCT                string              `yaml:"vct"`
-	Format             string              `yaml:"format"`
-	RequestedClaims    []string            `yaml:"requestedClaims"`
-	MandatoryClaims    []string            `yaml:"mandatoryClaims"`
-	OptionalClaims     []string            `yaml:"optionalClaims"`
-	ClaimValues        map[string][]string `yaml:"claimValues"`
-	TrustedAuthorities []TrustedAuthority  `yaml:"trustedAuthorities"`
-	SubjectClaim       string              `yaml:"subjectClaim"`
+	ID              string              `yaml:"id"`
+	Handle          string              `yaml:"handle"`
+	OUID            string              `yaml:"ouId"`
+	OUHandle        string              `yaml:"ouHandle"`
+	ProjectID       string              `yaml:"projectId"`
+	Name            string              `yaml:"name"`
+	Description     string              `yaml:"description"`
+	VCT             string              `yaml:"vct"`
+	Format          string              `yaml:"format"`
+	RequestedClaims []string            `yaml:"requestedClaims"`
+	MandatoryClaims []string            `yaml:"mandatoryClaims"`
+	OptionalClaims  []string            `yaml:"optionalClaims"`
+	ClaimValues     map[string][]string `yaml:"claimValues"`
+	TrustedIssuers  []string            `yaml:"trustedIssuers"`
 }
 
 // loadDeclarativeResources loads declarative presentation-definition resources from YAML files
@@ -175,21 +178,20 @@ func parseToDefinitionDTO(data []byte) (*PresentationDefinitionDTO, error) {
 // applying the same field mapping the management API uses in requestToDTO.
 func buildDefinitionDTOFromRequest(req definitionRequestWithID) *PresentationDefinitionDTO {
 	return &PresentationDefinitionDTO{
-		ID:                 req.ID,
-		Handle:             req.Handle,
-		OUID:               req.OUID,
-		OUHandle:           req.OUHandle,
-		ProjectID:          req.ProjectID,
-		Name:               req.Name,
-		Description:        req.Description,
-		VCT:                req.VCT,
-		Format:             req.Format,
-		RequestedClaims:    req.RequestedClaims,
-		MandatoryClaims:    req.MandatoryClaims,
-		OptionalClaims:     req.OptionalClaims,
-		ClaimValues:        req.ClaimValues,
-		TrustedAuthorities: req.TrustedAuthorities,
-		SubjectClaim:       req.SubjectClaim,
+		ID:              req.ID,
+		Handle:          req.Handle,
+		OUID:            req.OUID,
+		OUHandle:        req.OUHandle,
+		ProjectID:       req.ProjectID,
+		Name:            req.Name,
+		Description:     req.Description,
+		VCT:             req.VCT,
+		Format:          req.Format,
+		RequestedClaims: req.RequestedClaims,
+		MandatoryClaims: req.MandatoryClaims,
+		OptionalClaims:  req.OptionalClaims,
+		ClaimValues:     req.ClaimValues,
+		TrustedIssuers:  req.TrustedIssuers,
 	}
 }
 
@@ -208,7 +210,7 @@ func validateDefinitionWrapper(
 		return fmt.Errorf("presentation definition ID is required")
 	}
 	if svcErr := validateDefinition(def); svcErr != nil {
-		return fmt.Errorf("validation failed: %s", svcErr.Error.DefaultValue)
+		return fmt.Errorf("validation failed: %s: %s", svcErr.Error.String(), svcErr.ErrorDescription.String())
 	}
 	if service != nil {
 		if svcErr := service.ResolvePresentationDefinitionOUHandle(context.Background(), def); svcErr != nil {
@@ -229,6 +231,12 @@ func validateDefinitionWrapper(
 	}
 	if strings.TrimSpace(def.OUID) == "" {
 		return fmt.Errorf("ouId or ouHandle is required for presentation definition '%s'", def.Handle)
+	}
+	if service != nil {
+		if svcErr := service.ValidateTrustedIssuers(context.Background(), def); svcErr != nil {
+			return fmt.Errorf("presentation definition '%s': %s: %s", def.Handle, svcErr.Error.String(),
+				svcErr.ErrorDescription.String())
+		}
 	}
 	return checkDuplicateDefinition(context.Background(), def, fileStore, dbStore)
 }

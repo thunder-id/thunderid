@@ -626,6 +626,74 @@ func (_c *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByProj
 	return _c
 }
 
+// ListPresentationDefinitionSummariesByTrustedIssuer provides a mock function for the type definitionStoreInterfaceMock
+func (_mock *definitionStoreInterfaceMock) ListPresentationDefinitionSummariesByTrustedIssuer(ctx context.Context, issuerID string) ([]PresentationDefinitionList, error) {
+	ret := _mock.Called(ctx, issuerID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListPresentationDefinitionSummariesByTrustedIssuer")
+	}
+
+	var r0 []PresentationDefinitionList
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]PresentationDefinitionList, error)); ok {
+		return returnFunc(ctx, issuerID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []PresentationDefinitionList); ok {
+		r0 = returnFunc(ctx, issuerID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]PresentationDefinitionList)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, issuerID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListPresentationDefinitionSummariesByTrustedIssuer'
+type definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call struct {
+	*mock.Call
+}
+
+// ListPresentationDefinitionSummariesByTrustedIssuer is a helper method to define mock.On call
+//   - ctx context.Context
+//   - issuerID string
+func (_e *definitionStoreInterfaceMock_Expecter) ListPresentationDefinitionSummariesByTrustedIssuer(ctx any, issuerID any) *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call {
+	return &definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call{Call: _e.mock.On("ListPresentationDefinitionSummariesByTrustedIssuer", ctx, issuerID)}
+}
+
+func (_c *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call) Run(run func(ctx context.Context, issuerID string)) *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call) Return(presentationDefinitionLists []PresentationDefinitionList, err error) *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call {
+	_c.Call.Return(presentationDefinitionLists, err)
+	return _c
+}
+
+func (_c *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call) RunAndReturn(run func(ctx context.Context, issuerID string) ([]PresentationDefinitionList, error)) *definitionStoreInterfaceMock_ListPresentationDefinitionSummariesByTrustedIssuer_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListPresentationDefinitions provides a mock function for the type definitionStoreInterfaceMock
 func (_mock *definitionStoreInterfaceMock) ListPresentationDefinitions(ctx context.Context) ([]PresentationDefinitionDTO, error) {
 	ret := _mock.Called(ctx)

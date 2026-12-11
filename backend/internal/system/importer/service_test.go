@@ -1558,7 +1558,8 @@ func TestImportResources_DryRunConnectionIDPCreateWithoutWrite(t *testing.T) {
 
 func TestImportResources_DryRunConnectionIDPUpdateWithoutWrite(t *testing.T) {
 	idpSvc := &fakeIDPService{
-		byID: map[string]*providers.IDPDTO{"idp-1": {ID: "idp-1"}}, byName: map[string]*providers.IDPDTO{},
+		byID:   map[string]*providers.IDPDTO{"idp-1": {ID: "idp-1", Type: providers.IDPTypeGoogle}},
+		byName: map[string]*providers.IDPDTO{},
 	}
 	svc := newImportService(
 		nil, idpSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
@@ -6910,7 +6911,7 @@ func (s *ImportConnectionOUTestSuite) kinds() []connectionKind {
 			getMethod: "GetIdentityProvider",
 			created:   &providers.IDPDTO{ID: "idp-new", Name: "idp-one"},
 			stored: func(ouID string) any {
-				return &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: ouID}
+				return &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: ouID, Type: providers.IDPTypeGoogle}
 			},
 			updateNotAllowedCode: idp.ErrorIDPOUUpdateNotAllowed.Code,
 		},
@@ -7033,6 +7034,50 @@ func (s *ImportConnectionOUTestSuite) TestDryRunAcceptsTheOwnerAnExistingConnect
 
 			s.Equal(statusSuccess, outcome.Status)
 			s.Equal(operationUpdate, outcome.Operation)
+		})
+	}
+}
+
+func (s *ImportConnectionOUTestSuite) TestDryRunRefusesAnIdentityProviderUpdateThatChangesAnImmutableField() {
+	issuer := func(value string) []cmodels.Property {
+		prop, err := cmodels.NewProperty(idp.PropCredentialIssuer, value, false)
+		s.Require().NoError(err)
+		return []cmodels.Property{*prop}
+	}
+	cases := []struct {
+		name     string
+		doc      string
+		stored   *providers.IDPDTO
+		wantCode string
+	}{
+		{
+			name: "type",
+			doc:  "resource_type: connection\nid: conn-1\nname: idp-one\ntype: google\nouId: ou-1\nclientId: abc\n",
+			stored: &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: "ou-1",
+				Type: providers.IDPTypeOIDC},
+			wantCode: idp.ErrorIDPTypeImmutable.Code,
+		},
+		{
+			name: "credential issuer",
+			doc: "resource_type: connection\nid: conn-1\nname: issuer\ntype: vc-issuer\nouId: ou-1\n" +
+				"credentialIssuer: https://other.example.com\nsubjectClaim: sub\n",
+			stored: &providers.IDPDTO{ID: "conn-1", Name: "issuer", OUID: "ou-1",
+				Type: providers.IDPTypeVCIssuer, Properties: issuer("https://issuer.example.com")},
+			wantCode: idp.ErrorIDPCredentialIssuerImmutable.Code,
+		},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			kind := s.kinds()[0]
+			s.expectResolve(kind, ownerCall{wantOUID: "ou-1"})
+			s.idpService.On("GetIdentityProvider", mock.Anything, "conn-1").
+				Return(tc.stored, (*tidcommon.ServiceError)(nil)).Once()
+
+			outcome := s.importOne(tc.doc, true)
+
+			s.Equal(statusFailed, outcome.Status)
+			s.Equal(tc.wantCode, outcome.Code)
 		})
 	}
 }

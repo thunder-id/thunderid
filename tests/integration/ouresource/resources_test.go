@@ -286,6 +286,13 @@ func (ts *OUResourceTestSuite) TestIdentityProviderSenderAndPDPConnections() {
 			return map[string]interface{}{"name": name, "ouId": ouID,
 				"endpoint": "https://" + name + ".example.com/access/v1/evaluation"}
 		}},
+		{"/connections/vc-issuer", func(name, ouID string) map[string]interface{} {
+			certificate, err := testutils.NewSelfSignedCertificatePEM("OU Resource Vendor CA", time.Now().Add(24*time.Hour))
+			ts.Require().NoError(err)
+			return map[string]interface{}{"name": name, "ouId": ouID, "credentialIssuer": "https://issuer.example.com",
+				"trustedCertificates": []testutils.TrustedCertificate{{Name: "root", Certificate: certificate}},
+				"subjectClaim":        "national_id"}
+		}},
 	}
 	for _, v := range vendors {
 		own := ts.createAsRoot(v.path, v.body("ou-resource-own"+strings.ReplaceAll(v.path, "/", "-"), ts.ou1ID))
@@ -412,17 +419,35 @@ func (ts *OUResourceTestSuite) TestAgentTypes() {
 	ts.requireListedOnlyOwn(listedIDs(body, "types"), own, other)
 }
 
-func (ts *OUResourceTestSuite) presentationDefinitionIn(handle, ouID string) map[string]interface{} {
+// issuerIn returns the credential issuer connection owned by the organization unit, creating it on first use.
+func (ts *OUResourceTestSuite) issuerIn(ouID string) string {
+	if id, ok := ts.issuers[ouID]; ok {
+		return id
+	}
 	certificate, err := testutils.NewSelfSignedCertificatePEM("OU Resource Issuer CA", time.Now().Add(24*time.Hour))
 	ts.Require().NoError(err)
+	id := ts.createAsRoot("/connections/vc-issuer", map[string]interface{}{
+		"name": "ou-resource-issuer-" + ouID, "ouId": ouID,
+		"credentialIssuer":    "https://issuer.example.com",
+		"trustedCertificates": []testutils.TrustedCertificate{{Name: "root", Certificate: certificate}},
+		"subjectClaim":        "national_id",
+	})
+	if ts.issuers == nil {
+		ts.issuers = map[string]string{}
+	}
+	ts.issuers[ouID] = id
+	return id
+}
+
+func (ts *OUResourceTestSuite) presentationDefinitionIn(handle, ouID string) map[string]interface{} {
 	return map[string]interface{}{
-		"handle":             handle,
-		"ouId":               ouID,
-		"name":               "OU resource " + handle,
-		"format":             "dc+sd-jwt",
-		"vct":                "https://credentials.example.com/" + handle,
-		"requestedClaims":    []string{"given_name"},
-		"trustedAuthorities": []testutils.TrustedAuthority{{Name: "ou-resource-issuer", Certificate: certificate}},
+		"handle":          handle,
+		"ouId":            ouID,
+		"name":            "OU resource " + handle,
+		"format":          "dc+sd-jwt",
+		"vct":             "https://credentials.example.com/" + handle,
+		"requestedClaims": []string{"given_name"},
+		"trustedIssuers":  []string{ts.issuerIn(ouID)},
 	}
 }
 

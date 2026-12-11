@@ -22,10 +22,6 @@ var (
 
 	// ErrDefinitionDataCorrupted is returned when declarative store data is malformed.
 	ErrDefinitionDataCorrupted = errors.New("presentation definition data is corrupted")
-
-	// errInvalidCertificatePEM is returned when a trusted authority certificate is not a single
-	// PEM-encoded X.509 certificate.
-	errInvalidCertificatePEM = errors.New("certificate must be a single PEM-encoded X.509 certificate")
 )
 
 // Client-facing API errors for the presentation-definition management endpoints.
@@ -177,92 +173,47 @@ var (
 		},
 	}
 
-	// ErrorDefinitionEmptyTrustedAuthorityName indicates a trusted authority was declared without a name.
-	ErrorDefinitionEmptyTrustedAuthorityName = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "VP-2011",
-		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_empty_trusted_authority_name",
-			DefaultValue: "Invalid trusted authority",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_empty_trusted_authority_name_description",
-			DefaultValue: "Trusted authority names must not be empty",
-		},
-	}
-
-	// ErrorDefinitionDuplicateTrustedAuthority indicates a trusted authority name or certificate
-	// appears more than once in the same presentation definition.
-	ErrorDefinitionDuplicateTrustedAuthority = tidcommon.ServiceError{
+	// ErrorDefinitionDuplicateTrustedIssuer indicates a trusted issuer appears more than once in the same
+	// presentation definition.
+	ErrorDefinitionDuplicateTrustedIssuer = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VP-2012",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_duplicate_trusted_authority",
-			DefaultValue: "Duplicate trusted authority",
+			Key:          "error.vp.definition_duplicate_trusted_issuer",
+			DefaultValue: "Duplicate trusted issuer",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.vp.definition_duplicate_trusted_authority_description",
-			DefaultValue: "Trusted authority '{{param(name)}}' repeats a name or certificate " +
-				"already registered on this presentation definition",
+			Key:          "error.vp.definition_duplicate_trusted_issuer_description",
+			DefaultValue: "Trusted issuer '{{param(id)}}' is listed more than once on this presentation definition",
 		},
 	}
 
-	// ErrorDefinitionInvalidTrustedAuthorityCertificate indicates a trusted authority has no
-	// certificate, or its certificate is not a valid PEM-encoded X.509 certificate.
-	ErrorDefinitionInvalidTrustedAuthorityCertificate = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "VP-2013",
-		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_invalid_trusted_authority_certificate",
-			DefaultValue: "Invalid trusted authority certificate",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.vp.definition_invalid_trusted_authority_certificate_description",
-			DefaultValue: "Trusted authority '{{param(name)}}' requires a single PEM-encoded X.509 " +
-				"certificate. Supply the certificate when adding a trusted authority",
-		},
-	}
-
-	// ErrorDefinitionExpiredTrustedAuthorityCertificate indicates a trusted authority certificate has expired.
-	ErrorDefinitionExpiredTrustedAuthorityCertificate = tidcommon.ServiceError{
-		Type: tidcommon.ClientErrorType,
-		Code: "VP-2014",
-		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_expired_trusted_authority_certificate",
-			DefaultValue: "Expired trusted authority certificate",
-		},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_expired_trusted_authority_certificate_description",
-			DefaultValue: "The certificate of trusted authority '{{param(name)}}' has expired",
-		},
-	}
-
-	// ErrorDefinitionTooManyTrustedAuthorities indicates more trusted authorities were supplied than allowed.
-	ErrorDefinitionTooManyTrustedAuthorities = tidcommon.ServiceError{
+	// ErrorDefinitionTooManyTrustedIssuers indicates more trusted issuers were supplied than allowed.
+	ErrorDefinitionTooManyTrustedIssuers = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VP-2015",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_too_many_trusted_authorities",
-			DefaultValue: "Too many trusted authorities",
+			Key:          "error.vp.definition_too_many_trusted_issuers",
+			DefaultValue: "Too many trusted issuers",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_too_many_trusted_authorities_description",
-			DefaultValue: "A presentation definition supports at most {{param(max)}} trusted authorities",
+			Key:          "error.vp.definition_too_many_trusted_issuers_description",
+			DefaultValue: "A presentation definition supports at most {{param(max)}} trusted issuers",
 		},
 	}
 
-	// ErrorDefinitionTrustedIssuerWithoutAuthorities indicates a presentation definition has no trusted
-	// authorities, so no presentation could verify against it.
-	ErrorDefinitionTrustedIssuerWithoutAuthorities = tidcommon.ServiceError{
+	// ErrorDefinitionNoTrustedIssuers indicates a presentation definition has no trusted issuers, so no
+	// presentation could verify against it.
+	ErrorDefinitionNoTrustedIssuers = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VP-2016",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_trusted_issuer_without_authorities",
-			DefaultValue: "No trusted authorities",
+			Key:          "error.vp.definition_no_trusted_issuers",
+			DefaultValue: "No trusted issuers",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_trusted_issuer_without_authorities_description",
-			DefaultValue: "Add at least one trusted authority certificate",
+			Key:          "error.vp.definition_no_trusted_issuers_description",
+			DefaultValue: "Add at least one credential issuer connection to trustedIssuers",
 		},
 	}
 
@@ -341,18 +292,50 @@ var (
 		},
 	}
 
-	// ErrorDefinitionInvalidSubjectClaim is returned when the subject claim is not one of the definition's
-	// mandatory claims or contains a colon.
-	ErrorDefinitionInvalidSubjectClaim = tidcommon.ServiceError{
+	// ErrorDefinitionInvalidTrustedIssuer is returned when a trusted issuer is not a credential issuer connection.
+	ErrorDefinitionInvalidTrustedIssuer = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
-		Code: "VP-2022",
+		Code: "VP-2023",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_invalid_subject_claim",
-			DefaultValue: "Invalid subject claim",
+			Key:          "error.vp.definition_invalid_trusted_issuer",
+			DefaultValue: "Invalid trusted issuer",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.vp.definition_invalid_subject_claim_description",
-			DefaultValue: "The subject claim must be one of the mandatory claims and must not contain a colon",
+			Key: "error.vp.definition_invalid_trusted_issuer_description",
+			DefaultValue: "Trusted issuer '{{param(id)}}' does not name an existing credential issuer " +
+				"connection",
+		},
+	}
+
+	// ErrorDefinitionTrustedIssuerNotVisible is returned when a trusted issuer is a connection the definition's
+	// organization unit neither owns nor was shared.
+	ErrorDefinitionTrustedIssuerNotVisible = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VP-2024",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vp.definition_trusted_issuer_not_visible",
+			DefaultValue: "Trusted issuer not available",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.vp.definition_trusted_issuer_not_visible_description",
+			DefaultValue: "Trusted issuer '{{param(id)}}' is a connection the organization unit of the " +
+				"presentation definition neither owns nor was shared",
+		},
+	}
+
+	// ErrorDefinitionMixedSubjectClaims is returned when a definition that signs users in trusts issuers that
+	// identify the holder by different subject claims.
+	ErrorDefinitionMixedSubjectClaims = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VP-2025",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vp.definition_mixed_subject_claims",
+			DefaultValue: "Mixed subject claims",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.vp.definition_mixed_subject_claims_description",
+			DefaultValue: "The trusted issuers use different subject claims and one of them is a mandatory claim. " +
+				"Trust issuers that share one subject claim, or make none of their subject claims mandatory",
 		},
 	}
 )

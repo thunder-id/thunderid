@@ -2728,3 +2728,30 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_IsNeitherCountedNorChecke
 	suite.mockGovernance.AssertNotCalled(suite.T(), "EvaluateAccess",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
+
+// A verified presentation signs in like a federated identity: it resolves through the recorded link and
+// reports the identity it verified, with an attribute token for the manager's sync.
+func (suite *DefaultAuthnProviderTestSuite) TestOpenID4VPSignIn_ResolvesAsFederatedIdentity() {
+	mockVP := openid4vpmock.NewOpenID4VPServiceInterfaceMock(suite.T())
+	cred := &authncommon.OpenID4VPCredential{ConnectionID: "issuer-1", Subject: "national_id:1"}
+	mockVP.On("Authenticate", mock.Anything, cred).Return(&authncommon.AuthnResult{
+		Token:          map[string]interface{}{"federatedIdpId": "issuer-1", "sub": "national_id:1"},
+		ReceivedClaims: map[string]interface{}{"national_id": "1"},
+	}, nil)
+	suite.mockService.On("ResolveLinkedAccounts", mock.Anything, "issuer-1", "national_id:1").
+		Return([]string{"user123"}, nil)
+	suite.mockService.On("GetEntityProfile", mock.Anything, "user123").
+		Return(&providers.Entity{ID: "user123", Category: providers.EntityCategoryUser, Type: "customer"}, nil)
+	provider := Initialize(suite.mockService, nil, nil, nil, mockVP, nil, suite.admitAll(), suite.mockVerification)
+
+	result, svcErr := provider.Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeOpenID4VP: cred}, nil)
+
+	suite.Require().Nil(svcErr)
+	suite.Equal("user123", result.EntityReference.EntityID)
+	suite.Equal(&providers.FederatedIdentity{
+		IdpID: "issuer-1", Sub: "national_id:1", Claims: map[string]interface{}{"national_id": "1"},
+	}, result.FederatedIdentity)
+	suite.Nil(result.Attributes)
+	suite.Equal(map[string]interface{}{authnprovidercm.UserAttributeUserID: "user123"}, result.AttributeToken)
+}

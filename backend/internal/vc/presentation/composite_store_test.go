@@ -251,6 +251,41 @@ func (s *CompositeDefinitionStoreTestSuite) TestListSummariesByOUIDMergesAndDedu
 	s.Equal("db-dup", byID["dup"].Handle)
 }
 
+func (s *CompositeDefinitionStoreTestSuite) TestListSummariesByTrustedIssuerMergesBothStores() {
+	storer := &definitionStorer{store: s.fileStore}
+	s.Require().NoError(s.dbStore.CreatePresentationDefinition(s.ctx, PresentationDefinitionDTO{
+		ID: "db-1", Handle: "db-1", VCT: "v", OUID: "ou-1", TrustedIssuers: []string{"issuer-1"}}))
+	s.Require().NoError(s.dbStore.CreatePresentationDefinition(s.ctx, PresentationDefinitionDTO{
+		ID: "db-2", Handle: "db-2", VCT: "v", OUID: "ou-1", TrustedIssuers: []string{"issuer-2"}}))
+	fileDTO := PresentationDefinitionDTO{
+		ID: "file-1", Handle: "file-1", VCT: "v", OUID: "ou-1", TrustedIssuers: []string{"issuer-1"}}
+	s.Require().NoError(storer.Create(fileDTO.ID, &fileDTO))
+
+	summaries, err := s.composite.ListPresentationDefinitionSummariesByTrustedIssuer(s.ctx, "issuer-1")
+	s.Require().NoError(err)
+	ids := make([]string, 0, len(summaries))
+	for _, summary := range summaries {
+		ids = append(ids, summary.ID)
+	}
+	s.ElementsMatch([]string{"db-1", "file-1"}, ids)
+}
+
+func (s *CompositeDefinitionStoreTestSuite) TestListSummariesByTrustedIssuerStoreErrors() {
+	dbStore := newDefinitionStoreInterfaceMock(s.T())
+	dbStore.EXPECT().ListPresentationDefinitionSummariesByTrustedIssuer(mock.Anything, "issuer-1").
+		Return(nil, errors.New("db boom"))
+	_, err := newCompositeDefinitionStore(s.fileStore, dbStore).
+		ListPresentationDefinitionSummariesByTrustedIssuer(s.ctx, "issuer-1")
+	s.Error(err)
+
+	fileStore := newDefinitionStoreInterfaceMock(s.T())
+	fileStore.EXPECT().ListPresentationDefinitionSummariesByTrustedIssuer(mock.Anything, "issuer-1").
+		Return(nil, errors.New("file boom"))
+	_, err = newCompositeDefinitionStore(fileStore, s.dbStore).
+		ListPresentationDefinitionSummariesByTrustedIssuer(s.ctx, "issuer-1")
+	s.Error(err)
+}
+
 func (s *CompositeDefinitionStoreTestSuite) TestListSummariesByOUIDStoreErrors() {
 	dbStore := newDefinitionStoreInterfaceMock(s.T())
 	dbStore.EXPECT().ListPresentationDefinitionSummariesByOUID(mock.Anything, "ou-1").

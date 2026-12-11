@@ -6,6 +6,7 @@ package executor
 import (
 	"cmp"
 	"errors"
+	"fmt"
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
@@ -13,6 +14,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -25,12 +27,13 @@ type openid4vpVerifier struct {
 	providers.Executor
 	service       openid4vp.OpenID4VPServiceInterface
 	authnProvider providers.AuthnProviderManager
+	idpService    providers.IDPProvider
 	logger        *log.Logger
 }
 
 func newOpenID4VPVerifier(
 	flowFactory core.FlowFactoryInterface, service openid4vp.OpenID4VPServiceInterface,
-	authnProvider providers.AuthnProviderManager,
+	idpService providers.IDPProvider, authnProvider providers.AuthnProviderManager,
 ) providers.Executor {
 	base := flowFactory.CreateExecutor(
 		ExecutorNameOpenID4VPVerify,
@@ -48,6 +51,7 @@ func newOpenID4VPVerifier(
 		Executor:      base,
 		service:       service,
 		authnProvider: authnProvider,
+		idpService:    idpService,
 		logger:        log.GetLogger().With(log.String(log.LoggerKeyExecutorName, ExecutorNameOpenID4VPVerify)),
 	}
 }
@@ -189,32 +193,41 @@ func (e *openid4vpVerifier) authenticate(
 		execResp.Error = &ErrOpenID4VPVerificationFailed
 		return nil
 	}
-	// Only a subject whose iss the trusted certificate names can sign in or be recorded as a link: a trusted
-	// issuer could otherwise mint another issuer's iss and sub, and the link would resolve that issuer's
-	// holder to the minter. The authentication provider refuses it too, but its refusal reaches the flow
-	// only as a generic failure, so the reason is stated here.
-	if !rs.Result.IssuerTrusted {
-		logger.Debug(ctx.Context, "OpenID4VP credential issuer is not trusted for sign-in")
+	// A verify-only definition has no subject to resolve a user by, so it cannot sign users in.
+	if rs.Result.Subject == "" {
+		logger.Debug(ctx.Context, "OpenID4VP definition result carries no subject to sign in with")
 		execResp.Status = providers.ExecFailure
-		execResp.Error = verificationFailure(openid4vp.ErrorUntrustedHolderIssuer.ErrorDescription.DefaultValue)
+		execResp.Error = &ErrOpenID4VPDefinitionNotForSignIn
 		return nil
 	}
-	linkSubject := ""
-	if rs.Result.SubjectClaim != "" {
-		linkSubject = openid4vp.LinkedSubject(rs.Result.SubjectClaim, rs.Result.Subject)
+
+	existingCtxUserAttributes := make(map[string]interface{})
+	if execResp.AuthUser.IsAuthenticated() {
+		metadata := core.BuildGetAttributesMetadata(ctx)
+		authUser, attributes, err := e.authnProvider.GetUserAttributes(ctx.Context, nil, metadata, execResp.AuthUser)
+		if err != nil {
+			logger.Warn(ctx.Context,
+				"Failed to fetch user attributes for authenticated user, proceeding without attributes")
+		} else {
+			execResp.AuthUser = authUser
+			for key, value := range attributes.Attributes {
+				if value != nil {
+					existingCtxUserAttributes[key] = value.Value
+				}
+			}
+		}
 	}
+
 	credentials := map[string]interface{}{
 		authnprovidercm.CredentialTypeOpenID4VP: &authncommon.OpenID4VPCredential{
-			DefinitionID:  rs.Result.DefinitionID,
-			Issuer:        rs.Result.Issuer,
-			IssuerTrusted: rs.Result.IssuerTrusted,
-			Subject:       linkSubject,
-			Claims:        rs.Result.Claims,
+			ConnectionID: rs.Result.ConnectionID,
+			Subject:      openid4vp.LinkedSubject(rs.Result.SubjectClaim, rs.Result.Subject),
+			Claims:       rs.Result.Claims,
 		},
 	}
 
-	authUser, authenticatedClaims, svcErr := e.authnProvider.AuthenticateUser(
-		ctx.Context, nil, credentials, nil, nil, execResp.AuthUser)
+	authUser, federatedAttributes, svcErr := e.authnProvider.AuthenticateUser(
+		ctx.Context, nil, credentials, nil, federatedSignInMetadata(ctx), execResp.AuthUser)
 	execResp.AuthUser = authUser
 	if svcErr != nil {
 		logger.Debug(ctx.Context, "OpenID4VP authentication through provider failed",
@@ -223,14 +236,31 @@ func (e *openid4vpVerifier) authenticate(
 			return errors.New("OpenID4VP authentication failed")
 		}
 		execResp.Status = providers.ExecFailure
-		execResp.Error = cmp.Or(statedHold(svcErr), &ErrOpenID4VPVerificationFailed)
+		execResp.Error = cmp.Or(statedHold(svcErr), svcErr)
+		return nil
+	}
+	// What the sign-in keeps to the session never reaches the claim record.
+	if err := writeSessionValues(execResp, takeSessionValues(federatedAttributes)); err != nil {
+		return err
+	}
+
+	// The consistency check compares the identity on the connection's account-linking attributes, so
+	// it cannot be skipped when the connection fails to load.
+	idpDTO, svcErr := e.idpService.GetIdentityProvider(ctx.Context, rs.Result.ConnectionID)
+	if svcErr != nil {
+		return fmt.Errorf("failed to retrieve identity provider %s: %s", rs.Result.ConnectionID, svcErr.Code)
+	}
+	if !validateFederatedIdentifierConsistency(ctx, idpDTO, federatedAttributes, existingCtxUserAttributes) {
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrInvalidFederatedUser
 		return nil
 	}
 
-	connection := &providers.IDPDTO{ID: openid4vp.LinkedConnectionID(rs.Result.DefinitionID, rs.Result.Issuer)}
-	if err := setExternalIdentity(execResp, connection, linkSubject, authenticatedClaims); err != nil {
+	sub := systemutils.ConvertInterfaceValueToString(federatedAttributes[claimSub])
+	if err := setExternalIdentity(execResp, idpDTO, sub, federatedAttributes); err != nil {
 		return err
 	}
+	setFederatedEntityState(ctx.Context, execResp, e.authnProvider)
 
 	if ctx.FlowType == providers.FlowTypeAuthentication && isAuthenticationWithoutLocalUserAllowed(ctx) {
 		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue
