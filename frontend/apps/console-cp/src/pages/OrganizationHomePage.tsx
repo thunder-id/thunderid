@@ -24,12 +24,7 @@ import {
   Typography,
   alpha,
 } from '@wso2/oxygen-ui';
-import {
-  ArrowRight,
-  Bot,
-  LayoutGrid,
-  Plus,
-} from '@wso2/oxygen-ui-icons-react';
+import {ArrowRight, Bot, LayoutGrid, Plus} from '@wso2/oxygen-ui-icons-react';
 import {useState, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link, useNavigate} from 'react-router';
@@ -188,9 +183,7 @@ export interface OrganizationHomePageProps {
  * The organization's overview: the applications and agents the projects hold, and the projects themselves.
  * How configuration moves through the gateways is on a project's gateway deployments page.
  */
-export default function OrganizationHomePage({
-  canCreateProject = true,
-}: OrganizationHomePageProps): JSX.Element {
+export default function OrganizationHomePage({canCreateProject = true}: OrganizationHomePageProps): JSX.Element {
   const {t} = useTranslation();
   const navigate = useNavigate();
   const {can} = useCapabilitiesContext();

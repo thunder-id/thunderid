@@ -739,6 +739,16 @@ describe('ImportConfigurationSummaryPage', () => {
       expect(screen.getAllByText('flight_booking'), 'named by its type identifier without a name').toHaveLength(2);
     });
 
+    it('falls back to an unnamed label for an intent with neither a name nor a type', () => {
+      mockLocationState.configData = {
+        authorization_detail_type: [{id: 'adt-1'}],
+      } as ProductConfig;
+
+      render(<ImportConfigurationSummaryPage />);
+
+      expect(screen.getByText('Unnamed authorization intent')).toBeInTheDocument();
+    });
+
     it('displays roles when role data is present', () => {
       mockLocationState.configData = {
         role: [{name: 'Admin', description: 'Administrator'}],

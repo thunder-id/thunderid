@@ -3,16 +3,7 @@
 
 import {QueryErrorNotice} from '@thunderid/components';
 import {gatewayColor, usePipeline, type PipelineStage} from '@thunderid/configure-gateways';
-import {
-  Box,
-  Button,
-  Card,
-  CircularProgress,
-  Stack,
-  Link as TextLink,
-  Typography,
-  alpha,
-} from '@wso2/oxygen-ui';
+import {Box, Button, Card, CircularProgress, Stack, Link as TextLink, Typography, alpha} from '@wso2/oxygen-ui';
 import {
   ArrowRight,
   ExternalLink,
@@ -29,7 +20,6 @@ import {Fragment, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Link} from 'react-router';
 import RouteConfig from '../configs/RouteConfig';
-
 
 /** The label and arrow of a joint between steps, set close together. */
 function Joint({label}: {label: string}): JSX.Element {
@@ -69,7 +59,7 @@ function PromoteArrow({label}: {label: string}): JSX.Element {
 /** The dashed lines from this console to the two kinds of resource configured in it. */
 function ForkLines(): JSX.Element {
   return (
-    <Box component="span" sx={{display: 'block', color: 'primary.main', opacity: 0.55}}>
+    <Box component="span" sx={{display: 'block', color: 'primary.main', opacity: 0.55, '& > svg': {display: 'block'}}}>
       <svg
         aria-hidden="true"
         width="160"
@@ -80,7 +70,6 @@ function ForkLines(): JSX.Element {
         strokeWidth="1.5"
         strokeDasharray="3 3"
         strokeLinecap="round"
-        style={{display: 'block'}}
       >
         <path d="M80 1 L40 21" />
         <path d="M80 1 L120 21" />
@@ -93,6 +82,7 @@ function ForkLines(): JSX.Element {
 function PathStep({
   mark,
   color,
+  darkColor = undefined,
   name,
   role,
   square = false,
@@ -103,6 +93,8 @@ function PathStep({
 }: {
   mark: ReactNode;
   color: string;
+  /** The color in the dark color scheme, when it differs from `color`. */
+  darkColor?: string;
   name: string;
   role: string;
   square?: boolean;
@@ -119,7 +111,7 @@ function PathStep({
       data-testid={testId}
     >
       <Box
-        sx={{
+        sx={(theme) => ({
           width: 52,
           height: 52,
           borderRadius: square ? '14px' : '50%',
@@ -129,14 +121,22 @@ function PathStep({
           color,
           border: dashed ? '1.5px dashed' : '1.5px solid',
           borderColor: color,
-          bgcolor: square ? (theme) => alpha(theme.palette.primary.main, 0.12) : 'action.hover',
-        }}
+          bgcolor: square ? alpha(theme.palette.primary.main, 0.12) : 'action.hover',
+          ...(darkColor ? theme.applyStyles('dark', {color: darkColor, borderColor: darkColor}) : {}),
+        })}
       >
         {mark}
       </Box>
       <Stack sx={{lineHeight: 1.3}}>
         <Typography
-          sx={{color, fontSize: 13, fontWeight: 600, lineHeight: 1.3, fontFamily: mono ? 'monospace' : undefined}}
+          sx={(theme) => ({
+            color,
+            fontSize: 13,
+            fontWeight: 600,
+            lineHeight: 1.3,
+            fontFamily: mono ? 'monospace' : undefined,
+            ...(darkColor ? theme.applyStyles('dark', {color: darkColor}) : {}),
+          })}
         >
           {name}
         </Typography>
@@ -221,7 +221,9 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
         display: 'flex',
         flexDirection: 'column',
         gap: 3.5,
-        p: '20px 24px 24px',
+        pt: 2.5,
+        px: 3,
+        pb: 3,
         bgcolor: 'background.paper',
         border: 1,
         borderColor: 'divider',
@@ -299,6 +301,9 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
             const color = gatewayColor(index);
             const tag = stage.name;
             const last = index > 0 && index === stages.length - 1;
+            // A project's pipeline can be a single runtime, which may serve test or live traffic: its users are
+            // named without saying which.
+            const only = stages.length === 1;
             return (
               <Fragment key={stage.gateway.id}>
                 {index === 0 && <DeployArrow label={t('home:organization.deployJoint', 'Deploy')} />}
@@ -307,6 +312,7 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
                 <PathStep
                   mark={<Server size={22} />}
                   color={color.light}
+                  darkColor={color.dark}
                   name={tag}
                   mono
                   role={roleOf(index)}
@@ -318,9 +324,7 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
                     <PathLeaf
                       icon={<Smartphone size={18} />}
                       label={
-                        last
-                          ? t('home:organization.liveApps', 'Live apps')
-                          : t('home:organization.testApps', 'Apps')
+                        last ? t('home:organization.liveApps', 'Live apps') : t('home:organization.testApps', 'Apps')
                       }
                     />
                     <PathLeaf
@@ -328,7 +332,9 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
                       label={
                         last
                           ? t('home:organization.liveUsers', 'Customers, employees')
-                          : t('home:organization.testUsers', 'Test users')
+                          : only
+                            ? t('home:organization.users', 'Users')
+                            : t('home:organization.testUsers', 'Test users')
                       }
                     />
                   </Stack>
@@ -411,8 +417,7 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
         sx={{gap: 1.5, flexWrap: 'wrap', pt: 1.75, borderTop: 1, borderColor: 'divider'}}
       >
         <Typography color="text.secondary" sx={{fontSize: 13}}>
-          {gatewaysSource ??
-            t('home:organization.gatewaysSource', 'Runtimes come from the deployment configuration.')}
+          {gatewaysSource ?? t('home:organization.gatewaysSource', 'Runtimes come from the deployment configuration.')}
         </Typography>
         <Stack direction="row" alignItems="center" sx={{gap: 2, flexWrap: 'wrap'}}>
           {manageGatewaysUrl && (

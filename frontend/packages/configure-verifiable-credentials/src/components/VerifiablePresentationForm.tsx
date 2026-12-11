@@ -295,7 +295,11 @@ export default function VerifiablePresentationForm({
           )}
         </Alert>
       )}
-      <Tabs value={tab} onChange={(_e: SyntheticEvent, v: number): void => setTab(v)} aria-label="verification profile">
+      <Tabs
+        value={tab}
+        onChange={(_e: SyntheticEvent, v: number): void => setTab(v)}
+        aria-label={t('form.tabsLabel', 'Verification profile')}
+      >
         <Tab label={t('form.tabs.general')} />
         <Tab label={t('form.tabs.protocolSettings')} />
         <Tab label={t('form.tabs.claims')} />

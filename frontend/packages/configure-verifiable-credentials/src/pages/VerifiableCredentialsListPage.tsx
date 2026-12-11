@@ -39,7 +39,7 @@ export default function VerifiableCredentialsListPage({
         <PageTitle.Header>
           {t('verifiable-credentials:listing.title')} {/* The name the specification uses, for readers who know it. */}
           <Box component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
-            ({t('verifiable-credentials:listing.specTerm')})
+            ({t('verifiable-credentials:listing.specTerm', 'Credential configurations')})
           </Box>
         </PageTitle.Header>
         <PageTitle.SubHeader>

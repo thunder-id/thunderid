@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {CapabilitiesProvider} from '@thunderid/contexts';
-import {render, screen} from '@thunderid/test-utils';
+import {render, screen, userEvent} from '@thunderid/test-utils';
 import {describe, it, expect, vi} from 'vitest';
 import type {VerifiableCredential} from '../../models/vc';
 import VerifiableCredentialForm, {type VerifiableCredentialFormProps} from '../VerifiableCredentialForm';
@@ -45,6 +45,16 @@ describe('VerifiableCredentialForm', () => {
 
     expect(screen.getByRole('tab', {name: 'Advanced'})).toBeInTheDocument();
     expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+  });
+
+  it('names its tabs as the issuance profile, and switches tab when one is picked', async () => {
+    render(<VerifiableCredentialForm {...props} />);
+
+    expect(screen.getByRole('tablist', {name: 'Issuance profile'})).toBeInTheDocument();
+    const advanced = screen.getByRole('tab', {name: 'Advanced'});
+    await userEvent.click(advanced);
+
+    expect(advanced).toHaveAttribute('aria-selected', 'true');
   });
 
   it('omits the Advanced tab and disables Save when the admin may only view', () => {
