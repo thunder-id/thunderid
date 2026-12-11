@@ -551,6 +551,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Two-phase initialization: the entity and inbound client services import the ou package, so they are
 	// injected into the OU provider, which answers sign-in eligibility through them, once they are built.
 	ouProvider.SetSignInEligibilityResolvers(entityService, inboundClientService)
+	fatalOnError(ctx, logger, ou.SetExporterDesignChecker(ouExporter, inboundClientService),
+		"Failed to inject the design checker into the organization unit exporter")
 
 	// Inject the consent service into the consent enforcer. It is wired here rather than at enforcer
 	// construction because it depends on the inbound client service, which is only available after the

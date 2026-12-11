@@ -1,7 +1,7 @@
 # Control Plane and Data Plane Separation Specification
 
 - **Status:** Draft
-- **Version:** 0.14
+- **Version:** 0.15
 - **Related documents:** [#4281](https://github.com/thunder-id/thunderid/issues/4281) (separate ThunderID into a Control Plane and a Data Plane), [#5602](https://github.com/thunder-id/thunderid/issues/5602) (capture configuration versions and apply them to a gateway), [#5582](https://github.com/thunder-id/thunderid/issues/5582) (default gateway), [#5738](https://github.com/thunder-id/thunderid/issues/5738) (Control Plane and Data Plane out of the box for on-prem), [#6246](https://github.com/thunder-id/thunderid/issues/6246) (a revert on the Control Plane must reach the Data Plane), [#6392](https://github.com/thunder-id/thunderid/issues/6392) (pack naming), [Discussion #5862](https://github.com/thunder-id/thunderid/discussions/5862#discussioncomment-19390966) (projects). User guides: [configuration versions](../../docs/content/guides/declarative-configurations/configuration-versions.mdx), [import resources](../../docs/content/guides/declarative-configurations/import-resources.mdx), [value references](../../docs/content/guides/declarative-configurations/value-references.mdx), [centralized configuration](../../docs/content/use-cases/managed-deployments/centralized-configuration.mdx). API: [gateway](../../api/gateway.yaml), [configuration-version](../../api/configuration-version.yaml), [export](../../api/export.yaml), [import](../../api/import.yaml), [variable-store](../../api/variable-store.yaml), [project](../../api/project.yaml). Threat model: not yet written (see Open questions).
 
 > **Version 0.5 is a redesign that is mostly built.** The backend, the quickstart pack and the Console (the runtime switcher, the Deploy page and the overview pages) are built; an acceptance criterion still marked *(planned)* has no test yet. Configuration is now authored on the default gateway, not on the CP. *(planned)* marks only what has no code or test. See the [change log](#change-log) for what 0.5 removes.
@@ -135,6 +135,8 @@ The same exporter writes two forms of a resource.
 On `main` the form is chosen by plane: a CP writes the reference form, a DP the placeholder form. A DP writes the reference form when the request sets `options.valueReferences`, and only for a caller holding the management key. A version is always captured in the reference form, and the answer to such a request carries no values.
 
 A reference is resolved by the deployment that imports the document, from its own store, at import time. The store refuses a reference stored as a value (`VAR-1011`), which would otherwise resolve without end.
+
+An application, agent or organization unit is exported with the theme and layout it names only while they exist. One deleted since it was chosen is left out, so a deploy updates the gateway's copy without it and then removes the theme or layout. One whose existence cannot be read is kept, so a failed read never drops a reference that still holds.
 
 A secret reference may stand only in a field that holds a credential. A capture that would put one anywhere else is refused with `GTW-1026`, naming each place, because every gateway would refuse that resource on import.
 
@@ -334,6 +336,7 @@ Each acceptance criterion names the test that covers it. A criterion marked *(pl
 - **AC4.7:** Given a secret, when the variable store lists or reads it, then the value is never returned. Verified by `TestASecretValueIsNeverReturned`.
 - **AC4.8:** Given a token, or no credential, when it asks `POST /export` for the reference form, then it is refused. Verified by `value_references_test.go` `TestValueReferencesAreRefusedToAToken` and `TestAWrongCallerForTheExportFormIsForbidden` (unit).
 - **AC4.9:** Given the management key, when it asks `POST /export` for an export that carries values, then it is refused. Verified by `value_references_test.go` `TestTheManagementKeyIsRefusedAnExportThatCarriesValues` (unit).
+- **AC4.10:** Given an application, agent or organization unit whose theme or layout was deleted, when it is exported and deployed, then the export leaves the theme or layout out and the deploy removes it. Verified by `dataplane_test.go` `TestADeletedThemeAndLayoutDoNotBlockTheNextDeploy`.
 
 ### R5. Versions are captured on request from the default gateway
 
@@ -463,3 +466,4 @@ These are known gaps in what is built, or decisions not yet made. None is a requ
 | 0.12 | 2026-12-14 | Marks as built what the code and tests cover, and points the criteria at the renamed pack tests. The current read takes no selection and the preview is the capture's dry run. Auto apply and auto sync deploy only a capture of everything. The managed refusal is `400`. Records `EXP-1007` and `EXP-1008`. Describes what a gateway needs to be reached from the Console (CORS, the CP's token audience). Open question 2 says the token goes to any registered gateway. |
 | 0.13 | 2026-12-14 | The Data Plane no longer ships a separate Admin Console: it serves the Console, and the quickstart's Data Plane keeps the default `CONSOLE` application. AC2.9 refers to the Data Plane's own Console token, and the keep-out of versions no longer names a quickstart Admin Console application. The CP's shipped `deployment.yaml` keeps `gateway.max_gateways` at 1, so the Console shows no runtime management there, and the pack's integration tests raise it to 2 to register a second gateway. |
 | 0.14 | 2026-12-15 | A project's deploy is checked before anything is sent: `GTW-1040` for a left-out change that a selected change needs, `GTW-1039` when a selected shared change needs another project's own resource, and `GTW-1042` for a promotion whose source does not run it. Implemented in #7208. |
+| 0.15 | 2026-12-15 | An export leaves out a theme or layout that an application, agent or organization unit names but that was deleted, so deleting one no longer blocks the next deploy, as implemented in #7342. |

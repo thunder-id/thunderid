@@ -430,3 +430,54 @@ func (ts *ControlPlaneTestSuite) setGatewayKey(gatewayID, key string) {
 	status, raw := ts.call(http.MethodPut, "/gateways/"+gatewayID, map[string]any{"key": key}, nil)
 	ts.Require().Equal(http.StatusOK, status, string(raw))
 }
+
+// A theme and layout deleted on the default gateway while an application and an organization unit use them
+// do not block the next deploy: the export leaves them out of both, so the gateway takes them off and then
+// removes the theme and layout.
+func (ts *ControlPlaneTestSuite) TestADeletedThemeAndLayoutDoNotBlockTheNextDeploy() {
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
+	design := map[string]string{}
+	for kind, path := range map[string]string{"theme": "/design/themes", "layout": "/design/layouts"} {
+		var created struct{ ID string }
+		status, raw := ts.callAtSource(http.MethodPost, path, map[string]any{
+			"handle": unique("deleted-" + kind), "displayName": unique("Deleted " + kind),
+			"projectId": defaultProjectID, kind: map[string]any{"colors": map[string]any{"primary": "#c0ffee"}},
+		}, &created)
+		ts.Require().Equal(http.StatusCreated, status, string(raw))
+		ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, path+"/"+created.ID, nil, nil) })
+		design[kind] = created.ID
+	}
+	var app, unit struct{ ID string }
+	status, raw := ts.callAtSource(http.MethodPost, "/applications", map[string]any{
+		"name": unique("Deleted Design App"), "projectId": defaultProjectID, "type": "custom",
+		"themeId": design["theme"], "layoutId": design["layout"],
+	}, &app)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil) })
+	status, raw = ts.callAtSource(http.MethodPost, "/organization-units", map[string]any{
+		"handle": unique("deleted-design-unit"), "name": unique("Deleted Design Unit"), "projectId": defaultProjectID,
+		"themeId": design["theme"], "layoutId": design["layout"],
+	}, &unit)
+	ts.Require().Equal(http.StatusCreated, status, string(raw))
+	ts.T().Cleanup(func() { ts.callAtSource(http.MethodDelete, "/organization-units/"+unit.ID, nil, nil) })
+	ts.deployDefaultProject(gatewayID)
+
+	for kind, path := range map[string]string{"theme": "/design/themes", "layout": "/design/layouts"} {
+		status, raw = ts.callAtSource(http.MethodDelete, path+"/"+design[kind], nil, nil)
+		ts.Require().Equal(http.StatusNoContent, status, string(raw))
+	}
+	ts.deployDefaultProject(gatewayID)
+
+	want := map[string]string{
+		"theme/" + design["theme"]: "removed", "layout/" + design["layout"]: "removed",
+		"application/" + app.ID: "deployed", "organization_unit/" + unit.ID: "deployed",
+	}
+	got := map[string]string{}
+	for _, entry := range ts.masterOf(gatewayID).Entries {
+		if _, ok := want[entry.Key]; ok {
+			got[entry.Key] = entry.State
+		}
+	}
+	ts.Equal(want, got, "the gateway did not take the deleted theme and layout off and remove them")
+}
