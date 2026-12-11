@@ -18,6 +18,7 @@ export const ConnectionTypes = {
   SMS_GATEWAY: 'sms-gateway',
   AUTHZEN_PDP: 'authzen-pdp',
   SMTP: 'email-smtp',
+  EMAIL_HTTP: 'email-http',
   HTTP: 'http',
 } as const;
 
@@ -381,6 +382,25 @@ export interface SMSGatewayConnectionRequest {
   authentication?: OutboundAuthConfig;
 }
 
+/**
+ * Request payload for an HTTP email provider connection: an HTTP endpoint each email is sent to as one
+ * request, for email services reached through an HTTP API.
+ */
+export interface EmailHTTPConnectionRequest {
+  name: string;
+  description?: string;
+  /** Must use https, except to a loopback host for local testing. */
+  url: string;
+  /** Static headers. An update replaces them: send an empty list, or leave them out, to remove them. */
+  headers?: HTTPHeader[];
+  /** Sender passed to the endpoint. Optional. */
+  fromAddress?: string;
+  /** Sender's display name. Requires fromAddress. */
+  fromName?: string;
+  /** Omit to send no credentials. */
+  authentication?: OutboundAuthConfig;
+}
+
 export interface AuthZENPDPConnectionRequest {
   name: string;
   description?: string;
@@ -439,6 +459,7 @@ export type ConnectionRequest =
   | SMSGatewayConnectionRequest
   | AuthZENPDPConnectionRequest
   | SMTPConnectionRequest
+  | EmailHTTPConnectionRequest
   | HTTPConnectionRequest;
 
 /**
@@ -470,8 +491,9 @@ export interface ConnectionResponse extends Partial<OIDCConnectionRequest> {
   apiSecret?: string;
   /** SMS (shared) field. */
   senderId?: string;
-  /** SMS gateway fields. */
+  /** SMS gateway and HTTP email provider endpoint. */
   url?: string;
+  /** SMS gateway fields; the HTTP email provider's headers are in `headers`. */
   httpMethod?: string;
   httpHeaders?: string;
   contentType?: string;
@@ -481,7 +503,7 @@ export interface ConnectionResponse extends Partial<OIDCConnectionRequest> {
   timeoutMs?: number | string;
   retryCount?: number | string;
   subjectAttributeMappings?: AuthZENPDPSubjectAttributeMapping[];
-  /** Email (SMTP) fields. */
+  /** Email (SMTP) fields. The sender fields are also the HTTP email provider's. */
   host?: string;
   port?: number;
   fromAddress?: string;
@@ -521,7 +543,10 @@ export interface ConnectionVendorMeta {
   supportsAttributeMapping?: boolean;
   /** Whether this connection exposes outbound service authentication settings. */
   supportsAuthentication?: boolean;
-  /** Changing the `url` origin, or an SMTP host or port, requires the stored credentials to be entered again. */
+  /**
+   * Changing where the credentials are sent requires the stored credentials to be entered again: the
+   * `url` origin, the whole `url` for an HTTP email provider, or an SMTP host or port.
+   */
   reentersCredentialsOnOriginChange?: boolean;
   /** Whether the detail page lists the resources that use this connection. */
   showsUsages?: boolean;

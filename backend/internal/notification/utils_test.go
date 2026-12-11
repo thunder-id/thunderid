@@ -142,6 +142,73 @@ func (suite *UtilsTestSuite) TestValidateMessageNotificationSender_Custom() {
 	suite.Nil(err)
 }
 
+func (suite *UtilsTestSuite) TestValidateEmailNotificationSender_EmailHTTP() {
+	sender := common.NotificationSenderDTO{
+		Name:     "Test HTTP Email Provider",
+		Type:     common.NotificationSenderTypeEmail,
+		Provider: common.NotificationProviderTypeCustom,
+		Properties: []cmodels.Property{
+			createTestProperty(common.CustomPropKeyURL, "https://notify.example.com/email", false),
+		},
+	}
+
+	suite.Nil(validateEmailNotificationSender(sender))
+}
+
+func (suite *UtilsTestSuite) TestValidateEmailNotificationSender_EmailHTTPInvalid() {
+	sender := common.NotificationSenderDTO{
+		Name:     "Test HTTP Email Provider",
+		Type:     common.NotificationSenderTypeEmail,
+		Provider: common.NotificationProviderTypeCustom,
+		Properties: []cmodels.Property{
+			createTestProperty(common.CustomPropKeyURL, "notify.example.com/email", false),
+		},
+	}
+
+	err := validateEmailNotificationSender(sender)
+
+	suite.Require().NotNil(err)
+	suite.Equal(ErrorInvalidRequestFormat.Code, err.Code)
+}
+
+func (suite *UtilsTestSuite) TestValidateEmailNotificationSender_EmailHTTPReservedHeader() {
+	for _, header := range []string{`[{"name":"Authorization","value":"Bearer x"}]`, `[{"name":"Cookie","value":"x"}]`,
+		`[{"name":"X-Api-Key","value":"k"}]`, `[{"name":"Host","value":"other"}]`} {
+		suite.Run(header, func() {
+			sender := common.NotificationSenderDTO{
+				Name:     "Test HTTP Email Provider",
+				Type:     common.NotificationSenderTypeEmail,
+				Provider: common.NotificationProviderTypeCustom,
+				Properties: []cmodels.Property{
+					createTestProperty(common.CustomPropKeyURL, "https://notify.example.com/email", false),
+					createTestProperty(common.EmailHTTPPropKeyHeaders, header, false),
+				},
+			}
+
+			err := validateEmailNotificationSender(sender)
+
+			suite.Require().NotNil(err)
+			suite.Equal(ErrorInvalidRequestFormat.Code, err.Code)
+		})
+	}
+}
+
+func (suite *UtilsTestSuite) TestValidateEmailNotificationSender_UnsupportedProvider() {
+	sender := common.NotificationSenderDTO{
+		Name:     "Test Email",
+		Type:     common.NotificationSenderTypeEmail,
+		Provider: common.NotificationProviderTypeTwilio,
+		Properties: []cmodels.Property{
+			createTestProperty(common.CustomPropKeyURL, "https://notify.example.com/email", false),
+		},
+	}
+
+	err := validateEmailNotificationSender(sender)
+
+	suite.Require().NotNil(err)
+	suite.Equal(ErrorInvalidProvider.Code, err.Code)
+}
+
 func (suite *UtilsTestSuite) TestValidateTwilioProperties() {
 	properties := []cmodels.Property{
 		createTestProperty("account_sid", "AC00112233445566778899aabbccddeeff", true),

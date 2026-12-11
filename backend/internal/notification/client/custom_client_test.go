@@ -5,6 +5,7 @@ package client
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -442,6 +443,46 @@ func (suite *CustomClientTestSuite) TestSendSMS_NetworkError() {
 	err := client.Send(context.Background(), common.ChannelTypeSMS, data)
 
 	suite.Error(err)
+}
+
+func (suite *CustomClientTestSuite) TestSendSMSErrorOmitsTheURL() {
+	client, err := newCustomClient(context.Background(), suite.getValidCustomSenderJSON(), privateAllowed)
+	suite.Require().NoError(err)
+	customClient := client.(*CustomClient)
+	customClient.url = "https://sms.example.com/send?key=secret-key"
+	customClient.httpClient = &http.Client{
+		Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("connection refused")
+		}),
+	}
+
+	err = client.Send(context.Background(), common.ChannelTypeSMS,
+		common.MessageData{Recipient: "+15559876543", Body: "Test"})
+
+	suite.Require().Error(err)
+	suite.Contains(err.Error(), "connection refused")
+	suite.NotContains(err.Error(), "sms.example.com", "The error must not carry the URL")
+	suite.NotContains(err.Error(), "secret-key")
+}
+
+func (suite *CustomClientTestSuite) TestSendSMSStopsWhenTheRequestIsCancelled() {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	client, err := newCustomClient(context.Background(), suite.getValidCustomSenderJSON(), privateAllowed)
+	suite.Require().NoError(err)
+	client.(*CustomClient).url = server.URL
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err = client.Send(ctx, common.ChannelTypeSMS, common.MessageData{Recipient: "+15559876543", Body: "Test"})
+
+	suite.Require().Error(err)
+	suite.ErrorIs(err, context.Canceled)
+	suite.False(called, "A cancelled send must not reach the gateway")
 }
 
 func (suite *CustomClientTestSuite) TestSendSMS_UnsupportedContentType() {

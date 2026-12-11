@@ -31,6 +31,7 @@ type VendorListTestSuite struct {
 	twilioID     string
 	smsGatewayID string
 	smtpID       string
+	emailHTTPID  string
 }
 
 func TestVendorListSuite(t *testing.T) {
@@ -77,6 +78,11 @@ func (ts *VendorListTestSuite) SetupSuite() {
 		Port:        587,
 		FromAddress: "noreply@vendor-list.example.com",
 	})
+	ts.emailHTTPID = ts.create("email-http", emailHTTPConnectionRequest{
+		Name: "Vendor List HTTP Email",
+		OUID: ouID,
+		URL:  "https://vendor-list.example.com/email",
+	})
 }
 
 func (ts *VendorListTestSuite) TearDownSuite() {
@@ -86,6 +92,7 @@ func (ts *VendorListTestSuite) TearDownSuite() {
 		"twilio":      ts.twilioID,
 		"sms-gateway": ts.smsGatewayID,
 		"email-smtp":  ts.smtpID,
+		"email-http":  ts.emailHTTPID,
 	} {
 		if id == "" {
 			continue
@@ -167,9 +174,37 @@ func (ts *VendorListTestSuite) TestEmailProviderVendorListIsScopedToItsProvider(
 	ts.False(containsSummaryID(smtpInstances, ts.smsGatewayID),
 		"The smtp list must not contain the custom gateway sender")
 
+	ts.False(containsSummaryID(smtpInstances, ts.emailHTTPID),
+		"The smtp list must not contain the HTTP email sender")
+
 	twilioInstances := ts.listVendor("twilio")
 	ts.False(containsSummaryID(twilioInstances, ts.smtpID),
 		"The twilio list must not contain the smtp sender")
+}
+
+// TestEmailHTTPVendorListIsScopedToItsType asserts that the HTTP email provider and the SMS gateway,
+// which share the custom provider, list only the senders of their own type.
+func (ts *VendorListTestSuite) TestEmailHTTPVendorListIsScopedToItsType() {
+	emailHTTPInstances := ts.listVendor("email-http")
+	ts.True(containsSummaryID(emailHTTPInstances, ts.emailHTTPID),
+		"The HTTP email list must contain the HTTP email sender")
+	ts.False(containsSummaryID(emailHTTPInstances, ts.smsGatewayID),
+		"The HTTP email list must not contain the custom gateway sender")
+	ts.False(containsSummaryID(emailHTTPInstances, ts.smtpID),
+		"The HTTP email list must not contain the smtp sender")
+
+	gatewayInstances := ts.listVendor("sms-gateway")
+	ts.False(containsSummaryID(gatewayInstances, ts.emailHTTPID),
+		"The custom gateway list must not contain the HTTP email sender")
+
+	res, err := doRequest(http.MethodGet, "/connections/sms-gateway/"+ts.emailHTTPID, nil)
+	ts.Require().NoError(err, "Failed to read the HTTP email sender as an SMS gateway")
+	ts.Equal(http.StatusNotFound, res.status,
+		"An HTTP email sender must not be readable as an SMS gateway: %s", string(res.body))
+	res, err = doRequest(http.MethodGet, "/connections/email-http/"+ts.smsGatewayID, nil)
+	ts.Require().NoError(err, "Failed to read the SMS gateway as an HTTP email sender")
+	ts.Equal(http.StatusNotFound, res.status,
+		"An SMS gateway must not be readable as an HTTP email sender: %s", string(res.body))
 }
 
 // TestMessageProviderVendorListIsScopedToItsProvider asserts the same scoping for the message

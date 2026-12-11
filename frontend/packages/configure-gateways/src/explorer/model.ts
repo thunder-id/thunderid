@@ -293,7 +293,7 @@ function badgeOf(fields: Fields): string | undefined {
 }
 
 /** The connection types that send messages rather than sign users in through another provider. */
-const SENDER_TYPES: readonly string[] = ['twilio', 'vonage', 'sms-gateway', 'email-smtp'];
+const SENDER_TYPES: readonly string[] = ['twilio', 'vonage', 'sms-gateway', 'email-smtp', 'email-http'];
 
 /** A connection's letter or icon, by the vendor its type names, and whether it signs users in. */
 function connectionLook(fields: Fields): {letter?: string; icon?: string; federated: boolean} {
@@ -312,6 +312,7 @@ function connectionIcon(type: string): {letter?: string; icon?: string} {
     case 'sms-gateway':
       return {icon: 'phone'};
     case 'email-smtp':
+    case 'email-http':
       return {icon: 'mail'};
     case 'oidc':
     case 'oauth':

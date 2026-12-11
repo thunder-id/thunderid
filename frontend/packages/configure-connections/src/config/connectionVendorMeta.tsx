@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {GithubIcon, GoogleIcon, ResourceAvatar} from '@thunderid/components';
-import {Mail, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {Mail, Mails, MessageSquare, Send, ServerCog, Webhook} from '@wso2/oxygen-ui-icons-react';
 import {CONNECTION_CATEGORIES} from '../constants/connection-categories';
 import ConnectionConstants from '../constants/connection-constants';
 import {
@@ -139,6 +139,18 @@ export const CONNECTION_VENDOR_META: ConnectionVendorMeta[] = [
     descriptionKey: 'connections:vendor.smtp.description',
     logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Mail size={28} />} />,
     categories: ['email'],
+    presentation: 'custom',
+    reentersCredentialsOnOriginChange: true,
+    generalSettingsCardCopy: 'configuration',
+    deleteDescriptionKey: 'connections:detail.dangerZone.delete.emailDescription',
+  },
+  {
+    key: 'email-http',
+    backendType: ConnectionTypes.EMAIL_HTTP,
+    displayName: 'Email provider (Custom)',
+    descriptionKey: 'connections:vendor.email-http.description',
+    logo: <ResourceAvatar transparent variant="rounded" size={AVATAR_SIZE} fallback={<Mails size={28} />} />,
+    categories: ['email', 'custom'],
     presentation: 'custom',
     reentersCredentialsOnOriginChange: true,
     generalSettingsCardCopy: 'configuration',

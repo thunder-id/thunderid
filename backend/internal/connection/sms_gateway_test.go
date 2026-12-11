@@ -167,6 +167,21 @@ func (s *SMSGatewayTestSuite) TestCreateRejectsInvalidAuthenticationWithBadReque
 	s.mockNotif.AssertNotCalled(s.T(), "CreateSender", mock.Anything, mock.Anything)
 }
 
+func (s *SMSGatewayTestSuite) TestCreateNamesTheBrokenAuthenticationRule() {
+	body, err := json.Marshal(smsGatewayConnectionRequest{
+		Name: "Plain HTTP", URL: "http://sms.example.com/send", HTTPMethod: "POST",
+		Authentication: apiKeyAuthentication(map[string]string{"X-Relay-Key": "secret"}),
+	})
+	s.Require().NoError(err)
+	request := httptest.NewRequest(http.MethodPost, "/connections/sms-gateway", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	createSenderHandler(s.handler, smsGatewayToSenderDTO, smsGatewayFromSenderDTO)(response, request)
+
+	s.Equal(http.StatusBadRequest, response.Code)
+	s.Contains(response.Body.String(), "HTTPS", "The description should name the transport rule")
+	s.mockNotif.AssertNotCalled(s.T(), "CreateSender", mock.Anything, mock.Anything)
+}
+
 func (s *SMSGatewayTestSuite) TestUpdateRetainsMaskedHeaderAndDeletesOmittedHeader() {
 	existing, err := smsGatewayToSenderDTO(smsGatewayConnectionRequest{
 		Name: "Prod SMS", URL: "https://sms.example.com/send",

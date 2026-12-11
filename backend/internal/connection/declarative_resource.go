@@ -297,7 +297,7 @@ func (e *connectionExporter) GetResourceRulesForResource(
 		return authenticationResourceRules(model.Authentication)
 	case smsGatewayVendorName:
 		return authenticationResourceRules(model.Authentication)
-	case emailSMTPVendorName, httpVendorName:
+	case emailSMTPVendorName, emailHTTPVendorName, httpVendorName:
 		return authenticationResourceRules(model.Authentication)
 	default:
 		// Any future vendor with no secret of its own has nothing to externalize.
@@ -417,12 +417,10 @@ func connectionModelFromIDPDTO(dto providers.IDPDTO) (connectionExportModel, err
 
 // connectionModelFromSenderDTO builds the unified export model from a notification-sender DTO.
 func connectionModelFromSenderDTO(dto ncommon.NotificationSenderDTO) (connectionExportModel, error) {
-	vendor, ok := smsVendorName(dto.Provider)
+	vendor, ok := senderVendorName(dto)
 	if !ok {
-		if vendor, ok = emailVendorName(dto.Provider); !ok {
-			return connectionExportModel{}, fmt.Errorf(
-				"unsupported notification provider for connection export: %s", dto.Provider)
-		}
+		return connectionExportModel{}, fmt.Errorf(
+			"unsupported notification provider for connection export: %s", dto.Provider)
 	}
 	values, err := rawPropertyValues(dto.Properties)
 	if err != nil {
@@ -436,27 +434,34 @@ func connectionModelFromSenderDTO(dto ncommon.NotificationSenderDTO) (connection
 		Description: dto.Description,
 		OUID:        dto.OUID,
 	}
-	switch dto.Provider {
-	case ncommon.NotificationProviderTypeTwilio:
+	switch vendor {
+	case twilioVendorName:
 		model.AccountSID = values[ncommon.TwilioPropKeyAccountSID]
 		model.AuthToken = values[ncommon.TwilioPropKeyAuthToken]
 		model.SenderID = values[ncommon.TwilioPropKeySenderID]
-	case ncommon.NotificationProviderTypeVonage:
+	case vonageVendorName:
 		model.APIKey = values[ncommon.VonagePropKeyAPIKey]
 		model.APISecret = values[ncommon.VonagePropKeyAPISecret]
 		model.SenderID = values[ncommon.VonagePropKeySenderID]
-	case ncommon.NotificationProviderTypeCustom:
+	case smsGatewayVendorName:
 		model.URL = values[ncommon.CustomPropKeyURL]
 		model.HTTPMethod = values[ncommon.CustomPropKeyHTTPMethod]
 		auth := outboundauth.AuthenticationFromValues(values)
-		headers, err := smsGatewayHeaderValue(dto.Properties)
-		if err != nil {
-			return connectionExportModel{}, err
-		}
-		model.HTTPHeaders = headers
 		model.Authentication = &auth
 		model.ContentType = values[ncommon.CustomPropKeyContentType]
-	case ncommon.NotificationProviderTypeSMTP:
+		if model.HTTPHeaders, err = smsGatewayHeaderValue(dto.Properties); err != nil {
+			return connectionExportModel{}, err
+		}
+	case emailHTTPVendorName:
+		model.URL = values[ncommon.CustomPropKeyURL]
+		auth := outboundauth.AuthenticationFromValues(values)
+		model.Authentication = &auth
+		if model.Headers, err = emailHTTPHeaders(dto.Properties); err != nil {
+			return connectionExportModel{}, err
+		}
+		model.FromAddress = values[ncommon.EmailHTTPPropKeyFromAddress]
+		model.FromName = values[ncommon.EmailHTTPPropKeyFromName]
+	case emailSMTPVendorName:
 		model.Host = values[ncommon.SMTPPropKeyHost]
 		model.Port, _ = strconv.Atoi(values[ncommon.SMTPPropKeyPort])
 		model.FromAddress = values[ncommon.SMTPPropKeyFromAddress]
@@ -601,6 +606,18 @@ func connectionModelToDTO(model connectionExportModel) (*providers.IDPDTO, *ncom
 			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
 			HTTPMethod: model.HTTPMethod, HTTPHeaders: &model.HTTPHeaders,
 			Authentication: model.Authentication, ContentType: model.ContentType,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		dto.ID = model.ID
+		dto.OUHandle = model.OUHandle
+		return nil, dto, nil
+	case emailHTTPVendorName:
+		dto, err := emailHTTPToSenderDTO(emailHTTPConnectionRequest{
+			Name: model.Name, Description: model.Description, OUID: model.OUID, URL: model.URL,
+			Headers: model.Headers, Authentication: model.Authentication,
+			FromAddress: model.FromAddress, FromName: model.FromName,
 		})
 		if err != nil {
 			return nil, nil, err
@@ -941,14 +958,17 @@ func viewIDPConnection(dto providers.IDPDTO) (interface{}, error) {
 
 // viewSenderConnection maps a notification-sender DTO with the mapper its vendor's read uses.
 func viewSenderConnection(dto ncommon.NotificationSenderDTO) (interface{}, error) {
-	switch dto.Provider {
-	case ncommon.NotificationProviderTypeTwilio:
+	vendor, _ := senderVendorName(dto)
+	switch vendor {
+	case twilioVendorName:
 		return twilioFromSenderDTO(dto)
-	case ncommon.NotificationProviderTypeVonage:
+	case vonageVendorName:
 		return vonageFromSenderDTO(dto)
-	case ncommon.NotificationProviderTypeCustom:
+	case smsGatewayVendorName:
 		return smsGatewayFromSenderDTO(dto)
-	case ncommon.NotificationProviderTypeSMTP:
+	case emailHTTPVendorName:
+		return emailHTTPFromSenderDTO(dto)
+	case emailSMTPVendorName:
 		return emailSMTPFromSenderDTO(dto)
 	default:
 		return nil, fmt.Errorf("unsupported notification provider for connection view: %s", dto.Provider)

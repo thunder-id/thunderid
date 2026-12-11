@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {Box, Stack, Typography} from '@wso2/oxygen-ui';
-import {KeyRound, Mail, MessagesSquare, ServerCog, ShieldCheck, Webhook} from '@wso2/oxygen-ui-icons-react';
+import {KeyRound, Mail, Mails, MessagesSquare, ServerCog, ShieldCheck, Webhook} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import SelectableConnectionCard from './SelectableConnectionCard';
@@ -102,6 +102,18 @@ export default function SelectConnectionType({selectedType, onSelect}: SelectCon
       tagKey: 'wizard.type.smtp.tag',
       tagDefault: 'Message sender · Email',
       icon: <Mail size={28} />,
+      comingSoon: false,
+    },
+    {
+      type: ConnectionTypes.EMAIL_HTTP,
+      labelKey: 'wizard.type.emailHttp.label',
+      labelDefault: 'Email provider (Custom)',
+      descriptionKey: 'wizard.type.emailHttp.description',
+      descriptionDefault:
+        'Send email through your own HTTP endpoint, such as an internal relay or notification service.',
+      tagKey: 'wizard.type.emailHttp.tag',
+      tagDefault: 'Message sender · Email',
+      icon: <Mails size={28} />,
       comingSoon: false,
     },
     {

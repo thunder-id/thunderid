@@ -32,6 +32,16 @@ func emailVendorName(provider ncommon.NotificationProviderType) (string, bool) {
 	return "", false
 }
 
+// senderVendorName returns the connection vendor name of a notification sender, from its type and
+// provider: the custom provider is the SMS gateway for a message sender and the HTTP email provider
+// for an email sender.
+func senderVendorName(dto ncommon.NotificationSenderDTO) (string, bool) {
+	if dto.Type == ncommon.NotificationSenderTypeEmail {
+		return emailVendorName(dto.Provider)
+	}
+	return smsVendorName(dto.Provider)
+}
+
 // idpVendorName returns the connection vendor name for an identity-provider type, or false
 // when the type has no registered vendor (such instances are not exposed by /connections).
 func idpVendorName(idpType providers.IDPType) (string, bool) {
