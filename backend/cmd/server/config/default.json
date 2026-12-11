@@ -335,8 +335,8 @@
   },
   "openid4vp": {
     "client_id_scheme": "x509_san_dns",
+    "client_id": "",
     "signing_key_id": "ecdsa-key",
-    "ephemeral_key_id": "vp-enc",
     "response_enc_values": [
       "A128GCM",
       "A256GCM",
@@ -348,6 +348,13 @@
     "leeway_seconds": 30,
     "key_binding_max_age_seconds": 300,
     "result_token_validity_seconds": 300,
+    "response_code_ttl_seconds": 30,
+    "user_code_ttl_seconds": 120,
+    "user_code_max_attempts": 2,
+    "polling": {
+      "pending_interval_seconds": 5,
+      "active_interval_seconds": 2
+    },
     "enforce_key_binding": true,
     "trusted_anchors": []
   },

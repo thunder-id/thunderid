@@ -186,6 +186,10 @@ func (ts *OpenID4VPTestSuite) TestWalletErrorResponse() {
 func (ts *OpenID4VPTestSuite) TestResponse_MalformedJWE() {
 	init := ts.initiateSession()
 
+	// The verifier accepts a response only after the wallet has fetched the request object.
+	_, _, _, err := testutils.FetchVPRequestObject(init.TxnID)
+	ts.Require().NoError(err)
+
 	res, err := testutils.SubmitVPResponse(init.TxnID, "this-is-not-a-valid-jwe")
 	ts.Require().NoError(err)
 	ts.Equal(http.StatusBadRequest, res.StatusCode)
