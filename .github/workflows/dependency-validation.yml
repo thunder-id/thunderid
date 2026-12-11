@@ -7,23 +7,26 @@ on:
       - '**/go.mod'
       - '**/go.sum'
 
-permissions:
-  pull-requests: write
-  issues: write
-  contents: read
+# Each job asks for the permissions it needs.
+permissions: {}
 
-env: 
+env:
   DEPENDENCY_SCOPE: thunderid # Change this value based on the repository. See https://github.com/wso2/engineering-governance/blob/main/dependency-registry/README.md#available-scopes
 
 jobs:
   validate-go-dependencies:
     name: Validate Go Dependencies
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Posts the validation results as a comment on the PR.
+      pull-requests: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Fetch PR head as data
         run: |
@@ -46,8 +49,9 @@ jobs:
 
           echo "Comparing $BASE_SHA...$HEAD_SHA"
 
-          # Find all go.mod files that were modified
-          CHANGED_FILES=$(git diff --name-only $BASE_SHA $HEAD_SHA | grep 'go.mod$' || true)
+          # Find all go.mod files that were modified. Paths are read NUL-separated with
+          # quoting off, so a path with spaces or non-ASCII characters is not missed.
+          CHANGED_FILES=$(git -c core.quotepath=off diff --name-only -z "$BASE_SHA" "$HEAD_SHA" | grep -zE '(^|/)go\.mod$' | tr '\0' '\n' || true)
 
           if [ -z "$CHANGED_FILES" ]; then
             echo "No go.mod files were modified"
@@ -56,8 +60,6 @@ jobs:
             echo "Modified go.mod files:"
             echo "$CHANGED_FILES"
             echo "has_changes=true" >> $GITHUB_OUTPUT
-            # Save the list for later use
-            echo "$CHANGED_FILES" > /tmp/changed_go_mods.txt
           fi
 
       - name: Checkout engineering-governance repository
@@ -66,7 +68,12 @@ jobs:
         with:
           repository: wso2/engineering-governance
           path: engineering-governance
+          # Not pinned on purpose. engineering-governance main holds the approved dependency
+          # registry and the validation scripts, and it is trusted. Pinning a commit here would
+          # hold back newly approved dependencies and script fixes until every repository
+          # updated its pin.
           ref: main
+          persist-credentials: false
 
       - name: Extract and validate dependencies
         if: steps.detect-changes.outputs.has_changes == 'true'
@@ -79,7 +86,6 @@ jobs:
             "${{ github.event.pull_request.head.sha }}" \
             "engineering-governance/dependency-registry/go.yaml" \
             "${{ env.DEPENDENCY_SCOPE }}"
-            
 
       - name: Comment on PR - Validation Failed
         if: steps.validate.outcome == 'failure'
@@ -87,6 +93,11 @@ jobs:
         with:
           script: |
             const fs = require('fs');
+
+            // Module names and versions come from the PR's go.mod. Show them as inline code,
+            // and escape the rest, so they can't add links, mentions or formatting to the comment.
+            const code = (value) => '`' + String(value ?? '').replace(/[`\r\n]/g, '') + '`';
+            const text = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[\\`*_{}\[\]()<>#+!|~@:]/g, '\\$&');
 
             let comment = '## Dependency Validation Results\n\n';
 
@@ -99,13 +110,17 @@ jobs:
                 const lines = allDepsStatus.split('\n');
                 for (const line of lines) {
                   if (line.trim()) {
-                    const [status, module, version, reason] = line.split('|');
+                    const parts = line.split('|');
+                    const status = parts[0];
+                    const module = parts[1];
+                    const version = parts[2];
+                    const reason = parts.slice(3).join('|');
 
                     if (status === 'UNAPPROVED') {
                       hasUnapproved = true;
-                      comment += `**Dependency name:** ${module}\n`;
-                      comment += `**Version:** ${version}\n`;
-                      comment += `**Approved:** ❌ No - ${reason}\n\n`;
+                      comment += `**Dependency name:** ${code(module)}\n`;
+                      comment += `**Version:** ${code(version)}\n`;
+                      comment += `**Approved:** ❌ No - ${text(reason)}\n\n`;
                     } else if (status === 'APPROVED') {
                       // Extract allowed range from reason if present
                       let allowedRange = '';
@@ -116,10 +131,10 @@ jobs:
                         }
                       }
 
-                      comment += `**Dependency name:** ${module}\n`;
-                      comment += `**Version:** ${version}\n`;
+                      comment += `**Dependency name:** ${code(module)}\n`;
+                      comment += `**Version:** ${code(version)}\n`;
                       if (allowedRange) {
-                        comment += `**Allowed range:** ${allowedRange}\n`;
+                        comment += `**Allowed range:** ${text(allowedRange)}\n`;
                       }
                       comment += `**Approved:** ✅ Yes\n\n`;
                     }
@@ -141,7 +156,7 @@ jobs:
               comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
             }
 
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -155,6 +170,11 @@ jobs:
           script: |
             const fs = require('fs');
 
+            // Module names and versions come from the PR's go.mod. Show them as inline code,
+            // and escape the rest, so they can't add links, mentions or formatting to the comment.
+            const code = (value) => '`' + String(value ?? '').replace(/[`\r\n]/g, '') + '`';
+            const text = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[\\`*_{}\[\]()<>#+!|~@:]/g, '\\$&');
+
             let comment = '## Dependency Validation Results\n\n';
 
             // Read all dependencies status
@@ -164,7 +184,11 @@ jobs:
                 const lines = allDepsStatus.split('\n');
                 for (const line of lines) {
                   if (line.trim()) {
-                    const [status, module, version, reason] = line.split('|');
+                    const parts = line.split('|');
+                    const status = parts[0];
+                    const module = parts[1];
+                    const version = parts[2];
+                    const reason = parts.slice(3).join('|');
 
                     if (status === 'APPROVED') {
                       // Extract allowed range from reason if present
@@ -176,10 +200,10 @@ jobs:
                         }
                       }
 
-                      comment += `**Dependency name:** ${module}\n`;
-                      comment += `**Version:** ${version}\n`;
+                      comment += `**Dependency name:** ${code(module)}\n`;
+                      comment += `**Version:** ${code(version)}\n`;
                       if (allowedRange) {
-                        comment += `**Allowed range:** ${allowedRange}\n`;
+                        comment += `**Allowed range:** ${text(allowedRange)}\n`;
                       }
                       comment += `**Approved:** ✅ Yes\n\n`;
                     }
@@ -190,7 +214,7 @@ jobs:
 
             comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
 
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -207,3 +231,57 @@ jobs:
         run: |
           echo "Dependency validation failed. Please review the comments on this PR."
           exit 1
+
+  check-indirect-markers:
+    name: Check // indirect Markers
+    runs-on: ubuntu-latest
+    # validate-go-dependencies.sh skips requirements marked // indirect, so this job runs
+    # go mod tidy -diff to catch a direct dependency that is falsely marked as one. go mod tidy
+    # reads the PR's files, so the job is read-only and has no secrets.
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out PR head
+        working-directory: pr
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --no-tags origin "pull/${PR_NUMBER}/head:pr-head"
+          FETCHED_SHA="$(git rev-parse pr-head)"
+          if [ "$HEAD_SHA" != "$FETCHED_SHA" ]; then
+            echo "::error::PR head moved after the workflow was triggered (event: $HEAD_SHA, fetched: $FETCHED_SHA). Re-run the workflow."
+            exit 1
+          fi
+          git checkout --quiet --detach "$HEAD_SHA"
+
+      # Checked out next to the PR, not inside it, so the PR can't replace the script.
+      - name: Checkout engineering-governance repository
+        uses: actions/checkout@v6
+        with:
+          repository: wso2/engineering-governance
+          path: engineering-governance
+          # Not pinned on purpose. See the same step in validate-go-dependencies.
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          # No cache: a cache saved here would be shared with runs on the base branch.
+          cache: false
+
+      - name: Compare // indirect markers with go mod tidy
+        working-directory: pr
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash ../engineering-governance/scripts/check-go-indirect-markers.sh "$BASE_SHA" "$HEAD_SHA"
