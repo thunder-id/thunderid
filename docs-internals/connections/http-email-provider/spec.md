@@ -99,17 +99,18 @@ Because the request carries one-time codes and links, the HTTP email provider is
 | Redirects | Refused only when authentication is set | Always refused |
 | Static headers | `"Name: value, Name2: value"` string, no reserved names; kept when an update leaves them out | `{name, value}` list, the HTTP connection's refused names and no header twice; replaced on update |
 | Failed send | Response body logged and returned in the error | Response body never parsed or logged |
+| `X-Correlation-ID` | Not sent | Sent with the request's trace ID, unless a static header sets it |
 
 ### Request construction
 
-The SMS gateway client's request-building code is moved into a shared helper in `internal/notification/client`, used by the SMS gateway client and the HTTP email client. It sets `Content-Type`, then the `httpauth` binding, then the static headers, and sends through a client from the outbound client factory with the same 10 s timeout. An `email-http` static header can't repeat a header the authentication sets or one the client manages, so none replaces another. An `sms-gateway` static header can still replace `Content-Type` or a header the authentication sets, so the order is kept. Each client chooses its HTTP client and builds its own body. The HTTP email client always uses the client without redirects and sends `Content-Type: application/json`.
+The SMS gateway client's request-building code is moved into a shared helper in `internal/notification/client`, used by the SMS gateway client and the HTTP email client. It sets `Content-Type`, then the `httpauth` binding, then the static headers, and sends through a client from the outbound client factory with the same 10 s timeout. An `email-http` static header can't repeat a header the authentication sets or one the client manages, so none replaces another. An `sms-gateway` static header can still replace `Content-Type` or a header the authentication sets, so the order is kept. Each client chooses its HTTP client and builds its own body. The HTTP email client always uses the client without redirects and sends `Content-Type: application/json`. It also sends `X-Correlation-ID` with the request's trace ID, unless a static header sets it, as the HTTP request step does, so a receiving system can match its logs with ThunderID's. The SMS gateway client doesn't send it.
 
 The body is an envelope of the rendered email:
 
 ```json
 {
   "from": {"address": "no-reply@example.com", "name": "Example"},
-  "to": ["user@example.com"],
+  "to": [{"address": "user@example.com"}],
   "subject": "Reset your password",
   "body": "<html>…</html>",
   "contentType": "text/html"
@@ -117,7 +118,7 @@ The body is an envelope of the rendered email:
 ```
 
 - `from` is left out when `fromAddress` is not set, and `name` when `fromName` is not set.
-- `to` holds the recipients the step or the notifier put in the email, never a template value.
+- `to` holds the recipients the step or the notifier put in the email, never a template value. Each is an `{address, name}` object, the same shape as `from`. `name` is left out, since ThunderID has no recipient name to send; it can be added later without changing the shape.
 - The envelope has no copy recipients. Today's callers never set any; an email that has them fails before any request is sent, so no recipient is silently dropped.
 - `contentType` is `text/html` when the caller marks the email as HTML, and `text/plain` otherwise. Both callers, the email step and the account-lock notifier, always mark it as HTML.
 - `body` is the template's single rendered body; a template has no separate plain-text part.
@@ -316,7 +317,7 @@ An `email-http` connection is listed with the other connections on a gateway's d
 **Acceptance criteria:**
 
 - **AC1.1:** Given a valid `email-http` payload with an HTTPS URL, when it is submitted through the connections API, the Console or a connection document, then the provider is stored and listed under `category=email-provider`.
-- **AC1.2:** Given an email step that names the provider, when the step runs, then the endpoint receives one `POST` with the configured headers, the authentication, `Content-Type: application/json`, and the envelope with the sender, recipients, rendered subject, rendered body and content type.
+- **AC1.2:** Given an email step that names the provider, when the step runs, then the endpoint receives one `POST` with the configured headers, the authentication, `Content-Type: application/json`, `X-Correlation-ID` with the request's trace ID, and the envelope with the sender, recipients, rendered subject, rendered body and content type.
 - **AC1.3:** Given the endpoint answers `2xx`, when the step runs, then the step completes and the flow's response reports `emailSent: true`.
 - **AC1.4:** Given the account-lock notifier's default email sender is an HTTP email provider and the notifier's queue has room, when an account is locked, then the endpoint receives the rendered lock email.
 - **AC1.5:** Given an `sms-gateway` configured with a method, headers and authentication, when a message is sent, then the endpoint receives the same method, headers, authentication and body as before this change: the static headers are still set after `Content-Type` and the authentication, and a failed send still logs and returns the response body.
@@ -376,4 +377,4 @@ An `email-http` connection is listed with the other connections on a gateway's d
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-08 | Initial specification. |
-| 0.2 | 2026-12-11 | HTTPS required whatever the credential; headers as a `{name, value}` list, replaced on update; `cc` and `bcc` removed from the envelope; `sms-gateway`'s fields refused in an `email-http` document; omitted `authentication` on update stated; per-gateway credential kept across a URL change stated as existing behaviour; reason for provider `custom` given; private-address scope corrected; credential and client-managed header names split; export, view, `GET /connections/meta` and gateway explorer changes listed; control plane and gateways defined; gateway release, upgrade order, cancellation, header order, envelope evolution, default sender and downgrade stated; alternative of referencing an `http` connection recorded; SDK and guide changes listed; scope exclusions and acceptance criteria added; Console captures added. |
+| 0.2 | 2026-12-11 | HTTPS required whatever the credential; headers as a `{name, value}` list, replaced on update; `cc` and `bcc` removed from the envelope; `sms-gateway`'s fields refused in an `email-http` document; omitted `authentication` on update stated; per-gateway credential kept across a URL change stated as existing behaviour; reason for provider `custom` given; private-address scope corrected; credential and client-managed header names split; export, view, `GET /connections/meta` and gateway explorer changes listed; control plane and gateways defined; gateway release, upgrade order, cancellation, header order, envelope evolution, default sender and downgrade stated; alternative of referencing an `http` connection recorded; SDK and guide changes listed; scope exclusions and acceptance criteria added; Console captures added; recipients as `{address, name}` objects; `X-Correlation-ID` sent. |
