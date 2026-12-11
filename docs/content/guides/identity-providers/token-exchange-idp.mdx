@@ -121,7 +121,7 @@ If any step fails, the exchange returns HTTP 400 with `error=invalid_request` an
 
 ## Attribute Configuration
 
-Attribute configuration for token exchange uses the same `attributeConfiguration` structure as federated sign-in, including [Authorization Mapping](../add-oidc-provider#authorization-mapping). See [Add an OIDC Identity Provider](../add-oidc-provider#attribute-configuration) for the full reference.
+Attribute configuration for token exchange uses the same `attributeConfiguration` structure as federated sign-in, including [Authorization Mapping](../add-oidc-provider#authorization-mapping). See [Attribute Configuration](../../key-concepts/authentication/attribute-configuration.mdx) for user type resolution and attribute mappings.
 
 The connection's Authorization Mapping decides the granted permission scopes. The external token's own `scope` claim is never an authority for them:
 
