@@ -11,11 +11,9 @@ name: 👷🛠️ PR Builder
 # (added when the PR is ready) turns CI on for that push and every subsequent
 # one. Merge queue runs are always on. Remove this gate (restore unconditional
 # pull_request runs) once queue pressure is resolved.
-# Label events start a new run so adding the label builds and removing it cancels.
-# Any label change restarts the build, so a skipped run never hides a real result.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
   merge_group:
   workflow_dispatch:
 
@@ -55,8 +53,8 @@ jobs:
       docs-changed: ${{ steps.filter.outputs.docs }}
       powershell-changed: ${{ steps.filter.outputs.powershell }}
     steps:
-      # A manual re-run carries the labels of the original event, so the label is
-      # read from the pull request itself.
+      # A re-run started by the PR Builder Trigger workflow carries the labels of the
+      # original event, so the label is read from the pull request itself.
       - name: 🏷️ Check Trigger Label
         id: gate
         env:
