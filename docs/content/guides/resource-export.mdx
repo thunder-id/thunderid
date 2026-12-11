@@ -35,6 +35,9 @@ Organization units come out in the same order every time: each unit before the u
 under the same parent by name, and each unit once however it is reached. Exporting units that have not
 changed therefore gives the same text.
 
+Select groups with `groups` in the export request. `"groups": ["*"]` leaves out groups loaded from
+declarative files. Naming one by its ID exports it.
+
 ## Template Variable Names
 
 Each parameterized field becomes a template variable named after the resource type, the resource ID

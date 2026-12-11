@@ -74,6 +74,8 @@ type GroupServiceInterface interface {
 	// GetDirectGroupMember returns the group's direct member with the given ID, or nil when there is none.
 	GetDirectGroupMember(ctx context.Context, groupID, memberID string) (*Member, *tidcommon.ServiceError)
 	ValidateGroupIDs(ctx context.Context, groupIDs []string) *tidcommon.ServiceError
+	// IsGroupDeclarative reports whether the group is defined in a declarative (YAML) file.
+	IsGroupDeclarative(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
 	// GetTransitiveAncestorGroups returns the IDs of every group containing the given group,
 	// directly or through nesting, excluding the group itself. It performs no authorization check
 	// of its own: the authorization layer calls it, so gating it would be circular.
@@ -1749,6 +1751,18 @@ func (gs *groupService) ValidateGroupIDs(ctx context.Context, groupIDs []string)
 	}
 
 	return nil
+}
+
+// IsGroupDeclarative returns true if the group is declarative.
+func (gs *groupService) IsGroupDeclarative(ctx context.Context, id string) (bool, *tidcommon.ServiceError) {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName))
+	isDeclarative, err := gs.groupStore.IsGroupDeclarative(ctx, id)
+	if err != nil {
+		logger.Warn(ctx, "Failed to check if group is declarative", log.String("groupID", id), log.Error(err))
+		return false, &tidcommon.InternalServerError
+	}
+
+	return isDeclarative, nil
 }
 
 // GetGroupsByIDs retrieves groups by a list of IDs.

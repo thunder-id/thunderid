@@ -85,6 +85,8 @@ func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_SinglePage() {
 		Return(groupList, nil)
 	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 2, map[string]interface{}(nil), false).
 		Return(emptyPage, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group1").Return(false, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group2").Return(false, nil)
 
 	ids, err := suite.exporter.GetAllResourceIDs(suite.ctx)
 
@@ -116,6 +118,8 @@ func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_MultiplePages() {
 		Return(page2, nil)
 	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 2, map[string]interface{}(nil), false).
 		Return(emptyPage, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group1").Return(false, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group2").Return(false, nil)
 
 	ids, err := suite.exporter.GetAllResourceIDs(suite.ctx)
 
@@ -123,6 +127,72 @@ func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_MultiplePages() {
 	assert.Len(suite.T(), ids, 2)
 	assert.Contains(suite.T(), ids, "group1")
 	assert.Contains(suite.T(), ids, "group2")
+	suite.mockService.AssertExpectations(suite.T())
+}
+
+// Test GetAllResourceIDs - declarative groups are excluded
+func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_ExcludesDeclarativeGroups() {
+	groupList := &GroupListResponse{
+		Groups: []GroupBasic{
+			{ID: "db-group", Name: "Runtime Group", OUID: "ou1"},
+			{ID: "decl-group", Name: "YAML Group", OUID: "ou1"},
+		},
+		TotalResults: 2,
+	}
+	emptyPage := &GroupListResponse{Groups: []GroupBasic{}, TotalResults: 2}
+
+	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 0, map[string]interface{}(nil), false).
+		Return(groupList, nil)
+	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 2, map[string]interface{}(nil), false).
+		Return(emptyPage, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "db-group").Return(false, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "decl-group").Return(true, nil)
+
+	ids, err := suite.exporter.GetAllResourceIDs(suite.ctx)
+
+	suite.Nil(err)
+	assert.Equal(suite.T(), []string{"db-group"}, ids)
+	suite.mockService.AssertExpectations(suite.T())
+}
+
+// Test GetAllResourceIDs - only declarative groups yields an empty, non-nil list
+func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_AllDeclarative() {
+	groupList := &GroupListResponse{
+		Groups:       []GroupBasic{{ID: "decl-group", Name: "YAML Group", OUID: "ou1"}},
+		TotalResults: 1,
+	}
+	emptyPage := &GroupListResponse{Groups: []GroupBasic{}, TotalResults: 1}
+
+	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 0, map[string]interface{}(nil), false).
+		Return(groupList, nil)
+	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 1, map[string]interface{}(nil), false).
+		Return(emptyPage, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "decl-group").Return(true, nil)
+
+	ids, err := suite.exporter.GetAllResourceIDs(suite.ctx)
+
+	suite.Nil(err)
+	assert.NotNil(suite.T(), ids)
+	assert.Empty(suite.T(), ids)
+	suite.mockService.AssertExpectations(suite.T())
+}
+
+// Test GetAllResourceIDs - error while checking whether a group is declarative
+func (suite *GroupExporterTestSuite) TestGetAllResourceIDs_IsGroupDeclarativeError() {
+	groupList := &GroupListResponse{
+		Groups:       []GroupBasic{{ID: "group1", Name: "Admins", OUID: "ou1"}},
+		TotalResults: 1,
+	}
+	serviceErr := &tidcommon.InternalServerError
+
+	suite.mockService.On("GetGroupList", suite.ctx, serverconst.MaxPageSize, 0, map[string]interface{}(nil), false).
+		Return(groupList, nil)
+	suite.mockService.On("IsGroupDeclarative", suite.ctx, "group1").Return(false, serviceErr)
+
+	ids, err := suite.exporter.GetAllResourceIDs(suite.ctx)
+
+	assert.Nil(suite.T(), ids)
+	assert.Equal(suite.T(), serviceErr, err)
 	suite.mockService.AssertExpectations(suite.T())
 }
 
