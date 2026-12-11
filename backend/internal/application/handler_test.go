@@ -352,7 +352,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_Success() {
 		},
 	}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(expectedList, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).Return(expectedList, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/applications", nil)
 	w := httptest.NewRecorder()
@@ -395,7 +395,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_WithTemplate() {
 		},
 	}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(expectedList, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).Return(expectedList, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/applications", nil)
 	w := httptest.NewRecorder()
@@ -418,7 +418,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_WithOrganization
 	mockService := NewApplicationServiceInterfaceMock(suite.T())
 	handler := newApplicationHandler(mockService)
 
-	mockService.On("GetApplicationList", mock.Anything, map[string]interface{}{"ouId": "ou-1"}).
+	mockService.On("GetOrganizationApplicationList", mock.Anything, map[string]interface{}{"ouId": "ou-1"}, false).
 		Return(&model.ApplicationListResponse{Applications: []model.BasicApplicationResponse{}}, nil)
 
 	req := httptest.NewRequest(http.MethodGet,
@@ -470,6 +470,65 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_WithProject() {
 
 	assert.Equal(suite.T(), http.StatusOK, w.Code)
 	mockService.AssertExpectations(suite.T())
+}
+
+func (suite *HandlerTestSuite) TestHandleApplicationListRequest_IncludeAll() {
+	for name, tc := range map[string]struct {
+		query      string
+		includeAll bool
+	}{
+		"not given":      {query: "", includeAll: false},
+		"true":           {query: "?includeAll=true", includeAll: true},
+		"false":          {query: "?includeAll=false", includeAll: false},
+		"uppercase true": {query: "?includeAll=TRUE", includeAll: true},
+		"one":            {query: "?includeAll=1", includeAll: true},
+	} {
+		suite.Run(name, func() {
+			mockService := NewApplicationServiceInterfaceMock(suite.T())
+			handler := newApplicationHandler(mockService)
+			mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, tc.includeAll).
+				Return(&model.ApplicationListResponse{Applications: []model.BasicApplicationResponse{}}, nil).Once()
+
+			req := httptest.NewRequest(http.MethodGet, "/applications"+tc.query, nil)
+			w := httptest.NewRecorder()
+
+			handler.HandleApplicationListRequest(w, req)
+
+			assert.Equal(suite.T(), http.StatusOK, w.Code)
+		})
+	}
+}
+
+// An includeAll value that is not a boolean is refused.
+func (suite *HandlerTestSuite) TestHandleApplicationListRequest_InvalidIncludeAll() {
+	mockService := NewApplicationServiceInterfaceMock(suite.T())
+	handler := newApplicationHandler(mockService)
+
+	req := httptest.NewRequest(http.MethodGet, "/applications?includeAll=yes", nil)
+	w := httptest.NewRecorder()
+
+	handler.HandleApplicationListRequest(w, req)
+
+	assert.Equal(suite.T(), http.StatusBadRequest, w.Code)
+	var errResp apierror.ErrorResponse
+	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &errResp))
+	assert.Equal(suite.T(), ErrorInvalidIncludeAll.Code, errResp.Code)
+}
+
+// A project listing ignores includeAll.
+func (suite *HandlerTestSuite) TestHandleApplicationListRequest_WithProjectIgnoresIncludeAll() {
+	mockService := NewApplicationServiceInterfaceMock(suite.T())
+	handler := newApplicationHandler(mockService)
+
+	mockService.On("GetApplicationListByProject", mock.Anything, testProjectID, mock.Anything).
+		Return(&model.ApplicationListResponse{Applications: []model.BasicApplicationResponse{}}, nil).Once()
+
+	req := httptest.NewRequest(http.MethodGet, "/applications?projectId=project-1&includeAll=yes", nil)
+	w := httptest.NewRecorder()
+
+	handler.HandleApplicationListRequest(w, req)
+
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
 }
 
 func (suite *HandlerTestSuite) TestHandleApplicationListRequest_ProjectWithFilter() {
@@ -542,7 +601,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_ServiceError() {
 
 	svcErr := &tidcommon.InternalServerError
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(nil, svcErr)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).Return(nil, svcErr)
 
 	req := httptest.NewRequest(http.MethodGet, "/applications", nil)
 	w := httptest.NewRecorder()
@@ -1965,7 +2024,7 @@ func (suite *HandlerTestSuite) TestHandleApplicationListRequest_EncodeResponseEr
 		Count:        1,
 	}
 
-	mockService.On("GetApplicationList", mock.Anything, mock.Anything).Return(listResponse, nil)
+	mockService.On("GetOrganizationApplicationList", mock.Anything, mock.Anything, false).Return(listResponse, nil)
 
 	req := httptest.NewRequest(http.MethodGet, "/applications", nil)
 	w := &failingResponseWriter{failOnce: true}

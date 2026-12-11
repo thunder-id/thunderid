@@ -31,6 +31,8 @@ import (
 	i18nmgt "github.com/thunder-id/thunderid/internal/system/i18n/mgt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/user"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
@@ -2195,12 +2197,16 @@ func (s *importService) refuseReadOnlyType(ctx context.Context, id string) *tidc
 }
 
 // validateImportedType validates a type as the import would write it. The project is the last thing the
-// validation checks, so one the same dry run creates first is taken as there, as the real import finds it.
+// validation checks, so one the same dry run creates first is taken as there, as the real import finds it, and
+// refused only when it would not manage authorization details types.
 func (s *importService) validateImportedType(ctx context.Context,
 	t providers.AuthorizationDetailType) *tidcommon.ServiceError {
 	svcErr := s.authorizationDetailTypeService.ValidateAuthorizationDetailType(ctx, t)
 	if svcErr != nil && svcErr.Code == authzdetailmgt.ErrorInvalidProject.Code &&
 		plannedUnitsOf(ctx).hasProject(t.ProjectID) {
+		if !plannedUnitsOf(ctx).projectManages(t.ProjectID, security.ResourceTypeAuthorizationDetailType) {
+			return &projectscope.ErrorTypeNotManaged
+		}
 		return nil
 	}
 	return svcErr

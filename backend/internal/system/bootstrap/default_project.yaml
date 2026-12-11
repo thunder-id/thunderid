@@ -1,0 +1,7 @@
+# The project bootstrap creates when project.required is true and the bundle has no project with the
+# handle "default". Project-scoped resources in the bundle that name no project are placed in it.
+resource_type: project
+id: 01900000-0000-7000-8000-000000000002
+handle: default
+displayName: Default
+description: Default project

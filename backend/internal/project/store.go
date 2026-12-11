@@ -5,6 +5,7 @@ package project
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -58,8 +59,12 @@ func (s *projectStore) CreateProject(ctx context.Context, project Project) error
 	if err != nil {
 		return fmt.Errorf("failed to get database client: %w", err)
 	}
+	managedTypes, err := encodeManagedTypes(project.ManagedTypes)
+	if err != nil {
+		return err
+	}
 	_, err = dbClient.ExecuteContext(ctx, queryCreateProject, project.ID, project.Handle,
-		project.DisplayName, project.Description, project.CreatedAt, s.scope(ctx))
+		project.DisplayName, project.Description, managedTypes, project.CreatedAt, s.scope(ctx))
 	switch {
 	case err == nil:
 		return nil
@@ -122,8 +127,12 @@ func (s *projectStore) UpdateProject(ctx context.Context, project Project) error
 	if err != nil {
 		return fmt.Errorf("failed to get database client: %w", err)
 	}
+	managedTypes, err := encodeManagedTypes(project.ManagedTypes)
+	if err != nil {
+		return err
+	}
 	if _, err := dbClient.ExecuteContext(ctx, queryUpdateProject, project.ID, project.DisplayName,
-		project.Description, s.scope(ctx)); err != nil {
+		project.Description, managedTypes, s.scope(ctx)); err != nil {
 		return fmt.Errorf("failed to update project: %w", err)
 	}
 	return nil
@@ -172,13 +181,39 @@ func buildProject(row map[string]interface{}) (Project, error) {
 	if err != nil {
 		return Project{}, err
 	}
+	managedTypes, err := decodeManagedTypes(columnString(row["managed_types"]))
+	if err != nil {
+		return Project{}, err
+	}
 	return Project{
-		ID:          columnString(row["id"]),
-		Handle:      columnString(row["handle"]),
-		DisplayName: columnString(row["display_name"]),
-		Description: columnString(row["description"]),
-		CreatedAt:   createdAt,
+		ID:           columnString(row["id"]),
+		Handle:       columnString(row["handle"]),
+		DisplayName:  columnString(row["display_name"]),
+		Description:  columnString(row["description"]),
+		ManagedTypes: managedTypes,
+		CreatedAt:    createdAt,
 	}, nil
+}
+
+// encodeManagedTypes stores the types a project manages as a JSON array.
+func encodeManagedTypes(types []string) (string, error) {
+	if types == nil {
+		types = []string{}
+	}
+	encoded, err := json.Marshal(types)
+	if err != nil {
+		return "", fmt.Errorf("failed to encode managed types: %w", err)
+	}
+	return string(encoded), nil
+}
+
+// decodeManagedTypes reads the JSON array of the types a project manages.
+func decodeManagedTypes(raw string) ([]string, error) {
+	types := []string{}
+	if err := json.Unmarshal([]byte(raw), &types); err != nil {
+		return nil, fmt.Errorf("failed to decode managed types: %w", err)
+	}
+	return types, nil
 }
 
 // parseTotal reads the "total" column of a count query result.

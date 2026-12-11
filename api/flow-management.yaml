@@ -76,7 +76,8 @@ paths:
         - Flow Management
       summary: List all flows
       description: |
-        Retrieves a paginated list of all flow definitions. A caller whose permission is limited to an
+        Retrieves a paginated list of flow definitions. Without `projectId`, a Control Plane where projects
+        are optional leaves out the flows of a project unless `includeAll` is `true`. A caller whose permission is limited to an
         organization unit lists what that unit sees instead: the flows it owns, followed by the flows
         shared into it, as a `filter` naming the organization unit does.
       operationId: listFlows
@@ -117,6 +118,7 @@ paths:
             default: 0
         - $ref: '#/components/parameters/FlowFilter'
         - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/FlowIncludeAll'
       responses:
         '200':
           description: List of flows retrieved successfully
@@ -156,14 +158,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: "FLM-1006"
-                message:
-                  key: "error.flowmgtservice.invalid_limit_parameter"
-                  defaultValue: "Invalid pagination parameter"
-                description:
-                  key: "error.flowmgtservice.invalid_limit_parameter_description"
-                  defaultValue: "The limit parameter must be a positive integer"
+              examples:
+                invalid-limit:
+                  summary: A limit that is not a positive integer
+                  value:
+                    code: "FLM-1006"
+                    message:
+                      key: "error.flowmgtservice.invalid_limit_parameter"
+                      defaultValue: "Invalid pagination parameter"
+                    description:
+                      key: "error.flowmgtservice.invalid_limit_parameter_description"
+                      defaultValue: "The limit parameter must be a positive integer"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "FLM-1051"
+                    message:
+                      key: "error.flowmgtservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.flowmgtservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -286,7 +301,7 @@ paths:
                     - id: end
                       type: END
               projectLogin:
-                summary: A login flow in a project, as the Control Plane requires
+                summary: A login flow in a project, as a Control Plane where `project.required` is set requires
                 value:
                   handle: shop-login
                   name: Shop Login Flow
@@ -311,19 +326,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlowDefinitionResponse'
         '400':
-          description: Invalid flow definition, a missing project (FLM-1047), a project that does not exist (FLM-1045), or an organization unit outside the project (FLM-1046)
+          description: Invalid flow definition, a missing project (FLM-1047), a project that does not exist (FLM-1045), a project that does not manage flows (PRJ-1017), or an organization unit outside the project (FLM-1046)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: "FLM-1001"
-                message:
-                  key: "error.flowmgtservice.invalid_request_format"
-                  defaultValue: "Invalid request format"
-                description:
-                  key: "error.flowmgtservice.invalid_request_format_description"
-                  defaultValue: "The request body is malformed or contains invalid data"
+              examples:
+                invalid-request-format:
+                  summary: Invalid request format
+                  value:
+                    code: "FLM-1001"
+                    message:
+                      key: "error.flowmgtservice.invalid_request_format"
+                      defaultValue: "Invalid request format"
+                    description:
+                      key: "error.flowmgtservice.invalid_request_format_description"
+                      defaultValue: "The request body is malformed or contains invalid data"
+                type-not-managed:
+                  summary: The project does not manage flows
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -520,19 +548,32 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlowDefinitionResponse'
         '400':
-          description: Invalid flow definition or update not permitted
+          description: Invalid flow definition, update not permitted, or a project that does not manage flows (PRJ-1017)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-              example:
-                code: "FLM-1001"
-                message:
-                  key: "error.flowmgtservice.invalid_request_format"
-                  defaultValue: "Invalid request format"
-                description:
-                  key: "error.flowmgtservice.invalid_request_format_description"
-                  defaultValue: "The request body is malformed or contains invalid data"
+              examples:
+                invalid-request-format:
+                  summary: Invalid request format
+                  value:
+                    code: "FLM-1001"
+                    message:
+                      key: "error.flowmgtservice.invalid_request_format"
+                      defaultValue: "Invalid request format"
+                    description:
+                      key: "error.flowmgtservice.invalid_request_format_description"
+                      defaultValue: "The request body is malformed or contains invalid data"
+                type-not-managed:
+                  summary: The project does not manage flows
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         '404':
           description: Flow not found
           content:
@@ -1365,6 +1406,20 @@ components:
       schema:
         type: string
       example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+    FlowIncludeAll:
+      name: includeAll
+      in: query
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the flows that belong to
+        no project when the caller can list the flows of every organization unit. An `ouId` filter, or a caller limited to some
+        organization units, lists the flows of those units, project flows included. Set to `true` to list the
+        flows of every project as well. A Control Plane where `project.required` is set, and a Data Plane,
+        always list every one, so they ignore this parameter, though a value that is not a boolean is still
+        refused.
+      schema:
+        type: boolean
+        default: false
     OptionalOuId:
       name: ouId
       in: query
@@ -1752,9 +1807,9 @@ components:
         projectId:
           type: string
           description: |
-            ID of the project the flow belongs to. On a deployment that serves projects, such as the Control Plane,
-            creating a flow without one is refused (`FLM-1047`). Without `ouId`, the flow is created in the system
-            organization unit.
+            ID of the project the flow belongs to. On a Control Plane where `project.required` is set, creating a
+            flow without one is refused (`FLM-1047`). On a Control Plane, the project must manage flows
+            (`PRJ-1017`). Without `ouId`, the flow is created in the system organization unit.
             With `ouId`, that organization unit must belong to the project. An update that leaves it out keeps the
             flow in its current project.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"

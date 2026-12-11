@@ -378,3 +378,32 @@ func (suite *LayoutFileBasedStoreTestSuite) TestGetLayoutListByProject() {
 	suite.NoError(err)
 	suite.Empty(layouts)
 }
+
+// Only the declarative layouts in no project are listed outside projects.
+func (suite *LayoutFileBasedStoreTestSuite) TestGetLayoutListOutsideProjects() {
+	for id, projectID := range map[string]string{"in-1": "proj-1", "org-1": "", "org-2": ""} {
+		req := suite.createTestLayout("Layout " + id)
+		req.Handle = id
+		req.ProjectID = projectID
+		suite.Require().NoError(suite.store.CreateLayout(context.Background(), id, req))
+	}
+
+	count, err := suite.store.GetLayoutListCountOutsideProjects(context.Background())
+	suite.NoError(err)
+	suite.Equal(2, count)
+
+	layouts, err := suite.store.GetLayoutListOutsideProjects(context.Background(), 10, 0)
+	suite.NoError(err)
+	suite.Len(layouts, 2)
+	for _, layout := range layouts {
+		suite.Empty(layout.ProjectID)
+	}
+
+	layouts, err = suite.store.GetLayoutListOutsideProjects(context.Background(), 1, 1)
+	suite.NoError(err)
+	suite.Len(layouts, 1)
+
+	layouts, err = suite.store.GetLayoutListOutsideProjects(context.Background(), 10, 5)
+	suite.NoError(err)
+	suite.Empty(layouts)
+}

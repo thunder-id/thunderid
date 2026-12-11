@@ -33,7 +33,9 @@ paths:
         - Applications
       summary: List applications
       description: |
-        Retrieve a list of all applications. An `ouId` filter lists the applications the organization
+        Retrieve a list of applications. Without `projectId`, a Control Plane where projects are optional
+        leaves out the applications of a project unless `includeAll` is `true`; elsewhere every
+        application is listed. An `ouId` filter lists the applications the organization
         unit owns, followed by the applications shared into it, and none for a unit the caller may not
         list. A caller whose permission is limited to an organization unit lists that unit the same way
         without the filter. A `projectId` lists the project's applications, narrowed to the
@@ -43,6 +45,7 @@ paths:
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/applicationFilterQueryParam'
         - $ref: '#/components/parameters/projectIdQueryParam'
+        - $ref: '#/components/parameters/applicationIncludeAllQueryParam'
       responses:
         "200":
           description: List of applications
@@ -95,6 +98,16 @@ paths:
                     description:
                       key: "error.applicationservice.invalid_filter_parameter_description"
                       defaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "APP-1071"
+                    message:
+                      key: "error.applicationservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.applicationservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "500":
           description: Internal server error
           content:
@@ -287,7 +300,7 @@ paths:
                       key: "error.applicationservice.invalid_request_format_description"
                       defaultValue: "The request body is malformed or contains invalid data"
                 project-required:
-                  summary: No project was given on a deployment that requires one, such as the Control Plane
+                  summary: No project was given on a Control Plane where `project.required` is set
                   value:
                     code: "APP-1067"
                     message:
@@ -316,6 +329,16 @@ paths:
                     description:
                       key: "error.applicationservice.ou_not_in_project_description"
                       defaultValue: "The organization unit must belong to the project"
+                type-not-managed:
+                  summary: The project does not manage applications
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-redirect-uri:
                   summary: Invalid redirect URI
                   value:
@@ -715,6 +738,16 @@ paths:
                     description:
                       key: "error.applicationservice.ou_not_in_project_description"
                       defaultValue: "The organization unit must belong to the project"
+                type-not-managed:
+                  summary: The project does not manage applications
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-redirect-uri:
                   summary: Invalid redirect URI
                   value:
@@ -1332,6 +1365,20 @@ components:
         organization-unit:
           summary: Applications owned by or shared into an organization unit
           value: 'ouId eq "456e8400-e29b-41d4-a716-446655440001"'
+    applicationIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the applications that
+        belong to no project when the caller can list the applications of every organization unit. An `ouId` filter, or a caller limited to
+        an organization unit, lists the applications of that unit, project applications included. Set to
+        `true` to list the applications of every project as well. A Control Plane where `project.required` is
+        set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is
+        not a boolean is still refused.
+      schema:
+        type: boolean
+        default: false
     projectIdQueryParam:
       in: query
       name: projectId
@@ -1756,12 +1803,12 @@ components:
         projectId:
           type: string
           description: |
-            The ID of the project this application belongs to. On a deployment that serves
-            projects, such as the Control Plane, creating an application without one is refused
-            (`APP-1067`). The application's organization
-            unit, the given `ouId` or the default one, must belong to the project. On update, leaving it
-            out keeps the application in its project, and a different project moves it unless the
-            application is shared. An application can't be taken out of a project.
+            The ID of the project this application belongs to. On a Control Plane where
+            `project.required` is set, creating an application without one is refused (`APP-1067`).
+            On a Control Plane, the project must manage applications (`PRJ-1017`). The application's
+            organization unit, the given `ouId` or the default one, must belong to the project. On
+            update, leaving it out keeps the application in its project, and a different project moves
+            it unless the application is shared. An application can't be taken out of a project.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         name:
           type: string

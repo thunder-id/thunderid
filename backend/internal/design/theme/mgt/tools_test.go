@@ -61,7 +61,7 @@ func TestThemeToolsWithProject(t *testing.T) {
 	require.Len(t, listed.Themes, 1)
 	assert.Equal(t, "project-1", listed.Themes[0].ProjectID)
 
-	svc.EXPECT().GetThemeList(ctx, serverconst.MaxPageSize, 0).Return(&ThemeList{
+	svc.EXPECT().GetOrganizationThemeList(ctx, serverconst.MaxPageSize, 0, false).Return(&ThemeList{
 		TotalResults: 2, Count: 2, Themes: []Theme{{ID: "theme-1", ProjectID: "project-1"}, {ID: "theme-2"}},
 	}, nil)
 	_, all, err := tools.listThemes(ctx, nil, themeListMCPInput{})

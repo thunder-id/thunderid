@@ -100,6 +100,17 @@ func (f *typeFileBasedStore) ListTypePage(ctx context.Context, limit, offset int
 	return pageOf(types, limit, offset), nil
 }
 
+// CountTypesOutsideProjects counts the types that belong to no project.
+func (f *typeFileBasedStore) CountTypesOutsideProjects(ctx context.Context) (int, error) {
+	return f.CountTypesByProject(ctx, "")
+}
+
+// ListTypePageOutsideProjects lists one page of the types that belong to no project, ordered by type value.
+func (f *typeFileBasedStore) ListTypePageOutsideProjects(ctx context.Context, limit, offset int) (
+	[]providers.AuthorizationDetailType, error) {
+	return f.ListTypePageByProject(ctx, "", limit, offset)
+}
+
 // CountTypesByProject counts the types of a project.
 func (f *typeFileBasedStore) CountTypesByProject(ctx context.Context, projectID string) (int, error) {
 	types, err := f.ListTypes(ctx)

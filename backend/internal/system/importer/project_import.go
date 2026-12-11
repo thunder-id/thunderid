@@ -9,10 +9,11 @@ import (
 
 // projectDocument is a declared project with the ID another system gave it.
 type projectDocument struct {
-	ID          string `yaml:"id"`
-	Handle      string `yaml:"handle"`
-	DisplayName string `yaml:"displayName"`
-	Description string `yaml:"description"`
+	ID           string   `yaml:"id"`
+	Handle       string   `yaml:"handle"`
+	DisplayName  string   `yaml:"displayName"`
+	Description  string   `yaml:"description"`
+	ManagedTypes []string `yaml:"managedTypes"`
 }
 
 // importProject imports a declared project. Where projects are not served the document is skipped,
@@ -43,7 +44,7 @@ func (s *importService) importProject(
 	}
 
 	created, svcErr := s.projectService.ImportProject(ctx, req.ID, req.Handle, req.DisplayName,
-		req.Description, options.IsUpsertEnabled())
+		req.Description, req.ManagedTypes, options.IsUpsertEnabled())
 	operation := operationUpdate
 	if created {
 		operation = operationCreate

@@ -234,6 +234,94 @@ func (_c *ConfigurableOUServiceMock_DeleteOrganizationUnitByPath_Call) RunAndRet
 	return _c
 }
 
+// GetOrganizationOUList provides a mock function for the type ConfigurableOUServiceMock
+func (_mock *ConfigurableOUServiceMock) GetOrganizationOUList(ctx context.Context, limit int, offset int, f *common.FilterGroup, includeAll bool) (*OrganizationUnitListResponse, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, f, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationOUList")
+	}
+
+	var r0 *OrganizationUnitListResponse
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, *common.FilterGroup, bool) (*OrganizationUnitListResponse, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, f, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, *common.FilterGroup, bool) *OrganizationUnitListResponse); ok {
+		r0 = returnFunc(ctx, limit, offset, f, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*OrganizationUnitListResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, *common.FilterGroup, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, f, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// ConfigurableOUServiceMock_GetOrganizationOUList_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationOUList'
+type ConfigurableOUServiceMock_GetOrganizationOUList_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationOUList is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - f *common.FilterGroup
+//   - includeAll bool
+func (_e *ConfigurableOUServiceMock_Expecter) GetOrganizationOUList(ctx any, limit any, offset any, f any, includeAll any) *ConfigurableOUServiceMock_GetOrganizationOUList_Call {
+	return &ConfigurableOUServiceMock_GetOrganizationOUList_Call{Call: _e.mock.On("GetOrganizationOUList", ctx, limit, offset, f, includeAll)}
+}
+
+func (_c *ConfigurableOUServiceMock_GetOrganizationOUList_Call) Run(run func(ctx context.Context, limit int, offset int, f *common.FilterGroup, includeAll bool)) *ConfigurableOUServiceMock_GetOrganizationOUList_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 *common.FilterGroup
+		if args[3] != nil {
+			arg3 = args[3].(*common.FilterGroup)
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *ConfigurableOUServiceMock_GetOrganizationOUList_Call) Return(organizationUnitListResponse *OrganizationUnitListResponse, serviceError *common.ServiceError) *ConfigurableOUServiceMock_GetOrganizationOUList_Call {
+	_c.Call.Return(organizationUnitListResponse, serviceError)
+	return _c
+}
+
+func (_c *ConfigurableOUServiceMock_GetOrganizationOUList_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, f *common.FilterGroup, includeAll bool) (*OrganizationUnitListResponse, *common.ServiceError)) *ConfigurableOUServiceMock_GetOrganizationOUList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOrganizationUnit provides a mock function for the type ConfigurableOUServiceMock
 func (_mock *ConfigurableOUServiceMock) GetOrganizationUnit(ctx context.Context, id string) (OrganizationUnit, *common.ServiceError) {
 	ret := _mock.Called(ctx, id)

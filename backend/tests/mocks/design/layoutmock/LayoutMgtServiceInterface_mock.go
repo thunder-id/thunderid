@@ -488,6 +488,88 @@ func (_c *LayoutMgtServiceInterfaceMock_GetLayoutUsages_Call) RunAndReturn(run f
 	return _c
 }
 
+// GetOrganizationLayoutList provides a mock function for the type LayoutMgtServiceInterfaceMock
+func (_mock *LayoutMgtServiceInterfaceMock) GetOrganizationLayoutList(ctx context.Context, limit int, offset int, includeAll bool) (*layoutmgt.LayoutList, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationLayoutList")
+	}
+
+	var r0 *layoutmgt.LayoutList
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) (*layoutmgt.LayoutList, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) *layoutmgt.LayoutList); ok {
+		r0 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*layoutmgt.LayoutList)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationLayoutList'
+type LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationLayoutList is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - includeAll bool
+func (_e *LayoutMgtServiceInterfaceMock_Expecter) GetOrganizationLayoutList(ctx any, limit any, offset any, includeAll any) *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call {
+	return &LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call{Call: _e.mock.On("GetOrganizationLayoutList", ctx, limit, offset, includeAll)}
+}
+
+func (_c *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call) Run(run func(ctx context.Context, limit int, offset int, includeAll bool)) *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call) Return(layoutList *layoutmgt.LayoutList, serviceError *common.ServiceError) *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call {
+	_c.Call.Return(layoutList, serviceError)
+	return _c
+}
+
+func (_c *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, includeAll bool) (*layoutmgt.LayoutList, *common.ServiceError)) *LayoutMgtServiceInterfaceMock_GetOrganizationLayoutList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // IsLayoutExist provides a mock function for the type LayoutMgtServiceInterfaceMock
 func (_mock *LayoutMgtServiceInterfaceMock) IsLayoutExist(ctx context.Context, id string) (bool, *common.ServiceError) {
 	ret := _mock.Called(ctx, id)

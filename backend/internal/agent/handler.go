@@ -60,7 +60,13 @@ func (h *agentHandler) HandleAgentListRequest(w http.ResponseWriter, r *http.Req
 		resp, svcErr = h.service.GetAgentListByProject(ctx, query.Get(projectIDQueryParam), limit, offset,
 			filters, includeDisplay)
 	} else {
-		resp, svcErr = h.service.GetAgentList(ctx, limit, offset, filters, includeDisplay)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			writeServiceError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		resp, svcErr = h.service.GetOrganizationAgentList(ctx, limit, offset, filters, includeDisplay,
+			includeAll)
 	}
 	if svcErr != nil {
 		writeServiceError(ctx, w, svcErr)

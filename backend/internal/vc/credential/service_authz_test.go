@@ -101,7 +101,7 @@ func (s *ConfigurationAuthzTestSuite) TestListSummaries_OwnOUOnly() {
 			{ID: "cfg-own", OUID: authzOwnOU},
 		}, nil)
 
-	summaries, svcErr := s.svc.ListCredentialConfigurationSummaries(context.Background())
+	summaries, svcErr := s.svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().Nil(svcErr)
 	s.Require().Len(summaries, 1)
 	s.Equal("cfg-own", summaries[0].ID)
@@ -128,6 +128,37 @@ func (s *ConfigurationAuthzTestSuite) TestGetByHandle_OtherOUInRuntimeContext() 
 	s.Equal(authzConfigID, dto.ID)
 }
 
+// A caller limited to some organization units lists what those units hold, project configurations included.
+func (s *ConfigurationAuthzTestSuite) TestListOrganizationSummaries_LimitedCallerKeepsProjectConfigurations() {
+	s.svc = newCredentialConfigurationService(s.store, nil, s.authz, newProjectOUValidatorMock(s.T()), true)
+	s.authz.On("GetAccessibleResources", mock.Anything, security.ActionListVCs, security.ResourceTypeOU).
+		Return(&sysauthz.AccessibleResources{IDs: []string{authzOwnOU, "ou-parent"}}, nil)
+	s.store.On("ListCredentialConfigurationSummaries", mock.Anything).
+		Return([]CredentialConfigurationList{
+			{ID: "cfg-own", OUID: authzOwnOU, ProjectID: "proj-1"},
+			{ID: "cfg-other", OUID: authzOtherOU},
+		}, nil)
+
+	summaries, svcErr := s.svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(summaries, 1)
+	s.Equal("cfg-own", summaries[0].ID)
+	s.store.AssertNotCalled(s.T(), "ListCredentialConfigurationSummariesOutsideProjects", mock.Anything)
+}
+
+// An organization unit filter lists what that unit holds, project configurations included.
+func (s *ConfigurationAuthzTestSuite) TestListOrganizationSummaries_SingleOUKeepsProjectConfigurations() {
+	s.svc = newCredentialConfigurationService(s.store, nil, s.authz, newProjectOUValidatorMock(s.T()), true)
+	expectOwnOUOnly(s.authz, security.ActionListVCs)
+	s.store.On("ListCredentialConfigurationSummariesByOUID", mock.Anything, authzOwnOU).
+		Return([]CredentialConfigurationList{{ID: "cfg-own", OUID: authzOwnOU, ProjectID: "proj-1"}}, nil)
+
+	summaries, svcErr := s.svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+	s.Require().Nil(svcErr)
+	s.Require().Len(summaries, 1)
+	s.Equal("proj-1", summaries[0].ProjectID)
+}
+
 func (s *ConfigurationAuthzTestSuite) TestListSummaries_OwnAndParentOUs() {
 	s.authz.On("GetAccessibleResources", mock.Anything, security.ActionListVCs, security.ResourceTypeOU).
 		Return(&sysauthz.AccessibleResources{IDs: []string{authzOwnOU, "ou-parent"}}, nil)
@@ -138,7 +169,7 @@ func (s *ConfigurationAuthzTestSuite) TestListSummaries_OwnAndParentOUs() {
 			{ID: "cfg-other", OUID: authzOtherOU},
 		}, nil)
 
-	summaries, svcErr := s.svc.ListCredentialConfigurationSummaries(context.Background())
+	summaries, svcErr := s.svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().Nil(svcErr)
 	s.Require().Len(summaries, 2)
 	s.Equal("cfg-own", summaries[0].ID)

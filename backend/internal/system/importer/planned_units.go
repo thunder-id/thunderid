@@ -3,22 +3,33 @@
 
 package importer
 
-import "context"
+import (
+	"context"
+	"slices"
+
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
+)
 
 // plannedUnits are the organization units a dry run would create, by id and by handle, and the projects it would
-// create, by id. A dry run writes nothing, so a resource that the same import places in one of them would otherwise
-// be checked against a unit or project that is not there yet, though the real import creates it before the resource.
+// create, by id, with the resource types each would manage. A dry run writes nothing, so a resource that the same
+// import places in one of them would otherwise be checked against a unit or project that is not there yet, though
+// the real import creates it before the resource.
 type plannedUnits struct {
 	byID     map[string]bool
 	byHandle map[string]string
-	projects map[string]bool
+	projects map[string][]security.ResourceType
+	// projectsRequired is set on a deployment that requires projects, where every project manages every
+	// resource type.
+	projectsRequired bool
 }
 
 type plannedUnitsKey struct{}
 
 // newPlannedUnits returns an empty set of planned units and projects.
-func newPlannedUnits() *plannedUnits {
-	return &plannedUnits{byID: map[string]bool{}, byHandle: map[string]string{}, projects: map[string]bool{}}
+func newPlannedUnits(projectsRequired bool) *plannedUnits {
+	return &plannedUnits{byID: map[string]bool{}, byHandle: map[string]string{},
+		projects: map[string][]security.ResourceType{}, projectsRequired: projectsRequired}
 }
 
 // withPlannedUnits returns a context that carries the units a dry run would create.
@@ -49,7 +60,7 @@ func (p *plannedUnits) record(doc parsedDocument, outcome ImportItemOutcome) {
 	}
 	if doc.ResourceType == resourceTypeProject {
 		if outcome.ResourceID != "" {
-			p.projects[outcome.ResourceID] = true
+			p.projects[outcome.ResourceID] = p.resolveManagedTypes(doc)
 		}
 		return
 	}
@@ -63,6 +74,26 @@ func (p *plannedUnits) record(doc parsedDocument, outcome ImportItemOutcome) {
 	if err := doc.Node.Decode(&unit); err == nil {
 		p.add(unit.ID, unit.Handle)
 	}
+}
+
+// resolveManagedTypes returns the resource types a project document would manage once the import creates it, as
+// the project service resolves them: every type where projects are required, otherwise the declared ones, which
+// are none when the document declares none.
+func (p *plannedUnits) resolveManagedTypes(doc parsedDocument) []security.ResourceType {
+	if p.projectsRequired {
+		return projectscope.ManagedTypes()
+	}
+	var project projectDocument
+	if err := doc.Node.Decode(&project); err != nil {
+		return nil
+	}
+	resolved := []security.ResourceType{}
+	for _, known := range projectscope.ManagedTypes() {
+		if slices.Contains(project.ManagedTypes, string(known)) {
+			resolved = append(resolved, known)
+		}
+	}
+	return resolved
 }
 
 // resolve returns the id of the planned unit a resource names by id, or by handle when it names no id.
@@ -79,5 +110,14 @@ func (p *plannedUnits) resolve(id, handle string) (string, bool) {
 
 // hasProject reports whether the dry run would create the project.
 func (p *plannedUnits) hasProject(id string) bool {
-	return p != nil && id != "" && p.projects[id]
+	if p == nil || id == "" {
+		return false
+	}
+	_, ok := p.projects[id]
+	return ok
+}
+
+// projectManages reports whether a project the dry run would create manages the resource type.
+func (p *plannedUnits) projectManages(id string, resourceType security.ResourceType) bool {
+	return p.hasProject(id) && slices.Contains(p.projects[id], resourceType)
 }

@@ -29,6 +29,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
 	"github.com/thunder-id/thunderid/internal/system/observability"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 )
 
@@ -75,6 +77,7 @@ func Initialize(
 	dbProvider dbprovider.DBProviderInterface,
 	observabilitySvc observability.ObservabilityServiceInterface,
 	projectValidator projectOUValidator,
+	projectsRequired bool,
 	bus eventbus.EventBusInterface,
 	revoker revocation.CriteriaRevoker,
 	artifactLifetime artifactLifetimeResolver,
@@ -91,6 +94,8 @@ func Initialize(
 		roleService, governance, valueCapturer, entityTypeService, transactioner, observabilitySvc, projectValidator,
 		bus, revoker, artifactLifetime)
 	service.(*agentService).managed = managedresource.GetStore()
+	service.(*agentService).projectRequired = projectValidator != nil && projectsRequired &&
+		projectscope.RequiredInProject(security.ResourceTypeAgent)
 	for _, opt := range opts {
 		opt(service.(*agentService))
 	}

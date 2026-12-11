@@ -54,10 +54,11 @@ func (suite *FlowToolsTestSuite) TestListFlows_Success() {
 		},
 	}
 
-	mockService.On("ListFlows", mock.Anything, 30, 0, providers.FlowType("")).Return(&FlowListResponse{
-		TotalResults: 2,
-		Flows:        expectedFlows,
-	}, nil)
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), false).Return(
+		&FlowListResponse{
+			TotalResults: 2,
+			Flows:        expectedFlows,
+		}, nil)
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -91,11 +92,12 @@ func (suite *FlowToolsTestSuite) TestListFlows_WithFilter() {
 	}
 
 	mockService.On(
-		"ListFlows",
+		"ListOrganizationFlows",
 		mock.Anything,
 		30,
 		0,
 		providers.FlowTypeAuthentication,
+		false,
 	).Return(&FlowListResponse{
 		TotalResults: 1,
 		Flows:        expectedFlows,
@@ -118,11 +120,24 @@ func (suite *FlowToolsTestSuite) TestListFlows_WithFilter() {
 	mockService.AssertExpectations(suite.T())
 }
 
+// include_all lists the flows of projects too.
+func (suite *FlowToolsTestSuite) TestListFlows_IncludeAll() {
+	mockService := NewFlowMgtServiceInterfaceMock(suite.T())
+	tools := &flowTools{flowService: mockService}
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), true).
+		Return(&FlowListResponse{TotalResults: 1, Flows: []BasicFlowDefinition{{ID: "flow1"}}}, nil)
+
+	_, output, err := tools.listFlows(context.Background(), &mcp.CallToolRequest{}, listFlowsInput{IncludeAll: true})
+
+	suite.Require().NoError(err)
+	suite.Equal(1, output.TotalCount)
+}
+
 func (suite *FlowToolsTestSuite) TestListFlows_Error() {
 	mockService := NewFlowMgtServiceInterfaceMock(suite.T())
 	tools := &flowTools{flowService: mockService}
 
-	mockService.On("ListFlows", mock.Anything, 30, 0, providers.FlowType("")).
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), false).
 		Return(nil, &tidcommon.ServiceError{
 			ErrorDescription: tidcommon.I18nMessage{Key: "error.test.database_error", DefaultValue: "database error"},
 		})

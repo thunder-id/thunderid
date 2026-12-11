@@ -58,6 +58,16 @@ type ResourceExporter interface {
 	GetResourceRules() *ResourceRules
 }
 
+// ProjectScopedExporter is implemented by an exporter whose resources can belong to a project, so that an
+// export can be limited to the resources of one project.
+type ProjectScopedExporter interface {
+	// GetProjectResourceIDs returns the IDs of the resources that belong to the project.
+	GetProjectResourceIDs(ctx context.Context, projectID string) ([]string, *tidcommon.ServiceError)
+	// GetResourceProjectID returns the ID of the project a resource the exporter read belongs to, or ""
+	// when it belongs to no project.
+	GetResourceProjectID(resource interface{}) string
+}
+
 // PerResourceRuler is an optional interface that an exporter can implement to provide
 // resource-instance-specific parameterization rules. When implemented, the export service
 // will call GetResourceRulesForResource instead of GetResourceRules, allowing the exporter

@@ -1761,6 +1761,39 @@ func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitList
 	}
 }
 
+func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitListOutsideProjects() {
+	suite.expectDBClient()
+	suite.dbClientMock.
+		On("QueryContext", mock.Anything,
+			mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+				return q.ID == "OUQ-OU_MGT-28" && strings.Contains(q.Query, "PROJECT_ID IS NULL")
+			}), 2, 0, testDeploymentID).
+		Return([]map[string]interface{}{makeOUResultRow("root", "root", "Root", "", nil)}, nil).
+		Once()
+
+	ous, err := suite.store.GetOrganizationUnitListOutsideProjects(context.Background(), 2, 0, nil)
+
+	suite.Require().NoError(err)
+	suite.Require().Len(ous, 1)
+	suite.Equal("root", ous[0].ID)
+}
+
+func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitListCountOutsideProjects() {
+	suite.expectDBClient()
+	suite.dbClientMock.
+		On("QueryContext", mock.Anything,
+			mock.MatchedBy(func(q dbmodel.DBQuery) bool {
+				return q.ID == "OUQ-OU_MGT-27" && strings.Contains(q.Query, "PROJECT_ID IS NULL")
+			}), testDeploymentID).
+		Return([]map[string]interface{}{{"total": int64(4)}}, nil).
+		Once()
+
+	count, err := suite.store.GetOrganizationUnitListCountOutsideProjects(context.Background(), nil)
+
+	suite.Require().NoError(err)
+	suite.Equal(4, count)
+}
+
 func (suite *OrganizationUnitStoreTestSuite) TestOUStore_GetOrganizationUnitListCount() {
 	tests := []struct {
 		name    string
@@ -2448,14 +2481,29 @@ func TestBuildOUCountQueries(t *testing.T) {
 
 	cases := []countQueryCase{
 		{
-			name:           "root OU count",
-			buildFn:        buildRootOUCountQuery,
+			name: "root OU count",
+			buildFn: func(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interface{}, error) {
+				return buildRootOUCountQuery(g, false)
+			},
 			queryID:        "OUQ-OU_MGT-01",
 			noFilterClause: "PARENT_ID IS NULL AND DEPLOYMENT_ID = $1",
 			withFilter: &tidcommon.FilterGroup{Clauses: []tidcommon.FilterClause{
 				{Expr: tidcommon.FilterExpression{Attribute: "name", Operator: tidcommon.OperatorEq, Value: "Finance"}},
 			}},
 			wantClause: "LOWER(NAME) = LOWER($2)",
+			wantArgs:   []interface{}{"Finance"},
+		},
+		{
+			name: "root OU count outside projects",
+			buildFn: func(g *tidcommon.FilterGroup) (dbmodel.DBQuery, []interface{}, error) {
+				return buildRootOUCountQuery(g, true)
+			},
+			queryID:        "OUQ-OU_MGT-27",
+			noFilterClause: "PARENT_ID IS NULL AND DEPLOYMENT_ID = $1 AND PROJECT_ID IS NULL",
+			withFilter: &tidcommon.FilterGroup{Clauses: []tidcommon.FilterClause{
+				{Expr: tidcommon.FilterExpression{Attribute: "name", Operator: tidcommon.OperatorEq, Value: "Finance"}},
+			}},
+			wantClause: "PROJECT_ID IS NULL AND LOWER(NAME) = LOWER($2)",
 			wantArgs:   []interface{}{"Finance"},
 		},
 		{
@@ -2504,7 +2552,7 @@ func TestBuildOUCountQueries(t *testing.T) {
 
 func TestBuildRootOUListQuery(t *testing.T) {
 	t.Run("without filter", func(t *testing.T) {
-		q, args, err := buildRootOUListQuery(nil)
+		q, args, err := buildRootOUListQuery(nil, false)
 
 		require.NoError(t, err)
 		require.Equal(t, "OUQ-OU_MGT-02", q.ID)
@@ -2517,10 +2565,24 @@ func TestBuildRootOUListQuery(t *testing.T) {
 		f := &tidcommon.FilterGroup{Clauses: []tidcommon.FilterClause{
 			{Expr: tidcommon.FilterExpression{Attribute: "handle", Operator: tidcommon.OperatorEq, Value: "root"}},
 		}}
-		q, args, err := buildRootOUListQuery(f)
+		q, args, err := buildRootOUListQuery(f, false)
 
 		require.NoError(t, err)
 		require.Contains(t, q.Query, "LOWER(HANDLE) = LOWER($4)")
+		require.Equal(t, []interface{}{"root"}, args)
+	})
+
+	t.Run("outside projects", func(t *testing.T) {
+		f := &tidcommon.FilterGroup{Clauses: []tidcommon.FilterClause{
+			{Expr: tidcommon.FilterExpression{Attribute: "handle", Operator: tidcommon.OperatorEq, Value: "root"}},
+		}}
+		q, args, err := buildRootOUListQuery(f, true)
+
+		require.NoError(t, err)
+		require.Equal(t, "OUQ-OU_MGT-28", q.ID)
+		require.Contains(t, q.Query,
+			"PARENT_ID IS NULL AND DEPLOYMENT_ID = $3 AND PROJECT_ID IS NULL AND LOWER(HANDLE) = LOWER($4)")
+		require.Contains(t, q.Query, "ORDER BY NAME, OU_ID LIMIT $1 OFFSET $2")
 		require.Equal(t, []interface{}{"root"}, args)
 	})
 
@@ -2528,7 +2590,7 @@ func TestBuildRootOUListQuery(t *testing.T) {
 		f := &tidcommon.FilterGroup{Clauses: []tidcommon.FilterClause{
 			{Expr: tidcommon.FilterExpression{Attribute: "invalid", Operator: tidcommon.OperatorEq, Value: "x"}},
 		}}
-		_, _, err := buildRootOUListQuery(f)
+		_, _, err := buildRootOUListQuery(f, false)
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "is not filterable")

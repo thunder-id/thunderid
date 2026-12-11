@@ -29,14 +29,14 @@ import (
 func Initialize(
 	mux *http.ServeMux, ouService ou.OrganizationUnitServiceInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
-	projectValidator projectOUValidator,
+	projectValidator projectOUValidator, projectsRequired bool,
 ) (CredentialConfigurationServiceInterface, declarativeresource.ResourceExporter, error) {
 	store, fileStore, dbStore, err := initializeStore()
 	if err != nil {
 		return nil, nil, err
 	}
 	projectRequired := projectValidator != nil &&
-		projectscope.ProjectRequired(security.ResourceTypeVerifiableCredential)
+		projectsRequired && projectscope.RequiredInProject(security.ResourceTypeVerifiableCredential)
 	svc := newCredentialConfigurationService(store, ouService, authzService, projectValidator,
 		projectRequired)
 	setManagedStore(svc, managedresource.GetStore())

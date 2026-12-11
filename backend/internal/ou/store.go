@@ -29,6 +29,10 @@ type organizationUnitStoreInterface interface {
 	GetOrganizationUnitList(
 		ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
 	) ([]OrganizationUnitBasic, error)
+	GetOrganizationUnitListCountOutsideProjects(ctx context.Context, f *tidcommon.FilterGroup) (int, error)
+	GetOrganizationUnitListOutsideProjects(
+		ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
+	) ([]OrganizationUnitBasic, error)
 	GetOrganizationUnitListCountByProject(ctx context.Context, projectID string, f *tidcommon.FilterGroup) (int, error)
 	GetOrganizationUnitListByProject(
 		ctx context.Context, projectID string, limit, offset int, f *tidcommon.FilterGroup,
@@ -84,12 +88,28 @@ func (s *organizationUnitStore) scope(ctx context.Context) string {
 func (s *organizationUnitStore) GetOrganizationUnitListCount(
 	ctx context.Context, f *tidcommon.FilterGroup,
 ) (int, error) {
+	return s.countRootOUs(ctx, f, false)
+}
+
+// GetOrganizationUnitListCountOutsideProjects retrieves the total count of the root organization units that
+// belong to no project.
+func (s *organizationUnitStore) GetOrganizationUnitListCountOutsideProjects(
+	ctx context.Context, f *tidcommon.FilterGroup,
+) (int, error) {
+	return s.countRootOUs(ctx, f, true)
+}
+
+// countRootOUs counts the root organization units, only the ones that belong to no project when
+// outsideProjects is set.
+func (s *organizationUnitStore) countRootOUs(
+	ctx context.Context, f *tidcommon.FilterGroup, outsideProjects bool,
+) (int, error) {
 	dbClient, err := s.dbProvider.GetEntityDBClient()
 	if err != nil {
 		return 0, fmt.Errorf("failed to get database client: %w", err)
 	}
 
-	query, filterArgs, err := buildRootOUCountQuery(f)
+	query, filterArgs, err := buildRootOUCountQuery(f, outsideProjects)
 	if err != nil {
 		return 0, fmt.Errorf("failed to build count query: %w", err)
 	}
@@ -116,12 +136,28 @@ func (s *organizationUnitStore) GetOrganizationUnitListCount(
 func (s *organizationUnitStore) GetOrganizationUnitList(
 	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
 ) ([]OrganizationUnitBasic, error) {
+	return s.listRootOUs(ctx, limit, offset, f, false)
+}
+
+// GetOrganizationUnitListOutsideProjects retrieves the root organization units that belong to no project, with
+// pagination.
+func (s *organizationUnitStore) GetOrganizationUnitListOutsideProjects(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
+) ([]OrganizationUnitBasic, error) {
+	return s.listRootOUs(ctx, limit, offset, f, true)
+}
+
+// listRootOUs lists a page of the root organization units, only the ones that belong to no project when
+// outsideProjects is set.
+func (s *organizationUnitStore) listRootOUs(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, outsideProjects bool,
+) ([]OrganizationUnitBasic, error) {
 	dbClient, err := s.dbProvider.GetEntityDBClient()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get database client: %w", err)
 	}
 
-	query, filterArgs, err := buildRootOUListQuery(f)
+	query, filterArgs, err := buildRootOUListQuery(f, outsideProjects)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build list query: %w", err)
 	}

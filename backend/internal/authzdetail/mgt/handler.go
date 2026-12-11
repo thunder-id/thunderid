@@ -50,7 +50,13 @@ func (h *authorizationDetailHandler) HandleTypeListRequest(w http.ResponseWriter
 		page, svcErr = h.service.ListAuthorizationDetailTypesByProject(ctx, projectID, limit, offset)
 		extraQuery = "&" + projectIDQueryParam + "=" + url.QueryEscape(projectID)
 	} else {
-		page, svcErr = h.service.ListAuthorizationDetailTypes(ctx, limit, offset)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		page, svcErr = h.service.ListOrganizationAuthorizationDetailTypes(ctx, limit, offset, includeAll)
+		extraQuery = sysutils.IncludeAllQueryParam(includeAll)
 	}
 	if svcErr != nil {
 		handleError(ctx, w, svcErr)

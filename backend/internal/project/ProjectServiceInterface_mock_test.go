@@ -8,6 +8,7 @@ import (
 	"context"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -48,8 +49,8 @@ func (_m *ProjectServiceInterfaceMock) EXPECT() *ProjectServiceInterfaceMock_Exp
 }
 
 // AddResourceCheck provides a mock function for the type ProjectServiceInterfaceMock
-func (_mock *ProjectServiceInterfaceMock) AddResourceCheck(check ResourceCheck) {
-	_mock.Called(check)
+func (_mock *ProjectServiceInterfaceMock) AddResourceCheck(resourceType security.ResourceType, check ResourceCheck) {
+	_mock.Called(resourceType, check)
 	return
 }
 
@@ -59,19 +60,25 @@ type ProjectServiceInterfaceMock_AddResourceCheck_Call struct {
 }
 
 // AddResourceCheck is a helper method to define mock.On call
+//   - resourceType security.ResourceType
 //   - check ResourceCheck
-func (_e *ProjectServiceInterfaceMock_Expecter) AddResourceCheck(check any) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
-	return &ProjectServiceInterfaceMock_AddResourceCheck_Call{Call: _e.mock.On("AddResourceCheck", check)}
+func (_e *ProjectServiceInterfaceMock_Expecter) AddResourceCheck(resourceType any, check any) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
+	return &ProjectServiceInterfaceMock_AddResourceCheck_Call{Call: _e.mock.On("AddResourceCheck", resourceType, check)}
 }
 
-func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) Run(run func(check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
+func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) Run(run func(resourceType security.ResourceType, check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
 	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 ResourceCheck
+		var arg0 security.ResourceType
 		if args[0] != nil {
-			arg0 = args[0].(ResourceCheck)
+			arg0 = args[0].(security.ResourceType)
+		}
+		var arg1 ResourceCheck
+		if args[1] != nil {
+			arg1 = args[1].(ResourceCheck)
 		}
 		run(
 			arg0,
+			arg1,
 		)
 	})
 	return _c
@@ -82,7 +89,7 @@ func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) Return() *ProjectSe
 	return _c
 }
 
-func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) RunAndReturn(run func(check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
+func (_c *ProjectServiceInterfaceMock_AddResourceCheck_Call) RunAndReturn(run func(resourceType security.ResourceType, check ResourceCheck)) *ProjectServiceInterfaceMock_AddResourceCheck_Call {
 	_c.Run(run)
 	return _c
 }
@@ -422,8 +429,8 @@ func (_c *ProjectServiceInterfaceMock_GetProjectList_Call) RunAndReturn(run func
 }
 
 // ImportProject provides a mock function for the type ProjectServiceInterfaceMock
-func (_mock *ProjectServiceInterfaceMock) ImportProject(ctx context.Context, id string, handle string, displayName string, description string, upsert bool) (bool, *common.ServiceError) {
-	ret := _mock.Called(ctx, id, handle, displayName, description, upsert)
+func (_mock *ProjectServiceInterfaceMock) ImportProject(ctx context.Context, id string, handle string, displayName string, description string, managedTypes []string, upsert bool) (bool, *common.ServiceError) {
+	ret := _mock.Called(ctx, id, handle, displayName, description, managedTypes, upsert)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ImportProject")
@@ -431,16 +438,16 @@ func (_mock *ProjectServiceInterfaceMock) ImportProject(ctx context.Context, id 
 
 	var r0 bool
 	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, bool) (bool, *common.ServiceError)); ok {
-		return returnFunc(ctx, id, handle, displayName, description, upsert)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, []string, bool) (bool, *common.ServiceError)); ok {
+		return returnFunc(ctx, id, handle, displayName, description, managedTypes, upsert)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, bool) bool); ok {
-		r0 = returnFunc(ctx, id, handle, displayName, description, upsert)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string, []string, bool) bool); ok {
+		r0 = returnFunc(ctx, id, handle, displayName, description, managedTypes, upsert)
 	} else {
 		r0 = ret.Get(0).(bool)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string, bool) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, id, handle, displayName, description, upsert)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string, []string, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, id, handle, displayName, description, managedTypes, upsert)
 	} else {
 		if ret.Get(1) != nil {
 			r1 = ret.Get(1).(*common.ServiceError)
@@ -460,12 +467,13 @@ type ProjectServiceInterfaceMock_ImportProject_Call struct {
 //   - handle string
 //   - displayName string
 //   - description string
+//   - managedTypes []string
 //   - upsert bool
-func (_e *ProjectServiceInterfaceMock_Expecter) ImportProject(ctx any, id any, handle any, displayName any, description any, upsert any) *ProjectServiceInterfaceMock_ImportProject_Call {
-	return &ProjectServiceInterfaceMock_ImportProject_Call{Call: _e.mock.On("ImportProject", ctx, id, handle, displayName, description, upsert)}
+func (_e *ProjectServiceInterfaceMock_Expecter) ImportProject(ctx any, id any, handle any, displayName any, description any, managedTypes any, upsert any) *ProjectServiceInterfaceMock_ImportProject_Call {
+	return &ProjectServiceInterfaceMock_ImportProject_Call{Call: _e.mock.On("ImportProject", ctx, id, handle, displayName, description, managedTypes, upsert)}
 }
 
-func (_c *ProjectServiceInterfaceMock_ImportProject_Call) Run(run func(ctx context.Context, id string, handle string, displayName string, description string, upsert bool)) *ProjectServiceInterfaceMock_ImportProject_Call {
+func (_c *ProjectServiceInterfaceMock_ImportProject_Call) Run(run func(ctx context.Context, id string, handle string, displayName string, description string, managedTypes []string, upsert bool)) *ProjectServiceInterfaceMock_ImportProject_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -487,9 +495,13 @@ func (_c *ProjectServiceInterfaceMock_ImportProject_Call) Run(run func(ctx conte
 		if args[4] != nil {
 			arg4 = args[4].(string)
 		}
-		var arg5 bool
+		var arg5 []string
 		if args[5] != nil {
-			arg5 = args[5].(bool)
+			arg5 = args[5].([]string)
+		}
+		var arg6 bool
+		if args[6] != nil {
+			arg6 = args[6].(bool)
 		}
 		run(
 			arg0,
@@ -498,6 +510,7 @@ func (_c *ProjectServiceInterfaceMock_ImportProject_Call) Run(run func(ctx conte
 			arg3,
 			arg4,
 			arg5,
+			arg6,
 		)
 	})
 	return _c
@@ -508,7 +521,7 @@ func (_c *ProjectServiceInterfaceMock_ImportProject_Call) Return(b bool, service
 	return _c
 }
 
-func (_c *ProjectServiceInterfaceMock_ImportProject_Call) RunAndReturn(run func(ctx context.Context, id string, handle string, displayName string, description string, upsert bool) (bool, *common.ServiceError)) *ProjectServiceInterfaceMock_ImportProject_Call {
+func (_c *ProjectServiceInterfaceMock_ImportProject_Call) RunAndReturn(run func(ctx context.Context, id string, handle string, displayName string, description string, managedTypes []string, upsert bool) (bool, *common.ServiceError)) *ProjectServiceInterfaceMock_ImportProject_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -722,16 +735,16 @@ func (_c *ProjectServiceInterfaceMock_UpdateProject_Call) RunAndReturn(run func(
 }
 
 // ValidateProjectOU provides a mock function for the type ProjectServiceInterfaceMock
-func (_mock *ProjectServiceInterfaceMock) ValidateProjectOU(ctx context.Context, projectID string, ouID string) *common.ServiceError {
-	ret := _mock.Called(ctx, projectID, ouID)
+func (_mock *ProjectServiceInterfaceMock) ValidateProjectOU(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType) *common.ServiceError {
+	ret := _mock.Called(ctx, projectID, ouID, resourceType)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ValidateProjectOU")
 	}
 
 	var r0 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *common.ServiceError); ok {
-		r0 = returnFunc(ctx, projectID, ouID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, security.ResourceType) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, projectID, ouID, resourceType)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*common.ServiceError)
@@ -749,11 +762,12 @@ type ProjectServiceInterfaceMock_ValidateProjectOU_Call struct {
 //   - ctx context.Context
 //   - projectID string
 //   - ouID string
-func (_e *ProjectServiceInterfaceMock_Expecter) ValidateProjectOU(ctx any, projectID any, ouID any) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
-	return &ProjectServiceInterfaceMock_ValidateProjectOU_Call{Call: _e.mock.On("ValidateProjectOU", ctx, projectID, ouID)}
+//   - resourceType security.ResourceType
+func (_e *ProjectServiceInterfaceMock_Expecter) ValidateProjectOU(ctx any, projectID any, ouID any, resourceType any) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
+	return &ProjectServiceInterfaceMock_ValidateProjectOU_Call{Call: _e.mock.On("ValidateProjectOU", ctx, projectID, ouID, resourceType)}
 }
 
-func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Run(run func(ctx context.Context, projectID string, ouID string)) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
+func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Run(run func(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType)) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -767,10 +781,15 @@ func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Run(run func(ctx c
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
+		var arg3 security.ResourceType
+		if args[3] != nil {
+			arg3 = args[3].(security.ResourceType)
+		}
 		run(
 			arg0,
 			arg1,
 			arg2,
+			arg3,
 		)
 	})
 	return _c
@@ -781,7 +800,72 @@ func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) Return(serviceErro
 	return _c
 }
 
-func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) RunAndReturn(run func(ctx context.Context, projectID string, ouID string) *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
+func (_c *ProjectServiceInterfaceMock_ValidateProjectOU_Call) RunAndReturn(run func(ctx context.Context, projectID string, ouID string, resourceType security.ResourceType) *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectOU_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ValidateProjectType provides a mock function for the type ProjectServiceInterfaceMock
+func (_mock *ProjectServiceInterfaceMock) ValidateProjectType(ctx context.Context, projectID string, resourceType security.ResourceType) *common.ServiceError {
+	ret := _mock.Called(ctx, projectID, resourceType)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ValidateProjectType")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, security.ResourceType) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, projectID, resourceType)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// ProjectServiceInterfaceMock_ValidateProjectType_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateProjectType'
+type ProjectServiceInterfaceMock_ValidateProjectType_Call struct {
+	*mock.Call
+}
+
+// ValidateProjectType is a helper method to define mock.On call
+//   - ctx context.Context
+//   - projectID string
+//   - resourceType security.ResourceType
+func (_e *ProjectServiceInterfaceMock_Expecter) ValidateProjectType(ctx any, projectID any, resourceType any) *ProjectServiceInterfaceMock_ValidateProjectType_Call {
+	return &ProjectServiceInterfaceMock_ValidateProjectType_Call{Call: _e.mock.On("ValidateProjectType", ctx, projectID, resourceType)}
+}
+
+func (_c *ProjectServiceInterfaceMock_ValidateProjectType_Call) Run(run func(ctx context.Context, projectID string, resourceType security.ResourceType)) *ProjectServiceInterfaceMock_ValidateProjectType_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 security.ResourceType
+		if args[2] != nil {
+			arg2 = args[2].(security.ResourceType)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ProjectServiceInterfaceMock_ValidateProjectType_Call) Return(serviceError *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectType_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *ProjectServiceInterfaceMock_ValidateProjectType_Call) RunAndReturn(run func(ctx context.Context, projectID string, resourceType security.ResourceType) *common.ServiceError) *ProjectServiceInterfaceMock_ValidateProjectType_Call {
 	_c.Call.Return(run)
 	return _c
 }

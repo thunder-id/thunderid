@@ -45,12 +45,37 @@ func (e *layoutExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all layout IDs from the database store.
 // In composite mode, this excludes declarative (YAML-based) layouts.
 func (e *layoutExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return layoutIDs(func(limit, offset int) (*LayoutList, *tidcommon.ServiceError) {
+		return e.service.GetLayoutList(ctx, limit, offset)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's layouts, read as GetAllResourceIDs reads them.
+func (e *layoutExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return layoutIDs(func(limit, offset int) (*LayoutList, *tidcommon.ServiceError) {
+		return e.service.GetLayoutListByProject(ctx, projectID, limit, offset)
+	})
+}
+
+// GetResourceProjectID returns the project an exported layout belongs to.
+func (e *layoutExporter) GetResourceProjectID(resource interface{}) string {
+	if layout, ok := resource.(*Layout); ok {
+		return layout.ProjectID
+	}
+	return ""
+}
+
+// layoutIDs pages through a layout list and returns the IDs of its layouts.
+func layoutIDs(
+	list func(limit, offset int) (*LayoutList, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	const pageSize = 100
 	var allIDs []string
 	offset := 0
 
 	for {
-		layoutList, err := e.service.GetLayoutList(ctx, pageSize, offset)
+		layoutList, err := list(pageSize, offset)
 		if err != nil {
 			return nil, err
 		}

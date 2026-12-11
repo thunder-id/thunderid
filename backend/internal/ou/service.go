@@ -23,6 +23,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -47,6 +48,11 @@ const (
 type OrganizationUnitServiceInterface interface {
 	GetOrganizationUnitList(
 		ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
+	) (*OrganizationUnitListResponse, *tidcommon.ServiceError)
+	// GetOrganizationOUList lists the root organization units for the organization view. Where projects are optional it
+	// leaves out the organization units of a project unless includeAll is set.
+	GetOrganizationOUList(
+		ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, includeAll bool,
 	) (*OrganizationUnitListResponse, *tidcommon.ServiceError)
 	// GetOrganizationUnitListByProject lists the top organization units of a project: those whose parent is not
 	// in the project. The others are listed under their parent. A project that does not exist has none.
@@ -153,9 +159,11 @@ type organizationUnitService struct {
 	managed managedresource.StoreInterface
 }
 
-// projectChecker reports whether the project an organization unit names exists.
+// projectChecker reads the projects organization units name.
 type projectChecker interface {
 	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+	ValidateProjectType(ctx context.Context, projectID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 func (ous *organizationUnitService) SetOUUserResolver(resolver OUUserResolver) {
@@ -252,6 +260,25 @@ func (ous *organizationUnitService) GetOrganizationUnitList(
 ) (
 	*OrganizationUnitListResponse, *tidcommon.ServiceError,
 ) {
+	return ous.listOrganizationUnits(ctx, limit, offset, f, false, "")
+}
+
+// GetOrganizationOUList retrieves the root organization units for the organization view. Where projects are optional,
+// the listing leaves out the organization units of a project unless includeAll is set. The system organization unit
+// belongs to no project, so it stays listed. A caller limited to some organization units still lists those units,
+// project ones included.
+func (ous *organizationUnitService) GetOrganizationOUList(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, includeAll bool,
+) (*OrganizationUnitListResponse, *tidcommon.ServiceError) {
+	excludeProjects := !includeAll && ous.projectChecker != nil && !ous.projectRequired
+	return ous.listOrganizationUnits(ctx, limit, offset, f, excludeProjects, utils.IncludeAllQueryParam(includeAll))
+}
+
+// listOrganizationUnits lists organization units, leaving the organization units of a project out of the
+// unrestricted listing when excludeProjects is set. extraQuery is carried into the pagination links.
+func (ous *organizationUnitService) listOrganizationUnits(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, excludeProjects bool, extraQuery string,
+) (*OrganizationUnitListResponse, *tidcommon.ServiceError) {
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
@@ -274,7 +301,7 @@ func (ous *organizationUnitService) GetOrganizationUnitList(
 	var list *OrganizationUnitListResponse
 	if accessible.AllAllowed {
 		// Unfiltered path: the caller can see all organization units.
-		list, svcErr = ous.listAllOrganizationUnits(ctx, limit, offset, f)
+		list, svcErr = ous.listAllOrganizationUnits(ctx, limit, offset, f, excludeProjects, extraQuery)
 	} else {
 		// Filtered path: the caller has a restricted set of accessible organization units.
 		list, svcErr = ous.listAccessibleOrganizationUnits(ctx, accessible.IDs, "", limit, offset, f)
@@ -614,12 +641,19 @@ func (ous *organizationUnitService) ProjectHasOrganizationUnits(
 	return count > 0, nil
 }
 
-// listAllOrganizationUnits retrieves organization units without authorization filtering.
+// listAllOrganizationUnits retrieves organization units without authorization filtering, leaving out the
+// organization units of a project when excludeProjects is set.
 func (ous *organizationUnitService) listAllOrganizationUnits(
-	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, excludeProjects bool, extraQuery string,
 ) (*OrganizationUnitListResponse, *tidcommon.ServiceError) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentNameService))
-	totalCount, err := ous.ouStore.GetOrganizationUnitListCount(ctx, f)
+	var totalCount int
+	var err error
+	if excludeProjects {
+		totalCount, err = ous.ouStore.GetOrganizationUnitListCountOutsideProjects(ctx, f)
+	} else {
+		totalCount, err = ous.ouStore.GetOrganizationUnitListCount(ctx, f)
+	}
 	if err != nil {
 		if errors.Is(err, ErrResultLimitExceededInCompositeMode) {
 			return nil, &ErrorResultLimitExceeded
@@ -628,7 +662,12 @@ func (ous *organizationUnitService) listAllOrganizationUnits(
 		return nil, &tidcommon.InternalServerError
 	}
 
-	ouList, err := ous.ouStore.GetOrganizationUnitList(ctx, limit, offset, f)
+	var ouList []OrganizationUnitBasic
+	if excludeProjects {
+		ouList, err = ous.ouStore.GetOrganizationUnitListOutsideProjects(ctx, limit, offset, f)
+	} else {
+		ouList, err = ous.ouStore.GetOrganizationUnitList(ctx, limit, offset, f)
+	}
 	if err != nil {
 		// Check if it's a limit exceeded error
 		if errors.Is(err, ErrResultLimitExceededInCompositeMode) {
@@ -643,7 +682,7 @@ func (ous *organizationUnitService) listAllOrganizationUnits(
 		OrganizationUnits: ouList,
 		StartIndex:        offset + 1,
 		Count:             len(ouList),
-		Links:             utils.BuildPaginationLinks("/organization-units", limit, offset, totalCount, ""),
+		Links:             utils.BuildPaginationLinks("/organization-units", limit, offset, totalCount, extraQuery),
 	}, nil
 }
 
@@ -2225,7 +2264,8 @@ func (ous *organizationUnitService) ensureNoResourcesInSubtree(
 	return nil
 }
 
-// validateOUProject checks that the project an organization unit names exists and holds the unit's parent. The
+// validateOUProject checks that the project an organization unit names exists, manages organization units, and
+// holds the unit's parent. The
 // system organization unit belongs to no project and every project shares it, so it may be the parent of a unit
 // in any project.
 //
@@ -2243,13 +2283,16 @@ func (ous *organizationUnitService) validateOUProject(
 	}
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentNameService))
 	if projectID != "" {
-		exists, svcErr := ous.projectChecker.ProjectExists(ctx, projectID)
-		if svcErr != nil {
+		svcErr := ous.projectChecker.ValidateProjectType(ctx, projectID, security.ResourceTypeOU)
+		switch {
+		case svcErr == nil:
+		case svcErr.Code == projectscope.ProjectNotFoundErrorCode:
+			return &ErrorInvalidProject
+		case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+			return svcErr
+		default:
 			logger.Error(ctx, "Failed to check the project of an organization unit", log.String("code", svcErr.Code))
 			return &tidcommon.InternalServerError
-		}
-		if !exists {
-			return &ErrorInvalidProject
 		}
 	}
 	if parent == nil {

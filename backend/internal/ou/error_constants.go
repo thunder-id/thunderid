@@ -289,6 +289,20 @@ var (
 				"parameter",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when an organization unit listing carries an includeAll value
+	// that is not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "OU-1029",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.ouservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )
 
 // Error variables

@@ -125,7 +125,7 @@ func (suite *InitTestSuite) TestInitialize() {
 		suite.mockNotificationService, suite.mockEntityTypeService)
 
 	// Execute
-	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 
 	// Assert
 	suite.Require().NoError(err)
@@ -140,7 +140,7 @@ func (suite *InitTestSuite) TestInitialize_ServiceCreation() {
 		suite.mockNotificationService, suite.mockEntityTypeService)
 
 	// Execute
-	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 
 	// Assert
 	suite.Require().NoError(err)
@@ -156,7 +156,7 @@ func (suite *InitTestSuite) TestRegisterRoutes() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	// Execute
@@ -171,7 +171,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_JSONEndpoint() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -194,7 +194,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_OptionsEndpoint() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -218,7 +218,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_CORSHeaders() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -245,7 +245,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_InvalidMethod() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -266,7 +266,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_UnregisteredPath() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -297,7 +297,7 @@ func (suite *InitTestSuite) TestRegisterRoutes_PreflightRequest() {
 	exporters := createTestExporters(suite.mockAppService, suite.mockIDPService,
 		suite.mockNotificationService, suite.mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	registerRoutes(mux, exportHandler)
@@ -333,7 +333,7 @@ func BenchmarkInitialize(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		exporters := createTestExporters(mockAppService, mockIDPService, mockNotificationService, mockEntityTypeService)
 		mux := http.NewServeMux()
-		_, _ = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+		_, _ = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 	}
 }
 
@@ -345,7 +345,7 @@ func BenchmarkRegisterRoutes(b *testing.B) {
 	mockEntityTypeService := entitytypemock.NewEntityTypeServiceInterfaceMock(b)
 	exporters := createTestExporters(mockAppService, mockIDPService, mockNotificationService, mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 
 	b.ResetTimer()
@@ -380,7 +380,7 @@ func TestInitialize_Standalone(t *testing.T) {
 	mux := http.NewServeMux()
 
 	// Execute
-	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+	service, err := Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 
 	// Assert
 	require.NoError(t, err)
@@ -409,7 +409,7 @@ func TestRegisterRoutes_Standalone(t *testing.T) {
 	mockEntityTypeService := entitytypemock.NewEntityTypeServiceInterfaceMock(t)
 	exporters := createTestExporters(mockAppService, mockIDPService, mockNotificationService, mockEntityTypeService)
 	mockService := newExportService(exporters, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{})
+		discardingBus{}, nil)
 	exportHandler := newExportHandler(mockService)
 	mux := http.NewServeMux()
 
@@ -440,7 +440,7 @@ func TestRouteHandling_Standalone(t *testing.T) {
 	mockEntityTypeService := entitytypemock.NewEntityTypeServiceInterfaceMock(t)
 	exporters := createTestExporters(mockAppService, mockIDPService, mockNotificationService, mockEntityTypeService)
 	mux := http.NewServeMux()
-	_, err = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+	_, err = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 	require.NoError(t, err)
 
 	// Test that all routes are registered
@@ -498,7 +498,7 @@ func TestCORSConfiguration_Standalone(t *testing.T) {
 	mockEntityTypeService := entitytypemock.NewEntityTypeServiceInterfaceMock(t)
 	exporters := createTestExporters(mockAppService, mockIDPService, mockNotificationService, mockEntityTypeService)
 	mux := http.NewServeMux()
-	_, err = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{})
+	_, err = Initialize(mux, exporters, TemplatePlaceholders, discardingBus{}, nil)
 	require.NoError(t, err)
 
 	// Test CORS on actual request with Origin header
@@ -533,7 +533,7 @@ func TestInitializeTellsExportersTheStyle(t *testing.T) {
 		told := !want
 		_, err := Initialize(http.NewServeMux(), []declarativeresource.ResourceExporter{
 			styleRecordingExporter{references: &told},
-		}, style, discardingBus{})
+		}, style, discardingBus{}, nil)
 		require.NoError(t, err)
 		assert.Equal(t, want, told)
 	}

@@ -74,4 +74,18 @@ var (
 		ID:    "THQ-THEME_MGT-11",
 		Query: `SELECT COUNT(*) as total FROM "THEME" WHERE PROJECT_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+
+	// queryGetThemeListOutsideProjects retrieves a page of the themes that belong to no project.
+	queryGetThemeListOutsideProjects = dbmodel.DBQuery{
+		ID: "THQ-THEME_MGT-12",
+		Query: `SELECT ID, HANDLE, DISPLAY_NAME, DESCRIPTION, PROJECT_ID, THEME, CREATED_AT, UPDATED_AT ` +
+			`FROM "THEME" WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $3 ORDER BY CREATED_AT DESC ` +
+			`LIMIT $1 OFFSET $2`,
+	}
+
+	// queryGetThemeListCountOutsideProjects retrieves the number of themes that belong to no project.
+	queryGetThemeListCountOutsideProjects = dbmodel.DBQuery{
+		ID:    "THQ-THEME_MGT-13",
+		Query: `SELECT COUNT(*) as total FROM "THEME" WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $1`,
+	}
 )

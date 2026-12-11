@@ -256,6 +256,72 @@ func (_c *notificationTemplateStoreInterfaceMock_CountTemplatesByProject_Call) R
 	return _c
 }
 
+// CountTemplatesOutsideProjects provides a mock function for the type notificationTemplateStoreInterfaceMock
+func (_mock *notificationTemplateStoreInterfaceMock) CountTemplatesOutsideProjects(ctx context.Context, channel ChannelType) (int, error) {
+	ret := _mock.Called(ctx, channel)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountTemplatesOutsideProjects")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType) (int, error)); ok {
+		return returnFunc(ctx, channel)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType) int); ok {
+		r0 = returnFunc(ctx, channel)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ChannelType) error); ok {
+		r1 = returnFunc(ctx, channel)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountTemplatesOutsideProjects'
+type notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// CountTemplatesOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - channel ChannelType
+func (_e *notificationTemplateStoreInterfaceMock_Expecter) CountTemplatesOutsideProjects(ctx any, channel any) *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call {
+	return &notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call{Call: _e.mock.On("CountTemplatesOutsideProjects", ctx, channel)}
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call) Run(run func(ctx context.Context, channel ChannelType)) *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ChannelType
+		if args[1] != nil {
+			arg1 = args[1].(ChannelType)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call) Return(n int, err error) *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, channel ChannelType) (int, error)) *notificationTemplateStoreInterfaceMock_CountTemplatesOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateTemplate provides a mock function for the type notificationTemplateStoreInterfaceMock
 func (_mock *notificationTemplateStoreInterfaceMock) CreateTemplate(ctx context.Context, template templateDAO) error {
 	ret := _mock.Called(ctx, template)
@@ -840,6 +906,86 @@ func (_c *notificationTemplateStoreInterfaceMock_ListTemplatesByProject_Call) Re
 }
 
 func (_c *notificationTemplateStoreInterfaceMock_ListTemplatesByProject_Call) RunAndReturn(run func(ctx context.Context, channel ChannelType, projectID string, limit int, offset int) ([]templateDAO, error)) *notificationTemplateStoreInterfaceMock_ListTemplatesByProject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListTemplatesOutsideProjects provides a mock function for the type notificationTemplateStoreInterfaceMock
+func (_mock *notificationTemplateStoreInterfaceMock) ListTemplatesOutsideProjects(ctx context.Context, channel ChannelType, limit int, offset int) ([]templateDAO, error) {
+	ret := _mock.Called(ctx, channel, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTemplatesOutsideProjects")
+	}
+
+	var r0 []templateDAO
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType, int, int) ([]templateDAO, error)); ok {
+		return returnFunc(ctx, channel, limit, offset)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, ChannelType, int, int) []templateDAO); ok {
+		r0 = returnFunc(ctx, channel, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]templateDAO)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, ChannelType, int, int) error); ok {
+		r1 = returnFunc(ctx, channel, limit, offset)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTemplatesOutsideProjects'
+type notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// ListTemplatesOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - channel ChannelType
+//   - limit int
+//   - offset int
+func (_e *notificationTemplateStoreInterfaceMock_Expecter) ListTemplatesOutsideProjects(ctx any, channel any, limit any, offset any) *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call {
+	return &notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call{Call: _e.mock.On("ListTemplatesOutsideProjects", ctx, channel, limit, offset)}
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call) Run(run func(ctx context.Context, channel ChannelType, limit int, offset int)) *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 ChannelType
+		if args[1] != nil {
+			arg1 = args[1].(ChannelType)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 int
+		if args[3] != nil {
+			arg3 = args[3].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call) Return(templateDAOMoqParams []templateDAO, err error) *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call {
+	_c.Call.Return(templateDAOMoqParams, err)
+	return _c
+}
+
+func (_c *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, channel ChannelType, limit int, offset int) ([]templateDAO, error)) *notificationTemplateStoreInterfaceMock_ListTemplatesOutsideProjects_Call {
 	_c.Call.Return(run)
 	return _c
 }

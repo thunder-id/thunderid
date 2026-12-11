@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
@@ -261,4 +263,84 @@ func (ts *ProjectAPITestSuite) TestExportedApplicationAndAgentKeepTheirProject()
 	var importedAgent projectAgent
 	ts.Require().Equal(http.StatusOK, ts.getJSON("/agents/"+agent.ID, &importedAgent))
 	ts.Equal(created.ID, importedAgent.ProjectID)
+}
+
+// An export limited to a project holds the project itself, without naming it, and its resources of every type.
+func (ts *ProjectAPITestSuite) TestProjectExportHoldsEveryType() {
+	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("every-export")))
+	inShop := ts.populateProject(shop.ID, "every-export")
+
+	all := []string{"*"}
+	body, err := json.Marshal(map[string]any{
+		"projectId": shop.ID, "applications": all, "agents": all, "flows": all,
+		"notificationTemplates": all, "themes": all, "layouts": all, "organizationUnits": all,
+		"authorizationDetailTypes": all, "credentialConfigurations": all, "presentationDefinitions": all,
+		"users": all, "groups": all, "roles": all, "resourceServers": all,
+	})
+	ts.Require().NoError(err)
+	status, resp := ts.do(http.MethodPost, "/export", string(body))
+	ts.Require().Equal(http.StatusOK, status, resp)
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	ts.Require().NoError(json.Unmarshal([]byte(resp), &exported))
+	projectDocument := ""
+	for _, document := range strings.Split(exported.Resources, "\n---\n") {
+		if strings.Contains(document, "resource_type: project\n") && strings.Contains(document, "id: "+shop.ID+"\n") {
+			projectDocument = document
+		}
+	}
+	ts.Require().NotEmpty(projectDocument, exported.Resources)
+	ts.Contains(projectDocument, "managedTypes:")
+	for resourceType, id := range inShop {
+		ts.Contains(exported.Resources, id, resourceType)
+	}
+}
+
+// bootstrapPlacementBundle declares the Default project itself, and layouts whose projectId is empty or null,
+// which the bootstrap places in that project.
+const bootstrapPlacementBundle = `resource_type: project
+id: ` + defaultProjectID + `
+handle: default
+displayName: Default
+description: Default project
+---
+resource_type: layout
+id: 019b0000-0000-7000-8000-0000000000e1
+handle: cp-bootstrap-placed-empty
+displayName: Bootstrap Placed Empty
+projectId: ""
+layout:
+  structure: centered
+---
+resource_type: layout
+id: 019b0000-0000-7000-8000-0000000000e2
+handle: cp-bootstrap-placed-null
+displayName: Bootstrap Placed Null
+projectId: ~
+layout:
+  structure: centered
+`
+
+// Where projects are required, the bootstrap keeps a Default project the bundle declares, and places a
+// project-level resource whose projectId is empty or null in it.
+func (ts *ProjectAPITestSuite) TestBootstrapPlacesResourcesInTheDefaultProject() {
+	bundle := filepath.Join(testutils.GetExtractedProductHome(), "bootstrap", "99-cp-placement-test.yaml")
+	ts.Require().NoError(os.WriteFile(bundle, []byte(bootstrapPlacementBundle), 0o600))
+	defer func() {
+		ts.Assert().NoError(os.Remove(bundle))
+		for _, id := range []string{"019b0000-0000-7000-8000-0000000000e1", "019b0000-0000-7000-8000-0000000000e2"} {
+			ts.do(http.MethodDelete, "/design/layouts/"+id, "")
+		}
+	}()
+
+	testutils.StopServer()
+	ts.Require().NoError(testutils.RunSetupScript(), "the bootstrap must place the bundle")
+	ts.Require().NoError(testutils.RestartServer(), "the Control Plane must start again after the bootstrap")
+
+	for _, id := range []string{"019b0000-0000-7000-8000-0000000000e1", "019b0000-0000-7000-8000-0000000000e2"} {
+		var layout projectLayout
+		ts.Require().Equal(http.StatusOK, ts.getJSON("/design/layouts/"+id, &layout), id)
+		ts.Equal(defaultProjectID, layout.ProjectID, id)
+	}
 }

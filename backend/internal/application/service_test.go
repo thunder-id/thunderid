@@ -801,7 +801,8 @@ func (suite *ServiceTestSuite) TestGetApplicationListByProject_InvalidFilter() {
 func (suite *ServiceTestSuite) projectValidatorReturning(svcErr *tidcommon.ServiceError) func() projectOUValidator {
 	return func() projectOUValidator {
 		resolver := newProjectOUValidatorMock(suite.T())
-		resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, mock.Anything).Return(svcErr).Once()
+		resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, mock.Anything,
+			security.ResourceTypeApplication).Return(svcErr).Once()
 		return resolver
 	}
 }
@@ -845,6 +846,127 @@ func (suite *ServiceTestSuite) TestGetApplicationList_InboundFetchError() {
 
 	assert.Nil(suite.T(), result)
 	assert.NotNil(suite.T(), svcErr)
+}
+
+// A deployment that serves projects leaves the applications of projects out of the organization view.
+func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_LeavesOutProjectApplications() {
+	service, mockStore := suite.setupTestService()
+	service.projectValidator = newProjectOUValidatorMock(suite.T())
+	resetEntityServiceMethod(service, "GetEntityListCountOutsideProjects").
+		On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryApp,
+			map[string]interface{}(nil)).
+		Return(1, nil).Once()
+	resetEntityServiceMethod(service, "GetEntityListOutsideProjects").
+		On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryApp,
+			serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
+		Return([]providers.Entity{{ID: "org-app", Category: providers.EntityCategoryApp}}, nil).Once()
+	mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+		{ID: "org-app"}, {ID: "project-app"},
+	}, nil)
+
+	result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, result.TotalResults)
+	suite.Require().Len(result.Applications, 1)
+	assert.Equal(suite.T(), "org-app", result.Applications[0].ID)
+}
+
+// includeAll lists every application, and a deployment that serves no projects lists every one either way.
+func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_ListsEveryApplication() {
+	for name, tc := range map[string]struct {
+		servesProjects bool
+		required       bool
+		includeAll     bool
+	}{
+		"includeAll":                        {servesProjects: true, includeAll: true},
+		"projects required":                 {servesProjects: true, required: true},
+		"no projects without includeAll":    {servesProjects: false, includeAll: false},
+		"no projects with includeAll given": {servesProjects: false, includeAll: true},
+	} {
+		suite.Run(name, func() {
+			service, mockStore := suite.setupTestService()
+			if tc.servesProjects {
+				service.projectValidator = newProjectOUValidatorMock(suite.T())
+			}
+			service.projectRequired = tc.required
+			resetEntityServiceMethod(service, "GetEntityListCount").
+				On("GetEntityListCount", mock.Anything, providers.EntityCategoryApp, map[string]interface{}(nil)).
+				Return(2, nil).Once()
+			resetEntityServiceMethod(service, "GetEntityList").
+				On("GetEntityList", mock.Anything, providers.EntityCategoryApp,
+					serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
+				Return([]providers.Entity{
+					{ID: "org-app", Category: providers.EntityCategoryApp},
+					{ID: "project-app", Category: providers.EntityCategoryApp, ProjectID: testProjectID},
+				}, nil).Once()
+			mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+				{ID: "org-app"}, {ID: "project-app"},
+			}, nil)
+
+			result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, tc.includeAll)
+
+			suite.Require().Nil(svcErr)
+			assert.Equal(suite.T(), 2, result.TotalResults)
+			assert.Len(suite.T(), result.Applications, 2)
+		})
+	}
+}
+
+// An organization unit filter lists what that unit holds, the applications of projects included.
+func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_FilteredByOU() {
+	service, mockStore := suite.setupTestService()
+	service.projectValidator = newProjectOUValidatorMock(suite.T())
+	resetEntityServiceMethod(service, "GetEntityPageInOU").
+		On("GetEntityPageInOU", mock.Anything, providers.EntityCategoryApp, "ou-1", entity.OUEntityScopeAll,
+			serverconst.MaxCompositeStoreRecords, 0, map[string]interface{}(nil)).
+		Return(&entity.OUEntityPage{
+			Owned: []providers.Entity{{ID: "project-app", Category: providers.EntityCategoryApp,
+				ProjectID: testProjectID}},
+			TotalResults: 1,
+		}, nil).Once()
+	mockStore.On("GetInboundClientList", mock.Anything).Return([]inboundmodel.InboundClient{
+		{ID: "project-app"},
+	}, nil)
+
+	result, svcErr := service.GetOrganizationApplicationList(context.Background(),
+		map[string]interface{}{"ouId": "ou-1"}, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, result.TotalResults)
+	suite.Require().Len(result.Applications, 1)
+	assert.Equal(suite.T(), "project-app", result.Applications[0].ID)
+}
+
+func (suite *ServiceTestSuite) TestGetOrganizationApplicationList_StoreErrors() {
+	suite.Run("count fails", func() {
+		service, _ := suite.setupTestService()
+		service.projectValidator = newProjectOUValidatorMock(suite.T())
+		resetEntityServiceMethod(service, "GetEntityListCountOutsideProjects").
+			On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+			Return(0, errors.New("db")).Once()
+
+		result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, false)
+
+		assert.Nil(suite.T(), result)
+		assert.Equal(suite.T(), &tidcommon.InternalServerError, svcErr)
+	})
+	suite.Run("list fails", func() {
+		service, _ := suite.setupTestService()
+		service.projectValidator = newProjectOUValidatorMock(suite.T())
+		resetEntityServiceMethod(service, "GetEntityListCountOutsideProjects").
+			On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryApp, mock.Anything).
+			Return(1, nil).Once()
+		resetEntityServiceMethod(service, "GetEntityListOutsideProjects").
+			On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryApp,
+				serverconst.MaxCompositeStoreRecords, 0, mock.Anything).
+			Return(nil, errors.New("db")).Once()
+
+		result, svcErr := service.GetOrganizationApplicationList(context.Background(), nil, false)
+
+		assert.Nil(suite.T(), result)
+		assert.Equal(suite.T(), &tidcommon.InternalServerError, svcErr)
+	})
 }
 
 func (suite *ServiceTestSuite) TestValidateApplication_NilApp() {
@@ -4297,7 +4419,8 @@ func (suite *ServiceTestSuite) TestValidateApplicationFields_ProjectResolved() {
 		suite.Run(name, func() {
 			service, _ := suite.setupTestService()
 			resolver := newProjectOUValidatorMock(suite.T())
-			resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, tc.ouID).Return(nil).Once()
+			resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, tc.ouID,
+				security.ResourceTypeApplication).Return(nil).Once()
 			service.projectValidator = resolver
 			service.ouService.(*oumock.OrganizationUnitServiceInterfaceMock).
 				On("GetOrganizationUnitByPath", mock.Anything, "child").
@@ -4396,9 +4519,8 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_KeepsOUWhenOmitt
 	defer config.ResetServerRuntime()
 
 	service, mockStore := suite.setupTestService()
-	resolver := newProjectOUValidatorMock(suite.T())
-	resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "child-ou").Return(nil)
-	service.projectValidator = resolver
+	// The application stays in its project and organization unit, so the project is not checked again.
+	service.projectValidator = newProjectOUValidatorMock(suite.T())
 
 	existingApp := &model.ApplicationProcessedDTO{
 		ID:        testServiceAppID,
@@ -4450,6 +4572,10 @@ func (suite *ServiceTestSuite) TestValidateApplicationFields_ProjectNotResolved(
 		"an organization unit outside the project": {
 			resolver: suite.projectValidatorReturning(&project.ErrorOUNotInProject),
 			expected: &ErrorOUNotInProject,
+		},
+		"a project that does not manage applications": {
+			resolver: suite.projectValidatorReturning(&project.ErrorTypeNotManaged),
+			expected: &project.ErrorTypeNotManaged,
 		},
 		"a lookup failure": {
 			resolver: suite.projectValidatorReturning(&tidcommon.InternalServerError),
@@ -5638,7 +5764,8 @@ func (suite *ServiceTestSuite) sharingTestService() (
 func (suite *ServiceTestSuite) TestUpdateApplication_SharedApplicationCannotChangeProject() {
 	service, sharingMock := suite.sharingTestService()
 	resolver := newProjectOUValidatorMock(suite.T())
-	resolver.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "owner-ou").Return(nil).Once()
+	resolver.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "owner-ou",
+		security.ResourceTypeApplication).Return(nil).Once()
 	service.projectValidator = resolver
 	sharingMock.EXPECT().ListPolicies(mock.Anything, ApplicationSharingType, testServiceAppID).
 		Return([]sharing.Policy{{ID: "p1"}}, nil).Once()
@@ -5651,8 +5778,8 @@ func (suite *ServiceTestSuite) TestUpdateApplication_SharedApplicationCannotChan
 	suite.Equal(ErrorSharedApplicationCannotMove.Code, svcErr.Code)
 }
 
-// An update that names no project keeps the application in its project, and the organization unit
-// must still belong to it.
+// An update that names no project keeps the application in its project. Moving it to another organization
+// unit checks that the unit belongs to the project.
 func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_KeepsItsProject() {
 	for name, tc := range map[string]struct {
 		resolveErr *tidcommon.ServiceError
@@ -5669,10 +5796,14 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_KeepsItsProject(
 				ID: testServiceAppID, Name: "Test App", OUID: "owner-ou", ProjectID: testProjectID,
 			})
 			resolver := newProjectOUValidatorMock(suite.T())
-			resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "owner-ou").
+			resolver.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "other-ou",
+				security.ResourceTypeApplication).
 				Return(tc.resolveErr).Once()
 			service.projectValidator = resolver
-			app := &model.ApplicationDTO{Name: "Test App", OUID: "owner-ou"}
+			authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(suite.T())
+			authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).Return(true, nil).Maybe()
+			service.authzService = authz
+			app := &model.ApplicationDTO{Name: "Test App", OUID: "other-ou"}
 
 			_, _, svcErr := service.validateApplicationForUpdate(context.Background(), testServiceAppID, app)
 
@@ -5680,6 +5811,26 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_KeepsItsProject(
 				suite.Equal(tc.expected, svcErr)
 				return
 			}
+			suite.Nil(svcErr)
+			suite.Equal(testProjectID, app.ProjectID)
+		})
+	}
+}
+
+// An update that keeps the application in its project and organization unit does not check the project
+// again, so a project that stopped managing applications still lets its applications change.
+func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_UnmovedSkipsTheProjectCheck() {
+	for name, requested := range map[string]string{"no project named": "", "the current project": testProjectID} {
+		suite.Run(name, func() {
+			service, store := suite.setupTestService()
+			mockLoadFullApplication(store, service, &model.ApplicationProcessedDTO{
+				ID: testServiceAppID, Name: "Test App", OUID: "owner-ou", ProjectID: testProjectID,
+			})
+			service.projectValidator = newProjectOUValidatorMock(suite.T())
+			app := &model.ApplicationDTO{Name: "Test App", OUID: "owner-ou", ProjectID: requested}
+
+			_, _, svcErr := service.validateApplicationForUpdate(context.Background(), testServiceAppID, app)
+
 			suite.Nil(svcErr)
 			suite.Equal(testProjectID, app.ProjectID)
 		})

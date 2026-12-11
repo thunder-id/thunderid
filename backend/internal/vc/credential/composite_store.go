@@ -74,6 +74,22 @@ func (c *compositeCredentialStore) ListCredentialConfigurationSummaries(
 	return mergeSummaries(dbSummaries, fileSummaries)
 }
 
+// ListCredentialConfigurationSummariesOutsideProjects retrieves minimal listing data for the credential
+// configurations that belong to no project from both stores and merges the results.
+func (c *compositeCredentialStore) ListCredentialConfigurationSummariesOutsideProjects(
+	ctx context.Context,
+) ([]CredentialConfigurationList, error) {
+	dbSummaries, err := c.dbStore.ListCredentialConfigurationSummariesOutsideProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	fileSummaries, err := c.fileStore.ListCredentialConfigurationSummariesOutsideProjects(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return mergeSummaries(dbSummaries, fileSummaries)
+}
+
 // ListCredentialConfigurationSummariesByOUID retrieves minimal listing data for the credential configurations an
 // organization unit owns from both stores and merges the results.
 func (c *compositeCredentialStore) ListCredentialConfigurationSummariesByOUID(

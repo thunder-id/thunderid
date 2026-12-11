@@ -19,6 +19,9 @@ import (
 	"github.com/stretchr/testify/suite"
 )
 
+// testSystemOU is the ID and handle of the system organization unit in the listing tests.
+const testSystemOU = "system"
+
 const (
 	testParentOUID = "parent-1"
 	testRootOUID   = "root-1"
@@ -782,9 +785,9 @@ func (s *FileBasedStoreTestSuite) TestProjectListing() {
 	ctx := context.Background()
 	other := "other-root"
 	shop := "shop-root"
-	system := "system"
+	system := testSystemOU
 	for _, ou := range []OrganizationUnit{
-		{ID: "system", Handle: "system", Name: "System"},
+		{ID: system, Handle: system, Name: "System"},
 		{ID: shop, Handle: "shop", Name: "Shop", ProjectID: "project-1"},
 		{ID: "shop-child", Handle: "child", Name: "Child", Parent: &shop, ProjectID: "project-1"},
 		{ID: "legacy", Handle: "legacy", Name: "Legacy", Parent: &system, ProjectID: "project-1"},
@@ -820,12 +823,48 @@ func (s *FileBasedStoreTestSuite) TestProjectListing() {
 	s.Zero(none)
 }
 
+// The organization-wide root listing leaves out the root organization units of a project.
+func (s *FileBasedStoreTestSuite) TestRootListingOutsideProjects() {
+	ctx := context.Background()
+	system := testSystemOU
+	for _, ou := range []OrganizationUnit{
+		{ID: system, Handle: system, Name: "System"},
+		{ID: "org-root", Handle: "org", Name: "Org"},
+		{ID: "shop-root", Handle: "shop", Name: "Shop", ProjectID: "project-1"},
+		{ID: "legacy", Handle: "legacy", Name: "Legacy", Parent: &system},
+	} {
+		s.Require().NoError(s.store.CreateOrganizationUnit(ctx, ou))
+	}
+
+	count, err := s.store.GetOrganizationUnitListCountOutsideProjects(ctx, nil)
+	s.Require().NoError(err)
+	s.Equal(2, count)
+
+	ous, err := s.store.GetOrganizationUnitListOutsideProjects(ctx, 10, 0, nil)
+	s.Require().NoError(err)
+	ids := make([]string, 0, len(ous))
+	for _, ou := range ous {
+		ids = append(ids, ou.ID)
+		s.True(ou.IsReadOnly)
+	}
+	s.ElementsMatch([]string{system, "org-root"}, ids)
+
+	filtered, err := s.store.GetOrganizationUnitListCountOutsideProjects(ctx,
+		singleFilterGroup("handle", tidcommon.OperatorEq, "org"))
+	s.Require().NoError(err)
+	s.Equal(1, filtered)
+
+	all, err := s.store.GetOrganizationUnitListCount(ctx, nil)
+	s.Require().NoError(err)
+	s.Equal(3, all)
+}
+
 // The children of a parent are counted and listed only when they belong to the given project.
 func (s *FileBasedStoreTestSuite) TestChildrenInProject() {
 	ctx := context.Background()
-	system := "system"
+	system := testSystemOU
 	for _, ou := range []OrganizationUnit{
-		{ID: system, Handle: "system", Name: "System"},
+		{ID: system, Handle: system, Name: "System"},
 		{ID: "a", Handle: "a", Name: "A", Parent: &system, ProjectID: "project-1"},
 		{ID: "b", Handle: "b", Name: "B", Parent: &system, ProjectID: "project-1"},
 		{ID: "other", Handle: "other", Name: "Other", Parent: &system, ProjectID: "project-2"},

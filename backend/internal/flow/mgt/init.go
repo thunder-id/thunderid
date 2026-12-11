@@ -26,6 +26,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 )
 
@@ -53,6 +55,7 @@ func Initialize(
 	sharingSvc sharing.SharingServiceInterface,
 	bus eventbus.EventBusInterface,
 	projectValidator projectOUValidator,
+	projectsRequired bool,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
 ) (FlowMgtServiceInterface, declarativeresource.ResourceExporter, error) {
 	if bus == nil {
@@ -85,6 +88,8 @@ func Initialize(
 		templateResolver, systemFlows, sharingSvc, idpProvider, bus, projectValidator, authzService,
 	)
 	service.managed = managedresource.GetStore()
+	service.projectRequired = projectValidator != nil && projectsRequired &&
+		projectscope.RequiredInProject(security.ResourceTypeFlow)
 	if err := service.loadDeclarativeSharing(); err != nil {
 		return nil, nil, err
 	}

@@ -412,6 +412,71 @@ func (s *NotificationTemplateStoreTestSuite) TestTemplatesByProject_Errors() {
 	})
 }
 
+func (s *NotificationTemplateStoreTestSuite) TestListTemplatesOutsideProjects() {
+	s.Contains(queryListTemplatesOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.mockDBProvider.On("GetConfigDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", mock.Anything, queryListTemplatesOutsideProjects, "email", 10, 0,
+		"test-deployment").
+		Return([]map[string]interface{}{
+			{"id": "a", "channel": "email", "handle": "a", "ou_id": "ou-1", "display_name": "A"},
+		}, nil)
+
+	list, err := s.store.ListTemplatesOutsideProjects(depCtx("test-deployment"), ChannelTypeEmail, 10, 0)
+	s.Require().NoError(err)
+	s.Require().Len(list, 1)
+	s.Require().Empty(list[0].ProjectID)
+}
+
+func (s *NotificationTemplateStoreTestSuite) TestCountTemplatesOutsideProjects() {
+	s.Contains(queryCountTemplatesOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.mockDBProvider.On("GetConfigDBClient").Return(s.mockDBClient, nil)
+	s.mockDBClient.On("QueryContext", mock.Anything, queryCountTemplatesOutsideProjects, "email",
+		"test-deployment").Return([]map[string]interface{}{{"total": int64(2)}}, nil)
+
+	count, err := s.store.CountTemplatesOutsideProjects(depCtx("test-deployment"), ChannelTypeEmail)
+	s.Require().NoError(err)
+	s.Require().Equal(2, count)
+}
+
+// TestTemplatesOutsideProjects_Errors covers the failures of the list and count outside projects: no database
+// client, a failing query, and an unreadable row.
+func (s *NotificationTemplateStoreTestSuite) TestTemplatesOutsideProjects_Errors() {
+	ctx := depCtx("test-deployment")
+	calls := map[string]func() error{
+		"list": func() error {
+			_, err := s.store.ListTemplatesOutsideProjects(ctx, ChannelTypeEmail, 10, 0)
+			return err
+		},
+		"count": func() error {
+			_, err := s.store.CountTemplatesOutsideProjects(ctx, ChannelTypeEmail)
+			return err
+		},
+	}
+	for name, call := range calls {
+		s.Run(name+"/DBClientError", func() {
+			s.SetupTest()
+			s.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("connection error"))
+			s.Require().Error(call())
+		})
+		s.Run(name+"/QueryError", func() {
+			s.SetupTest()
+			s.mockDBProvider.On("GetConfigDBClient").Return(s.mockDBClient, nil)
+			s.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything).Return(nil, errors.New("query failed")).Maybe()
+			s.mockDBClient.On("QueryContext", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				Return(nil, errors.New("query failed")).Maybe()
+			s.Require().Error(call())
+		})
+	}
+	s.Run("list/InvalidRow", func() {
+		s.SetupTest()
+		s.mockDBProvider.On("GetConfigDBClient").Return(s.mockDBClient, nil)
+		s.mockDBClient.On("QueryContext", mock.Anything, queryListTemplatesOutsideProjects, "email", 10, 0,
+			"test-deployment").Return([]map[string]interface{}{{"id": 1}}, nil)
+		s.Require().Error(calls["list"]())
+	})
+}
+
 func (s *NotificationTemplateStoreTestSuite) TestBuildTemplatesByOUIDsQueries() {
 	s.Contains(buildListTemplatesByOUIDsQuery(3).Query, "OU_ID IN ($5, $6, $7)")
 	s.Contains(buildCountTemplatesByOUIDsQuery(2).Query, "OU_ID IN ($3, $4)")

@@ -108,6 +108,44 @@ func (s *ConfigurationExporterTestSuite) TestGetAllResourceIDs_IsDeclarativeErro
 	s.Require().NotNil(err)
 }
 
+func (s *ConfigurationExporterTestSuite) TestGetProjectResourceIDs() {
+	m := newCredentialStoreInterfaceMock(s.T())
+	m.EXPECT().ListCredentialConfigurations(mock.Anything).Return([]CredentialConfigurationDTO{
+		{ID: "cfg-org"},
+		{ID: "cfg-project", ProjectID: "project-1"},
+		{ID: "cfg-declared", ProjectID: "project-1"},
+	}, nil)
+	m.EXPECT().IsCredentialConfigurationDeclarative(mock.Anything, "cfg-project").Return(false, nil)
+	m.EXPECT().IsCredentialConfigurationDeclarative(mock.Anything, "cfg-declared").Return(true, nil)
+	svc := newCredentialConfigurationService(m, nil, allowAllAuthz(s.T()), nil, false)
+	exporter := newConfigurationExporter(svc)
+
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(err)
+	s.Equal([]string{"cfg-project"}, ids)
+}
+
+func (s *ConfigurationExporterTestSuite) TestGetProjectResourceIDs_ListError() {
+	m := newCredentialStoreInterfaceMock(s.T())
+	m.EXPECT().ListCredentialConfigurations(mock.Anything).Return(nil, errors.New("boom"))
+	svc := newCredentialConfigurationService(m, nil, allowAllAuthz(s.T()), nil, false)
+	exporter := newConfigurationExporter(svc)
+
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+	s.Nil(ids)
+	s.Require().NotNil(err)
+	s.Equal(tidcommon.InternalServerError.Code, err.Code)
+}
+
+func (s *ConfigurationExporterTestSuite) TestGetResourceProjectID() {
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	s.Equal("project-1", exporter.GetResourceProjectID(&CredentialConfigurationDTO{ProjectID: "project-1"}))
+	s.Empty(exporter.GetResourceProjectID(&CredentialConfigurationDTO{}))
+	s.Empty(exporter.GetResourceProjectID("not a credential configuration"))
+}
+
 func (s *ConfigurationExporterTestSuite) TestGetResourceByID_Success() {
 	s.seed("cfg1", "handle-1", "urn:eudi:pid:1")
 

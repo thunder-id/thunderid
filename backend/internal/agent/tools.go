@@ -49,12 +49,13 @@ type agentTools struct {
 //
 //nolint:lll
 type listAgentsMCPInput struct {
-	Name      string `json:"name,omitempty" jsonschema:"Exact name of the agent. Can be combined with owner."`
-	Owner     string `json:"owner,omitempty" jsonschema:"User ID of the agent's owner, the person accountable for it. Can be combined with name."`
-	OUID      string `json:"ouId,omitempty" jsonschema:"ID of an organization unit, to list the agents it owns and then the ones shared into it. With projectId, only the project's agents that organization unit owns. Can't be combined with name or owner."`
-	ProjectID string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to list its agents. Can't be combined with name or owner."`
-	Limit     int    `json:"limit,omitempty" jsonschema:"Maximum number of agents to return, at most 100"`
-	Offset    int    `json:"offset,omitempty" jsonschema:"Number of agents to skip"`
+	Name       string `json:"name,omitempty" jsonschema:"Exact name of the agent. Can be combined with owner."`
+	Owner      string `json:"owner,omitempty" jsonschema:"User ID of the agent's owner, the person accountable for it. Can be combined with name."`
+	OUID       string `json:"ouId,omitempty" jsonschema:"ID of an organization unit, to list the agents it owns and then the ones shared into it. With projectId, only the project's agents that organization unit owns. Can't be combined with name or owner."`
+	ProjectID  string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to list its agents. Can't be combined with name or owner."`
+	IncludeAll bool   `json:"includeAll,omitempty" jsonschema:"Without filters, also list the agents of projects."`
+	Limit      int    `json:"limit,omitempty" jsonschema:"Maximum number of agents to return, at most 100"`
+	Offset     int    `json:"offset,omitempty" jsonschema:"Number of agents to skip"`
 }
 
 // getAgentMCPInput is the input of the get_agent tool.
@@ -254,7 +255,9 @@ func registerMCPTools(server *mcp.Server, tools *agentTools) {
 		Description: `Find agents by exact name, by owner (the user ID of the person accountable for an agent), ` +
 			`by organization unit, or by project. name and owner can be combined; ouId and projectId can't be ` +
 			`combined with either, and ouId with projectId lists the project's agents that unit owns. ` +
-			`Without filters, it lists every agent you can see. Returns each agent's ID, name, client ID, ` +
+			`Without filters, it lists every agent you can see, though a Control Plane where projects are ` +
+			`optional leaves out the agents of projects unless includeAll is set. Returns each agent's ID, ` +
+			`name, client ID, ` +
 			`owner, organization unit, project and status (ACTIVE, LOCKED, SUSPENDED or EXPIRED), 30 per page unless ` +
 			`limit says otherwise, and the total. Use get_agent for one agent's credential, the ways it ` +
 			`acts for users, and its groups, roles and permissions.`,
@@ -410,7 +413,8 @@ func (t *agentTools) listAgents(
 		filters[filter.AttributeOUID] = input.OUID
 		resp, svcErr = t.agentService.GetAgentList(ctx, input.Limit, input.Offset, filters, true)
 	default:
-		resp, svcErr = t.agentService.GetAgentList(ctx, input.Limit, input.Offset, filters, true)
+		resp, svcErr = t.agentService.GetOrganizationAgentList(ctx, input.Limit, input.Offset, filters, true,
+			input.IncludeAll)
 	}
 	if svcErr != nil {
 		return nil, nil, fmt.Errorf("failed to list agents: %s", svcErr.ErrorDescription)

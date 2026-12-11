@@ -13,6 +13,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 )
 
@@ -25,6 +27,7 @@ func Initialize(
 	mcpServer *mcp.Server,
 	bus eventbus.EventBusInterface,
 	projectChecker projectChecker,
+	projectsRequired bool,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
 ) (ThemeMgtServiceInterface, declarativeresource.ResourceExporter, error) {
 	if bus == nil {
@@ -40,6 +43,8 @@ func Initialize(
 	// Step 2: Create service with store
 	themeMgtService := newThemeMgtService(themeMgtStore, bus, projectChecker, authzService)
 	setManagedStore(themeMgtService, managedresource.GetStore())
+	setProjectRequired(themeMgtService, projectChecker != nil && projectsRequired &&
+		projectscope.RequiredInProject(security.ResourceTypeDesign))
 	themeMgtHandler := newThemeMgtHandler(themeMgtService)
 	registerRoutes(mux, themeMgtHandler)
 

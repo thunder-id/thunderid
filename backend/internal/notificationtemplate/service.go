@@ -45,6 +45,10 @@ const (
 type NotificationTemplateServiceInterface interface {
 	ListTemplates(ctx context.Context, channel ChannelType, limit, offset int) (
 		*TemplateListResponse, *tidcommon.ServiceError)
+	// ListOrganizationTemplates lists a page of the templates of a channel for the organization view. Where projects
+	// are optional it leaves out the templates of a project unless includeAll is set.
+	ListOrganizationTemplates(ctx context.Context, channel ChannelType, limit, offset int, includeAll bool) (
+		*TemplateListResponse, *tidcommon.ServiceError)
 	ListTemplatesByOUID(ctx context.Context, channel ChannelType, ouID string, limit, offset int) (
 		*TemplateListResponse, *tidcommon.ServiceError)
 	// ListTemplatesByProject lists a page of the templates of a channel in a project. A project that does not
@@ -87,7 +91,8 @@ type notificationTemplateService struct {
 
 // projectOUValidator checks that a resource scoped to a project is in an organization unit the project holds.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newNotificationTemplateService creates a new service with the given store, transactioner, OU service,
@@ -114,7 +119,15 @@ func newNotificationTemplateService(store notificationTemplateStoreInterface,
 // ListTemplates lists a page of the templates of a channel the caller may list.
 func (ts *notificationTemplateService) ListTemplates(ctx context.Context, channel ChannelType, limit, offset int) (
 	*TemplateListResponse, *tidcommon.ServiceError) {
-	return ts.listTemplates(ctx, channel, "", "", limit, offset)
+	return ts.listTemplates(ctx, channel, "", "", false, "", limit, offset)
+}
+
+// ListOrganizationTemplates lists a page of the templates of a channel for the organization view. Where projects are
+// optional, the organization-wide listing leaves out the templates of a project unless includeAll is set.
+func (ts *notificationTemplateService) ListOrganizationTemplates(ctx context.Context, channel ChannelType,
+	limit, offset int, includeAll bool) (*TemplateListResponse, *tidcommon.ServiceError) {
+	return ts.listTemplates(ctx, channel, "", "", !includeAll && ts.projectValidator != nil && !ts.projectRequired,
+		utils.IncludeAllQueryParam(includeAll), limit, offset)
 }
 
 // ListTemplatesByOUID lists a page of the templates of a channel an organization unit owns.
@@ -123,7 +136,7 @@ func (ts *notificationTemplateService) ListTemplatesByOUID(ctx context.Context, 
 	if ouID == "" {
 		return nil, &ErrorInvalidOU
 	}
-	return ts.listTemplates(ctx, channel, ouID, "", limit, offset)
+	return ts.listTemplates(ctx, channel, ouID, "", false, "", limit, offset)
 }
 
 // ListTemplatesByProject lists a page of the templates of a channel in a project. An empty project ID names
@@ -144,7 +157,7 @@ func (ts *notificationTemplateService) ListTemplatesByProject(ctx context.Contex
 				"&"+projectQueryParam+"="),
 		}, nil
 	}
-	return ts.listTemplates(ctx, channel, "", projectID, limit, offset)
+	return ts.listTemplates(ctx, channel, "", projectID, false, "", limit, offset)
 }
 
 // ProjectHasTemplates reports whether a template of any channel belongs to the project.
@@ -573,9 +586,11 @@ func (ts *notificationTemplateService) organizationUnitUsages(
 }
 
 // listTemplates lists a page of templates of a channel, only the ones an organization unit owns when
-// an organization unit is given, or only the ones in a project when a project is given.
+// an organization unit is given, or only the ones in a project when a project is given. The
+// organization-wide listing leaves out the templates of a project when excludeProjects is set. extraQuery
+// is carried into the pagination links.
 func (ts *notificationTemplateService) listTemplates(ctx context.Context, channel ChannelType, ouID, projectID string,
-	limit, offset int) (*TemplateListResponse, *tidcommon.ServiceError) {
+	excludeProjects bool, extraQuery string, limit, offset int) (*TemplateListResponse, *tidcommon.ServiceError) {
 	if svcErr := validateChannel(channel); svcErr != nil {
 		return nil, svcErr
 	}
@@ -583,14 +598,13 @@ func (ts *notificationTemplateService) listTemplates(ctx context.Context, channe
 		return nil, svcErr
 	}
 
-	extraQuery := ""
 	var ouIDs []string
 	all := false
 	if projectID != "" {
-		extraQuery = "&" + projectQueryParam + "=" + url.QueryEscape(projectID)
+		extraQuery += "&" + projectQueryParam + "=" + url.QueryEscape(projectID)
 	} else {
 		if ouID != "" {
-			extraQuery = utils.FilterQueryParam(map[string]any{filter.AttributeOUID: ouID})
+			extraQuery += utils.FilterQueryParam(map[string]any{filter.AttributeOUID: ouID})
 		}
 		var svcErr *tidcommon.ServiceError
 		ouIDs, all, svcErr = ts.resolveListOUs(ctx, ouID)
@@ -611,6 +625,8 @@ func (ts *notificationTemplateService) listTemplates(ctx context.Context, channe
 	switch {
 	case projectID != "":
 		total, err = ts.store.CountTemplatesByProject(ctx, channel, projectID)
+	case all && excludeProjects:
+		total, err = ts.store.CountTemplatesOutsideProjects(ctx, channel)
 	case all:
 		total, err = ts.store.CountTemplates(ctx, channel)
 	default:
@@ -628,6 +644,8 @@ func (ts *notificationTemplateService) listTemplates(ctx context.Context, channe
 	switch {
 	case projectID != "":
 		templates, err = ts.store.ListTemplatesByProject(ctx, channel, projectID, limit, offset)
+	case all && excludeProjects:
+		templates, err = ts.store.ListTemplatesOutsideProjects(ctx, channel, limit, offset)
 	case all:
 		templates, err = ts.store.ListTemplates(ctx, channel, limit, offset)
 	default:
@@ -886,6 +904,7 @@ func (ts *notificationTemplateService) resolveTemplateOU(ctx context.Context, pr
 // validateProjectOU checks that a template's organization unit belongs to its project. It returns
 // ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
 // outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project
 // ID as given so that imported configuration retains it.
@@ -898,7 +917,7 @@ func (ts *notificationTemplateService) validateProjectOU(ctx context.Context, pr
 	if ts.projectValidator == nil {
 		return nil
 	}
-	svcErr := ts.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := ts.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeNotificationTemplate)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -906,6 +925,8 @@ func (ts *notificationTemplateService) validateProjectOU(ctx context.Context, pr
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		ts.logger.Error(ctx, "Failed to check the project of a template",
 			log.String("projectID", projectID), log.String("code", svcErr.Code))

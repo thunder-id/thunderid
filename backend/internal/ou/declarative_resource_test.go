@@ -381,6 +381,72 @@ func (s *DeclarativeResourceTestSuite) TestGetAllResourceIDs_RootOUsOnly() {
 	assert.Contains(s.T(), ids, "root-2")
 }
 
+func (s *DeclarativeResourceTestSuite) TestGetProjectResourceIDs() {
+	s.mockService.EXPECT().GetOrganizationUnitListByProject(mock.Anything, "project-1", 100, 0, mock.Anything).
+		Return(&OrganizationUnitListResponse{TotalResults: 2, OrganizationUnits: []OrganizationUnitBasic{
+			{ID: "top-1", ProjectID: "project-1"}, {ID: "declared-1", ProjectID: "project-1"},
+		}}, (*tidcommon.ServiceError)(nil))
+	s.mockService.EXPECT().IsOrganizationUnitDeclarative(mock.Anything, "top-1").Return(false)
+	s.mockService.EXPECT().IsOrganizationUnitDeclarative(mock.Anything, "declared-1").Return(true)
+	s.mockService.EXPECT().GetOrganizationUnitChildren(mock.Anything, "top-1", 100, 0, mock.Anything).
+		Return(&OrganizationUnitListResponse{OrganizationUnits: []OrganizationUnitBasic{
+			{ID: "child-1", ProjectID: "project-1"},
+		}}, (*tidcommon.ServiceError)(nil))
+	s.mockService.EXPECT().IsOrganizationUnitDeclarative(mock.Anything, "child-1").Return(false)
+	s.mockService.EXPECT().GetOrganizationUnitChildren(mock.Anything, "child-1", 100, 0, mock.Anything).
+		Return(&OrganizationUnitListResponse{OrganizationUnits: []OrganizationUnitBasic{}},
+			(*tidcommon.ServiceError)(nil))
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"top-1", "child-1"}, ids)
+}
+
+// A project with more top organization units than one page holds exports every one of them.
+func (s *DeclarativeResourceTestSuite) TestGetProjectResourceIDs_ReadsEveryPage() {
+	s.mockService.EXPECT().GetOrganizationUnitListByProject(mock.Anything, "project-1", 100, 0, mock.Anything).
+		Return(&OrganizationUnitListResponse{TotalResults: 2, OrganizationUnits: []OrganizationUnitBasic{
+			{ID: "top-1", ProjectID: "project-1"},
+		}}, (*tidcommon.ServiceError)(nil))
+	s.mockService.EXPECT().GetOrganizationUnitListByProject(mock.Anything, "project-1", 100, 1, mock.Anything).
+		Return(&OrganizationUnitListResponse{TotalResults: 2, OrganizationUnits: []OrganizationUnitBasic{
+			{ID: "top-2", ProjectID: "project-1"},
+		}}, (*tidcommon.ServiceError)(nil))
+	for _, id := range []string{"top-1", "top-2"} {
+		s.mockService.EXPECT().IsOrganizationUnitDeclarative(mock.Anything, id).Return(false)
+		s.mockService.EXPECT().GetOrganizationUnitChildren(mock.Anything, id, 100, 0, mock.Anything).
+			Return(&OrganizationUnitListResponse{OrganizationUnits: []OrganizationUnitBasic{}},
+				(*tidcommon.ServiceError)(nil))
+	}
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"top-1", "top-2"}, ids)
+}
+
+func (s *DeclarativeResourceTestSuite) TestGetProjectResourceIDs_Error() {
+	s.mockService.EXPECT().GetOrganizationUnitListByProject(mock.Anything, "project-1", 100, 0, mock.Anything).
+		Return(nil, &ErrorInvalidFilter)
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), &ErrorInvalidFilter, err)
+}
+
+func (s *DeclarativeResourceTestSuite) TestGetResourceProjectID() {
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&OrganizationUnit{ProjectID: "project-1"}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&OrganizationUnit{}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID("not an organization unit"))
+}
+
 func (s *DeclarativeResourceTestSuite) TestGetAllResourceIDs_WithChildren() {
 	// Test with nested OUs
 	rootOU := OrganizationUnitBasic{

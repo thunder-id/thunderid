@@ -49,8 +49,40 @@ func (e *configurationExporter) GetAllResourceIDs(ctx context.Context) ([]string
 	if err != nil {
 		return nil, err
 	}
+	return e.mutableIDs(ctx, configs, "")
+}
+
+// GetProjectResourceIDs returns the IDs of the project's credential configurations, leaving out declarative ones as
+// GetAllResourceIDs does. The service lists every credential configuration, so the list is filtered by project.
+func (e *configurationExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	if projectID == "" {
+		return []string{}, nil
+	}
+	configs, err := e.service.ListCredentialConfigurations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return e.mutableIDs(ctx, configs, projectID)
+}
+
+// GetResourceProjectID returns the project an exported credential configuration belongs to.
+func (e *configurationExporter) GetResourceProjectID(resource interface{}) string {
+	if dto, ok := resource.(*CredentialConfigurationDTO); ok {
+		return dto.ProjectID
+	}
+	return ""
+}
+
+// mutableIDs returns the IDs of the database-backed credential configurations in a list, keeping only those of the
+// project when projectID is set.
+func (e *configurationExporter) mutableIDs(ctx context.Context, configs []CredentialConfigurationDTO,
+	projectID string) ([]string, *tidcommon.ServiceError) {
 	ids := make([]string, 0, len(configs))
 	for _, dto := range configs {
+		if projectID != "" && dto.ProjectID != projectID {
+			continue
+		}
 		isDeclarative, svcErr := e.service.IsCredentialConfigurationDeclarative(ctx, dto.ID)
 		if svcErr != nil {
 			return nil, svcErr

@@ -106,6 +106,38 @@ func (s *DeclarativeResourceTestSuite) TestLayoutExporter_GetAllResourceIDs_Succ
 	s.Equal("layout-003", ids[2])
 }
 
+func (s *DeclarativeResourceTestSuite) TestLayoutExporter_GetProjectResourceIDs() {
+	mockService := NewLayoutMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().GetLayoutListByProject(mock.Anything, "project-1", 100, 0).
+		Return(&LayoutList{Layouts: []Layout{{ID: "layout-001"}, {ID: "layout-002"}}, Count: 2}, nil).Once()
+	exporter := &layoutExporter{service: mockService}
+
+	ids, svcErr := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(svcErr)
+	s.Equal([]string{"layout-001", "layout-002"}, ids)
+}
+
+func (s *DeclarativeResourceTestSuite) TestLayoutExporter_GetProjectResourceIDs_ServiceError() {
+	serviceErr := &tidcommon.ServiceError{Error: tidcommon.I18nMessage{DefaultValue: "Database error"}}
+	mockService := NewLayoutMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().GetLayoutListByProject(mock.Anything, "project-1", 100, 0).Return(nil, serviceErr).Once()
+	exporter := &layoutExporter{service: mockService}
+
+	ids, svcErr := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	s.Nil(ids)
+	s.Equal(serviceErr, svcErr)
+}
+
+func (s *DeclarativeResourceTestSuite) TestLayoutExporter_GetResourceProjectID() {
+	exporter := &layoutExporter{}
+
+	s.Equal("project-1", exporter.GetResourceProjectID(&Layout{ProjectID: "project-1"}))
+	s.Empty(exporter.GetResourceProjectID(&Layout{}))
+	s.Empty(exporter.GetResourceProjectID("not a layout"))
+}
+
 func (s *DeclarativeResourceTestSuite) TestLayoutExporter_GetAllResourceIDs_ServiceError() {
 	// Arrange
 	serviceErr := &tidcommon.ServiceError{Error: tidcommon.I18nMessage{DefaultValue: "Database error"}}

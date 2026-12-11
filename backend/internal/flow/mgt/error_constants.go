@@ -655,6 +655,20 @@ var (
 				"Remove them from assignRole",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a flow listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FLM-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 )
 
 // Internal errors

@@ -96,6 +96,14 @@ func (f *credentialFileBasedStore) ListCredentialConfigurationSummaries(
 	return summaries, nil
 }
 
+// ListCredentialConfigurationSummariesOutsideProjects retrieves minimal listing data for the credential
+// configurations that belong to no project from the file-based store.
+func (f *credentialFileBasedStore) ListCredentialConfigurationSummariesOutsideProjects(
+	ctx context.Context,
+) ([]CredentialConfigurationList, error) {
+	return f.ListCredentialConfigurationSummariesByProject(ctx, "")
+}
+
 // ListCredentialConfigurationSummariesByOUID retrieves minimal listing data for the credential configurations an
 // organization unit owns from the file-based store.
 func (f *credentialFileBasedStore) ListCredentialConfigurationSummariesByOUID(

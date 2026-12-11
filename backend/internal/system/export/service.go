@@ -27,6 +27,10 @@ import (
 // require updating this regex.
 var templateVariablePattern = regexp.MustCompile(`\{\{\.([A-Z0-9_]+)\}\}|\{\{\-\s*range\s+\.([A-Z0-9_]+)\s*\}\}`)
 
+// codeResourceNotInProject marks a resource an export limited to a project names but the project does not
+// hold.
+const codeResourceNotInProject = "RESOURCE_NOT_IN_PROJECT"
+
 const (
 	formatYAML = "yaml"
 	formatJSON = "json"
@@ -79,16 +83,24 @@ type ExportServiceInterface interface {
 		map[string]string, map[string]string, error)
 }
 
+// projectChecker reports whether a project exists.
+type projectChecker interface {
+	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+}
+
 // exportService implements the ExportServiceInterface.
 type exportService struct {
 	parameterizer parameterizerInterface
 	registry      *resourceExporterRegistry
 	bus           eventbus.EventBusInterface
+	// projects checks the project an export is limited to. Nil on a deployment that serves no projects.
+	projects projectChecker
 }
 
 // newExportService creates a new instance of exportService.
 func newExportService(
 	exporters []declarativeresource.ResourceExporter, param parameterizerInterface, bus eventbus.EventBusInterface,
+	projects projectChecker,
 ) ExportServiceInterface {
 	// Create registry and register all exporters
 	registry := newResourceExporterRegistry()
@@ -100,6 +112,7 @@ func newExportService(
 		parameterizer: param,
 		registry:      registry,
 		bus:           bus,
+		projects:      projects,
 	}
 }
 
@@ -134,6 +147,10 @@ func (es *exportService) exportResources(
 		})
 	}
 
+	if svcErr := es.checkProject(ctx, request.ProjectID); svcErr != nil {
+		return nil, svcErr
+	}
+
 	// Set default options if not provided
 	options := request.Options
 	if options == nil {
@@ -157,7 +174,7 @@ func (es *exportService) exportResources(
 		resourceTypeUserType:                request.UserTypes,
 		resourceTypeAgentType:               request.AgentTypes,
 		resourceTypeOU:                      request.OrganizationUnits,
-		resourceTypeProject:                 request.Projects,
+		resourceTypeProject:                 withProject(request.Projects, request.ProjectID),
 		resourceTypeUser:                    request.Users,
 		resourceTypeGroup:                   request.Groups,
 		resourceTypeResourceServer:          request.ResourceServers,
@@ -200,7 +217,7 @@ func (es *exportService) exportResources(
 		}
 
 		files, vars, errors, duplicate := es.exportResourcesWithExporter(ctx, exporter, resourceIDs, options,
-			variableOwners)
+			variableOwners, request.ProjectID)
 		if duplicate != nil {
 			return nil, tidcommon.CustomServiceError(ErrorDuplicateTemplateVariable, tidcommon.I18nMessage{
 				Key: "error.exportservice.duplicate_template_variable_description",
@@ -212,6 +229,10 @@ func (es *exportService) exportResources(
 		exportFiles = append(exportFiles, files...)
 		for k, v := range vars {
 			allVariables[k] = v
+		}
+		if outside := notInProject(errors); outside != nil {
+			return nil, ErrorResourceNotInProject.WithParams(
+				map[string]string{"type": outside.ResourceType, "id": outside.ResourceID})
 		}
 		exportErrors = append(exportErrors, errors...)
 		resourceCounts[resourceType] = len(files)
@@ -314,16 +335,27 @@ func (es *exportService) exportResourcesWithExporter(
 	resourceIDs []string,
 	options *ExportOptions,
 	variableOwners map[string]string,
+	projectID string,
 ) ([]ExportFile, map[string]string, []declarativeresource.ExportError, *duplicateVariable) {
 	logger := log.GetLogger().With(log.String("component", "ExportService"))
 	resourceType := exporter.GetResourceType()
 	exportFiles := make([]ExportFile, 0, len(resourceIDs))
 	exportErrors := make([]declarativeresource.ExportError, 0, len(resourceIDs))
 	variableValues := make(map[string]string)
+	scoped, projectScoped := exporter.(declarativeresource.ProjectScopedExporter)
 	var resourceIDList []string
 	if slices.Equal(resourceIDs, []string{"*"}) {
-		// Export all resources
-		ids, err := exporter.GetAllResourceIDs(ctx)
+		var ids []string
+		var err *tidcommon.ServiceError
+		switch {
+		case projectID == "":
+			ids, err = exporter.GetAllResourceIDs(ctx)
+		case projectScoped:
+			ids, err = scoped.GetProjectResourceIDs(ctx, projectID)
+		default:
+			// A type that cannot belong to a project has nothing in one.
+			return []ExportFile{}, variableValues, []declarativeresource.ExportError{}, nil
+		}
 		if err != nil {
 			logger.Warn(ctx, "Failed to get all resources",
 				log.String("resourceType", resourceType), log.Any("error", err))
@@ -350,7 +382,15 @@ func (es *exportService) exportResourcesWithExporter(
 			})
 			continue
 		}
-
+		if projectID != "" && belongsToAnotherProject(scoped, projectScoped, resource, projectID) {
+			exportErrors = append(exportErrors, declarativeresource.ExportError{
+				ResourceType: resourceType,
+				ResourceID:   resourceID,
+				Error:        "The resource does not belong to the project",
+				Code:         codeResourceNotInProject,
+			})
+			continue
+		}
 		// Validate resource
 		validatedName, exportErr := exporter.ValidateResource(ctx, resource, resourceID, logger)
 		if exportErr != nil {
@@ -411,6 +451,55 @@ func (es *exportService) exportResourcesWithExporter(
 	}
 
 	return exportFiles, variableValues, exportErrors, nil
+}
+
+// notInProject returns the first error that names a resource outside the project the export is limited to.
+func notInProject(errors []declarativeresource.ExportError) *declarativeresource.ExportError {
+	for i := range errors {
+		if errors[i].Code == codeResourceNotInProject {
+			return &errors[i]
+		}
+	}
+	return nil
+}
+
+// belongsToAnotherProject reports whether an export limited to projectID must leave out a resource it names.
+// A resource at the organization level is let through, as the project's resources may use it.
+func belongsToAnotherProject(scoped declarativeresource.ProjectScopedExporter, projectScoped bool,
+	resource interface{}, projectID string) bool {
+	if !projectScoped {
+		return false
+	}
+	owner := scoped.GetResourceProjectID(resource)
+	return owner != "" && owner != projectID
+}
+
+// withProject adds the project an export is limited to, so the export always carries the project's own
+// document.
+func withProject(projects []string, projectID string) []string {
+	if projectID == "" || slices.Contains(projects, "*") || slices.Contains(projects, projectID) {
+		return projects
+	}
+	return append(slices.Clone(projects), projectID)
+}
+
+// checkProject refuses an export limited to a project that does not exist, or limited to a project on a
+// deployment that serves no projects.
+func (es *exportService) checkProject(ctx context.Context, projectID string) *tidcommon.ServiceError {
+	if projectID == "" {
+		return nil
+	}
+	if es.projects == nil {
+		return &ErrorProjectsNotServed
+	}
+	exists, svcErr := es.projects.ProjectExists(ctx, projectID)
+	if svcErr != nil {
+		return &tidcommon.InternalServerError
+	}
+	if !exists {
+		return &ErrorProjectNotFound
+	}
+	return nil
 }
 
 // PlaceholderValues names each value the way an export of the resource would, from the resource's own

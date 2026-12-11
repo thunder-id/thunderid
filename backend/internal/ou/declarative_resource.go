@@ -60,7 +60,41 @@ func (e *ouExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommo
 	if err != nil {
 		return nil, err
 	}
+	return e.mutableOUIDs(ctx, ous)
+}
 
+// GetProjectResourceIDs returns the IDs of the project's organization units: its top organization units and
+// their children, leaving out declarative ones as GetAllResourceIDs does. A child of a project's organization
+// unit is always in the same project. The system organization unit belongs to no project.
+func (e *ouExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	ous := &OrganizationUnitListResponse{}
+	for offset := 0; ; {
+		page, err := e.service.GetOrganizationUnitListByProject(ctx, projectID, serverconst.MaxPageSize, offset, nil)
+		if err != nil {
+			return nil, err
+		}
+		ous.OrganizationUnits = append(ous.OrganizationUnits, page.OrganizationUnits...)
+		offset += len(page.OrganizationUnits)
+		if len(page.OrganizationUnits) == 0 || offset >= page.TotalResults {
+			break
+		}
+	}
+	return e.mutableOUIDs(ctx, ous)
+}
+
+// GetResourceProjectID returns the project an exported organization unit belongs to.
+func (e *ouExporter) GetResourceProjectID(resource interface{}) string {
+	if ou, ok := resource.(*OrganizationUnit); ok {
+		return ou.ProjectID
+	}
+	return ""
+}
+
+// mutableOUIDs returns the IDs of the database-backed organization units in a list and of their
+// database-backed descendants.
+func (e *ouExporter) mutableOUIDs(ctx context.Context,
+	ous *OrganizationUnitListResponse) ([]string, *tidcommon.ServiceError) {
 	// Collect only mutable OUs (exclude immutable OUs from file store)
 	// In composite mode, we need to filter out declarative resources
 	ids := make([]string, 0, len(ous.OrganizationUnits))

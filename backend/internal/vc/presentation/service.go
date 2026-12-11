@@ -39,7 +39,11 @@ type PresentationDefinitionServiceInterface interface {
 		ctx context.Context, handle string,
 	) (*PresentationDefinitionDTO, *tidcommon.ServiceError)
 	ListPresentationDefinitions(ctx context.Context) ([]PresentationDefinitionDTO, *tidcommon.ServiceError)
-	ListPresentationDefinitionSummaries(ctx context.Context) ([]PresentationDefinitionList, *tidcommon.ServiceError)
+	// ListOrganizationPresentationDefinitionSummaries lists the presentation definitions for the organization
+	// view. Where projects are optional it leaves out the definitions of a project unless includeAll is set.
+	ListOrganizationPresentationDefinitionSummaries(
+		ctx context.Context, includeAll bool,
+	) ([]PresentationDefinitionList, *tidcommon.ServiceError)
 	ListPresentationDefinitionSummariesByOUID(
 		ctx context.Context, ouID string,
 	) ([]PresentationDefinitionList, *tidcommon.ServiceError)
@@ -81,7 +85,8 @@ type definitionService struct {
 
 // projectOUValidator checks that a resource scoped to a project is in an organization unit the project holds.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newPresentationDefinitionService builds a presentation-definition service over the given store. A nil
@@ -302,9 +307,20 @@ func (s *definitionService) ListPresentationDefinitions(
 	return defs, nil
 }
 
-// ListPresentationDefinitionSummaries returns summaries of all presentation definitions with resolved OU handles.
-func (s *definitionService) ListPresentationDefinitionSummaries(
-	ctx context.Context,
+// ListOrganizationPresentationDefinitionSummaries returns summaries of the presentation definitions for the
+// organization view. Where projects are optional, the organization-wide listing leaves out the definitions of a
+// project unless includeAll is set.
+func (s *definitionService) ListOrganizationPresentationDefinitionSummaries(
+	ctx context.Context, includeAll bool,
+) ([]PresentationDefinitionList, *tidcommon.ServiceError) {
+	return s.listSummaries(ctx, !includeAll && s.projectValidator != nil && !s.projectRequired)
+}
+
+// listSummaries lists presentation definition summaries, leaving the definitions of a project out of the
+// organization-wide listing when excludeProjects is set. A caller limited to some organization units lists
+// what those units hold, project definitions included.
+func (s *definitionService) listSummaries(
+	ctx context.Context, excludeProjects bool,
 ) ([]PresentationDefinitionList, *tidcommon.ServiceError) {
 	ouIDs, all, svcErr := sysauthz.ResolveListOUs(ctx, s.authzSvc, s.logger, security.ActionListVCs, "")
 	if svcErr != nil {
@@ -315,9 +331,12 @@ func (s *definitionService) ListPresentationDefinitionSummaries(
 	}
 	var summaries []PresentationDefinitionList
 	var err error
-	if len(ouIDs) == 1 {
+	switch {
+	case len(ouIDs) == 1:
 		summaries, err = s.store.ListPresentationDefinitionSummariesByOUID(ctx, ouIDs[0])
-	} else {
+	case all && excludeProjects:
+		summaries, err = s.store.ListPresentationDefinitionSummariesOutsideProjects(ctx)
+	default:
 		summaries, err = s.store.ListPresentationDefinitionSummaries(ctx)
 	}
 	if err != nil {
@@ -586,6 +605,7 @@ func (s *definitionService) placeInSystemOU(
 // validateProjectOU checks that a presentation definition's organization unit belongs to its project. It returns
 // ErrorDefinitionInvalidProject when no such project exists, and ErrorDefinitionOUNotInProject when the
 // organization unit is outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project ID
 // as given so that imported configuration retains it, but refuses one longer than the column holds.
@@ -596,7 +616,7 @@ func (s *definitionService) validateProjectOU(ctx context.Context, projectID, ou
 	if s.projectValidator == nil {
 		return nil
 	}
-	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeVerifiableCredential)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -604,6 +624,8 @@ func (s *definitionService) validateProjectOU(ctx context.Context, projectID, ou
 		return &ErrorDefinitionInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorDefinitionOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		s.logger.Error(ctx, "Failed to check the project of a presentation definition",
 			log.String("projectID", projectID), log.String("code", svcErr.Code))

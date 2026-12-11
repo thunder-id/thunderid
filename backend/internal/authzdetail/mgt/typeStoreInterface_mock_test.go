@@ -173,6 +173,66 @@ func (_c *typeStoreInterfaceMock_CountTypesByProject_Call) RunAndReturn(run func
 	return _c
 }
 
+// CountTypesOutsideProjects provides a mock function for the type typeStoreInterfaceMock
+func (_mock *typeStoreInterfaceMock) CountTypesOutsideProjects(ctx context.Context) (int, error) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CountTypesOutsideProjects")
+	}
+
+	var r0 int
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context) (int, error)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) int); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(int)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) error); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// typeStoreInterfaceMock_CountTypesOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CountTypesOutsideProjects'
+type typeStoreInterfaceMock_CountTypesOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// CountTypesOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *typeStoreInterfaceMock_Expecter) CountTypesOutsideProjects(ctx any) *typeStoreInterfaceMock_CountTypesOutsideProjects_Call {
+	return &typeStoreInterfaceMock_CountTypesOutsideProjects_Call{Call: _e.mock.On("CountTypesOutsideProjects", ctx)}
+}
+
+func (_c *typeStoreInterfaceMock_CountTypesOutsideProjects_Call) Run(run func(ctx context.Context)) *typeStoreInterfaceMock_CountTypesOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *typeStoreInterfaceMock_CountTypesOutsideProjects_Call) Return(n int, err error) *typeStoreInterfaceMock_CountTypesOutsideProjects_Call {
+	_c.Call.Return(n, err)
+	return _c
+}
+
+func (_c *typeStoreInterfaceMock_CountTypesOutsideProjects_Call) RunAndReturn(run func(ctx context.Context) (int, error)) *typeStoreInterfaceMock_CountTypesOutsideProjects_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateType provides a mock function for the type typeStoreInterfaceMock
 func (_mock *typeStoreInterfaceMock) CreateType(ctx context.Context, t providers.AuthorizationDetailType) error {
 	ret := _mock.Called(ctx, t)
@@ -635,6 +695,80 @@ func (_c *typeStoreInterfaceMock_ListTypePageByProject_Call) Return(authorizatio
 }
 
 func (_c *typeStoreInterfaceMock_ListTypePageByProject_Call) RunAndReturn(run func(ctx context.Context, projectID string, limit int, offset int) ([]providers.AuthorizationDetailType, error)) *typeStoreInterfaceMock_ListTypePageByProject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListTypePageOutsideProjects provides a mock function for the type typeStoreInterfaceMock
+func (_mock *typeStoreInterfaceMock) ListTypePageOutsideProjects(ctx context.Context, limit int, offset int) ([]providers.AuthorizationDetailType, error) {
+	ret := _mock.Called(ctx, limit, offset)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListTypePageOutsideProjects")
+	}
+
+	var r0 []providers.AuthorizationDetailType
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) ([]providers.AuthorizationDetailType, error)); ok {
+		return returnFunc(ctx, limit, offset)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) []providers.AuthorizationDetailType); ok {
+		r0 = returnFunc(ctx, limit, offset)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]providers.AuthorizationDetailType)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int) error); ok {
+		r1 = returnFunc(ctx, limit, offset)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// typeStoreInterfaceMock_ListTypePageOutsideProjects_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListTypePageOutsideProjects'
+type typeStoreInterfaceMock_ListTypePageOutsideProjects_Call struct {
+	*mock.Call
+}
+
+// ListTypePageOutsideProjects is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+func (_e *typeStoreInterfaceMock_Expecter) ListTypePageOutsideProjects(ctx any, limit any, offset any) *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call {
+	return &typeStoreInterfaceMock_ListTypePageOutsideProjects_Call{Call: _e.mock.On("ListTypePageOutsideProjects", ctx, limit, offset)}
+}
+
+func (_c *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call) Run(run func(ctx context.Context, limit int, offset int)) *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call) Return(authorizationDetailTypes []providers.AuthorizationDetailType, err error) *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call {
+	_c.Call.Return(authorizationDetailTypes, err)
+	return _c
+}
+
+func (_c *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int) ([]providers.AuthorizationDetailType, error)) *typeStoreInterfaceMock_ListTypePageOutsideProjects_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -153,6 +153,50 @@ func (s *ResourceServerExporterTestSuite) TestGetAllResourceIDs_Error() {
 	assert.Equal(s.T(), expectedError, err)
 }
 
+func (s *ResourceServerExporterTestSuite) TestGetProjectResourceIDs_FilterDeclarative() {
+	ctx := context.Background()
+	expectedList := &ResourceServerList{
+		TotalResults: 2,
+		ResourceServers: []providers.ResourceServer{
+			{ID: "rs1", Name: "Mutable Server"},
+			{ID: "rs2", Name: "Declarative Server"},
+		},
+	}
+
+	s.mockService.EXPECT().GetResourceServerListByProject(ctx, "proj1", "", serverconst.MaxPageSize, 0).
+		Return(expectedList, nil)
+	s.mockService.EXPECT().IsResourceServerDeclarative("rs1").Return(false)
+	s.mockService.EXPECT().IsResourceServerDeclarative("rs2").Return(true)
+
+	ids, err := s.exporter.GetProjectResourceIDs(ctx, "proj1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"rs1"}, ids)
+}
+
+func (s *ResourceServerExporterTestSuite) TestGetProjectResourceIDs_Error() {
+	ctx := context.Background()
+	expectedError := &tidcommon.ServiceError{Code: "ERR_CODE"}
+
+	s.mockService.EXPECT().GetResourceServerListByProject(ctx, "proj1", "", serverconst.MaxPageSize, 0).
+		Return(nil, expectedError)
+
+	ids, err := s.exporter.GetProjectResourceIDs(ctx, "proj1")
+
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), expectedError, err)
+}
+
+func (s *ResourceServerExporterTestSuite) TestGetResourceProjectID() {
+	inProject := providers.ResourceServer{ProjectID: "proj1"}
+
+	assert.Equal(s.T(), "proj1",
+		s.exporter.GetResourceProjectID(&resourceServerDeclarativeResource{ResourceServer: inProject}))
+	assert.Equal(s.T(), "proj1", s.exporter.GetResourceProjectID(&inProject))
+	assert.Empty(s.T(), s.exporter.GetResourceProjectID(&resourceServerDeclarativeResource{}))
+	assert.Empty(s.T(), s.exporter.GetResourceProjectID("not a resource server"))
+}
+
 func (s *ResourceServerExporterTestSuite) TestGetResourceByID_Success() {
 	ctx := context.Background()
 	serverID := "rs1"

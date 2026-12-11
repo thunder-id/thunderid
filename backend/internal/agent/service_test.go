@@ -37,6 +37,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/system/transaction"
+	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -3065,6 +3066,165 @@ func (suite *AgentServiceTestSuite) TestGetAgentList_DefaultLimit() {
 	suite.Require().Nil(svcErr)
 	suite.Require().NotNil(resp)
 	assert.Equal(suite.T(), 0, resp.TotalResults)
+}
+
+// servingProjects makes the service one that serves projects.
+func servingProjects(svc *agentService) {
+	svc.projectValidator = projectValidatorStub(func(context.Context, string, string,
+		security.ResourceType) *tidcommon.ServiceError {
+		return nil
+	})
+}
+
+// A deployment that serves projects leaves the agents of projects out of the organization view.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_LeavesOutProjectAgents() {
+	filters := map[string]interface{}{"name": testAgentName}
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent, filters).
+		Return(5, nil).Once()
+	mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent, 1, 0, filters).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 1, 0, filters, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 5, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+	suite.Require().NotEmpty(resp.Links)
+	for _, link := range resp.Links {
+		assert.NotContains(suite.T(), link.Href, sysutils.QueryParamIncludeAll)
+	}
+	mockEntity.AssertNotCalled(suite.T(), "GetEntityList", mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
+}
+
+// includeAll lists every agent, and the pagination links carry it.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_IncludeAll() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	clearMockCalls(mockEntity, "GetEntityListCount")
+	clearMockCalls(mockEntity, "GetEntityList")
+	mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+		Return(5, nil).Once()
+	mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 1, 1, mock.Anything).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 1, 1, nil, false, true)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 5, resp.TotalResults)
+	suite.Require().NotEmpty(resp.Links)
+	for _, link := range resp.Links {
+		assert.Contains(suite.T(), link.Href, "&includeAll=true", "link %q has to keep listing every agent", link.Rel)
+	}
+}
+
+// Where projects are required, every agent is in one, so the organization list holds them all.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_ProjectsRequired() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	svc.projectRequired = true
+	clearMockCalls(mockEntity, "GetEntityListCount")
+	clearMockCalls(mockEntity, "GetEntityList")
+	mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+		Return(1, nil).Once()
+	mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
+		Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, resp.TotalResults)
+	mockEntity.AssertNotCalled(suite.T(), "GetEntityListCountOutsideProjects", mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+// A deployment that serves no projects lists every agent, with or without includeAll.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_NoProjects() {
+	for name, includeAll := range map[string]bool{"without includeAll": false, "with includeAll": true} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "GetEntityListCount")
+			clearMockCalls(mockEntity, "GetEntityList")
+			mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+				Return(1, nil).Once()
+			mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
+				Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+			resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, includeAll)
+
+			suite.Require().Nil(svcErr)
+			assert.Equal(suite.T(), 1, resp.TotalResults)
+		})
+	}
+}
+
+// An organization unit filter lists what that unit holds, the agents of projects included.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_FilteredByOU() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	servingProjects(svc)
+	mockEntity.On("GetEntityPageInOU", mock.Anything, providers.EntityCategoryAgent, testOUID,
+		entity.OUEntityScopeAll, 10, 0, map[string]interface{}(nil)).
+		Return(&entity.OUEntityPage{
+			Owned: []providers.Entity{{ID: "project-agent", Category: providers.EntityCategoryAgent,
+				OUID: testOUID, ProjectID: "project-1"}},
+			TotalResults: 1,
+		}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0,
+		map[string]interface{}{"ouId": testOUID}, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 1, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+	assert.Equal(suite.T(), "project-agent", resp.Agents[0].ID)
+}
+
+// A caller limited to some organization units lists what those units hold, the agents of projects included.
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_ScopedCallerListsItsUnits() {
+	accessibleOUIDs := []string{testOUID, "other-ou"}
+	authzMock := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(suite.T())
+	authzMock.On("GetAccessibleResources", mock.Anything, security.ActionListAgents, security.ResourceTypeOU).
+		Return(&sysauthz.AccessibleResources{IDs: accessibleOUIDs}, nil).Once()
+	svc, mockEntity := suite.setupServiceWithAuthz(authzMock)
+	servingProjects(svc)
+	clearMockCalls(mockEntity, "GetEntityListCountByOUIDs")
+	clearMockCalls(mockEntity, "GetEntityListByOUIDs")
+	mockEntity.On("GetEntityListCountByOUIDs", mock.Anything, providers.EntityCategoryAgent, accessibleOUIDs,
+		mock.Anything).Return(3, nil).Once()
+	mockEntity.On("GetEntityListByOUIDs", mock.Anything, providers.EntityCategoryAgent, accessibleOUIDs, 10, 0,
+		mock.Anything).Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+	resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+	suite.Require().Nil(svcErr)
+	assert.Equal(suite.T(), 3, resp.TotalResults)
+	suite.Require().Len(resp.Agents, 1)
+}
+
+func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_StoreErrors() {
+	for name, listFails := range map[string]bool{"count": false, "list": true} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			servingProjects(svc)
+			if listFails {
+				mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					mock.Anything).Return(1, nil).Once()
+				mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					10, 0, mock.Anything).Return(nil, errors.New("db down")).Once()
+			} else {
+				mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent,
+					mock.Anything).Return(0, errors.New("db down")).Once()
+			}
+
+			resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
+
+			assert.Nil(suite.T(), resp)
+			suite.Require().NotNil(svcErr)
+			assert.Equal(suite.T(), tidcommon.InternalServerError.Code, svcErr.Code)
+		})
+	}
 }
 
 func (suite *AgentServiceTestSuite) TestGetAgentList_IncludeDisplay() {
@@ -7182,18 +7342,22 @@ func (suite *AgentServiceTestSuite) TestPublishLifespanEvent_ObservabilityDisabl
 }
 
 // projectValidatorStub checks the organization unit of a project with the given function.
-type projectValidatorStub func(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+type projectValidatorStub func(ctx context.Context, projectID, ouID string,
+	resourceType security.ResourceType) *tidcommon.ServiceError
 
-func (f projectValidatorStub) ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
-	return f(ctx, projectID, ouID)
+func (f projectValidatorStub) ValidateProjectOU(ctx context.Context, projectID, ouID string,
+	resourceType security.ResourceType) *tidcommon.ServiceError {
+	return f(ctx, projectID, ouID, resourceType)
 }
 
 // validating builds a project validator that expects project-1 and the given organization unit, and
 // returns the given result.
 func (suite *AgentServiceTestSuite) validating(wantOUID string, svcErr *tidcommon.ServiceError) projectValidatorStub {
-	return func(_ context.Context, projectID, gotOUID string) *tidcommon.ServiceError {
+	return func(_ context.Context, projectID, gotOUID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError {
 		suite.Equal("project-1", projectID)
 		suite.Equal(wantOUID, gotOUID)
+		suite.Equal(security.ResourceTypeAgent, resourceType)
 		return svcErr
 	}
 }
@@ -7375,6 +7539,12 @@ func (suite *AgentServiceTestSuite) TestValidateAgent_Project() {
 			ouID:     "other-ou",
 			expected: &ErrorOUNotInProject,
 		},
+		"a project that does not manage agents": {
+			agent:    &providers.Agent{Type: testAgentType, ProjectID: "project-1", OUID: testOUID},
+			resolver: suite.validating(testOUID, &project.ErrorTypeNotManaged),
+			ouID:     testOUID,
+			expected: &project.ErrorTypeNotManaged,
+		},
 		"a deployment without projects": {
 			agent: &providers.Agent{Type: testAgentType, ProjectID: "project-1", OUID: testOUID},
 			ouID:  testOUID,
@@ -7413,10 +7583,11 @@ func (suite *AgentServiceTestSuite) TestUpdateAgent_Project() {
 		projectID       string
 		expected        *tidcommon.ServiceError
 	}{
+		// The project is not checked again, so one that stopped managing agents keeps them.
 		"the agent stays in its project": {
 			req:             &model.UpdateAgentRequest{Type: testAgentType},
 			storedProjectID: "project-1",
-			resolver:        suite.validating(testOUID, nil),
+			resolver:        suite.validating(testOUID, &project.ErrorTypeNotManaged),
 			ouID:            testOUID,
 			projectID:       "project-1",
 		},

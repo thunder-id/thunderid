@@ -45,12 +45,37 @@ func (e *themeExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all theme IDs from the database store.
 // In composite mode, this excludes declarative (YAML-based) themes.
 func (e *themeExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return themeIDs(func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		return e.service.GetThemeList(ctx, limit, offset)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's themes, read as GetAllResourceIDs reads them.
+func (e *themeExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return themeIDs(func(limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+		return e.service.GetThemeListByProject(ctx, projectID, limit, offset)
+	})
+}
+
+// GetResourceProjectID returns the project an exported theme belongs to.
+func (e *themeExporter) GetResourceProjectID(resource interface{}) string {
+	if theme, ok := resource.(*Theme); ok {
+		return theme.ProjectID
+	}
+	return ""
+}
+
+// themeIDs pages through a theme list and returns the IDs of its themes.
+func themeIDs(
+	list func(limit, offset int) (*ThemeList, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	const pageSize = 100
 	var allIDs []string
 	offset := 0
 
 	for {
-		themeList, err := e.service.GetThemeList(ctx, pageSize, offset)
+		themeList, err := list(pageSize, offset)
 		if err != nil {
 			return nil, err
 		}

@@ -22,6 +22,8 @@ type layoutMgtStoreInterface interface {
 	GetLayoutList(ctx context.Context, limit, offset int) ([]Layout, error)
 	GetLayoutListCountByProject(ctx context.Context, projectID string) (int, error)
 	GetLayoutListByProject(ctx context.Context, projectID string, limit, offset int) ([]Layout, error)
+	GetLayoutListCountOutsideProjects(ctx context.Context) (int, error)
+	GetLayoutListOutsideProjects(ctx context.Context, limit, offset int) ([]Layout, error)
 	CreateLayout(ctx context.Context, id string, layout CreateLayoutRequest) error
 	GetLayout(ctx context.Context, id string) (Layout, error)
 	IsLayoutExist(ctx context.Context, id string) (bool, error)
@@ -104,6 +106,36 @@ func (s *layoutMgtStore) GetLayoutListByProject(ctx context.Context, projectID s
 	}
 
 	results, err := dbClient.Query(queryGetLayoutListByProject, projectID, limit, offset, s.scope(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute layout list query: %w", err)
+	}
+
+	return s.buildLayoutListFromResultRows(results)
+}
+
+// GetLayoutListCountOutsideProjects retrieves the number of layouts that belong to no project.
+func (s *layoutMgtStore) GetLayoutListCountOutsideProjects(ctx context.Context) (int, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return 0, err
+	}
+
+	countResults, err := dbClient.Query(queryGetLayoutListCountOutsideProjects, s.scope(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("failed to execute count query: %w", err)
+	}
+
+	return parseCountResult(countResults)
+}
+
+// GetLayoutListOutsideProjects retrieves a page of the layouts that belong to no project.
+func (s *layoutMgtStore) GetLayoutListOutsideProjects(ctx context.Context, limit, offset int) ([]Layout, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := dbClient.Query(queryGetLayoutListOutsideProjects, limit, offset, s.scope(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute layout list query: %w", err)
 	}

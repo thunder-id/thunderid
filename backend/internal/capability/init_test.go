@@ -30,7 +30,7 @@ func (s *InitTestSuite) TestInitializeRegistersRoutes() {
 	authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).Return(false, nil).Maybe()
 	authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment}).Maybe()
 	mux := http.NewServeMux()
-	Initialize(mux, authz)
+	Initialize(mux, authz, false)
 
 	tests := []struct {
 		method string

@@ -88,10 +88,38 @@ func (e *resourceServerExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all resource server IDs.
 // In composite mode, this excludes declarative (YAML-based) resource servers.
 func (e *resourceServerExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.mutableResourceServerIDs(func(offset int) (*ResourceServerList, *tidcommon.ServiceError) {
+		return e.service.GetResourceServerList(ctx, serverconst.MaxPageSize, offset)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's resource servers, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *resourceServerExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.mutableResourceServerIDs(func(offset int) (*ResourceServerList, *tidcommon.ServiceError) {
+		return e.service.GetResourceServerListByProject(ctx, projectID, "", serverconst.MaxPageSize, offset)
+	})
+}
+
+// GetResourceProjectID returns the project an exported resource server belongs to.
+func (e *resourceServerExporter) GetResourceProjectID(resource interface{}) string {
+	server, ok := resourceServerOf(resource)
+	if !ok {
+		return ""
+	}
+	return server.ProjectID
+}
+
+// mutableResourceServerIDs pages through a resource server list and returns the IDs of its database-backed
+// resource servers.
+func (e *resourceServerExporter) mutableResourceServerIDs(
+	list func(offset int) (*ResourceServerList, *tidcommon.ServiceError),
+) ([]string, *tidcommon.ServiceError) {
 	ids := make([]string, 0)
 	offset := 0
 	for {
-		servers, err := e.service.GetResourceServerList(ctx, serverconst.MaxPageSize, offset)
+		servers, err := list(offset)
 		if err != nil {
 			return nil, err
 		}

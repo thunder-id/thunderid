@@ -9,6 +9,8 @@ import (
 
 	"github.com/stretchr/testify/mock"
 
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -42,7 +44,8 @@ func (s *ServiceTestSuite) TestCreateType_InAProject() {
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorProjectRequired.Code, svcErr.Code)
 
-	projects.EXPECT().ProjectExists(mock.Anything, "missing").Return(false, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, "missing",
+		security.ResourceTypeAuthorizationDetailType).Return(notFoundProject()).Once()
 	_, svcErr = s.service.CreateAuthorizationDetailType(s.ctx, inProject(flightType(), "missing"))
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorInvalidProject.Code, svcErr.Code)
@@ -51,13 +54,20 @@ func (s *ServiceTestSuite) TestCreateType_InAProject() {
 	s.Require().NotNil(svcErr, "a project ID longer than the column names no project")
 	s.Equal(ErrorInvalidProject.Code, svcErr.Code)
 
-	projects.EXPECT().ProjectExists(mock.Anything, testProjectID).
-		Return(false, &tidcommon.InternalServerError).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, testProjectID,
+		security.ResourceTypeAuthorizationDetailType).Return(typeNotManaged()).Once()
+	_, svcErr = s.service.CreateAuthorizationDetailType(s.ctx, inProject(flightType(), testProjectID))
+	s.Require().NotNil(svcErr, "a project that does not manage the type refuses it")
+	s.Equal(projectscope.TypeNotManagedErrorCode, svcErr.Code)
+
+	projects.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeAuthorizationDetailType).
+		Return(&tidcommon.InternalServerError).Once()
 	_, svcErr = s.service.CreateAuthorizationDetailType(s.ctx, inProject(flightType(), testProjectID))
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 
-	projects.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, testProjectID,
+		security.ResourceTypeAuthorizationDetailType).Return(nil).Once()
 	s.typeStore.EXPECT().GetTypeByValue(mock.Anything, testFlightType).
 		Return(providers.AuthorizationDetailType{}, errTypeNotFound).Once()
 	s.typeStore.EXPECT().CreateType(mock.Anything, mock.MatchedBy(func(t providers.AuthorizationDetailType) bool {
@@ -95,7 +105,8 @@ func (s *ServiceTestSuite) TestUpdateType_KeepsOrMovesTheProject() {
 	s.Equal(testProjectID, kept.ProjectID, "an unchanged type keeps its project and is not saved")
 
 	s.typeStore.EXPECT().GetTypeByID(mock.Anything, "type-1").Return(stored, nil).Once()
-	projects.EXPECT().ProjectExists(mock.Anything, "missing").Return(false, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, "missing",
+		security.ResourceTypeAuthorizationDetailType).Return(notFoundProject()).Once()
 	_, svcErr = s.service.UpdateAuthorizationDetailType(s.ctx, "type-1", inProject(flightType(), "missing"))
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorInvalidProject.Code, svcErr.Code)
@@ -103,7 +114,8 @@ func (s *ServiceTestSuite) TestUpdateType_KeepsOrMovesTheProject() {
 	moved := stored
 	moved.ProjectID = testOtherProjectID
 	s.typeStore.EXPECT().GetTypeByID(mock.Anything, "type-1").Return(stored, nil).Once()
-	projects.EXPECT().ProjectExists(mock.Anything, testOtherProjectID).Return(true, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, testOtherProjectID,
+		security.ResourceTypeAuthorizationDetailType).Return(nil).Once()
 	s.typeStore.EXPECT().UpdateType(mock.Anything, mock.MatchedBy(func(t providers.AuthorizationDetailType) bool {
 		return t.ProjectID == testOtherProjectID
 	}), false).Return(nil).Once()
@@ -119,8 +131,9 @@ func (s *ServiceTestSuite) TestUpdateType_FailsWhenTheProjectCannotBeChecked() {
 	stored := flightType()
 	stored.ProjectID = testProjectID
 	s.typeStore.EXPECT().GetTypeByID(mock.Anything, "type-1").Return(stored, nil).Once()
-	projects.EXPECT().ProjectExists(mock.Anything, testOtherProjectID).
-		Return(false, &tidcommon.InternalServerError).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, testOtherProjectID,
+		security.ResourceTypeAuthorizationDetailType).
+		Return(&tidcommon.InternalServerError).Once()
 
 	_, svcErr := s.service.UpdateAuthorizationDetailType(s.ctx, "type-1", inProject(flightType(), testOtherProjectID))
 
@@ -137,7 +150,8 @@ func (s *ServiceTestSuite) TestValidateType_ChecksTheProject() {
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorProjectRequired.Code, svcErr.Code)
 
-	projects.EXPECT().ProjectExists(mock.Anything, "missing").Return(false, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, "missing",
+		security.ResourceTypeAuthorizationDetailType).Return(notFoundProject()).Once()
 	svcErr = s.service.ValidateAuthorizationDetailType(s.ctx, inProject(flightType(), "missing"))
 	s.Require().NotNil(svcErr)
 	s.Equal(ErrorInvalidProject.Code, svcErr.Code)
@@ -148,7 +162,8 @@ func (s *ServiceTestSuite) TestValidateType_ChecksTheProject() {
 	s.Nil(s.service.ValidateAuthorizationDetailType(s.ctx, flightType()), "an update without a project keeps it")
 
 	s.typeStore.EXPECT().GetTypeByID(mock.Anything, "type-1").Return(stored, nil).Once()
-	projects.EXPECT().ProjectExists(mock.Anything, testOtherProjectID).Return(false, nil).Once()
+	projects.EXPECT().ValidateProjectType(mock.Anything, testOtherProjectID,
+		security.ResourceTypeAuthorizationDetailType).Return(notFoundProject()).Once()
 	moved := flightType()
 	moved.ProjectID = testOtherProjectID
 	svcErr = s.service.ValidateAuthorizationDetailType(s.ctx, moved)
@@ -197,6 +212,71 @@ func (s *ServiceTestSuite) TestListTypesByProject() {
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }
 
+// Where projects are optional, the organization view leaves out the types of a project unless includeAll is
+// set.
+func (s *ServiceTestSuite) TestListOrganizationTypes_ExcludesProjectTypes() {
+	s.servesProjects()
+	s.service.projectRequired = false
+	s.typeStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(1, nil).Once()
+	s.typeStore.EXPECT().ListTypePageOutsideProjects(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{flightType()}, nil).Once()
+	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
+	s.Require().Nil(svcErr)
+	s.Equal(1, page.TotalResults)
+	s.Len(page.Types, 1)
+	s.typeStore.AssertNotCalled(s.T(), "CountTypes", mock.Anything)
+	s.typeStore.AssertNotCalled(s.T(), "ListTypePage", mock.Anything, mock.Anything, mock.Anything)
+
+	s.typeStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(0, errors.New("db down")).Once()
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+
+	s.typeStore.EXPECT().CountTypesOutsideProjects(mock.Anything).Return(1, nil).Once()
+	s.typeStore.EXPECT().ListTypePageOutsideProjects(mock.Anything, 30, 0).
+		Return(nil, errResultLimitExceededInCompositeMode).Once()
+	_, svcErr = s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorResultLimitExceededInCompositeMode.Code, svcErr.Code)
+}
+
+// Where projects are required, every type is in one, so the organization view lists them all.
+func (s *ServiceTestSuite) TestListOrganizationTypes_ProjectsRequiredListsEveryType() {
+	s.servesProjects()
+	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(1, nil).Once()
+	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{flightType()}, nil).Once()
+
+	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
+
+	s.Require().Nil(svcErr)
+	s.Equal(1, page.TotalResults)
+	s.typeStore.AssertNotCalled(s.T(), "CountTypesOutsideProjects", mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestListOrganizationTypes_IncludeAllListsEveryType() {
+	s.servesProjects()
+	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(2, nil).Once()
+	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{inProject(flightType(), testProjectID), paymentType()}, nil).Once()
+	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, true)
+	s.Require().Nil(svcErr)
+	s.Equal(2, page.TotalResults)
+	s.Equal(testProjectID, page.Types[0].ProjectID)
+	s.typeStore.AssertNotCalled(s.T(), "CountTypesOutsideProjects", mock.Anything)
+}
+
+// A deployment that serves no projects lists every type.
+func (s *ServiceTestSuite) TestListOrganizationTypes_WithoutProjectsListsEveryType() {
+	s.typeStore.EXPECT().CountTypes(mock.Anything).Return(1, nil).Once()
+	s.typeStore.EXPECT().ListTypePage(mock.Anything, 30, 0).
+		Return([]providers.AuthorizationDetailType{inProject(flightType(), testProjectID)}, nil).Once()
+	page, svcErr := s.service.ListOrganizationAuthorizationDetailTypes(s.ctx, 30, 0, false)
+	s.Require().Nil(svcErr)
+	s.Len(page.Types, 1)
+	s.typeStore.AssertNotCalled(s.T(), "CountTypesOutsideProjects", mock.Anything)
+}
+
 // A project that still has a type is reported as holding one, which keeps it from being deleted.
 func (s *ServiceTestSuite) TestProjectHasAuthorizationDetailTypes() {
 	s.typeStore.EXPECT().CountTypesByProject(mock.Anything, testProjectID).Return(2, nil).Once()
@@ -213,4 +293,14 @@ func (s *ServiceTestSuite) TestProjectHasAuthorizationDetailTypes() {
 	_, svcErr = s.service.ProjectHasAuthorizationDetailTypes(s.ctx, "project-3")
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+}
+
+// notFoundProject is the error the project service returns for a project that does not exist.
+func notFoundProject() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode}
+}
+
+// typeNotManaged is the error the project service returns for a project that does not manage the type.
+func typeNotManaged() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode}
 }

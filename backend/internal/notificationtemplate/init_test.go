@@ -29,7 +29,7 @@ func (s *InitTestSuite) TearDownTest() {
 }
 
 func (s *InitTestSuite) TestInitialize_RefusesANilEventBus() {
-	service, renderer, exporter, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, nil)
+	service, renderer, exporter, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, nil, false, nil)
 
 	s.ErrorIs(err, errNilEventBus)
 	s.Nil(service)

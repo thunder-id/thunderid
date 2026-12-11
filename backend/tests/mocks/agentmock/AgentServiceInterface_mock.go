@@ -986,6 +986,100 @@ func (_c *AgentServiceInterfaceMock_GetClientRules_Call) RunAndReturn(run func(c
 	return _c
 }
 
+// GetOrganizationAgentList provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) GetOrganizationAgentList(ctx context.Context, limit int, offset int, filters map[string]interface{}, includeDisplay bool, includeAll bool) (*model.AgentListResponse, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, filters, includeDisplay, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetOrganizationAgentList")
+	}
+
+	var r0 *model.AgentListResponse
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, map[string]interface{}, bool, bool) (*model.AgentListResponse, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, filters, includeDisplay, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, map[string]interface{}, bool, bool) *model.AgentListResponse); ok {
+		r0 = returnFunc(ctx, limit, offset, filters, includeDisplay, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*model.AgentListResponse)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, map[string]interface{}, bool, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, filters, includeDisplay, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AgentServiceInterfaceMock_GetOrganizationAgentList_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetOrganizationAgentList'
+type AgentServiceInterfaceMock_GetOrganizationAgentList_Call struct {
+	*mock.Call
+}
+
+// GetOrganizationAgentList is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - filters map[string]interface{}
+//   - includeDisplay bool
+//   - includeAll bool
+func (_e *AgentServiceInterfaceMock_Expecter) GetOrganizationAgentList(ctx any, limit any, offset any, filters any, includeDisplay any, includeAll any) *AgentServiceInterfaceMock_GetOrganizationAgentList_Call {
+	return &AgentServiceInterfaceMock_GetOrganizationAgentList_Call{Call: _e.mock.On("GetOrganizationAgentList", ctx, limit, offset, filters, includeDisplay, includeAll)}
+}
+
+func (_c *AgentServiceInterfaceMock_GetOrganizationAgentList_Call) Run(run func(ctx context.Context, limit int, offset int, filters map[string]interface{}, includeDisplay bool, includeAll bool)) *AgentServiceInterfaceMock_GetOrganizationAgentList_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 map[string]interface{}
+		if args[3] != nil {
+			arg3 = args[3].(map[string]interface{})
+		}
+		var arg4 bool
+		if args[4] != nil {
+			arg4 = args[4].(bool)
+		}
+		var arg5 bool
+		if args[5] != nil {
+			arg5 = args[5].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_GetOrganizationAgentList_Call) Return(agentListResponse *model.AgentListResponse, serviceError *common.ServiceError) *AgentServiceInterfaceMock_GetOrganizationAgentList_Call {
+	_c.Call.Return(agentListResponse, serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_GetOrganizationAgentList_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, filters map[string]interface{}, includeDisplay bool, includeAll bool) (*model.AgentListResponse, *common.ServiceError)) *AgentServiceInterfaceMock_GetOrganizationAgentList_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetOwnedAgent provides a mock function for the type AgentServiceInterfaceMock
 func (_mock *AgentServiceInterfaceMock) GetOwnedAgent(ctx context.Context, ownerID string, agentID string, includeDisplay bool) (*model.AgentGetResponse, *common.ServiceError) {
 	ret := _mock.Called(ctx, ownerID, agentID, includeDisplay)

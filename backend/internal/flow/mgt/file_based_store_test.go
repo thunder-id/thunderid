@@ -491,6 +491,44 @@ func (s *FileBasedStoreTestSuite) TestListFlowsByProject_ListsOnlyThatProjectsFl
 	assert.Empty(s.T(), beyond)
 }
 
+func (s *FileBasedStoreTestSuite) TestListFlowsOutsideProjects_LeavesOutProjectFlowsAndPages() {
+	for _, f := range []struct{ id, name, projectID string }{
+		{"flow-001", "a", "project-1"},
+		{"flow-002", "b", ""},
+		{"flow-003", "c", ""},
+	} {
+		flowDef := s.createTestFlow(f.name)
+		flowDef.OUID = "ou-1"
+		flowDef.ProjectID = f.projectID
+		_, err := s.store.CreateFlow(context.Background(), f.id, flowDef)
+		require.NoError(s.T(), err)
+	}
+
+	all, total, err := s.store.ListFlowsOutsideProjects(context.Background(), 10, 0, "")
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), 2, total)
+	require.Len(s.T(), all, 2)
+	for _, flow := range all {
+		assert.Empty(s.T(), flow.ProjectID)
+	}
+
+	ofType, total, err := s.store.ListFlowsOutsideProjects(context.Background(), 10, 0,
+		string(providers.FlowTypeRegistration))
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), 0, total)
+	assert.Empty(s.T(), ofType)
+
+	page, total, err := s.store.ListFlowsOutsideProjects(context.Background(), 1, 1, "")
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), 2, total)
+	assert.Len(s.T(), page, 1)
+
+	beyond, total, err := s.store.ListFlowsOutsideProjects(context.Background(), 5, 9, "")
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), 2, total)
+	assert.Empty(s.T(), beyond)
+}
+
 func (s *FileBasedStoreTestSuite) TestCreate_CarriesTheProject() {
 	err := s.store.(*fileBasedStore).Create("flow-001", &providers.CompleteFlowDefinition{
 		ID: "flow-001", Handle: "a", Name: "A", FlowType: providers.FlowTypeAuthentication, OUID: "ou-1",

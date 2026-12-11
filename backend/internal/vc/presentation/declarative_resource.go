@@ -49,8 +49,40 @@ func (e *definitionExporter) GetAllResourceIDs(ctx context.Context) ([]string, *
 	if err != nil {
 		return nil, err
 	}
+	return e.mutableIDs(ctx, defs, "")
+}
+
+// GetProjectResourceIDs returns the IDs of the project's presentation definitions, leaving out declarative ones as
+// GetAllResourceIDs does. The service lists every presentation definition, so the list is filtered by project.
+func (e *definitionExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	if projectID == "" {
+		return []string{}, nil
+	}
+	defs, err := e.service.ListPresentationDefinitions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return e.mutableIDs(ctx, defs, projectID)
+}
+
+// GetResourceProjectID returns the project an exported presentation definition belongs to.
+func (e *definitionExporter) GetResourceProjectID(resource interface{}) string {
+	if dto, ok := resource.(*PresentationDefinitionDTO); ok {
+		return dto.ProjectID
+	}
+	return ""
+}
+
+// mutableIDs returns the IDs of the database-backed presentation definitions in a list, keeping only those of the
+// project when projectID is set.
+func (e *definitionExporter) mutableIDs(ctx context.Context, defs []PresentationDefinitionDTO,
+	projectID string) ([]string, *tidcommon.ServiceError) {
 	ids := make([]string, 0, len(defs))
 	for _, dto := range defs {
+		if projectID != "" && dto.ProjectID != projectID {
+			continue
+		}
 		isDeclarative, svcErr := e.service.IsPresentationDefinitionDeclarative(ctx, dto.ID)
 		if svcErr != nil {
 			return nil, svcErr

@@ -74,4 +74,17 @@ var (
 		ID:    "LAQ-LAYOUT_MGT-11",
 		Query: `SELECT COUNT(*) as total FROM "LAYOUT" WHERE PROJECT_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+
+	// queryGetLayoutListOutsideProjects retrieves a page of the layouts that belong to no project.
+	queryGetLayoutListOutsideProjects = dbmodel.DBQuery{
+		ID: "LAQ-LAYOUT_MGT-12",
+		Query: `SELECT ID, HANDLE, DISPLAY_NAME, DESCRIPTION, PROJECT_ID, CREATED_AT, UPDATED_AT FROM "LAYOUT" ` +
+			`WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $3 ORDER BY CREATED_AT DESC LIMIT $1 OFFSET $2`,
+	}
+
+	// queryGetLayoutListCountOutsideProjects retrieves the number of layouts that belong to no project.
+	queryGetLayoutListCountOutsideProjects = dbmodel.DBQuery{
+		ID:    "LAQ-LAYOUT_MGT-13",
+		Query: `SELECT COUNT(*) as total FROM "LAYOUT" WHERE PROJECT_ID IS NULL AND DEPLOYMENT_ID = $1`,
+	}
 )

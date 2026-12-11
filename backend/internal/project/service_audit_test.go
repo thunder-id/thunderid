@@ -94,7 +94,8 @@ func (s *ProjectServiceAuditTestSuite) service(bus eventbus.EventBusInterface) *
 	tx := transactionmock.NewTransactionerMock(s.T())
 	tx.On("Transact", mock.Anything, mock.Anything).
 		Return(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }).Maybe()
-	return newProjectService(s.store, tx, oumock.NewOrganizationUnitServiceInterfaceMock(s.T()), s.entities, bus)
+	return newProjectService(s.store, tx, oumock.NewOrganizationUnitServiceInterfaceMock(s.T()), s.entities, bus,
+		false)
 }
 
 // adminContext is the context of a management call made by the admin.
@@ -366,7 +367,7 @@ func (s *ProjectServiceAuditTestSuite) TestImportProject_PublishesOneEventPerAtt
 			tc.arrange()
 
 			_, svcErr := s.service(bus).ImportProject(adminContext(), tc.id, testHandle, testAuditDisplayName,
-				testAuditDescription, tc.upsert)
+				testAuditDescription, nil, tc.upsert)
 
 			s.Equal(tc.outcome == audit.OutcomeSucceeded, svcErr == nil)
 			s.requireOnlyEvent(published(), tc.event, tc.action, tc.projectID, tc.outcome)
@@ -390,7 +391,7 @@ func (s *ProjectServiceAuditTestSuite) TestCreateProject_SucceedsWhenTheBusRefus
 }
 
 func (s *ProjectServiceAuditTestSuite) TestInitialize_RefusesANilEventBus() {
-	service, exporter, err := Initialize(http.NewServeMux(), nil, nil, nil, nil)
+	service, exporter, err := Initialize(http.NewServeMux(), nil, nil, nil, nil, false)
 
 	s.ErrorIs(err, errNilEventBus)
 	s.Nil(service)

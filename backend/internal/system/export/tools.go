@@ -24,9 +24,9 @@ func RegisterMCPTools(server *mcp.Server, service ExportServiceInterface) {
 		*mcp.CallToolResult, *JSONExportResponse, error) {
 		exported, svcErr := service.ExportResources(ctx, &in)
 		if svcErr != nil {
-			reason := svcErr.ErrorDescription.DefaultValue
+			reason := svcErr.ErrorDescription.String()
 			if reason == "" {
-				reason = svcErr.Error.DefaultValue
+				reason = svcErr.Error.String()
 			}
 			return nil, nil, fmt.Errorf("failed to export: %s (%s)", reason, svcErr.Code)
 		}

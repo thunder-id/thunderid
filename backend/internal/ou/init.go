@@ -34,13 +34,14 @@ func Initialize(
 	cacheManager cache.CacheManagerInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
 	servesProjects bool,
+	projectsRequired bool,
 	bus eventbus.EventBusInterface,
 ) (ConfigurableOUService, sysauthz.OUHierarchyResolver, HierarchyEnumeratorInterface,
 	declarativeresource.ResourceExporter, error) {
 	if bus == nil {
 		return nil, nil, nil, nil, errNilEventBus
 	}
-	projectRequired := servesProjects && projectscope.ProjectRequired(security.ResourceTypeOU)
+	projectRequired := servesProjects && projectsRequired && projectscope.RequiredInProject(security.ResourceTypeOU)
 	ouStore, transactioner, err := initializeStore(cacheManager, projectRequired)
 	if err != nil {
 		return nil, nil, nil, nil, err

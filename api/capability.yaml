@@ -67,6 +67,8 @@ paths:
                     update: false
                   export:
                     create: false
+                projects:
+                  required: false
         "401":
           description: The caller is not authenticated.
         "500":
@@ -100,9 +102,12 @@ components:
       required:
         - scope
         - resources
+        - projects
       properties:
         scope:
           $ref: '#/components/schemas/CapabilityScope'
+        projects:
+          $ref: '#/components/schemas/ProjectCapabilities'
         resources:
           type: object
           description: >-
@@ -116,6 +121,23 @@ components:
             type: object
             additionalProperties:
               type: boolean
+
+    ProjectCapabilities:
+      type: object
+      description: How the deployment uses projects.
+      required:
+        - required
+      properties:
+        required:
+          type: boolean
+          description: >-
+            `true` when the deployment requires projects, set by `project.required`: applications,
+            agents, flows, organization units, themes, layouts, notification templates, authorization
+            details types and verifiable credentials must be created in a project, and every project
+            manages every resource type. Users, groups, roles and resource servers can still be created
+            at the organization level. `false` when every resource can live at the organization level
+            and each project manages only the types it chooses. Only the Control Plane reports `true`:
+            the Data Plane serves no projects and always reports `false`.
 
     CapabilityScope:
       type: object

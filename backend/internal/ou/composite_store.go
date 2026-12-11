@@ -68,6 +68,43 @@ func (c *compositeOUStore) GetOrganizationUnitList(
 	)
 }
 
+// GetOrganizationUnitListCountOutsideProjects retrieves the total count of the root organization units that belong
+// to no project across both stores. A root unit the file store holds under an ID the database also holds is
+// counted once, as the database holds it.
+func (c *compositeOUStore) GetOrganizationUnitListCountOutsideProjects(
+	ctx context.Context, f *tidcommon.FilterGroup,
+) (int, error) {
+	return c.countDatabaseAndFileOUs(
+		func() (int, error) { return c.dbStore.GetOrganizationUnitListCountOutsideProjects(ctx, f) },
+		c.fileOUsNotInDatabase(ctx, isRootParent,
+			func() (int, error) { return c.fileStore.GetOrganizationUnitListCountOutsideProjects(ctx, f) },
+			func(limit, offset int) ([]OrganizationUnitBasic, error) {
+				return c.fileStore.GetOrganizationUnitListOutsideProjects(ctx, limit, offset, f)
+			},
+		),
+	)
+}
+
+// GetOrganizationUnitListOutsideProjects retrieves the root organization units that belong to no project from both
+// stores with pagination, paged as GetOrganizationUnitList pages them.
+func (c *compositeOUStore) GetOrganizationUnitListOutsideProjects(
+	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup,
+) ([]OrganizationUnitBasic, error) {
+	return pageDatabaseThenFile(
+		limit, offset,
+		func() (int, error) { return c.dbStore.GetOrganizationUnitListCountOutsideProjects(ctx, f) },
+		func(limit, offset int) ([]OrganizationUnitBasic, error) {
+			return c.dbStore.GetOrganizationUnitListOutsideProjects(ctx, limit, offset, f)
+		},
+		c.fileOUsNotInDatabase(ctx, isRootParent,
+			func() (int, error) { return c.fileStore.GetOrganizationUnitListCountOutsideProjects(ctx, f) },
+			func(limit, offset int) ([]OrganizationUnitBasic, error) {
+				return c.fileStore.GetOrganizationUnitListOutsideProjects(ctx, limit, offset, f)
+			},
+		),
+	)
+}
+
 // GetOrganizationUnitListCountByProject retrieves the count of the top organization units of a project across
 // both stores.
 func (c *compositeOUStore) GetOrganizationUnitListCountByProject(

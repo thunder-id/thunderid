@@ -151,7 +151,8 @@ type roleService struct {
 
 // projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newRoleService creates a new instance of RoleService with injected dependencies.
@@ -2240,6 +2241,7 @@ func translateSharingError(svcErr *tidcommon.ServiceError) *tidcommon.ServiceErr
 // validateProjectOU checks that a role's organization unit belongs to its project. It returns
 // ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
 // outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -2247,7 +2249,7 @@ func (rs *roleService) validateProjectOU(ctx context.Context, projectID, ouID st
 	if rs.projectValidator == nil {
 		return nil
 	}
-	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := rs.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeRole)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -2255,6 +2257,8 @@ func (rs *roleService) validateProjectOU(ctx context.Context, projectID, ouID st
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}

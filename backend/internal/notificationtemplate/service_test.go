@@ -17,7 +17,9 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
+	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/resourcedependencymock"
@@ -614,6 +616,118 @@ func (s *NotificationTemplateServiceTestSuite) TestListTemplates_InvalidPaginati
 	s.Require().Equal(ErrorInvalidOffset.Code, err.Code)
 }
 
+// projectAwareSvc builds a service on a deployment that serves projects.
+func (s *NotificationTemplateServiceTestSuite) projectAwareSvc() NotificationTemplateServiceInterface {
+	return newNotificationTemplateService(s.mockStore, executingTransactioner(s.T()), nil, allowAllAuthz(s.T()),
+		newProjectOUValidatorMock(s.T()), false, discardingBus{})
+}
+
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_ExcludesProjectTemplates() {
+	svc := s.projectAwareSvc()
+	s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(3, nil)
+	s.mockStore.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, 2, 0).
+		Return([]templateDAO{{ID: "a", Handle: "a"}, {ID: "b", Handle: "b"}}, nil)
+
+	page, err := svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 2, 0, false)
+
+	s.Require().Nil(err)
+	s.Equal(3, page.TotalResults)
+	s.Require().Len(page.Templates, 2)
+	s.Require().NotEmpty(page.Links)
+	for _, link := range page.Links {
+		s.NotContains(link.Href, utils.QueryParamIncludeAll)
+	}
+	s.mockStore.AssertNotCalled(s.T(), "CountTemplates", mock.Anything, mock.Anything)
+	s.mockStore.AssertNotCalled(s.T(), "ListTemplates", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_IncludeAllListsEveryTemplate() {
+	svc := s.projectAwareSvc()
+	s.mockStore.On("CountTemplates", mock.Anything, ChannelTypeEmail).Return(3, nil)
+	s.mockStore.On("ListTemplates", mock.Anything, ChannelTypeEmail, 2, 0).
+		Return([]templateDAO{{ID: "a", Handle: "a", ProjectID: testProjectID}, {ID: "b", Handle: "b"}}, nil)
+
+	page, err := svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 2, 0, true)
+
+	s.Require().Nil(err)
+	s.Equal(3, page.TotalResults)
+	s.Require().Len(page.Templates, 2)
+	s.Equal(testProjectID, page.Templates[0].ProjectID)
+	s.Require().NotEmpty(page.Links)
+	for _, link := range page.Links {
+		s.Contains(link.Href, "&includeAll=true")
+	}
+	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
+}
+
+// Where projects are required, every template is in one, so the organization list holds them all.
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_ProjectsRequiredListsEveryTemplate() {
+	svc := newNotificationTemplateService(s.mockStore, executingTransactioner(s.T()), nil, allowAllAuthz(s.T()),
+		newProjectOUValidatorMock(s.T()), true, discardingBus{})
+	s.mockStore.On("CountTemplates", mock.Anything, ChannelTypeEmail).Return(1, nil)
+	s.mockStore.On("ListTemplates", mock.Anything, ChannelTypeEmail, 10, 0).
+		Return([]templateDAO{{ID: "a", Handle: "a", ProjectID: testProjectID}}, nil)
+
+	page, err := svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, false)
+
+	s.Require().Nil(err)
+	s.Require().Len(page.Templates, 1)
+	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
+}
+
+// A deployment that serves no projects lists every template.
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_WithoutProjectsListsEveryTemplate() {
+	s.mockStore.On("CountTemplates", mock.Anything, ChannelTypeEmail).Return(1, nil)
+	s.mockStore.On("ListTemplates", mock.Anything, ChannelTypeEmail, 10, 0).
+		Return([]templateDAO{{ID: "a", Handle: "a", ProjectID: testProjectID}}, nil)
+
+	page, err := s.svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, false)
+
+	s.Require().Nil(err)
+	s.Require().Len(page.Templates, 1)
+	s.mockStore.AssertNotCalled(s.T(), "CountTemplatesOutsideProjects", mock.Anything, mock.Anything)
+}
+
+func (s *NotificationTemplateServiceTestSuite) TestListOrganizationTemplates_StoreErrors() {
+	cases := []struct {
+		name     string
+		setup    func()
+		wantCode string
+	}{
+		{"count fails", func() {
+			s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).
+				Return(0, errors.New("db"))
+		}, tidcommon.InternalServerError.Code},
+		{"count over composite limit", func() {
+			s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).
+				Return(0, errResultLimitExceededInCompositeMode)
+		}, ErrorResultLimitExceededInCompositeMode.Code},
+		{"list fails", func() {
+			s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(1, nil)
+			s.mockStore.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, 10, 0).
+				Return(nil, errors.New("db"))
+		}, tidcommon.InternalServerError.Code},
+		{"list over composite limit", func() {
+			s.mockStore.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(1, nil)
+			s.mockStore.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, 10, 0).
+				Return(nil, errResultLimitExceededInCompositeMode)
+		}, ErrorResultLimitExceededInCompositeMode.Code},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			svc := s.projectAwareSvc()
+			tc.setup()
+
+			page, err := svc.ListOrganizationTemplates(s.ctx, ChannelTypeEmail, 10, 0, false)
+
+			s.Nil(page)
+			s.Require().NotNil(err)
+			s.Equal(tc.wantCode, err.Code)
+		})
+	}
+}
+
 func (s *NotificationTemplateServiceTestSuite) TestListTemplatesByOUID() {
 	daos := []templateDAO{
 		{ID: "a", Channel: ChannelTypeEmail, Handle: "a", OUID: "ou-1", DisplayName: "a"},
@@ -1056,7 +1170,8 @@ func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_InProjectWitho
 	ouMock := oumock.NewOrganizationUnitServiceInterfaceMock(s.T())
 	ouMock.EXPECT().GetSystemOUID(mock.Anything).Return("sys-ou", nil)
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil)
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeNotificationTemplate).Return(nil)
 	s.mockStore.On("IsHandleExists", mock.Anything, ChannelTypeEmail, "otp-verification").Return(false, nil)
 	s.mockStore.On("CreateTemplate", mock.Anything, mock.MatchedBy(func(d templateDAO) bool {
 		return d.OUID == "sys-ou" && d.ProjectID == testProjectID
@@ -1072,7 +1187,8 @@ func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_InProjectRefus
 	ouMock := oumock.NewOrganizationUnitServiceInterfaceMock(s.T())
 	ouMock.EXPECT().IsOrganizationUnitExists(mock.Anything, "ou-1").Return(true, nil)
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+		security.ResourceTypeNotificationTemplate).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode})
 
 	_, err := s.svcInProjects(ouMock, validator).CreateTemplate(s.ctx, ChannelTypeEmail, s.projectRequest("ou-1"))
@@ -1080,11 +1196,25 @@ func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_InProjectRefus
 	s.Equal(ErrorOUNotInProject.Code, err.Code)
 }
 
+func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_RefusesAProjectThatDoesNotManageTemplates() {
+	ouMock := oumock.NewOrganizationUnitServiceInterfaceMock(s.T())
+	ouMock.EXPECT().IsOrganizationUnitExists(mock.Anything, "ou-1").Return(true, nil)
+	validator := newProjectOUValidatorMock(s.T())
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+		security.ResourceTypeNotificationTemplate).
+		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode})
+
+	_, err := s.svcInProjects(ouMock, validator).CreateTemplate(s.ctx, ChannelTypeEmail, s.projectRequest("ou-1"))
+	s.Require().NotNil(err)
+	s.Equal(projectscope.TypeNotManagedErrorCode, err.Code)
+}
+
 func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_RefusesAProjectThatDoesNotExist() {
 	ouMock := oumock.NewOrganizationUnitServiceInterfaceMock(s.T())
 	ouMock.EXPECT().GetSystemOUID(mock.Anything).Return("sys-ou", nil)
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeNotificationTemplate).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode})
 
 	_, err := s.svcInProjects(ouMock, validator).CreateTemplate(s.ctx, ChannelTypeEmail, s.projectRequest(""))
@@ -1096,7 +1226,8 @@ func (s *NotificationTemplateServiceTestSuite) TestCreateTemplate_FailsWhenThePr
 	ouMock := oumock.NewOrganizationUnitServiceInterfaceMock(s.T())
 	ouMock.EXPECT().GetSystemOUID(mock.Anything).Return("sys-ou", nil)
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(&tidcommon.InternalServerError)
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeNotificationTemplate).Return(&tidcommon.InternalServerError)
 
 	_, err := s.svcInProjects(ouMock, validator).CreateTemplate(s.ctx, ChannelTypeEmail, s.projectRequest(""))
 	s.Require().NotNil(err)
@@ -1162,7 +1293,8 @@ func (s *NotificationTemplateServiceTestSuite) TestUpdateTemplate_KeepsItsProjec
 
 func (s *NotificationTemplateServiceTestSuite) TestUpdateTemplate_MovesToAnotherProject() {
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou").Return(nil)
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou",
+		security.ResourceTypeNotificationTemplate).Return(nil)
 	s.mockStore.On("GetTemplate", mock.Anything, ChannelTypeEmail, "id-1").Return(s.storedTemplate(), nil)
 	s.mockStore.On("UpdateTemplate", mock.Anything, mock.MatchedBy(func(d templateDAO) bool {
 		return d.ProjectID == "proj-2"
@@ -1176,7 +1308,7 @@ func (s *NotificationTemplateServiceTestSuite) TestUpdateTemplate_MovesToAnother
 
 func (s *NotificationTemplateServiceTestSuite) TestUpdateTemplate_RefusesAProjectThatDoesNotExist() {
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou", security.ResourceTypeNotificationTemplate).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode})
 	s.mockStore.On("GetTemplate", mock.Anything, ChannelTypeEmail, "id-1").Return(s.storedTemplate(), nil)
 

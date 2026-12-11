@@ -92,6 +92,38 @@ func (c *compositeLayoutStore) GetLayoutListByProject(ctx context.Context, proje
 	return items, nil
 }
 
+// GetLayoutListCountOutsideProjects retrieves the number of layouts that belong to no project from both
+// stores.
+func (c *compositeLayoutStore) GetLayoutListCountOutsideProjects(ctx context.Context) (int, error) {
+	return declarativeresource.CompositeMergeCountHelper(
+		func() (int, error) { return c.dbStore.GetLayoutListCountOutsideProjects(ctx) },
+		func() (int, error) { return c.fileStore.GetLayoutListCountOutsideProjects(ctx) },
+	)
+}
+
+// GetLayoutListOutsideProjects retrieves a page of the layouts that belong to no project from both stores,
+// applying the same record limit as GetLayoutList.
+func (c *compositeLayoutStore) GetLayoutListOutsideProjects(ctx context.Context, limit, offset int) (
+	[]Layout, error) {
+	items, limitExceeded, err := declarativeresource.CompositeMergeListHelperWithLimit(
+		func() (int, error) { return c.dbStore.GetLayoutListCountOutsideProjects(ctx) },
+		func() (int, error) { return c.fileStore.GetLayoutListCountOutsideProjects(ctx) },
+		func(count int) ([]Layout, error) { return c.dbStore.GetLayoutListOutsideProjects(ctx, count, 0) },
+		func(count int) ([]Layout, error) { return c.fileStore.GetLayoutListOutsideProjects(ctx, count, 0) },
+		mergeAndDeduplicateLayouts,
+		limit,
+		offset,
+		serverconst.MaxCompositeStoreRecords,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if limitExceeded {
+		return nil, errResultLimitExceededInCompositeMode
+	}
+	return items, nil
+}
+
 // CreateLayout creates a new layout in the database store only.
 // Conflict checking is handled at the service layer.
 func (c *compositeLayoutStore) CreateLayout(ctx context.Context, id string, layout CreateLayoutRequest) error {
