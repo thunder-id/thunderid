@@ -288,13 +288,13 @@ var (
 		},
 	}
 	// ErrorSelectionOfOtherProject is returned when a deploy scoped to a project selects another
-	// project's own resources.
+	// project's own resources, or a change that needs one of them the gateway lacks or refused.
 	ErrorSelectionOfOtherProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "GTW-1039",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.selection_of_other_project",
-			DefaultValue: "The selection names resources of other projects",
+			DefaultValue: "The selection names or needs resources of other projects",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.selection_of_other_project.description",
@@ -311,8 +311,9 @@ var (
 			DefaultValue: "The selection leaves out what the project's resources need",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.gatewayservice.project_needs_left_out.description",
-			DefaultValue: "Select the required changes as well: the gateway does not hold them.",
+			Key: "error.gatewayservice.project_needs_left_out.description",
+			DefaultValue: "The selected resources need ones the gateway does not hold, or refused: " +
+				"{{param(missing)}}. Select them as well, or leave out what needs them.",
 		},
 	}
 	// ErrorRemovalInUse is returned when an apply would remove a resource that a document the gateway

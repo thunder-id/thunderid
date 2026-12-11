@@ -7524,6 +7524,12 @@ const translations = {
       'A resource to remove is still needed by one the gateway keeps. Remove those in the same deploy, deploy an update that stops them needing it first, or leave it in place.',
     'errors.GTW-1033.details':
       'Resources the gateway keeps still need what this deploy removes: {{referenced}}. Remove or update them in the same deploy, or leave it in place.',
+    'errors.GTW-1039.details':
+      'The selected resources need ones other projects have not deployed to the gateway, or that it refused: {{missing}}. Deploy those projects first, or untick what needs them.',
+    'errors.GTW-1040':
+      'The selected resources need ones the gateway does not hold, or refused. Tick those as well, or untick what needs them.',
+    'errors.GTW-1040.details':
+      'The selected resources need ones the gateway does not hold, or refused: {{missing}}. Tick those as well, or untick what needs them.',
     'errors.GTW-1042': 'The source does not run what this promotion needs. Deploy the version to it first.',
     'errors.GTW-1042.details':
       '{{source}} does not run {{missing}}{{referenced}} as the version has it, so this promotion cannot carry it. Deploy the version to {{source}} first.',

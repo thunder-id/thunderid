@@ -3,6 +3,7 @@
 
 import {QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext, useHiddenResources} from '@thunderid/contexts';
+import {useDebouncedValue} from '@thunderid/hooks';
 import {isForbidden} from '@thunderid/utils';
 import {
   Alert,
@@ -32,7 +33,7 @@ import ChangeList from './ChangeList';
 import DeployChanges from './DeployChanges';
 import MissingValuesFields from './MissingValuesFields';
 import RefusedFixes from './RefusedFixes';
-import {useApplyCheck, useApplyVersion} from '../api/useGatewayVersions';
+import {useApplyCheck, useApplyCheckOf, useApplyVersion} from '../api/useGatewayVersions';
 import {useRefused} from '../api/useMaster';
 import {useSetStoredValue, useStoredValuesNamed} from '../api/useStoredValues';
 import {useVersion} from '../api/useVersions';
@@ -43,12 +44,21 @@ import useGatewayErrorTranslator from '../hooks/useGatewayErrorTranslator';
 import useGatewayValueAccess from '../hooks/useGatewayValueAccess';
 import type {ApplyResult, Change, MasterEntry, Refusal, StoredValue, ValueReference, Version} from '../models/deploy';
 import type {Gateway} from '../models/gateway';
-import {errorCodeOf, failureText, REMOVALS_NEED_CONFIRMATION} from '../utils/apiError';
+import {
+  errorCodeOf,
+  failureText,
+  PROJECT_NEEDS_LEFT_OUT,
+  REMOVALS_NEED_CONFIRMATION,
+  SELECTION_OF_OTHER_PROJECT,
+} from '../utils/apiError';
 import {carriedWithProject, projectNeeds, sharedByDefault, sharedMissing} from '../utils/changeSummary';
 import {humanize} from '../utils/groupByResource';
 import {fromListText, toListText} from '../utils/listValue';
 import {fieldKey, missingFields, type MissingField, type RefusedFix} from '../utils/missingValues';
-import {withNeeded, withReplaced} from '../utils/needs';
+import {withNeeded, withProjectNeeds, withReplaced} from '../utils/needs';
+
+/** How long the ticks stay still, in milliseconds, before what they would deploy is dry run. */
+const PREDICTION_DELAY = 300;
 
 export interface ApplyPanelProps {
   version: Version;
@@ -134,7 +144,12 @@ export default function ApplyPanel({
   // chosen in it starts over with everything.
   const [startWith, setStartWith] = useState<string[] | undefined>(only);
 
-  const changes: Change[] = useMemo(() => check.data?.diff.changes ?? [], [check.data]);
+  // When the project's defaults are refused, list every change from a dry run with nothing selected.
+  const checkCode = check.error ? errorCodeOf(check.error) : undefined;
+  const recover = checkCode === PROJECT_NEEDS_LEFT_OUT || checkCode === SELECTION_OF_OTHER_PROJECT;
+  const listing = useApplyCheckOf(target, version.version, [], recover);
+  const checked = recover ? listing : check;
+  const changes: Change[] = useMemo(() => checked.data?.diff.changes ?? [], [checked.data]);
   // What a refusal calls a resource, by its key: its name and kind, for a resource the check or the
   // gateways' maps know, so a refusal names it as the changes do rather than by its id.
   const names = useContext(ResourceNamesContext);
@@ -225,17 +240,12 @@ export default function ApplyPanel({
   // marked, not chosen by hand.
   const brought = useMemo(() => {
     if (scoped) {
-      // What the ticked resources need that the target lacks goes with them, locked. A check that names no
-      // needs says only that the project needs it, so it goes whatever is ticked.
+      // What the ticked changes need that the target lacks goes along, locked.
+      // A check that names no needs brings everything the project needs.
       const named = active.some((change: Change) => (change.needs ?? []).length > 0);
       const needed = active.filter(projectNeeds);
       if (!named) return new Map(needed.map((change: Change) => [change.key, change.requiredBy ?? '']));
-      const reached = withNeeded(ticked, changes);
-      return new Map(
-        needed
-          .filter((change: Change) => reached.has(change.key))
-          .map((change: Change) => [change.key, reached.get(change.key) ?? '']),
-      );
+      return withProjectNeeds(ticked, changes);
     }
     return includeNeeded ? withNeeded(ticked, changes) : new Map<string, string>();
   }, [active, includeNeeded, scoped, ticked, changes]);
@@ -251,18 +261,28 @@ export default function ApplyPanel({
     const byResource = new Map<string, string>(
       changes.map((change: Change) => [`${change.resourceType}/${change.id ?? ''}`, change.key]),
     );
-    return missingFields(check.data?.missing).filter((field: MissingField) => {
+    return missingFields(checked.data?.missing).filter((field: MissingField) => {
       if (field.references.length === 0) return true;
       return field.references.some((reference) => {
         const key = byResource.get(`${reference.resourceType}/${reference.resourceId ?? ''}`);
         return key === undefined || selected.has(key);
       });
     });
-  }, [check.data?.missing, changes, selected]);
+  }, [checked.data?.missing, changes, selected]);
+  // The listing sent nothing, so what the gateway would refuse comes from a dry run of what is ticked.
+  const tickedKeys = useMemo(() => [...selected].sort().join('\n'), [selected]);
+  const settled = useDebouncedValue(tickedKeys, PREDICTION_DELAY);
+  const prediction = useApplyCheckOf(
+    target,
+    version.version,
+    settled ? settled.split('\n') : [],
+    recover && listing.isSuccess,
+  );
   // What the check, a dry run with the values the gateway holds, says the gateway would refuse, by key.
+  const imported = recover ? prediction.data?.import : checked.data?.import;
   const predicted = useMemo(() => {
     const byKey = new Map<string, Refusal>();
-    for (const result of check.data?.import?.results ?? []) {
+    for (const result of imported?.results ?? []) {
       if (result.status === 'failed' && result.resourceId) {
         byKey.set(`${result.resourceType}/${result.resourceId}`, {
           code: result.code,
@@ -272,7 +292,7 @@ export default function ApplyPanel({
       }
     }
     return byKey;
-  }, [check.data]);
+  }, [imported]);
   // The ticked resources the gateway refused last time or would refuse now, each with why and the
   // values it uses that the gateway holds, which can be set right first. A value the gateway lacks is
   // asked for above instead.
@@ -330,7 +350,8 @@ export default function ApplyPanel({
   const canDeploy =
     can('gateway', 'update') &&
     Boolean(gateway) &&
-    check.isSuccess &&
+    checked.isSuccess &&
+    !(recover && prediction.isError) &&
     selected.size > 0 &&
     unfilled.length === 0 &&
     !isWriting;
@@ -453,7 +474,7 @@ export default function ApplyPanel({
   const leftOut = scoped ? active.filter((change: Change) => sharedMissing(change) && !selected.has(change.key)) : [];
   let submitLabel = t('applyPanel.submit', 'Deploy');
   if (confirmRemovals) submitLabel = t('applyPanel.submitConfirm', 'Deploy and remove {{count}}', {count: removals});
-  else if (drawer && check.isSuccess) {
+  else if (drawer && checked.isSuccess) {
     const deployed = active.filter((change: Change) => selected.has(change.key));
     const count = deployed.filter(isShown).length;
     // With nothing ticked, a change that could be ticked is pointed to rather than said to be missing.
@@ -473,12 +494,12 @@ export default function ApplyPanel({
       submitLabel = t('applyPanel.submitCount', 'Deploy {{count}} changes to {{gateway}}', {count, gateway: envName});
   }
   // With nothing ticked there is nothing to deploy anyway, so the tick prompt stays.
-  if (!confirmRemovals && leftOut.length > 0 && check.isSuccess && selected.size > 0)
+  if (!confirmRemovals && leftOut.length > 0 && checked.isSuccess && selected.size > 0)
     submitLabel = promote
       ? t('applyPanel.promoteAnyway', 'Promote anyway')
       : t('applyPanel.deployAnyway', 'Deploy anyway');
   const leftOutWarning =
-    leftOut.length > 0 && check.isSuccess ? (
+    leftOut.length > 0 && checked.isSuccess ? (
       <Alert severity="warning" data-testid="deploy-shared-left-out" sx={{mx: drawer ? 3 : 0, mb: drawer ? 0 : 2}}>
         <AlertTitle>
           {t('applyPanel.sharedLeftOutTitle', "Some shared resources won't be on {{target}}", {target: envName})}
@@ -527,10 +548,15 @@ export default function ApplyPanel({
         target={drawer ? envName : undefined}
       />
     ) : null;
+  // A refused dry run of what is ticked is shown like a refused check, since the deploy would get the same.
+  const failed = [checked, ...(recover ? [prediction] : [])].find((query) => query.isError);
+  // A refused prediction changes only with the ticks, so retrying it sends the same refusal.
+  const failedCode = failed === prediction && prediction.error ? errorCodeOf(prediction.error) : undefined;
+  const retryable = failedCode !== PROJECT_NEEDS_LEFT_OUT && failedCode !== SELECTION_OF_OTHER_PROJECT;
   const body = (
     <Stack spacing={2.5}>
       {before}
-      {check.isLoading && (
+      {checked.isLoading && (
         <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5}}>
           <CircularProgress size={18} />
           <Typography variant="body2" color="text.secondary">
@@ -538,9 +564,9 @@ export default function ApplyPanel({
           </Typography>
         </Box>
       )}
-      {check.isError && (
+      {failed && (
         <QueryErrorNotice
-          error={check.error}
+          error={failed.error}
           t={tForErrors}
           variant="inline"
           fallbackKey="deploy:applyPanel.checkFailedFor"
@@ -557,10 +583,10 @@ export default function ApplyPanel({
                   nameOfKey,
                 )
           }
-          onRetry={() => void check.refetch()}
+          onRetry={retryable ? () => void failed.refetch() : undefined}
         />
       )}
-      {check.data?.changed && <ChangedValuesNotice changed={check.data.changed} />}
+      {checked.data?.changed && <ChangedValuesNotice changed={checked.data.changed} />}
       {confirmRemovals && (
         <Alert severity="warning" data-testid="deploy-confirm-removals">
           {t(
@@ -571,11 +597,11 @@ export default function ApplyPanel({
         </Alert>
       )}
       {!drawer && missingValues}
-      {check.isSuccess && fixes.length > 0 && (
+      {checked.isSuccess && fixes.length > 0 && (
         <RefusedFixes
           fixes={fixes}
           target={envName}
-          checked={check.isSuccess}
+          checked={checked.isSuccess}
           valueOf={fixValueOf}
           onChange={(field, value) => setFixValues((previous) => ({...previous, [fieldKey(field)]: value}))}
           disabled={isWriting || !canSetValues}
@@ -589,7 +615,7 @@ export default function ApplyPanel({
           )}
         </Alert>
       )}
-      {check.isSuccess &&
+      {checked.isSuccess &&
         (drawer || scoped ? (
           <DeployChanges
             changes={shown}
@@ -610,7 +636,7 @@ export default function ApplyPanel({
             required={required}
           />
         ))}
-      {check.isSuccess && active.length > 0 && !scoped && (
+      {checked.isSuccess && active.length > 0 && !scoped && (
         <Tooltip
           title={t(
             'applyPanel.includeNeededHint',

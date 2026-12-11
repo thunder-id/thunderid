@@ -584,13 +584,12 @@ func (s *versionService) promote(ctx context.Context, req PromoteRequest) (*Appl
 	if sourceGateway, svcErr := s.gateway(ctx, req.SourceGatewayID); svcErr == nil && sourceGateway.Name != "" {
 		sourceName = sourceGateway.Name
 	}
-	// A project's promotion narrows the caller's selection to what the source runs. A change the target
-	// holds back stays out of what it chooses itself, but one the caller names is sent, and so released.
-	named := req.Project != "" && req.Selection != nil
+	// A project's promotion narrows to what the source runs, held back or not: its defaults already
+	// leave out what the target holds back.
 	return s.write(ctx, gw, version, applyOptions{dryRun: req.DryRun, confirmRemovals: req.ConfirmRemovals,
 		origin: req.SourceGatewayID, promotedFrom: sourceName, project: req.Project, selection: req.Selection,
 		choose: func(diff *Diff) []string {
-			if named {
+			if req.Project != "" {
 				return sourceRuns(master, version, diff, true)
 			}
 			return promoteSelection(master, version, diff)
