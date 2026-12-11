@@ -71,6 +71,19 @@ var (
 		ID:    "GTM_MGT-05",
 		Query: `DELETE FROM "GATEWAY_MASTER" WHERE GATEWAY_ID = $1 AND DEPLOYMENT_ID = $2`,
 	}
+	// queryMasterManifests reads the manifest of every master the deployment's gateways keep.
+	queryMasterManifests = dbmodel.DBQuery{
+		ID:    "GTM_MGT-08",
+		Query: `SELECT MANIFEST FROM "GATEWAY_MASTER" WHERE DEPLOYMENT_ID = $1`,
+	}
+	// queryMastersMark reads what changes when a master of the deployment is written or removed: how
+	// many it keeps and the sum of their numbers. A write adds a master with a number of its own, and
+	// pruning removes older ones, so the two change together only by a rare coincidence.
+	queryMastersMark = dbmodel.DBQuery{
+		ID: "GTM_MGT-09",
+		Query: `SELECT COUNT(*) AS masters, COALESCE(SUM(SEQ), 0) AS numbers FROM "GATEWAY_MASTER" ` +
+			`WHERE DEPLOYMENT_ID = $1`,
+	}
 )
 
 // errMasterNumberTaken is AddMaster finding the master's number taken by another write at the same
@@ -187,6 +200,35 @@ func masterFrom(gatewayID string, row map[string]interface{}) (*Master, error) {
 		// ProjectRevert is read apart from the row's other columns: a driver answers a boolean as one.
 		ProjectRevert: asBool(row["project_revert"]),
 	}, nil
+}
+
+// pinnedVersions is every version a master some gateway of the deployment keeps pins (see
+// pinnedSources). A manifest that cannot be read fails it, since a version it names could otherwise go.
+func (s *versionStore) pinnedVersions(ctx context.Context) (map[string]struct{}, error) {
+	rows, err := s.query(ctx, queryMasterManifests, deployment.Resolve(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the masters: %w", err)
+	}
+	pinned := map[string]struct{}{}
+	for _, row := range rows {
+		if err := pinnedSources(asString(row["manifest"]), pinned); err != nil {
+			return nil, fmt.Errorf("failed to read a master's manifest: %w", err)
+		}
+	}
+	return pinned, nil
+}
+
+// mastersMark names the deployment's kept masters without reading them, so a caller can tell whether
+// any was written or removed since it last looked.
+func (s *versionStore) mastersMark(ctx context.Context) (string, error) {
+	rows, err := s.query(ctx, queryMastersMark, deployment.Resolve(ctx))
+	if err != nil {
+		return "", fmt.Errorf("failed to count the masters: %w", err)
+	}
+	if len(rows) == 0 {
+		return "0/0", nil
+	}
+	return fmt.Sprintf("%d/%d", asInt(rows[0]["masters"]), asInt(rows[0]["numbers"])), nil
 }
 
 func (s *versionStore) PruneMasters(ctx context.Context, gatewayID string, through int, keep []int) error {
