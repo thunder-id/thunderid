@@ -55,7 +55,8 @@ type connectionExportModel struct {
 	//nolint:lll
 	SubjectAttributeMappings []authzenpdp.SubjectAttributeMapping `yaml:"subjectAttributeMappings,omitempty" json:"subjectAttributeMappings,omitempty"`
 
-	// SMS-backed vendor fields (twilio, vonage, sms-gateway).
+	// SMS-backed vendor fields (twilio, vonage, sms-gateway). The url field is also that of
+	// email-http, which refuses httpMethod, httpHeaders and contentType and takes headers instead.
 	AccountSID  string `yaml:"accountSid,omitempty"  json:"accountSid,omitempty"`
 	AuthToken   string `yaml:"authToken,omitempty"   json:"authToken,omitempty"`
 	APIKey      string `yaml:"apiKey,omitempty"      json:"apiKey,omitempty"`
@@ -66,7 +67,7 @@ type connectionExportModel struct {
 	HTTPHeaders string `yaml:"httpHeaders,omitempty" json:"httpHeaders,omitempty"`
 	ContentType string `yaml:"contentType,omitempty" json:"contentType,omitempty"`
 
-	// Email-backed vendor fields (smtp).
+	// Email-backed vendor fields (email-smtp; fromAddress and fromName also email-http).
 	Host        string `yaml:"host,omitempty"        json:"host,omitempty"`
 	Port        int    `yaml:"port,omitempty"        json:"port,omitempty"`
 	FromAddress string `yaml:"fromAddress,omitempty" json:"fromAddress,omitempty"`

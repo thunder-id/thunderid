@@ -10,6 +10,7 @@ package connection
 import (
 	ncommon "github.com/thunder-id/thunderid/internal/notification/common"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/smtpauth"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -63,6 +64,12 @@ const httpVendorName = "http"
 // /connections/{vendor} path and the flat-list type.
 const emailSMTPVendorName = "email-smtp"
 
+// emailHTTPVendorName is the connection vendor name for email sent as one request to an HTTP
+// endpoint, the email counterpart of the SMS gateway. The stored email provider is
+// NotificationProviderTypeCustom; this name is presentation-only, surfaced in the
+// /connections/{vendor} path and the flat-list type.
+const emailHTTPVendorName = "email-http"
+
 // emailBackedVendor maps a connection path segment to an underlying email provider.
 // credentialTargetKeys names the transport properties that identify where an outbound
 // authentication credential is presented; changing any of them on update requires the
@@ -80,6 +87,9 @@ var emailBackedVendors = []emailBackedVendor{
 	{name: emailSMTPVendorName, provider: ncommon.NotificationProviderTypeSMTP,
 		authTypes:            smtpauth.SupportedTypes(),
 		credentialTargetKeys: []string{ncommon.SMTPPropKeyHost, ncommon.SMTPPropKeyPort}},
+	{name: emailHTTPVendorName, provider: ncommon.NotificationProviderTypeCustom,
+		authTypes:            httpauth.SupportedTypes(),
+		credentialTargetKeys: []string{ncommon.CustomPropKeyURL}},
 }
 
 // connectionCategory is the functional category of a connection instance, used as the

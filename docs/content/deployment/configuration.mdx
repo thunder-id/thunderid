@@ -109,7 +109,7 @@ By default, <ProductName /> refuses calls to a destination an administrator conf
 - Unspecified (`0.0.0.0`, `::`), multicast, reserved and broadcast addresses
 - An IPv6 NAT64 or 6to4 address that embeds one of the above, such as `64:ff9b::a9fe:a9fe`
 
-This covers federated identity providers (token, userinfo, JWKS and GitHub user email endpoints), notification providers (SMS gateways, Twilio, Vonage and SMTP hosts), HTTP request and extension steps in flows, AuthZEN policy decision points, authorization details processors, and back-channel logout URIs. The check runs on the address actually connected to, and on every redirect, so a hostname that later resolves elsewhere cannot get around it.
+This covers federated identity providers (token, userinfo, JWKS and GitHub user email endpoints), notification providers (SMS gateways, Twilio, Vonage, SMTP hosts, and HTTP email providers), HTTP request and extension steps in flows, AuthZEN policy decision points, authorization details processors, and back-channel logout URIs. The check runs on the address actually connected to, and on every redirect, so a hostname that later resolves elsewhere cannot get around it.
 
 Set `server.allow_private_addresses: true` in `deployment.yaml` and restart the server when these destinations run on such addresses. The quickstart pack turns it on, since everything it runs is on one host. Turning it on applies to every destination above at once, including back-channel logout URIs that dynamic client registration accepts.
 

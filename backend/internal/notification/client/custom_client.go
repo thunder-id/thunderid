@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
 	"net/url"
 	"strings"
 	"unicode"
@@ -19,7 +18,6 @@ import (
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
-	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
 )
 
 const (
@@ -32,13 +30,9 @@ const (
 
 // CustomClient implements the NotificationClientInterface for sending messages via a custom message provider.
 type CustomClient struct {
-	name          string
-	url           string
-	httpMethod    string
-	httpHeaders   map[string]string
-	authenticator httpauth.Authenticator
-	contentType   string
-	httpClient    syshttp.HTTPClientInterface
+	gatewayRequester
+	name        string
+	contentType string
 }
 
 // newCustomClient creates a new instance of CustomClient.
@@ -77,26 +71,9 @@ func newCustomClient(ctx context.Context, sender common.NotificationSenderDTO,
 			logger.Warn(ctx, "Unknown property for Custom client", log.String("property", prop.GetName()))
 		}
 	}
-	config, err := outboundauth.FromProperties(sender.Properties)
+	authenticator, config, err := newGatewayAuthenticator(sender.Properties, client.httpHeaders)
 	if err != nil {
 		return nil, err
-	}
-	authenticator, err := httpauth.New(config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to configure API key headers: %w", err)
-	}
-	for name := range client.httpHeaders {
-		if (config.Type == outboundauth.TypeBearer || config.Type == outboundauth.TypeBasic) &&
-			strings.EqualFold(name, "Authorization") {
-			return nil, fmt.Errorf("HTTP header %q is also used for authentication", name)
-		}
-		if config.Type == outboundauth.TypeAPIKey {
-			for authName := range config.Properties {
-				if strings.EqualFold(name, authName) {
-					return nil, fmt.Errorf("HTTP header %q is also used for authentication", name)
-				}
-			}
-		}
 	}
 	client.authenticator = authenticator
 	if config.Enabled() {
@@ -133,13 +110,15 @@ func (c *CustomClient) sendSMS(ctx context.Context, data common.MessageData) err
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, customClientLoggerComponentName))
 	logger.Debug(ctx, "Sending SMS via custom client", log.MaskedString("to", data.Recipient))
 
-	var req *http.Request
-	var err error
+	var contentType string
+	var body io.Reader
 
-	if strings.ToUpper(c.contentType) == "JSON" {
-		body := []byte(data.Body)
-		if !isJSONPayload(body) {
-			body, err = json.Marshal(map[string]string{
+	switch strings.ToUpper(c.contentType) {
+	case common.GatewayContentTypeJSON:
+		payload := []byte(data.Body)
+		if !isJSONPayload(payload) {
+			var err error
+			payload, err = json.Marshal(map[string]string{
 				defaultPayloadKeyRecipient: data.Recipient,
 				defaultPayloadKeyMessage:   data.Body,
 			})
@@ -147,12 +126,8 @@ func (c *CustomClient) sendSMS(ctx context.Context, data common.MessageData) err
 				return fmt.Errorf("failed to build the JSON payload: %w", err)
 			}
 		}
-		req, err = http.NewRequest(c.httpMethod, c.url, bytes.NewReader(body))
-		if err != nil {
-			return fmt.Errorf("failed to create HTTP request: %w", err)
-		}
-		req.Header.Set(serverconst.ContentTypeHeaderName, serverconst.ContentTypeJSON)
-	} else if strings.ToUpper(c.contentType) == "FORM" {
+		contentType, body = serverconst.ContentTypeJSON, bytes.NewReader(payload)
+	case common.GatewayContentTypeForm:
 		var formData url.Values
 		if !isJSONPayload([]byte(data.Body)) {
 			formData = parseFormFields(data.Body)
@@ -162,27 +137,14 @@ func (c *CustomClient) sendSMS(ctx context.Context, data common.MessageData) err
 			formData.Set(defaultPayloadKeyRecipient, data.Recipient)
 			formData.Set(defaultPayloadKeyMessage, data.Body)
 		}
-		req, err = http.NewRequest(c.httpMethod, c.url, strings.NewReader(formData.Encode()))
-		if err != nil {
-			return fmt.Errorf("failed to create HTTP request: %w", err)
-		}
-		req.Header.Set(serverconst.ContentTypeHeaderName, serverconst.ContentTypeFormURLEncoded)
-	} else {
+		contentType, body = serverconst.ContentTypeFormURLEncoded, strings.NewReader(formData.Encode())
+	default:
 		return fmt.Errorf("unsupported content type: %s", c.contentType)
 	}
 
-	if c.authenticator != nil {
-		if err := c.authenticator.Authenticate(ctx, req); err != nil {
-			return err
-		}
-	}
-	for name, value := range c.httpHeaders {
-		req.Header.Set(name, value)
-	}
-
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.send(ctx, contentType, body)
 	if err != nil {
-		return fmt.Errorf("failed to send HTTP request: %w", err)
+		return err
 	}
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {

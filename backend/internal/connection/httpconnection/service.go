@@ -19,6 +19,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
+	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
@@ -445,7 +446,7 @@ func (s *httpConnectionService) validateHeaders(connection *HTTPConnection) *tid
 	for _, header := range connection.Headers {
 		name := strings.TrimSpace(header.Name)
 		canonical := http.CanonicalHeaderKey(name)
-		if _, reserved := reservedHeaderNames[strings.ToLower(name)]; reserved || seen[canonical] ||
+		if httpauth.IsCredentialHeaderName(name) || syshttp.IsClientManagedHeaderName(name) || seen[canonical] ||
 			!httpguts.ValidHeaderFieldName(name) || !httpguts.ValidHeaderFieldValue(header.Value) {
 			return &ErrorInvalidHeaders
 		}

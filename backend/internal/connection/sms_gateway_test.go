@@ -167,6 +167,21 @@ func (s *SMSGatewayTestSuite) TestCreateRejectsInvalidAuthenticationWithBadReque
 	s.mockNotif.AssertNotCalled(s.T(), "CreateSender", mock.Anything, mock.Anything)
 }
 
+func (s *SMSGatewayTestSuite) TestCreateNamesTheBrokenAuthenticationRule() {
+	body, err := json.Marshal(smsGatewayConnectionRequest{
+		Name: "Plain HTTP", URL: "http://sms.example.com/send", HTTPMethod: "POST",
+		Authentication: apiKeyAuthentication(map[string]string{"X-Relay-Key": "secret"}),
+	})
+	s.Require().NoError(err)
+	request := httptest.NewRequest(http.MethodPost, "/connections/sms-gateway", bytes.NewReader(body))
+	response := httptest.NewRecorder()
+	createSenderHandler(s.handler, smsGatewayToSenderDTO, smsGatewayFromSenderDTO)(response, request)
+
+	s.Equal(http.StatusBadRequest, response.Code)
+	s.Contains(response.Body.String(), "HTTPS", "The description should name the transport rule")
+	s.mockNotif.AssertNotCalled(s.T(), "CreateSender", mock.Anything, mock.Anything)
+}
+
 func (s *SMSGatewayTestSuite) TestUpdateRetainsMaskedHeaderAndDeletesOmittedHeader() {
 	existing, err := smsGatewayToSenderDTO(smsGatewayConnectionRequest{
 		Name: "Prod SMS", URL: "https://sms.example.com/send",
@@ -183,7 +198,7 @@ func (s *SMSGatewayTestSuite) TestUpdateRetainsMaskedHeaderAndDeletesOmittedHead
 	})
 	s.Require().NoError(err)
 
-	merged, err := mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	merged, err := mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().NoError(err)
 	config, err := outboundauth.FromProperties(merged)
 	s.Require().NoError(err)
@@ -203,7 +218,7 @@ func (s *SMSGatewayTestSuite) TestUpdateRejectsRetainingHeaderAfterURLChange() {
 		Authentication: apiKeyAuthentication(map[string]string{"X-API-Key": maskedSecretValue}),
 	})
 	s.Require().NoError(err)
-	_, err = mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	_, err = mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().Error(err)
 }
 
@@ -217,7 +232,7 @@ func (s *SMSGatewayTestSuite) TestUpdateRejectsOmittedAuthenticationAfterURLChan
 		URL: "https://other.example.com/send",
 	})
 	s.Require().NoError(err)
-	_, err = mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	_, err = mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().Error(err)
 }
 
@@ -250,7 +265,7 @@ func (s *SMSGatewayTestSuite) TestGeneralHeadersCoexistWithAuthentication() {
 		Authentication: apiKeyAuthentication(map[string]string{"X-API-Key": "secret"}),
 	})
 	s.Require().NoError(err)
-	stored, err := smsGatewayHeaderValue(dto.Properties)
+	stored, err := gatewayHeaderValue(dto.Properties)
 	s.Require().NoError(err)
 	s.Equal(headers, stored)
 	for _, property := range dto.Properties {
@@ -275,9 +290,9 @@ func (s *SMSGatewayTestSuite) TestGeneralHeaderUpdateReplacesString() {
 		URL: "https://sms.example.com/send", HTTPHeaders: &update,
 	})
 	s.Require().NoError(err)
-	merged, err := mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	merged, err := mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().NoError(err)
-	stored, err := smsGatewayHeaderValue(merged)
+	stored, err := gatewayHeaderValue(merged)
 	s.Require().NoError(err)
 	s.Equal(update, stored)
 }
@@ -293,9 +308,9 @@ func (s *SMSGatewayTestSuite) TestGeneralHeaderUpdateEmptyStringRemovesHeaders()
 		URL: "https://sms.example.com/send", HTTPHeaders: &empty,
 	})
 	s.Require().NoError(err)
-	merged, err := mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	merged, err := mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().NoError(err)
-	value, err := smsGatewayHeaderValue(merged)
+	value, err := gatewayHeaderValue(merged)
 	s.Require().NoError(err)
 	s.Empty(value)
 }
@@ -337,7 +352,7 @@ func (s *SMSGatewayTestSuite) TestUpdateRejectsAuthorizationOverlapWithStoredGen
 			Properties: map[string]string{outboundauth.FieldBearerToken: "token"}},
 	})
 	s.Require().NoError(err)
-	_, err = mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	_, err = mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.ErrorContains(err, "also used for authentication")
 }
 
@@ -360,9 +375,9 @@ func (s *SMSGatewayTestSuite) TestGeneralHeadersRemainAfterURLChange() {
 		URL: "https://other.example.com/send",
 	})
 	s.Require().NoError(err)
-	merged, err := mergeSMSGatewayProperties(incoming.Properties, existing.Properties)
+	merged, err := mergeGatewayProperties(incoming.Properties, existing.Properties)
 	s.Require().NoError(err)
-	value, err := smsGatewayHeaderValue(merged)
+	value, err := gatewayHeaderValue(merged)
 	s.Require().NoError(err)
 	s.Equal(headers, value)
 }
@@ -374,7 +389,7 @@ func (s *SMSGatewayTestSuite) TestGeneralHeadersAllowLegacyEmptyAndReservedValue
 		Authentication: apiKeyAuthentication(map[string]string{"X-API-Key": "secret"}),
 	})
 	s.Require().NoError(err)
-	value, err := smsGatewayHeaderValue(dto.Properties)
+	value, err := gatewayHeaderValue(dto.Properties)
 	s.Require().NoError(err)
 	s.Equal(headers, value)
 }

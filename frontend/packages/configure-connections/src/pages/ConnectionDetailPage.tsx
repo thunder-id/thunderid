@@ -316,17 +316,23 @@ export default function ConnectionDetailPage(): JSX.Element | null {
   const selectedOutboundFields: OutboundAuthField[] = selectedOutboundMethod?.fields ?? [];
   const outboundAdditionalProperties = decodeKeyValuePairs(values[AUTH_ADDITIONAL_PROPERTIES_FIELD] ?? '', 'pairs');
   const outboundFieldValue = (field: OutboundAuthField): string => (values[authPropertyField(field.key)] ?? '').trim();
-  const smtpUsernameChanged: boolean = selectedOutboundFields.some(
+  const outboundUsernameChanged: boolean = selectedOutboundFields.some(
     (field) => !field.credential && outboundFieldValue(field) !== (baseline[authPropertyField(field.key)] ?? '').trim(),
   );
-  // The stored credentials must not follow the URL to another origin, or an SMTP password to another
+  // The stored credentials must not follow the URL to another origin, or a password to another
   // server or username, so they are entered again.
+  const credentialTargetChanged = (): boolean => {
+    if (connectionType === ConnectionTypes.SMTP) {
+      return smtpServerChanged(baseline, values) || outboundUsernameChanged;
+    }
+    if (connectionType === ConnectionTypes.EMAIL_HTTP) {
+      // The HTTP email provider keeps its credential only while the whole URL and the username are unchanged.
+      return (baseline['url'] ?? '').trim() !== (values['url'] ?? '').trim() || outboundUsernameChanged;
+    }
+    return urlOriginChanged(baseline['url'] ?? '', values['url'] ?? '');
+  };
   const credentialsMustBeReentered: boolean =
-    reentersCredentialsOnOriginChange &&
-    hasStoredOutboundCredential &&
-    (connectionType === ConnectionTypes.SMTP
-      ? smtpServerChanged(baseline, values) || smtpUsernameChanged
-      : urlOriginChanged(baseline['url'] ?? '', values['url'] ?? ''));
+    reentersCredentialsOnOriginChange && hasStoredOutboundCredential && credentialTargetChanged();
   // A credential typed while the origin gate was engaged stays visible if the URL is changed back.
   const outboundSecretReplacing: boolean =
     secretReplacing ||
@@ -694,10 +700,15 @@ export default function ConnectionDetailPage(): JSX.Element | null {
                           'detail.authentication.smtpServerChanged',
                           'The SMTP host, port, or username changed. Enter the password again under Authentication before saving.',
                         )
-                      : t(
-                          'detail.authentication.originChanged',
-                          'The URL origin changed. Enter the credentials again under Authentication before saving.',
-                        )}
+                      : connectionType === ConnectionTypes.EMAIL_HTTP
+                        ? t(
+                            'detail.authentication.emailHttpUrlChanged',
+                            'The endpoint URL or username changed. Enter the credentials again under Authentication before saving.',
+                          )
+                        : t(
+                            'detail.authentication.originChanged',
+                            'The URL origin changed. Enter the credentials again under Authentication before saving.',
+                          )}
                   </Alert>
                 )}
               </SettingsCard>

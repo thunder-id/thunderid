@@ -427,6 +427,14 @@ function isSecureAuthenticatedEndpoint(value: string, allowLoopbackHttp: boolean
 /** Error key for a URL that must be https because authentication is set. */
 export const HTTPS_REQUIRED_WITH_AUTHENTICATION_ERROR = 'connections:validation.httpsRequiredWithAuthentication';
 
+function hasFragment(value: string): boolean {
+  try {
+    return new URL(value).hash !== '' || value.includes('#');
+  } catch {
+    return false;
+  }
+}
+
 function hasUserInfo(value: string): boolean {
   try {
     const url = new URL(value);
@@ -436,14 +444,32 @@ function hasUserInfo(value: string): boolean {
   }
 }
 
-function keyValueNameError(field: ConnectionFieldDef, raw: string): string | undefined {
-  const names: string[] = decodeKeyValuePairs(raw, field.keyValueFormat).map((pair) => pair.name.toLowerCase());
+/** Lower-cased names of the headers the selected API key authentication sets. */
+function apiKeyHeaderNames(values: ConnectionFormValues): Set<string> {
+  if (values[AUTH_TYPE_FIELD] !== 'api_key') {
+    return new Set<string>();
+  }
+  return new Set<string>(
+    decodeKeyValuePairs(values[AUTH_ADDITIONAL_PROPERTIES_FIELD] ?? '', 'pairs')
+      .map((pair) => pair.name.trim().toLowerCase())
+      .filter((name) => name !== ''),
+  );
+}
+
+function keyValueNameError(field: ConnectionFieldDef, raw: string, values: ConnectionFormValues): string | undefined {
+  const names: string[] = decodeKeyValuePairs(raw, field.keyValueFormat).map((pair) => pair.name.trim().toLowerCase());
   const reserved = new Set<string>((field.reservedNames ?? []).map((name) => name.toLowerCase()));
   if (names.some((name) => reserved.has(name))) {
     return 'connections:validation.httpEndpointHeaderReserved';
   }
   if (field.uniqueNames && new Set(names).size !== names.length) {
     return 'connections:validation.httpEndpointHeaderDuplicate';
+  }
+  if (field.rejectsAuthenticationHeaderNames) {
+    const authenticationNames: Set<string> = apiKeyHeaderNames(values);
+    if (names.some((name) => authenticationNames.has(name))) {
+      return 'connections:validation.headerSetByAuthentication';
+    }
   }
   return undefined;
 }
@@ -490,8 +516,10 @@ export function validateConnectionForm(
     const isRequired: boolean =
       Boolean(field.required) || (requiredWhen !== undefined && values[requiredWhen] === 'true');
     const isRequiredByValue = matchesRequiredWhenValue(values, field.requiredWhenValue);
+    const isRequiredByFilled =
+      field.requiredWhenFilled !== undefined && (values[field.requiredWhenFilled] ?? '').trim() !== '';
 
-    if ((isRequired || isRequiredByValue) && raw === '') {
+    if ((isRequired || isRequiredByValue || isRequiredByFilled) && raw === '') {
       errors[field.name] = 'connections:validation.required';
       continue;
     }
@@ -506,8 +534,18 @@ export function validateConnectionForm(
       continue;
     }
 
+    if (field.kind === 'url' && field.rejectsFragment && hasFragment(raw)) {
+      errors[field.name] = 'connections:validation.urlFragment';
+      continue;
+    }
+
+    if (field.kind === 'url' && field.requiresHttps && raw !== '' && !isSecureAuthenticatedEndpoint(raw, true)) {
+      errors[field.name] = 'connections:validation.httpsRequired';
+      continue;
+    }
+
     if (field.kind === 'key-value') {
-      const nameError: string | undefined = keyValueNameError(field, raw);
+      const nameError: string | undefined = keyValueNameError(field, raw, values);
       if (nameError) {
         errors[field.name] = nameError;
         continue;

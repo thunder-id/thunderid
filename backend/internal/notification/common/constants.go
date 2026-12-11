@@ -74,8 +74,18 @@ const (
 	CustomPropKeyHTTPMethod = "http_method"
 	// CustomPropKeyHTTPHeaders is the property key for custom-provider HTTP headers.
 	CustomPropKeyHTTPHeaders = "http_headers"
+	// EmailHTTPPropKeyHeaders is the property key for an HTTP email provider's static headers, held as
+	// a JSON array of {"name", "value"} objects so that a value can contain a comma.
+	EmailHTTPPropKeyHeaders = "headers"
 	// CustomPropKeyContentType is the property key for the content type.
 	CustomPropKeyContentType = "content_type"
+)
+
+const (
+	// GatewayContentTypeJSON is the content type value that sends a gateway request body as JSON.
+	GatewayContentTypeJSON = "JSON"
+	// GatewayContentTypeForm is the content type value that sends a gateway request body as form fields.
+	GatewayContentTypeForm = "FORM"
 )
 
 const (

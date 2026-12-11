@@ -199,6 +199,54 @@ func (ts *LockNotificationTestSuite) TestALockEmailsTheHolderThroughTheDefaultSe
 }
 
 // A lock that does not expire renders the permanent template, which states no expiry.
+// AC1.4: an HTTP email provider named as the default sender carries the lock email, as one JSON
+// request holding the rendered template.
+func (ts *LockNotificationTestSuite) TestALockEmailsTheHolderThroughAnHTTPEmailProvider() {
+	endpoint, err := testutils.NewMockNotificationServer()
+	ts.Require().NoError(err, "failed to start the mock HTTP email endpoint")
+	defer func() {
+		if err := endpoint.Stop(); err != nil {
+			ts.T().Logf("failed to stop the mock HTTP email endpoint: %v", err)
+		}
+	}()
+	senderID, err := testutils.CreateEmailHTTPProvider("Lock Notification HTTP Provider", "",
+		endpoint.GetSendEmailURL(), map[string]interface{}{"fromAddress": "noreply@thunderid.test"})
+	ts.Require().NoError(err, "failed to create the HTTP email provider")
+	defer func() {
+		// The section names the sender, so it is cleared before the sender is deleted.
+		ts.Require().NoError(testutils.PutWritableServerConfig(notificationSection, []byte(`{}`)))
+		if err := testutils.DeleteNotificationSender(senderID); err != nil {
+			ts.T().Logf("failed to delete the HTTP email provider: %v", err)
+		}
+	}()
+	ts.useDefaultSender(senderID)
+	ts.setAccountAccess(fmt.Sprintf(`{"user":{"default":{"lockDurationsSeconds":[%d]}}}`, notifiedRungSeconds))
+
+	userID, username, address, _ := ts.newUser("http_provider")
+	failAuthentication(ts.T(), "username", username, lockThreshold)
+	_, reported := readStatus(ts.T(), userID).expiryOf("credential")
+	ts.Require().True(reported, "the lock must form")
+
+	var envelope struct {
+		From    struct{ Address string }   `json:"from"`
+		To      []struct{ Address string } `json:"to"`
+		Subject string                     `json:"subject"`
+		Body    string                     `json:"body"`
+	}
+	ts.Require().Eventually(func() bool {
+		messages := endpoint.GetMessages()
+		return len(messages) == 1 && json.Unmarshal([]byte(messages[0].Message), &envelope) == nil
+	}, deliveryTimeout, 100*time.Millisecond, "a lock must send one request to the HTTP email provider")
+	ts.Equal("noreply@thunderid.test", envelope.From.Address)
+	ts.Require().Len(envelope.To, 1)
+	ts.Equal(address, envelope.To[0].Address, "the email goes to the holder's email attribute")
+	ts.Contains(envelope.Subject, "Sign-in was temporarily locked on your account",
+		"the authentication-method-locked template's subject")
+	ts.Contains(envelope.Body, "The credential sign-in method on your account has been temporarily locked",
+		"the template is filled with the locked sign-in method")
+	ts.Empty(ts.smtp.GetEmails(), "the SMTP provider is not the default sender")
+}
+
 func (ts *LockNotificationTestSuite) TestAPermanentLockSendsThePermanentTemplate() {
 	ts.useDefaultSender(ts.senderID)
 	ts.setAccountAccess(`{"user":{"default":{"lockDurationsSeconds":[0]}}}`)

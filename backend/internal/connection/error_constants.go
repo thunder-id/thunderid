@@ -14,7 +14,9 @@ import (
 // maps onto ErrorInvalidAuthenticationType rather than a server fault.
 var errUnsupportedAuthenticationType = errors.New("unsupported authentication type")
 
-var errInvalidSMSGatewayAuthentication = errors.New("invalid SMS gateway authentication")
+// errInvalidGatewayAuthentication reports an SMS or HTTP email provider payload whose authentication the
+// request mapping refuses, such as a credential sent over plain HTTP.
+var errInvalidGatewayAuthentication = errors.New("invalid authentication")
 
 // errInvalidHTTPAuthentication reports an HTTP connection payload whose authentication the request
 // mapping refuses, such as a password sent as the mask.

@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 
@@ -526,9 +527,12 @@ func (s *service) updateSender(ctx context.Context, senderType ncommon.Notificat
 		return nil, svcErr
 	}
 	storedProperties := existing.Properties
-	if senderType == ncommon.NotificationSenderTypeMessage && provider == ncommon.NotificationProviderTypeCustom {
+	if provider == ncommon.NotificationProviderTypeCustom {
 		var err error
-		dto.Properties, err = mergeSMSGatewayProperties(dto.Properties, existing.Properties)
+		dto.Properties, err = mergeGatewayProperties(dto.Properties, existing.Properties)
+		if errors.Is(err, errInvalidGatewayAuthentication) {
+			return nil, senderMappingServiceError(err)
+		}
 		if err != nil {
 			return nil, &notification.ErrorInvalidRequestFormat
 		}
@@ -540,7 +544,7 @@ func (s *service) updateSender(ctx context.Context, senderType ncommon.Notificat
 			return nil, &notification.ErrorInvalidRequestFormat
 		}
 	}
-	if senderType == ncommon.NotificationSenderTypeMessage && provider == ncommon.NotificationProviderTypeCustom ||
+	if provider == ncommon.NotificationProviderTypeCustom ||
 		senderType == ncommon.NotificationSenderTypeEmail && provider == ncommon.NotificationProviderTypeSMTP {
 		storedProperties = make([]cmodels.Property, 0, len(existing.Properties))
 		for _, property := range existing.Properties {

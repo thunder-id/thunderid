@@ -42,5 +42,9 @@ export default function useFlowVariableConnections(ownerOuId: string | undefined
     limit: CONNECTIONS_LIMIT,
   });
 
-  return {connections: data?.connections ?? [], error, refetch: () => void refetch()};
+  // The SDK's connection types lag the Console's, which may add a type such as an email provider first. The list
+  // holds identity providers only, and the SDK knows every one of those.
+  const connections = (data?.connections ?? []) as FlowVariableConnections['connections'];
+
+  return {connections, error, refetch: () => void refetch()};
 }
