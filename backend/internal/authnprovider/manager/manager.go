@@ -147,6 +147,9 @@ func (m *authnProviderManager) AuthenticateUser(ctx context.Context, identifiers
 		case authnprovidercm.ErrorCodeAccountSuspended:
 			m.logger.Debug(ctx, "authentication refused a suspended account")
 			return authUser, nil, &ErrorAccountSuspended
+		case authnprovidercm.ErrorCodeTokenRequestRejected:
+			m.logger.Debug(ctx, "the identity provider rejected the token request")
+			return authUser, nil, &ErrorTokenRequestRejected
 		}
 		m.logger.Debug(ctx, "authentication failed with client error from provider",
 			log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))

@@ -1906,6 +1906,21 @@ var (
 			DefaultValue: "The email provider did not accept the email. Try again later",
 		},
 	}
+
+	// ErrTokenRequestRejected is returned when a federated identity provider rejects the token request.
+	ErrTokenRequestRejected = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.token_request_rejected",
+			DefaultValue: "Token request rejected",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.token_request_rejected_description",
+			DefaultValue: "The identity provider rejected the token request. Check the connection's client " +
+				"credentials, or sign in again",
+		},
+	}
 )
 
 // errForEntityCategory returns a copy of err whose messages name the entity category they are

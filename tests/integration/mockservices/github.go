@@ -638,7 +638,7 @@ func (m *GithubOAuthServer) handleDeleteToken(w http.ResponseWriter, r *http.Req
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// writeGithubTokenError writes a GitHub token error response
+// writeGithubTokenError writes a GitHub token error response, which GitHub sends with a 200 status.
 func writeGithubTokenError(w http.ResponseWriter, acceptHeader, errorCode, errorDescription string) {
 	if strings.Contains(acceptHeader, "application/json") {
 		response := map[string]string{
@@ -646,7 +646,7 @@ func writeGithubTokenError(w http.ResponseWriter, acceptHeader, errorCode, error
 			"error_description": errorDescription,
 		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(http.StatusOK)
 		json.NewEncoder(w).Encode(response)
 	} else {
 		// Form-encoded response
@@ -654,7 +654,7 @@ func writeGithubTokenError(w http.ResponseWriter, acceptHeader, errorCode, error
 		response.Set("error", errorCode)
 		response.Set("error_description", errorDescription)
 		w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
-		w.WriteHeader(http.StatusBadRequest)
+		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(response.Encode()))
 	}
 }

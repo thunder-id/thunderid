@@ -198,4 +198,19 @@ var (
 			DefaultValue: "This account's lifespan has ended. Contact an administrator",
 		},
 	}
+	// ErrorTokenRequestRejected is the error returned when the identity provider's token endpoint rejects
+	// the authorization code exchange.
+	ErrorTokenRequestRejected = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AUTHN-1014",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.authnservice.token_request_rejected",
+			DefaultValue: "Token request rejected",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.authnservice.token_request_rejected_description",
+			DefaultValue: "The identity provider rejected the token request. Check the connection's client " +
+				"credentials, or sign in again",
+		},
+	}
 )

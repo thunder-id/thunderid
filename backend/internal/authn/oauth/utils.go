@@ -14,8 +14,10 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
+	authncm "github.com/thunder-id/thunderid/internal/authn/common"
 	idpPkg "github.com/thunder-id/thunderid/internal/idp"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
+	oauth2model "github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	sysconst "github.com/thunder-id/thunderid/internal/system/constants"
 	httpservice "github.com/thunder-id/thunderid/internal/system/http"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -118,15 +120,35 @@ func sendTokenRequest(httpReq *http.Request, httpClient httpservice.HTTPClientIn
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnauthorized {
+			logger.Warn(ctx, "Identity provider rejected the token request",
+				log.Int("statusCode", resp.StatusCode), log.String("response", string(body)))
+			return nil, &authncm.ErrorTokenRequestRejected
+		}
 		logger.Error(ctx, "Token endpoint returned an error response",
 			log.Int("statusCode", resp.StatusCode), log.String("response", string(body)))
 		return nil, &tidcommon.InternalServerError
 	}
 
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		logger.Error(ctx, "Failed to read token response", log.Error(err))
+		return nil, &tidcommon.InternalServerError
+	}
+
 	var tokenResp TokenResponse
-	if err := json.NewDecoder(resp.Body).Decode(&tokenResp); err != nil {
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
 		logger.Error(ctx, "Failed to parse token response", log.Error(err))
 		return nil, &tidcommon.InternalServerError
+	}
+
+	// Some providers, such as GitHub, answer a rejected token request with 200 and an error body.
+	if tokenResp.AccessToken == "" {
+		var errResp oauth2model.ErrorResponse
+		if err := json.Unmarshal(body, &errResp); err == nil && errResp.Error != "" {
+			logger.Warn(ctx, "Identity provider rejected the token request", log.String("error", errResp.Error))
+			return nil, &authncm.ErrorTokenRequestRejected
+		}
 	}
 
 	return &tokenResp, nil

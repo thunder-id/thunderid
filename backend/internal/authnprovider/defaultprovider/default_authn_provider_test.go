@@ -1513,6 +1513,32 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ClientErr
 	suite.Equal(authnprovidercm.ErrorCodeAuthenticationFailed, err.Code)
 }
 
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_TokenRequestRejected() {
+	suite.mockFederated.On("Authenticate", mock.Anything, "idp-1",
+		authncommon.AuthorizationData{Code: "auth-code"}).
+		Return(nil, &authncommon.ErrorTokenRequestRejected).Once()
+	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
+		providers.IDPType("google"): suite.mockFederated,
+	}
+	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
+		suite.mockVerification)
+
+	credentials := map[string]interface{}{
+		"federated": &authncommon.FederatedAuthCredential{
+			IDPID:             "idp-1",
+			IDPType:           providers.IDPType("google"),
+			AuthorizationData: authncommon.AuthorizationData{Code: "auth-code"},
+		},
+	}
+
+	result, err := provider.Authenticate(context.Background(), nil, credentials, nil)
+
+	suite.Nil(result)
+	suite.NotNil(err)
+	suite.Equal(tidcommon.ClientErrorType, err.Type)
+	suite.Equal(authnprovidercm.ErrorCodeTokenRequestRejected, err.Code)
+}
+
 func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ServerError() {
 	suite.mockFederated.On("Authenticate", mock.Anything, "idp-1",
 		authncommon.AuthorizationData{Code: "auth-code"}).

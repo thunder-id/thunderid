@@ -549,8 +549,8 @@ func refusalResponse(execResp *providers.ExecutorResponse, svcErr *tidcommon.Ser
 	return execResp, nil
 }
 
-// statedHold returns the flow error for a hold, or a failed federated sync, the authentication
-// provider manager states, or nil when svcErr states neither.
+// statedHold returns the flow error for a hold, a failed federated sync, or a rejected federated token
+// request the authentication provider manager states, or nil when svcErr states none of them.
 func statedHold(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
 	if svcErr == nil {
 		return nil
@@ -562,6 +562,8 @@ func statedHold(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
 		return &ErrAccountSuspended
 	case authnprovidermgr.ErrorFederatedSyncFailed.Code:
 		return &ErrFederatedUserSyncFailed
+	case authnprovidermgr.ErrorTokenRequestRejected.Code:
+		return &ErrTokenRequestRejected
 	default:
 		return nil
 	}
