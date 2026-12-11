@@ -95,7 +95,7 @@ func (suite *RevocationStoreTestSuite) TearDownTest() {
 }
 
 func (suite *RevocationStoreTestSuite) TestNewRevocationStore() {
-	store := newRevocationStore()
+	store := newRevocationStore(0)
 	assert.NotNil(suite.T(), store)
 	assert.Implements(suite.T(), (*revocationStoreInterface)(nil), store)
 }
@@ -163,7 +163,7 @@ func (suite *RevocationStoreTestSuite) TestIsTokenRevoked_True() {
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
 
 	suite.mockDBClient.On("QueryContext", mock.Anything, queryIsTokenRevoked,
-		"test-jti", mock.Anything, testDeploymentID).
+		"test-jti", mock.Anything, testDeploymentID, mock.Anything).
 		Return([]map[string]interface{}{{"1": 1}}, nil)
 
 	revoked, err := suite.store.IsTokenRevoked(context.Background(), "test-jti")
@@ -177,12 +177,49 @@ func (suite *RevocationStoreTestSuite) TestIsTokenRevoked_False() {
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
 
 	suite.mockDBClient.On("QueryContext", mock.Anything, queryIsTokenRevoked,
-		"test-jti", mock.Anything, testDeploymentID).
+		"test-jti", mock.Anything, testDeploymentID, mock.Anything).
 		Return([]map[string]interface{}{}, nil)
 
 	revoked, err := suite.store.IsTokenRevoked(context.Background(), "test-jti")
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), revoked)
+
+	suite.mockDBClient.AssertExpectations(suite.T())
+}
+
+func (suite *RevocationStoreTestSuite) TestIsTokenRevoked_ReuseGraceCutoff() {
+	suite.store.refreshReuseGracePeriod = 10 * time.Second
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+
+	suite.mockDBClient.On("QueryContext", mock.Anything, queryIsTokenRevoked,
+		"test-jti", mock.Anything, testDeploymentID, mock.Anything).
+		Run(func(args mock.Arguments) {
+			now := args.Get(3).(time.Time)
+			cutoff := args.Get(5).(time.Time)
+			assert.Equal(suite.T(), 10*time.Second, now.Sub(cutoff))
+		}).
+		Return([]map[string]interface{}{}, nil)
+
+	revoked, err := suite.store.IsTokenRevoked(context.Background(), "test-jti")
+	assert.NoError(suite.T(), err)
+	assert.False(suite.T(), revoked)
+
+	suite.mockDBClient.AssertExpectations(suite.T())
+}
+
+func (suite *RevocationStoreTestSuite) TestIsTokenRevoked_NoGraceCutoffIsNow() {
+	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
+
+	suite.mockDBClient.On("QueryContext", mock.Anything, queryIsTokenRevoked,
+		"test-jti", mock.Anything, testDeploymentID, mock.Anything).
+		Run(func(args mock.Arguments) {
+			assert.Equal(suite.T(), args.Get(3).(time.Time), args.Get(5).(time.Time))
+		}).
+		Return([]map[string]interface{}{{"1": 1}}, nil)
+
+	revoked, err := suite.store.IsTokenRevoked(context.Background(), "test-jti")
+	assert.NoError(suite.T(), err)
+	assert.True(suite.T(), revoked)
 
 	suite.mockDBClient.AssertExpectations(suite.T())
 }
@@ -201,7 +238,7 @@ func (suite *RevocationStoreTestSuite) TestIsTokenRevoked_QueryError() {
 	suite.mockdbProvider.On("GetRuntimePersistentDBClient").Return(suite.mockDBClient, nil)
 
 	suite.mockDBClient.On("QueryContext", mock.Anything, queryIsTokenRevoked,
-		"test-jti", mock.Anything, testDeploymentID).
+		"test-jti", mock.Anything, testDeploymentID, mock.Anything).
 		Return([]map[string]interface{}(nil), errors.New("query error"))
 
 	revoked, err := suite.store.IsTokenRevoked(context.Background(), "test-jti")

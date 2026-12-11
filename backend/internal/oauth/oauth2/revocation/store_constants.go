@@ -26,17 +26,25 @@ func boundaryReasonSQLList() string {
 }
 
 // queryInsertRevokedToken inserts a JTI into the deny list. The write is idempotent: a duplicate
-// (DEPLOYMENT_ID, JTI) is a no-op, enforced by the unique index backing the conflict target.
+// (DEPLOYMENT_ID, JTI) is a no-op, enforced by the unique index backing the conflict target, except
+// that an explicit revocation replaces a refresh_rotation entry so the reuse grace period no longer
+// applies to it.
 var queryInsertRevokedToken = dbmodel.DBQuery{
 	ID: "RVQ-RTS-01",
 	Query: `INSERT INTO "REVOKED_TOKEN" (ID, JTI, REVOCATION_REASON, REVOKED_AT, EXPIRY_TIME, ` +
-		`DEPLOYMENT_ID) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (DEPLOYMENT_ID, JTI) DO NOTHING`,
+		`DEPLOYMENT_ID) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (DEPLOYMENT_ID, JTI) DO UPDATE ` +
+		`SET REVOCATION_REASON = EXCLUDED.REVOCATION_REASON, REVOKED_AT = EXCLUDED.REVOKED_AT ` +
+		`WHERE "REVOKED_TOKEN".REVOCATION_REASON = 'refresh_rotation' AND EXCLUDED.REVOCATION_REASON = 'explicit'`,
 }
 
-// queryIsTokenRevoked checks whether a non-expired deny-list entry exists for the given JTI.
+// queryIsTokenRevoked checks whether a non-expired deny-list entry exists for the given JTI. A
+// refresh_rotation entry recorded inside the reuse grace window, after the cutoff ($4) and not after
+// now ($2), does not count yet. With no grace period the cutoff is now and the window is empty, and an
+// entry stamped ahead of this node's clock always counts.
 var queryIsTokenRevoked = dbmodel.DBQuery{
-	ID:    "RVQ-RTS-02",
-	Query: `SELECT 1 FROM "REVOKED_TOKEN" WHERE JTI = $1 AND EXPIRY_TIME > $2 AND DEPLOYMENT_ID = $3`,
+	ID: "RVQ-RTS-02",
+	Query: `SELECT 1 FROM "REVOKED_TOKEN" WHERE JTI = $1 AND EXPIRY_TIME > $2 AND DEPLOYMENT_ID = $3 ` +
+		`AND NOT (REVOCATION_REASON = 'refresh_rotation' AND REVOKED_AT > $4 AND REVOKED_AT <= $2)`,
 }
 
 // queryInsertRevocationCriterion records a criteria-based (many-token) revocation. The write is

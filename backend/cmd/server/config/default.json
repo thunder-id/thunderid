@@ -146,6 +146,7 @@
     "refresh_token": {
       "renew_on_grant": true,
       "revoke_previous_on_renew": true,
+      "reuse_grace_period": 0,
       "validity_period": 86400
     },
     "authorization_code": {

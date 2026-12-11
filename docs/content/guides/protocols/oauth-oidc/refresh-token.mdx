@@ -73,6 +73,7 @@ Access tokens issued earlier stay valid until they expire, except after a stored
 | Client authentication | Same methods as the original grant, see [Client Authentication Methods](../client-authentication-methods) |
 | Rotation | Controlled globally by `oauth.refresh_token.renew_on_grant` in `deployment.yaml`, enabled by default. Every refresh issues a new `refresh_token`; when disabled, the existing one is reused |
 | Old token after rotation | When `oauth.refresh_token.revoke_previous_on_renew` is enabled, the consumed refresh token is revoked after renewal. A revocation failure stops the rotation |
+| Reuse grace period | With `oauth.refresh_token.reuse_grace_period` above `0` (at most `60`), the consumed refresh token is still accepted for that many seconds after its first rotation, and each use issues a new refresh token of the same family. The window never slides. After it, presenting the token is a replay. Revoking the token through `/oauth2/revoke` ends the window at once |
 | Grant lifetime | A rotated refresh token inherits the expiry of the token it replaces, or ends at the session's absolute deadline when that comes first, so refreshing extends access but never the grant. Once `oauth.refresh_token.validity_period` has elapsed since the original grant, or the session the grant was issued under has ended or expired, the user must authenticate again |
 | Audience preservation | The new access token keeps the refresh token's single audience when `resource` is omitted |
 | Resource validation | When supplied, `resource` must match the refresh token's audience. A mismatch returns `invalid_target` |
@@ -128,7 +129,7 @@ Content-Type: application/json
 
 Refresh token rotation is a deployment-wide setting, not per client. It is enabled by default; disable it by setting `oauth.refresh_token.renew_on_grant: false` in `deployment.yaml`. By default, `oauth.refresh_token.revoke_previous_on_renew` is `true`, so a successful rotation revokes the consumed refresh token.
 
-Because rotation makes each refresh token single-use, a client must persist the new `refresh_token` from every response and discard the old one. Replaying a consumed token revokes the entire token family, ending the session. Clients that issue concurrent refresh requests should serialise them, since only the first will succeed.
+Because rotation makes each refresh token single-use, a client must persist the new `refresh_token` from every response and discard the old one. Replaying a consumed token revokes the entire token family, ending the session. Clients that issue concurrent refresh requests should serialize them, since with `oauth.refresh_token.reuse_grace_period` at `0` (the default) only the first will succeed. When they cannot, such as a gateway refreshing on behalf of a browser's parallel requests, set `oauth.refresh_token.reuse_grace_period` to a few seconds so the requests that race the first one also succeed. Inside that window a stolen token is accepted like the client's own and does not trigger replay detection, so keep it as short as the race needs.
 
 ## Related Guides
 

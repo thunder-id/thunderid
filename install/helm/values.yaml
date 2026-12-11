@@ -501,6 +501,8 @@ configuration:
     refreshToken:
       renewOnGrant: true
       revokePreviousOnRenew: true
+      # Seconds a refresh token revoked by rotation is still accepted, for concurrent refreshes. 0 disables it.
+      reuseGracePeriod: 0
       validityPeriod: 86400
     authorizationCode:
       validityPeriod: 600
