@@ -5,7 +5,7 @@ import BrowserOnly from '@docusaurus/BrowserOnly';
 import {ApiReferenceReact, type AnyApiReferenceConfiguration} from '@scalar/api-reference-react';
 import '@scalar/api-reference-react/style.css';
 import {Box, CircularProgress} from '@wso2/oxygen-ui';
-import {JSX, useEffect, useMemo, useRef, useState} from 'react';
+import {type CSSProperties, JSX, useEffect, useMemo, useRef, useState} from 'react';
 import {parse} from 'yaml';
 import {API_REFERENCE_ACTION_BAR_HEIGHT} from './ApiReferenceActionBar';
 import {applySettingsToSpec, scalarAuthentication, useApiReferenceSettings} from './apiReferenceSettingsStore';
@@ -187,18 +187,21 @@ function ApiReferenceContent({specUrl, ...rest}: ApiReferenceProps): JSX.Element
     <div
       ref={containerRef}
       className="apis-page"
-      style={{
-        position: 'fixed',
-        top: `${headerOffset}px`,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: `calc(100vh - ${headerOffset}px)`,
-        overflowY: 'scroll',
-        overflowX: 'hidden',
-        WebkitOverflowScrolling: 'touch',
-        background: 'var(--oxygen-palette-background-default)',
-      }}
+      style={
+        {
+          position: 'fixed',
+          top: `${headerOffset}px`,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: `calc(100vh - ${headerOffset}px)`,
+          overflowY: 'scroll',
+          overflowX: 'hidden',
+          WebkitOverflowScrolling: 'touch',
+          background: 'var(--oxygen-palette-background-default)',
+          '--scalar-custom-header-height': `${headerOffset}px`,
+        } as CSSProperties
+      }
     >
       {content ? (
         <ApiReferenceReact
