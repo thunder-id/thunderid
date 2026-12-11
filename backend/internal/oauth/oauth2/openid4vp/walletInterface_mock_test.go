@@ -47,6 +47,88 @@ func (_m *walletInterfaceMock) EXPECT() *walletInterfaceMock_Expecter {
 	return &walletInterfaceMock_Expecter{mock: &_m.Mock}
 }
 
+// ExchangeResponseCode provides a mock function for the type walletInterfaceMock
+func (_mock *walletInterfaceMock) ExchangeResponseCode(ctx context.Context, state string, responseCode string, binding string) (*ResponseCodeExchange, *common.ServiceError) {
+	ret := _mock.Called(ctx, state, responseCode, binding)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ExchangeResponseCode")
+	}
+
+	var r0 *ResponseCodeExchange
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*ResponseCodeExchange, *common.ServiceError)); ok {
+		return returnFunc(ctx, state, responseCode, binding)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *ResponseCodeExchange); ok {
+		r0 = returnFunc(ctx, state, responseCode, binding)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*ResponseCodeExchange)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, state, responseCode, binding)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// walletInterfaceMock_ExchangeResponseCode_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ExchangeResponseCode'
+type walletInterfaceMock_ExchangeResponseCode_Call struct {
+	*mock.Call
+}
+
+// ExchangeResponseCode is a helper method to define mock.On call
+//   - ctx context.Context
+//   - state string
+//   - responseCode string
+//   - binding string
+func (_e *walletInterfaceMock_Expecter) ExchangeResponseCode(ctx interface{}, state interface{}, responseCode interface{}, binding interface{}) *walletInterfaceMock_ExchangeResponseCode_Call {
+	return &walletInterfaceMock_ExchangeResponseCode_Call{Call: _e.mock.On("ExchangeResponseCode", ctx, state, responseCode, binding)}
+}
+
+func (_c *walletInterfaceMock_ExchangeResponseCode_Call) Run(run func(ctx context.Context, state string, responseCode string, binding string)) *walletInterfaceMock_ExchangeResponseCode_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *walletInterfaceMock_ExchangeResponseCode_Call) Return(responseCodeExchange *ResponseCodeExchange, serviceError *common.ServiceError) *walletInterfaceMock_ExchangeResponseCode_Call {
+	_c.Call.Return(responseCodeExchange, serviceError)
+	return _c
+}
+
+func (_c *walletInterfaceMock_ExchangeResponseCode_Call) RunAndReturn(run func(ctx context.Context, state string, responseCode string, binding string) (*ResponseCodeExchange, *common.ServiceError)) *walletInterfaceMock_ExchangeResponseCode_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetRequestObject provides a mock function for the type walletInterfaceMock
 func (_mock *walletInterfaceMock) GetRequestObject(ctx context.Context, state string) (string, *common.ServiceError) {
 	ret := _mock.Called(ctx, state)
@@ -187,8 +269,8 @@ func (_c *walletInterfaceMock_SubmitError_Call) RunAndReturn(run func(ctx contex
 }
 
 // SubmitResponse provides a mock function for the type walletInterfaceMock
-func (_mock *walletInterfaceMock) SubmitResponse(ctx context.Context, state string, body []byte) (*VerifiedPresentation, string, *common.ServiceError) {
-	ret := _mock.Called(ctx, state, body)
+func (_mock *walletInterfaceMock) SubmitResponse(ctx context.Context, state string, resp walletResponse) (*VerifiedPresentation, string, *common.ServiceError) {
+	ret := _mock.Called(ctx, state, resp)
 
 	if len(ret) == 0 {
 		panic("no return value specified for SubmitResponse")
@@ -197,23 +279,23 @@ func (_mock *walletInterfaceMock) SubmitResponse(ctx context.Context, state stri
 	var r0 *VerifiedPresentation
 	var r1 string
 	var r2 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []byte) (*VerifiedPresentation, string, *common.ServiceError)); ok {
-		return returnFunc(ctx, state, body)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, walletResponse) (*VerifiedPresentation, string, *common.ServiceError)); ok {
+		return returnFunc(ctx, state, resp)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, []byte) *VerifiedPresentation); ok {
-		r0 = returnFunc(ctx, state, body)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, walletResponse) *VerifiedPresentation); ok {
+		r0 = returnFunc(ctx, state, resp)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*VerifiedPresentation)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, []byte) string); ok {
-		r1 = returnFunc(ctx, state, body)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, walletResponse) string); ok {
+		r1 = returnFunc(ctx, state, resp)
 	} else {
 		r1 = ret.Get(1).(string)
 	}
-	if returnFunc, ok := ret.Get(2).(func(context.Context, string, []byte) *common.ServiceError); ok {
-		r2 = returnFunc(ctx, state, body)
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, walletResponse) *common.ServiceError); ok {
+		r2 = returnFunc(ctx, state, resp)
 	} else {
 		if ret.Get(2) != nil {
 			r2 = ret.Get(2).(*common.ServiceError)
@@ -230,12 +312,18 @@ type walletInterfaceMock_SubmitResponse_Call struct {
 // SubmitResponse is a helper method to define mock.On call
 //   - ctx context.Context
 //   - state string
+<<<<<<< HEAD:backend/internal/authn/openid4vp/walletInterface_mock_test.go
 //   - body []byte
 func (_e *walletInterfaceMock_Expecter) SubmitResponse(ctx any, state any, body any) *walletInterfaceMock_SubmitResponse_Call {
 	return &walletInterfaceMock_SubmitResponse_Call{Call: _e.mock.On("SubmitResponse", ctx, state, body)}
+=======
+//   - resp walletResponse
+func (_e *walletInterfaceMock_Expecter) SubmitResponse(ctx interface{}, state interface{}, resp interface{}) *walletInterfaceMock_SubmitResponse_Call {
+	return &walletInterfaceMock_SubmitResponse_Call{Call: _e.mock.On("SubmitResponse", ctx, state, resp)}
+>>>>>>> 349806008 (Fixes #5734):backend/internal/oauth/oauth2/openid4vp/walletInterface_mock_test.go
 }
 
-func (_c *walletInterfaceMock_SubmitResponse_Call) Run(run func(ctx context.Context, state string, body []byte)) *walletInterfaceMock_SubmitResponse_Call {
+func (_c *walletInterfaceMock_SubmitResponse_Call) Run(run func(ctx context.Context, state string, resp walletResponse)) *walletInterfaceMock_SubmitResponse_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -245,9 +333,9 @@ func (_c *walletInterfaceMock_SubmitResponse_Call) Run(run func(ctx context.Cont
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
-		var arg2 []byte
+		var arg2 walletResponse
 		if args[2] != nil {
-			arg2 = args[2].([]byte)
+			arg2 = args[2].(walletResponse)
 		}
 		run(
 			arg0,
@@ -263,7 +351,7 @@ func (_c *walletInterfaceMock_SubmitResponse_Call) Return(verifiedPresentation *
 	return _c
 }
 
-func (_c *walletInterfaceMock_SubmitResponse_Call) RunAndReturn(run func(ctx context.Context, state string, body []byte) (*VerifiedPresentation, string, *common.ServiceError)) *walletInterfaceMock_SubmitResponse_Call {
+func (_c *walletInterfaceMock_SubmitResponse_Call) RunAndReturn(run func(ctx context.Context, state string, resp walletResponse) (*VerifiedPresentation, string, *common.ServiceError)) *walletInterfaceMock_SubmitResponse_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -521,6 +521,7 @@ func (suite *ValidateTestSuite) TestOAuthConfig_SendServerErrorsToClientEnabled(
 	}
 }
 
+<<<<<<< HEAD
 func (suite *ValidateTestSuite) TestBackchannelLogoutConfig_Validate() {
 	valid := func() BackchannelLogoutConfig {
 		return BackchannelLogoutConfig{Enabled: boolPtr(true), TokenValidityPeriod: 120, RequestTimeout: 5,
@@ -638,4 +639,10 @@ func (suite *ValidateTestSuite) TestAuthorizationDetailsConfig_IsTypeMetadataEna
 	assert.True(suite.T(), AuthorizationDetailsConfig{TypeMetadataEnabled: &enabled}.IsTypeMetadataEnabled())
 	assert.False(suite.T(), AuthorizationDetailsConfig{TypeMetadataEnabled: &disabled}.IsTypeMetadataEnabled())
 	assert.True(suite.T(), AuthorizationDetailsConfig{}.IsTypeMetadataEnabled(), "the endpoint is served by default")
+=======
+func (suite *ValidateTestSuite) TestOpenID4VPEnforceKeyBindingEnabled() {
+	suite.True(OpenID4VPConfig{}.EnforceKeyBindingEnabled())
+	suite.False(OpenID4VPConfig{EnforceKeyBinding: boolPtr(false)}.EnforceKeyBindingEnabled())
+	suite.True(OpenID4VPConfig{EnforceKeyBinding: boolPtr(true)}.EnforceKeyBindingEnabled())
+>>>>>>> 349806008 (Fixes #5734)
 }

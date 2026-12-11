@@ -132,6 +132,7 @@ var (
 		},
 	}
 
+<<<<<<< HEAD
 	// ErrorDefinitionEmptyClaimName indicates a requested claim was declared without a name.
 	ErrorDefinitionEmptyClaimName = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
@@ -353,6 +354,19 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.vp.definition_invalid_subject_claim_description",
 			DefaultValue: "The subject claim must be one of the mandatory claims and must not contain a colon",
+=======
+	// ErrorDefinitionUnknownTrustedAuthority indicates a trusted authority is not a configured trust anchor.
+	ErrorDefinitionUnknownTrustedAuthority = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VP-2008",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vp.definition_unknown_trusted_authority",
+			DefaultValue: "Unknown trusted authority",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.vp.definition_unknown_trusted_authority_description",
+			DefaultValue: "Each trusted authority must name a configured trust anchor",
+>>>>>>> 349806008 (Fixes #5734)
 		},
 	}
 )

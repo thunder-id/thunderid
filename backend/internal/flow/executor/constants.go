@@ -128,8 +128,21 @@ const (
 	userInputCode  = "code"
 	userInputState = "state"
 
+<<<<<<< HEAD
 	userInputVerificationAttribute = "attribute"
 	userInputCredential            = "credential"
+=======
+	userInputOuName           = "ouName"
+	userInputOuHandle         = "ouHandle"
+	userInputOuDesc           = "ouDescription"
+	userInputInviteToken      = "inviteToken"
+	userInputOTP              = "otp"
+	userInputUserCode         = "user_code"
+	userInputMagicLinkToken   = "token"
+	userInputConsentDecisions = "consent_decisions"
+	userInputLoginHint        = "login_hint"
+	revocationInputSubject    = "subject"
+>>>>>>> 349806008 (Fixes #5734)
 
 	userInputOuName            = "ouName"
 	userInputOuHandle          = "ouHandle"

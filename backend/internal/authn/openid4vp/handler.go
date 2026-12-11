@@ -9,29 +9,34 @@ import (
 	"net/http"
 	"time"
 
+	vpprotocol "github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
-	"github.com/thunder-id/thunderid/internal/system/log"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
-const requestObjectContentType = "application/oauth-authz-req+jwt"
-
-// Route paths for the OpenID4VP endpoints.
+// Route paths for the OpenID4VP verification session endpoints.
 const (
+<<<<<<< HEAD
 	requestURIPath  = "/openid4vp/request"
 	responseURIPath = "/openid4vp/response"
 	initiateURIPath = "/openid4vp/initiate"
 	statusURIPath   = "/openid4vp/status/{txn_id}"
+=======
+	trustAnchorsPath = "/openid4vp/trust-anchors"
+	initiatePath     = "/openid4vp/initiate"
+	statusPath       = "/openid4vp/status/{txn_id}"
+>>>>>>> 349806008 (Fixes #5734)
 )
 
-// openID4VPHandler serves the OpenID4VP endpoints.
+// openID4VPHandler serves the ThunderID-specific OpenID4VP verification session endpoints.
 type openID4VPHandler struct {
-	walletSvc walletInterface
-	verifySvc OpenID4VPServiceInterface
-	logger    *log.Logger
+	verifySvc  vpprotocol.OpenID4VPServiceInterface
+	trustStore truststore.TrustStoreInterface
 }
 
+<<<<<<< HEAD
 // newOpenID4VPHandler creates a handler wired with the given service implementations.
 func newOpenID4VPHandler(walletSvc walletInterface, verifySvc OpenID4VPServiceInterface) *openID4VPHandler {
 	return &openID4VPHandler{
@@ -104,6 +109,13 @@ func (h *openID4VPHandler) HandleResponse(w http.ResponseWriter, r *http.Request
 		body["redirect_uri"] = redirect
 	}
 	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, body)
+=======
+// newOpenID4VPHandler creates a handler backed by the given verifier service and trust store.
+func newOpenID4VPHandler(
+	verifySvc vpprotocol.OpenID4VPServiceInterface, trustStore truststore.TrustStoreInterface,
+) *openID4VPHandler {
+	return &openID4VPHandler{verifySvc: verifySvc, trustStore: trustStore}
+>>>>>>> 349806008 (Fixes #5734)
 }
 
 // initiateRequestDTO is the request body for POST /openid4vp/initiate.
@@ -111,7 +123,12 @@ type initiateRequestDTO struct {
 	DefinitionID string `json:"definition_id" native:"required"`
 }
 
-// HandleInitiate handles POST /openid4vp/initiate — starts a VP verification session.
+// HandleTrustAnchors returns the configured trust anchors (root CAs) as JSON.
+func (h *openID4VPHandler) HandleTrustAnchors(w http.ResponseWriter, r *http.Request) {
+	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusOK, h.trustStore.ListAnchors())
+}
+
+// HandleInitiate handles POST /openid4vp/initiate and starts a VP verification session.
 func (h *openID4VPHandler) HandleInitiate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	req, err := sysutils.DecodeJSONBody[initiateRequestDTO](r)
@@ -128,7 +145,11 @@ func (h *openID4VPHandler) HandleInitiate(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+<<<<<<< HEAD
 	init, svcErr := h.verifySvc.Initiate(ctx, req.DefinitionID, false)
+=======
+	init, svcErr := h.verifySvc.Initiate(ctx, vpprotocol.InitiateRequest{VerifierID: req.DefinitionID})
+>>>>>>> 349806008 (Fixes #5734)
 	if svcErr != nil {
 		writeServiceErrorResponse(ctx, w, svcErr)
 		return
@@ -175,7 +196,7 @@ func writeServiceErrorResponse(ctx context.Context, w http.ResponseWriter, svcEr
 	statusCode := http.StatusInternalServerError
 	if svcErr.Type == tidcommon.ClientErrorType {
 		statusCode = http.StatusBadRequest
-		if svcErr.Code == ErrorUnknownState.Code {
+		if svcErr.Code == vpprotocol.ErrorUnknownState.Code {
 			statusCode = http.StatusNotFound
 		}
 	}

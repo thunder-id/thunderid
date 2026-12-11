@@ -28,8 +28,12 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/authn/oidcmock"
 	"github.com/thunder-id/thunderid/tests/mocks/entityprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
+<<<<<<< HEAD
 	"github.com/thunder-id/thunderid/tests/mocks/httpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/identitygovernanceprovidermock"
+=======
+	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/openid4vpmock"
+>>>>>>> 349806008 (Fixes #5734)
 )
 
 type BuiltInExecutorRegistrationTestSuite struct {
@@ -65,6 +69,7 @@ func outboundClients(t *testing.T) *httpmock.OutboundClientFactoryInterfaceMock 
 
 func (suite *BuiltInExecutorRegistrationTestSuite) depsForBuiltInRegistration() ExecutorDependencies {
 	return ExecutorDependencies{
+<<<<<<< HEAD
 		FlowFactory:     suite.mockFlowFactory(),
 		EntityProvider:  entityprovidermock.NewEntityProviderInterfaceMock(suite.T()),
 		OAuthSvc:        oauthmock.NewOAuthAuthnServiceInterfaceMock(suite.T()),
@@ -72,6 +77,15 @@ func (suite *BuiltInExecutorRegistrationTestSuite) depsForBuiltInRegistration() 
 		GithubSvc:       githubmock.NewGithubOAuthAuthnServiceInterfaceMock(suite.T()),
 		GoogleSvc:       googlemock.NewGoogleOIDCAuthnServiceInterfaceMock(suite.T()),
 		OutboundClients: outboundClients(suite.T()),
+=======
+		FlowFactory:          suite.mockFlowFactory(),
+		EntityProvider:       entityprovidermock.NewEntityProviderInterfaceMock(suite.T()),
+		OAuthSvc:             oauthmock.NewOAuthAuthnServiceInterfaceMock(suite.T()),
+		OIDCSvc:              oidcmock.NewOIDCAuthnServiceInterfaceMock(suite.T()),
+		GithubSvc:            githubmock.NewGithubOAuthAuthnServiceInterfaceMock(suite.T()),
+		GoogleSvc:            googlemock.NewGoogleOIDCAuthnServiceInterfaceMock(suite.T()),
+		OpenID4VPVerifierSvc: openid4vpmock.NewOpenID4VPServiceInterfaceMock(suite.T()),
+>>>>>>> 349806008 (Fixes #5734)
 	}
 }
 
@@ -95,6 +109,7 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutor_E
 	}
 }
 
+<<<<<<< HEAD
 func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutor_PassesIdentityGovernance() {
 	deps := suite.depsForBuiltInRegistration()
 	governance := identitygovernanceprovidermock.NewIdentityGovernanceProviderMock(suite.T())
@@ -137,6 +152,44 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutor_P
 	}
 }
 
+=======
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutors_SkipsOpenID4VPWhenNotConfigured() {
+	deps := suite.depsForBuiltInRegistration()
+	deps.OpenID4VPVerifierSvc = nil
+
+	err := registerBuiltInExecutors(suite.registry, deps, nil)
+	require.NoError(suite.T(), err)
+
+	assert.False(suite.T(), suite.registry.IsRegistered(ExecutorNameOpenID4VPVerify))
+	for _, name := range defaultBuiltInExecutorNames() {
+		if name != ExecutorNameOpenID4VPVerify {
+			assert.True(suite.T(), suite.registry.IsRegistered(name), "executor %q should be registered", name)
+		}
+	}
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutors_RequestedOpenID4VPNotConfigured() {
+	deps := suite.depsForBuiltInRegistration()
+	deps.OpenID4VPVerifierSvc = nil
+
+	err := registerBuiltInExecutors(suite.registry, deps, []string{
+		ExecutorNameInviteExecutor,
+		ExecutorNameOpenID4VPVerify,
+	})
+	require.Error(suite.T(), err)
+	assert.Contains(suite.T(), err.Error(), "requires OpenID4VP to be configured")
+	assert.False(suite.T(), suite.registry.IsRegistered(ExecutorNameInviteExecutor))
+	assert.False(suite.T(), suite.registry.IsRegistered(ExecutorNameOpenID4VPVerify))
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutors_RequestedOpenID4VPConfigured() {
+	err := registerBuiltInExecutors(suite.registry, suite.depsForBuiltInRegistration(),
+		[]string{ExecutorNameOpenID4VPVerify})
+	require.NoError(suite.T(), err)
+	assert.True(suite.T(), suite.registry.IsRegistered(ExecutorNameOpenID4VPVerify))
+}
+
+>>>>>>> 349806008 (Fixes #5734)
 func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutor_RequiresFlowFactory() {
 	reg := newExecutorRegistry()
 	suite.Require().Panics(func() {

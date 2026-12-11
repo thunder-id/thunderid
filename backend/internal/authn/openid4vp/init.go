@@ -1,31 +1,22 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+// Package openid4vp exposes the ThunderID-specific OpenID4VP verification session endpoints
+// (initiate, status, trust anchors). The protocol-defined wallet endpoints live in
+// internal/oauth/oauth2/openid4vp.
 package openid4vp
 
 import (
-	"context"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
-	"time"
 
-	"github.com/thunder-id/thunderid/internal/system/config"
-	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
-	kmprovider "github.com/thunder-id/thunderid/internal/system/kmprovider/common"
+	vpprotocol "github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	"github.com/thunder-id/thunderid/internal/system/middleware"
-	"github.com/thunder-id/thunderid/internal/vc/presentation"
-	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 )
 
-// Initialize wires the OpenID4VP verifier engine.
+// Initialize registers the OpenID4VP verification session routes on mux.
 func Initialize(
+<<<<<<< HEAD
 	mux *http.ServeMux, cryptoProvider providers.RuntimeCryptoProvider,
 	configCrypto kmprovider.ConfigCryptoProvider, jwtService jwt.JWTServiceInterface,
 	defSvc presentation.PresentationDefinitionServiceInterface,
@@ -103,9 +94,14 @@ func Initialize(
 	registerRoutes(mux, newOpenID4VPHandler(svc, svc))
 
 	return svc, nil
+=======
+	mux *http.ServeMux, verifySvc vpprotocol.OpenID4VPServiceInterface, trustStore truststore.TrustStoreInterface,
+) {
+	registerRoutes(mux, newOpenID4VPHandler(verifySvc, trustStore))
+>>>>>>> 349806008 (Fixes #5734)
 }
 
-// registerRoutes registers the OpenID4VP HTTP routes on mux with CORS middleware.
+// registerRoutes registers the verification session routes on mux with CORS middleware.
 func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
 	opts := middleware.CORSOptions{
 		AllowedMethods:   []string{"GET", "POST"},
@@ -114,21 +110,32 @@ func registerRoutes(mux *http.ServeMux, h *openID4VPHandler) {
 		MaxAge:           600,
 	}
 
+<<<<<<< HEAD
 	mux.HandleFunc(middleware.WithCORS("GET "+requestURIPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleRequestObject)).ServeHTTP, opts))
 	mux.HandleFunc(middleware.WithCORS("POST "+responseURIPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleResponse)).ServeHTTP, opts))
 	mux.HandleFunc(middleware.WithCORS("POST "+initiateURIPath,
+=======
+	mux.HandleFunc(middleware.WithCORS("GET "+trustAnchorsPath,
+		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleTrustAnchors)).ServeHTTP, opts))
+	mux.HandleFunc(middleware.WithCORS("POST "+initiatePath,
+>>>>>>> 349806008 (Fixes #5734)
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleInitiate)).ServeHTTP, opts))
-	mux.HandleFunc(middleware.WithCORS("GET "+statusURIPath,
+	mux.HandleFunc(middleware.WithCORS("GET "+statusPath,
 		middleware.CorrelationIDMiddleware(http.HandlerFunc(h.HandleStatus)).ServeHTTP, opts))
 
+<<<<<<< HEAD
 	allPaths := []string{requestURIPath, responseURIPath, initiateURIPath, statusURIPath}
 	for _, path := range allPaths {
+=======
+	for _, path := range []string{trustAnchorsPath, initiatePath, statusPath} {
+>>>>>>> 349806008 (Fixes #5734)
 		mux.HandleFunc(middleware.WithCORS("OPTIONS "+path,
 			func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }, opts))
 	}
 }
+<<<<<<< HEAD
 
 // deriveClientID builds the full client_id value from the configured scheme and
 // the signing certificate. responseURI is used only for the redirect_uri scheme.
@@ -183,3 +190,5 @@ func resolvePath(serverHome, path string) string {
 	}
 	return filepath.Join(serverHome, path)
 }
+=======
+>>>>>>> 349806008 (Fixes #5734)

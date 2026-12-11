@@ -840,14 +840,26 @@ var defaultMessages = map[string]string{
 	"error.eudi.definition_without_trusted_issuers_description": "Add a trusted issuer certificate to the presentation definition",
 	"error.eudi.invalid_request": "Invalid request",
 	"error.eudi.invalid_request_description": "The request is missing required parameters or is malformed",
+<<<<<<< HEAD
 	"error.eudi.no_holder_identifier": "Holder not identifiable",
 	"error.eudi.no_holder_identifier_description": "The credential does not carry a stable identifier for the holder",
+=======
+	"error.eudi.invalid_response_code": "Invalid response code",
+	"error.eudi.invalid_response_code_description": "The response code is unknown, expired, or already used",
+	"error.eudi.invalid_user_code": "Invalid user code",
+	"error.eudi.invalid_user_code_description": "The user code does not match the code shown on the wallet device",
+>>>>>>> 349806008 (Fixes #5734)
 	"error.eudi.unknown_definition": "Unknown presentation definition",
 	"error.eudi.unknown_definition_description": "No presentation definition is registered for the supplied id",
 	"error.eudi.unknown_state": "Unknown or expired request",
 	"error.eudi.unknown_state_description": "No active request was found for the supplied state value",
+<<<<<<< HEAD
 	"error.eudi.untrusted_holder_issuer": "Credential issuer not trusted for sign-in",
 	"error.eudi.untrusted_holder_issuer_description": "Sign-in requires a credential whose issuer matches its certificate",
+=======
+	"error.eudi.user_code_rejected": "User code rejected",
+	"error.eudi.user_code_rejected_description": "The user code expired or too many wrong codes were entered",
+>>>>>>> 349806008 (Fixes #5734)
 	"error.eudi.verification_failed": "Presentation verification failed",
 	"error.eudi.verification_failed_description": "The presented credential could not be verified",
 	"error.exportservice.duplicate_template_variable": "Duplicate template variable",
@@ -2229,10 +2241,15 @@ var defaultMessages = map[string]string{
 	"error.vp.definition_project_required_description": "A presentation definition must belong to a project. Set projectId to the project it belongs to",
 	"error.vp.definition_result_limit_exceeded": "Result limit exceeded",
 	"error.vp.definition_result_limit_exceeded_description": "The number of presentation definitions exceeds the supported limit in hybrid mode. Use search for larger datasets",
+<<<<<<< HEAD
 	"error.vp.definition_too_many_trusted_authorities": "Too many trusted authorities",
 	"error.vp.definition_too_many_trusted_authorities_description": "A presentation definition supports at most {{param(max)}} trusted authorities",
 	"error.vp.definition_trusted_issuer_without_authorities": "No trusted authorities",
 	"error.vp.definition_trusted_issuer_without_authorities_description": "Add at least one trusted authority certificate",
+=======
+	"error.vp.definition_unknown_trusted_authority": "Unknown trusted authority",
+	"error.vp.definition_unknown_trusted_authority_description": "Each trusted authority must name a configured trust anchor",
+>>>>>>> 349806008 (Fixes #5734)
 	"error.vp.definition_unsupported_format": "Unsupported credential format",
 	"error.vp.definition_unsupported_format_description": "Only the dc+sd-jwt credential format is supported",
 	"flows.executor.errors.account_locked": "Account locked",
@@ -2406,6 +2423,10 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.openid4vp_expired_desc": "The OpenID4VP presentation request expired before the wallet submitted a response",
 	"flows.executor.errors.openid4vp_initiate_failed": "Failed to initiate the OpenID4VP request",
 	"flows.executor.errors.openid4vp_initiate_failed_desc": "An error occurred while initiating the OpenID4VP presentation request",
+	"flows.executor.errors.openid4vp_invalid_user_code": "Invalid user code",
+	"flows.executor.errors.openid4vp_invalid_user_code_desc": "The code does not match the code shown on your wallet device",
+	"flows.executor.errors.openid4vp_user_code_rejected": "User code confirmation failed",
+	"flows.executor.errors.openid4vp_user_code_rejected_desc": "The user code expired or too many wrong codes were entered. Start again",
 	"flows.executor.errors.openid4vp_verification_failed": "OpenID4VP presentation verification failed",
 	"flows.executor.errors.openid4vp_verification_failed_desc": "The OpenID4VP presentation verification failed",
 	"flows.executor.errors.organization_not_resolved": "Organization unit not resolved",

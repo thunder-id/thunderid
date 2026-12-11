@@ -30,7 +30,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/magiclink"
 	authnOAuth "github.com/thunder-id/thunderid/internal/authn/oauth"
 	authnOIDC "github.com/thunder-id/thunderid/internal/authn/oidc"
-	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
+	authnOpenID4VP "github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
 	"github.com/thunder-id/thunderid/internal/authnprovider/defaultprovider"
@@ -79,7 +79,11 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/deviceauth"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/dpop"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jti"
+<<<<<<< HEAD
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/logout/backchannel"
+=======
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
+>>>>>>> 349806008 (Fixes #5734)
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	"github.com/thunder-id/thunderid/internal/openid4vci"
@@ -122,6 +126,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/variablestore"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
+	"github.com/thunder-id/thunderid/internal/vc/verifier"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
@@ -263,10 +269,77 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	authZENPDPService, err := authzenpdp.Initialize(runtime.Config.AuthZENPDP, entityTypeService, ouService, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize AuthZENPDPService")
 
+<<<<<<< HEAD
 	resourceService, resourceExporter, err := resource.Initialize(mux, ouService, authZENPDPService, nil, nil,
 		auditBus, ouAuthzService, sharingService)
 	fatalOnError(ctx, logger, err, "Failed to initialize Resource Service")
 	exporters = append(exporters, resourceExporter)
+=======
+	// Initialize federated authentication services.
+	oauthAuthnService := authnOAuth.Initialize(idpService, entityProvider)
+	oidcAuthnService := authnOIDC.Initialize(oauthAuthnService, jwtService)
+	googleAuthnService := google.Initialize(oidcAuthnService, jwtService)
+	githubAuthnService := github.Initialize(oauthAuthnService)
+
+	federatedAuths := map[providers.IDPType]authncm.FederatedAuthenticator{
+		providers.IDPTypeOAuth:  oauthAuthnService,
+		providers.IDPTypeOIDC:   oidcAuthnService,
+		providers.IDPTypeGoogle: googleAuthnService,
+		providers.IDPTypeGitHub: githubAuthnService,
+	}
+
+	runtimeStoreProvider, transactioner, err := runtimestore.Initialize(runtime.Config.Database.RuntimeTransient.Type,
+		runtime.Config.Server.Identifier)
+	fatalOnError(ctx, logger, err, "Failed to initialize runtime store")
+
+	// Initialize passkey service
+	passkeyService := passkey.Initialize(entityService, runtimeStoreProvider)
+
+	// Shared DPoP verifier (and its JTI replay cache) so OAuth and OpenID4VCI
+	// share JTI replay protection.
+	oauthCfg := oauthconfig.FromServerRuntime()
+	dpopVerifier := dpop.Initialize(oauthCfg, jti.Initialize(runtimeStoreProvider), runtimeCryptoSvc)
+
+	openid4vpSvc, openid4vpDefSvc, openid4vciCredSvc, exporters :=
+		initializeVCServices(ctx, logger, mux, runtimeCryptoSvc, jwtService, ouService,
+			runtimeStoreProvider, i18nService, exporters)
+
+	defaultProvider := defaultprovider.Initialize(entityService, passkeyService,
+		otpCoreService, magicLinkService, openid4vpSvc, federatedAuths)
+
+	customProviders := map[string]providers.CustomAuthnProvider{}
+	restCfg := runtime.Config.AuthnProvider.Rest
+	if restCfg.Enabled {
+		restProvider, err := restprovider.Initialize(restCfg)
+		fatalOnError(ctx, logger, err, "Failed to initialize REST authn provider")
+		customProviders[restprovider.Name] = providers.CustomAuthnProvider{
+			Instance: restProvider,
+			Creds:    restCfg.CredentialTypes,
+		}
+	}
+	authnProvider, err := authnprovidermgr.Initialize(defaultProvider, customProviders)
+	if err != nil {
+		logger.Fatal(ctx, "Failed to initialize authn provider manager", log.Error(err))
+	}
+
+	// Initialize authentication services.
+	authAssertGen := authnAssert.Initialize()
+	consentEnforcer := authnConsent.Initialize(jwtService)
+
+	_, directAuthGuard := authn.Initialize(mux, mcpServer, idpService, jwtService, authnProvider, authAssertGen,
+		otpCoreService, notifSenderSvc, templateService, magicLinkService, oauthAuthnService,
+		oidcAuthnService, googleAuthnService, githubAuthnService,
+		runtime.Config.Server.SecurityConfig.DirectAuthSecret)
+
+	// AuthZEN access-evaluation endpoints are Direct API endpoints, so they reuse the Direct Auth
+	// guard created by the authn service.
+	authzen.Initialize(mux, authZService, entityProvider, resourceService, directAuthGuard)
+
+	attributeCacheService := attributecache.Initialize(runtimeStoreProvider, runtimeCryptoSvc,
+		runtime.Config.AttributeCache.Encryption.Enabled)
+
+	emailClient := initEmailClient(ctx, logger)
+>>>>>>> 349806008 (Fixes #5734)
 
 	// Create the flow server-config handler early so it can be registered before serverconfig is
 	// initialized. The handle-existence validator is injected in a second phase after flowMgtService
@@ -873,23 +946,43 @@ func initializeFlowCoreAndExecutor(
 // itself is initialized later, once the application service it depends on exists.
 func initializeVCServices(
 	ctx context.Context, logger *log.Logger, mux *http.ServeMux,
-	runtimeCrypto providers.RuntimeCryptoProvider, configCrypto kmprovider.ConfigCryptoProvider,
+	runtimeCrypto providers.RuntimeCryptoProvider,
 	jwtService jwt.JWTServiceInterface,
 	ouService ou.OrganizationUnitServiceInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
 	runtimeStoreProvider providers.RuntimeStoreProvider,
+	i18nService providers.I18nProvider,
 	exporters []declarativeresource.ResourceExporter,
 ) (openid4vp.OpenID4VPServiceInterface, presentation.PresentationDefinitionServiceInterface,
 	credential.CredentialConfigurationServiceInterface, []declarativeresource.ResourceExporter) {
+<<<<<<< HEAD
 	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, authzService, nil)
+=======
+	runtime := config.GetServerRuntime()
+	trustStore, err := truststore.Initialize(runtime.Config.OpenID4VP.TrustedAnchors, runtime.ServerHome)
+	fatalOnError(ctx, logger, err, "Failed to initialize trust anchor store")
+	verifierRegistry := verifier.Initialize(trustStore, verifier.Config{
+		Leeway:           time.Duration(runtime.Config.OpenID4VP.LeewaySeconds) * time.Second,
+		KeyBindingMaxAge: time.Duration(runtime.Config.OpenID4VP.KeyBindingMaxAgeSeconds) * time.Second,
+	})
+
+	openid4vpDefSvc, verifierConfigProvider, vpDefExp, err := presentation.Initialize(mux, ouService, trustStore,
+		runtime.ServerHome, runtime.Config.OpenID4VP)
+>>>>>>> 349806008 (Fixes #5734)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
 	if vpDefExp != nil {
 		exporters = append(exporters, vpDefExp)
 	}
 
-	openid4vpSvc, err := openid4vp.Initialize(mux, runtimeCrypto, configCrypto, jwtService, openid4vpDefSvc,
-		runtimeStoreProvider)
+	openid4vpSvc, err := openid4vp.Initialize(mux, config.GetServerURL(&runtime.Config.Server), runtime.ServerHome,
+		runtimeCrypto, jwtService, runtime.Config.OpenID4VP.OpenID4VPConfig, verifierConfigProvider,
+		runtimeStoreProvider, verifierRegistry, i18nService)
 	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VP verifier service")
+	err = openid4vp.ValidateClientID(runtimeCrypto, runtime.Config.OpenID4VP.SigningKeyID,
+		providers.ClientIDScheme(runtime.Config.OpenID4VP.ClientIDScheme), runtime.Config.OpenID4VP.ClientID,
+		config.GetServerURL(&runtime.Config.Server))
+	fatalOnError(ctx, logger, err, "Invalid OpenID4VP client_id configuration")
+	authnOpenID4VP.Initialize(mux, openid4vpSvc, trustStore)
 
 	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, authzService, nil)
 	fatalOnError(ctx, logger, err, "Failed to initialize credential configuration service")
