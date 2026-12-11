@@ -177,8 +177,6 @@ Moving `sms-gateway`'s code into the shared helpers keeps its requests and valid
 
 A connection document gains the `email-http` type with the fields above and the shared `authentication` block. As for `sms-gateway` and `email-smtp`, each secret field of the block is exported as a variable whose value is supplied at import (see [value references](../../../docs/content/guides/declarative-configurations/value-references.mdx)). The URL and the headers are exported as written, so a document moved to another environment keeps the source environment's endpoint until it is edited.
 
-An `email-http` document that sets `sms-gateway`'s `httpHeaders`, `httpMethod` or `contentType` is refused, so a header written in `sms-gateway`'s form isn't silently dropped. Static headers go in `headers`.
-
 As with `sms-gateway`, the control plane sends `email-http` connections to its gateways in each configuration version. Each secret variable is a per-gateway secret: each gateway holds its own value. A credential written through the control plane's connections API is captured into the first gateway; on another gateway an administrator sets the value in the gateway explorer (see [Gateway explorer](#gateway-explorer)), and until it is set, an apply to that gateway is refused with `GTW-1017`, which names the missing value. A gateway keeps its value when a later version changes the URL.
 
 A gateway needs a release that has the `email-http` vendor. One on an earlier release refuses the document with `unsupported connection vendor`, as for any vendor it doesn't have, and applies the rest of the version. The control plane records that resource as failed and offers it again on the next apply. A flow that names the provider is still applied; its email step fails as when no email provider is configured, or completes with `emailSent: false` when it is marked `bestEffort`. So moving an existing flow to an HTTP email provider breaks that flow's email on such a gateway. Gateways are upgraded before the control plane that deploys to them ([Control Plane and Data Plane Separation specification](../../control-plane-data-plane-separation/spec.md#upgrade-order-and-compatibility)); a flow selects the provider only once every gateway it is deployed to has the release.
@@ -213,14 +211,12 @@ An HTTP email provider is a row in `NOTIFICATION_SENDER` with type `email` and p
 | Property key | Secret | Contract |
 |---|---|---|
 | `url` | No | The endpoint URL. |
-| `headers` | No | Static headers, as a JSON array of `{"name", "value"}` objects. Absent when there are none. `sms-gateway`'s `http_headers` key isn't used. |
+| `headers` | No | Static headers, as a JSON array of `{"name", "value"}` objects. Absent when there are none. |
 | `from_address` | No | Bare address. Absent when not set. |
 | `from_name` | No | Display name. Absent when not set. |
 | `authentication_type` | No | Method discriminator. Absent means `none`. |
 | `authentication_<field>` | Per the method's field descriptor in `httpauth` | One key per field of the method. For `api_key`, one key per configured header name. |
 | `supported_channels` | No | `email`. Defaulted on write. |
-
-The connections API and connection documents never write `http_method` or `content_type` for this provider, and a connection document that sets `httpMethod` or `contentType` for it is refused on import.
 
 ### API
 
@@ -323,7 +319,6 @@ An `email-http` connection is listed with the other connections on a gateway's d
 - **AC1.5:** Given an `sms-gateway` configured with a method, headers and authentication, when a message is sent, then the endpoint receives the same method, headers, authentication and body as before this change: the static headers are still set after `Content-Type` and the authentication, and a failed send still logs and returns the response body.
 - **AC1.6:** Given a stored provider with `fromAddress`, `fromName` and headers, when an update leaves them out, then the stored provider has no sender and no headers.
 - **AC1.7:** Given a header whose value contains a comma, such as `Accept: application/json, text/plain`, when the provider is written and a step sends through it, then the endpoint receives the whole value, with surrounding spaces trimmed.
-- **AC1.8:** Given an `email-http` connection document that sets `httpHeaders`, `httpMethod` or `contentType`, when it is imported, then it is refused and no provider is stored.
 
 ### R2. Failures reported, never retried or redirected
 
@@ -377,4 +372,4 @@ An `email-http` connection is listed with the other connections on a gateway's d
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 2026-12-08 | Initial specification. |
-| 0.2 | 2026-12-11 | HTTPS required whatever the credential; headers as a `{name, value}` list, replaced on update; `cc` and `bcc` removed from the envelope; `sms-gateway`'s fields refused in an `email-http` document; omitted `authentication` on update stated; an update's authentication checked once merged with the stored credential; per-gateway credential kept across a URL change stated as existing behaviour; reason for provider `custom` given; private-address scope corrected; credential and client-managed header names split; export, view, `GET /connections/meta` and gateway explorer changes listed; control plane and gateways defined; gateway release, upgrade order, cancellation, header order, envelope evolution, default sender and downgrade stated; alternative of referencing an `http` connection recorded; SDK and guide changes listed; scope exclusions and acceptance criteria added; Console captures added; recipients as `{address, name}` objects; `X-Correlation-ID` sent. |
+| 0.2 | 2026-12-11 | HTTPS required whatever the credential; headers as a `{name, value}` list, replaced on update; `cc` and `bcc` removed from the envelope; omitted `authentication` on update stated; an update's authentication checked once merged with the stored credential; per-gateway credential kept across a URL change stated as existing behaviour; reason for provider `custom` given; private-address scope corrected; credential and client-managed header names split; export, view, `GET /connections/meta` and gateway explorer changes listed; control plane and gateways defined; gateway release, upgrade order, cancellation, header order, envelope evolution, default sender and downgrade stated; alternative of referencing an `http` connection recorded; SDK and guide changes listed; scope exclusions and acceptance criteria added; Console captures added; recipients as `{address, name}` objects; `X-Correlation-ID` sent. |
