@@ -146,6 +146,7 @@ func (ts *AuditLogTestSuite) createConsentSignIn() (string, string, string) {
 		Name:     "Audit Consent Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   ts.prefix + "consent-flow",
+		OUID:     ouID,
 		Nodes:    auditConsentFlowNodes,
 	})
 	ts.Require().NoError(err, "failed to create the consent flow")

@@ -210,6 +210,7 @@ func (ts *AttributeCollectFlowTestSuite) SetupSuite() {
 	attrCollectEntityTypeID = schemaID
 
 	// Create attribute collect flow
+	attrCollectFlow.OUID = attrCollectTestOUID
 	attrFlowID, err := testutils.CreateFlow(attrCollectFlow)
 	ts.Require().NoError(err, "Failed to create attribute collect flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, attrFlowID)
@@ -308,16 +309,16 @@ func (ts *AttributeCollectFlowTestSuite) TearDownSuite() {
 		}
 	}
 
+	for _, flowID := range ts.config.CreatedFlowIDs {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("Failed to delete test flow during teardown: %v", err)
+		}
+	}
+
 	// Delete test organization unit
 	if attrCollectTestOUID != "" {
 		if err := testutils.DeleteOrganizationUnit(attrCollectTestOUID); err != nil {
 			ts.T().Logf("Failed to delete test organization unit during teardown: %v", err)
-		}
-	}
-
-	for _, flowID := range ts.config.CreatedFlowIDs {
-		if err := testutils.DeleteFlow(flowID); err != nil {
-			ts.T().Logf("Failed to delete test flow during teardown: %v", err)
 		}
 	}
 }

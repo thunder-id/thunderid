@@ -432,12 +432,15 @@ func (s *FederatedMappingSuite) SetupSuite() {
 	s.Require().True(patched, "the flow must contain an oidc_auth node to carry the connection id")
 	fedRegistrationFlow.Nodes = nodes
 
+	fedRegistrationFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(fedRegistrationFlow)
 	s.Require().NoError(err, "failed to create registration flow")
 	s.config.CreatedFlowIDs = append(s.config.CreatedFlowIDs, flowID)
 	fedTestApp.RegistrationFlowID = flowID
 
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("federated-mapping-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("federated-mapping-isolated-auth")
+	isolatedAuthFlow.OUID = ouID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	s.Require().NoError(err, "failed to create isolated auth flow")
 	s.config.CreatedFlowIDs = append(s.config.CreatedFlowIDs, authFlowID)
 	fedTestApp.AuthFlowID = authFlowID
@@ -583,11 +586,14 @@ func (s *FederatedMappingSuite) createAuthApp(
 	s.Require().True(patched, "the authentication flow must contain an oidc_auth node")
 	flow.Nodes = nodes
 
+	flow.OUID = ouID
 	flowID, err := testutils.CreateFlow(*flow)
 	s.Require().NoError(err, "failed to create authentication flow %s", flow.Handle)
 	s.config.CreatedFlowIDs = append(s.config.CreatedFlowIDs, flowID)
 
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(regFlowHandle)
+	regFlow := testutils.IsolatedRegistrationFlow(regFlowHandle)
+	regFlow.OUID = ouID
+	regFlowID, err := testutils.CreateFlow(regFlow)
 	s.Require().NoError(err, "failed to create isolated registration flow %s", regFlowHandle)
 	s.config.CreatedFlowIDs = append(s.config.CreatedFlowIDs, regFlowID)
 
@@ -603,6 +609,7 @@ func (s *FederatedMappingSuite) createAuthApp(
 // scenario, and returns its id.
 func (s *FederatedMappingSuite) createVerifyFlow(flow testutils.Flow) string {
 	s.T().Helper()
+	flow.OUID = s.ouID
 	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err, "failed to create verification flow %s", flow.Handle)
 	s.perTestFlowIDs = append(s.perTestFlowIDs, flowID)
@@ -615,11 +622,14 @@ func (s *FederatedMappingSuite) createVerifyFlow(flow testutils.Flow) string {
 func (s *FederatedMappingSuite) createScenarioApp(
 	flow testutils.Flow, clientID string, assertionAttributes ...string) string {
 	s.T().Helper()
+	flow.OUID = s.ouID
 	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err, "failed to create flow %s", flow.Handle)
 	s.perTestFlowIDs = append(s.perTestFlowIDs, flowID)
 
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(clientID + "-reg")
+	regFlow := testutils.IsolatedRegistrationFlow(clientID + "-reg")
+	regFlow.OUID = s.ouID
+	regFlowID, err := testutils.CreateFlow(regFlow)
 	s.Require().NoError(err, "failed to create the isolated registration flow")
 	s.perTestFlowIDs = append(s.perTestFlowIDs, regFlowID)
 

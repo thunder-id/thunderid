@@ -255,6 +255,7 @@ func (ts *ConsentFlowTestSuite) SetupSuite() {
 		Name:     "Consent Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_consent_test",
+		OUID:     ouID,
 		Nodes:    consentFlowNodes(nil),
 	})
 	ts.Require().NoError(err, "Failed to create consent test flow")
@@ -277,6 +278,7 @@ func (ts *ConsentFlowTestSuite) SetupSuite() {
 		Name:     "Consent Timeout Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_consent_timeout_test",
+		OUID:     ouID,
 		Nodes: consentFlowNodes(map[string]interface{}{
 			"timeout": "1",
 		}),

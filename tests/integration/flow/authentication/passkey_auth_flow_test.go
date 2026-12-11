@@ -267,6 +267,7 @@ func (ts *PasskeyAuthFlowTestSuite) SetupSuite() {
 }
 
 func (ts *PasskeyAuthFlowTestSuite) createFlow(flow testutils.Flow) string {
+	flow.OUID = passkeyFlowTestOU.ID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

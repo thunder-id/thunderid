@@ -248,11 +248,15 @@ func (ts *ConsentPermissionsTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create resource server")
 	ts.resourceServerID = resourceServerID
 
-	authzFlowID, err := testutils.CreateFlow(buildConsentFlowWithAuthz())
+	authzFlow := buildConsentFlowWithAuthz()
+	authzFlow.OUID = ts.ouID
+	authzFlowID, err := testutils.CreateFlow(authzFlow)
 	ts.Require().NoError(err, "Failed to create the consent flow with an authorization step")
 	ts.authzFlowID = authzFlowID
 
-	noAuthzFlowID, err := testutils.CreateFlow(buildConsentFlowWithoutAuthz())
+	noAuthzFlow := buildConsentFlowWithoutAuthz()
+	noAuthzFlow.OUID = ts.ouID
+	noAuthzFlowID, err := testutils.CreateFlow(noAuthzFlow)
 	ts.Require().NoError(err, "Failed to create the consent flow without an authorization step")
 	ts.noAuthzFlowID = noAuthzFlowID
 

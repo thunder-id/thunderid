@@ -185,7 +185,9 @@ func (s *CIBATestSuite) SetupSuite() {
 	s.Require().NoError(err)
 	s.resourceServerID = rsID
 
-	flowID, err := testutils.CreateFlow(cibaDetailsFlow(s.senderID))
+	flow := cibaDetailsFlow(s.senderID)
+	flow.OUID = s.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err)
 	s.flowID = flowID
 

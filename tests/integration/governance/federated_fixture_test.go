@@ -63,6 +63,7 @@ func newFederatedFixture(t *testing.T, name, ouID, userType string) *federatedFi
 	require.NoError(t, err, "failed to create the IdP")
 
 	f.flowID, err = testutils.CreateFlow(testutils.Flow{
+		OUID:     ouID,
 		Name:     "Governance " + name + " federated flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "governance_" + name + "_federated_flow",
@@ -167,14 +168,14 @@ func (f *federatedFixture) startLinking(t *testing.T, holder linkHolder) *common
 			}
 		}
 	})
-	verifyFlowID, err := testutils.CreateFlow(common.VerifyPasswordFlow(handle + "-verify"))
+	verifyFlowID, err := createFlowIn(holder.ouID, common.VerifyPasswordFlow(handle+"-verify"))
 	require.NoError(t, err, "failed to create the verification flow")
 	flowIDs = append(flowIDs, verifyFlowID)
-	flowID, err := testutils.CreateFlow(
+	flowID, err := createFlowIn(holder.ouID,
 		common.VerifiedLinkingFlow(handle, "GoogleOIDCAuthExecutor", f.idpID, verifyFlowID))
 	require.NoError(t, err, "failed to create the linking flow")
 	flowIDs = append(flowIDs, flowID)
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(handle + "-reg")
+	regFlowID, err := createFlowIn(holder.ouID, testutils.IsolatedRegistrationFlow(handle+"-reg"))
 	require.NoError(t, err, "failed to create the linking registration flow")
 	flowIDs = append(flowIDs, regFlowID)
 
@@ -353,7 +354,7 @@ func (f *federatedFixture) newRegistrationApp(t *testing.T, name string) string 
 func (f *federatedFixture) newExtraApp(t *testing.T, name string, flow testutils.Flow, registration bool) string {
 	t.Helper()
 
-	flowID, err := testutils.CreateFlow(flow)
+	flowID, err := createFlowIn(f.ouID, flow)
 	require.NoError(t, err, "failed to create the %s flow", name)
 	f.extraFlowIDs = append(f.extraFlowIDs, flowID)
 

@@ -329,17 +329,21 @@ func (ts *GoogleRegistrationFlowTestSuite) SetupSuite() {
 	googleRegistrationFlowWithExistingUser.Nodes = nodesWithExisting
 
 	// Create registration flows
+	googleRegistrationFlow.OUID = googleRegTestOUID
 	flowID, err := testutils.CreateFlow(googleRegistrationFlow)
 	ts.Require().NoError(err, "Failed to create Google registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	googleRegTestApp.RegistrationFlowID = flowID
 
+	googleRegistrationFlowWithExistingUser.OUID = googleRegTestOUID
 	flowIDWithExisting, err := testutils.CreateFlow(googleRegistrationFlowWithExistingUser)
 	ts.Require().NoError(err, "Failed to create Google registration flow with existing user")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowIDWithExisting)
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("google-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("google-registration-isolated-auth")
+	isolatedAuthFlow.OUID = googleRegTestOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	googleRegTestApp.AuthFlowID = isolatedAuthID

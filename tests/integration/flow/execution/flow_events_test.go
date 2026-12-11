@@ -137,6 +137,7 @@ func (ts *FlowEventsTestSuite) SetupSuite() {
 		Name:     "Flow Events Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_events_test",
+		OUID:     ouID,
 		Nodes: []map[string]interface{}{
 			{
 				"id":        "start",
@@ -211,6 +212,7 @@ func (ts *FlowEventsTestSuite) SetupSuite() {
 		Name:     "Flow Events Failing Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_events_failing_test",
+		OUID:     ouID,
 		Nodes: []map[string]interface{}{
 			{
 				"id":        "start",

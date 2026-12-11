@@ -17,6 +17,12 @@ A flow belongs to one organization unit, and that unit can share it with the org
 3. **A child organization unit sees what it was given.** With the filter `ouId eq "<id>"` on its own unit, `GET /flows` lists the flow with `isOwnedByOU: false`. `GET /flows/{flowId}?ouId=<id>` returns the variables and nothing else of the definition. `GET /flows/{flowId}/overlay-rules` returns the terms.
 4. **The child sets its values**, using `PUT /flows/{flowId}/variables`. At run time the flow resolves each variable to the value of the unit, the value a policy fixed, or the value of the owner. Leaving a variable out of the `PUT` removes its override. The unit is the one the organization unit resolver picked, and no other: not the unit that owns the flow or the one that owns the application. A unit's values apply only when the application belongs to the unit or was shared with it. A unit that the application does not reach runs on the owner's values. A connection variable that is still empty for the unit ends the flow with `FES-1022`. Set `onFailure` on the `VARIABLES` node to a `PROMPT` node to show that error there. When a step of the flow picked the unit, the person can then choose another one. When the request or an application that is not shared fixed the unit, a retry resolves the same unit and fails again.
 
+## Use a Flow in an Application or Agent
+
+An application or agent can use only a flow that its organization unit owns or that is shared with it. This covers `authFlowId`, `registrationFlowId`, `recoveryFlowId`, `signOutFlowId`, and `deviceGrantFlowId`. When an application or agent is created, updated, or imported, a flow that is neither is refused as an invalid flow ID. To use one organization unit's flow in another, share it with that unit first.
+
+The default flows are shared with every organization unit, so any application or agent can use them.
+
 ## Remove a Variable
 
 When the owner updates a flow, or restores a version of it, that no longer declares a variable, the variable loses its sharing rules and the values organization units saved for it. Nothing is left that refers to a variable that no longer exists. The owner still cannot remove a variable that a `{{var(...)}}` placeholder uses.

@@ -314,7 +314,15 @@ func createApp(t *testing.T, app testutils.Application) string {
 // createFlow creates a flow and deletes it when t ends.
 func createFlow(t *testing.T, flow testutils.Flow) string {
 	t.Helper()
+	return createFlowIn(t, "", flow)
+}
 
+// createFlowIn creates a flow in the organization unit of the applications that use it, and deletes it when t
+// ends.
+func createFlowIn(t *testing.T, ouID string, flow testutils.Flow) string {
+	t.Helper()
+
+	flow.OUID = ouID
 	flowID, err := testutils.CreateFlow(flow)
 	require.NoError(t, err, "the flow management API must accept %s", flow.Handle)
 	t.Cleanup(func() {

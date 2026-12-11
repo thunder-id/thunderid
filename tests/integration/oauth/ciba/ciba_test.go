@@ -164,6 +164,7 @@ func (ts *CIBATestSuite) SetupSuite() {
 		Name:     "CIBA Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_ciba_test",
+		OUID:     ts.ouID,
 		Nodes:    cibaAuthFlowNodes("username", senderID, true),
 	})
 	ts.Require().NoError(err, "Failed to create CIBA auth flow")
@@ -216,6 +217,7 @@ func (ts *CIBATestSuite) SetupSuite() {
 		Name:     "CIBA IDToken Hint Test Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_ciba_idhint_test",
+		OUID:     ts.ouID,
 		Nodes:    cibaAuthFlowNodes("userID", senderID, false),
 	})
 	ts.Require().NoError(err, "Failed to create CIBA id_token_hint test flow")

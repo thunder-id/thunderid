@@ -237,6 +237,7 @@ func (ts *MagicLinkRegistrationTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user schema")
 	ts.userSchemaID = schemaID
 
+	magicLinkRegistrationFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(magicLinkRegistrationFlow)
 	ts.Require().NoError(err, "Failed to create magic link registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -244,7 +245,9 @@ func (ts *MagicLinkRegistrationTestSuite) SetupSuite() {
 	magicLinkRegTestApp.OUID = ts.ouID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("magic-link-registration-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("magic-link-registration-isolated-auth")
+	isolatedAuthFlow.OUID = ts.ouID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	magicLinkRegTestApp.AuthFlowID = isolatedAuthID
@@ -265,6 +268,7 @@ func (ts *MagicLinkRegistrationTestSuite) SetupSuite() {
 	ts.Require().NoError(testutils.SetFlowNodeProperty(&shortTTLFlow, "send_magic_link", "tokenExpiry", "2"),
 		"Failed to set the token expiry on the short TTL flow")
 
+	shortTTLFlow.OUID = ts.ouID
 	shortFlowID, err := testutils.CreateFlow(shortTTLFlow)
 	ts.Require().NoError(err, "Failed to create short TTL magic link reg flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, shortFlowID)
@@ -329,6 +333,7 @@ func (ts *MagicLinkRegistrationTestSuite) SetupSuite() {
 	}
 	reusedTokenFlow.Nodes = newNodes
 
+	reusedTokenFlow.OUID = ts.ouID
 	reusedFlowID, err := testutils.CreateFlow(reusedTokenFlow)
 	ts.Require().NoError(err, "Failed to create reused token magic link reg flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, reusedFlowID)

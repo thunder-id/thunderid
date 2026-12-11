@@ -309,6 +309,7 @@ func (ts *MFARecipientTestSuite) TestPasswordMagicLink_UserWithoutEmailEnrollsOn
 
 // createApp creates the flow and an application that signs in with it, and returns the application ID.
 func (ts *MFARecipientTestSuite) createApp(clientID string, flow testutils.Flow) string {
+	flow.OUID = mfaRecipientTestOU.ID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

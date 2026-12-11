@@ -253,6 +253,7 @@ func (ts *FlowSecretFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test user")
 	ts.config.CreatedUserIDs = userIDs
 
+	flowSecretGuardFlow.OUID = flowSecretGuardOUID
 	flowID, err := testutils.CreateFlow(flowSecretGuardFlow)
 	ts.Require().NoError(err, "failed to create auth flow")
 	flowSecretGuardFlowID = flowID

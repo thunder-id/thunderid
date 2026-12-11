@@ -189,7 +189,9 @@ func (ts *AuthzTestSuite) SetupSuite() {
 	ts.entityTypeID = schemaID
 
 	// Create authentication flow
-	flowID, err := testutils.CreateFlow(testAuthFlow)
+	flow := testAuthFlow
+	flow.OUID = testOUID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create authorization test flow")
 	ts.authFlowID = flowID
 

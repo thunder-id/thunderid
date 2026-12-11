@@ -114,6 +114,7 @@ func (ts *PKCENegativeTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
+	pkceNegAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(pkceNegAuthFlow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID

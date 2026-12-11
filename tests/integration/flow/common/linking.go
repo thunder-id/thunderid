@@ -191,20 +191,25 @@ type LinkRequest struct {
 // LinkAccount records the (connection, subject) link for the matched local account by
 // driving VerifiedLinkingFlow once through a throwaway application. The mock must hold the identity.
 func LinkAccount(req LinkRequest) error {
-	verifyFlowID, err := testutils.CreateFlow(VerifyPasswordFlow(req.Handle + "-verify"))
+	verifyFlow := VerifyPasswordFlow(req.Handle + "-verify")
+	verifyFlow.OUID = req.OUID
+	verifyFlowID, err := testutils.CreateFlow(verifyFlow)
 	if err != nil {
 		return fmt.Errorf("failed to create the verification flow: %w", err)
 	}
 	defer func() { _ = testutils.DeleteFlow(verifyFlowID) }()
 
-	flowID, err := testutils.CreateFlow(
-		VerifiedLinkingFlow(req.Handle, req.ExecutorName, req.IDPID, verifyFlowID))
+	linkingFlow := VerifiedLinkingFlow(req.Handle, req.ExecutorName, req.IDPID, verifyFlowID)
+	linkingFlow.OUID = req.OUID
+	flowID, err := testutils.CreateFlow(linkingFlow)
 	if err != nil {
 		return fmt.Errorf("failed to create the linking flow: %w", err)
 	}
 	defer func() { _ = testutils.DeleteFlow(flowID) }()
 
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(req.Handle + "-reg")
+	regFlow := testutils.IsolatedRegistrationFlow(req.Handle + "-reg")
+	regFlow.OUID = req.OUID
+	regFlowID, err := testutils.CreateFlow(regFlow)
 	if err != nil {
 		return fmt.Errorf("failed to create the linking registration flow: %w", err)
 	}

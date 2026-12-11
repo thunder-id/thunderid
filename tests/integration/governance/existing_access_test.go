@@ -79,7 +79,7 @@ func (ts *ExistingAccessTestSuite) SetupSuite() {
 	ts.users = newUserFixture(ts.T(), "existing_access",
 		testutils.UserType{Schema: credentialsSchema(map[string]interface{}{"email": stringAttribute})})
 
-	authFlowID, err := testutils.CreateFlow(buildSSOAuthFlow("Governance Existing Access Test Auth Flow",
+	authFlowID, err := ts.users.createFlow(buildSSOAuthFlow("Governance Existing Access Test Auth Flow",
 		"governance-existing-access-auth"))
 	ts.Require().NoError(err, "failed to create the SSO authentication flow")
 	ts.authFlowID = authFlowID
@@ -137,7 +137,7 @@ func (ts *ExistingAccessTestSuite) TestSuspendEndsExistingSessionsAndTokens() {
 // A suspension placed after the credentials step but before the session node is refused there: the flow
 // fails with the suspension stated, and no SSO session is saved for the account.
 func (ts *ExistingAccessTestSuite) TestASuspensionBeforeTheSessionNodeIsRefusedThere() {
-	flowID, err := testutils.CreateFlow(buildSSOAuthFlowPausedBeforeSession(
+	flowID, err := ts.users.createFlow(buildSSOAuthFlowPausedBeforeSession(
 		"Governance Existing Access Paused Auth Flow", "governance-existing-access-paused-auth"))
 	ts.Require().NoError(err, "failed to create the paused SSO authentication flow")
 	cleanupFlow(ts.T(), flowID)

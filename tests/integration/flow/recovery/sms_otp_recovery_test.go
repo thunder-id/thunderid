@@ -112,12 +112,15 @@ func (ts *SMSOTPRecoveryFlowTestSuite) SetupSuite() {
 
 	// Patch the sms_send node in the flow to use the created sender ID.
 	customFlow := buildSMSOTPRecoveryFlow(senderID)
+	customFlow.OUID = ts.testOUID
 	customFlowID, err := testutils.CreateFlow(customFlow)
 	ts.Require().NoError(err, "Failed to create custom SMS OTP recovery flow")
 	ts.smsFlowID = customFlowID
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, customFlowID)
 
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("sms-otp-recovery-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("sms-otp-recovery-isolated-auth")
+	isolatedAuthFlow.OUID = ts.testOUID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.authFlowID = authFlowID
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, authFlowID)

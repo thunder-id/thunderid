@@ -169,7 +169,7 @@ func (s *inboundClientService) CreateInboundClient(ctx context.Context, client *
 	if client.ID != "" && s.store.IsDeclarative(ctx, client.ID) {
 		return ErrCannotModifyDeclarative
 	}
-	if err := s.resolveFlowDefaults(ctx, client, oauthProfile); err != nil {
+	if err := s.resolveFlowDefaults(ctx, client, oauthProfile, true); err != nil {
 		return err
 	}
 	if err := s.reconcileReferencedFlows(ctx, client); err != nil {
@@ -263,7 +263,7 @@ func (s *inboundClientService) UpdateInboundClient(ctx context.Context, client *
 	if s.store.IsDeclarative(ctx, client.ID) {
 		return ErrCannotModifyDeclarative
 	}
-	if err := s.resolveFlowDefaults(ctx, client, oauthProfile); err != nil {
+	if err := s.resolveFlowDefaults(ctx, client, oauthProfile, true); err != nil {
 		return err
 	}
 	if err := s.reconcileReferencedFlows(ctx, client); err != nil {
@@ -336,7 +336,7 @@ func (s *inboundClientService) Validate(ctx context.Context, client *inboundmode
 	if client == nil {
 		return nil
 	}
-	if err := s.resolveFlowDefaults(ctx, client, oauthProfile); err != nil {
+	if err := s.resolveFlowDefaults(ctx, client, oauthProfile, false); err != nil {
 		return err
 	}
 	if fkErr := s.validateFKs(ctx, client); fkErr != nil {
@@ -824,8 +824,10 @@ func BuildOAuthClient(
 
 // resolveFlowDefaults fills the configured inbound flow IDs. Authentication may use its configured
 // defaults. Device Grant requires an explicit flow assignment when the OAuth profile enables it.
+// With checkOU, each flow the caller names must be owned by or shared with the client's organization unit; a flow
+// the server fills in is not checked.
 func (s *inboundClientService) resolveFlowDefaults(
-	ctx context.Context, c *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile,
+	ctx context.Context, c *inboundmodel.InboundClient, oauthProfile *providers.OAuthProfile, checkOU bool,
 ) error {
 	if c == nil {
 		return nil
@@ -852,13 +854,26 @@ func (s *inboundClientService) resolveFlowDefaults(
 	}
 
 	ouID := ""
+	var ouErr error
 	if s.entityProvider != nil && c.ID != "" {
-		if e, epErr := s.entityProvider.GetEntityProfile(ctx, c.ID); epErr == nil && e != nil {
+		if e, epErr := s.entityProvider.GetEntityProfile(ctx, c.ID); epErr != nil {
+			ouErr = epErr
+		} else if e != nil {
 			ouID = e.OUID
 		}
 	}
 
-	resolve := func(flowID string, flowType providers.FlowType) (string, error) {
+	checkVisible := func(flowID string, invalid error) error {
+		if !checkOU || flowID == "" || s.entityProvider == nil {
+			return nil
+		}
+		return s.requireFlowVisibleToOU(ctx, c.ID, ouID, ouErr, flowID, invalid)
+	}
+
+	resolve := func(flowID string, flowType providers.FlowType, invalid error) (string, error) {
+		if err := checkVisible(flowID, invalid); err != nil {
+			return "", err
+		}
 		id, svcErr := s.flowMgt.ResolveEffectiveFlowID(ctx, flowID, ouID, flowType)
 		if svcErr != nil {
 			if svcErr.Type == tidcommon.ServerErrorType {
@@ -877,7 +892,7 @@ func (s *inboundClientService) resolveFlowDefaults(
 		return id, nil
 	}
 
-	authID, err := resolve(c.AuthFlowID, providers.FlowTypeAuthentication)
+	authID, err := resolve(c.AuthFlowID, providers.FlowTypeAuthentication, ErrFKInvalidAuthFlow)
 	if err != nil {
 		return err
 	}
@@ -886,7 +901,7 @@ func (s *inboundClientService) resolveFlowDefaults(
 	// Try to resolve the registration and recovery flows if they are enabled.
 	// If the resolved ID is empty, disable the flow.
 	if c.IsRegistrationFlowEnabled {
-		regID, err := resolve(c.RegistrationFlowID, providers.FlowTypeRegistration)
+		regID, err := resolve(c.RegistrationFlowID, providers.FlowTypeRegistration, ErrFKInvalidRegistrationFlow)
 		if err != nil {
 			return err
 		}
@@ -896,7 +911,7 @@ func (s *inboundClientService) resolveFlowDefaults(
 		}
 	}
 	if c.IsRecoveryFlowEnabled {
-		recID, err := resolve(c.RecoveryFlowID, providers.FlowTypeRecovery)
+		recID, err := resolve(c.RecoveryFlowID, providers.FlowTypeRecovery, ErrFKInvalidRecoveryFlow)
 		if err != nil {
 			return err
 		}
@@ -906,11 +921,31 @@ func (s *inboundClientService) resolveFlowDefaults(
 		}
 	}
 
-	signOutID, err := resolve(c.SignOutFlowID, providers.FlowTypeSignOut)
+	signOutID, err := resolve(c.SignOutFlowID, providers.FlowTypeSignOut, ErrFKInvalidSignOutFlow)
 	if err != nil {
 		return err
 	}
 	c.SignOutFlowID = signOutID
+	return checkVisible(c.DeviceGrantFlowID, ErrFKInvalidDeviceGrantFlow)
+}
+
+// requireFlowVisibleToOU requires a flow to be owned by or shared with the client's organization unit, returning
+// invalid when it is not. An empty ouID means it could not be resolved, for the reason in ouErr.
+func (s *inboundClientService) requireFlowVisibleToOU(
+	ctx context.Context, clientID, ouID string, ouErr error, flowID string, invalid error,
+) error {
+	if ouID == "" {
+		s.logger.Error(ctx, "Failed to resolve the organization unit of the inbound client",
+			log.MaskedString(log.LoggerKeyEntityID, clientID), log.Error(ouErr))
+		return ErrFKFlowServerError
+	}
+	visible, svcErr := s.flowMgt.IsFlowVisible(ctx, flowID, ouID)
+	if svcErr != nil && svcErr.Type == tidcommon.ServerErrorType {
+		return ErrFKFlowServerError
+	}
+	if svcErr != nil || !visible {
+		return invalid
+	}
 	return nil
 }
 

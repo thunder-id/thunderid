@@ -219,6 +219,7 @@ func (ts *CallFramesTestSuite) createFlow(name, handle string, nodes []map[strin
 		FlowType: "AUTHENTICATION",
 		Handle:   handle,
 		Nodes:    nodes,
+		OUID:     ts.ouID,
 	})
 	ts.Require().NoError(err, "Failed to create flow %s", handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

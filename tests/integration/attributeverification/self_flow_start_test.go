@@ -69,7 +69,7 @@ func (ts *SelfFlowStartTestSuite) SetupSuite() {
 
 	// Two authentication flows: the application is bound to the one that asks for a password, and the
 	// handle a start sends names the one that asks for a nickname.
-	boundFlowID := createFlow(t, testutils.Flow{
+	boundFlowID := createFlowIn(t, ts.fixture.ouID, testutils.Flow{
 		Name:     "Attribute Verification Password Sign-in",
 		FlowType: "AUTHENTICATION",
 		Handle:   "verification-bound-sign-in-" + ts.fixture.suffix,

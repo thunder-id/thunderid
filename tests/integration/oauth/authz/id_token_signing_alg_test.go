@@ -139,7 +139,9 @@ func (ts *IDTokenSigningAlgTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test user")
 	ts.userIDs = userIDs
 
-	flowID, err := testutils.CreateFlow(idTokenAlgFlow)
+	flow := idTokenAlgFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "failed to create test flow")
 	ts.authFlowID = flowID
 

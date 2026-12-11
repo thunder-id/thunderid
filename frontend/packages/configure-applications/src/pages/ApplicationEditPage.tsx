@@ -177,6 +177,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
     limit: 100,
     fetchAllPages: true,
     enabled: Boolean(deviceGrantEnabled && !editedApp.deviceGrantFlowId && !application?.deviceGrantFlowId),
+    ouId: application?.ouId,
   });
   // Bumped on Save/Reset to force AccessSection/McpAccessSection/UrlsSection to remount with a
   // clean form — they keep local state (redirect URI list, react-hook-form defaults) that a

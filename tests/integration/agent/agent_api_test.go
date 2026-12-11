@@ -134,9 +134,13 @@ func (ts *AgentAPITestSuite) SetupSuite() {
 	defaultDeviceGrantFlowID, err = testutils.GetFlowIDByHandle("default-device-grant-flow", "DEVICE_GRANT")
 	ts.Require().NoError(err, "Failed to get default Device Grant flow ID")
 
-	handleAuthFlowID1, err = testutils.CreateIsolatedAuthFlow(handleAuthFlowHandle1)
+	handleFlow1 := testutils.IsolatedAuthFlow(handleAuthFlowHandle1)
+	handleFlow1.OUID = testOUID
+	handleAuthFlowID1, err = testutils.CreateFlow(handleFlow1)
 	ts.Require().NoError(err, "Failed to create the first isolated auth flow")
-	handleAuthFlowID2, err = testutils.CreateIsolatedAuthFlow(handleAuthFlowHandle2)
+	handleFlow2 := testutils.IsolatedAuthFlow(handleAuthFlowHandle2)
+	handleFlow2.OUID = testOUID
+	handleAuthFlowID2, err = testutils.CreateFlow(handleFlow2)
 	ts.Require().NoError(err, "Failed to create the second isolated auth flow")
 
 	// Create the primary agent used by list/get/update/groups tests.
@@ -760,6 +764,30 @@ func (ts *AgentAPITestSuite) TestCreateAgent_DeviceGrantFlowMustCallConfiguredAu
 
 	_, code := ts.createAgentWithStatus(agent, http.StatusBadRequest)
 	ts.Assert().Equal("AGT-1067", code)
+}
+
+func (ts *AgentAPITestSuite) TestCreateAgent_AuthFlowOfAnotherOURejected() {
+	foreignFlowID, err := testutils.CreateIsolatedAuthFlow("agent-foreign-ou-auth-flow")
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(foreignFlowID) })
+
+	agent := delegatedAgent("foreign-ou-auth-flow")
+	agent.AuthFlowID = foreignFlowID
+
+	_, code := ts.createAgentWithStatus(agent, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1028", code)
+}
+
+func (ts *AgentAPITestSuite) TestCreateAgent_AuthFlowSharedWithAllUnitsAccepted() {
+	sharedFlowID, err := testutils.CreateFlowSharedWithAllUnits(testutils.IsolatedAuthFlow("agent-shared-all-auth-flow"))
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { _ = testutils.DeleteFlow(sharedFlowID) })
+
+	agent := delegatedAgent("shared-all-auth-flow")
+	agent.AuthFlowID = sharedFlowID
+
+	created, _ := ts.createAgentWithStatus(agent, http.StatusCreated)
+	ts.Assert().Equal(sharedFlowID, created.AuthFlowID)
 }
 
 func (ts *AgentAPITestSuite) TestCreateAgent_DelegatedWithoutAnOAuthConfigNeedsARedirectURI() {

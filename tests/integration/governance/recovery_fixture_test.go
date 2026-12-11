@@ -341,13 +341,13 @@ func newHeldRecoveryFixture(t *testing.T, name string) *heldRecoveryFixture {
 	// Registered after the user fixture's, so it runs first and the application goes before its type.
 	t.Cleanup(func() { f.tearDown(t) })
 
-	recoveryFlowID, err := testutils.CreateFlow(governanceRecoveryFlow(
+	recoveryFlowID, err := f.createFlow(governanceRecoveryFlow(
 		"Governance Held Recovery Flow "+name, "governance-"+name+"-recovery"))
 	require.NoError(t, err, "failed to create the recovery flow")
 	f.flowIDs = append(f.flowIDs, recoveryFlowID)
 
 	// The bootstrap authentication flow calls the default recovery flow, so the app carries its own.
-	authFlowID, err := testutils.CreateFlow(passwordSignInFlow("Governance Held Sign-in Flow "+name,
+	authFlowID, err := f.createFlow(passwordSignInFlow("Governance Held Sign-in Flow "+name,
 		"governance-"+name+"-auth", "AUTHENTICATION"))
 	require.NoError(t, err, "failed to create the sign-in flow")
 	f.flowIDs = append(f.flowIDs, authFlowID)

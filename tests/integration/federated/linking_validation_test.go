@@ -29,6 +29,7 @@ func (s *FederatedMappingSuite) linkingFlowWith(handle string,
 	s.T().Helper()
 	flow := fedVerifiedLinkingFlow(s.idpID, "unused-verify-flow")
 	flow.Handle = handle
+	flow.OUID = s.ouID
 	original := flow.Nodes.([]map[string]interface{})
 	nodes := map[string]map[string]interface{}{}
 	for _, node := range original {

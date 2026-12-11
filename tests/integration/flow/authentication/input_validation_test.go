@@ -173,6 +173,7 @@ func (ts *InputValidationFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.entityTypeID = schemaID
 
+	validationFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(validationFlow)
 	ts.Require().NoError(err, "Failed to create input validation test flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

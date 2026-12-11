@@ -100,11 +100,14 @@ func (ts *AttributeOrderTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create user type")
 	ts.userTypeID = userTypeID
 
+	attrOrderFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(attrOrderFlow)
 	ts.Require().NoError(err, "Failed to create registration flow")
 	ts.flowID = flowID
 
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("attr-order-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("attr-order-isolated-auth")
+	isolatedAuthFlow.OUID = ts.ouID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.authFlowID = authFlowID
 

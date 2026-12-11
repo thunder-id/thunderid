@@ -148,6 +148,7 @@ func (ts *TfidTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test user type")
 	ts.entityTypeID = schemaID
 
+	tfidTestAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(tfidTestAuthFlow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.authFlowID = flowID

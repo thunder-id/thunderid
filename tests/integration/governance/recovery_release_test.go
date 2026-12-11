@@ -56,7 +56,7 @@ func (ts *RecoveryReleaseTestSuite) SetupSuite() {
 
 	// Every app here must carry an isolated authentication flow. The bootstrap default one CALLs the
 	// default recovery flow, so an app without it contradicts its own recovery flow and is refused.
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("governance-recovery-isolated-auth")
+	authFlowID, err := ts.users.createFlow(testutils.IsolatedAuthFlow("governance-recovery-isolated-auth"))
 	ts.Require().NoError(err, "failed to create the isolated auth flow")
 	cleanupFlow(t, authFlowID)
 	ts.authFlowID = authFlowID
@@ -426,9 +426,11 @@ func (ts *RecoveryReleaseTestSuite) TestTheShippedRecoveryFlowsReleaseTheLock() 
 
 	for _, handle := range []string{defaultFlowHandle, "console-app-flow"} {
 		ts.Run(handle, func() {
-			recoveryFlowID, _ := copyShippedFlowWithSenders(ts.T(), handle, "RECOVERY",
-				map[string]string{"send_recovery_email": emailSenderID},
+			recoveryFlowID, err := testutils.CopyFlowWithSendersInOU(handle, "RECOVERY", handle+"-with-sender",
+				ts.users.ouID, map[string]string{"send_recovery_email": emailSenderID},
 				map[string]string{"call_authentication": ts.authFlowID})
+			ts.Require().NoError(err, "failed to copy the %s flow", handle)
+			cleanupFlow(ts.T(), recoveryFlowID)
 			appID := ts.newApp(handle, "Governance Shipped Recovery "+handle+" Test App",
 				"governance_shipped_"+strings.ReplaceAll(handle, "-", "_"),
 				"Application that recovers through a copy of a shipped recovery flow", ts.authFlowID, recoveryFlowID)
@@ -575,7 +577,7 @@ func (ts *RecoveryReleaseTestSuite) TestASuspensionAfterTheUsernameStepStopsTheC
 func (ts *RecoveryReleaseTestSuite) newRecoveryApp(name string, flow testutils.Flow) string {
 	ts.T().Helper()
 
-	flowID, err := testutils.CreateFlow(flow)
+	flowID, err := ts.users.createFlow(flow)
 	ts.Require().NoError(err, "failed to create the %s recovery flow", name)
 	cleanupFlow(ts.T(), flowID)
 
@@ -588,10 +590,10 @@ func (ts *RecoveryReleaseTestSuite) newRecoveryApp(name string, flow testutils.F
 func (ts *RecoveryReleaseTestSuite) newSignInThroughRecoveryApp(name string, recovery testutils.Flow) string {
 	ts.T().Helper()
 
-	recoveryFlowID, err := testutils.CreateFlow(recovery)
+	recoveryFlowID, err := ts.users.createFlow(recovery)
 	ts.Require().NoError(err, "failed to create the %s recovery flow", name)
 	cleanupFlow(ts.T(), recoveryFlowID)
-	authFlowID, err := testutils.CreateFlow(signInCallingRecoveryFlow(name, recoveryFlowID))
+	authFlowID, err := ts.users.createFlow(signInCallingRecoveryFlow(name, recoveryFlowID))
 	ts.Require().NoError(err, "failed to create the %s sign-in flow", name)
 	cleanupFlow(ts.T(), authFlowID)
 

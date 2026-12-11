@@ -1744,6 +1744,10 @@ components:
     ApplicationRequest:
       type: object
       required: [name, type]
+      description: |
+        Each flow the application names in `authFlowId`, `registrationFlowId`, `recoveryFlowId`, or `deviceGrantFlowId`
+        must be owned by or shared with the application's organization unit. A flow the server fills in when one is
+        omitted is not checked.
       properties:
         ouId:
           type: string

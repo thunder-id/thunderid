@@ -398,13 +398,16 @@ func (ts *HTTPRequestRuntimeDataRegistrationFlowTestSuite) SetupSuite() {
 	httpRequestRuntimeDataFlow.Nodes = nodes
 	common.UseMockHTTPServer(httpRequestRuntimeDataFlow, ts.mockHTTPServer)
 
+	httpRequestRuntimeDataFlow.OUID = httpRequestRuntimeDataOUID
 	flowID, err := testutils.CreateFlow(httpRequestRuntimeDataFlow)
 	ts.Require().NoError(err, "Failed to create runtime data registration flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 	httpRequestRuntimeDataApp.RegistrationFlowID = flowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("http-request-runtime-data-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("http-request-runtime-data-isolated-auth")
+	isolatedAuthFlow.OUID = httpRequestRuntimeDataOUID
+	isolatedAuthID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	httpRequestRuntimeDataApp.AuthFlowID = isolatedAuthID

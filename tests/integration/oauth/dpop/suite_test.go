@@ -146,6 +146,7 @@ func (ts *DPoPTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create test user schema")
 	ts.userSchemaID = schemaID
 
+	dpopTestAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(dpopTestAuthFlow)
 	ts.Require().NoError(err, "create auth flow")
 	ts.authFlowID = flowID

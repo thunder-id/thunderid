@@ -207,7 +207,9 @@ func (ts *OUResolverStrategiesTestSuite) SetupSuite() {
 	ts.childTypeID, err = testutils.CreateUserType(ouStrategyUserType(ts.childTypeName, childOUID))
 	ts.Require().NoError(err, "Failed to create child user type")
 
-	ts.isolatedAuthFlowID, err = testutils.CreateIsolatedAuthFlow("ou-strategy-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("ou-strategy-isolated-auth")
+	isolatedAuthFlow.OUID = ts.parentOUID
+	ts.isolatedAuthFlowID, err = testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, ts.isolatedAuthFlowID)
 
@@ -236,6 +238,7 @@ func (ts *OUResolverStrategiesTestSuite) createFlow(name, handle, resolveFrom st
 		FlowType: "REGISTRATION",
 		Handle:   handle,
 		Nodes:    ouStrategyFlowNodes(resolveFrom),
+		OUID:     ts.parentOUID,
 	})
 	ts.Require().NoError(err, "Failed to create flow %s", handle)
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

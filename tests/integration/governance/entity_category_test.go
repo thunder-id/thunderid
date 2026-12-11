@@ -45,7 +45,7 @@ func (ts *EntityCategoryTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to read the default agent type")
 	ts.agentOUID = agentType.OUID
 
-	authFlowID, err := testutils.CreateFlow(passwordSignInFlow("Governance Entity Category Test Auth Flow",
+	authFlowID, err := testutils.CreateFlowSharedWithAllUnits(passwordSignInFlow("Governance Entity Category Test Auth Flow",
 		"governance-entity-category-auth", "AUTHENTICATION"))
 	ts.Require().NoError(err, "failed to create the authentication flow")
 	ts.authFlowID = authFlowID

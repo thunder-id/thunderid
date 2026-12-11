@@ -488,6 +488,7 @@ func (ts *OURegistrationFlowTestSuite) SetupSuite() {
 	ts.config.CreatedSenderIDs = append(ts.config.CreatedSenderIDs, senderID)
 
 	// Create basic registration flow with OU
+	basicRegistrationFlowWithOU.OUID = ts.basicFlowTestOUID
 	basicFlowID, err := testutils.CreateFlow(basicRegistrationFlowWithOU)
 	ts.Require().NoError(err, "Failed to create basic registration flow with OU")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, basicFlowID)
@@ -505,13 +506,16 @@ func (ts *OURegistrationFlowTestSuite) SetupSuite() {
 	generatedOUHandleApp.RegistrationFlowID = generatedHandleFlowID
 
 	// Create SMS registration flow with OU
+	smsRegistrationFlowWithOU.OUID = ts.smsFlowTestOUID
 	smsFlowID, err := testutils.CreateFlow(smsRegistrationFlowWithOU)
 	ts.Require().NoError(err, "Failed to create SMS registration flow with OU")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, smsFlowID)
 	smsApp.RegistrationFlowID = smsFlowID
 
 	// Create isolated auth flow to avoid cross-type reference validation with default auth flow.
-	isolatedAuthID, err := testutils.CreateIsolatedAuthFlow("ou-registration-isolated-auth")
+	// Both app OUs are roots, so the auth flow is shared with all of them.
+	isolatedAuthID, err := testutils.CreateFlowSharedWithAllUnits(
+		testutils.IsolatedAuthFlow("ou-registration-isolated-auth"))
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, isolatedAuthID)
 	ouRegTestApp.AuthFlowID = isolatedAuthID

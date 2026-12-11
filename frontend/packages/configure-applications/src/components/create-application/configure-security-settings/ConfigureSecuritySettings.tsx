@@ -14,6 +14,10 @@ export interface ConfigureSecuritySettingsProps {
    * Callback function to broadcast whether this step is ready to proceed.
    */
   onReadyChange?: (isReady: boolean) => void;
+  /**
+   * The organization unit the application is created in. Only flows it owns or was shared are offered.
+   */
+  ouId?: string;
 }
 
 /**
@@ -26,6 +30,7 @@ export interface ConfigureSecuritySettingsProps {
  */
 export default function ConfigureSecuritySettings({
   onReadyChange = undefined,
+  ouId = undefined,
 }: ConfigureSecuritySettingsProps): JSX.Element {
   const {t} = useTranslation();
   const {integrations, toggleIntegration, ouDefaults} = useApplicationCreateContext();
@@ -52,6 +57,7 @@ export default function ConfigureSecuritySettings({
           onIntegrationToggle={toggleIntegration}
           onReadyChange={setSignInReady}
           showTitle={false}
+          ouId={ouId}
         />
       )}
     </Stack>

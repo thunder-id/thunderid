@@ -150,11 +150,14 @@ func (s *FederatedMappingSuite) createSyncTokenApp(idpID, ouID, userType string)
 		nodes = append(nodes, node)
 	}
 	flow.Nodes = nodes
+	flow.OUID = ouID
 	flowID, err := testutils.CreateFlow(flow)
 	s.Require().NoError(err, "failed to create flow %s", flow.Handle)
 	s.perTestFlowIDs = append(s.perTestFlowIDs, flowID)
 
-	regFlowID, err := testutils.CreateIsolatedRegistrationFlow(s.syncClientID + "-reg")
+	regFlow := testutils.IsolatedRegistrationFlow(s.syncClientID + "-reg")
+	regFlow.OUID = ouID
+	regFlowID, err := testutils.CreateFlow(regFlow)
 	s.Require().NoError(err, "failed to create the isolated registration flow")
 	s.perTestFlowIDs = append(s.perTestFlowIDs, regFlowID)
 

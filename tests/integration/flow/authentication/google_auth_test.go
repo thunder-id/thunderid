@@ -239,6 +239,7 @@ func (ts *GoogleAuthFlowTestSuite) SetupSuite() {
 	googleAuthFlow.Nodes = nodes
 
 	// Create flow
+	googleAuthFlow.OUID = googleAuthTestOU.ID
 	flowID, err := testutils.CreateFlow(googleAuthFlow)
 	ts.Require().NoError(err, "Failed to create Google auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)

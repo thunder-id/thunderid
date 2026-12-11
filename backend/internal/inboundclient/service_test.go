@@ -2454,11 +2454,11 @@ func (suite *InboundClientServiceTestSuite) TestValidateAllowedUserTypes_AnyAgen
 func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_NilOrNoMgtIsNoOp() {
 	svc := &inboundClientService{}
 	c := validInboundClient()
-	assert.NoError(suite.T(), svc.resolveFlowDefaults(context.Background(), &c, nil))
+	assert.NoError(suite.T(), svc.resolveFlowDefaults(context.Background(), &c, nil, false))
 
 	svc2 := &inboundClientService{flowMgt: nil}
 	c2 := validInboundClient()
-	assert.NoError(suite.T(), svc2.resolveFlowDefaults(context.Background(), &c2, nil))
+	assert.NoError(suite.T(), svc2.resolveFlowDefaults(context.Background(), &c2, nil, false))
 }
 
 func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RequiresDeviceGrantFlowWhenGrantEnabled() {
@@ -2468,7 +2468,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RequiresDevi
 		GrantTypes: []string{string(providers.GrantTypeDeviceCode)},
 	}
 
-	err := svc.resolveFlowDefaults(context.Background(), client, oauthProfile)
+	err := svc.resolveFlowDefaults(context.Background(), client, oauthProfile, false)
 	assert.ErrorIs(suite.T(), err, ErrFKDeviceGrantFlowRequired)
 }
 
@@ -2484,7 +2484,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_UsesExplicit
 		GrantTypes: []string{string(providers.GrantTypeDeviceCode)},
 	}
 
-	err := svc.resolveFlowDefaults(context.Background(), client, oauthProfile)
+	err := svc.resolveFlowDefaults(context.Background(), client, oauthProfile, false)
 
 	suite.NoError(err)
 	suite.Equal("device-flow-1", client.DeviceGrantFlowID)
@@ -2497,7 +2497,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RecoveryFlow
 		RecoveryFlowID: "",
 	}
 	svc := &inboundClientService{}
-	err := svc.resolveFlowDefaults(context.Background(), c, nil)
+	err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.False(suite.T(), c.IsRecoveryFlowEnabled)
 }
@@ -2510,7 +2510,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_RecoveryFlow
 		IsRecoveryFlowEnabled: true,
 	}
 	svc := &inboundClientService{}
-	err := svc.resolveFlowDefaults(context.Background(), c, nil)
+	err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.True(suite.T(), c.IsRecoveryFlowEnabled)
 	assert.Equal(suite.T(), "recovery-1", c.RecoveryFlowID)
@@ -2537,7 +2537,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_ResolvesAllF
 		IsRecoveryFlowEnabled:     true,
 		SignOutFlowID:             "so-1",
 	}
-	err := svc.resolveFlowDefaults(context.Background(), c, nil)
+	err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Equal(suite.T(), "auth-1", c.AuthFlowID)
 	assert.Equal(suite.T(), "reg-1", c.RegistrationFlowID)
@@ -2558,7 +2558,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_NonAuthFlows
 		mock.Anything, "", "", providers.FlowTypeSignOut).Return("", nil).Once()
 	svc := &inboundClientService{flowMgt: flowMgt}
 	c := &inboundmodel.InboundClient{ID: "p1", AuthFlowID: "auth-1"}
-	err := svc.resolveFlowDefaults(context.Background(), c, nil)
+	err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Empty(suite.T(), c.RegistrationFlowID)
 	assert.False(suite.T(), c.IsRegistrationFlowEnabled)
@@ -2584,7 +2584,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_DisabledFlag
 		RecoveryFlowID:            "rec-1",
 		IsRecoveryFlowEnabled:     false,
 	}
-	err := svc.resolveFlowDefaults(context.Background(), c, nil)
+	err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 	assert.NoError(suite.T(), err)
 	assert.Empty(suite.T(), c.RegistrationFlowID)
 	assert.False(suite.T(), c.IsRegistrationFlowEnabled)
@@ -2640,7 +2640,7 @@ func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_ResolveError
 				IsRegistrationFlowEnabled: true,
 				IsRecoveryFlowEnabled:     true,
 			}
-			err := svc.resolveFlowDefaults(context.Background(), c, nil)
+			err := svc.resolveFlowDefaults(context.Background(), c, nil, false)
 			assert.ErrorIs(suite.T(), err, tt.expectedErr)
 		})
 	}
@@ -4639,4 +4639,128 @@ func (suite *InboundClientServiceTestSuite) TestSetSystemFlowProvider() {
 	suite.Same(provider, service.systemFlows)
 	suite.Error(SetSystemFlowProvider(NewInboundClientServiceInterfaceMock(suite.T()), provider))
 	suite.Error(SetSystemFlowProvider(nil, provider))
+}
+
+const testFlowOUID = "ou-app"
+
+// flowVisibilityService returns a service whose client "app-1" belongs to testFlowOUID and whose flow defaults
+// keep the flow named and fill an empty authentication flow with "default-auth".
+func (suite *InboundClientServiceTestSuite) flowVisibilityService() (
+	*inboundClientService, *flowmgtmock.FlowMgtServiceInterfaceMock) {
+	ep := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+	ep.EXPECT().GetEntityProfile(mock.Anything, "app-1").
+		Return(&providers.Entity{ID: "app-1", OUID: testFlowOUID}, nil).Maybe()
+	flowMgt := flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T())
+	flowMgt.EXPECT().ResolveEffectiveFlowID(mock.Anything, mock.Anything, testFlowOUID, mock.Anything).
+		RunAndReturn(func(_ context.Context, flowID, _ string, flowType providers.FlowType) (
+			string, *tidcommon.ServiceError) {
+			if flowID == "" && flowType == providers.FlowTypeAuthentication {
+				return "default-auth", nil
+			}
+			return flowID, nil
+		}).Maybe()
+	return &inboundClientService{entityProvider: ep, flowMgt: flowMgt, logger: log.GetLogger()}, flowMgt
+}
+
+var deviceGrantProfile = &providers.OAuthProfile{GrantTypes: []string{string(providers.GrantTypeDeviceCode)}}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_VisibleFlowsPass() {
+	svc, flowMgt := suite.flowVisibilityService()
+	flowMgt.EXPECT().IsFlowVisible(mock.Anything, "auth-1", testFlowOUID).Return(true, nil).Once()
+	flowMgt.EXPECT().IsFlowVisible(mock.Anything, "reg-1", testFlowOUID).Return(true, nil).Once()
+	client := &inboundmodel.InboundClient{
+		ID: "app-1", AuthFlowID: "auth-1", RegistrationFlowID: "reg-1", IsRegistrationFlowEnabled: true,
+	}
+
+	err := svc.resolveFlowDefaults(context.Background(), client, nil, true)
+
+	suite.NoError(err)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_FlowNotVisibleIsRejected() {
+	cases := []struct {
+		name    string
+		client  inboundmodel.InboundClient
+		profile *providers.OAuthProfile
+		want    error
+	}{
+		{"auth", inboundmodel.InboundClient{AuthFlowID: "foreign"}, nil, ErrFKInvalidAuthFlow},
+		{"registration", inboundmodel.InboundClient{
+			RegistrationFlowID: "foreign", IsRegistrationFlowEnabled: true,
+		}, nil, ErrFKInvalidRegistrationFlow},
+		{"recovery", inboundmodel.InboundClient{
+			RecoveryFlowID: "foreign", IsRecoveryFlowEnabled: true,
+		}, nil, ErrFKInvalidRecoveryFlow},
+		{"sign-out", inboundmodel.InboundClient{SignOutFlowID: "foreign"}, nil, ErrFKInvalidSignOutFlow},
+		{"device grant", inboundmodel.InboundClient{DeviceGrantFlowID: "foreign"}, deviceGrantProfile,
+			ErrFKInvalidDeviceGrantFlow},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			svc, flowMgt := suite.flowVisibilityService()
+			flowMgt.EXPECT().IsFlowVisible(mock.Anything, "foreign", testFlowOUID).Return(false, nil).Once()
+			client := tc.client
+			client.ID = "app-1"
+
+			err := svc.resolveFlowDefaults(context.Background(), &client, tc.profile, true)
+
+			suite.ErrorIs(err, tc.want)
+		})
+	}
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_ServerFilledFlowsAreNotChecked() {
+	svc, _ := suite.flowVisibilityService()
+	client := &inboundmodel.InboundClient{ID: "app-1", RegistrationFlowID: "dropped"}
+
+	err := svc.resolveFlowDefaults(context.Background(), client, nil, true)
+
+	suite.NoError(err)
+	suite.Equal("default-auth", client.AuthFlowID)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_VisibilityNotCheckedWithoutCheckOU() {
+	svc, _ := suite.flowVisibilityService()
+	client := &inboundmodel.InboundClient{ID: "app-1", AuthFlowID: "foreign"}
+
+	err := svc.resolveFlowDefaults(context.Background(), client, nil, false)
+
+	suite.NoError(err)
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_VisibilityErrors() {
+	cases := []struct {
+		name   string
+		svcErr *tidcommon.ServiceError
+		want   error
+	}{
+		{"server error", &tidcommon.InternalServerError, ErrFKFlowServerError},
+		{"client error", &tidcommon.ServiceError{Type: tidcommon.ClientErrorType}, ErrFKInvalidAuthFlow},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			svc, flowMgt := suite.flowVisibilityService()
+			flowMgt.EXPECT().IsFlowVisible(mock.Anything, "auth-1", testFlowOUID).Return(false, tc.svcErr).Once()
+			client := &inboundmodel.InboundClient{ID: "app-1", AuthFlowID: "auth-1"}
+
+			err := svc.resolveFlowDefaults(context.Background(), client, nil, true)
+
+			suite.ErrorIs(err, tc.want)
+		})
+	}
+}
+
+func (suite *InboundClientServiceTestSuite) TestResolveFlowDefaults_OwnerLookupFails() {
+	ep := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+	ep.EXPECT().GetEntityProfile(mock.Anything, "app-1").Return(nil, &entityprovider.EntityProviderError{
+		Code: entityprovider.ErrorCodeEntityNotFound,
+	})
+	svc := &inboundClientService{
+		entityProvider: ep, flowMgt: flowmgtmock.NewFlowMgtServiceInterfaceMock(suite.T()), logger: log.GetLogger(),
+	}
+	client := &inboundmodel.InboundClient{ID: "app-1", AuthFlowID: "auth-1"}
+
+	err := svc.resolveFlowDefaults(context.Background(), client, nil, true)
+
+	suite.ErrorIs(err, ErrFKFlowServerError)
 }

@@ -40,13 +40,13 @@ func (ts *AuthenticationMethodTestSuite) SetupSuite() {
 	ts.mockServer, ts.senderID = newSMSSender(t, "Authentication Method")
 
 	// A recovery flow that dispatches a one-time password: an atomic send has no flow type.
-	recoveryFlowID, err := testutils.CreateFlow(otpDispatchRecoveryFlow(ts.senderID))
+	recoveryFlowID, err := ts.users.createFlow(otpDispatchRecoveryFlow(ts.senderID))
 	ts.Require().NoError(err, "failed to create the recovery flow")
 	cleanupFlow(t, recoveryFlowID)
 
 	// An isolated authentication flow, because the default one reaches the default recovery flow and
 	// an application may not name two different ones.
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("governance-method-isolated-auth")
+	authFlowID, err := ts.users.createFlow(testutils.IsolatedAuthFlow("governance-method-isolated-auth"))
 	ts.Require().NoError(err, "failed to create the isolated auth flow")
 	cleanupFlow(t, authFlowID)
 
@@ -68,7 +68,7 @@ func (ts *AuthenticationMethodTestSuite) SetupSuite() {
 
 	// An authentication flow that dispatches a one-time password. The guard is in the flow's
 	// OTPExecutor; the atomic send endpoint is not guarded.
-	otpAuthFlowID, err := testutils.CreateFlow(otpSignInFlow(ts.senderID))
+	otpAuthFlowID, err := ts.users.createFlow(otpSignInFlow(ts.senderID))
 	ts.Require().NoError(err, "failed to create the OTP authentication flow")
 	cleanupFlow(t, otpAuthFlowID)
 

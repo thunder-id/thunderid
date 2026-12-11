@@ -198,3 +198,76 @@ func (ts *ApplicationAuthzTestSuite) TestDeletePrivilegedApplicationRefused() {
 	defer resp.Body.Close()
 	ts.Equal(http.StatusOK, resp.StatusCode, "the privileged application must survive the refused delete")
 }
+
+// sendAsManager sends a request as the app manager and returns the status and body.
+func (ts *ApplicationAuthzTestSuite) sendAsManager(method, path string, body interface{}) (int, []byte) {
+	ts.T().Helper()
+	payload, err := json.Marshal(body)
+	ts.Require().NoError(err)
+	req, err := http.NewRequest(method, testutils.TestServerURL+path, bytes.NewReader(payload))
+	ts.Require().NoError(err)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := ts.managerClient.Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	respBody, err := io.ReadAll(resp.Body)
+	ts.Require().NoError(err)
+	return resp.StatusCode, respBody
+}
+
+// createAuthFlow creates an authentication flow owned by the organization unit, the default one when empty.
+func (ts *ApplicationAuthzTestSuite) createAuthFlow(handle, ouID string) string {
+	ts.T().Helper()
+	flow := testutils.IsolatedAuthFlow(handle)
+	flow.OUID = ouID
+	flowID, err := testutils.CreateFlow(flow)
+	ts.Require().NoError(err, "create flow %s", handle)
+	ts.T().Cleanup(func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("cleanup: delete flow %s: %v", flowID, err)
+		}
+	})
+	return flowID
+}
+
+// createAppAsManager creates an application in the suite's unit as the app manager, bound to the flow.
+func (ts *ApplicationAuthzTestSuite) createAppAsManager(name, authFlowID string) (int, []byte) {
+	ts.T().Helper()
+	status, body := ts.sendAsManager(http.MethodPost, "/applications", map[string]interface{}{
+		"name": name, "type": "fullstack", "ouId": ts.ouID, "authFlowId": authFlowID,
+	})
+	if status == http.StatusCreated {
+		var created struct {
+			ID string `json:"id"`
+		}
+		ts.Require().NoError(json.Unmarshal(body, &created))
+		ts.T().Cleanup(func() {
+			if err := testutils.DeleteApplication(created.ID); err != nil {
+				ts.T().Logf("cleanup: delete application %s: %v", created.ID, err)
+			}
+		})
+	}
+	return status, body
+}
+
+func (ts *ApplicationAuthzTestSuite) TestCreateApplicationWithAnotherUnitsFlowRefused() {
+	foreignFlowID := ts.createAuthFlow("authz-app-foreign-flow", "")
+
+	status, body := ts.createAppAsManager("authz-app-foreign-flow", foreignFlowID)
+
+	ts.Require().Equal(http.StatusBadRequest, status, "body: %s", body)
+	var errResp testutils.ErrorResponse
+	ts.Require().NoError(json.Unmarshal(body, &errResp), "body: %s", body)
+	ts.Equal("APP-1007", errResp.Code)
+}
+
+func (ts *ApplicationAuthzTestSuite) TestCreateApplicationWithOwnOrDefaultFlowAllowed() {
+	ownFlowID := ts.createAuthFlow("authz-app-own-flow", ts.ouID)
+	defaultFlowID, err := testutils.GetFlowIDByHandle("default-flow", "AUTHENTICATION")
+	ts.Require().NoError(err)
+
+	for name, flowID := range map[string]string{"authz-app-own-flow": ownFlowID, "authz-app-default-flow": defaultFlowID} {
+		status, body := ts.createAppAsManager(name, flowID)
+		ts.Equal(http.StatusCreated, status, "%s: %s", name, body)
+	}
+}

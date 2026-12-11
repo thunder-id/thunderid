@@ -103,12 +103,16 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) SetupSuite() {
 	ts.senderID = senderID
 
 	// Create the email-link recovery flow
-	recoveryFlowID, err := testutils.CreateFlow(buildEmailLinkPasswordRecoveryFlow(senderID))
+	recoveryFlow := buildEmailLinkPasswordRecoveryFlow(senderID)
+	recoveryFlow.OUID = ts.testOUID
+	recoveryFlowID, err := testutils.CreateFlow(recoveryFlow)
 	ts.Require().NoError(err, "Failed to create email-link password recovery flow")
 	ts.recoveryFlowID = recoveryFlowID
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, recoveryFlowID)
 
-	authFlowID, err := testutils.CreateIsolatedAuthFlow("basic-recovery-isolated-auth")
+	isolatedAuthFlow := testutils.IsolatedAuthFlow("basic-recovery-isolated-auth")
+	isolatedAuthFlow.OUID = ts.testOUID
+	authFlowID, err := testutils.CreateFlow(isolatedAuthFlow)
 	ts.Require().NoError(err, "Failed to create isolated auth flow")
 	ts.authFlowID = authFlowID
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, authFlowID)
@@ -325,7 +329,9 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_PasswordSent
 // flow's forgot password action, which calls the recovery flow, is not used for the new password step.
 func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_PasswordSentThroughSignInForgotPassword() {
 	ts.mockSMTP.ClearEmails()
-	authFlowID, err := testutils.CreateFlow(buildSignInFlowCallingRecovery(ts.recoveryFlowID))
+	signInFlow := buildSignInFlowCallingRecovery(ts.recoveryFlowID)
+	signInFlow.OUID = ts.testOUID
+	authFlowID, err := testutils.CreateFlow(signInFlow)
 	ts.Require().NoError(err, "Failed to create the sign-in flow")
 	defer func() {
 		if err := testutils.DeleteFlow(authFlowID); err != nil {
@@ -622,6 +628,7 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_UserWithoutE
 func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_NoEmailProvider() {
 	flow := buildEmailLinkPasswordRecoveryFlow("")
 	flow.Handle = "email-link-recovery-no-provider-test"
+	flow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create the recovery flow without a provider")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -725,6 +732,7 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_EmailNotSent
 			delete(node["properties"].(map[string]interface{}), "senderId")
 		}
 	}
+	flow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create the recovery flow without a sender")
 	defer func() {
@@ -771,6 +779,7 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_ExposeInvite
 	flow.Name = "Email Link Password Recovery Flow Exposing The Link Test"
 	flow.Handle = "email-link-based-password-recovery-exposed-link-test"
 	ts.Require().NoError(testutils.SetFlowNodeProperty(&flow, "generate_recovery_token", "exposeInviteLink", true))
+	flow.OUID = ts.testOUID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create the recovery flow that asks to expose the link")
 	defer func() {
@@ -876,7 +885,9 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestCredentialSetter_NoUserInConte
 	// The flow is structurally valid, since CredentialSetter declares no required properties and the
 	// prompt supplies its required password input. Only at runtime is there no user to act on, so
 	// this exercises the executor's guard rather than flow validation.
-	flowID, err := testutils.CreateFlow(buildCredentialSetterWithoutUserFlow())
+	noIdentifyFlow := buildCredentialSetterWithoutUserFlow()
+	noIdentifyFlow.OUID = ts.testOUID
+	flowID, err := testutils.CreateFlow(noIdentifyFlow)
 	ts.Require().NoError(err, "Failed to create the recovery flow without an identify step")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
 

@@ -89,9 +89,6 @@ func (suite *FlowMgtAPITestSuite) TestGetFlowUsages_UnreferencedFlow() {
 // An application bound to the flow must appear as a usage, which is what the Console relies on to
 // warn before a flow is deleted.
 func (suite *FlowMgtAPITestSuite) TestGetFlowUsages_ReportsBoundApplication() {
-	createdFlow := suite.createFlow(cloneFlowWithUniqueHandle(testAuthFlow))
-	suite.trackFlow(createdFlow.ID)
-
 	ouID, err := testutils.CreateOrganizationUnit(usagesTestOU)
 	suite.Require().NoError(err, "Failed to create test organization unit")
 	defer func() {
@@ -99,6 +96,11 @@ func (suite *FlowMgtAPITestSuite) TestGetFlowUsages_ReportsBoundApplication() {
 			suite.T().Logf("Failed to delete organization unit during cleanup: %v", err)
 		}
 	}()
+
+	flowDef := cloneFlowWithUniqueHandle(testAuthFlow)
+	flowDef.OUID = ouID
+	createdFlow := suite.createFlow(flowDef)
+	defer suite.deleteFlow(createdFlow.ID)
 
 	app := testutils.Application{
 		Name:         "Flow Usages Test Application",

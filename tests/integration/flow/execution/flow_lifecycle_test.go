@@ -98,6 +98,7 @@ func (ts *FlowLifecycleTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create test organization unit")
 	ts.ouID = ouID
 
+	lifecycleTestFlow.OUID = ts.ouID
 	flowID, err := testutils.CreateFlow(lifecycleTestFlow)
 	ts.Require().NoError(err, "Failed to create test flow")
 	ts.flowID = flowID
@@ -233,6 +234,7 @@ func (ts *FlowLifecycleTestSuite) TestFallback_DeletedFlowFallsBackToDefault() {
 		FlowType: "AUTHENTICATION",
 		Handle:   "auth_flow_lifecycle_doomed",
 		Nodes:    lifecycleTestFlow.Nodes,
+		OUID:     ts.ouID,
 	})
 	ts.Require().NoError(err, "Failed to create the flow that gets deleted")
 

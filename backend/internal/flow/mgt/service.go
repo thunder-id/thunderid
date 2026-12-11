@@ -264,7 +264,7 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 	if ouID != "" {
 		// A caller confined to an organization unit lists what that unit sees: the flows it owns, then the ones
 		// shared into it.
-		return s.listFlowsForOU(ctx, ouID, flowType, limit, offset, true)
+		return s.listFlowsForOU(ctx, ouID, "", flowType, limit, offset, true)
 	}
 
 	flows, totalCount, err := s.store.ListFlows(ctx, limit, offset, string(flowType))
@@ -301,7 +301,7 @@ func (s *flowMgtService) ProjectHasFlows(ctx context.Context, projectID string) 
 }
 
 // ListFlowsByProject retrieves a paginated list of the flows of a project, narrowed to the ones an organization unit
-// owns when ouID is set. A project that does not exist has none.
+// owns or was shared when ouID is set. A project that does not exist has none.
 func (s *flowMgtService) ListFlowsByProject(
 	ctx context.Context, projectID, ouID string, flowType providers.FlowType, limit, offset int,
 ) (*FlowListResponse, *tidcommon.ServiceError) {
@@ -330,7 +330,12 @@ func (s *flowMgtService) ListFlowsByProject(
 		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, extraQuery), nil
 	}
 
-	flows, totalCount, err := s.store.ListFlowsByProject(ctx, projectID, ouID, limit, offset, string(flowType))
+	if ouID != "" {
+		// An organization unit also lists the flows of the project shared with it.
+		return s.listFlowsForOU(ctx, ouID, projectID, flowType, limit, offset, true)
+	}
+
+	flows, totalCount, err := s.store.ListFlowsByProject(ctx, projectID, "", limit, offset, string(flowType))
 	if err != nil {
 		s.logger.Error(ctx, "Failed to list the flows of a project", log.String("projectID", projectID),
 			log.Error(err))
@@ -1710,12 +1715,13 @@ func (s *flowMgtService) ListFlowsForOU(
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	return s.listFlowsForOU(ctx, ouID, flowType, limit, offset, mayList)
+	return s.listFlowsForOU(ctx, ouID, "", flowType, limit, offset, mayList)
 }
 
-// listFlowsForOU is ListFlowsForOU, given whether the caller may list the organization unit's flows.
+// listFlowsForOU is ListFlowsForOU, given whether the caller may list the organization unit's flows, narrowed to the
+// flows of a project when projectID is set.
 func (s *flowMgtService) listFlowsForOU(
-	ctx context.Context, ouID string, flowType providers.FlowType, limit, offset int, mayList bool,
+	ctx context.Context, ouID, projectID string, flowType providers.FlowType, limit, offset int, mayList bool,
 ) (*FlowListResponse, *tidcommon.ServiceError) {
 	if flowType != "" && !isValidFlowType(flowType) {
 		return nil, &ErrorInvalidFlowType
@@ -1731,12 +1737,22 @@ func (s *flowMgtService) listFlowsForOU(
 	}
 	extraQuery := utils.FilterQueryParam(map[string]interface{}{filter.AttributeOUID: ouID}) +
 		flowTypeQueryParam(flowType)
+	if projectID != "" {
+		extraQuery = "&" + queryParamProject + "=" + url.QueryEscape(projectID) + extraQuery
+	}
 	if !mayList {
 		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, extraQuery), nil
 	}
 
 	// One page of what the unit owns, with how many it owns, then what was shared with it, read by ID.
-	ownedFirst, ownedCount, err := s.store.ListFlowsByOU(ctx, ouID, limit, offset, string(flowType))
+	var ownedFirst []BasicFlowDefinition
+	var ownedCount int
+	var err error
+	if projectID != "" {
+		ownedFirst, ownedCount, err = s.store.ListFlowsByProject(ctx, projectID, ouID, limit, offset, string(flowType))
+	} else {
+		ownedFirst, ownedCount, err = s.store.ListFlowsByOU(ctx, ouID, limit, offset, string(flowType))
+	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to list the flows an organization unit owns", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -1757,7 +1773,8 @@ func (s *flowMgtService) listFlowsForOU(
 		return nil, &tidcommon.InternalServerError
 	}
 	for _, flow := range found {
-		if flow.OUID != ouID {
+		// A project's list keeps only the shared flows of that project.
+		if flow.OUID != ouID && (projectID == "" || flow.ProjectID == projectID) {
 			shared[flow.ID] = flow
 		}
 	}

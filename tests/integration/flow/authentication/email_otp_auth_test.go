@@ -38,6 +38,7 @@ func buildEmailOTPFlowIdentifiedBy(handle, senderID, identifier, inputType strin
 		Name:     "Email OTP Auth Flow Test",
 		FlowType: "AUTHENTICATION",
 		Handle:   handle,
+		OUID:     emailOTPTestOU.ID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_" + identifier},
 			{

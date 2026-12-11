@@ -518,7 +518,7 @@ paths:
                       key: "error.agentservice.invalid_agent_type_description"
                       defaultValue: "The agent type must be provided"
                 invalid-auth-flow-id:
-                  summary: Referenced auth flow does not exist
+                  summary: Referenced auth flow does not exist or is not available to the agent's organization unit
                   value:
                     code: "AGT-1028"
                     message:
@@ -608,7 +608,7 @@ paths:
                       key: "error.agentservice.invalid_credential_description"
                       defaultValue: "The provided credential is invalid"
                 invalid-registration-flow-id:
-                  summary: Referenced registration flow does not exist
+                  summary: Referenced registration flow does not exist or is not available to the agent's organization unit
                   value:
                     code: "AGT-1029"
                     message:
@@ -1285,7 +1285,7 @@ paths:
                       key: "error.agentservice.invalid_jwks_uri_description"
                       defaultValue: "The JWKS URI must be a publicly reachable HTTPS URL"
                 invalid-auth-flow-id:
-                  summary: Referenced auth flow does not exist
+                  summary: Referenced auth flow does not exist or is not available to the agent's organization unit
                   value:
                     code: "AGT-1028"
                     message:
@@ -1295,7 +1295,7 @@ paths:
                       key: "error.agentservice.invalid_auth_flow_id_description"
                       defaultValue: "The provided authentication flow ID is invalid"
                 invalid-registration-flow-id:
-                  summary: Referenced registration flow does not exist
+                  summary: Referenced registration flow does not exist or is not available to the agent's organization unit
                   value:
                     code: "AGT-1029"
                     message:
@@ -2585,6 +2585,9 @@ components:
         - When any inbound auth field is set: inbound client row (`authFlowId` defaults to the
           system default when omitted).
         - When `inboundAuthConfig` is set: OAuth profile row.
+
+        Each flow the agent names in `authFlowId`, `registrationFlowId`, or `deviceGrantFlowId` must be owned by or
+        shared with the agent's organization unit. A flow the server fills in when one is omitted is not checked.
       properties:
         ouId:
           type: string

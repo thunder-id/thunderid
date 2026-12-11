@@ -160,6 +160,7 @@ func (ts *AttestationFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create user type")
 	attestationGuardUserTypeID = schemaID
 
+	attestationGuardFlow.OUID = attestationGuardOUID
 	flowID, err := testutils.CreateFlow(attestationGuardFlow)
 	ts.Require().NoError(err, "failed to create auth flow")
 	attestationGuardFlowID = flowID

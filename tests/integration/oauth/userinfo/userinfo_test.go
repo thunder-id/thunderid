@@ -178,6 +178,7 @@ func (ts *UserInfoTestSuite) createTestAuthenticationFlow() string {
 		Name:     "Test Auth Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   "test_auth_flow",
+		OUID:     ts.ouID,
 		Nodes: []map[string]interface{}{
 			{
 				"id":        "start",

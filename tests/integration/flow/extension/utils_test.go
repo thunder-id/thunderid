@@ -544,10 +544,16 @@ func (f *identityFixtures) deleteIdentities(s *suite.Suite) {
 	}
 }
 
-// createTestFlow creates flow and deletes it when the test ends.
-func createTestFlow(s *suite.Suite, flow testutils.Flow) string {
+// createFlow creates flow in the fixtures' OU.
+func (f *identityFixtures) createFlow(flow testutils.Flow) (string, error) {
+	flow.OUID = f.ouID
+	return testutils.CreateFlow(flow)
+}
+
+// createTestFlow creates flow in the fixtures' OU and deletes it when the test ends.
+func (f *identityFixtures) createTestFlow(s *suite.Suite, flow testutils.Flow) string {
 	s.T().Helper()
-	flowID, err := testutils.CreateFlow(flow)
+	flowID, err := f.createFlow(flow)
 	s.Require().NoError(err, "Failed to create flow %s", flow.Handle)
 	s.T().Cleanup(func() {
 		if err := testutils.DeleteFlow(flowID); err != nil {

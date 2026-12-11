@@ -5378,16 +5378,27 @@ func (s *FlowMgtServiceTestSuite) TestListFlowsByProject_Success() {
 	flows := []BasicFlowDefinition{{ID: "flow-1", OUID: "ou-1", ProjectID: testProjectID}}
 	s.mockStore.EXPECT().ListFlowsByProject(mock.Anything, testProjectID, "ou-1", 10, 0,
 		string(providers.FlowTypeAuthentication)).Return(flows, 1, nil)
+	s.mockSharing.EXPECT().ListVisibleResourceIDs(mock.Anything, FlowSharingType, "ou-1").
+		Return([]string{"shared-in-project", "shared-other-project"}, nil)
+	s.mockStore.EXPECT().ListFlowsByIDs(mock.Anything, []string{"shared-in-project", "shared-other-project"},
+		string(providers.FlowTypeAuthentication)).Return([]BasicFlowDefinition{
+		{ID: "shared-in-project", OUID: "ou-2", ProjectID: testProjectID},
+		{ID: "shared-other-project", OUID: "ou-2", ProjectID: "other-project"},
+	}, nil)
 
 	result, err := s.service.ListFlowsByProject(context.Background(), testProjectID, "ou-1",
 		providers.FlowTypeAuthentication, 10, 0)
 
 	s.Nil(err)
-	s.Equal(1, result.TotalResults)
-	s.Equal(1, result.Count)
-	s.Equal(testProjectID, result.Flows[0].ProjectID)
+	s.Equal(2, result.TotalResults)
+	s.Require().Equal(2, result.Count)
+	s.Equal("flow-1", result.Flows[0].ID)
 	s.Require().NotNil(result.Flows[0].IsOwnedByOU)
 	s.True(*result.Flows[0].IsOwnedByOU)
+	s.Equal("shared-in-project", result.Flows[1].ID)
+	s.Require().NotNil(result.Flows[1].IsOwnedByOU)
+	s.False(*result.Flows[1].IsOwnedByOU)
+	s.Equal("ou-1", result.Flows[1].OUID)
 }
 
 func (s *FlowMgtServiceTestSuite) TestListFlowsByProject_ClampsPagination() {

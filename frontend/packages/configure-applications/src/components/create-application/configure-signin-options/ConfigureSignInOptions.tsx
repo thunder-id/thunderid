@@ -54,6 +54,10 @@ export interface ConfigureSignInOptionsProps {
    * @defaultValue true
    */
   showTitle?: boolean;
+  /**
+   * The organization unit the application is created in. Only flows it owns or was shared are offered.
+   */
+  ouId?: string;
 }
 
 /**
@@ -129,6 +133,7 @@ export default function ConfigureSignInOptions({
   onIntegrationToggle,
   onReadyChange = undefined,
   showTitle = true,
+  ouId = undefined,
 }: ConfigureSignInOptionsProps): JSX.Element {
   const {t} = useTranslation();
   const theme = useTheme();
@@ -143,6 +148,7 @@ export default function ConfigureSignInOptions({
     refetch: refetchFlows,
   } = useGetFlows({
     flowType: FlowType.AUTHENTICATION,
+    ouId,
   });
 
   // Resolves an error through the code's owning namespace. `t` defaults to the `common`

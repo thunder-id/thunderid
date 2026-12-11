@@ -423,16 +423,19 @@ func (ts *AssuranceTestSuite) SetupSuite() {
 	assuranceMFAFlow.Nodes = mfaNodes
 
 	// Create flows
+	assuranceSMSOnlyFlow.OUID = assuranceTestOU.ID
 	smsOnlyFlowID, err := testutils.CreateFlow(assuranceSMSOnlyFlow)
 	ts.Require().NoError(err, "Failed to create SMS only flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, smsOnlyFlowID)
 	assuranceSMSOnlyFlowID = smsOnlyFlowID
 
+	assuranceMFAFlow.OUID = assuranceTestOU.ID
 	mfaFlowID, err := testutils.CreateFlow(assuranceMFAFlow)
 	ts.Require().NoError(err, "Failed to create MFA flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, mfaFlowID)
 	assuranceMFAFlowID = mfaFlowID
 
+	assuranceCredentialsAuthFlow.OUID = assuranceTestOU.ID
 	credentialsAuthFlowID, err := testutils.CreateFlow(assuranceCredentialsAuthFlow)
 	ts.Require().NoError(err, "Failed to create basic auth flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, credentialsAuthFlowID)

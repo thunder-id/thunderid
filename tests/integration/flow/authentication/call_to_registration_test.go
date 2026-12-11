@@ -167,6 +167,7 @@ func (ts *CallToRegistrationFlowTestSuite) SetupSuite() {
 			},
 		},
 	}
+	regFlow.OUID = ts.ouID
 	regFlowID, err := testutils.CreateFlow(regFlow)
 	ts.Require().NoError(err, "Failed to create registration callee flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, regFlowID)
@@ -218,6 +219,7 @@ func (ts *CallToRegistrationFlowTestSuite) SetupSuite() {
 			},
 		},
 	}
+	authFlow.OUID = ts.ouID
 	authFlowID, err := testutils.CreateFlow(authFlow)
 	ts.Require().NoError(err, "Failed to create authentication caller flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, authFlowID)

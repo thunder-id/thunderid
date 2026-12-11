@@ -147,7 +147,9 @@ func (ts *SSOLogoutTestSuite) TestSid_ChangesAfterSignOutAndReLogin() {
 func (ts *SSOLogoutTestSuite) TestSid_NamesTheDirectSessionWithoutSessionNode() {
 	ts.createUser(sidNoSessionUser)
 
-	flowID, err := testutils.CreateFlow(noSessionAuthFlow)
+	noSessionFlow := noSessionAuthFlow
+	noSessionFlow.OUID = testOUID
+	flowID, err := testutils.CreateFlow(noSessionFlow)
 	ts.Require().NoError(err, "failed to create the no-session authentication flow")
 	ts.T().Cleanup(func() {
 		if err := testutils.DeleteFlow(flowID); err != nil {

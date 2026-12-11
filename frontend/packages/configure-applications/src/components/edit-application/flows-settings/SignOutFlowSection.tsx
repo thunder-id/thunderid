@@ -57,7 +57,10 @@ export default function SignOutFlowSection({
   const routes = useApplicationRoutes();
   const {t} = useTranslation();
   const selectedFlowId = editedApp.signOutFlowId ?? application.signOutFlowId;
-  const {data: signoutFlowsData, isLoading: loadingSignOutFlows} = useGetFlows({flowType: FlowType.SIGNOUT});
+  const {data: signoutFlowsData, isLoading: loadingSignOutFlows} = useGetFlows({
+    flowType: FlowType.SIGNOUT,
+    ouId: application.ouId,
+  });
 
   const signoutFlowOptions = signoutFlowsData?.flows ?? [];
 

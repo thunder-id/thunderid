@@ -173,6 +173,7 @@ func (ts *RefreshTokenTestSuite) SetupSuite() {
 	ts.entityTypeID = schemaID
 
 	// Create authentication flow.
+	refreshTokenTestAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(refreshTokenTestAuthFlow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.authFlowID = flowID
@@ -455,6 +456,7 @@ func (ts *RefreshSecurityTestSuite) SetupSuite() {
 	flow := refreshTokenTestAuthFlow
 	flow.Name = "Refresh Security Test Auth Flow"
 	flow.Handle = "auth_flow_refresh_security_test"
+	flow.OUID = ouID
 	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "Failed to create test authentication flow")
 	ts.authFlowID = flowID

@@ -130,6 +130,7 @@ func (ts *ActorTokenTestSuite) SetupSuite() {
 	ts.Require().NoError(err)
 	ts.entityTypeID = entityTypeID
 
+	actorTokenAuthFlow.OUID = ouID
 	flowID, err := testutils.CreateFlow(actorTokenAuthFlow)
 	ts.Require().NoError(err)
 	ts.authFlowID = flowID

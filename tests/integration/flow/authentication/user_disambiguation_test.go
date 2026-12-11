@@ -65,6 +65,7 @@ func buildResolveFlow(handle, parentOUID string) testutils.Flow {
 		Name:     "Resolve Mode Flow",
 		FlowType: "AUTHENTICATION",
 		Handle:   handle,
+		OUID:     parentOUID,
 		Nodes: []map[string]interface{}{
 			{"id": "start", "type": "START", "onSuccess": "prompt_email"},
 			{

@@ -1360,7 +1360,7 @@ components:
       name: projectId
       in: query
       required: false
-      description: 'Lists the flows of the project. With an `ouId` filter, lists only the project''s flows that organization unit owns. A project that does not exist has no flows.'
+      description: 'Lists the flows of the project. With an `ouId` filter, lists only the project''s flows that organization unit owns or was shared. A project that does not exist has no flows.'
       schema:
         type: string
       example: 7c9e6679-7425-40de-944b-e07fc1f90ae7

@@ -188,7 +188,9 @@ func (ts *AcrIDTokenTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test user")
 	ts.userIDs = userIDs
 
-	flowID, err := testutils.CreateFlow(acrE2EFlow)
+	flow := acrE2EFlow
+	flow.OUID = ts.ouID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "failed to create ACR E2E flow")
 	ts.authFlowID = flowID
 

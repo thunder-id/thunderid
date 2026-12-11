@@ -106,7 +106,7 @@ func (ts *ExtensionRestartTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create the HTTP endpoint connection")
 	ts.connectionID = connectionID
 
-	flowID, err := testutils.CreateFlow(retryExtensionFlow("Extension Restart Attempts Flow",
+	flowID, err := ts.fixtures.createFlow(retryExtensionFlow("Extension Restart Attempts Flow",
 		"ext_restart_attempts_flow", ts.connectionID, ts.service.server.URL, 1))
 	ts.Require().NoError(err, "Failed to create the attempt-limit flow")
 	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, flowID)
@@ -114,7 +114,7 @@ func (ts *ExtensionRestartTestSuite) SetupSuite() {
 
 	ts.olderFlowIDs = map[string]string{}
 	for name, rewrite := range extRestartOlderSteps {
-		olderID, err := testutils.CreateFlow(testutils.ExtensionAuthFlow("Extension Restart Older "+name+" Flow",
+		olderID, err := ts.fixtures.createFlow(testutils.ExtensionAuthFlow("Extension Restart Older "+name+" Flow",
 			"ext_restart_older_"+strings.ToLower(name)+"_flow",
 			map[string]interface{}{"connectionId": ts.connectionID}))
 		ts.Require().NoError(err, "Failed to create the older flow %s", name)

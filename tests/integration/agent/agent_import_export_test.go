@@ -116,7 +116,9 @@ func (s *AgentImportExportSuite) SetupSuite() {
 	s.registrationFlowID = regFlowID
 
 	s.handleAuthFlowHandle = "agent-ie-handle-flow-" + s.handleSuffix
-	handleFlowID, err := testutils.CreateIsolatedAuthFlow(s.handleAuthFlowHandle)
+	handleFlow := testutils.IsolatedAuthFlow(s.handleAuthFlowHandle)
+	handleFlow.OUID = s.ouID
+	handleFlowID, err := testutils.CreateFlow(handleFlow)
 	s.Require().NoError(err, "failed to create the isolated auth flow referenced by handle")
 	s.handleAuthFlowID = handleFlowID
 }

@@ -171,7 +171,9 @@ func (ts *PrincipalEventsTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "Failed to create the test resource server")
 	ts.resourceServerID = resourceServerID
 
-	authFlowID, err := testutils.CreateFlow(obsAuthFlow)
+	authFlow := obsAuthFlow
+	authFlow.OUID = ouID
+	authFlowID, err := testutils.CreateFlow(authFlow)
 	ts.Require().NoError(err, "Failed to create the test authentication flow")
 	ts.authFlowID = authFlowID
 

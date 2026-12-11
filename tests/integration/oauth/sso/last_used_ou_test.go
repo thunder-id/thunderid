@@ -123,9 +123,12 @@ func (ts *SSOLogoutTestSuite) newLastUsedOUFixture() *lastUsedOUFixture {
 	ts.T().Helper()
 	f := &lastUsedOUFixture{c1: ts.createLastUsedOU(lastUsedC1Handle), c2: ts.createLastUsedOU(lastUsedC2Handle)}
 
-	flowID, err := testutils.CreateFlow(lastUsedOUFlow(testOUID))
+	flow := lastUsedOUFlow(testOUID)
+	flow.OUID = testOUID
+	flowID, err := testutils.CreateFlow(flow)
 	ts.Require().NoError(err, "create the last-used OU flow")
 	ts.T().Cleanup(func() { ts.deleteOUExchangeFixture("flow", flowID, testutils.DeleteFlow) })
+	ts.Require().NoError(testutils.ShareFlowWithChildUnits(flowID), "share the last-used OU flow with the child OUs")
 	f.flowID = flowID
 
 	userID := ts.createOUExchangeUser(lastUsedUsername)
