@@ -1877,6 +1877,8 @@ var defaultMessages = map[string]string{
 	"error.scim.missing_schemas_description": "The request must include a schemas array",
 	"error.scim.multiple_custom_schemas": "Multiple custom schemas",
 	"error.scim.multiple_custom_schemas_description": "The request must include exactly one custom user schema URN",
+	"error.scim.multiple_primary_values": "Multiple primary values",
+	"error.scim.multiple_primary_values_description": "At most one value of a multi-valued attribute, such as emails, can be marked primary",
 	"error.scim.mutability_violation": "Mutability violation",
 	"error.scim.mutability_violation_description": "The resource is declarative and cannot be modified or deleted",
 	"error.scim.no_target": "No target for patch operation",
