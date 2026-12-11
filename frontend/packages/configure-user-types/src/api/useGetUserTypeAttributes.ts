@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQueries, type UseQueryResult} from '@tanstack/react-query';
-import {useEffect} from 'react';
 import {useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {useThunderID} from '@thunderid/react';
+import {useEffect} from 'react';
 import useGetUserTypes from './useGetUserTypes';
 import UserTypeQueryKeys from '../constants/userTypeQueryKeys';
 import type {ApiUserType} from '../types/user-types';
-import flattenSchemaAttributes, {type FlattenedAttribute} from '../utils/flattenSchemaAttributes';
+import aggregateSchemaAttributes, {type AggregatedUserTypeAttribute} from '../utils/aggregateSchemaAttributes';
+
+export type {AggregatedUserTypeAttribute};
 
 /**
  * Matches the server's maximum page size, so a single list request covers every user type in
@@ -25,19 +27,6 @@ const USER_TYPE_FETCH_LIMIT = 100;
  * the whole fan-out on each click.
  */
 const ATTRIBUTE_STALE_TIME: number = 5 * 60 * 1000;
-
-/**
- * An attribute aggregated across every user type that declares it.
- */
-export interface AggregatedUserTypeAttribute extends FlattenedAttribute {
-  /** Display names of the user types declaring this attribute. */
-  userTypes: string[];
-  /**
-   * Whether every user type declaring this attribute marks it unique. A type that does not can hold
-   * users sharing a value, so a lookup on the attribute is unique only when all of them do.
-   */
-  unique: boolean;
-}
 
 /**
  * Options for {@link useGetUserTypeAttributes}.
@@ -63,40 +52,6 @@ export interface UseGetUserTypeAttributesResult {
   error: Error | null;
   /** Retries what failed: the list request if it failed, otherwise every failed schema request. */
   refetch: () => void;
-}
-
-/**
- * Aggregate the schemas of the given user types into a de-duplicated, sorted attribute list.
- *
- * @param results - Per user type query results.
- * @returns The aggregated attributes.
- */
-function aggregateAttributes(results: UseQueryResult<ApiUserType>[]): AggregatedUserTypeAttribute[] {
-  const aggregated = new Map<string, AggregatedUserTypeAttribute>();
-
-  for (const {data: userType} of results) {
-    if (!userType) {
-      continue;
-    }
-
-    for (const {attribute, credential, unique} of flattenSchemaAttributes(userType.schema)) {
-      // User types can disagree on whether an attribute is a credential, and each variant belongs
-      // to a different field control, so they are kept as separate suggestions.
-      const key = `${credential ? 'credential' : 'standard'}:${attribute}`;
-      const existing = aggregated.get(key);
-
-      if (existing) {
-        if (!existing.userTypes.includes(userType.displayName)) {
-          existing.userTypes.push(userType.displayName);
-        }
-        existing.unique = existing.unique && unique;
-      } else {
-        aggregated.set(key, {attribute, credential, unique, userTypes: [userType.displayName]});
-      }
-    }
-  }
-
-  return Array.from(aggregated.values()).sort((a, b) => a.attribute.localeCompare(b.attribute));
 }
 
 /**
@@ -160,7 +115,7 @@ export default function useGetUserTypeAttributes(
       staleTime: ATTRIBUTE_STALE_TIME,
     })),
     combine: (results: UseQueryResult<ApiUserType>[]) => ({
-      attributes: aggregateAttributes(results),
+      attributes: aggregateSchemaAttributes(results),
       isLoadingSchemas: results.some((result) => result.isLoading),
       schemaError: results.find((result) => result.error)?.error ?? null,
       failedSchemaRefetches: results.filter((result) => result.isError).map((result) => result.refetch),

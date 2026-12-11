@@ -5685,6 +5685,7 @@ const translations = {
     // Field extended properties
     'core.fieldExtendedProperties.attribute': 'Attribute',
     'core.fieldExtendedProperties.selectAttribute': 'Select an attribute',
+    'core.fieldExtendedProperties.attributesLoadError': 'Failed to load attribute suggestions.',
 
     // Button extended properties
     'core.buttonExtendedProperties.action.label': 'Action',
