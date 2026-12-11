@@ -1504,7 +1504,7 @@ func orderDocumentsByDependencies(docs []parsedDocument) []parsedDocument {
 		return ordered[i].Sequence < ordered[j].Sequence
 	})
 
-	return ordered
+	return orderFlowsByCalls(ordered)
 }
 
 func (s *importService) importApplication(
