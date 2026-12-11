@@ -61,6 +61,9 @@ type InboundClientServiceInterface interface {
 	// RevalidateFKs re-runs FK validation for the inbound client identified by entityID. Used after
 	// a referenced resource (e.g. a flow) is updated to detect newly-inconsistent references.
 	RevalidateFKs(ctx context.Context, entityID string) error
+	// DropDeletedDesign returns themeID and layoutID, each cleared when its theme or layout was deleted.
+	// One whose existence cannot be read is kept.
+	DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string)
 	// ResolveInboundAuthProfileHandles resolves flow handle fields in-place to their IDs.
 	// Only fields with an empty ID but a non-empty handle are resolved.
 	ResolveInboundAuthProfileHandles(ctx context.Context, profile *providers.InboundAuthProfile) error
@@ -387,6 +390,30 @@ func (s *inboundClientService) RevalidateFKs(ctx context.Context, entityID strin
 	}
 
 	return s.validateFKs(ctx, client)
+}
+
+// DropDeletedDesign returns themeID and layoutID, each cleared when its theme or layout was deleted.
+// One whose existence cannot be read is kept, so a failed read never drops a reference that still holds.
+func (s *inboundClientService) DropDeletedDesign(ctx context.Context, themeID, layoutID string) (string, string) {
+	if themeID != "" && s.themeMgt != nil {
+		exists, svcErr := s.themeMgt.IsThemeExist(ctx, themeID)
+		if svcErr != nil {
+			s.logger.Warn(ctx, "Failed to check whether a theme exists; keeping the reference",
+				log.String("themeID", themeID), log.String("error", svcErr.Error.DefaultValue))
+		} else if !exists {
+			themeID = ""
+		}
+	}
+	if layoutID != "" && s.layoutMgt != nil {
+		exists, svcErr := s.layoutMgt.IsLayoutExist(ctx, layoutID)
+		if svcErr != nil {
+			s.logger.Warn(ctx, "Failed to check whether a layout exists; keeping the reference",
+				log.String("layoutID", layoutID), log.String("error", svcErr.Error.DefaultValue))
+		} else if !exists {
+			layoutID = ""
+		}
+	}
+	return themeID, layoutID
 }
 
 func validateOAuthCertificateClientID(oauthProfile *providers.OAuthProfile, oauthClientID string) error {
@@ -1580,10 +1607,10 @@ func (s *inboundClientService) validateFKs(ctx context.Context, c *inboundmodel.
 	if err := s.validateReferencedFlows(ctx, c); err != nil {
 		return err
 	}
-	if err := s.validateThemeID(ctx, c.ThemeID); err != nil {
+	if err := s.validateThemeID(ctx, c.ID, c.ThemeID); err != nil {
 		return err
 	}
-	if err := s.validateLayoutID(ctx, c.LayoutID); err != nil {
+	if err := s.validateLayoutID(ctx, c.ID, c.LayoutID); err != nil {
 		return err
 	}
 	if err := s.validateAllowedUserTypes(ctx, c.AllowedUserTypes); err != nil {
@@ -1669,25 +1696,53 @@ func (s *inboundClientService) validateDeviceGrantFlowID(ctx context.Context, fl
 	return nil
 }
 
-// validateThemeID validates that the theme ID exists.
-func (s *inboundClientService) validateThemeID(ctx context.Context, themeID string) error {
+// storedClient returns the stored inbound client with the given ID, or nil when there is none.
+func (s *inboundClientService) storedClient(ctx context.Context, id string) (*inboundmodel.InboundClient, error) {
+	if id == "" {
+		return nil, nil
+	}
+	stored, err := s.store.GetInboundClientByEntityID(ctx, id)
+	if errors.Is(err, ErrInboundClientNotFound) {
+		return nil, nil
+	}
+	return stored, err
+}
+
+// validateThemeID validates that the theme ID exists. A deleted theme the stored client already holds is kept,
+// since a read falls back to the default for it.
+func (s *inboundClientService) validateThemeID(ctx context.Context, clientID, themeID string) error {
 	if themeID == "" || s.themeMgt == nil {
 		return nil
 	}
 	exists, svcErr := s.themeMgt.IsThemeExist(ctx, themeID)
-	if svcErr != nil || !exists {
+	if svcErr == nil && exists {
+		return nil
+	}
+	stored, err := s.storedClient(ctx, clientID)
+	if err != nil {
+		return err
+	}
+	if stored == nil || stored.ThemeID != themeID {
 		return ErrFKThemeNotFound
 	}
 	return nil
 }
 
-// validateLayoutID validates that the layout ID exists.
-func (s *inboundClientService) validateLayoutID(ctx context.Context, layoutID string) error {
+// validateLayoutID validates that the layout ID exists. A deleted layout the stored client already holds is kept,
+// since a read falls back to the default for it.
+func (s *inboundClientService) validateLayoutID(ctx context.Context, clientID, layoutID string) error {
 	if layoutID == "" || s.layoutMgt == nil {
 		return nil
 	}
 	exists, svcErr := s.layoutMgt.IsLayoutExist(ctx, layoutID)
-	if svcErr != nil || !exists {
+	if svcErr == nil && exists {
+		return nil
+	}
+	stored, err := s.storedClient(ctx, clientID)
+	if err != nil {
+		return err
+	}
+	if stored == nil || stored.LayoutID != layoutID {
 		return ErrFKLayoutNotFound
 	}
 	return nil

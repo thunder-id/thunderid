@@ -177,6 +177,78 @@ func (_c *InboundClientServiceInterfaceMock_DeleteInboundClient_Call) RunAndRetu
 	return _c
 }
 
+// DropDeletedDesign provides a mock function for the type InboundClientServiceInterfaceMock
+func (_mock *InboundClientServiceInterfaceMock) DropDeletedDesign(ctx context.Context, themeID string, layoutID string) (string, string) {
+	ret := _mock.Called(ctx, themeID, layoutID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DropDeletedDesign")
+	}
+
+	var r0 string
+	var r1 string
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, string)); ok {
+		return returnFunc(ctx, themeID, layoutID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
+		r0 = returnFunc(ctx, themeID, layoutID)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) string); ok {
+		r1 = returnFunc(ctx, themeID, layoutID)
+	} else {
+		r1 = ret.Get(1).(string)
+	}
+	return r0, r1
+}
+
+// InboundClientServiceInterfaceMock_DropDeletedDesign_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DropDeletedDesign'
+type InboundClientServiceInterfaceMock_DropDeletedDesign_Call struct {
+	*mock.Call
+}
+
+// DropDeletedDesign is a helper method to define mock.On call
+//   - ctx context.Context
+//   - themeID string
+//   - layoutID string
+func (_e *InboundClientServiceInterfaceMock_Expecter) DropDeletedDesign(ctx any, themeID any, layoutID any) *InboundClientServiceInterfaceMock_DropDeletedDesign_Call {
+	return &InboundClientServiceInterfaceMock_DropDeletedDesign_Call{Call: _e.mock.On("DropDeletedDesign", ctx, themeID, layoutID)}
+}
+
+func (_c *InboundClientServiceInterfaceMock_DropDeletedDesign_Call) Run(run func(ctx context.Context, themeID string, layoutID string)) *InboundClientServiceInterfaceMock_DropDeletedDesign_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_DropDeletedDesign_Call) Return(s string, s1 string) *InboundClientServiceInterfaceMock_DropDeletedDesign_Call {
+	_c.Call.Return(s, s1)
+	return _c
+}
+
+func (_c *InboundClientServiceInterfaceMock_DropDeletedDesign_Call) RunAndReturn(run func(ctx context.Context, themeID string, layoutID string) (string, string)) *InboundClientServiceInterfaceMock_DropDeletedDesign_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetCertificate provides a mock function for the type InboundClientServiceInterfaceMock
 func (_mock *InboundClientServiceInterfaceMock) GetCertificate(ctx context.Context, refType cert.CertificateReferenceType, refID string) (*model.Certificate, *inboundclient.CertOperationError) {
 	ret := _mock.Called(ctx, refType, refID)

@@ -23,6 +23,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/entitymock"
+	"github.com/thunder-id/thunderid/tests/mocks/inboundclientmock"
 	"github.com/thunder-id/thunderid/tests/mocks/sharingmock"
 )
 
@@ -877,4 +878,22 @@ func (s *ApplicationExportInternalTestSuite) TestACapturedFlowSecretIsASecretVar
 // The Flow Secret is a field a secret reference may stand in, so an import resolves it.
 func (s *ApplicationExportInternalTestSuite) TestSecretFieldsNameTheFlowSecret() {
 	s.Contains(s.exporter().SecretFields(), "flowSecret")
+}
+
+// An export leaves out a theme or layout deleted since the application chose it.
+func (s *ApplicationExportInternalTestSuite) TestExportLeavesOutADeletedThemeOrLayout() {
+	app := &providers.Application{ID: "app1", Name: "Test App", ThemeID: "theme-gone", LayoutID: "layout-ok"}
+	s.expectApplication(app, nil)
+	s.expectNoFlowSecretHeld("app1")
+	inboundClient := inboundclientmock.NewInboundClientServiceInterfaceMock(s.T())
+	inboundClient.EXPECT().DropDeletedDesign(mock.Anything, "theme-gone", "layout-ok").Return("", "layout-ok").Once()
+	exporter := s.exporter()
+	exporter.inboundClient = inboundClient
+
+	resource, _, err := exporter.GetResourceByID(context.Background(), "app1")
+
+	s.Require().Nil(err)
+	exported := resource.(*applicationDeclarativeResource)
+	s.Empty(exported.ThemeID)
+	s.Equal("layout-ok", exported.LayoutID)
 }

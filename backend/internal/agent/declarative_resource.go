@@ -41,6 +41,7 @@ type agentExporter struct {
 	service        AgentServiceInterface
 	entityService  entity.EntityServiceInterface
 	sharingService sharing.SharingServiceInterface
+	inboundClient  inboundclient.InboundClientServiceInterface
 	logger         *log.Logger
 	// references writes a credential as a secret reference rather than a template placeholder, as a
 	// control plane's export does for every other credential.
@@ -139,6 +140,7 @@ func (e *agentExporter) GetResourceByID(
 	if len(held) > 0 {
 		a.Credentials = declarativeresource.CredentialPlaceholders(resourceTypeAgent, a.ID, held, e.references)
 	}
+	e.dropDeletedDesign(ctx, a)
 	// An export that silently lost the agent's sharing would declare an agent no other unit can use, so
 	// a failure to read it fails the export.
 	replayable, sharingErr := e.sharingService.ExportPolicies(ctx, agentSharingType, id)
@@ -149,6 +151,14 @@ func (e *agentExporter) GetResourceByID(
 		a.SharingPolicies = append(a.SharingPolicies, r.Request)
 	}
 	return a, a.Display, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the agent chose it, which a read falls back to the
+// default for and an import would refuse.
+func (e *agentExporter) dropDeletedDesign(ctx context.Context, a *model.AgentGetResponse) {
+	if e.inboundClient != nil {
+		a.ThemeID, a.LayoutID = e.inboundClient.DropDeletedDesign(ctx, a.ThemeID, a.LayoutID)
+	}
 }
 
 // GetResourceID returns the ID of an exported agent.

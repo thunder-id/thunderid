@@ -135,6 +135,7 @@ func Initialize(
 	}
 
 	exporter := newAgentExporter(service, entityService, sharingService)
+	exporter.inboundClient = inboundClientService
 	return service, exporter, nil
 }
 

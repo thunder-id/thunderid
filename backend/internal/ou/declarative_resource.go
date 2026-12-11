@@ -25,6 +25,37 @@ const (
 // ouExporter implements declarativeresource.ResourceExporter for organization units.
 type ouExporter struct {
 	service OrganizationUnitServiceInterface
+	design  *designServices
+}
+
+// themeChecker reports whether a theme exists.
+type themeChecker interface {
+	IsThemeExist(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+}
+
+// layoutChecker reports whether a layout exists.
+type layoutChecker interface {
+	IsLayoutExist(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+}
+
+// designServices holds the theme and layout services an export checks a unit's theme and layout against. They
+// start after organization units, so they are set once they exist.
+type designServices struct {
+	themes  themeChecker
+	layouts layoutChecker
+}
+
+// SetExporterDesignServices gives the exporter Initialize returned the theme and layout services it checks a unit's
+// theme and layout against. They start after organization units, so they are set once they exist.
+func SetExporterDesignServices(
+	exporter declarativeresource.ResourceExporter, themes themeChecker, layouts layoutChecker,
+) error {
+	e, ok := exporter.(*ouExporter)
+	if !ok {
+		return fmt.Errorf("organization unit exporter does not support design service injection")
+	}
+	e.design = &designServices{themes: themes, layouts: layouts}
+	return nil
 }
 
 // newOUExporter creates a new OU exporter.
@@ -126,7 +157,26 @@ func (e *ouExporter) GetResourceByID(
 	if err != nil {
 		return nil, "", err
 	}
+	e.dropDeletedDesign(ctx, &ou)
 	return &ou, ou.Name, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the organization unit chose it. One whose existence
+// cannot be read is kept, so a failed read never drops a reference that still holds.
+func (e *ouExporter) dropDeletedDesign(ctx context.Context, ou *OrganizationUnit) {
+	if e.design == nil {
+		return
+	}
+	if ou.ThemeID != "" && e.design.themes != nil {
+		if exists, svcErr := e.design.themes.IsThemeExist(ctx, ou.ThemeID); svcErr == nil && !exists {
+			ou.ThemeID = ""
+		}
+	}
+	if ou.LayoutID != "" && e.design.layouts != nil {
+		if exists, svcErr := e.design.layouts.IsLayoutExist(ctx, ou.LayoutID); svcErr == nil && !exists {
+			ou.LayoutID = ""
+		}
+	}
 }
 
 // ValidateResource validates an organization unit resource.

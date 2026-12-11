@@ -98,6 +98,7 @@ func Initialize(
 	}
 
 	exporter := newApplicationExporter(appService, entityService, sharingService)
+	exporter.inboundClient = inboundClient
 	return appService, exporter, nil
 }
 

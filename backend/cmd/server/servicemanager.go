@@ -537,6 +537,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize LayoutMgtService")
 	exporters = append(exporters, layoutExporter)
+	fatalOnError(ctx, logger, ou.SetExporterDesignServices(ouExporter, themeMgtService, layoutMgtService),
+		"Failed to inject the theme and layout services into the organization unit exporter")
 
 	cimdService := cimd.Initialize(mux, strictOutboundClients)
 	inboundClientService, err := inboundclient.Initialize(

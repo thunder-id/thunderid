@@ -67,6 +67,50 @@ func (s *DeclarativeResourceTestSuite) TestGetResourceByID() {
 	assert.Equal(s.T(), "test-ou-1", retrievedOU.ID)
 }
 
+// An export leaves out a theme or layout deleted since the organization unit chose it, once the services that
+// tell are set.
+func (s *DeclarativeResourceTestSuite) TestGetResourceByID_DropsDeletedThemeAndLayout() {
+	themes := newThemeCheckerMock(s.T())
+	themes.EXPECT().IsThemeExist(mock.Anything, "theme-gone").Return(false, (*tidcommon.ServiceError)(nil)).Once()
+	layouts := newLayoutCheckerMock(s.T())
+	layouts.EXPECT().IsLayoutExist(mock.Anything, "layout-ok").Return(true, (*tidcommon.ServiceError)(nil)).Once()
+	s.Require().NoError(SetExporterDesignServices(s.exporter, themes, layouts))
+	s.mockService.EXPECT().GetOrganizationUnit(mock.Anything, "ou-1").Return(
+		OrganizationUnit{ID: "ou-1", Name: "Sales", ThemeID: "theme-gone", LayoutID: "layout-ok"},
+		(*tidcommon.ServiceError)(nil))
+
+	resource, _, err := s.exporter.GetResourceByID(context.Background(), "ou-1")
+
+	s.Require().Nil(err)
+	exported := resource.(*OrganizationUnit)
+	s.Empty(exported.ThemeID)
+	s.Equal("layout-ok", exported.LayoutID)
+}
+
+// The setter refuses an exporter that is not the organization unit exporter.
+func (s *DeclarativeResourceTestSuite) TestSetExporterDesignServices_RefusesAnotherExporter() {
+	s.Error(SetExporterDesignServices(nil, nil, nil))
+}
+
+// A theme or layout whose existence cannot be read is kept, so a failed read never drops it from the export.
+func (s *DeclarativeResourceTestSuite) TestGetResourceByID_KeepsAThemeOrLayoutItCannotCheck() {
+	themes := newThemeCheckerMock(s.T())
+	themes.EXPECT().IsThemeExist(mock.Anything, "theme-1").Return(false, &tidcommon.InternalServerError).Once()
+	layouts := newLayoutCheckerMock(s.T())
+	layouts.EXPECT().IsLayoutExist(mock.Anything, "layout-1").Return(false, &tidcommon.InternalServerError).Once()
+	s.Require().NoError(SetExporterDesignServices(s.exporter, themes, layouts))
+	s.mockService.EXPECT().GetOrganizationUnit(mock.Anything, "ou-1").Return(
+		OrganizationUnit{ID: "ou-1", Name: "Sales", ThemeID: "theme-1", LayoutID: "layout-1"},
+		(*tidcommon.ServiceError)(nil))
+
+	resource, _, err := s.exporter.GetResourceByID(context.Background(), "ou-1")
+
+	s.Require().Nil(err)
+	exported := resource.(*OrganizationUnit)
+	s.Equal("theme-1", exported.ThemeID)
+	s.Equal("layout-1", exported.LayoutID)
+}
+
 func (s *DeclarativeResourceTestSuite) TestValidateResource() {
 	ou := &OrganizationUnit{
 		ID:     "test-ou-1",
