@@ -35,6 +35,7 @@ type applicationExporter struct {
 	service        ApplicationServiceInterface
 	entityService  entity.EntityServiceInterface
 	sharingService sharing.SharingServiceInterface
+	inboundClient  inboundclient.InboundClientServiceInterface
 	logger         *log.Logger
 }
 
@@ -141,12 +142,21 @@ func (e *applicationExporter) GetResourceByID(ctx context.Context, id string) (
 	if svcErr != nil {
 		return nil, "", svcErr
 	}
+	e.dropDeletedDesign(ctx, app)
 
 	exported := &applicationDeclarativeResource{Application: *app, holdsFlowSecret: holdsFlowSecret}
 	if len(policies) > 0 {
 		exported.SharingPolicies = policies
 	}
 	return exported, app.Name, nil
+}
+
+// dropDeletedDesign leaves out a theme or layout deleted since the application chose it, which a read falls back
+// to the default for and an import would refuse.
+func (e *applicationExporter) dropDeletedDesign(ctx context.Context, app *providers.Application) {
+	if e.inboundClient != nil {
+		app.ThemeID, app.LayoutID = e.inboundClient.DropDeletedDesign(ctx, app.ThemeID, app.LayoutID)
+	}
 }
 
 // holdsFlowSecret reports whether an application holds a Flow Secret its export must refer to. An

@@ -171,9 +171,9 @@ func (suite *InboundClientValidationSuite) TestUpdateToUnknownLayoutIsRejected()
 	suite.Equal("APP-1027", suite.errorCode(updateBody))
 }
 
-// TestDeletingReferencedLayoutThenUpdatingIsRejected pins that a dangling reference cannot be
-// re-saved: layouts may be deleted while referenced, but a later update revalidates the FK.
-func (suite *InboundClientValidationSuite) TestDeletingReferencedLayoutThenUpdatingIsRejected() {
+// TestDeletedLayoutIsKeptOnUpdateAndLeftOutOfExport pins that an application keeps a layout deleted
+// while it used it: a later update that keeps it is accepted, and an export leaves it out.
+func (suite *InboundClientValidationSuite) TestDeletedLayoutIsKeptOnUpdateAndLeftOutOfExport() {
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	throwawayLayoutID := suite.createDesignResource("/design/layouts", map[string]interface{}{
 		"handle":      "inbound-client-throwaway-" + suffix,
@@ -196,9 +196,17 @@ func (suite *InboundClientValidationSuite) TestDeletingReferencedLayoutThenUpdat
 		"name":     suite.appName("dangling-layout"),
 		"layoutId": throwawayLayoutID,
 	})
+	suite.Require().Equal(http.StatusOK, updateStatus, "body: %s", updateBody)
 
-	suite.Equal(http.StatusBadRequest, updateStatus)
-	suite.Equal("APP-1027", suite.errorCode(updateBody))
+	exportStatus, exportBody := suite.do(http.MethodPost, testutils.TestServerURL+"/export",
+		map[string]interface{}{"applications": []string{appID}})
+	suite.Require().Equal(http.StatusOK, exportStatus, "body: %s", exportBody)
+	var exported struct {
+		Resources string `json:"resources"`
+	}
+	suite.Require().NoError(json.Unmarshal(exportBody, &exported))
+	suite.Contains(exported.Resources, appID)
+	suite.NotContains(exported.Resources, throwawayLayoutID)
 }
 
 // Allowed user type validation (APP-1025) is covered by the application suite, on create, on

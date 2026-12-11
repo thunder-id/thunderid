@@ -2320,10 +2320,10 @@ func (suite *InboundClientServiceTestSuite) TestValidateThemeID_AllBranches() {
 	tm.EXPECT().IsThemeExist(mock.Anything, "err").Return(false, &tidcommon.ServiceError{Code: "X"}).Once()
 	tm.EXPECT().IsThemeExist(mock.Anything, "ok").Return(true, nil).Once()
 	svc := &inboundClientService{themeMgt: tm}
-	assert.ErrorIs(suite.T(), svc.validateThemeID(context.Background(), "missing"), ErrFKThemeNotFound)
-	assert.ErrorIs(suite.T(), svc.validateThemeID(context.Background(), "err"), ErrFKThemeNotFound)
-	assert.NoError(suite.T(), svc.validateThemeID(context.Background(), "ok"))
-	assert.NoError(suite.T(), (&inboundClientService{}).validateThemeID(context.Background(), ""))
+	assert.ErrorIs(suite.T(), svc.validateThemeID(context.Background(), "", "missing"), ErrFKThemeNotFound)
+	assert.ErrorIs(suite.T(), svc.validateThemeID(context.Background(), "", "err"), ErrFKThemeNotFound)
+	assert.NoError(suite.T(), svc.validateThemeID(context.Background(), "", "ok"))
+	assert.NoError(suite.T(), (&inboundClientService{}).validateThemeID(context.Background(), "", ""))
 }
 
 //nolint:dupl // Theme and layout validators share the same branch structure with type-specific services.
@@ -2333,10 +2333,104 @@ func (suite *InboundClientServiceTestSuite) TestValidateLayoutID_AllBranches() {
 	lm.EXPECT().IsLayoutExist(mock.Anything, "err").Return(false, &tidcommon.ServiceError{Code: "X"}).Once()
 	lm.EXPECT().IsLayoutExist(mock.Anything, "ok").Return(true, nil).Once()
 	svc := &inboundClientService{layoutMgt: lm}
-	assert.ErrorIs(suite.T(), svc.validateLayoutID(context.Background(), "missing"), ErrFKLayoutNotFound)
-	assert.ErrorIs(suite.T(), svc.validateLayoutID(context.Background(), "err"), ErrFKLayoutNotFound)
-	assert.NoError(suite.T(), svc.validateLayoutID(context.Background(), "ok"))
-	assert.NoError(suite.T(), (&inboundClientService{}).validateLayoutID(context.Background(), ""))
+	assert.ErrorIs(suite.T(), svc.validateLayoutID(context.Background(), "", "missing"), ErrFKLayoutNotFound)
+	assert.ErrorIs(suite.T(), svc.validateLayoutID(context.Background(), "", "err"), ErrFKLayoutNotFound)
+	assert.NoError(suite.T(), svc.validateLayoutID(context.Background(), "", "ok"))
+	assert.NoError(suite.T(), (&inboundClientService{}).validateLayoutID(context.Background(), "", ""))
+}
+
+// A theme or layout the stored client already holds is kept after it is deleted; a newly set one must exist.
+func (suite *InboundClientServiceTestSuite) TestValidateThemeAndLayoutID_KeepADeletedOneTheClientHolds() {
+	stored := &inboundmodel.InboundClient{ID: "app-1", ThemeID: "gone-theme", LayoutID: "gone-layout"}
+	for name, tc := range map[string]struct {
+		client    inboundmodel.InboundClient
+		stored    *inboundmodel.InboundClient
+		storedErr error
+		wantErr   error
+	}{
+		"keeps a theme it holds": {
+			client: inboundmodel.InboundClient{ID: "app-1", ThemeID: "gone-theme"},
+			stored: stored,
+		},
+		"keeps a layout it holds": {
+			client: inboundmodel.InboundClient{ID: "app-1", LayoutID: "gone-layout"},
+			stored: stored,
+		},
+		"refuses a new deleted theme": {
+			client:  inboundmodel.InboundClient{ID: "app-1", ThemeID: "other-theme"},
+			stored:  stored,
+			wantErr: ErrFKThemeNotFound,
+		},
+		"refuses a new deleted layout": {
+			client:  inboundmodel.InboundClient{ID: "app-1", LayoutID: "other-layout"},
+			stored:  stored,
+			wantErr: ErrFKLayoutNotFound,
+		},
+		"refuses a deleted theme on a client not stored yet": {
+			client:    inboundmodel.InboundClient{ID: "app-1", ThemeID: "gone-theme"},
+			storedErr: ErrInboundClientNotFound,
+			wantErr:   ErrFKThemeNotFound,
+		},
+		"fails when the stored client cannot be read": {
+			client:    inboundmodel.InboundClient{ID: "app-1", ThemeID: "gone-theme"},
+			storedErr: errors.New("store down"),
+			wantErr:   errors.New("store down"),
+		},
+	} {
+		suite.Run(name, func() {
+			tm := thememock.NewThemeMgtServiceInterfaceMock(suite.T())
+			if tc.client.ThemeID != "" {
+				tm.EXPECT().IsThemeExist(mock.Anything, tc.client.ThemeID).Return(false, nil).Once()
+			}
+			lm := layoutmock.NewLayoutMgtServiceInterfaceMock(suite.T())
+			if tc.client.LayoutID != "" {
+				lm.EXPECT().IsLayoutExist(mock.Anything, tc.client.LayoutID).Return(false, nil).Once()
+			}
+			store := newInboundClientStoreInterfaceMock(suite.T())
+			store.EXPECT().GetInboundClientByEntityID(mock.Anything, "app-1").Return(tc.stored, tc.storedErr).Once()
+			svc := &inboundClientService{themeMgt: tm, layoutMgt: lm, store: store}
+
+			err := svc.validateThemeID(context.Background(), tc.client.ID, tc.client.ThemeID)
+			if err == nil {
+				err = svc.validateLayoutID(context.Background(), tc.client.ID, tc.client.LayoutID)
+			}
+
+			switch {
+			case tc.wantErr == nil:
+				suite.NoError(err)
+			case errors.Is(tc.wantErr, ErrFKThemeNotFound) || errors.Is(tc.wantErr, ErrFKLayoutNotFound):
+				suite.ErrorIs(err, tc.wantErr)
+			default:
+				suite.EqualError(err, tc.wantErr.Error())
+			}
+		})
+	}
+}
+
+// DropDeletedDesign clears a deleted theme or layout and keeps one whose existence cannot be read.
+func (suite *InboundClientServiceTestSuite) TestDropDeletedDesign() {
+	tm := thememock.NewThemeMgtServiceInterfaceMock(suite.T())
+	tm.EXPECT().IsThemeExist(mock.Anything, "theme-ok").Return(true, nil).Once()
+	tm.EXPECT().IsThemeExist(mock.Anything, "theme-gone").Return(false, nil).Once()
+	tm.EXPECT().IsThemeExist(mock.Anything, "theme-err").Return(false, &tidcommon.InternalServerError).Once()
+	lm := layoutmock.NewLayoutMgtServiceInterfaceMock(suite.T())
+	lm.EXPECT().IsLayoutExist(mock.Anything, "layout-gone").Return(false, nil).Once()
+	lm.EXPECT().IsLayoutExist(mock.Anything, "layout-ok").Return(true, nil).Once()
+	lm.EXPECT().IsLayoutExist(mock.Anything, "layout-err").Return(false, &tidcommon.InternalServerError).Once()
+	svc := &inboundClientService{themeMgt: tm, layoutMgt: lm, logger: log.GetLogger()}
+	ctx := context.Background()
+
+	themeID, layoutID := svc.DropDeletedDesign(ctx, "theme-ok", "layout-gone")
+	suite.Equal("theme-ok", themeID)
+	suite.Empty(layoutID)
+
+	themeID, layoutID = svc.DropDeletedDesign(ctx, "theme-gone", "layout-ok")
+	suite.Empty(themeID)
+	suite.Equal("layout-ok", layoutID)
+
+	themeID, layoutID = svc.DropDeletedDesign(ctx, "theme-err", "layout-err")
+	suite.Equal("theme-err", themeID)
+	suite.Equal("layout-err", layoutID)
 }
 
 func (suite *InboundClientServiceTestSuite) TestValidateAllowedUserTypes_NoOpWhenEmpty() {
