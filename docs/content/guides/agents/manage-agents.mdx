@@ -310,7 +310,7 @@ Give an agent an end date, its `validUntil`, to stop it authenticating and obtai
 
 ## Suspend or unlock an agent
 
-An agent locks automatically after repeated failed sign-in attempts, but its client secret never locks. To stop an agent while you investigate, suspend it. Suspending revokes the agent's tokens, including user tokens issued through its OAuth client, and ends its sessions.
+An agent locks automatically after repeated failed sign-in attempts, but its client secret never locks. To stop an agent while you investigate, suspend it. Suspending revokes the agent's tokens, including user tokens issued through its OAuth client, and ends its own sessions. An agent that signed users in is also taken out of their sessions. They continue for the users' other applications, and a session it was the only application in ends. An owner who suspends their own agent revokes the tokens issued through its client, but its sessions continue, with the agent still in them.
 
 - **Console:** open the agent, click **Actions** in its header, and select **Suspend**, **Unsuspend**, or **Unlock**. The menu offers only the operations that apply to the agent's **Status**.
 - **API:** `GET /agents/<AGENT_ID>` returns the agent's `status`. Suspend, unsuspend, and unlock run as administration flows; there is no direct endpoint.

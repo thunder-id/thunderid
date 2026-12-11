@@ -106,11 +106,12 @@ type Service interface {
 	// subject holds no sessions.
 	TerminateBySubject(ctx context.Context, subjectID string) error
 
-	// DetachApplication detaches an application from every session it participates in: for each
-	// organization unit it signed in under, it revokes that participation's token family and drops its
-	// row, deleting the session itself only when the application was its last participant. It is
-	// idempotent, returning nil when the application participates in none.
-	DetachApplication(ctx context.Context, appID string) error
+	// DetachApplication detaches an application from every session it participates in, on its removal or its
+	// suspension, which the reason names: for each organization unit it signed in under, it revokes that
+	// participation's token family and drops its row, deleting the session itself only when the application was its
+	// last participant. A suspended application keeps its registration, so it is also asked to sign each subject out.
+	// It is idempotent, returning nil when the application participates in none.
+	DetachApplication(ctx context.Context, appID string, reason TerminationReason) error
 
 	// RemoveParticipant removes the application's participant that holds the token family, once the family is
 	// revoked, so no session lists a grant the application ended. A direct session it leaves with no participant ends;
@@ -880,12 +881,13 @@ func (s *service) terminateSessions(ctx context.Context, sessions []Session, ouI
 // DetachApplication detaches an application from every session it participates in. Narrower than
 // Terminate: only this application's participation goes, and the session is deleted once nothing is left
 // to participate. Each session is detached in a transaction of its own, so a sign-in to it waits for that session
-// alone. It is locked against every other writer, and read, before the application's participant is deleted, so a
-// sign-in rejoining it waits for the detachment rather than deadlocking with the session's delete, and a session it
-// ends is the one it read. The token family of each participant removed is revoked in the same transaction, and a
-// participant a concurrent change removed first is left to it. A session that ends is announced like any other
-// termination. One that expiry had already ended is neither audited nor announced.
-func (s *service) DetachApplication(ctx context.Context, appID string) error {
+// alone. It is locked against every other writer, and read, before the application's participants are deleted, so a
+// sign-in rejoining it waits for the detachment rather than deadlocking with the session's delete, a session it
+// ends is the one it read, and a row the application recorded in it since the list goes too. The token family of each
+// participant removed is revoked in the same transaction, and a participant a concurrent change removed first is left
+// to it. A session that ends is announced like any other termination, and a suspended application is told about each
+// session it left. One that expiry had already ended is neither audited nor announced.
+func (s *service) DetachApplication(ctx context.Context, appID string, reason TerminationReason) error {
 	if appID == "" {
 		return nil
 	}
@@ -898,42 +900,58 @@ func (s *service) DetachApplication(ctx context.Context, appID string) error {
 	if len(participations) == 0 {
 		return nil
 	}
+	// One transaction per session, whichever organization units the application signed in to it under.
+	detached := make(map[string]bool, len(participations))
 	for _, participation := range participations {
-		if err := s.detachParticipation(ctx, participation, now); err != nil {
+		if detached[participation.SessionID] {
+			continue
+		}
+		detached[participation.SessionID] = true
+		if err := s.detachFromSession(ctx, participation.SessionID, appID, reason, now); err != nil {
 			return fmt.Errorf("failed to remove session for the application: %w", err)
 		}
 	}
 
-	if s.logger.IsDebugEnabled() {
-		sessionIDs := make(map[string]struct{}, len(participations))
-		for _, participation := range participations {
-			sessionIDs[participation.SessionID] = struct{}{}
-		}
-		s.logger.Debug(ctx, "Detached application from SSO sessions", log.Int("sessionCount", len(sessionIDs)))
-	}
+	s.logger.Debug(ctx, "Detached application from SSO sessions", log.Int("sessionCount", len(detached)))
 	return nil
 }
 
-// detachParticipation takes one participation of an application out of its session in a transaction of its own, and
+// detachFromSession takes every participant of the application out of one session in a transaction of its own, and
 // after commit audits and announces what that changed, unless expiry had already ended the session at now.
-func (s *service) detachParticipation(ctx context.Context, participation Participant, now time.Time) error {
-	r, err := s.removeFromSession(ctx, participation.SessionID, TerminationReasonApplicationRemoved,
+func (s *service) detachFromSession(ctx context.Context, sessionID, appID string, reason TerminationReason,
+	now time.Time) error {
+	r, err := s.removeFromSession(ctx, sessionID, reason,
 		func(txCtx context.Context, sess Session) ([]Participant, bool, error) {
-			removed, delErr := s.store.DeleteParticipant(txCtx, sess.SessionID, participation.AppID,
-				participation.OUID)
-			if delErr != nil || len(removed) == 0 {
-				return nil, false, delErr
+			// Read under the lock a sign-in takes to join, so no row of the application is left behind.
+			participants, listErr := s.store.ListBySessionID(txCtx, sess.SessionID)
+			if listErr != nil {
+				return nil, false, listErr
+			}
+			var removed []Participant
+			others := 0
+			for _, p := range participants {
+				if p.AppID != appID {
+					others++
+					continue
+				}
+				rows, delErr := s.store.DeleteParticipant(txCtx, sess.SessionID, appID, p.OUID)
+				if delErr != nil {
+					return nil, false, delErr
+				}
+				removed = append(removed, rows...)
+			}
+			if len(removed) == 0 {
+				return nil, false, nil
 			}
 			if revErr := s.revokeFamilies(txCtx, removed); revErr != nil {
 				return nil, false, revErr
 			}
-			remaining, listErr := s.store.ListBySessionID(txCtx, sess.SessionID)
-			return removed, len(remaining) == 0, listErr
+			return removed, others == 0, nil
 		})
 	if err != nil {
 		return err
 	}
-	s.announceRemoval(ctx, r, TerminationReasonApplicationRemoved, audit.Actor{}, true, now)
+	s.announceRemoval(ctx, r, reason, audit.Actor{}, true, now)
 	return nil
 }
 
@@ -1016,14 +1034,20 @@ func (s *service) removeFromSession(ctx context.Context, sessionID string, reaso
 	return r, nil
 }
 
-// announceRemoval audits the participants a removal took out, and announces the session's end when it ended, unless
-// expiry had already ended the session at now, judged on the row it locked.
+// announceRemoval audits the participants a removal took out, tells a suspended application it left the session, and
+// announces the session's end when it ended, unless expiry had already ended the session at now, judged on the row it
+// locked.
 func (s *service) announceRemoval(ctx context.Context, r sessionRemoval, reason TerminationReason,
 	actor audit.Actor, bulk bool, now time.Time) {
 	if r.sess == nil || endedByExpiry(*r.sess, s.timeouts.current(ctx), now) {
 		return
 	}
 	s.auditRemoval(ctx, r.removed, reason, actor)
+	// A removed application has no registration left to deliver to, so only a suspended one is told.
+	if reason == TerminationReasonApplicationSuspended && len(r.removed) > 0 {
+		s.terminationTopic.Notify(ctx, TerminatedSession{SessionID: r.sess.SessionID, SubjectID: r.sess.SubjectID,
+			Participants: r.removed, Reason: reason, Bulk: bulk})
+	}
 	if r.ended != nil {
 		r.ended.Bulk = bulk
 		s.announceTermination(ctx, *r.ended, actor)

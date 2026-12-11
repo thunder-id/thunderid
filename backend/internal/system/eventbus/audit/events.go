@@ -255,8 +255,8 @@ const (
 	EventSessionTerminate = "session.terminate"
 	// EventSessionParticipantRemove names a participant taken off a session that continues, or that ends without it.
 	EventSessionParticipantRemove = "session.participant.remove"
-	// EventSessionParticipantNotify names how an application that took part in a session was told the session
-	// ended.
+	// EventSessionParticipantNotify names how an application was told a session ended for it, including a suspended
+	// application's session that continues for the others.
 	EventSessionParticipantNotify = "session.participant.notify"
 )
 
@@ -381,7 +381,7 @@ const (
 	DetailParticipantOU = "participant_ou"
 	// DetailCredentials is what ending a session did to a participant's grants: revoked or none_held.
 	DetailCredentials = "credentials" //nolint:gosec // a detail key, not a credential
-	// DetailNotification is how a participant was told its session ended: delivered, failed or not_supported.
+	// DetailNotification is how a participant was told a session ended for it: delivered, failed or not_supported.
 	DetailNotification = "notification"
 	// DetailChannel is how a participant was asked to sign the subject out, such as backchannel_logout.
 	DetailChannel = "channel"
