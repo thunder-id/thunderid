@@ -64,7 +64,7 @@ func (s *notificationSenderService) SendMessage(ctx context.Context, channel com
 	if err := messageClient.Send(ctx, channel, data); err != nil {
 		s.logger.Error(ctx, "Failed to send message",
 			log.String("channel", string(channel)), log.Error(err))
-		return &tidcommon.InternalServerError
+		return &ErrorMessageDeliveryFailed
 	}
 
 	return nil
@@ -96,7 +96,7 @@ func (s *notificationSenderService) SendEmail(ctx context.Context, senderID stri
 
 	if err := emailClient.Send(ctx, data); err != nil {
 		s.logger.Error(ctx, "Failed to send email", log.Error(err))
-		return &ErrorEmailDeliveryFailed
+		return &ErrorMessageDeliveryFailed
 	}
 
 	return nil

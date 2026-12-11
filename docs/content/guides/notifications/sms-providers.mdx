@@ -15,6 +15,8 @@ Three messaging providers are supported:
 - **Vonage**: requires an API Key, API Secret, and Sender ID
 - **Custom**: connects to any SMS gateway via an HTTP webhook
 
+<ProductName /> waits up to 5 seconds for the provider to answer each SMS. If the provider answers with an error status or does not answer in time, the send fails.
+
 ## Prerequisites
 
 - A <ProductName /> instance running and accessible

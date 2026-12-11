@@ -15,6 +15,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	entitytypemodel "github.com/thunder-id/thunderid/internal/entitytype/model"
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/notification"
 	notifcm "github.com/thunder-id/thunderid/internal/notification/common"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
 	"github.com/thunder-id/thunderid/tests/mocks/authnprovider/managermock"
@@ -376,123 +377,62 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_NilSMSSenderService_Retu
 	suite.EqualError(err, "notification sender service is not configured")
 }
 
-func (suite *SMSExecutorTestSuite) TestExecute_SendMode_UserOnboarding_ClientError_ReturnsExecFailure() {
-	ctx := &providers.NodeContext{
-		ExecutionID:  "test-flow-id",
-		FlowType:     providers.FlowTypeUserOnboarding,
-		ExecutorMode: ExecutorModeSend,
-		UserInputs: map[string]string{
-			common.AttributeMobileNumber: "+94714627887",
-		},
-		RuntimeData: make(map[string]string),
-		NodeProperties: map[string]interface{}{
-			propertyKeyNotificationSenderID: "sender-uuid-001",
-			propertyKeySMSTemplate:          smsSelfRegistrationProperty,
-		},
+// A send failure fails the node in every flow type and records no send: a client error as an
+// unconfigured provider, a delivery failure as a failed send. Any other error fails the request.
+func (suite *SMSExecutorTestSuite) TestExecute_SendMode_SendFailure() {
+	type sendFailure struct {
+		flowType providers.FlowType
+		senderID string
+		sendErr  *tidcommon.ServiceError
+		wantCode string
 	}
-
-	suite.mockBaseExecutor.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
-		{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone, Required: true},
-	}).Maybe()
-	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeSMS,
-		smsSelfRegistrationHandle, mock.Anything).
-		Return(&notificationtemplate.ResolvedContent{Body: testRenderedSMSBody}, nil)
-	clientErr := &tidcommon.ServiceError{
-		Type:  tidcommon.ClientErrorType,
-		Code:  "MNS-1001",
-		Error: tidcommon.I18nMessage{Key: "error.test.sender_not_found", DefaultValue: "Sender not found"},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.test.the_requested_notification_sender_could_not_be_fou",
-			DefaultValue: "The requested notification sender could not be found",
-		},
+	clientErr := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "MNS-1001"}
+	flowTypes := []providers.FlowType{providers.FlowTypeAuthentication, providers.FlowTypeRegistration,
+		providers.FlowTypeRecovery, providers.FlowTypeUserOnboarding, providers.FlowTypeSelf,
+		providers.FlowTypeAdminInitiated}
+	tests := make([]sendFailure, 0, 2+2*len(flowTypes))
+	tests = append(tests,
+		sendFailure{providers.FlowTypeSelf, "{{SENDER_ID}}", clientErr, ErrSMSProviderNotConfigured.Code},
+		sendFailure{providers.FlowTypeRegistration, "sender-uuid-001",
+			&tidcommon.ServiceError{Type: tidcommon.ServerErrorType, Code: "MNS-5000"}, ""})
+	for _, flowType := range flowTypes {
+		tests = append(tests,
+			sendFailure{flowType, "unknown-sender", clientErr, ErrSMSProviderNotConfigured.Code},
+			sendFailure{flowType, "sender-uuid-001", &notification.ErrorMessageDeliveryFailed, errSMSSendFailed.Code})
 	}
-	suite.mockSMSSenderSvc.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(clientErr)
+	for _, test := range tests {
+		suite.Run(string(test.flowType)+" "+test.senderID+" "+test.sendErr.Code, func() {
+			suite.SetupTest()
+			suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeSMS,
+				smsSelfRegistrationHandle, mock.Anything).
+				Return(&notificationtemplate.ResolvedContent{Body: testRenderedSMSBody}, nil).Once()
+			suite.mockSMSSenderSvc.On("SendMessage", mock.Anything, notifcm.ChannelTypeSMS, test.senderID,
+				mock.Anything).Return(test.sendErr).Once()
+			ctx := &providers.NodeContext{
+				FlowType:     test.flowType,
+				ExecutorMode: ExecutorModeSend,
+				RuntimeData: map[string]string{common.RuntimeKeyRecipientType: entitytypemodel.TypeMobile,
+					common.RuntimeKeyExpectedRecipient: testPinnedMobile},
+				NodeProperties: map[string]interface{}{
+					propertyKeyNotificationSenderID: test.senderID,
+					propertyKeySMSTemplate:          smsSelfRegistrationProperty,
+				},
+			}
 
-	resp, err := suite.executor.Execute(ctx)
+			resp, err := suite.executor.Execute(ctx)
 
-	suite.NoError(err)
-	suite.Equal(providers.ExecFailure, resp.Status)
-	suite.Equal(ErrSMSProviderNotConfigured.Error.DefaultValue, resp.Error.Error.DefaultValue)
-	suite.Nil(resp.SharedRuntimeData, "a failed send must record no send")
-}
-
-func (suite *SMSExecutorTestSuite) TestExecute_SendMode_UserOnboarding_ServerError_ReturnsError() {
-	ctx := &providers.NodeContext{
-		ExecutionID:  "test-flow-id",
-		FlowType:     providers.FlowTypeUserOnboarding,
-		ExecutorMode: ExecutorModeSend,
-		UserInputs: map[string]string{
-			common.AttributeMobileNumber: "+94714627887",
-		},
-		RuntimeData: make(map[string]string),
-		NodeProperties: map[string]interface{}{
-			propertyKeyNotificationSenderID: "sender-uuid-001",
-			propertyKeySMSTemplate:          smsSelfRegistrationProperty,
-		},
+			if test.wantCode == "" {
+				suite.ErrorContains(err, "SMS send failed")
+				suite.Nil(resp)
+				return
+			}
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(test.wantCode, resp.Error.Code)
+			suite.NotEqual(dataValueTrue, resp.AdditionalData[common.DataSMSSent])
+			suite.Nil(resp.SharedRuntimeData, "a failed send must record no send")
+		})
 	}
-
-	suite.mockBaseExecutor.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
-		{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone, Required: true},
-	}).Maybe()
-	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeSMS,
-		smsSelfRegistrationHandle, mock.Anything).
-		Return(&notificationtemplate.ResolvedContent{Body: testRenderedSMSBody}, nil)
-	serverErr := &tidcommon.ServiceError{
-		Type: tidcommon.ServerErrorType,
-		Code: "MNS-5000",
-		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.test.internal_server_error", DefaultValue: "internal server error",
-		},
-	}
-	suite.mockSMSSenderSvc.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(serverErr)
-
-	resp, err := suite.executor.Execute(ctx)
-
-	suite.Error(err)
-	suite.Nil(resp)
-	suite.Contains(err.Error(), "SMS send failed")
-}
-
-func (suite *SMSExecutorTestSuite) TestExecute_SendMode_OtherFlow_NotificationError_ReturnsError() {
-	ctx := &providers.NodeContext{
-		ExecutionID:  "test-flow-id",
-		FlowType:     providers.FlowTypeRegistration,
-		ExecutorMode: ExecutorModeSend,
-		UserInputs: map[string]string{
-			common.AttributeMobileNumber: "+94714627887",
-		},
-		RuntimeData: make(map[string]string),
-		NodeProperties: map[string]interface{}{
-			propertyKeyNotificationSenderID: "sender-uuid-001",
-			propertyKeySMSTemplate:          smsSelfRegistrationProperty,
-		},
-	}
-
-	suite.mockBaseExecutor.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
-		{Identifier: common.AttributeMobileNumber, Type: providers.InputTypePhone, Required: true},
-	}).Maybe()
-	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeSMS,
-		smsSelfRegistrationHandle, mock.Anything).
-		Return(&notificationtemplate.ResolvedContent{Body: testRenderedSMSBody}, nil)
-	clientErr := &tidcommon.ServiceError{
-		Type:  tidcommon.ClientErrorType,
-		Code:  "MNS-1001",
-		Error: tidcommon.I18nMessage{Key: "error.test.sender_not_found", DefaultValue: "Sender not found"},
-		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.test.the_requested_notification_sender_could_not_be_fou",
-			DefaultValue: "The requested notification sender could not be found",
-		},
-	}
-	suite.mockSMSSenderSvc.On("SendMessage", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-		Return(clientErr)
-
-	resp, err := suite.executor.Execute(ctx)
-
-	suite.Error(err)
-	suite.Nil(resp)
-	suite.Contains(err.Error(), "SMS send failed")
 }
 
 func (suite *SMSExecutorTestSuite) TestExecute_NoSMSTemplateProperty_ReturnsFlowError() {
@@ -744,47 +684,6 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_RecipientSetByAnEarlierN
 			suite.Equal(dataValueTrue, resp.AdditionalData[common.DataSMSSent])
 			suite.Equal(map[string]string{common.RuntimeKeyDeliveredRecipients: deliveredTo(suite.T(), test.want)},
 				resp.SharedRuntimeData, "the send must record where it went")
-		})
-	}
-}
-
-// In a self or administrator-initiated flow, an unresolved or unknown sender fails the node as an
-// unconfigured provider, and records no send.
-func (suite *SMSExecutorTestSuite) TestExecute_SendMode_SelfAndAdminInitiatedFlow_ClientError_ReturnsExecFailure() {
-	for _, test := range []struct {
-		flowType providers.FlowType
-		senderID string
-	}{
-		{providers.FlowTypeSelf, "{{SENDER_ID}}"},
-		{providers.FlowTypeSelf, "unknown-sender"},
-		{providers.FlowTypeAdminInitiated, "unknown-sender"},
-	} {
-		senderID := test.senderID
-		suite.Run(string(test.flowType)+" "+senderID, func() {
-			suite.SetupTest()
-			suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeSMS,
-				smsSelfRegistrationHandle, mock.Anything).
-				Return(&notificationtemplate.ResolvedContent{Body: testRenderedSMSBody}, nil).Once()
-			suite.mockSMSSenderSvc.On("SendMessage", mock.Anything, notifcm.ChannelTypeSMS, senderID, mock.Anything).
-				Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "MNS-1001"}).Once()
-			ctx := &providers.NodeContext{
-				FlowType:     test.flowType,
-				ExecutorMode: ExecutorModeSend,
-				RuntimeData: map[string]string{common.RuntimeKeyRecipientType: entitytypemodel.TypeMobile,
-					common.RuntimeKeyExpectedRecipient: testPinnedMobile},
-				NodeProperties: map[string]interface{}{
-					propertyKeyNotificationSenderID: senderID,
-					propertyKeySMSTemplate:          smsSelfRegistrationProperty,
-				},
-			}
-
-			resp, err := suite.executor.Execute(ctx)
-
-			suite.Require().NoError(err)
-			suite.Equal(providers.ExecFailure, resp.Status)
-			suite.Equal(ErrSMSProviderNotConfigured.Code, resp.Error.Code)
-			suite.NotEqual(dataValueTrue, resp.AdditionalData[common.DataSMSSent])
-			suite.Nil(resp.SharedRuntimeData, "a failed send must record no send")
 		})
 	}
 }

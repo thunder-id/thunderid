@@ -256,17 +256,17 @@ var (
 
 // Server errors for notification sender operations.
 var (
-	// ErrorEmailDeliveryFailed is the error returned when the email provider cannot deliver an email.
-	ErrorEmailDeliveryFailed = tidcommon.ServiceError{
+	// ErrorMessageDeliveryFailed is the error returned when the provider cannot deliver an email or SMS.
+	ErrorMessageDeliveryFailed = tidcommon.ServiceError{
 		Type: tidcommon.ServerErrorType,
 		Code: "MNS-5001",
 		Error: tidcommon.I18nMessage{
-			Key:          "error.notificationservice.email_delivery_failed",
-			DefaultValue: "Email delivery failed",
+			Key:          "error.notificationservice.message_delivery_failed",
+			DefaultValue: "Message delivery failed",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key:          "error.notificationservice.email_delivery_failed_description",
-			DefaultValue: "The email provider could not deliver the email",
+			Key:          "error.notificationservice.message_delivery_failed_description",
+			DefaultValue: "The provider could not deliver the message",
 		},
 	}
 )

@@ -149,7 +149,7 @@ func (suite *NotificationSenderServiceTestSuite) TestSendMessage_ClientSendError
 	err := suite.service.SendMessage(context.Background(), common.ChannelTypeSMS, "sender-001",
 		common.MessageData{Recipient: "+94714627887", Body: "Test message"})
 	suite.NotNil(err)
-	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+	suite.Equal(ErrorMessageDeliveryFailed.Code, err.Code)
 }
 
 func (suite *NotificationSenderServiceTestSuite) getValidEmailSender() *common.NotificationSenderDTO {
@@ -226,5 +226,5 @@ func (suite *NotificationSenderServiceTestSuite) TestSendEmail_ClientSendError()
 
 	err := suite.service.SendEmail(context.Background(), "email-sender-001", suite.emailData())
 	suite.NotNil(err)
-	suite.Equal(ErrorEmailDeliveryFailed.Code, err.Code)
+	suite.Equal(ErrorMessageDeliveryFailed.Code, err.Code)
 }

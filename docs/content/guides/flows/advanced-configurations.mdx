@@ -2164,9 +2164,11 @@ The number is read from the attribute named by the node's phone-type input, `mob
 **Failure conditions:**
 - Phone number not found in context or user store
 - `senderId` not configured in node properties
-- In a User Onboarding or Self flow, `senderId` not the ID of an SMS sender, such as the unreplaced `{{SENDER_ID}}` placeholder (`FET-1042`, SMS notification provider is not configured)
+- `senderId` not the ID of an SMS sender, such as the unreplaced `{{SENDER_ID}}` placeholder (`FET-1042`, SMS notification provider is not configured)
 - Phone number invalid or undeliverable format
-- SMS service error
+- The SMS provider refuses the request, returns an error, or does not answer within 5 seconds
+
+Each failure above except a missing `senderId` takes the flow to the `onFailure` node when one is set, such as the prompt that collects the mobile number, so the user can try again. Without `onFailure`, the flow ends with that error. A missing `senderId`, or a template that cannot be rendered, fails the request with a server error instead.
 
 </details>
 
