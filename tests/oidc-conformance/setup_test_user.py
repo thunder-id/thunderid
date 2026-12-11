@@ -23,13 +23,6 @@ from common import verify_for
 
 CONSOLE_CLIENT_ID = "CONSOLE"
 
-# The bootstrap registers the system resource server with this literal identifier, regardless of
-# the hostname the server is configured on (see bootstrap/01-default-resources.yaml). A token
-# request must echo it exactly: there is no default resource server, so omitting `resource`
-# fails with invalid_target, and deriving it from the base URL fails the same way whenever the
-# conformance run uses a non-default hostname.
-SYSTEM_RESOURCE_IDENTIFIER = "https://localhost:8090/mcp"
-
 
 def pkce_pair():
     verifier = secrets.token_hex(32)[:43]
@@ -40,6 +33,11 @@ def pkce_pair():
 
 def get_admin_token(http, base_url, username, password):
     """Run the console login flow end to end and return an admin access token."""
+    # The bootstrap registers the system resource server as <public URL>/mcp (see
+    # bootstrap/01-default-resources.yaml), and configure_server.py sets the public URL to the base
+    # URL. A token request must echo it exactly: there is no default resource server, so omitting
+    # `resource` fails with invalid_target.
+    system_resource_identifier = f"{base_url.rstrip('/')}/mcp"
     verifier, challenge = pkce_pair()
     redirect_uri = f"{base_url}/console"
 
@@ -49,7 +47,7 @@ def get_admin_token(http, base_url, username, password):
             "client_id": CONSOLE_CLIENT_ID,
             "redirect_uri": redirect_uri,
             "scope": "system",
-            "resource": SYSTEM_RESOURCE_IDENTIFIER,
+            "resource": system_resource_identifier,
             "response_type": "code",
             "code_challenge": challenge,
             "code_challenge_method": "S256",
@@ -103,7 +101,7 @@ def get_admin_token(http, base_url, username, password):
             "code": code,
             "redirect_uri": redirect_uri,
             "client_id": CONSOLE_CLIENT_ID,
-            "resource": SYSTEM_RESOURCE_IDENTIFIER,
+            "resource": system_resource_identifier,
             "code_verifier": verifier,
         },
         headers={"Content-Type": "application/x-www-form-urlencoded"},

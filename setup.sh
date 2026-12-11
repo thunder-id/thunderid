@@ -547,6 +547,29 @@ else
 fi
 
 # ============================================================================
+# Bind the Console to the System Resource Server
+# ============================================================================
+#
+# The bootstrap registers the System resource server as <public URL>/mcp, and the console's
+# tokens must name it. The console marks the line setup owns, so set that line to this
+# deployment's identifier on every run, whatever it holds. A commented example and any
+# unmarked line are kept, so remove the marker to keep a value set by hand.
+# It runs only after the bootstrap succeeds, so a failed run leaves the console as it was.
+
+CONSOLE_CONFIG_FILE="./apps/console/config.js"
+SYSTEM_RESOURCE_IDENTIFIER="${PUBLIC_URL}/mcp"
+SYSTEM_RESOURCE_IDENTIFIER_MARKER="// Set by setup to <public URL>/mcp"
+
+if [ -f "$CONSOLE_CONFIG_FILE" ]; then
+    JS_SYSTEM_RESOURCE_IDENTIFIER=$(printf '%s' "$SYSTEM_RESOURCE_IDENTIFIER" | sed "s/[\\\\']/\\\\&/g")
+    ESCAPED_SYSTEM_RESOURCE_IDENTIFIER=$(printf '%s' "$JS_SYSTEM_RESOURCE_IDENTIFIER" | sed 's/[\\&#]/\\&/g')
+    sed -E -i.bak \
+        "s#^([[:space:]]*)resource_identifier: '([^'\\\\]|\\\\.)*'(,[[:space:]]*${SYSTEM_RESOURCE_IDENTIFIER_MARKER})#\1resource_identifier: '${ESCAPED_SYSTEM_RESOURCE_IDENTIFIER}'\3#" \
+        "$CONSOLE_CONFIG_FILE"
+    rm -f "$CONSOLE_CONFIG_FILE.bak"
+fi
+
+# ============================================================================
 # Setup Completed
 # ============================================================================
 

@@ -18,12 +18,6 @@ const E2E_ADMIN_NATIVE_FLOW_SECRET = "e2e-admin-native-app-secret";
 export const E2E_ADMIN_CLIENT_ID = "E2E_ADMIN";
 export const E2E_ADMIN_CLIENT_SECRET = "e2e-admin-client-secret";
 
-// Resource server the admin token is bound to (RFC 8707). It must match the resource_server_identifier
-// the flow evaluates permissions against, and it is required: without a resource the exchange resolves
-// no target resource server and drops every permission scope, leaving a token that authenticates but
-// authorizes nothing.
-const E2E_ADMIN_RESOURCE = "https://localhost:8090/mcp";
-
 /**
  * Obtain a short-lived admin access token.
  *
@@ -37,13 +31,15 @@ export async function getAdminToken(request: APIRequestContext): Promise<string>
   const serverUrl = process.env.SERVER_URL || "https://localhost:8090";
   const adminUsername = process.env.ADMIN_USERNAME || "admin";
   const adminPassword = process.env.ADMIN_PASSWORD || "admin";
+  // System resource server (RFC 8707). Without it the exchange drops every permission scope.
+  const adminResource = `${serverUrl}/mcp`;
 
   // resource_server_identifier scopes the permission evaluation to the System resource server
   // (identifier from backend/cmd/server/bootstrap/01-default-resources.yaml). Direct /flow/execute
   // calls do not pass through the OAuth layer, so the target resource server must be declared here.
   const assertion = await signInThroughNativeApp(request, adminUsername, adminPassword, {
     requested_permissions: "system",
-    resource_server_identifier: "https://localhost:8090/mcp",
+    resource_server_identifier: adminResource,
   });
 
   const tokenResponse = await request.post(`${serverUrl}/oauth2/token`, {
@@ -51,7 +47,7 @@ export async function getAdminToken(request: APIRequestContext): Promise<string>
       grant_type: "urn:ietf:params:oauth:grant-type:token-exchange",
       subject_token: assertion,
       subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
-      resource: E2E_ADMIN_RESOURCE,
+      resource: adminResource,
     },
     headers: {
       Authorization: `Basic ${Buffer.from(`${E2E_ADMIN_CLIENT_ID}:${E2E_ADMIN_CLIENT_SECRET}`).toString("base64")}`,

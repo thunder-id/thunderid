@@ -37,13 +37,13 @@ func GetFlowSecret(appID string) string {
 // runner passes in SERVER_PORT.
 var TestServerURL = "https://localhost:" + ServerPort()
 
-const (
-	// SystemResourceIdentifier is the identifier of the bootstrapped System resource server
-	// (backend/cmd/server/bootstrap/01-default-resources.yaml). The CONSOLE app binds its tokens
-	// to this resource server via the RFC 8707 resource parameter, mirroring the console runtime
-	// config (frontend/apps/console/public/config.js).
-	SystemResourceIdentifier = "https://localhost:8090/mcp"
+// SystemResourceIdentifier is the identifier of the bootstrapped System resource server
+// (backend/cmd/server/bootstrap/01-default-resources.yaml), which the bootstrap derives from the
+// server's public URL. The CONSOLE app binds its tokens to this resource server via the RFC 8707
+// resource parameter, mirroring the console runtime config (frontend/apps/console/public/config.js).
+var SystemResourceIdentifier = TestServerURL + "/mcp"
 
+const (
 	// FlowSecretHeaderName is the header used to present a Flow Secret to /flow/execute.
 	FlowSecretHeaderName = "Flow-Secret"
 )
