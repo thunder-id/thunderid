@@ -51,6 +51,9 @@ export const TestTags = {
   /** Session listing and revocation tests */
   SESSIONS: "@sessions",
 
+  /** Connection management tests */
+  CONNECTIONS: "@connections",
+
   /** Wayfinder sample setup related tests */
   WAYFINDER: "@wayfinder",
 } as const;

@@ -29,6 +29,10 @@ export type ApiConnectionDetail = ApiConnection & {
   url?: string;
   httpMethod?: string;
   contentType?: string;
+  headers?: { name: string; value: string }[];
+  fromAddress?: string;
+  fromName?: string;
+  authentication?: { type: string; properties?: Record<string, string> };
 };
 
 export class ConnectionsApi {

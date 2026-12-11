@@ -52,6 +52,8 @@ func (p *clientFactory) GetClient(ctx context.Context, sender common.Notificatio
 		switch sender.Provider {
 		case common.NotificationProviderTypeSMTP:
 			_client, err = newSMTPEmailClient(ctx, sender, p.clients)
+		case common.NotificationProviderTypeCustom:
+			_client, err = newEmailHTTPClient(ctx, sender, p.clients)
 		default:
 			return nil, &ErrorInvalidProvider
 		}

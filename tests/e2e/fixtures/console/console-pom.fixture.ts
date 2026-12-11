@@ -16,6 +16,7 @@ import { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 import { UsersPage } from "../../pages/user-management";
 import { RolesPage } from "../../pages/roles";
 import { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+import { EmailHttpProviderPage } from "../../pages/connections";
 
 const baseUrl = process.env.BASE_URL || "";
 
@@ -26,6 +27,7 @@ type POMFixtures = {
   rolesPage: RolesPage;
   agentOnboardingPage: AgentOnboardingPage;
   agentDetailsPage: AgentDetailsPage;
+  emailHttpProviderPage: EmailHttpProviderPage;
 };
 
 export const test = base.extend<POMFixtures>({
@@ -58,6 +60,11 @@ export const test = base.extend<POMFixtures>({
   agentDetailsPage: async ({ authenticatedPage }, use) => {
     await use(new AgentDetailsPage(authenticatedPage, baseUrl));
   },
+
+  // HTTP email provider wizard and details page require auth, uses authenticatedPage fixture
+  emailHttpProviderPage: async ({ authenticatedPage }, use) => {
+    await use(new EmailHttpProviderPage(authenticatedPage, baseUrl));
+  },
 });
 
 export { expect } from "@playwright/test";
@@ -65,3 +72,4 @@ export { ConsoleSigninPage, TotpSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
 export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
+export { EmailHttpProviderPage } from "../../pages/connections";

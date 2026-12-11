@@ -49,8 +49,9 @@ func ValidateNotificationSender(sender common.NotificationSenderDTO) error {
 	return nil
 }
 
-// invalidPropertiesError wraps a property validation failure in the client-facing error.
-func invalidPropertiesError(err error) *tidcommon.ServiceError {
+// NewInvalidPropertiesError wraps a property validation failure in the client-facing error, whose
+// description names the rule the properties break.
+func NewInvalidPropertiesError(err error) *tidcommon.ServiceError {
 	svcErr := ErrorInvalidRequestFormat
 	svcErr.ErrorDescription = tidcommon.I18nMessage{
 		Key:          "error.notificationservice.sender_property_validation_failed_description",
@@ -71,7 +72,7 @@ func validateMessageNotificationSender(sender common.NotificationSenderDTO) *tid
 	}
 
 	if err := validateMessageNotificationSenderProperties(sender); err != nil {
-		return invalidPropertiesError(err)
+		return NewInvalidPropertiesError(err)
 	}
 
 	return nil
@@ -79,12 +80,13 @@ func validateMessageNotificationSender(sender common.NotificationSenderDTO) *tid
 
 // validateEmailNotificationSender validates an email notification sender.
 func validateEmailNotificationSender(sender common.NotificationSenderDTO) *tidcommon.ServiceError {
-	if sender.Provider != common.NotificationProviderTypeSMTP {
+	if sender.Provider != common.NotificationProviderTypeSMTP &&
+		sender.Provider != common.NotificationProviderTypeCustom {
 		return &ErrorInvalidProvider
 	}
 
 	if err := validateEmailNotificationSenderProperties(sender); err != nil {
-		return invalidPropertiesError(err)
+		return NewInvalidPropertiesError(err)
 	}
 
 	return nil
@@ -110,6 +112,9 @@ func validateEmailNotificationSenderProperties(sender common.NotificationSenderD
 		}
 	}
 
+	if sender.Provider == common.NotificationProviderTypeCustom {
+		return client.ValidateEmailHTTPProperties(sender.Properties)
+	}
 	return client.ValidateSMTPProperties(sender.Properties)
 }
 

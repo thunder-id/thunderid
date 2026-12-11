@@ -213,6 +213,10 @@ func senderMappingServiceError(err error) *tidcommon.ServiceError {
 	if errors.Is(err, errUnsupportedAuthenticationType) {
 		return &ErrorInvalidAuthenticationType
 	}
+	if errors.Is(err, errInvalidEmailHTTPAuthentication) {
+		// The description names the rule the payload breaks, as it does for the provider's other fields.
+		return notification.NewInvalidPropertiesError(err)
+	}
 	if errors.Is(err, errInvalidSMSGatewayAuthentication) {
 		return &notification.ErrorInvalidRequestFormat
 	}

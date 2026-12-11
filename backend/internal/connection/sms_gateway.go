@@ -84,7 +84,7 @@ func smsGatewayToSenderDTOWithMasked(
 		}
 		if req.HTTPHeaders != nil {
 			names := smsGatewayHeaderNames(*req.HTTPHeaders)
-			for name := range smsGatewayAuthenticationHeaderNames(config) {
+			for name := range httpauth.AuthenticationHeaderNames(config) {
 				if names[strings.ToLower(name)] {
 					return nil, fmt.Errorf("%w: HTTP header %q is also used for authentication",
 						errInvalidSMSGatewayAuthentication, name)
@@ -144,20 +144,6 @@ func smsGatewayHeaderNames(value string) map[string]bool {
 			continue
 		}
 		names[strings.ToLower(strings.TrimSpace(name))] = true
-	}
-	return names
-}
-
-func smsGatewayAuthenticationHeaderNames(config outboundauth.Config) map[string]bool {
-	if config.Type == outboundauth.TypeBearer || config.Type == outboundauth.TypeBasic {
-		return map[string]bool{"authorization": true}
-	}
-	if config.Type != outboundauth.TypeAPIKey {
-		return nil
-	}
-	names := make(map[string]bool, len(config.Properties))
-	for name := range config.Properties {
-		names[strings.ToLower(name)] = true
 	}
 	return names
 }
@@ -249,7 +235,7 @@ func mergeSMSGatewayHeaders(incoming, existing, authProps []cmodels.Property) (*
 			return nil, err
 		}
 		names := smsGatewayHeaderNames(incomingHeaders)
-		for name := range smsGatewayAuthenticationHeaderNames(mergedAuth) {
+		for name := range httpauth.AuthenticationHeaderNames(mergedAuth) {
 			if names[name] {
 				return nil, fmt.Errorf("HTTP header %q is also used for authentication", name)
 			}
