@@ -35,6 +35,7 @@ const (
 	adminResetCodeSuspended        = "FET-1114"
 	adminResetCodeNoEmail          = "FET-1037"
 	adminResetCodeNoSender         = "FET-1038"
+	adminResetCodeNotSent          = "FET-1146"
 	adminResetCodeNotDelivered     = "FET-1139"
 	adminResetCodeUnsupportedInput = "USR-1024"
 	adminResetCodeNoAuthn          = "FES-1017"
@@ -534,7 +535,7 @@ func (ts *AdminInitiatedResetTestSuite) TestAUserWithoutAnEmailIsRefused() {
 
 // A link the email could not carry is never handed to the administrator, and the credential keeps working. A
 // removed sender stops the start at the send step with that step's own error, a mail server that rejects the
-// email fails it as a server error, and a best-effort send step that sent nothing stops it at the removal.
+// email stops it there as undelivered, and a best-effort send step that sent nothing stops it at the removal.
 func (ts *AdminInitiatedResetTestSuite) TestAFailedSendKeepsTheCredentialAndHidesTheLink() {
 	removed, err := testutils.CreateSMTPEmailProvider("Admin Reset removed "+ts.suffix, "127.0.0.1", 2525,
 		"noreply@thunderid.test")
@@ -565,8 +566,7 @@ func (ts *AdminInitiatedResetTestSuite) TestAFailedSendKeepsTheCredentialAndHide
 			handle:    func(handle string) string { return ts.copyFlow(handle, "", refused) },
 			withEmail: true,
 			refusal: func(result *common.FlowExecutionResult) {
-				ts.Equal(http.StatusInternalServerError, result.StatusCode,
-					"a rejected email must fail as a server error: %s", result.Body)
+				ts.requireRefused(result, adminResetCodeNotSent, "the send step must fail a rejected email")
 			},
 		},
 		"a best-effort send to a user without an email": {

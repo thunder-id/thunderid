@@ -596,7 +596,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BestEffortCompletesWhe
 		emailUserInviteHandle, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
 	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
-		Return(&tidcommon.InternalServerError)
+		Return(&notification.ErrorEmailDeliveryFailed)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -769,9 +769,10 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ClientErrorsBecomeProv
 	}
 }
 
-func (suite *EmailExecutorTestSuite) TestExecute_SendMode_UnexpectedError() {
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_DeliveryFailureFailsTheStep() {
 	ctx := &providers.NodeContext{
 		ExecutionID:  "test-execution-id",
+		FlowType:     providers.FlowTypeUserOnboarding,
 		ExecutorMode: ExecutorModeSend,
 		NodeInputs: []providers.Input{
 			{Identifier: "email", Type: providers.InputTypeEmail, Required: true},
@@ -808,6 +809,25 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_UnexpectedError() {
 		IsHTML:  true,
 	}
 	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
+		Return(&notification.ErrorEmailDeliveryFailed)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrEmailDeliveryFailed.Code, resp.Error.Code)
+	suite.Equal(dataValueFalse, resp.AdditionalData[common.DataEmailSent])
+	suite.Equal("https://localhost:5190/gate/invite?executionId=test&inviteToken=abc",
+		resp.AdditionalData[common.DataInviteLink], "the onboarding admin gets the link the email could not carry")
+	suite.Nil(resp.SharedRuntimeData, "a failed send must record no send")
+}
+
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_ServerErrorReturnsError() {
+	ctx := bestEffortContext(map[string]interface{}{"emailTemplate": emailUserInviteProperty})
+	suite.mockTemplateRenderer.On("Resolve", mock.Anything, notificationtemplate.ChannelTypeEmail,
+		emailUserInviteHandle, mock.Anything).
+		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
+	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
 		Return(&tidcommon.InternalServerError)
 
 	resp, err := suite.executor.Execute(ctx)

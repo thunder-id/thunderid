@@ -15992,7 +15992,7 @@
             ]
           },
           "message": "Email delivery failed",
-          "next": "invite_link_status"
+          "next": "invite_verify"
         },
         {
           "id": "invite_generate_manual",

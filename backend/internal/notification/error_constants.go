@@ -254,6 +254,23 @@ var (
 	}
 )
 
+// Server errors for notification sender operations.
+var (
+	// ErrorEmailDeliveryFailed is the error returned when the email provider cannot deliver an email.
+	ErrorEmailDeliveryFailed = tidcommon.ServiceError{
+		Type: tidcommon.ServerErrorType,
+		Code: "MNS-5001",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.notificationservice.email_delivery_failed",
+			DefaultValue: "Email delivery failed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.notificationservice.email_delivery_failed_description",
+			DefaultValue: "The email provider could not deliver the email",
+		},
+	}
+)
+
 // errNilEventBus is returned when the notification services are initialized without the event bus the
 // sender management service audits on.
 var errNilEventBus = errors.New("the notification sender management service needs an event bus")
