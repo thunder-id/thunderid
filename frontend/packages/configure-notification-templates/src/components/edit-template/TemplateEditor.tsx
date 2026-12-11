@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {UnsavedChangesBar} from '@thunderid/components';
+import type {TemplateWarning} from '@thunderid/configure-design';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
 import {Box, Button, IconButton, PageTitle, Stack, TextField, Typography} from '@wso2/oxygen-ui';
 import {ArrowLeft, Edit} from '@wso2/oxygen-ui-icons-react';
-import {useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import TemplateContentEditor from './TemplateContentEditor';
@@ -20,6 +21,7 @@ import type {
   TemplateColorScheme,
 } from '../../models/notification-template';
 import type {UpdateTemplateRequest} from '../../models/requests';
+import areTemplateWarningsEqual from '../../utils/areTemplateWarningsEqual';
 
 /**
  * Props for the {@link TemplateEditor} component.
@@ -77,6 +79,12 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
   };
   const [colorScheme, setColorScheme] = useState<TemplateColorScheme>(originalColorScheme);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Computed by the preview (it holds the selected language) and shown on the fields.
+  const [warnings, setWarnings] = useState<TemplateWarning[]>([]);
+  // The preview reports on every recompute; keep the same array when nothing changed so the editor doesn't re-render.
+  const handleWarningsChange = useCallback((next: TemplateWarning[]): void => {
+    setWarnings((current) => (areTemplateWarningsEqual(current, next) ? current : next));
+  }, []);
 
   // Mirror the create wizard: email needs a subject and both channels need a body.
   const contentValid = (!isEmail || subject.trim() !== '') && body.trim() !== '';
@@ -264,6 +272,7 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
             setSaveError(null);
           }}
           onColorSchemeChange={setColorScheme}
+          warnings={warnings}
         />
 
         {/* ── Preview pane ────────────────────────────────────────────── */}
@@ -272,6 +281,7 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
           subject={isEmail ? subject : undefined}
           body={body}
           colorScheme={colorScheme}
+          onWarningsChange={handleWarningsChange}
         />
       </Box>
 

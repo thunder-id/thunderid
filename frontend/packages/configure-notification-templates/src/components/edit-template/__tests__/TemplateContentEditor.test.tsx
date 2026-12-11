@@ -51,8 +51,8 @@ describe('TemplateContentEditor', () => {
       render(<TemplateContentEditor {...baseProps} />);
 
       expect(screen.getByText(t('notificationTemplates:editor.design.colorScheme'))).toBeInTheDocument();
-      expect(screen.getByText(t('notificationTemplates:editor.subject'))).toBeInTheDocument();
-      expect(screen.getByText(t('notificationTemplates:editor.body'))).toBeInTheDocument();
+      expect(screen.getByRole('textbox', {name: t('notificationTemplates:editor.subject')})).toHaveValue('Hello');
+      expect(screen.getByRole('textbox', {name: t('notificationTemplates:editor.body')})).toHaveValue('Body text');
     });
 
     it('calls onColorSchemeChange when the dark scheme is selected', async () => {
@@ -70,8 +70,7 @@ describe('TemplateContentEditor', () => {
       const user = userEvent.setup();
       render(<TemplateContentEditor {...baseProps} subject="" onSubjectChange={onSubjectChange} />);
 
-      // The subject input is the first textbox; the body is the multiline textarea after it.
-      await user.type(screen.getAllByRole('textbox')[0], 'A');
+      await user.type(screen.getByRole('textbox', {name: t('notificationTemplates:editor.subject')}), 'A');
 
       expect(onSubjectChange).toHaveBeenCalledWith('A');
     });
@@ -105,6 +104,71 @@ describe('TemplateContentEditor', () => {
 
       expect(onBodyChange).toHaveBeenCalledWith(expect.stringContaining('{{ctx(otp.code)}}'));
       expect(onSubjectChange).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Field warnings', () => {
+    const subjectInput = (): HTMLElement =>
+      screen.getByRole('textbox', {name: t('notificationTemplates:editor.subject')});
+    const bodyInput = (): HTMLElement => screen.getByRole('textbox', {name: t('notificationTemplates:editor.body')});
+    const subjectFieldText = (): string => subjectInput().closest('.MuiFormControl-root')?.textContent ?? '';
+
+    it('shows a subject warning on the subject field and marks it invalid', () => {
+      render(
+        <TemplateContentEditor
+          {...baseProps}
+          warnings={[
+            {field: 'subject', severity: 'error', code: 'missingTranslation', token: '{{t(otp.email.subject1)}}'},
+          ]}
+        />,
+      );
+
+      expect(subjectFieldText()).toMatch(/No translation for/i);
+      expect(subjectInput()).toHaveAttribute('aria-invalid', 'true');
+    });
+
+    it('shows a body warning above the body and leaves the subject untouched', () => {
+      render(
+        <TemplateContentEditor
+          {...baseProps}
+          warnings={[{field: 'body', severity: 'error', code: 'unsupported', token: '{{meta(x)}}'}]}
+        />,
+      );
+
+      const message = screen.getByText(/is not a supported token/i);
+      expect(message.compareDocumentPosition(bodyInput()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(bodyInput()).toHaveAttribute('aria-invalid', 'true');
+      expect(subjectFieldText()).not.toMatch(/is not a supported token/i);
+      expect(subjectInput()).toHaveAttribute('aria-invalid', 'false');
+    });
+
+    it('shows a token that appears in both fields on each of them', () => {
+      render(
+        <TemplateContentEditor
+          {...baseProps}
+          warnings={[
+            {field: 'subject', severity: 'error', code: 'unsupported', token: '{{meta(x)}}'},
+            {field: 'body', severity: 'error', code: 'unsupported', token: '{{meta(x)}}'},
+          ]}
+        />,
+      );
+
+      expect(screen.getAllByText(/is not a supported token/i)).toHaveLength(2);
+    });
+
+    it('keeps the field out of the error state when it only has warning-severity messages', () => {
+      render(
+        <TemplateContentEditor
+          {...baseProps}
+          warnings={[
+            {field: 'body', severity: 'warning', code: 'designUnresolved', token: '{{design(palette.unknown)}}'},
+          ]}
+        />,
+      );
+
+      expect(bodyInput()).toHaveAttribute('aria-invalid', 'false');
+      const describedBy = bodyInput().getAttribute('aria-describedby') ?? '';
+      expect(document.getElementById(describedBy)).toHaveTextContent(/is not a recognized design token/i);
     });
   });
 });

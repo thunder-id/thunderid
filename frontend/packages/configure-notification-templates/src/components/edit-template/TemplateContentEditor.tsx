@@ -1,12 +1,29 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {Box, Card, CardContent, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@wso2/oxygen-ui';
+import {getTemplateWarningMessage, type TemplateWarning} from '@thunderid/configure-design';
+import {
+  Box,
+  Card,
+  CardContent,
+  FormHelperText,
+  FormLabel,
+  TextField,
+  ToggleButton,
+  ToggleButtonGroup,
+  Typography,
+} from '@wso2/oxygen-ui';
 import {Moon, Sun} from '@wso2/oxygen-ui-icons-react';
 import {useRef, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import TokenCatalog from './TokenCatalog';
 import type {NotificationChannel, TemplateColorScheme} from '../../models/notification-template';
+
+const SUBJECT_ID = 'template-subject';
+const BODY_ID = 'template-body';
+// Links the body input to its warnings, which render outside the TextField (see below).
+const BODY_WARNINGS_ID = 'template-body-warnings';
+const FIELD_LABEL_SX = {display: 'block', mb: 1, typography: 'body2', color: 'text.secondary', fontWeight: 500};
 
 /**
  * Props for the {@link TemplateContentEditor} component.
@@ -21,6 +38,8 @@ export interface TemplateContentEditorProps {
   onSubjectChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   onColorSchemeChange: (value: TemplateColorScheme) => void;
+  /** Token warnings from the preview; each is shown on the field it came from. */
+  warnings?: TemplateWarning[];
   /** Wrap the fields in an outlined card. Defaults to true. */
   card?: boolean;
   /** Shows the content without letting it change. */
@@ -42,11 +61,30 @@ export default function TemplateContentEditor({
   onSubjectChange,
   onBodyChange,
   onColorSchemeChange,
+  warnings = [],
   card = true,
   readOnly = false,
 }: TemplateContentEditorProps): JSX.Element {
   const {t} = useTranslation('notificationTemplates');
   const isEmail = channel === 'email';
+
+  const subjectWarnings = warnings.filter((warning) => warning.field === 'subject');
+  const bodyWarnings = warnings.filter((warning) => warning.field === 'body');
+  const subjectHasError = subjectWarnings.some((warning) => warning.severity === 'error');
+  const bodyHasError = bodyWarnings.some((warning) => warning.severity === 'error');
+  const bodyBorderColor = bodyHasError ? 'error.main' : bodyWarnings.length > 0 ? 'warning.main' : 'divider';
+
+  // One line per warning, colored by its own severity so a warning listed alongside errors stays amber.
+  const renderWarnings = (fieldWarnings: TemplateWarning[]): JSX.Element[] =>
+    fieldWarnings.map((warning) => (
+      <Box
+        component="span"
+        key={`${warning.code}:${warning.token}`}
+        sx={{display: 'block', color: warning.severity === 'error' ? 'error.main' : 'warning.main'}}
+      >
+        {getTemplateWarningMessage(warning, t)}
+      </Box>
+    ));
 
   const [tokensCollapsed, setTokensCollapsed] = useState(false);
   const subjectRef = useRef<HTMLInputElement>(null);
@@ -122,10 +160,11 @@ export default function TemplateContentEditor({
 
       {isEmail && (
         <>
-          <Typography variant="body2" sx={{mb: 1, color: 'text.secondary', fontWeight: 500}}>
+          <FormLabel htmlFor={SUBJECT_ID} sx={FIELD_LABEL_SX}>
             {t('editor.subject', 'Subject')}
-          </Typography>
+          </FormLabel>
           <TextField
+            id={SUBJECT_ID}
             fullWidth
             value={subject}
             onChange={(e) => onSubjectChange(e.target.value)}
@@ -133,27 +172,36 @@ export default function TemplateContentEditor({
               activeField.current = 'subject';
             }}
             inputRef={subjectRef}
-            InputProps={{readOnly}}
+            slotProps={{input: {readOnly}}}
+            error={subjectHasError}
+            helperText={subjectWarnings.length > 0 ? renderWarnings(subjectWarnings) : undefined}
             sx={{mb: 2.5}}
           />
         </>
       )}
 
-      <Typography variant="body2" sx={{mb: 1, color: 'text.secondary', fontWeight: 500}}>
+      <FormLabel htmlFor={BODY_ID} sx={FIELD_LABEL_SX}>
         {t('editor.body', 'Body')}
-      </Typography>
+      </FormLabel>
+      {/* The body's own outline is hidden inside the shared box below, so its warnings render above it. */}
+      {bodyWarnings.length > 0 && (
+        <FormHelperText id={BODY_WARNINGS_ID} sx={{mt: 0, mb: 1}}>
+          {renderWarnings(bodyWarnings)}
+        </FormHelperText>
+      )}
       <Box
         sx={{
           display: 'grid',
           gridTemplateColumns: tokensCollapsed ? 'minmax(0, 1fr) auto' : 'minmax(0, 1fr) 285px',
           border: '1px solid',
-          borderColor: 'divider',
+          borderColor: bodyBorderColor,
           borderRadius: 1,
           overflow: 'hidden',
           minHeight: 440,
         }}
       >
         <TextField
+          id={BODY_ID}
           multiline
           minRows={18}
           value={body}
@@ -162,9 +210,13 @@ export default function TemplateContentEditor({
             activeField.current = 'body';
           }}
           inputRef={bodyRef}
-          InputProps={{
-            readOnly,
-            sx: {fontFamily: 'monospace', fontSize: '0.8125rem', alignItems: 'flex-start', height: '100%'},
+          error={bodyHasError}
+          slotProps={{
+            htmlInput: {'aria-describedby': bodyWarnings.length > 0 ? BODY_WARNINGS_ID : undefined},
+            input: {
+              readOnly,
+              sx: {fontFamily: 'monospace', fontSize: '0.8125rem', alignItems: 'flex-start', height: '100%'},
+            },
           }}
           sx={{
             height: '100%',
