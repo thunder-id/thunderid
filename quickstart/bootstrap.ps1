@@ -129,16 +129,29 @@ function Set-DpValues {
 function Stop-PortListener {
     param([int]$Port)
 
-    try {
-        $pids = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop |
-            Select-Object -ExpandProperty OwningProcess -Unique
+    $pids = @()
+    $resolved = $false
+    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
+        try {
+            $pids = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction Stop |
+                Select-Object -ExpandProperty OwningProcess -Unique)
+            $resolved = $true
+        }
+        catch {
+            if ($_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound,*') {
+                $resolved = $true
+            }
+        }
     }
-    catch {
-        $pids = @()
-        $netstat = & netstat -ano 2>$null | Select-String ":$Port\s.*LISTENING"
+
+    if (-not $resolved) {
+        $netstat = & netstat -ano 2>$null | Select-String ":${Port}\s"
         foreach ($line in $netstat) {
-            $procId = (($line -split '\s+') | Where-Object { $_ -ne '' })[-1]
-            if ([int]::TryParse($procId, [ref]$null)) { $pids += [int]$procId }
+            $parts = ($line -split '\s+') | Where-Object { $_ -ne '' }
+            if ($parts.Count -ge 5 -and $parts[0] -eq 'TCP' -and $parts[1] -match ":${Port}$" -and $parts[2] -match '^(0\.0\.0\.0|\[::\]):0$') {
+                $procId = $parts[-1]
+                if ([int]::TryParse($procId, [ref]$null)) { $pids += [int]$procId }
+            }
         }
     }
 

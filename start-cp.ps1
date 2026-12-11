@@ -244,18 +244,33 @@ function Stop-PortListener {
 
     Write-Host "Checking for processes listening on TCP port $port..."
 
-    # Try Get-NetTCPConnection first (Windows 8/Server 2012+)
-    try {
-        $pids = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop | Select-Object -ExpandProperty OwningProcess -Unique
-    }
-    catch {
-        # Fallback to netstat parsing
-        $pids = @()
+    $pids = @()
+    $resolved = $false
+    # Try Get-NetTCPConnection first (Windows 8/Server 2012+). When nothing is listening on the
+    # port it raises CmdletizationQuery_NotFound, which means there is no listener to stop rather
+    # than that netstat is needed.
+    if (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue) {
         try {
-            $netstat = & netstat -ano 2>$null | Select-String ":$port"
+            $pids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop |
+                Select-Object -ExpandProperty OwningProcess -Unique)
+            $resolved = $true
+        }
+        catch {
+            if ($_.FullyQualifiedErrorId -like 'CmdletizationQuery_NotFound,*') {
+                $resolved = $true
+            }
+        }
+    }
+
+    if (-not $resolved) {
+        # Fallback to netstat parsing: match only TCP rows whose local address ends with :$port
+        # and whose foreign address is 0.0.0.0:0 or [::]:0 (locale-independent listener check),
+        # so outbound connections to :$port are never mistaken for listeners.
+        try {
+            $netstat = & netstat -ano 2>$null | Select-String ":${port}\s"
             foreach ($line in $netstat) {
                 $parts = ($line -split '\s+') | Where-Object { $_ -ne '' }
-                if ($parts.Count -ge 5) {
+                if ($parts.Count -ge 5 -and $parts[0] -eq 'TCP' -and $parts[1] -match ":${port}$" -and $parts[2] -match '^(0\.0\.0\.0|\[::\]):0$') {
                     $procId = $parts[-1]
                     if ([int]::TryParse($procId, [ref]$null)) { $pids += [int]$procId }
                 }
