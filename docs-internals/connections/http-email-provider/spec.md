@@ -77,9 +77,9 @@ Every request is a `POST` with a JSON body, so the provider has no method or con
 
 The request carries one-time codes and sign-in links, which anyone who reads them in transit can use to take over the account, so `https` is required even without a credential. `sms-gateway` accepts plain `http` to any host when it has no credential.
 
-Reserving the credential header names keeps the common credential headers in `authentication`, where they are encrypted, masked on read and exported only as a variable, and where the connections API doesn't keep them across a URL change. A header value is stored, returned and exported as written, so a secret under another header name isn't protected; the email providers guide (`docs/content/guides/notifications/email-providers.mdx`) directs it to `api_key` authentication, which accepts any header name except a few the HTTP client manages. The URL is also stored as written: a key placed in its query string isn't protected, and the guide directs credentials to `authentication`.
+Reserving the credential header names keeps the common credential headers in `authentication`, where they are encrypted, masked on read and exported only as a variable, and where the connections API doesn't keep them across a URL change. A header value is stored, returned and exported as written, so a secret under another header name isn't protected; the email providers guide (`docs/content/guides/notifications/email-providers.mdx`) directs it to `api_key` authentication. The URL is also stored as written: a key placed in its query string isn't protected, and the guide directs credentials to `authentication`.
 
-The credential follows the existing outbound authentication rules that `sms-gateway` uses (`outboundauth.UpdateProperties`); this specification doesn't change them. A credential is encrypted when stored and returned masked as `******`. On update, a credential field left out or sent as `******` keeps the stored value while the URL is unchanged. An update that leaves out the whole `authentication` object keeps the stored method and credential while the URL is unchanged, as for `sms-gateway`. An update that changes the URL of a provider with a stored credential, without a new credential, is refused with `MNS-1006`; a provider without one can change its URL freely.
+The credential follows the existing outbound authentication rules that `sms-gateway` uses (`outboundauth.UpdateProperties`); this specification doesn't change them. A credential is encrypted when stored and returned masked as `******`. On update, a credential field left out or sent as `******` keeps the stored value while the URL, the method and the method's other fields, such as the basic username, are unchanged. An update that leaves out the whole `authentication` object keeps the stored method and credential while the URL is unchanged, as for `sms-gateway`. An update that changes the URL of a provider with a stored credential, without a new credential, is refused with `MNS-1006`, unless it sets the authentication to `none`, which removes the credential; a provider without one can change its URL freely.
 
 This rule applies where the credential is stored with the provider: the server whose connections API is called. A gateway holds its own value of the credential, as a per-gateway secret (see [Declarative configuration](#declarative-configuration)), and keeps it when a later configuration version changes the URL, so it sends that value to the new URL. This is the existing behaviour of every connection with a per-gateway secret, and this specification doesn't change it.
 
@@ -123,6 +123,7 @@ The body is an envelope of the rendered email:
 - `body` is the template's single rendered body; a template has no separate plain-text part.
 - The envelope is written by the JSON encoder, so no value in the subject or body can add, remove or change a field.
 - An email with an empty subject, or with a body that is empty or only whitespace, fails before any request is sent.
+- A refusal before the request is a failed send, so the email step fails as a server error, or completes with `emailSent: false` when it is marked `bestEffort`.
 
 The email providers guide (`docs/content/guides/notifications/email-providers.mdx`) states what the receiving system must do, since ThunderID can't check it:
 
@@ -334,7 +335,7 @@ An `email-http` connection is listed with the other connections on a gateway's d
 - **AC2.3:** Given a send that fails after its request is made, when the step ends, then exactly one request was made.
 - **AC2.4:** Given an `sms-gateway` whose endpoint refuses the connection, when a message is sent, then the error doesn't contain the URL.
 - **AC2.5:** Given an HTTP email provider whose send fails, when the failure is logged, then no log entry contains the URL's path or query.
-- **AC2.6:** Given an email whose rendered subject is empty, whose rendered body is empty or only whitespace, or that has `cc` or `bcc` recipients, when the step runs, then no request is made and the step fails.
+- **AC2.6:** Given an email whose rendered subject is empty, whose rendered body is empty or only whitespace, or that has `cc` or `bcc` recipients, when the step runs, then no request is made, and the step fails as a server error, or completes with `emailSent: false` when the step is marked `bestEffort`.
 - **AC2.7:** Given a send in progress, when the flow request that started it is cancelled, then the request to the endpoint is cancelled.
 
 ### R3. Endpoint and credential protected
@@ -345,13 +346,13 @@ An `email-http` connection is listed with the other connections on a gateway's d
 
 - **AC3.1:** Given a URL with scheme `http` to a host that isn't loopback, with or without authentication, when the provider is written, then it is refused with `MNS-1006`.
 - **AC3.2:** Given a provider with `basic`, `bearer` or `api_key` authentication, when it is read, then every secret field is masked as `******`.
-- **AC3.3:** Given a provider with a stored credential and an update that changes the URL and leaves out the credential, or sends it as `******`, when it is submitted, then it is refused with `MNS-1006`, as for `sms-gateway`.
+- **AC3.3:** Given a provider with a stored credential and an update that changes the URL and leaves out the `authentication` object, or sends the same method with the secret as `******`, when it is submitted, then it is refused with `MNS-1006`, as for `sms-gateway`. An update that changes the URL and sets the authentication to `none` is stored, without a credential.
 - **AC3.4:** Given a header that repeats one the authentication sets, a header the HTTP client manages, or a value with a control character such as CR, LF or NUL, when the provider is written, then it is refused with `MNS-1006`.
 - **AC3.5:** Given a static header named `Authorization`, `Cookie`, `X-Api-Key` or another credential header name the HTTP connection reserves, when the provider is written, then it is refused with `MNS-1006`.
 - **AC3.6:** Given a provider with `basic`, `bearer` or `api_key` authentication, when it is exported as a connection document, then each secret field is a variable reference, never its value.
 - **AC3.7:** Given a provider with a stored credential, when an update keeps the URL and leaves out the `authentication` object, then the stored method and credential are kept.
 - **AC3.8:** Given a URL with scheme `http` to `localhost` or a loopback IP address, when the provider is written, then it is stored.
-- **AC3.9:** Given a provider with a stored credential, when an update keeps the URL and sends the same method with the secret as `******`, then the stored credential is kept.
+- **AC3.9:** Given a provider with a stored credential, when an update keeps the URL, the method and its other fields, such as the basic username, and sends the secret as `******`, then the stored credential is kept. When the username changes, the masked secret is refused with `MNS-1006`.
 
 ### R4. Outbound requests confined
 

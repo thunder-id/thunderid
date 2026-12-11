@@ -66,7 +66,7 @@ The endpoint URL and headers are exported as written, so a secret placed in a he
 ## Not covered here
 
 - Sending only the data of a notification, for the receiving system to render. Data-only email notifications ([#7244](https://github.com/thunder-id/thunderid/issues/7244)) build on this provider.
-- Retries, queuing and delivery receipts. Each account security notice is attempted once: a failed one is only logged, and one is dropped when the notifier's queue is full.
+- Retries, queuing and delivery receipts. Each account security notice is attempted at most once: a failed one is only logged, and one is dropped when the notifier's queue is full.
 - Text messages (SMS), which have their own gateway.
 - Integrations built for one email vendor.
 - OAuth client credentials or mutual TLS to the endpoint.
