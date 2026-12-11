@@ -357,6 +357,48 @@ do {
 }
 ```
 
+## Personal Agents
+
+These methods let the signed-in user manage the agents they own, such as an assistant that acts on their behalf, through the `/users/me/agents` API. They are the user's own requests: they carry the user's access token through the SDK's own transport, like the other `/users/me` requests, and `http.fetcher` never applies to them. When sign-in runs on your backend (`endpoints.backend`), they go through the backend's proxy like every other request. The [`PersonalAgentList`](../components/personal-agent-list) and [`PersonalAgentDetails`](../components/personal-agent-details) views call them for you.
+
+The server works on the agents in the organization unit the access token names, so the application must issue the `ouId` attribute in its access token. A token without it lists no agents. The token must be the user's own: the server refuses a delegated token, such as an agent's token for its owner.
+
+```swift
+func getMeAgents(kind: AgentKind? = nil, limit: Int? = nil, offset: Int? = nil) async throws -> AgentListResponse
+func getMeAgent(id: String) async throws -> Agent
+func updateMeAgent(id: String, _ request: UpdateMeAgentRequest) async throws -> Agent
+func deleteMeAgent(id: String) async throws
+func suspendMeAgent(id: String) async throws
+func unsuspendMeAgent(id: String) async throws
+func suspendAllMeAgents() async throws -> SuspendAllMeAgentsResponse
+```
+
+| Method | Request | Description |
+| :--- | :--- | :--- |
+| `getMeAgents(kind:limit:offset:)` | `GET /users/me/agents` | Returns a page of the agents the user owns, of every kind. Pass `.personal` as `kind` to list only personal agents (`kind=personal-assistant`). |
+| `getMeAgent(id:)` | `GET /users/me/agents/{id}?include=display` | Returns one of the user's agents, of any kind. An agent the user does not own, or one outside the organization unit the access token names, is not found. |
+| `updateMeAgent(id:_:)` | `PUT /users/me/agents/{id}` | Replaces the description, attributes, grant types, and redirect URIs of a personal agent, and returns the updated agent. |
+| `deleteMeAgent(id:)` | `DELETE /users/me/agents/{id}` | Deletes a personal agent. |
+| `suspendMeAgent(id:)` | `POST /users/me/agents/{id}/suspend` | Places the user's own suspension on a personal agent, after the server revokes the tokens issued to it. Suspending again changes nothing. |
+| `unsuspendMeAgent(id:)` | `POST /users/me/agents/{id}/unsuspend` | Lifts the user's own suspension. A suspension another party placed, such as the organization's, stays in force. |
+| `suspendAllMeAgents()` | `POST /users/me/agents/suspend` | Places the user's own suspension on every personal agent the user has not already suspended, in the organization unit the access token names. Returns a `SuspendAllMeAgentsResponse` whose `suspendedCount` leaves out the agents the user had already suspended. |
+
+`updateMeAgent`, `deleteMeAgent`, `suspendMeAgent`, and `unsuspendMeAgent` act on personal agents only: another agent is not found.
+
+`getMeAgents` returns an `AgentListResponse` with `totalResults`, `startIndex`, `count`, and `agents`, a `[BasicAgent]`. The list is read without the display value, so `resolvedName` names a listed agent by its `name` attribute, then its `id`. `Agent` and `BasicAgent` carry the agent's `kind` and its `status`, and `isPersonal` is `true` for a personal agent. `Agent.oauthConfig` returns the agent's OAuth settings, such as its grant types and redirect URIs, or `nil` when it has no OAuth client.
+
+An update replaces what it names, so `UpdateMeAgentRequest` always carries the attributes, the grant types, and the redirect URIs, empty lists included, and a `description` left out clears the description. Start it from the agent as read: `PersonalAgentFormValues(agent:)` holds the editable values, and `updateRequest(for:)` builds the request, sending back the attributes the form does not edit. For the grant types:
+
+- They may be any of the grants a personal agent can have: `authorization_code`, `urn:openid:params:grant-type:ciba`, `urn:ietf:params:oauth:grant-type:device_code`, and `refresh_token`.
+- `PersonalAgentGrantTypes.all` lists the ones the edit form offers, all but the device code grant. An agent that already holds the device code grant keeps it, because the form sends it back unchanged.
+- The authorization code grant needs at least one redirect URI.
+
+The user's suspension is independent of the organization's. `agent.status?.suspendedBy` lists who holds an agent suspended (`.owner`, `.organization`, or `.cascade` for a suspension carried from the owner's own suspended account), read from `status.details.appliedBy`, and is empty unless the agent is suspended. `MeAgentSuspensionAction.available(for:)` returns `.unsuspend` while the user holds the agent suspended, and `.suspend` otherwise.
+
+A blank or whitespace-only `id` throws `.invalidInput` before any request. HTTP 400 throws `.invalidInput`, HTTP 403 throws `.forbidden`, and HTTP 404 throws `.notFound`. Without a `baseUrl`, the methods throw `.invalidConfiguration` before any request.
+
+`ThunderIDState` wraps these methods for SwiftUI: `meAgentsQuery(kind:limit:offset:)` and `meAgentQuery(id:)`, and `updateMeAgentMutation()`, `deleteMeAgentMutation()`, `meAgentSuspensionMutation()`, and `suspendAllMeAgentsMutation()`. They take no `fetcher`. A successful mutation refetches the loaded personal agent queries it changed.
+
 ## Error Handling
 
 All throwing methods raise an `IAMError` on failure. Catch it to handle errors:

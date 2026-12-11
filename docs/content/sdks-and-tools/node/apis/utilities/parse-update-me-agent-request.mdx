@@ -1,0 +1,69 @@
+---
+displayed_sidebar: null
+title: parseUpdateMeAgentRequest()
+docType: reference
+description: Read a personal agent update that the browser sends to your server, keeping only the fields an owner may change, before you forward it to the /users/me/agents API.
+---
+
+# `parseUpdateMeAgentRequest()`
+
+`parseUpdateMeAgentRequest` reads a personal agent update that the browser sends to your server, which holds the session, before the server forwards it with [`updateMeAgent`](../../../../javascript/apis/user/personal-agents#functions). It keeps only the fields an owner may change, so nothing else the browser sends reaches <ProductName />, and it refuses a body of the wrong shape. The Next.js server actions and the Nuxt server routes behind `<PersonalAgentDetails />` use it the same way.
+
+## Signature
+
+```ts
+parseUpdateMeAgentRequest(payload: unknown): UpdateMeAgentRequest | undefined
+```
+
+## Parameters
+
+| Parameter | Type | Required | Description |
+| :--- | :--- | :---: | :--- |
+| `payload` | `unknown` | ✅ | The request body as your server received it. |
+
+## Returns
+
+`UpdateMeAgentRequest | undefined`: An [`UpdateMeAgentRequest`](../../../../javascript/apis/user/personal-agents#updatemeagentrequest) that holds only `attributes`, `description`, `grantTypes`, and `redirectUris`. Any other field in the body is dropped.
+
+Returns `undefined` when any of the following is true:
+
+- The body is not an object.
+- `attributes` is not an object, or is an array.
+- `description` is present and is not a string.
+- `grantTypes` or `redirectUris` is not an array of strings.
+
+The function checks only the shape. The server decides whether the grant types and redirect URIs are allowed. The agent identifier is not part of the body, so check it separately before you send the request.
+
+## Usage
+
+```ts title="src/routes/agents.ts" showLineNumbers
+// app is your Express app; auth is your initialized ThunderIDNodeClient.
+import express from 'express'
+import { CookieConfig, parseUpdateMeAgentRequest, updateMeAgent } from '@thunderid/node'
+
+app.put('/api/agents/:id', express.json(), async (req, res) => {
+  const payload = parseUpdateMeAgentRequest(req.body)
+
+  if (!payload || !req.params.id.trim()) {
+    res.status(400).end()
+    return
+  }
+
+  const sessionId = req.cookies[CookieConfig.getSessionCookieName()]
+  const agent = await updateMeAgent({
+    baseUrl: 'https://localhost:8090',
+    headers: { Authorization: `Bearer ${await auth.getAccessToken(sessionId)}` },
+    agentId: req.params.id,
+    payload,
+  })
+
+  res.json(agent)
+})
+```
+
+`updateMeAgent` and the other `/users/me/agents` functions are re-exported from `@thunderid/javascript`. They throw `ThunderIDAPIError` when the server refuses the request. See [Error Handling](../../../../javascript/apis/user/personal-agents#error-handling).
+
+## Related
+
+- [Personal Agents](../../../../javascript/apis/user/personal-agents): The `/users/me/agents` functions and the `UpdateMeAgentRequest` fields
+- [`ThunderIDNodeClient`](../../clients/thunderid-node-client): Provides `getAccessToken(sessionId)` for the session's access token
