@@ -34,9 +34,9 @@ As an administrator, I want ThunderID to present the API key, bearer token or ba
 
 ### UC3. Keep codes, links and credentials safe
 
-As a security team, I want one-time codes and links sent only to the endpoint we configured, and the endpoint's credential sent only over an encrypted connection, so that they can't be redirected on the way and the credential can't be read.
+As a security team, I want one-time codes, links and the endpoint's credential sent only to the endpoint we configured, over an encrypted connection, so that they can't be read or redirected on the way. Plain HTTP is allowed only to the same host, for local testing.
 
-A credential entered as the endpoint's authentication is never sent to another endpoint, and is never shown or exported in plain text. ThunderID can't be pointed at internal addresses unless we allow it, and that switch covers every outbound request to a destination an administrator configures, not only email.
+A credential entered as the endpoint's authentication is never shown or exported in plain text, and changing the endpoint in ThunderID asks for it again. A gateway server keeps the value set on it, so changing the endpoint there means replacing that value too. ThunderID can't be pointed at internal addresses unless we allow it. That switch covers the outbound requests to destinations an administrator configures, not only email, and the back-channel logout address a client registers.
 
 ### UC4. Approve an AI agent's action by email
 
@@ -50,9 +50,9 @@ These notices are sent outside any sign-in flow, through the deployment's defaul
 
 ### UC6. Move the configuration between environments
 
-As an operator, I want the email setup to move from development to staging to production with the rest of the identity configuration, without credentials in the exported files, so that each environment supplies its own secrets.
+As an operator, I want the email setup to move from development to staging to production with the rest of the identity configuration, without the credentials entered as the endpoint's authentication in the exported files, so that each environment supplies its own secrets.
 
-The endpoint URL and headers are exported as written, so the operator edits them in each environment's document before importing.
+The endpoint URL and headers are exported as written, so a secret placed in a header or in the URL's query string is exported too; secrets belong in the endpoint's authentication. The operator edits the URL and headers in each environment's document before importing.
 
 ## Related capabilities
 
@@ -66,7 +66,7 @@ The endpoint URL and headers are exported as written, so the operator edits them
 ## Not covered here
 
 - Sending only the data of a notification, for the receiving system to render. Data-only email notifications ([#7244](https://github.com/thunder-id/thunderid/issues/7244)) build on this provider.
-- Retries, queuing and delivery receipts. Account security notices are sent once, and a failed one is only logged.
+- Retries, queuing and delivery receipts. Each account security notice is attempted once: a failed one is only logged, and one is dropped when the notifier's queue is full.
 - Text messages (SMS), which have their own gateway.
 - Integrations built for one email vendor.
 - OAuth client credentials or mutual TLS to the endpoint.
