@@ -166,6 +166,7 @@ export {default as UnsavedChangesBar} from './lab/components/UnsavedChangesBar';
 export {default as AccessStatusIndicator} from './AccountStatus/AccessStatusIndicator';
 export type {AccessStatusIndicatorProps} from './AccountStatus/AccessStatusIndicator';
 export {default as AccessStatusBanner} from './AccountStatus/AccessStatusBanner';
+export {AccessStatuses} from './AccountStatus/describeAccessStatus';
 export type {AccessStatusBannerProps} from './AccountStatus/AccessStatusBanner';
 export {default as AccountStatusAction} from './AccountStatus/AccountStatusAction';
 export type {AccountStatusActionProps} from './AccountStatus/AccountStatusAction';

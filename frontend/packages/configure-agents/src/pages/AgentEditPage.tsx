@@ -297,7 +297,8 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
     );
   }
 
-  if (error) {
+  // A failed background read, such as while a verification link is pending, keeps the agent already shown.
+  if (error && !agent) {
     return (
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
@@ -590,6 +591,19 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
         <Alert severity="info" sx={{mb: 2}}>
           {t('common:messages.readOnlyResource', 'This resource is read-only and cannot be modified.')}
         </Alert>
+      )}
+      {/* A later read that failed, such as while a verification link is pending, keeps the agent shown. */}
+      {error && (
+        <Box sx={{mb: 2}}>
+          <QueryErrorNotice
+            variant="inline"
+            error={error}
+            t={tForErrors}
+            fallbackKey="agents:edit.page.refreshError"
+            fallbackDefaultValue="The agent could not be read again, so what is shown may be out of date."
+            onRetry={() => void refetch()}
+          />
+        </Box>
       )}
       {typeSchemaError && (
         <Box sx={{mb: 2}}>

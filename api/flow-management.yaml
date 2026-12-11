@@ -14,7 +14,8 @@ info:
     - **AUTHENTICATION**: User login flows
     - **REGISTRATION**: User registration/signup flows
     - **SELF**: Flows a signed-in user runs on their own account
-    - **ADMIN_INITIATED**: Flows an administrator starts for a user, which the user finishes from a link
+    - **ADMIN_INITIATED**: Flows an administrator starts for a user, which the user finishes from a link, or for an
+      agent, which the agent's external owner finishes from a link
     
     ## Node Types
     - **START**: Initial node indicating the starting point of the flow. Must be present in all flows.
