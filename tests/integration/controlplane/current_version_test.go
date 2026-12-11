@@ -143,3 +143,42 @@ func (ts *ControlPlaneTestSuite) TestAUserTheIssuerDoesNotKnowIsLeftOut() {
 	}
 	ts.Fail("the version left the listing", "%s", string(raw))
 }
+
+// Writing an HTTP connection is captured as the current version, whatever authentication it uses.
+func (ts *ControlPlaneTestSuite) TestAnHTTPConnectionIsCapturedAsTheCurrentVersion() {
+	for _, auth := range []map[string]any{
+		nil,
+		{"type": "basic", "properties": map[string]any{"username": "cp-http-user", "password": unique("password")}},
+		{"type": "bearer", "properties": map[string]any{"token": unique("token")}},
+		{"type": "api_key", "properties": map[string]any{"X-API-Key": unique("key")}},
+	} {
+		name := unique("cp-http-current")
+		body := map[string]any{"name": name, "url": "https://" + name + ".example.com/hook"}
+		if auth != nil {
+			body["authentication"] = auth
+		}
+		ts.createHTTPConnection(body)
+		ts.waitForCurrent(name)
+	}
+}
+
+// A change an MCP tool makes is captured as the current version: every write is captured, not only
+// those to the APIs a list names, and every MCP call is a POST to /mcp.
+func (ts *ControlPlaneTestSuite) TestAChangeMadeThroughAnMCPToolIsCapturedAsTheCurrentVersion() {
+	name := unique("cp-current-mcp-group")
+	message := ts.callMCPTool(ts.harnessToken(testutils.MCPScopedTokenEnv), "create_group",
+		map[string]any{"name": name, "ouId": ts.ouID})
+	var called struct {
+		Result struct {
+			IsError           bool `json:"isError"`
+			StructuredContent struct {
+				ID string `json:"id"`
+			} `json:"structuredContent"`
+		} `json:"result"`
+	}
+	ts.Require().NoError(json.Unmarshal([]byte(message), &called), message)
+	ts.Require().Falsef(called.Result.IsError, "create_group failed: %s", message)
+	ts.Require().NotEmpty(called.Result.StructuredContent.ID, message)
+	ts.T().Cleanup(func() { ts.call(http.MethodDelete, "/groups/"+called.Result.StructuredContent.ID, nil, nil) })
+	ts.waitForCurrent(name)
+}
