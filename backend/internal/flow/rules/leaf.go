@@ -33,17 +33,17 @@ func (l *leaf) decide(f *frame) (Truth, Reason, comparatorID) {
 	s := &f.slots[l.slot]
 	switch l.op {
 	case opExists:
-		return existsTruth(s)
+		return s.existsTruth()
 	case opIsEmpty:
-		return emptyTruth(s)
+		return s.emptyTruth()
 	}
-	if reason, blocked := gate(s); blocked {
+	if reason, blocked := s.gate(); blocked {
 		return TruthUnknown, reason, cmpNone
 	}
 	right := l.right
 	if l.refSlot >= 0 {
 		ref := &f.slots[l.refSlot]
-		if reason, blocked := gate(ref); blocked {
+		if reason, blocked := ref.gate(); blocked {
 			return TruthUnknown, reason, cmpNone
 		}
 		right = ref.atoms
@@ -124,7 +124,7 @@ func (l *leaf) readsInstant(a *atom) bool {
 }
 
 // gate reports whether a slot holds no values to compare, and the reason the leaf is then unknown.
-func gate(s *slot) (Reason, bool) {
+func (s *slot) gate() (Reason, bool) {
 	switch s.state {
 	case slotUnfetched:
 		return ReasonNotEvaluated, true
@@ -138,24 +138,24 @@ func gate(s *slot) (Reason, bool) {
 
 // existsTruth decides exists: true when the signal resolved, false when it has no value, and unknown
 // when its source failed or it was not fetched yet.
-func existsTruth(s *slot) (Truth, Reason, comparatorID) {
+func (s *slot) existsTruth() (Truth, Reason, comparatorID) {
 	switch s.state {
 	case slotResolved:
 		return TruthTrue, ReasonMatch, cmpNone
 	case slotAbsent:
 		return TruthFalse, ReasonNoMatch, cmpNone
 	}
-	reason, _ := gate(s)
+	reason, _ := s.gate()
 	return TruthUnknown, reason, cmpNone
 }
 
 // emptyTruth decides isEmpty: true when the signal is absent or resolved with no non-whitespace value,
 // and unknown when its source failed or it was not fetched yet.
-func emptyTruth(s *slot) (Truth, Reason, comparatorID) {
+func (s *slot) emptyTruth() (Truth, Reason, comparatorID) {
 	if s.state == slotAbsent {
 		return TruthTrue, ReasonMatch, cmpNone
 	}
-	if reason, blocked := gate(s); blocked {
+	if reason, blocked := s.gate(); blocked {
 		return TruthUnknown, reason, cmpNone
 	}
 	for i := range s.atoms {

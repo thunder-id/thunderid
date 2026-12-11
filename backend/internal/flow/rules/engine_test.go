@@ -141,9 +141,9 @@ func (s *EngineTestSuite) TestComparatorsListsInferenceOrder() {
 }
 
 func (s *EngineTestSuite) TestLimitsAreClampedToHardCaps() {
-	e := newRuleEngine(limits{maxRules: 1000, maxDepth: 0, maxLeaves: 1000, maxTests: -1})
+	e := newRuleEngine(limits{maxRules: 1000, maxDepth: 0, maxLeaves: 1000})
 
-	s.Equal(limits{maxRules: hardCapMaxRules, maxDepth: 1, maxLeaves: hardCapMaxLeaves, maxTests: 0}, e.limits)
+	s.Equal(limits{maxRules: hardCapMaxRules, maxDepth: 1, maxLeaves: hardCapMaxLeaves}, e.limits)
 	s.Equal(defaultLimits(), Initialize().(*ruleEngine).limits)
 }
 

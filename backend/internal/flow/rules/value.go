@@ -144,16 +144,23 @@ func isDigit(c byte) bool {
 }
 
 // parseInstant reads a YYYY-MM-DD date, taken as midnight UTC, or an RFC 3339 timestamp with a zone.
+// RFC 3339 allows the T and Z delimiters in lowercase.
 func parseInstant(s string) (time.Time, bool) {
 	if len(s) == isoDateLength {
 		t, err := time.Parse(time.DateOnly, s)
 		return t, err == nil
 	}
-	if len(s) <= isoDateLength || s[isoDateLength] != 'T' {
+	if len(s) <= isoDateLength || (s[isoDateLength] != 'T' && s[isoDateLength] != 't') {
 		return time.Time{}, false
 	}
-	t, err := time.Parse(time.RFC3339Nano, s)
-	return t, err == nil && validOffset(s)
+	b := []byte(s)
+	b[isoDateLength] = 'T'
+	if b[len(b)-1] == 'z' {
+		b[len(b)-1] = 'Z'
+	}
+	normalized := string(b)
+	t, err := time.Parse(time.RFC3339Nano, normalized)
+	return t, err == nil && validOffset(normalized)
 }
 
 // validOffset reports whether the zone of a parsed timestamp is Z or an offset with hours 00 to 23 and
