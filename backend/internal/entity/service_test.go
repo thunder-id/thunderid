@@ -1455,10 +1455,113 @@ func (s *ServiceTestSuite) TestGetCredentialsByType_MalformedSchemaJSON() {
 func (s *ServiceTestSuite) TestIdentifyEntity_Delegates() {
 	filters := map[string]interface{}{"email": "x@y.com"}
 	id := "found-id"
-	s.store.On("IdentifyEntity", mock.Anything, filters).Return(&id, nil)
+	s.store.On("IdentifyEntity", mock.Anything, "", filters).Return(&id, nil)
 	got, err := s.svc.IdentifyEntity(s.ctx, filters)
 	s.NoError(err)
 	s.Equal(&id, got)
+}
+
+func (s *ServiceTestSuite) TestIdentifyEntityInCategory_Delegates() {
+	filters := map[string]interface{}{"name": "Foo"}
+	id := "found-id"
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).Return(&id, nil)
+	got, err := s.svc.IdentifyEntityInCategory(s.ctx, providers.EntityCategoryAgent, filters)
+	s.NoError(err)
+	s.Equal(&id, got)
+}
+
+// uniquenessCallback returns the lookup callback validateEntityType gives the entity type service
+// to decide whether a unique attribute value is taken.
+func (s *ServiceTestSuite) uniquenessCallback(category providers.EntityCategory,
+	excludeEntityID string) func(map[string]interface{}) (bool, error) {
+	svc, ets := s.newSvcWithEntityType()
+	attrs := json.RawMessage(`{"name":"Foo"}`)
+	var exists func(map[string]interface{}) (bool, error)
+	ets.On("ValidateEntity", mock.Anything, mock.Anything, "default", attrs, false).Return(true, nil)
+	ets.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, "default", attrs, mock.Anything).
+		Run(func(args mock.Arguments) {
+			exists = args.Get(4).(func(map[string]interface{}) (bool, error))
+		}).Return(true, nil)
+
+	s.Require().NoError(svc.validateEntityType(s.ctx, category, "default", attrs, excludeEntityID, false))
+	s.Require().NotNil(exists)
+	return exists
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_LooksUpWithinTheEntityCategory() {
+	filters := map[string]interface{}{"name": "Foo"}
+	exists := s.uniquenessCallback(providers.EntityCategoryAgent, "")
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), ErrEntityNotFound).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.False(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_UserCategoryIsScopedToUsers() {
+	filters := map[string]interface{}{"username": "alice"}
+	exists := s.uniquenessCallback(providers.EntityCategoryUser, "")
+	s.store.On("IdentifyEntity", mock.Anything, "user", filters).
+		Return((*string)(nil), ErrEntityNotFound).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.False(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_ClientIDIsCheckedAcrossCategories() {
+	filters := map[string]interface{}{"clientId": "app-client"}
+	app := "app-1"
+	exists := s.uniquenessCallback(providers.EntityCategoryUser, "")
+	s.store.On("IdentifyEntity", mock.Anything, "", filters).Return(&app, nil).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.True(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_AnotherEntityHoldsTheValue() {
+	filters := map[string]interface{}{"name": "Foo"}
+	other := "agent-2"
+	exists := s.uniquenessCallback(providers.EntityCategoryAgent, "agent-1")
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).Return(&other, nil).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.True(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_ExcludesTheEntityItself() {
+	filters := map[string]interface{}{"name": "Foo"}
+	self := "agent-1"
+	exists := s.uniquenessCallback(providers.EntityCategoryAgent, "agent-1")
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).Return(&self, nil).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.False(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_AmbiguousIsAConflict() {
+	filters := map[string]interface{}{"name": "Foo"}
+	exists := s.uniquenessCallback(providers.EntityCategoryAgent, "agent-1")
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), ErrAmbiguousEntity).Once()
+
+	taken, err := exists(filters)
+	s.NoError(err)
+	s.True(taken)
+}
+
+func (s *ServiceTestSuite) TestValidateEntityType_Uniqueness_LookupErrorIsReturned() {
+	filters := map[string]interface{}{"name": "Foo"}
+	exists := s.uniquenessCallback(providers.EntityCategoryAgent, "")
+	s.store.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), s.testErr).Once()
+
+	_, err := exists(filters)
+	s.ErrorIs(err, s.testErr)
 }
 
 func (s *ServiceTestSuite) TestGetEntityListCount_Delegates() {
@@ -1905,7 +2008,7 @@ var aliceFilters = map[string]interface{}{"username": "alice"}
 func (s *ServiceTestSuite) TestIdentifyEntity_WithoutBoundaryAsksTheStoreOnly() {
 	s.withBoundarySharing()
 	id := "u1"
-	s.store.On("IdentifyEntity", mock.Anything, aliceFilters).Return(&id, nil).Once()
+	s.store.On("IdentifyEntity", mock.Anything, "", aliceFilters).Return(&id, nil).Once()
 
 	got, err := s.svc.IdentifyEntity(s.ctx, aliceFilters)
 
@@ -1974,7 +2077,7 @@ func (s *ServiceTestSuite) TestSearchEntities_BoundaryWithoutAFixedOUKeepsEveryU
 func (s *ServiceTestSuite) TestIdentifyEntity_BoundaryWithoutAFixedOUAsksTheStore() {
 	s.withBoundarySharing()
 	id := "u1"
-	s.store.On("IdentifyEntity", mock.Anything, aliceFilters).Return(&id, nil).Once()
+	s.store.On("IdentifyEntity", mock.Anything, "", aliceFilters).Return(&id, nil).Once()
 
 	got, err := s.svc.IdentifyEntity(s.inBoundary(""), aliceFilters)
 
@@ -2016,7 +2119,7 @@ func (s *ServiceTestSuite) TestIdentifyEntity_SameUsernameInTwoOUsResolvesInside
 
 	s.NoError(err)
 	s.Equal(inside.ID, *got)
-	s.store.AssertNotCalled(s.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	s.store.AssertNotCalled(s.T(), "IdentifyEntity", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func (s *ServiceTestSuite) TestIdentifyEntity_BoundaryJudgesWhatRemains() {
@@ -2085,6 +2188,55 @@ func (s *ServiceTestSuite) TestIdentifyEntity_BoundaryJudgesWhatRemains() {
 				s.Error(err)
 				return
 			}
+			s.ErrorIs(err, tc.wantErr)
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestIdentifyEntityInCategory_BoundaryLeavesOutOtherCategories() {
+	s.withBoundarySharing()
+	user := userIn("u1", "ou-b")
+	agent := userIn("a1", "ou-b")
+	agent.Category = providers.EntityCategoryAgent
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).Return([]providers.Entity{agent, user}, nil).Once()
+
+	got, err := s.svc.IdentifyEntityInCategory(s.inBoundary("ou-b"), providers.EntityCategoryUser, aliceFilters)
+
+	s.NoError(err)
+	s.Equal(user.ID, *got)
+	s.store.AssertNotCalled(s.T(), "IdentifyEntity", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestIdentifyEntityInCategory_BoundaryJudgesWhatRemains() {
+	agent := userIn("a1", "ou-b")
+	agent.Category = providers.EntityCategoryAgent
+	cases := []struct {
+		name     string
+		filters  map[string]interface{}
+		category providers.EntityCategory
+		matches  []providers.Entity
+		wantErr  error
+	}{
+		{name: "no filters", filters: map[string]interface{}{}, category: providers.EntityCategoryUser,
+			wantErr: ErrEntityNotFound},
+		{name: "only another category matches", filters: aliceFilters, category: providers.EntityCategoryUser,
+			matches: []providers.Entity{agent}, wantErr: ErrEntityNotFound},
+		{name: "two of the category match", filters: aliceFilters, category: providers.EntityCategoryUser,
+			matches: []providers.Entity{userIn("u1", "ou-b"), userIn("u2", "ou-b")}, wantErr: ErrAmbiguousEntity},
+		{name: "any category with two matches", filters: aliceFilters,
+			matches: []providers.Entity{agent, userIn("u1", "ou-b")}, wantErr: ErrAmbiguousEntity},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			s.withBoundarySharing()
+			if tc.matches != nil {
+				s.store.On("SearchEntities", mock.Anything, tc.filters).Return(tc.matches, nil).Once()
+			}
+
+			got, err := s.svc.IdentifyEntityInCategory(s.inBoundary("ou-b"), tc.category, tc.filters)
+
+			s.Nil(got)
 			s.ErrorIs(err, tc.wantErr)
 		})
 	}
@@ -2182,7 +2334,8 @@ func (s *ServiceTestSuite) TestValidateEntityType_UniquenessIgnoresTheSignInBoun
 			s.NoError(err)
 			return !found, nil
 		}).Once()
-	s.store.On("IdentifyEntity", mock.Anything, aliceFilters).Return(&taken, nil).Once()
+	s.store.On("IdentifyEntity", mock.Anything, string(providers.EntityCategoryUser), aliceFilters).
+		Return(&taken, nil).Once()
 
 	err := svc.validateEntityType(s.inBoundary("ou-a"), providers.EntityCategoryUser, "employee",
 		attrs, "", false)
@@ -2334,7 +2487,7 @@ func (s *ServiceTestSuite) TestAuthenticateEntity_DelegatesToByID() {
 	storedCreds := testCredentialsJSON()
 	e := testEntity(id)
 
-	s.store.On("IdentifyEntity", mock.Anything, filters).Return(&id, nil)
+	s.store.On("IdentifyEntity", mock.Anything, "", filters).Return(&id, nil)
 	s.store.On("GetEntityWithCredentials", mock.Anything, id).
 		Return(&entityWithCredentials{Entity: e, SchemaCredentials: storedCreds}, nil)
 	s.hashService.On("Verify", []byte("pass"), mock.Anything).Return(true, nil)
@@ -3016,7 +3169,7 @@ func (s *ServiceTestSuite) TestAuthenticateEntity_EvidenceNamesTheComparedEntity
 	id := "count-2"
 	e := testEntity(id)
 	filters := map[string]interface{}{"username": "someone"}
-	s.store.On("IdentifyEntity", mock.Anything, filters).Return(&id, nil)
+	s.store.On("IdentifyEntity", mock.Anything, "", filters).Return(&id, nil)
 	s.store.On("GetEntityWithCredentials", mock.Anything, id).
 		Return(&entityWithCredentials{Entity: e, SchemaCredentials: testCredentialsJSON()}, nil)
 	s.hashService.On("Verify", mock.Anything, mock.Anything).Return(false, nil)
@@ -3029,7 +3182,7 @@ func (s *ServiceTestSuite) TestAuthenticateEntity_EvidenceNamesTheComparedEntity
 
 func (s *ServiceTestSuite) TestAuthenticateEntity_UnknownIdentifierProducesNoEvidence() {
 	filters := map[string]interface{}{"username": "ghost"}
-	s.store.On("IdentifyEntity", mock.Anything, filters).Return(nil, ErrEntityNotFound)
+	s.store.On("IdentifyEntity", mock.Anything, "", filters).Return(nil, ErrEntityNotFound)
 
 	_, mismatchedEntityID, err := s.svc.AuthenticateEntity(s.ctx, filters,
 		map[string]interface{}{"password": "wrong"})

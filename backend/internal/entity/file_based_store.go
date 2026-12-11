@@ -161,8 +161,9 @@ func (f *entityFileBasedStore) ResolveLinkedAccounts(ctx context.Context,
 	return matches, nil
 }
 
-// IdentifyEntity identifies an entity with the given filters by linear search.
-func (f *entityFileBasedStore) IdentifyEntity(ctx context.Context,
+// IdentifyEntity identifies an entity of the given category with the given filters by linear search.
+// An empty category matches any category.
+func (f *entityFileBasedStore) IdentifyEntity(_ context.Context, category string,
 	filters map[string]interface{}) (*string, error) {
 	resources, err := f.listEntityResources()
 	if err != nil {
@@ -171,6 +172,9 @@ func (f *entityFileBasedStore) IdentifyEntity(ctx context.Context,
 
 	var matches []string
 	for _, resource := range resources {
+		if category != "" && string(resource.Entity.Category) != category {
+			continue
+		}
 		combined := mergeJSONObjects(resource.Entity.Attributes, resource.Entity.SystemAttributes)
 		if matchesFilters(combined, filters) {
 			matches = append(matches, resource.Entity.ID)

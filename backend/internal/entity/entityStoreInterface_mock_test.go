@@ -1633,8 +1633,8 @@ func (_c *entityStoreInterfaceMock_GetIndexedAttributes_Call) RunAndReturn(run f
 }
 
 // IdentifyEntity provides a mock function for the type entityStoreInterfaceMock
-func (_mock *entityStoreInterfaceMock) IdentifyEntity(ctx context.Context, filters map[string]interface{}) (*string, error) {
-	ret := _mock.Called(ctx, filters)
+func (_mock *entityStoreInterfaceMock) IdentifyEntity(ctx context.Context, category string, filters map[string]interface{}) (*string, error) {
+	ret := _mock.Called(ctx, category, filters)
 
 	if len(ret) == 0 {
 		panic("no return value specified for IdentifyEntity")
@@ -1642,18 +1642,18 @@ func (_mock *entityStoreInterfaceMock) IdentifyEntity(ctx context.Context, filte
 
 	var r0 *string
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}) (*string, error)); ok {
-		return returnFunc(ctx, filters)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, map[string]interface{}) (*string, error)); ok {
+		return returnFunc(ctx, category, filters)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, map[string]interface{}) *string); ok {
-		r0 = returnFunc(ctx, filters)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, map[string]interface{}) *string); ok {
+		r0 = returnFunc(ctx, category, filters)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*string)
 		}
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, map[string]interface{}) error); ok {
-		r1 = returnFunc(ctx, filters)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, map[string]interface{}) error); ok {
+		r1 = returnFunc(ctx, category, filters)
 	} else {
 		r1 = ret.Error(1)
 	}
@@ -1667,24 +1667,30 @@ type entityStoreInterfaceMock_IdentifyEntity_Call struct {
 
 // IdentifyEntity is a helper method to define mock.On call
 //   - ctx context.Context
+//   - category string
 //   - filters map[string]interface{}
-func (_e *entityStoreInterfaceMock_Expecter) IdentifyEntity(ctx any, filters any) *entityStoreInterfaceMock_IdentifyEntity_Call {
-	return &entityStoreInterfaceMock_IdentifyEntity_Call{Call: _e.mock.On("IdentifyEntity", ctx, filters)}
+func (_e *entityStoreInterfaceMock_Expecter) IdentifyEntity(ctx any, category any, filters any) *entityStoreInterfaceMock_IdentifyEntity_Call {
+	return &entityStoreInterfaceMock_IdentifyEntity_Call{Call: _e.mock.On("IdentifyEntity", ctx, category, filters)}
 }
 
-func (_c *entityStoreInterfaceMock_IdentifyEntity_Call) Run(run func(ctx context.Context, filters map[string]interface{})) *entityStoreInterfaceMock_IdentifyEntity_Call {
+func (_c *entityStoreInterfaceMock_IdentifyEntity_Call) Run(run func(ctx context.Context, category string, filters map[string]interface{})) *entityStoreInterfaceMock_IdentifyEntity_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
 			arg0 = args[0].(context.Context)
 		}
-		var arg1 map[string]interface{}
+		var arg1 string
 		if args[1] != nil {
-			arg1 = args[1].(map[string]interface{})
+			arg1 = args[1].(string)
+		}
+		var arg2 map[string]interface{}
+		if args[2] != nil {
+			arg2 = args[2].(map[string]interface{})
 		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -1695,7 +1701,7 @@ func (_c *entityStoreInterfaceMock_IdentifyEntity_Call) Return(s *string, err er
 	return _c
 }
 
-func (_c *entityStoreInterfaceMock_IdentifyEntity_Call) RunAndReturn(run func(ctx context.Context, filters map[string]interface{}) (*string, error)) *entityStoreInterfaceMock_IdentifyEntity_Call {
+func (_c *entityStoreInterfaceMock_IdentifyEntity_Call) RunAndReturn(run func(ctx context.Context, category string, filters map[string]interface{}) (*string, error)) *entityStoreInterfaceMock_IdentifyEntity_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -140,12 +140,13 @@ func (c *entityCompositeStore) ResolveLinkedAccounts(ctx context.Context,
 	return dbIDs, nil
 }
 
-// IdentifyEntity identifies an entity from either store (DB first, then file fallback).
-func (c *entityCompositeStore) IdentifyEntity(ctx context.Context,
+// IdentifyEntity identifies an entity of the given category from either store (DB first, then file
+// fallback). An empty category matches any category.
+func (c *entityCompositeStore) IdentifyEntity(ctx context.Context, category string,
 	filters map[string]interface{}) (*string, error) {
 	return declarativeresource.CompositeGetHelper(
-		func() (*string, error) { return c.dbStore.IdentifyEntity(ctx, filters) },
-		func() (*string, error) { return c.fileStore.IdentifyEntity(ctx, filters) },
+		func() (*string, error) { return c.dbStore.IdentifyEntity(ctx, category, filters) },
+		func() (*string, error) { return c.fileStore.IdentifyEntity(ctx, category, filters) },
 		ErrEntityNotFound,
 	)
 }

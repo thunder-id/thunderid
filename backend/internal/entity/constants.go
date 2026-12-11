@@ -34,3 +34,6 @@ const (
 
 // systemAttrAttributeVerification holds server-owned contact verification evidence.
 const systemAttrAttributeVerification = "attributeVerification"
+
+// attrClientID is the system attribute that holds the client ID of an application or an agent.
+const attrClientID = "clientId"

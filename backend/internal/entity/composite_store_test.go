@@ -182,8 +182,8 @@ func (s *CompositeStoreTestSuite) TestGetIndexedAttributes_Delegates() {
 func (s *CompositeStoreTestSuite) TestIdentifyEntity_DBFound() {
 	id := "found"
 	filters := map[string]interface{}{"email": "a@b.com"}
-	s.dbStore.On("IdentifyEntity", mock.Anything, filters).Return(&id, nil)
-	got, err := s.store.IdentifyEntity(s.ctx, filters)
+	s.dbStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&id, nil)
+	got, err := s.store.IdentifyEntity(s.ctx, "", filters)
 	s.NoError(err)
 	s.Equal(&id, got)
 }
@@ -191,17 +191,55 @@ func (s *CompositeStoreTestSuite) TestIdentifyEntity_DBFound() {
 func (s *CompositeStoreTestSuite) TestIdentifyEntity_DBNotFound_FileFallback() {
 	id := "file-id"
 	filters := map[string]interface{}{"email": "a@b.com"}
-	s.dbStore.On("IdentifyEntity", mock.Anything, filters).Return((*string)(nil), ErrEntityNotFound)
-	s.fileStore.On("IdentifyEntity", mock.Anything, filters).Return(&id, nil)
-	got, err := s.store.IdentifyEntity(s.ctx, filters)
+	s.dbStore.On("IdentifyEntity", mock.Anything, "", filters).Return((*string)(nil), ErrEntityNotFound)
+	s.fileStore.On("IdentifyEntity", mock.Anything, "", filters).Return(&id, nil)
+	got, err := s.store.IdentifyEntity(s.ctx, "", filters)
 	s.NoError(err)
 	s.Equal(&id, got)
 }
 
 func (s *CompositeStoreTestSuite) TestIdentifyEntity_DBError() {
 	filters := map[string]interface{}{"email": "a@b.com"}
-	s.dbStore.On("IdentifyEntity", mock.Anything, filters).Return((*string)(nil), s.testErr)
-	_, err := s.store.IdentifyEntity(s.ctx, filters)
+	s.dbStore.On("IdentifyEntity", mock.Anything, "", filters).Return((*string)(nil), s.testErr)
+	_, err := s.store.IdentifyEntity(s.ctx, "", filters)
+	s.Error(err)
+}
+
+func (s *CompositeStoreTestSuite) TestIdentifyEntity_Category_DBFound() {
+	id := "found"
+	filters := map[string]interface{}{"name": "Foo"}
+	s.dbStore.On("IdentifyEntity", mock.Anything, "agent", filters).Return(&id, nil)
+	got, err := s.store.IdentifyEntity(s.ctx, "agent", filters)
+	s.NoError(err)
+	s.Equal(&id, got)
+}
+
+func (s *CompositeStoreTestSuite) TestIdentifyEntity_Category_DBNotFound_FileFallback() {
+	id := "file-id"
+	filters := map[string]interface{}{"name": "Foo"}
+	s.dbStore.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), ErrEntityNotFound)
+	s.fileStore.On("IdentifyEntity", mock.Anything, "agent", filters).Return(&id, nil)
+	got, err := s.store.IdentifyEntity(s.ctx, "agent", filters)
+	s.NoError(err)
+	s.Equal(&id, got)
+}
+
+func (s *CompositeStoreTestSuite) TestIdentifyEntity_Category_NotFoundInEither() {
+	filters := map[string]interface{}{"name": "Foo"}
+	s.dbStore.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), ErrEntityNotFound)
+	s.fileStore.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), ErrEntityNotFound)
+	_, err := s.store.IdentifyEntity(s.ctx, "agent", filters)
+	s.ErrorIs(err, ErrEntityNotFound)
+}
+
+func (s *CompositeStoreTestSuite) TestIdentifyEntity_Category_DBError() {
+	filters := map[string]interface{}{"name": "Foo"}
+	s.dbStore.On("IdentifyEntity", mock.Anything, "agent", filters).
+		Return((*string)(nil), s.testErr)
+	_, err := s.store.IdentifyEntity(s.ctx, "agent", filters)
 	s.Error(err)
 }
 

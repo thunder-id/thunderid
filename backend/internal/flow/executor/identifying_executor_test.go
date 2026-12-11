@@ -83,6 +83,25 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_Success() {
 	suite.mockEntityProvider.AssertExpectations(suite.T())
 }
 
+func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntityInCategory_LooksUpOnlyThatCategory() {
+	filters := map[string]interface{}{"name": "shared"}
+	execResp := &providers.ExecutorResponse{
+		RuntimeData: make(map[string]string),
+	}
+	suite.mockEntityProvider.On("IdentifyEntityInCategory", mock.Anything, providers.EntityCategoryAgent, filters).
+		Return(nil, entityprovider.NewEntityProviderError(entityprovider.ErrorCodeEntityNotFound, "", ""))
+
+	result, err := suite.executor.IdentifyEntityInCategory(context.Background(), filters, execResp,
+		entitytype.TypeCategoryAgent)
+
+	assert.NoError(suite.T(), err)
+	assert.Nil(suite.T(), result)
+	assert.Equal(suite.T(), providers.ExecFailure, execResp.Status)
+	assert.Equal(suite.T(), ErrEntityNotFound.Code, execResp.Error.Code)
+	suite.mockEntityProvider.AssertExpectations(suite.T())
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
 func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_UserNotFound() {
 	filters := map[string]interface{}{"username": "nonexistent"}
 	execResp := &providers.ExecutorResponse{
@@ -1237,6 +1256,38 @@ func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_WithEntityID_NotFo
 	assert.Equal(suite.T(), providers.ExecFailure, execResp.Status)
 	assert.Equal(suite.T(), ErrEntityNotFound.Error.DefaultValue, execResp.Error.Error.DefaultValue)
 	suite.mockEntityProvider.AssertExpectations(suite.T())
+}
+
+func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntityInCategory_WithEntityIDOfAnotherCategory_NotFound() {
+	filters := map[string]interface{}{userAttributeUserID: testUserID}
+	execResp := &providers.ExecutorResponse{RuntimeData: make(map[string]string)}
+
+	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, testUserID).
+		Return(&providers.Entity{ID: testUserID, Category: providers.EntityCategoryUser}, nil)
+
+	result, err := suite.executor.IdentifyEntityInCategory(context.Background(), filters, execResp,
+		entitytype.TypeCategoryAgent)
+
+	assert.NoError(suite.T(), err)
+	assert.Nil(suite.T(), result, "a user must not be returned for the agent category")
+	assert.Equal(suite.T(), providers.ExecFailure, execResp.Status)
+	assert.Equal(suite.T(), ErrEntityNotFound.Code, execResp.Error.Code)
+}
+
+func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntityInCategory_WithEntityIDOfThatCategory_Success() {
+	agentID := "agent-1"
+	filters := map[string]interface{}{userAttributeUserID: agentID}
+	execResp := &providers.ExecutorResponse{RuntimeData: make(map[string]string)}
+
+	suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, agentID).
+		Return(&providers.Entity{ID: agentID, Category: providers.EntityCategoryAgent}, nil)
+
+	result, err := suite.executor.IdentifyEntityInCategory(context.Background(), filters, execResp,
+		entitytype.TypeCategoryAgent)
+
+	assert.NoError(suite.T(), err)
+	assert.NotNil(suite.T(), result)
+	assert.Equal(suite.T(), agentID, *result)
 }
 
 func (suite *IdentifyingExecutorTestSuite) TestIdentifyEntity_WithEntityID_SystemError() {

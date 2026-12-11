@@ -30,6 +30,12 @@ func (p *disabledEntityProvider) IdentifyEntity(
 	return nil, errNotImplemented
 }
 
+// IdentifyEntityInCategory returns the not-implemented error.
+func (p *disabledEntityProvider) IdentifyEntityInCategory(
+	_ context.Context, _ providers.EntityCategory, _ map[string]interface{}) (*string, *EntityProviderError) {
+	return nil, errNotImplemented
+}
+
 func (p *disabledEntityProvider) SearchEntities(
 	_ context.Context, _ map[string]interface{}) ([]*providers.Entity, *EntityProviderError) {
 	return nil, errNotImplemented

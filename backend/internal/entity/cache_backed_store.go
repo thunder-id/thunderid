@@ -15,7 +15,7 @@ import (
 
 // defaultCacheableIdentifiers lists the filter keys eligible for single-key
 // IdentifyEntity cache lookups.
-var defaultCacheableIdentifiers = []string{"clientId"}
+var defaultCacheableIdentifiers = []string{attrClientID}
 
 // cacheBackedEntityStore wraps an entityStoreInterface with in-memory caching
 // for individual entity lookups by ID and identifier filter resolution.
@@ -171,20 +171,22 @@ func (s *cacheBackedEntityStore) ResolveLinkedAccounts(ctx context.Context,
 	return s.store.ResolveLinkedAccounts(ctx, idpID, sub)
 }
 
-func (s *cacheBackedEntityStore) IdentifyEntity(ctx context.Context,
+// IdentifyEntity uses the identifier cache only for a lookup of any category, since the cache keys
+// carry no category.
+func (s *cacheBackedEntityStore) IdentifyEntity(ctx context.Context, category string,
 	filters map[string]interface{}) (*string, error) {
-	if len(filters) == 1 {
+	if category == "" && len(filters) == 1 {
 		for filterKey, filterVal := range filters {
 			val, ok := filterVal.(string)
 			if !ok || val == "" || !s.cacheableIdentifiers[filterKey] {
-				return s.store.IdentifyEntity(ctx, filters)
+				return s.store.IdentifyEntity(ctx, category, filters)
 			}
 			compositeKey := identifierCacheKey(filterKey, val)
 			if cached, hit := s.entityIDByIdentifierCache.Get(ctx, compositeKey); hit {
 				return cached, nil
 			}
 
-			entityID, err := s.store.IdentifyEntity(ctx, filters)
+			entityID, err := s.store.IdentifyEntity(ctx, category, filters)
 			if err != nil || entityID == nil {
 				return entityID, err
 			}
@@ -198,7 +200,7 @@ func (s *cacheBackedEntityStore) IdentifyEntity(ctx context.Context,
 		}
 	}
 
-	return s.store.IdentifyEntity(ctx, filters)
+	return s.store.IdentifyEntity(ctx, category, filters)
 }
 
 // Pass-through methods.
@@ -324,37 +326,29 @@ func identifierCacheKey(filterKey, filterValue string) cache.CacheKey {
 	return cache.CacheKey{Key: filterKey + ":" + filterValue}
 }
 
-// parseEntityAttributes unmarshals the entity's SystemAttributes and Attributes
-// into a single merged map. SystemAttributes take precedence on key collisions.
-func (s *cacheBackedEntityStore) parseEntityAttributes(
+// parseIdentifierAttributes unmarshals the entity's SystemAttributes, which hold the cacheable
+// identifiers. Attributes are not read: an entity type's schema writes them, so a schema attribute that
+// shares an identifier's name must not replace the entity the identifier is cached for.
+func (s *cacheBackedEntityStore) parseIdentifierAttributes(
 	ctx context.Context, entity *providers.Entity,
 ) map[string]interface{} {
-	if entity == nil {
+	if entity == nil || len(entity.SystemAttributes) == 0 {
 		return nil
 	}
-	merged := make(map[string]interface{})
-	for _, raw := range []json.RawMessage{entity.Attributes, entity.SystemAttributes} {
-		if len(raw) == 0 {
-			continue
-		}
-		var attrs map[string]interface{}
-		if err := json.Unmarshal(raw, &attrs); err != nil {
-			s.logger.Warn(ctx, "Failed to unmarshal entity attributes for cache key resolution",
-				log.MaskedString(log.LoggerKeyEntityID, entity.ID), log.Error(err))
-			continue
-		}
-		for k, v := range attrs {
-			merged[k] = v
-		}
+	var attrs map[string]interface{}
+	if err := json.Unmarshal(entity.SystemAttributes, &attrs); err != nil {
+		s.logger.Warn(ctx, "Failed to unmarshal entity attributes for cache key resolution",
+			log.MaskedString(log.LoggerKeyEntityID, entity.ID), log.Error(err))
+		return nil
 	}
-	return merged
+	return attrs
 }
 
 func (s *cacheBackedEntityStore) cacheEntityIDByIdentifiers(ctx context.Context, entity *providers.Entity) {
 	if entity == nil || entity.ID == "" {
 		return
 	}
-	attrs := s.parseEntityAttributes(ctx, entity)
+	attrs := s.parseIdentifierAttributes(ctx, entity)
 	for key := range s.cacheableIdentifiers {
 		val, _ := attrs[key].(string)
 		if val == "" {
@@ -384,7 +378,7 @@ func (s *cacheBackedEntityStore) invalidateIdentifierCache(ctx context.Context, 
 		}
 		entity = &fetched
 	}
-	attrs := s.parseEntityAttributes(ctx, entity)
+	attrs := s.parseIdentifierAttributes(ctx, entity)
 	for key := range s.cacheableIdentifiers {
 		val, _ := attrs[key].(string)
 		if val == "" {
