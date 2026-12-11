@@ -322,6 +322,45 @@ func setFederatedEntityState(ctx context.Context, execResp *providers.ExecutorRe
 	}
 }
 
+// signedInUserAttributes returns the attributes of the user the flow has already signed in, which the
+// federated consistency check compares a sign-in against. A federated identity with no single local user
+// has none. When a local user's attributes can't be read, it fails the step, since the check can't run
+// without them.
+func signedInUserAttributes(ctx *providers.NodeContext, authnProvider providers.AuthnProviderManager,
+	execResp *providers.ExecutorResponse) (map[string]interface{}, error) {
+	attributes := make(map[string]interface{})
+	if !execResp.AuthUser.IsAuthenticated() {
+		return attributes, nil
+	}
+
+	authUser, _, svcErr := authnProvider.GetEntityReference(ctx.Context, execResp.AuthUser)
+	if svcErr != nil && (svcErr.Code == authnprovidermgr.ErrorUserNotFound.Code ||
+		svcErr.Code == authnprovidermgr.ErrorAmbiguousUser.Code) {
+		return attributes, nil
+	}
+	var response *providers.AttributesResponse
+	if svcErr == nil {
+		authUser, response, svcErr = authnProvider.GetUserAttributes(ctx.Context, nil,
+			core.BuildGetAttributesMetadata(ctx), authUser)
+	}
+	if svcErr != nil {
+		if svcErr.Type == tidcommon.ServerErrorType {
+			return nil, fmt.Errorf("failed to read the signed-in user's attributes: %s", svcErr.Code)
+		}
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrAttributeRetrievalFailed
+		return nil, nil
+	}
+
+	execResp.AuthUser = authUser
+	for key, value := range response.Attributes {
+		if value != nil {
+			attributes[key] = value.Value
+		}
+	}
+	return attributes, nil
+}
+
 // authenticateEntityByID signs in an entity whose ID the flow already trusts, such as one it just
 // provisioned or the account holding the federated link that the user picked, onto base. The
 // authentication provider runs any deferred sync of a federated sign-in to the entity when it holds the

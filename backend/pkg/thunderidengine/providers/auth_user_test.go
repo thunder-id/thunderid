@@ -216,6 +216,21 @@ func (s *AuthUserTestSuite) TestAuthUser_StateFor_AndSetStateFor() {
 	s.ElementsMatch([]string{"acme", "default"}, au.ProviderNames())
 }
 
+func (s *AuthUserTestSuite) TestAuthUser_SetStateFor_LeavesEarlierCopyUnchanged() {
+	var au AuthUser
+	au.SetStateFor("default", AuthState{EntityReference: &EntityReference{EntityID: "user-a"}})
+	earlier := au
+
+	au.SetStateFor("default", AuthState{EntityReference: &EntityReference{EntityID: "user-b"}})
+	au.SetStateFor("acme", AuthState{})
+
+	got, _ := earlier.StateFor("default")
+	s.Equal("user-a", got.EntityReference.EntityID)
+	s.Equal([]string{"default"}, earlier.ProviderNames())
+	got, _ = au.StateFor("default")
+	s.Equal("user-b", got.EntityReference.EntityID)
+}
+
 func (s *AuthUserTestSuite) TestAuthUser_ProviderNames_Sorted() {
 	var au AuthUser
 	au.SetStateFor("zeta", AuthState{})

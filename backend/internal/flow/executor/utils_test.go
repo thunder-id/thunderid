@@ -1038,6 +1038,80 @@ func (s *UtilsTestSuite) TestSetFederatedEntityState() {
 	}
 }
 
+func (s *UtilsTestSuite) TestSignedInUserAttributes() {
+	tests := []struct {
+		name       string
+		refErr     *tidcommon.ServiceError
+		readErr    *tidcommon.ServiceError
+		want       map[string]interface{}
+		wantErr    string
+		wantFailed bool
+	}{
+		{name: "local user", want: map[string]interface{}{"email": "user@example.com"}},
+		{name: "no local user", refErr: &authnprovidermgr.ErrorUserNotFound, want: map[string]interface{}{}},
+		{name: "several local users", refErr: &authnprovidermgr.ErrorAmbiguousUser,
+			want: map[string]interface{}{}},
+		{name: "user refused", refErr: &authnprovidermgr.ErrorSubjectNotAllowed, wantFailed: true},
+		{name: "user lookup fails", refErr: &tidcommon.InternalServerError,
+			wantErr: "failed to read the signed-in user's attributes: " + tidcommon.InternalServerError.Code},
+		{name: "read refused", readErr: &authnprovidermgr.ErrorGetAttributesClientError, wantFailed: true},
+		{name: "read fails", readErr: &tidcommon.InternalServerError,
+			wantErr: "failed to read the signed-in user's attributes: " + tidcommon.InternalServerError.Code},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			signedIn := newAuthenticatedAuthUser()
+			referenced := authUserWithTokens("ref-tok", "tok")
+			read := authUserWithTokens("ref-tok", "attr-tok")
+			authnProvider := managermock.NewAuthnProviderManagerMock(s.T())
+			var ref *providers.EntityReference
+			if tc.refErr == nil {
+				ref = &providers.EntityReference{EntityID: "user-1"}
+				var response *providers.AttributesResponse
+				if tc.readErr == nil {
+					response = &providers.AttributesResponse{Attributes: map[string]*providers.AttributeResponse{
+						"email": {Value: "user@example.com"}, "phone": nil,
+					}}
+				}
+				authnProvider.On("GetUserAttributes", mock.Anything, mock.Anything, mock.Anything, referenced).
+					Return(read, response, tc.readErr)
+			}
+			authnProvider.On("GetEntityReference", mock.Anything, signedIn).
+				Return(referenced, ref, tc.refErr)
+			execResp := &providers.ExecutorResponse{AuthUser: signedIn}
+
+			attributes, err := signedInUserAttributes(&providers.NodeContext{Context: s.T().Context()},
+				authnProvider, execResp)
+
+			if tc.wantErr != "" {
+				s.EqualError(err, tc.wantErr)
+				return
+			}
+			s.Require().NoError(err)
+			if tc.wantFailed {
+				s.Equal(providers.ExecFailure, execResp.Status)
+				s.Equal(&ErrAttributeRetrievalFailed, execResp.Error)
+				s.Equal(signedIn, execResp.AuthUser)
+				return
+			}
+			s.Empty(execResp.Status)
+			s.Equal(tc.want, attributes)
+			if tc.refErr == nil {
+				s.Equal(read, execResp.AuthUser, "the user the read returns should be kept")
+			} else {
+				s.Equal(signedIn, execResp.AuthUser)
+			}
+		})
+	}
+}
+
+func authUserWithTokens(entityReferenceToken, attributeToken string) providers.AuthUser {
+	var authUser providers.AuthUser
+	_ = authUser.UnmarshalJSON([]byte(`{"default":{"entityReferenceToken":"` + entityReferenceToken +
+		`","attributeToken":"` + attributeToken + `"}}`))
+	return authUser
+}
+
 func (s *UtilsTestSuite) TestStatedHold_StatesOnlyTheManagerHoldCodes() {
 	s.Nil(statedHold(nil))
 	s.Nil(statedHold(&tidcommon.ErrorUnauthorized))
