@@ -10,11 +10,11 @@ import {useCallback} from 'react';
 import {useTranslation} from 'react-i18next';
 import AccountLockCard from './AccountLockCard';
 import AccountSuspensionSection from './AccountSuspensionSection';
-import useGetAccountAccessConfig from '../../api/useGetAccountAccessConfig';
-import useUpdateAccountAccessConfig from '../../api/useUpdateAccountAccessConfig';
+import useGetServerConfigSection from '../../api/useGetServerConfigSection';
+import useUpdateServerConfigSection from '../../api/useUpdateServerConfigSection';
 import SettingsQueryKeys from '../../constants/settings-query-keys';
 import useAccountLockDraft from '../../hooks/useAccountLockDraft';
-import {AccountLockCategories} from '../../models/accountAccess';
+import {AccountLockCategories, type AccountAccessValue} from '../../models/accountAccess';
 import SectionLockNotice from '../common/SectionLockNotice';
 
 /**
@@ -40,8 +40,13 @@ import SectionLockNotice from '../common/SectionLockNotice';
  */
 export default function AccountSecuritySection(): JSX.Element {
   const {t} = useTranslation();
-  const {data, isLoading, error, refetch} = useGetAccountAccessConfig();
-  const updateConfig = useUpdateAccountAccessConfig();
+  const {data, isLoading, error, refetch} = useGetServerConfigSection<AccountAccessValue>(
+    SettingsQueryKeys.ACCOUNT_ACCESS,
+  );
+  const updateConfig = useUpdateServerConfigSection<AccountAccessValue>(
+    SettingsQueryKeys.ACCOUNT_ACCESS,
+    t('settings:accountLock.save.success', 'Account security settings updated.'),
+  );
   const draft = useAccountLockDraft(data);
   const {can} = useCapabilitiesContext();
   const declarative = Boolean(data?.readOnly.user ?? data?.readOnly.agent);

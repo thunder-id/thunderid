@@ -9,16 +9,22 @@ import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import type {CspConfigResponse} from '../../../models/responses';
 
 const mockRefetch = vi.fn();
-const mockUseGetCspConfig =
-  vi.fn<() => {data: CspConfigResponse | undefined; isLoading: boolean; error: Error | null; refetch?: () => void}>();
-vi.mock('../../../api/useGetCspConfig', () => ({
-  default: () => ({refetch: mockRefetch, ...mockUseGetCspConfig()}),
+const mockUseGetCspConfig = vi.fn<
+  (name: string) => {
+    data: CspConfigResponse | undefined;
+    isLoading: boolean;
+    error: Error | null;
+    refetch?: () => void;
+  }
+>();
+vi.mock('../../../api/useGetServerConfigSection', () => ({
+  default: (name: string) => ({refetch: mockRefetch, ...mockUseGetCspConfig(name)}),
 }));
 
 const mockMutate = vi.fn();
 const mockReset = vi.fn();
 let updateState: {isError: boolean; error: Error | null} = {isError: false, error: null};
-vi.mock('../../../api/useUpdateCspConfig', () => ({
+vi.mock('../../../api/useUpdateServerConfigSection', () => ({
   default: () => ({mutate: mockMutate, isPending: false, reset: mockReset, ...updateState}),
 }));
 
