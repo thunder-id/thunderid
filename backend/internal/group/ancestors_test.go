@@ -32,26 +32,22 @@ func TestBuildGetDirectGroupParentsQuery(t *testing.T) {
 
 		assert.Equal(t, "GRQ-GROUP_MGT-24", query.ID)
 		assert.Empty(t, args)
-		assert.Contains(t, query.PostgresQuery, "WHERE 1=0")
-		assert.Contains(t, query.SQLiteQuery, "WHERE 1=0")
+		assert.Contains(t, query.Query, "WHERE 1=0")
 	})
 
 	t.Run("SingleGroupID", func(t *testing.T) {
 		query, args := buildGetDirectGroupParentsQuery([]string{"grp1"}, testDeploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "MEMBER_ID IN ($1)")
-		assert.Contains(t, query.PostgresQuery, "DEPLOYMENT_ID = $2")
-		assert.Contains(t, query.SQLiteQuery, "MEMBER_ID IN (?)")
-		assert.Contains(t, query.SQLiteQuery, "DEPLOYMENT_ID = ?")
+		assert.Contains(t, query.Query, "MEMBER_ID IN ($1)")
+		assert.Contains(t, query.Query, "DEPLOYMENT_ID = $2")
 		assert.Equal(t, []interface{}{"grp1", testDeploymentID}, args)
 	})
 
 	t.Run("MultipleGroupIDsKeepDeploymentIDLast", func(t *testing.T) {
 		query, args := buildGetDirectGroupParentsQuery([]string{"grp1", "grp2", "grp3"}, testDeploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "MEMBER_ID IN ($1,$2,$3)")
-		assert.Contains(t, query.PostgresQuery, "DEPLOYMENT_ID = $4")
-		assert.Contains(t, query.SQLiteQuery, "MEMBER_ID IN (?,?,?)")
+		assert.Contains(t, query.Query, "MEMBER_ID IN ($1,$2,$3)")
+		assert.Contains(t, query.Query, "DEPLOYMENT_ID = $4")
 		assert.Equal(t, []interface{}{"grp1", "grp2", "grp3", testDeploymentID}, args)
 	})
 
@@ -64,17 +60,16 @@ func TestBuildGetDirectGroupParentsQuery(t *testing.T) {
 			query, args := buildGetDirectGroupParentsQuery(groupIDs, testDeploymentID)
 
 			require.Len(t, args, n+1, "arg count for %d group IDs", n)
-			assert.Equal(t, n+1, strings.Count(query.SQLiteQuery, "?"),
-				"sqlite placeholder count for %d group IDs", n)
-			assert.Contains(t, query.PostgresQuery, fmt.Sprintf("DEPLOYMENT_ID = $%d", n+1))
+			assert.Equal(t, n+1, strings.Count(query.Query, "$"),
+				"placeholder count for %d group IDs", n)
+			assert.Contains(t, query.Query, fmt.Sprintf("DEPLOYMENT_ID = $%d", n+1))
 		}
 	})
 
 	t.Run("OnlyGroupTypeMembershipEdgesAreFollowed", func(t *testing.T) {
 		query, _ := buildGetDirectGroupParentsQuery([]string{"grp1"}, testDeploymentID)
 
-		assert.Contains(t, query.PostgresQuery, "MEMBER_TYPE = 'group'")
-		assert.Contains(t, query.SQLiteQuery, "MEMBER_TYPE = 'group'")
+		assert.Contains(t, query.Query, "MEMBER_TYPE = 'group'")
 	})
 
 	// A declarative parent has no row in "GROUP", so joining it would drop that parent from the
@@ -82,8 +77,7 @@ func TestBuildGetDirectGroupParentsQuery(t *testing.T) {
 	t.Run("DoesNotJoinGroupTable", func(t *testing.T) {
 		query, _ := buildGetDirectGroupParentsQuery([]string{"grp1"}, testDeploymentID)
 
-		assert.NotContains(t, query.PostgresQuery, "JOIN")
-		assert.NotContains(t, query.SQLiteQuery, "JOIN")
+		assert.NotContains(t, query.Query, "JOIN")
 	})
 }
 

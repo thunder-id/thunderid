@@ -214,67 +214,57 @@ func buildRelevantPoliciesQuery(
 	}
 	args = append(args, deploymentID)
 
-	// build renders the statement for one dialect. The two disagree only on how an argument is
-	// marked, so placeholders are drawn in the same order the arguments were appended above, and in
-	// the same order they appear in the statement. SQLite binds a bare ? by its position in the
-	// text, so those two orders have to be the one order or the arguments land on the wrong columns.
-	build := func(placeholder func(n int) string) string {
-		next := 0
-		take := func() string {
-			next++
-			return placeholder(next)
+	// Placeholders are numbered in the same order the arguments were appended above.
+	next := 0
+	take := func() string {
+		next++
+		return fmt.Sprintf("$%d", next)
+	}
+	takeChain := func() string {
+		placeholders := make([]string, len(chainOUIDs))
+		for i := range chainOUIDs {
+			placeholders[i] = take()
 		}
-		takeChain := func() string {
-			placeholders := make([]string, len(chainOUIDs))
-			for i := range chainOUIDs {
-				placeholders[i] = take()
-			}
-			return strings.Join(placeholders, ",")
-		}
-
-		resource := take()
-		resourceFilter := ""
-		if resourceID != "" {
-			resourceFilter = fmt.Sprintf(" AND p.RESOURCE_ID = %s", take())
-		}
-
-		// An empty chain names no organization unit, so the membership tests are left out entirely
-		// rather than emitted as IN (), which is not valid SQL. The deployment-wide grants still
-		// match.
-		//
-		// Which sections a policy states, and in which mode, is read out of its SECTIONS document.
-		// Both engines read a key with -> and a text value with ->>, so the statement is the same
-		// for the two. The names and modes are rendered from the constants policies are stored
-		// with, so the two cannot drift apart and leave blanket policies unmatched.
-		reach := fmt.Sprintf("p.SECTIONS->'%s' IS NOT NULL OR p.SECTIONS->'%s'->>'mode' = '%s'",
-			SectionAllUnits, SectionOtherTreeRoots, OtherTreeRootsAll)
-		if len(chainOUIDs) > 0 {
-			reach += fmt.Sprintf(" OR (p.SECTIONS->'%s'->>'mode' = '%s' AND p.INITIATING_OU_ID IN (%s))",
-				SectionChildUnits, ChildUnitsAll, takeChain())
-			reach += fmt.Sprintf(` OR EXISTS (SELECT 1 FROM "RESOURCE_SHARING_POLICY_UNIT" u
-				WHERE u.POLICY_ID = p.ID AND u.DEPLOYMENT_ID = p.DEPLOYMENT_ID AND u.OU_ID IN (%s))`,
-				takeChain())
-		}
-		deployment := take()
-
-		return fmt.Sprintf(
-			`SELECT p.ID, p.RESOURCE_TYPE, p.RESOURCE_ID, p.OWNING_OU_ID, p.INITIATING_OU_ID,
-				p.POLICY_STAGE, p.PARENT_POLICY_ID, p.SECTIONS, p.VERSION
-			FROM "RESOURCE_SHARING_POLICY" p
-			WHERE p.RESOURCE_TYPE = %s%s
-			AND (%s)
-			AND p.DEPLOYMENT_ID = %s`,
-			resource, resourceFilter, reach, deployment)
+		return strings.Join(placeholders, ",")
 	}
 
-	postgresQuery := build(func(n int) string { return fmt.Sprintf("$%d", n) })
-	sqliteQuery := build(func(int) string { return "?" })
+	resource := take()
+	resourceFilter := ""
+	if resourceID != "" {
+		resourceFilter = fmt.Sprintf(" AND p.RESOURCE_ID = %s", take())
+	}
+
+	// An empty chain names no organization unit, so the membership tests are left out entirely
+	// rather than emitted as IN (), which is not valid SQL. The deployment-wide grants still
+	// match.
+	//
+	// Which sections a policy states, and in which mode, is read out of its SECTIONS document.
+	// Both engines read a key with -> and a text value with ->>, so the statement is the same
+	// for the two. The names and modes are rendered from the constants policies are stored
+	// with, so the two cannot drift apart and leave blanket policies unmatched.
+	reach := fmt.Sprintf("p.SECTIONS->'%s' IS NOT NULL OR p.SECTIONS->'%s'->>'mode' = '%s'",
+		SectionAllUnits, SectionOtherTreeRoots, OtherTreeRootsAll)
+	if len(chainOUIDs) > 0 {
+		reach += fmt.Sprintf(" OR (p.SECTIONS->'%s'->>'mode' = '%s' AND p.INITIATING_OU_ID IN (%s))",
+			SectionChildUnits, ChildUnitsAll, takeChain())
+		reach += fmt.Sprintf(` OR EXISTS (SELECT 1 FROM "RESOURCE_SHARING_POLICY_UNIT" u
+			WHERE u.POLICY_ID = p.ID AND u.DEPLOYMENT_ID = p.DEPLOYMENT_ID AND u.OU_ID IN (%s))`,
+			takeChain())
+	}
+	deployment := take()
+
+	query := fmt.Sprintf(
+		`SELECT p.ID, p.RESOURCE_TYPE, p.RESOURCE_ID, p.OWNING_OU_ID, p.INITIATING_OU_ID,
+			p.POLICY_STAGE, p.PARENT_POLICY_ID, p.SECTIONS, p.VERSION
+		FROM "RESOURCE_SHARING_POLICY" p
+		WHERE p.RESOURCE_TYPE = %s%s
+		AND (%s)
+		AND p.DEPLOYMENT_ID = %s`,
+		resource, resourceFilter, reach, deployment)
 
 	return dbmodel.DBQuery{
-		ID:            "SHQ-SHARING_MGT-19",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "SHQ-SHARING_MGT-19",
+		Query: query,
 	}, args
 }
 
@@ -297,27 +287,21 @@ func buildListRulesForPoliciesQuery(policyIDs []string, deploymentID string) (db
 		policyIDs, deploymentID)
 }
 
-// buildPolicyIDsQuery renders a statement that matches a list of policy IDs for both dialects.
+// buildPolicyIDsQuery renders a statement that matches a list of policy IDs.
 func buildPolicyIDsQuery(
 	queryID, statement string, policyIDs []string, deploymentID string,
 ) (dbmodel.DBQuery, []interface{}) {
 	args := make([]interface{}, 0, len(policyIDs)+1)
-	postgresPlaceholders := make([]string, len(policyIDs))
-	sqlitePlaceholders := make([]string, len(policyIDs))
+	placeholders := make([]string, len(policyIDs))
 	for i, id := range policyIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args = append(args, id)
 	}
 	args = append(args, deploymentID)
 
-	postgresQuery := fmt.Sprintf(statement, strings.Join(postgresPlaceholders, ","),
-		fmt.Sprintf("$%d", len(policyIDs)+1))
-	sqliteQuery := fmt.Sprintf(statement, strings.Join(sqlitePlaceholders, ","), "?")
 	return dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID: queryID,
+		Query: fmt.Sprintf(statement, strings.Join(placeholders, ","),
+			fmt.Sprintf("$%d", len(policyIDs)+1)),
 	}, args
 }

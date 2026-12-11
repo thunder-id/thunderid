@@ -369,24 +369,19 @@ func buildGetRolesByNamesQuery(names []string, deploymentID string) (dbmodel.DBQ
 // buildGetRolesInQuery constructs a query selecting the roles whose column matches one of count values,
 // followed by the deployment ID.
 func buildGetRolesInQuery(queryID, column string, count int) dbmodel.DBQuery {
-	postgresPlaceholders := make([]string, count)
-	sqlitePlaceholders := make([]string, count)
+	placeholders := make([]string, count)
 	for i := range count {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 
 	deploymentPlaceholder := fmt.Sprintf("$%d", count+1)
 	baseQuery := `SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "ROLE" WHERE ` + column +
 		` IN (%s) AND DEPLOYMENT_ID = %s`
-	postgresQuery := fmt.Sprintf(baseQuery, strings.Join(postgresPlaceholders, ","), deploymentPlaceholder)
-	sqliteQuery := fmt.Sprintf(baseQuery, strings.Join(sqlitePlaceholders, ","), "?")
+	queryString := fmt.Sprintf(baseQuery, strings.Join(placeholders, ","), deploymentPlaceholder)
 
 	return dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: queryString,
 	}
 }
 
@@ -400,17 +395,16 @@ func toArgs(values []string, deploymentID string) []interface{} {
 }
 
 // assignmentOUCondition narrows a role assignment condition to the assignments made in one
-// organization unit, numbered at index for PostgreSQL, or leaves it open when no unit is given.
-func assignmentOUCondition(assignmentOUID string, index int) (postgres, sqlite string) {
+// organization unit, numbered at index, or leaves it open when no unit is given.
+func assignmentOUCondition(assignmentOUID string, index int) string {
 	if assignmentOUID == "" {
-		return "", ""
+		return ""
 	}
-	return fmt.Sprintf(" AND ra.ASSIGNMENT_OU_ID = $%d", index), " AND ra.ASSIGNMENT_OU_ID = ?"
+	return fmt.Sprintf(" AND ra.ASSIGNMENT_OU_ID = $%d", index)
 }
 
 // buildAuthorizedPermissionsQuery constructs a database-specific query to retrieve authorized permissions
 // for an entity and/or groups from their assigned roles.
-// It builds separate queries for PostgreSQL and SQLite to handle array parameters correctly.
 func buildAuthorizedPermissionsQuery(
 	entityID string,
 	groupIDs, roleIDs []string,
@@ -426,8 +420,7 @@ func buildAuthorizedPermissionsQuery(
 		LEFT JOIN "ROLE_ASSIGNMENT" ra ON rp.ROLE_ID = ra.ROLE_ID AND rp.DEPLOYMENT_ID = $1 AND ra.DEPLOYMENT_ID = $1
 		WHERE rp.DEPLOYMENT_ID = $1 AND `
 
-	var postgresWhere []string
-	var sqliteWhere []string
+	var where []string
 
 	// Pre-allocate args slice with estimated capacity
 	argsCapacity := 1 + len(groupIDs) + len(roleIDs) + len(requestedPermissions) // +1 for DEPLOYMENT_ID
@@ -443,11 +436,9 @@ func buildAuthorizedPermissionsQuery(
 
 	// Build entity condition if entityID is provided
 	if entityID != "" {
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+1)
-		postgresWhere = append(postgresWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			"(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = ?"+sqliteOU+")")
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+1)
+		where = append(where,
+			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, ouCondition))
 		args = append(args, entityID)
 		paramIndex++
 		if assignmentOUID != "" {
@@ -458,25 +449,20 @@ func buildAuthorizedPermissionsQuery(
 
 	// Build group condition if groupIDs are provided
 	if len(groupIDs) > 0 {
-		groupPlaceholdersPostgres := make([]string, len(groupIDs))
-		groupPlaceholdersSqlite := make([]string, len(groupIDs))
+		groupPlaceholders := make([]string, len(groupIDs))
 
 		for i, groupID := range groupIDs {
-			groupPlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-			groupPlaceholdersSqlite[i] = "?"
+			groupPlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 			args = append(args, groupID)
 		}
 
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
 		if assignmentOUID != "" {
 			args = append(args, assignmentOUID)
 		}
-		postgresWhere = append(postgresWhere,
+		where = append(where,
 			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersPostgres, ","), postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersSqlite, ","), sqliteOU))
+				strings.Join(groupPlaceholders, ","), ouCondition))
 		if assignmentOUID != "" {
 			paramIndex++
 		}
@@ -486,63 +472,45 @@ func buildAuthorizedPermissionsQuery(
 	// Build the role condition if roleIDs are provided. Matched directly against rp.ROLE_ID, not
 	// through ra, so it needs no assignment row at all.
 	if len(roleIDs) > 0 {
-		rolePlaceholdersPostgres := make([]string, len(roleIDs))
-		rolePlaceholdersSqlite := make([]string, len(roleIDs))
+		rolePlaceholders := make([]string, len(roleIDs))
 
 		for i, roleID := range roleIDs {
-			rolePlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-			rolePlaceholdersSqlite[i] = "?"
+			rolePlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 			args = append(args, roleID)
 		}
 
-		postgresWhere = append(postgresWhere,
-			fmt.Sprintf("rp.ROLE_ID IN (%s)", strings.Join(rolePlaceholdersPostgres, ",")))
-		sqliteWhere = append(sqliteWhere,
-			fmt.Sprintf("rp.ROLE_ID IN (%s)", strings.Join(rolePlaceholdersSqlite, ",")))
+		where = append(where,
+			fmt.Sprintf("rp.ROLE_ID IN (%s)", strings.Join(rolePlaceholders, ",")))
 		paramIndex += len(roleIDs)
 	}
 
-	var postgresScopeWhere []string
-	var sqliteScopeWhere []string
+	var scopeWhere []string
 	if resourceServerID != "" {
-		postgresScopeWhere = append(postgresScopeWhere, fmt.Sprintf("rp.RESOURCE_SERVER_ID = $%d", paramIndex))
-		sqliteScopeWhere = append(sqliteScopeWhere, "rp.RESOURCE_SERVER_ID = ?")
+		scopeWhere = append(scopeWhere, fmt.Sprintf("rp.RESOURCE_SERVER_ID = $%d", paramIndex))
 		args = append(args, resourceServerID)
 		paramIndex++
 	}
 
 	// Build permission condition
-	permPlaceholdersPostgres := make([]string, len(requestedPermissions))
-	permPlaceholdersSqlite := make([]string, len(requestedPermissions))
+	permPlaceholders := make([]string, len(requestedPermissions))
 
 	for i, perm := range requestedPermissions {
-		permPlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-		permPlaceholdersSqlite[i] = "?"
+		permPlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 		args = append(args, perm)
 	}
 
-	// Construct PostgreSQL query: AND together the subject block, the optional
+	// Construct the query: AND together the subject block, the optional
 	// resource-server scope, and the permission block.
-	postgresConditions := append([]string{"(" + strings.Join(postgresWhere, " OR ") + ")"}, postgresScopeWhere...)
+	conditions := append([]string{"(" + strings.Join(where, " OR ") + ")"}, scopeWhere...)
 	if len(requestedPermissions) > 0 {
-		postgresConditions = append(postgresConditions,
-			fmt.Sprintf("rp.PERMISSION IN (%s)", strings.Join(permPlaceholdersPostgres, ",")))
+		conditions = append(conditions,
+			fmt.Sprintf("rp.PERMISSION IN (%s)", strings.Join(permPlaceholders, ",")))
 	}
-	postgresQuery := baseQuery + strings.Join(postgresConditions, " AND ") + " ORDER BY rp.PERMISSION"
-
-	// Construct SQLite query
-	sqliteConditions := append([]string{"(" + strings.Join(sqliteWhere, " OR ") + ")"}, sqliteScopeWhere...)
-	if len(requestedPermissions) > 0 {
-		sqliteConditions = append(sqliteConditions,
-			fmt.Sprintf("rp.PERMISSION IN (%s)", strings.Join(permPlaceholdersSqlite, ",")))
-	}
-	sqliteQuery := baseQuery + strings.Join(sqliteConditions, " AND ") + " ORDER BY rp.PERMISSION"
+	queryString := baseQuery + strings.Join(conditions, " AND ") + " ORDER BY rp.PERMISSION"
 
 	query := dbmodel.DBQuery{
-		ID:            "RLQ-ROLE_MGT-20",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "RLQ-ROLE_MGT-20",
+		Query: queryString,
 	}
 
 	return query, args
@@ -552,11 +520,6 @@ func buildAuthorizedPermissionsQuery(
 // groups by their assigned roles, across all resource servers. Unlike
 // buildAuthorizedPermissionsQuery it applies no filters, since the permissions to ask about are
 // exactly what is being discovered.
-//
-// DEPLOYMENT_ID is $1 rather than the trailing parameter the db conventions call for. It occurs
-// three times, and SQLite gives the named form $1 the first free index and reuses it, so it must
-// come first for the following ? placeholders to line up with the argument order.
-// buildAuthorizedPermissionsQuery does the same.
 func buildAllPermissionsForAssigneesQuery(
 	entityID string,
 	groupIDs []string,
@@ -567,10 +530,8 @@ func buildAllPermissionsForAssigneesQuery(
 	if entityID == "" && len(groupIDs) == 0 {
 		matchNothing := `SELECT RESOURCE_SERVER_ID, PERMISSION FROM "ROLE_PERMISSION" WHERE 1=0`
 		return dbmodel.DBQuery{
-			ID:            queryID,
-			Query:         matchNothing,
-			PostgresQuery: matchNothing,
-			SQLiteQuery:   matchNothing,
+			ID:    queryID,
+			Query: matchNothing,
 		}, []interface{}{}
 	}
 
@@ -579,8 +540,7 @@ func buildAllPermissionsForAssigneesQuery(
 		INNER JOIN "ROLE_ASSIGNMENT" ra ON rp.ROLE_ID = ra.ROLE_ID AND rp.DEPLOYMENT_ID = $1 AND ra.DEPLOYMENT_ID = $1
 		WHERE rp.DEPLOYMENT_ID = $1 AND `
 
-	var postgresWhere []string
-	var sqliteWhere []string
+	var where []string
 
 	argsCapacity := 1 + len(groupIDs) // +1 for DEPLOYMENT_ID
 	if entityID != "" {
@@ -591,39 +551,29 @@ func buildAllPermissionsForAssigneesQuery(
 	paramIndex := 2 // Start from $2 since $1 is DEPLOYMENT_ID.
 
 	if entityID != "" {
-		postgresWhere = append(postgresWhere,
+		where = append(where,
 			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d)", paramIndex))
-		sqliteWhere = append(sqliteWhere,
-			"(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = ?)")
 		args = append(args, entityID)
 		paramIndex++
 	}
 
 	if len(groupIDs) > 0 {
-		groupPlaceholdersPostgres := make([]string, len(groupIDs))
-		groupPlaceholdersSqlite := make([]string, len(groupIDs))
+		groupPlaceholders := make([]string, len(groupIDs))
 		for i, groupID := range groupIDs {
-			groupPlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-			groupPlaceholdersSqlite[i] = "?"
+			groupPlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 			args = append(args, groupID)
 		}
-		postgresWhere = append(postgresWhere,
+		where = append(where,
 			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s))",
-				strings.Join(groupPlaceholdersPostgres, ",")))
-		sqliteWhere = append(sqliteWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s))",
-				strings.Join(groupPlaceholdersSqlite, ",")))
+				strings.Join(groupPlaceholders, ",")))
 	}
 
 	orderBy := " ORDER BY ra.ASSIGNMENT_OU_ID, rp.RESOURCE_SERVER_ID, rp.PERMISSION"
-	postgresQuery := baseQuery + "(" + strings.Join(postgresWhere, " OR ") + ")" + orderBy
-	sqliteQuery := baseQuery + "(" + strings.Join(sqliteWhere, " OR ") + ")" + orderBy
+	queryString := baseQuery + "(" + strings.Join(where, " OR ") + ")" + orderBy
 
 	return dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: queryString,
 	}, args
 }
 
@@ -640,8 +590,7 @@ func buildUserRolesQuery(
 		INNER JOIN "ROLE_ASSIGNMENT" ra ON r.ID = ra.ROLE_ID AND r.DEPLOYMENT_ID = $1 AND ra.DEPLOYMENT_ID = $1
 		WHERE r.DEPLOYMENT_ID = $1 AND `
 
-	var postgresWhere []string
-	var sqliteWhere []string
+	var where []string
 
 	argsCapacity := 1 + len(groupIDs) // +1 for DEPLOYMENT_ID
 	if entityID != "" {
@@ -653,11 +602,9 @@ func buildUserRolesQuery(
 
 	// Build entity condition if entityID is provided
 	if entityID != "" {
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+1)
-		postgresWhere = append(postgresWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			"(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = ?"+sqliteOU+")")
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+1)
+		where = append(where,
+			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, ouCondition))
 		args = append(args, entityID)
 		paramIndex++
 		if assignmentOUID != "" {
@@ -668,42 +615,30 @@ func buildUserRolesQuery(
 
 	// Build group condition if groupIDs are provided
 	if len(groupIDs) > 0 {
-		groupPlaceholdersPostgres := make([]string, len(groupIDs))
-		groupPlaceholdersSqlite := make([]string, len(groupIDs))
+		groupPlaceholders := make([]string, len(groupIDs))
 
 		for i, groupID := range groupIDs {
-			groupPlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-			groupPlaceholdersSqlite[i] = "?"
+			groupPlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 			args = append(args, groupID)
 		}
 
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
 		if assignmentOUID != "" {
 			args = append(args, assignmentOUID)
 		}
-		postgresWhere = append(postgresWhere,
+		where = append(where,
 			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersPostgres, ","), postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersSqlite, ","), sqliteOU))
+				strings.Join(groupPlaceholders, ","), ouCondition))
 	}
 
-	// Construct PostgreSQL query
-	postgresQuery := baseQuery +
-		"(" + strings.Join(postgresWhere, " OR ") + ")" +
-		" ORDER BY r.NAME"
-
-	// Construct SQLite query
-	sqliteQuery := baseQuery +
-		"(" + strings.Join(sqliteWhere, " OR ") + ")" +
+	// Construct the query
+	queryString := baseQuery +
+		"(" + strings.Join(where, " OR ") + ")" +
 		" ORDER BY r.NAME"
 
 	query := dbmodel.DBQuery{
-		ID:            "RLQ-ROLE_MGT-21",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "RLQ-ROLE_MGT-21",
+		Query: queryString,
 	}
 
 	return query, args
@@ -748,8 +683,7 @@ func buildAssigneeAssignmentsQuery(
 		FROM "ROLE_ASSIGNMENT" ra
 		WHERE ra.DEPLOYMENT_ID = $1 AND `
 
-	var postgresWhere []string
-	var sqliteWhere []string
+	var where []string
 
 	argsCapacity := 1 + len(groupIDs)
 	if entityID != "" {
@@ -760,11 +694,9 @@ func buildAssigneeAssignmentsQuery(
 	paramIndex := 2
 
 	if entityID != "" {
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+1)
-		postgresWhere = append(postgresWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			"(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = ?"+sqliteOU+")")
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+1)
+		where = append(where,
+			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'entity' AND ra.ASSIGNEE_ID = $%d%s)", paramIndex, ouCondition))
 		args = append(args, entityID)
 		paramIndex++
 		if assignmentOUID != "" {
@@ -774,37 +706,28 @@ func buildAssigneeAssignmentsQuery(
 	}
 
 	if len(groupIDs) > 0 {
-		groupPlaceholdersPostgres := make([]string, len(groupIDs))
-		groupPlaceholdersSqlite := make([]string, len(groupIDs))
+		groupPlaceholders := make([]string, len(groupIDs))
 
 		for i, groupID := range groupIDs {
-			groupPlaceholdersPostgres[i] = fmt.Sprintf("$%d", paramIndex+i)
-			groupPlaceholdersSqlite[i] = "?"
+			groupPlaceholders[i] = fmt.Sprintf("$%d", paramIndex+i)
 			args = append(args, groupID)
 		}
 
-		postgresOU, sqliteOU := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
+		ouCondition := assignmentOUCondition(assignmentOUID, paramIndex+len(groupIDs))
 		if assignmentOUID != "" {
 			args = append(args, assignmentOUID)
 		}
-		postgresWhere = append(postgresWhere,
+		where = append(where,
 			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersPostgres, ","), postgresOU))
-		sqliteWhere = append(sqliteWhere,
-			fmt.Sprintf("(ra.ASSIGNEE_TYPE = 'group' AND ra.ASSIGNEE_ID IN (%s)%s)",
-				strings.Join(groupPlaceholdersSqlite, ","), sqliteOU))
+				strings.Join(groupPlaceholders, ","), ouCondition))
 	}
 
-	postgresQuery := baseQuery +
-		"(" + strings.Join(postgresWhere, " OR ") + ")"
-	sqliteQuery := baseQuery +
-		"(" + strings.Join(sqliteWhere, " OR ") + ")"
+	queryString := baseQuery +
+		"(" + strings.Join(where, " OR ") + ")"
 
 	query := dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: queryString,
 	}
 
 	return query, args
@@ -825,13 +748,11 @@ func buildGetDirectAssignmentsQuery(roleID, ouID string, assigneeIDs []string, d
 	if len(assigneeIDs) == 0 {
 		return dbmodel.DBQuery{}, nil, fmt.Errorf("assignee ids list cannot be empty")
 	}
-	postgresPlaceholders := make([]string, len(assigneeIDs))
-	sqlitePlaceholders := make([]string, len(assigneeIDs))
+	placeholders := make([]string, len(assigneeIDs))
 	args := make([]interface{}, 0, len(assigneeIDs)+3)
 	args = append(args, roleID, ouID)
 	for i, assigneeID := range assigneeIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+3)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
 		args = append(args, assigneeID)
 	}
 	args = append(args, deploymentID)
@@ -839,15 +760,12 @@ func buildGetDirectAssignmentsQuery(roleID, ouID string, assigneeIDs []string, d
 	baseQuery := `SELECT ASSIGNEE_ID, ASSIGNEE_TYPE, ASSIGNMENT_OU_ID, SHARING_POLICY_ID FROM "ROLE_ASSIGNMENT" ` +
 		`WHERE ROLE_ID = %s AND ASSIGNMENT_OU_ID = %s AND SHARING_POLICY_ID = '' ` +
 		`AND ASSIGNEE_ID IN (%s) AND DEPLOYMENT_ID = %s`
-	postgresQuery := fmt.Sprintf(baseQuery, "$1", "$2", strings.Join(postgresPlaceholders, ","),
+	queryString := fmt.Sprintf(baseQuery, "$1", "$2", strings.Join(placeholders, ","),
 		fmt.Sprintf("$%d", len(assigneeIDs)+3))
-	sqliteQuery := fmt.Sprintf(baseQuery, "?", "?", strings.Join(sqlitePlaceholders, ","), "?")
 
 	return dbmodel.DBQuery{
-		ID:            "RLQ-ROLE_MGT-48",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "RLQ-ROLE_MGT-48",
+		Query: queryString,
 	}, args, nil
 }
 

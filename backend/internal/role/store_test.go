@@ -1515,9 +1515,8 @@ func (suite *RoleStoreTestSuite) TestGetAuthorizedPermissions_RestrictedToAnOU()
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On("QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool {
-			return strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
-				strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)") &&
-				strings.Count(q.SQLiteQuery, "ra.ASSIGNMENT_OU_ID = ?") == 2
+			return strings.Contains(q.Query, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
+				strings.Contains(q.Query, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)")
 		}),
 		testDeploymentID, testUserID1, "ou-1", "group1", "ou-1", "perm1").
 		Return([]map[string]interface{}{{"permission": "perm1"}}, nil)
@@ -1535,9 +1534,8 @@ func (suite *RoleStoreTestSuite) TestGetUserRoles_RestrictedToAnOU() {
 	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
 	suite.mockDBClient.On("QueryContext", mock.Anything,
 		mock.MatchedBy(func(q dbmodel.DBQuery) bool {
-			return strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
-				strings.Contains(q.PostgresQuery, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)") &&
-				strings.Count(q.SQLiteQuery, "ra.ASSIGNMENT_OU_ID = ?") == 2
+			return strings.Contains(q.Query, "ra.ASSIGNEE_ID = $2 AND ra.ASSIGNMENT_OU_ID = $3)") &&
+				strings.Contains(q.Query, "ra.ASSIGNEE_ID IN ($4) AND ra.ASSIGNMENT_OU_ID = $5)")
 		}),
 		testDeploymentID, testUserID1, "ou-1", "group1", "ou-1").
 		Return([]map[string]interface{}{{"name": "Admin"}}, nil)
@@ -2461,8 +2459,7 @@ func (suite *RoleStoreTestSuite) TestBuildGetRolesByIDsQuery() {
 
 	suite.Require().NoError(err)
 	suite.Equal("RLQ-ROLE_MGT-35", query.ID)
-	suite.Contains(query.PostgresQuery, "WHERE ID IN ($1,$2) AND DEPLOYMENT_ID = $3")
-	suite.Contains(query.SQLiteQuery, "WHERE ID IN (?,?) AND DEPLOYMENT_ID = ?")
+	suite.Contains(query.Query, "WHERE ID IN ($1,$2) AND DEPLOYMENT_ID = $3")
 	suite.Equal([]interface{}{"a", "b", testDeploymentID}, args)
 
 	_, _, err = buildGetRolesByIDsQuery(nil, testDeploymentID)
@@ -3152,10 +3149,8 @@ func (suite *RoleStoreTestSuite) TestBuildGetDirectAssignmentsQuery() {
 
 	suite.Require().NoError(err)
 	suite.Equal("RLQ-ROLE_MGT-48", query.ID)
-	suite.Contains(query.PostgresQuery, "WHERE ROLE_ID = $1 AND ASSIGNMENT_OU_ID = $2 AND SHARING_POLICY_ID = '' "+
+	suite.Contains(query.Query, "WHERE ROLE_ID = $1 AND ASSIGNMENT_OU_ID = $2 AND SHARING_POLICY_ID = '' "+
 		"AND ASSIGNEE_ID IN ($3,$4) AND DEPLOYMENT_ID = $5")
-	suite.Contains(query.SQLiteQuery, "WHERE ROLE_ID = ? AND ASSIGNMENT_OU_ID = ? AND SHARING_POLICY_ID = '' "+
-		"AND ASSIGNEE_ID IN (?,?) AND DEPLOYMENT_ID = ?")
 	suite.Equal([]interface{}{"role1", "ou1", "a", "b", testDeploymentID}, args)
 
 	_, _, err = buildGetDirectAssignmentsQuery("role1", "ou1", nil, testDeploymentID)
@@ -3213,7 +3208,6 @@ func (suite *RoleStoreTestSuite) TestGetHeldPermissionsByResourceServer_UsesOneS
 			suite.Contains(query.Query, "rp.ROLE_ID IN ($6)")
 			suite.Contains(query.Query, "rp.RESOURCE_SERVER_ID = $7")
 			suite.NotContains(query.Query, "rp.PERMISSION IN")
-			suite.NotContains(query.SQLiteQuery, "rp.PERMISSION IN")
 			return true
 		}), testDeploymentID, "user-1", "ou-1", "group-1", "ou-1", "mapped-role", "booking-api").
 		Return([]map[string]interface{}{

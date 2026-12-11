@@ -72,29 +72,21 @@ func buildGetDirectGroupParentsQuery(
 ) (dbmodel.DBQuery, []interface{}) {
 	if len(groupIDs) == 0 {
 		return dbmodel.DBQuery{
-			ID:            "GRQ-GROUP_MGT-24",
-			Query:         `SELECT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" WHERE 1=0`,
-			PostgresQuery: `SELECT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" WHERE 1=0`,
-			SQLiteQuery:   `SELECT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" WHERE 1=0`,
+			ID:    "GRQ-GROUP_MGT-24",
+			Query: `SELECT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" WHERE 1=0`,
 		}, []interface{}{}
 	}
 
-	postgresPlaceholders := make([]string, len(groupIDs))
-	sqlitePlaceholders := make([]string, len(groupIDs))
+	placeholders := make([]string, len(groupIDs))
 	for i := range groupIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 	deploymentIDIdx := len(groupIDs) + 1
 
-	postgresQuery := fmt.Sprintf(
+	query := fmt.Sprintf(
 		`SELECT DISTINCT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" `+
 			`WHERE MEMBER_TYPE = 'group' AND MEMBER_ID IN (%s) AND DEPLOYMENT_ID = $%d`,
-		strings.Join(postgresPlaceholders, ","), deploymentIDIdx)
-	sqliteQuery := fmt.Sprintf(
-		`SELECT DISTINCT GROUP_ID FROM "GROUP_MEMBER_REFERENCE" `+
-			`WHERE MEMBER_TYPE = 'group' AND MEMBER_ID IN (%s) AND DEPLOYMENT_ID = ?`,
-		strings.Join(sqlitePlaceholders, ","))
+		strings.Join(placeholders, ","), deploymentIDIdx)
 
 	args := make([]interface{}, 0, len(groupIDs)+1)
 	for _, id := range groupIDs {
@@ -103,10 +95,8 @@ func buildGetDirectGroupParentsQuery(
 	args = append(args, deploymentID)
 
 	return dbmodel.DBQuery{
-		ID:            "GRQ-GROUP_MGT-24",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "GRQ-GROUP_MGT-24",
+		Query: query,
 	}, args
 }
 
@@ -117,27 +107,20 @@ func buildGetGroupsCountByOUIDsQuery(
 ) (dbmodel.DBQuery, []interface{}) {
 	if len(ouIDs) == 0 {
 		return dbmodel.DBQuery{
-			ID:            "GRQ-GROUP_MGT-22",
-			Query:         "SELECT 0 WHERE 1=0",
-			PostgresQuery: "SELECT 0 WHERE 1=0",
-			SQLiteQuery:   "SELECT 0 WHERE 1=0",
+			ID:    "GRQ-GROUP_MGT-22",
+			Query: "SELECT 0 WHERE 1=0",
 		}, []interface{}{}
 	}
 
-	postgresPlaceholders := make([]string, len(ouIDs))
-	sqlitePlaceholders := make([]string, len(ouIDs))
+	placeholders := make([]string, len(ouIDs))
 	for i := range ouIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 	deploymentIDIdx := len(ouIDs) + 1
 
-	postgresQuery := fmt.Sprintf(
+	query := fmt.Sprintf(
 		`SELECT COUNT(*) as total FROM "GROUP" WHERE OU_ID IN (%s) AND DEPLOYMENT_ID = $%d`,
-		strings.Join(postgresPlaceholders, ","), deploymentIDIdx)
-	sqliteQuery := fmt.Sprintf(
-		`SELECT COUNT(*) as total FROM "GROUP" WHERE OU_ID IN (%s) AND DEPLOYMENT_ID = ?`,
-		strings.Join(sqlitePlaceholders, ","))
+		strings.Join(placeholders, ","), deploymentIDIdx)
 
 	args := make([]interface{}, 0, len(ouIDs)+1)
 	for _, id := range ouIDs {
@@ -146,10 +129,8 @@ func buildGetGroupsCountByOUIDsQuery(
 	args = append(args, deploymentID)
 
 	return dbmodel.DBQuery{
-		ID:            "GRQ-GROUP_MGT-03",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "GRQ-GROUP_MGT-03",
+		Query: query,
 	}, args
 }
 
@@ -160,31 +141,23 @@ func buildGetGroupsByOUIDsQuery(
 ) (dbmodel.DBQuery, []interface{}) {
 	if len(ouIDs) == 0 {
 		return dbmodel.DBQuery{
-			ID:            "GRQ-GROUP_MGT-23",
-			Query:         `SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" WHERE 1=0`,
-			PostgresQuery: `SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" WHERE 1=0`,
-			SQLiteQuery:   `SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" WHERE 1=0`,
+			ID:    "GRQ-GROUP_MGT-23",
+			Query: `SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" WHERE 1=0`,
 		}, []interface{}{}
 	}
 
-	postgresPlaceholders := make([]string, len(ouIDs))
-	sqlitePlaceholders := make([]string, len(ouIDs))
+	placeholders := make([]string, len(ouIDs))
 	for i := range ouIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 	}
 	deploymentIDIdx := len(ouIDs) + 1
 	limitIdx := len(ouIDs) + 2
 	offsetIdx := len(ouIDs) + 3
 
-	postgresQuery := fmt.Sprintf(
+	query := fmt.Sprintf(
 		`SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" `+
 			`WHERE OU_ID IN (%s) AND DEPLOYMENT_ID = $%d ORDER BY NAME LIMIT $%d OFFSET $%d`,
-		strings.Join(postgresPlaceholders, ","), deploymentIDIdx, limitIdx, offsetIdx)
-	sqliteQuery := fmt.Sprintf(
-		`SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP" `+
-			`WHERE OU_ID IN (%s) AND DEPLOYMENT_ID = ? ORDER BY NAME LIMIT ? OFFSET ?`,
-		strings.Join(sqlitePlaceholders, ","))
+		strings.Join(placeholders, ","), deploymentIDIdx, limitIdx, offsetIdx)
 
 	args := make([]interface{}, 0, len(ouIDs)+3)
 	for _, id := range ouIDs {
@@ -193,10 +166,8 @@ func buildGetGroupsByOUIDsQuery(
 	args = append(args, deploymentID, limit, offset)
 
 	return dbmodel.DBQuery{
-		ID:            "GRQ-GROUP_MGT-04",
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    "GRQ-GROUP_MGT-04",
+		Query: query,
 	}, args
 }
 
@@ -322,25 +293,18 @@ func buildGroupINClauseQuery(
 
 	args := make([]interface{}, len(groupIDs)+1)
 
-	postgresPlaceholders := make([]string, len(groupIDs))
-	sqlitePlaceholders := make([]string, len(groupIDs))
+	placeholders := make([]string, len(groupIDs))
 
 	for i, groupID := range groupIDs {
-		postgresPlaceholders[i] = fmt.Sprintf("$%d", i+1)
-		sqlitePlaceholders[i] = "?"
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
 		args[i] = groupID
 	}
 	args[len(groupIDs)] = deploymentID
 
 	deploymentPlaceholder := fmt.Sprintf("$%d", len(groupIDs)+1)
-	postgresQuery := fmt.Sprintf(baseQuery, strings.Join(postgresPlaceholders, ","), deploymentPlaceholder)
-	sqliteQuery := fmt.Sprintf(baseQuery, strings.Join(sqlitePlaceholders, ","), "?")
-
 	query := dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: fmt.Sprintf(baseQuery, strings.Join(placeholders, ","), deploymentPlaceholder),
 	}
 
 	return query, args, nil
@@ -392,9 +356,7 @@ func buildGetGroupsByProjectQuery(
 		`SELECT ID, OU_ID, PROJECT_ID, NAME, DESCRIPTION FROM "GROUP"`, " ORDER BY NAME",
 		projectID, ouIDs, deploymentID)
 	next := len(args) + 1
-	query.PostgresQuery += fmt.Sprintf(" LIMIT $%d OFFSET $%d", next, next+1)
-	query.Query = query.PostgresQuery
-	query.SQLiteQuery += " LIMIT ? OFFSET ?"
+	query.Query += fmt.Sprintf(" LIMIT $%d OFFSET $%d", next, next+1)
 	return query, append(args, limit, offset)
 }
 
@@ -402,27 +364,20 @@ func buildGetGroupsByProjectQuery(
 // given organization units when ouIDs is not empty, followed by the suffix.
 func buildGroupProjectQuery(queryID, baseQuery, suffix, projectID string, ouIDs []string,
 	deploymentID string) (dbmodel.DBQuery, []interface{}) {
-	postgresQuery := baseQuery + ` WHERE PROJECT_ID = $1`
-	sqliteQuery := baseQuery + ` WHERE PROJECT_ID = ?`
+	query := baseQuery + ` WHERE PROJECT_ID = $1`
 	args := []interface{}{projectID}
 	if len(ouIDs) > 0 {
-		postgresPlaceholders := make([]string, len(ouIDs))
-		sqlitePlaceholders := make([]string, len(ouIDs))
+		placeholders := make([]string, len(ouIDs))
 		for i, id := range ouIDs {
-			postgresPlaceholders[i] = fmt.Sprintf("$%d", i+2)
-			sqlitePlaceholders[i] = "?"
+			placeholders[i] = fmt.Sprintf("$%d", i+2)
 			args = append(args, id)
 		}
-		postgresQuery += fmt.Sprintf(` AND OU_ID IN (%s)`, strings.Join(postgresPlaceholders, ","))
-		sqliteQuery += fmt.Sprintf(` AND OU_ID IN (%s)`, strings.Join(sqlitePlaceholders, ","))
+		query += fmt.Sprintf(` AND OU_ID IN (%s)`, strings.Join(placeholders, ","))
 	}
 	args = append(args, deploymentID)
-	postgresQuery += fmt.Sprintf(` AND DEPLOYMENT_ID = $%d`, len(args)) + suffix
-	sqliteQuery += ` AND DEPLOYMENT_ID = ?` + suffix
+	query += fmt.Sprintf(` AND DEPLOYMENT_ID = $%d`, len(args)) + suffix
 	return dbmodel.DBQuery{
-		ID:            queryID,
-		Query:         postgresQuery,
-		PostgresQuery: postgresQuery,
-		SQLiteQuery:   sqliteQuery,
+		ID:    queryID,
+		Query: query,
 	}, args
 }
