@@ -885,6 +885,23 @@ func (suite *AgentServiceTestSuite) TestGetAgent_DeployedByControlPlaneIsReadOnl
 	assert.True(suite.T(), resp.IsReadOnly)
 }
 
+func (suite *AgentServiceTestSuite) TestGetAgent_DeploymentLookupErrorServedWithoutReadOnly() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	store := managedresourcemock.NewStoreInterfaceMock(suite.T())
+	svc.managed = store
+
+	clearMockCalls(mockEntity, "GetEntity")
+	mockEntity.On("GetEntity", mock.Anything, testAgentID).
+		Return(buildAgentEntityFixture(testAgentName, "desc", "alice", ""), nil)
+	store.EXPECT().IsManaged(mock.Anything, testAgentID, managedresource.TypeAgent).
+		Return(false, errors.New("lookup failed")).Once()
+
+	resp, svcErr := svc.GetAgent(context.Background(), testAgentID, false)
+	suite.Require().Nil(svcErr)
+	suite.Require().NotNil(resp)
+	assert.False(suite.T(), resp.IsReadOnly)
+}
+
 func (suite *AgentServiceTestSuite) TestGetAgent_Success_WithOAuth() {
 	svc, mockEntity, mockInbound, _, _ := suite.setupService()
 
