@@ -346,7 +346,11 @@ func viewResources(rs *providers.ResourceServer) ([]providers.Action, []provider
 // Works in both declarative-only and composite modes:
 // - In declarative mode: resourceStore is a fileBasedResourceStore
 // - In composite mode: resourceStore is a compositeResourceStore (contains both file and DB stores)
-func loadDeclarativeResources(resourceStore resourceStoreInterface, resourceService ResourceServiceInterface) error {
+//
+// projectValidator is nil on a deployment that serves no projects, where a project ID is kept unchecked.
+func loadDeclarativeResources(
+	resourceStore resourceStoreInterface, resourceService ResourceServiceInterface, projectValidator projectOUValidator,
+) error {
 	var fileStore resourceStoreInterface
 	var dbStore resourceStoreInterface
 
@@ -376,7 +380,7 @@ func loadDeclarativeResources(resourceStore resourceStoreInterface, resourceServ
 		DirectoryName: "resource_servers",
 		Parser:        parseAndValidateResourceServerWrapper(resourceService),
 		Validator: func(data interface{}) error {
-			return validateResourceServerWrapper(data, fileStore, dbStore, resourceService)
+			return validateResourceServerWrapper(data, fileStore, dbStore, resourceService, projectValidator)
 		},
 		IDExtractor: func(data interface{}) string {
 			return data.(*providers.ResourceServer).ID
@@ -735,6 +739,7 @@ func validateResourceServerWrapper(
 	fileStore resourceStoreInterface,
 	dbStore resourceStoreInterface,
 	service ResourceServiceInterface,
+	projectValidator projectOUValidator,
 ) error {
 	rs, ok := data.(*providers.ResourceServer)
 	if !ok {
@@ -763,6 +768,13 @@ func validateResourceServerWrapper(
 
 	if rs.OUID == "" {
 		return fmt.Errorf("ou_id or ou_handle is required for resource server '%s'", rs.Name)
+	}
+
+	if projectValidator != nil && rs.ProjectID != "" {
+		if svcErr := projectValidator.ValidateProjectOU(context.Background(), rs.ProjectID, rs.OUID); svcErr != nil {
+			return fmt.Errorf("project %q of resource server '%s' is refused: %s",
+				rs.ProjectID, rs.Name, svcErr.ErrorDescription.DefaultValue)
+		}
 	}
 
 	// Check for duplicate ID in the file store

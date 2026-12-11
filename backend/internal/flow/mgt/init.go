@@ -60,7 +60,7 @@ func Initialize(
 	}
 	flowValidator := newFlowValidator(executorRegistry, interceptorRegistry, graphBuilder, connectionProvider,
 		idpProvider, groupProvider, roleProvider)
-	store, compositeStore, transactioner, err := initializeStore(cacheManager, flowValidator, ouSvc)
+	store, compositeStore, transactioner, err := initializeStore(cacheManager, flowValidator, ouSvc, projectValidator)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -133,6 +133,7 @@ func initializeStore(
 	cacheManager cache.CacheManagerInterface,
 	validator FlowValidatorInterface,
 	ouSvc ouProvider,
+	projectValidator projectOUValidator,
 ) (flowStoreInterface, *compositeFlowStore, providers.Transactioner, error) {
 	var compositeStore *compositeFlowStore
 
@@ -149,14 +150,14 @@ func initializeStore(
 			return nil, nil, nil, err
 		}
 		compositeStore = newCompositeFlowStore(fileStore, dbStore)
-		if err := loadDeclarativeResources(fileStore, compositeStore, validator, ouSvc); err != nil {
+		if err := loadDeclarativeResources(fileStore, compositeStore, validator, ouSvc, projectValidator); err != nil {
 			return nil, nil, nil, err
 		}
 		return compositeStore, compositeStore, transactioner, nil
 
 	case serverconst.StoreModeDeclarative:
 		fileStore, transactioner := newFileBasedStore()
-		if err := loadDeclarativeResources(fileStore, fileStore, validator, ouSvc); err != nil {
+		if err := loadDeclarativeResources(fileStore, fileStore, validator, ouSvc, projectValidator); err != nil {
 			return nil, nil, nil, err
 		}
 		return fileStore, nil, transactioner, nil

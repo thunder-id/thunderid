@@ -88,7 +88,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_ValidFlow() 
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockOU.EXPECT().ResolveOwner(mock.Anything, "ou-1", "", mock.Anything).Return("ou-1", nil)
 
-	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU)
+	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)
 	err := validate(flow)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), "ou-1", flow.OUID)
@@ -104,7 +104,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_ResolvesOUHa
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockOU.EXPECT().ResolveOwner(mock.Anything, "", "default", mock.Anything).Return("ou-1", nil)
 
-	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU)(flow)
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)(flow)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), "ou-1", flow.OUID)
 	assert.Empty(s.T(), flow.OUHandle)
@@ -120,7 +120,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_IDWinsOverHa
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockOU.EXPECT().ResolveOwner(mock.Anything, "ou-1", "other", mock.Anything).Return("ou-1", nil)
 
-	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU)(flow)
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)(flow)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), "ou-1", flow.OUID)
 }
@@ -136,10 +136,59 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_ProjectWitho
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockOU.EXPECT().GetSystemOUID(mock.Anything).Return("system-ou", nil)
 
-	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU)(flow)
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)(flow)
 	assert.NoError(s.T(), err)
 	assert.Equal(s.T(), "system-ou", flow.OUID)
 	assert.Equal(s.T(), "project-1", flow.ProjectID)
+}
+
+// TestValidateFlowGraphWrapper_ChecksProject tests that the project of a flow is checked against the organization unit
+// the flow resolves to
+func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_ChecksProject() {
+	flow := &providers.CompleteFlowDefinition{
+		ID: "flow-001", Handle: "basic-auth", Name: "Basic Auth", FlowType: "AUTHENTICATION",
+		Nodes: validFlowNodes(), OUHandle: "team", ProjectID: "project-1",
+	}
+	projectValidator := newProjectOUValidatorMock(s.T())
+
+	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
+	s.mockOU.EXPECT().ResolveOwner(mock.Anything, "", "team", mock.Anything).Return("ou-1", nil)
+	projectValidator.EXPECT().ValidateProjectOU(mock.Anything, "project-1", "ou-1").Return(nil)
+
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, projectValidator)(flow)
+	assert.NoError(s.T(), err)
+}
+
+// TestValidateFlowGraphWrapper_RefusesProject tests that a flow whose project is refused fails to load
+func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_RefusesProject() {
+	tests := []struct {
+		name        string
+		description string
+	}{
+		{name: "project not found", description: "No project exists with the given ID"},
+		{name: "organization unit not in project", description: "The organization unit must belong to the project"},
+	}
+	for _, tc := range tests {
+		s.Run(tc.name, func() {
+			mockValidator := NewFlowValidatorInterfaceMock(s.T())
+			mockOU := newOuProviderMock(s.T())
+			projectValidator := newProjectOUValidatorMock(s.T())
+			flow := &providers.CompleteFlowDefinition{
+				ID: "flow-001", Handle: "basic-auth", Name: "Basic Auth", FlowType: "AUTHENTICATION",
+				Nodes: validFlowNodes(), ProjectID: "project-1",
+			}
+
+			mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
+			mockOU.EXPECT().GetSystemOUID(mock.Anything).Return("system-ou", nil)
+			projectValidator.EXPECT().ValidateProjectOU(mock.Anything, "project-1", "system-ou").
+				Return(&tidcommon.ServiceError{ErrorDescription: tidcommon.I18nMessage{DefaultValue: tc.description}})
+
+			err := validateFlowGraphWrapper(mockValidator, mockOU, projectValidator)(flow)
+			require.Error(s.T(), err)
+			assert.Contains(s.T(), err.Error(), `project "project-1" of flow resource "flow-001"`)
+			assert.Contains(s.T(), err.Error(), tc.description)
+		})
+	}
 }
 
 // TestValidateFlowGraphWrapper_MissingOU tests that a flow without an owner is refused
@@ -150,7 +199,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_MissingOU() 
 
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 
-	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU)(flow)
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)(flow)
 	require.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "needs an organization unit")
 }
@@ -165,7 +214,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_UnknownOU() 
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockOU.EXPECT().ResolveOwner(mock.Anything, "", "nowhere", mock.Anything).Return("", &ErrorInvalidFlowOU)
 
-	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU)(flow)
+	err := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)(flow)
 	require.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "could not be resolved")
 }
@@ -188,7 +237,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_MissingHandl
 			Code: "VALIDATION_ERROR", Error: tidcommon.I18nMessage{DefaultValue: "missing handle"},
 		})
 
-	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU)
+	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)
 	err := validate(flow)
 	assert.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "validation failed")
@@ -196,7 +245,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_MissingHandl
 
 // TestValidateFlowGraphWrapper_InvalidType tests validation with wrong type
 func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_InvalidType() {
-	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU)
+	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)
 	err := validate("not a flow definition")
 	assert.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "invalid type")
@@ -220,7 +269,7 @@ func (s *DeclarativeResourceTestSuite) TestValidateFlowGraphWrapper_Insufficient
 			Code: "VALIDATION_ERROR", Error: tidcommon.I18nMessage{DefaultValue: "insufficient nodes"},
 		})
 
-	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU)
+	validate := validateFlowGraphWrapper(s.mockValidator, s.mockOU, nil)
 	err := validate(flow)
 	assert.Error(s.T(), err)
 }
@@ -688,7 +737,7 @@ func (s *DeclarativeResourceTestSuite) TestLoadDeclarativeResources_InvalidStore
 	// Create a mock store that's not a file-based store
 	mockStore := &flowStoreInterfaceMock{}
 
-	err := loadDeclarativeResources(mockStore, mockStore, s.mockValidator, s.mockOU)
+	err := loadDeclarativeResources(mockStore, mockStore, s.mockValidator, s.mockOU, nil)
 	assert.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "failed to assert flowStore to *fileBasedStore")
 }
