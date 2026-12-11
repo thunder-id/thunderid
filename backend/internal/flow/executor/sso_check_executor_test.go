@@ -115,12 +115,15 @@ func (suite *SSOCheckExecutorTestSuite) TestPresent() {
 // a checkpoint to a session of a different subject.
 func (suite *SSOCheckExecutorTestSuite) TestRequiredSubject() {
 	for name, tc := range map[string]struct {
-		required string
-		reused   bool
+		required  string
+		requested string
+		reused    bool
 	}{
-		"TheRequiredSubjectsSession": {required: "owner-1", reused: true},
-		"AnotherSubjectsSession":     {required: "owner-2", reused: false},
-		"NoSubjectRequired":          {required: "", reused: true},
+		"TheRequiredSubjectsSession":       {required: "owner-1", reused: true},
+		"AnotherSubjectsSession":           {required: "owner-2", reused: false},
+		"TheRequestedSubjectsSession":      {requested: "owner-1", reused: true},
+		"AnotherUsersSessionThanRequested": {requested: "user-2", reused: false},
+		"NoSubjectRequired":                {required: "", reused: true},
 	} {
 		suite.Run(name, func() {
 			sso := sessionmock.NewServiceMock(suite.T())
@@ -133,7 +136,8 @@ func (suite *SSOCheckExecutorTestSuite) TestRequiredSubject() {
 			}
 			ctx := ssoNodeContext()
 			ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
-				authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: tc.required})
+				authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: tc.required,
+					RequestedSubjectID: tc.requested})
 
 			resp, err := suite.newExecutor(sso).Execute(ctx)
 

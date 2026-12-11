@@ -884,6 +884,33 @@ var (
 			DefaultValue: "A personal agent's credentials can only be set by its owner",
 		},
 	}
+
+	// errCIBAFlowRequired is returned when the CIBA grant is enabled without an assigned flow.
+	errCIBAFlowRequired = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1071",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.ciba_flow_required",
+			DefaultValue: "CIBA flow is required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.ciba_flow_required_description",
+			DefaultValue: "Assign a CIBA flow before enabling the CIBA grant type",
+		},
+	}
+	// errInvalidCIBAFlowID is returned when an invalid CIBA flow is assigned.
+	errInvalidCIBAFlowID = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "AGT-1070",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.agentservice.invalid_ciba_flow_id",
+			DefaultValue: "Invalid CIBA flow ID",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.agentservice.invalid_ciba_flow_id_description",
+			DefaultValue: "The assigned flow must be a valid CIBA flow that calls this agent's Authentication flow",
+		},
+	}
 )
 
 // errInvalidDeclarativeLifespan is returned when a declarative agent's validUntil is not an RFC 3339

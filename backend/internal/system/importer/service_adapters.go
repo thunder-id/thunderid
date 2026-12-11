@@ -1522,6 +1522,9 @@ func (s *importService) importAgent(
 	if mappedFlowID, ok := flowIDAliases[req.DeviceGrantFlowID]; ok {
 		req.DeviceGrantFlowID = mappedFlowID
 	}
+	if mappedFlowID, ok := flowIDAliases[req.CIBAFlowID]; ok {
+		req.CIBAFlowID = mappedFlowID
+	}
 	if mappedFlowID, ok := flowIDAliases[req.RegistrationFlowID]; ok {
 		req.RegistrationFlowID = mappedFlowID
 	}
@@ -1566,6 +1569,8 @@ func (s *importService) importAgent(
 			AuthFlowHandle:            req.AuthFlowHandle,
 			DeviceGrantFlowID:         req.DeviceGrantFlowID,
 			DeviceGrantFlowHandle:     req.DeviceGrantFlowHandle,
+			CIBAFlowID:                req.CIBAFlowID,
+			CIBAFlowHandle:            req.CIBAFlowHandle,
 			RegistrationFlowID:        req.RegistrationFlowID,
 			RegistrationFlowHandle:    req.RegistrationFlowHandle,
 			IsRegistrationFlowEnabled: req.IsRegistrationFlowEnabled,

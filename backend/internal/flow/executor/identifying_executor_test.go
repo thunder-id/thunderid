@@ -254,6 +254,8 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_UserInputs() {
 	assert.NotNil(suite.T(), resp)
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Equal(suite.T(), testUserID, resp.RuntimeData[userAttributeUserID])
+	assert.NotContains(suite.T(), resp.RuntimeData, common.RuntimeKeyRequestedSubjectID,
+		"only a CIBA login hint names the user the request is for")
 }
 
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_RuntimeData() {
@@ -356,6 +358,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Failure_UserNotFound() {
 // when callbackType names the CIBA grant.
 func cibaLoginHintContext(callbackType string, inputs map[string]string) *providers.NodeContext {
 	return &providers.NodeContext{
+		Context:        context.Background(),
 		ExecutionID:    "flow-123",
 		NodeProperties: map[string]interface{}{propertyKeyLoginHintAttribute: userAttributeEmail},
 		UserInputs:     inputs,
@@ -374,6 +377,105 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_IdentifiesB
 	suite.Require().NoError(err)
 	suite.Equal(providers.ExecComplete, resp.Status)
 	suite.Equal(testUserID, resp.RuntimeData[userAttributeUserID])
+}
+
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_RecordsTheRequestedSubject() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	userID := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&userID, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(testUserID, resp.RuntimeData[common.RuntimeKeyRequestedSubjectID])
+}
+
+// A user the client's subject constraints do not admit is refused as if the hint matched nobody, and nothing of
+// the user is recorded.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_RefusesAUserTheConstraintsDoNotAdmit() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
+		authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "owner-1"})
+	userID := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&userID, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Require().NotNil(resp.Error)
+	suite.Equal(ErrEntityNotFound.Code, resp.Error.Code)
+	suite.Empty(resp.RuntimeData)
+}
+
+// With continueOnNoMatch, the refusal is told from no match by nothing: both ask again without an error.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_RefusalIsNoMatchWhenNoMatchContinues() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	ctx.NodeProperties[propertyKeyContinueOnNoMatch] = true
+	ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
+		authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "owner-1"})
+	userID := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&userID, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecUserInputRequired, resp.Status)
+	suite.Nil(resp.Error)
+	suite.NotContains(resp.RuntimeData, common.RuntimeKeyRequestedSubjectID)
+}
+
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_AdmitsTheUserTheConstraintsNameAsTheOwner() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
+		authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: testUserID})
+	userID := testUserID
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&userID, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Equal(testUserID, resp.RuntimeData[common.RuntimeKeyRequestedSubjectID])
+}
+
+// A flow the request calls cannot identify another user than the one the request named.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_RefusesAnotherUserThanTheOneRequested() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID] = "first-user"
+	ctx.Context = authnprovidercm.WithSubjectTypeConstraints(ctx.Context,
+		authnprovidercm.SubjectTypeConstraints{RequestedSubjectID: "first-user"})
+	otherUser := "other-user"
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&otherUser, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.NotContains(resp.RuntimeData, userAttributeUserID)
+}
+
+// A step in a flow the request calls can identify the user again, but the user the request named stays the one
+// the sign-in is held to.
+func (suite *IdentifyingExecutorTestSuite) TestExecute_CIBALoginHint_KeepsTheRequestedSubjectAlreadyRecorded() {
+	ctx := cibaLoginHintContext(string(providers.GrantTypeCIBA), map[string]string{userInputLoginHint: "a@example.com"})
+	ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID] = "first-user"
+	otherUser := "other-user"
+	suite.mockEntityProvider.On("IdentifyEntity", mock.Anything,
+		map[string]interface{}{userAttributeEmail: "a@example.com"}).Return(&otherUser, nil)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Equal(otherUser, resp.RuntimeData[userAttributeUserID])
+	suite.NotContains(resp.RuntimeData, common.RuntimeKeyRequestedSubjectID,
+		"the engine keeps the recorded user, so the step must not replace it")
 }
 
 // A CALLed flow reads the CIBA request from the data shared across frames.
@@ -428,6 +530,7 @@ func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_CIBALoginHint_Reso
 	suite.Require().NoError(err)
 	suite.Equal(providers.ExecComplete, resp.Status)
 	suite.Equal(testUserID, resp.RuntimeData[userAttributeUserID])
+	suite.Equal(testUserID, resp.RuntimeData[common.RuntimeKeyRequestedSubjectID])
 }
 
 func (suite *IdentifyingExecutorTestSuite) TestExecuteResolve_CIBALoginHint_UnknownUserFails() {

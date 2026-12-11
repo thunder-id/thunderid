@@ -1226,6 +1226,25 @@ func TestImportApplicationRemapsDeviceGrantFlowID(t *testing.T) {
 	assert.Equal(t, "custom-device-grant", appSvc.created[0].DeviceGrantFlowHandle)
 }
 
+func TestImportApplicationRemapsCIBAFlowID(t *testing.T) {
+	appSvc := &fakeApplicationService{existing: map[string]*providers.Application{}}
+	svc := newTestImportService(appSvc)
+	docs, err := parseDocuments("resource_type: application\nid: app-1\nname: My App\n" +
+		"cibaFlowId: old-ciba-flow\n" +
+		"cibaFlowHandle: custom-ciba\n")
+	require.NoError(t, err)
+	require.Len(t, docs, 1)
+
+	outcome := svc.(*importService).importApplication(context.Background(), docs[0],
+		&ImportOptions{Target: importTargetRuntime}, false,
+		map[string]string{"old-ciba-flow": "new-ciba-flow"})
+
+	assert.Equal(t, statusSuccess, outcome.Status)
+	require.Len(t, appSvc.created, 1)
+	assert.Equal(t, "new-ciba-flow", appSvc.created[0].CIBAFlowID)
+	assert.Equal(t, "custom-ciba", appSvc.created[0].CIBAFlowHandle)
+}
+
 // stateDocuments are a document without a state and the same document with one.
 func stateDocuments(doc string) []struct {
 	name     string

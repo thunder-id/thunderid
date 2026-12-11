@@ -5,6 +5,7 @@ package testutils
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -763,6 +764,7 @@ func CreateApplication(app Application) (string, error) {
 		"isRecoveryFlowEnabled":     app.IsRecoveryFlowEnabled,
 		"authFlowId":                app.AuthFlowID,
 		"deviceGrantFlowId":         app.DeviceGrantFlowID,
+		"cibaFlowId":                app.CIBAFlowID,
 		"registrationFlowId":        app.RegistrationFlowID,
 		"recoveryFlowId":            app.RecoveryFlowID,
 	}
@@ -2874,6 +2876,73 @@ func IsolatedAuthFlow(handle string) Flow {
 			},
 		},
 	}
+}
+
+// IsolatedCIBAFlow returns the smallest CIBA flow the server saves: it identifies the user from the login hint,
+// mints the invite and, once the invite is verified, calls the given authentication flow. It is for tests that
+// need a client with the CIBA grant to be saved and never run the flow.
+func IsolatedCIBAFlow(handle, signInFlowID string) Flow {
+	return Flow{
+		Name:     "Isolated CIBA Flow " + handle,
+		FlowType: "CIBA",
+		Handle:   handle,
+		Nodes: []map[string]interface{}{
+			{"id": "start", "type": "START", "onSuccess": "identify_user"},
+			{
+				"id":         "identify_user",
+				"type":       "TASK_EXECUTION",
+				"executor":   map[string]interface{}{"name": "IdentifyingExecutor", "mode": "identify"},
+				"properties": map[string]interface{}{"loginHintAttribute": "username"},
+				"onSuccess":  "generate_invite",
+			},
+			{
+				"id":        "generate_invite",
+				"type":      "TASK_EXECUTION",
+				"executor":  map[string]interface{}{"name": "InviteExecutor", "mode": "generate"},
+				"onSuccess": "notification_sent",
+			},
+			{"id": "notification_sent", "type": "PROMPT", "next": "verify_invite"},
+			{
+				"id":   "verify_invite",
+				"type": "TASK_EXECUTION",
+				"executor": map[string]interface{}{
+					"name": "InviteExecutor",
+					"mode": "verify",
+					"inputs": []map[string]interface{}{
+						{"ref": "input_invite_token", "identifier": "inviteToken", "type": "HIDDEN", "required": true},
+					},
+				},
+				"onSuccess": "call_sign_in",
+			},
+			{
+				"id": "call_sign_in", "type": "CALL", "onSuccess": "end",
+				"flow": map[string]interface{}{"ref": signInFlowID},
+			},
+			{"id": "end", "type": "END"},
+		},
+	}
+}
+
+// FlowImportDocument returns the ID and the import document of the flow in the default organization unit, under a
+// new random ID, as a control plane's document names its own flow's ID. The document is one JSON object, which is
+// also a YAML document, so it can be joined to others with a "---" line.
+func FlowImportDocument(flow Flow) (string, string, error) {
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", fmt.Errorf("failed to generate a flow ID: %w", err)
+	}
+	raw[6] = (raw[6] & 0x0f) | 0x40
+	raw[8] = (raw[8] & 0x3f) | 0x80
+	id := fmt.Sprintf("%x-%x-%x-%x-%x", raw[0:4], raw[4:6], raw[6:8], raw[8:10], raw[10:])
+
+	document, err := json.Marshal(map[string]interface{}{
+		"resource_type": "flow", "id": id, "handle": flow.Handle, "name": flow.Name,
+		"flowType": flow.FlowType, "ouHandle": "default", "nodes": flow.Nodes,
+	})
+	if err != nil {
+		return "", "", fmt.Errorf("failed to marshal the flow document: %w", err)
+	}
+	return id, string(document), nil
 }
 
 // ExtensionAuthFlow returns the smallest login flow with one extension step, placed after the user is

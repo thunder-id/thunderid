@@ -3,8 +3,9 @@
 
 import {QueryErrorNotice, SettingsCard} from '@thunderid/components';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
-import {Alert, Autocomplete, Box, CircularProgress, TextField, Typography} from '@wso2/oxygen-ui';
+import {Alert} from '@wso2/oxygen-ui';
 import {useTranslation} from 'react-i18next';
+import FlowPicker from './FlowPicker';
 import type {Application} from '../../../models/application';
 import {OAuth2GrantTypes} from '../../../models/oauth';
 
@@ -73,44 +74,19 @@ export default function DeviceGrantFlowSection({
               )}
             </Alert>
           )}
-          <Autocomplete
-            fullWidth
-            options={flows}
-            getOptionLabel={(option) => (typeof option === 'string' ? option : option.name)}
-            value={selectedFlow ?? null}
-            onChange={(_event, newValue) => onFieldChange('deviceGrantFlowId', newValue?.id ?? '')}
-            loading={isLoading}
+          <FlowPicker
+            flows={flows}
+            selectedFlow={selectedFlow}
+            onChange={(flowId) => onFieldChange('deviceGrantFlowId', flowId)}
+            label={t('applications:edit.flows.labels.deviceGrantFlow', 'Device authorization flow')}
+            placeholder={t('applications:edit.flows.deviceGrantFlow.placeholder', 'Select a Device Grant flow')}
+            helperText={t(
+              'applications:edit.flows.deviceGrantFlow.hint',
+              'This flow verifies the device code and calls this {{entity}}’s Authentication flow.',
+              {entity: entityLabel},
+            )}
+            isLoading={isLoading}
             disabled={readOnly}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                placeholder={t('applications:edit.flows.deviceGrantFlow.placeholder', 'Select a Device Grant flow')}
-                helperText={t(
-                  'applications:edit.flows.deviceGrantFlow.hint',
-                  'This flow verifies the device code and calls this {{entity}}’s Authentication flow.',
-                  {entity: entityLabel},
-                )}
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
-                }}
-              />
-            )}
-            renderOption={(props, option) => (
-              <li {...props} key={option.id}>
-                <Box>
-                  <Typography variant="body1">{option.name}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    {option.handle}
-                  </Typography>
-                </Box>
-              </li>
-            )}
           />
         </>
       )}

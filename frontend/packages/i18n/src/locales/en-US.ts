@@ -1755,6 +1755,7 @@ const translations = {
     'errors.AGT-1065': 'Assign a Device Grant flow before enabling the Device Code grant type.',
     'errors.AGT-1066': 'The assigned flow must be a valid Device Grant flow.',
     'errors.AGT-1067': 'The configured flow references do not match.',
+    'errors.AGT-1071': 'Assign a CIBA flow before enabling the CIBA grant type.',
   },
 
   // ============================================================================
@@ -4006,6 +4007,12 @@ const translations = {
     'edit.flows.signOutFlow.hint': 'Select the flow that runs when a user signs out of this {{entity}}.',
     'edit.flows.signOutFlow.alert':
       'To modify the selected flow, <0>open the flow builder</0>. To create a new flow, visit the <1>Flows page</1>.',
+    'edit.flows.labels.cibaFlow': 'CIBA flow',
+    'edit.flows.labels.cibaFlow.description':
+      'Choose the flow that notifies the user and asks for approval of a backchannel authentication request for this {{entity}}.',
+    'edit.flows.cibaFlow.placeholder': 'Select a CIBA flow',
+    'edit.flows.cibaFlow.hint':
+      'This flow calls this {{entity}}’s Authentication flow once the user approves. Backchannel authentication requests fail until one is selected.',
     'edit.flows.editFlow': 'Edit flow',
 
     // Customization section

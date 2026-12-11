@@ -6270,6 +6270,7 @@ translations:
     complete.backToApp.withApp: Back to {{appName}}
     errors.invalid.title: This link can't be used
     errors.invalid.description: It is invalid or has expired. Ask for a new one.
+    bindingMessage.title: Request message
     errors.failed.title: Error
     errors.failed.description: An error occurred. Please try again.
     goToSignIn: Go to Sign In

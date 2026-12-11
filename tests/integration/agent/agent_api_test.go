@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -29,6 +30,9 @@ const (
 	// systemOUID is the system organization unit the bootstrap server configuration names.
 	systemOUID      = "01900000-0000-7000-8000-000000000001"
 	deviceCodeGrant = "urn:ietf:params:oauth:grant-type:device_code"
+	cibaGrantType   = "urn:openid:params:grant-type:ciba"
+
+	cibaFlowHandle = "agent-api-ciba-flow"
 )
 
 var testServerURL = testutils.TestServerURL
@@ -91,6 +95,7 @@ var (
 	testOUID                 string
 	defaultAuthFlowID        string
 	defaultDeviceGrantFlowID string
+	cibaFlowID               string
 
 	// IDs of the isolated auth flows referenced by handle in the resolution tests.
 	handleAuthFlowID1 string
@@ -134,6 +139,9 @@ func (ts *AgentAPITestSuite) SetupSuite() {
 	defaultDeviceGrantFlowID, err = testutils.GetFlowIDByHandle("default-device-grant-flow", "DEVICE_GRANT")
 	ts.Require().NoError(err, "Failed to get default Device Grant flow ID")
 
+	cibaFlowID, err = testutils.CreateFlow(cibaFlowCalling(defaultAuthFlowID))
+	ts.Require().NoError(err, "Failed to create the CIBA flow that calls the default auth flow")
+
 	handleAuthFlowID1, err = testutils.CreateIsolatedAuthFlow(handleAuthFlowHandle1)
 	ts.Require().NoError(err, "Failed to create the first isolated auth flow")
 	handleAuthFlowID2, err = testutils.CreateIsolatedAuthFlow(handleAuthFlowHandle2)
@@ -155,12 +163,12 @@ func (ts *AgentAPITestSuite) TearDownSuite() {
 			ts.T().Logf("Failed to delete primary agent during teardown: %v", err)
 		}
 	}
-	for _, flowID := range []string{handleAuthFlowID1, handleAuthFlowID2} {
+	for _, flowID := range []string{cibaFlowID, handleAuthFlowID1, handleAuthFlowID2} {
 		if flowID == "" {
 			continue
 		}
 		if err := testutils.DeleteFlow(flowID); err != nil {
-			ts.T().Logf("Failed to delete isolated auth flow %s during teardown: %v", flowID, err)
+			ts.T().Logf("Failed to delete flow %s during teardown: %v", flowID, err)
 		}
 	}
 	// Restore the shared agent type before deleting the OU it points at, or the singleton is left
@@ -687,6 +695,36 @@ func delegatedAgent(name string, grantTypes ...string) Agent {
 	}
 }
 
+// cibaFlowCalling is the smallest CIBA flow: once the approval link is verified it calls the given
+// authentication flow.
+func cibaFlowCalling(authFlowID string) testutils.Flow {
+	return testutils.Flow{
+		Name:     "Agent API CIBA Flow",
+		FlowType: "CIBA",
+		Handle:   cibaFlowHandle,
+		Nodes: []map[string]interface{}{
+			{"id": "start", "type": "START", "onSuccess": "verify_invite"},
+			{
+				"id":   "verify_invite",
+				"type": "TASK_EXECUTION",
+				"executor": map[string]interface{}{
+					"name": "InviteExecutor",
+					"mode": "verify",
+					"inputs": []map[string]interface{}{
+						{"ref": "input_invite_token", "identifier": "inviteToken", "type": "HIDDEN", "required": true},
+					},
+				},
+				"onSuccess": "call_sign_in",
+			},
+			{
+				"id": "call_sign_in", "type": "CALL", "onSuccess": "end",
+				"flow": map[string]interface{}{"ref": authFlowID},
+			},
+			{"id": "end", "type": "END"},
+		},
+	}
+}
+
 func (ts *AgentAPITestSuite) createAgentWithStatus(agent Agent, status int) (Agent, string) {
 	ts.T().Helper()
 	resp, err := doPost(testServerURL+agentBasePath, agent)
@@ -762,6 +800,71 @@ func (ts *AgentAPITestSuite) TestCreateAgent_DeviceGrantFlowMustCallConfiguredAu
 	ts.Assert().Equal("AGT-1067", code)
 }
 
+func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowIsPersistedAndReturned() {
+	agent := delegatedAgent("ciba-flow-create", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+	agent.CIBAFlowID = cibaFlowID
+
+	created, _ := ts.createAgentWithStatus(agent, http.StatusCreated)
+	ts.Require().NotEmpty(created.ID)
+	ts.Assert().Equal(cibaFlowID, created.CIBAFlowID)
+	ts.Require().Len(created.InboundAuthConfig, 1)
+	cfg := created.InboundAuthConfig[0].Config
+	ts.Require().NotNil(cfg)
+	ts.Assert().Contains(cfg.GrantTypes, cibaGrantType)
+
+	fetchedResp, err := doGet(testServerURL + agentBasePath + "/" + created.ID)
+	ts.Require().NoError(err)
+	defer fetchedResp.Body.Close()
+	ts.Require().Equal(http.StatusOK, fetchedResp.StatusCode)
+	var fetched Agent
+	ts.Require().NoError(json.NewDecoder(fetchedResp.Body).Decode(&fetched))
+	ts.Assert().Equal(cibaFlowID, fetched.CIBAFlowID)
+}
+
+// The CIBA grant needs a CIBA flow, as the Device Code grant needs a Device Grant flow.
+func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowIsRequired() {
+	agent := delegatedAgent("ciba-flow-required", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+
+	_, code := ts.createAgentWithStatus(agent, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1071", code)
+}
+
+func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowIDMustBeValid() {
+	missing := delegatedAgent("ciba-flow-missing", cibaGrantType)
+	missing.InboundAuthConfig[0].Config.RedirectURIs = nil
+	missing.CIBAFlowID = "missing-ciba-flow"
+	_, code := ts.createAgentWithStatus(missing, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1070", code)
+
+	wrongType := delegatedAgent("ciba-flow-wrong-type", cibaGrantType)
+	wrongType.InboundAuthConfig[0].Config.RedirectURIs = nil
+	wrongType.CIBAFlowID = defaultAuthFlowID
+	_, code = ts.createAgentWithStatus(wrongType, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1070", code, "an authentication flow is not a CIBA flow")
+}
+
+func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowMustCallConfiguredAuthenticationFlow() {
+	agent := delegatedAgent("ciba-flow-mismatch", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+	agent.AuthFlowID = handleAuthFlowID1
+	agent.CIBAFlowID = cibaFlowID
+
+	_, code := ts.createAgentWithStatus(agent, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1067", code)
+}
+
+// The CIBA flow belongs to the CIBA grant: an agent that no longer holds the grant keeps no flow.
+func (ts *AgentAPITestSuite) TestCreateAgent_CIBAFlowIsDroppedWithoutTheGrant() {
+	agent := delegatedAgent("ciba-flow-no-grant", "authorization_code")
+	agent.InboundAuthConfig[0].Config.ResponseTypes = []string{"code"}
+	agent.CIBAFlowID = cibaFlowID
+
+	created, _ := ts.createAgentWithStatus(agent, http.StatusCreated)
+	ts.Assert().Empty(created.CIBAFlowID)
+}
+
 func (ts *AgentAPITestSuite) TestCreateAgent_DelegatedWithoutAnOAuthConfigNeedsARedirectURI() {
 	agent := delegatedAgent("delegated-no-config")
 	agent.InboundAuthConfig = nil
@@ -788,6 +891,7 @@ func (ts *AgentAPITestSuite) TestCreateAgent_NotDelegatedAlwaysHoldsClientCreden
 func (ts *AgentAPITestSuite) TestCreateAgent_DelegatedKeepsRequestedDelegationGrants() {
 	agent := delegatedAgent("delegated-explicit", "authorization_code", "urn:openid:params:grant-type:ciba")
 	agent.InboundAuthConfig[0].Config.ResponseTypes = []string{"code"}
+	agent.CIBAFlowID = cibaFlowID
 
 	created, _ := ts.createAgentWithStatus(agent, http.StatusCreated)
 
@@ -838,6 +942,9 @@ func (ts *AgentAPITestSuite) TestCreateAgent_DelegatedWithoutTheAuthorizationCod
 	for _, tc := range cases {
 		ts.Run(tc.name, func() {
 			agent := delegatedAgent("delegated-no-code-"+tc.name, tc.requests...)
+			if slices.Contains(tc.requests, cibaGrant) {
+				agent.CIBAFlowID = cibaFlowID
+			}
 			// Without the authorization code grant there is no callback to register.
 			agent.InboundAuthConfig[0].Config.RedirectURIs = nil
 
@@ -1303,6 +1410,71 @@ func (ts *AgentAPITestSuite) TestUpdateAgent_DeviceGrantFlowIsPersistedAndReturn
 	var fetched Agent
 	ts.Require().NoError(json.NewDecoder(fetchedResp.Body).Decode(&fetched))
 	ts.Assert().Equal(defaultDeviceGrantFlowID, fetched.DeviceGrantFlowID)
+}
+
+func (ts *AgentAPITestSuite) TestUpdateAgent_CIBAFlowIsPersistedAndReturned() {
+	agentID, err := createAgent(Agent{OUID: testOUID, Type: "default", Attributes: agentAttrs("ciba-flow-update", nil)})
+	ts.Require().NoError(err)
+	defer func() { _ = deleteAgent(agentID) }()
+
+	agent := delegatedAgent("ciba-flow-update", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+	agent.CIBAFlowID = cibaFlowID
+	updated, _ := ts.updateAgentWithStatus(agentID, agent, http.StatusOK)
+	ts.Assert().Equal(cibaFlowID, updated.CIBAFlowID)
+	ts.Require().Len(updated.InboundAuthConfig, 1)
+	cfg := updated.InboundAuthConfig[0].Config
+	ts.Require().NotNil(cfg)
+	ts.Assert().Contains(cfg.GrantTypes, cibaGrantType)
+
+	fetchedResp, err := doGet(testServerURL + agentBasePath + "/" + agentID)
+	ts.Require().NoError(err)
+	defer fetchedResp.Body.Close()
+	ts.Require().Equal(http.StatusOK, fetchedResp.StatusCode)
+	var fetched Agent
+	ts.Require().NoError(json.NewDecoder(fetchedResp.Body).Decode(&fetched))
+	ts.Assert().Equal(cibaFlowID, fetched.CIBAFlowID)
+}
+
+// Enabling the CIBA grant on an update needs a CIBA flow too.
+func (ts *AgentAPITestSuite) TestUpdateAgent_CIBAGrantNeedsACIBAFlow() {
+	agentID, err := createAgent(Agent{OUID: testOUID, Type: "default",
+		Attributes: agentAttrs("ciba-flow-update-required", nil)})
+	ts.Require().NoError(err)
+	defer func() { _ = deleteAgent(agentID) }()
+
+	agent := delegatedAgent("ciba-flow-update-required", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+	_, code := ts.updateAgentWithStatus(agentID, agent, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1071", code)
+}
+
+func (ts *AgentAPITestSuite) TestUpdateAgent_CIBAFlowIDMustBeValid() {
+	agentID, err := createAgent(Agent{OUID: testOUID, Type: "default", Attributes: agentAttrs("ciba-flow-update-bad", nil)})
+	ts.Require().NoError(err)
+	defer func() { _ = deleteAgent(agentID) }()
+
+	agent := delegatedAgent("ciba-flow-update-bad", cibaGrantType)
+	agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+	agent.CIBAFlowID = defaultAuthFlowID
+	_, code := ts.updateAgentWithStatus(agentID, agent, http.StatusBadRequest)
+	ts.Assert().Equal("AGT-1070", code)
+}
+
+// Taking the CIBA grant away from an agent takes its CIBA flow with it, so no hidden binding stays behind.
+func (ts *AgentAPITestSuite) TestUpdateAgent_CIBAFlowGoesWithTheGrant() {
+	created, _ := ts.createAgentWithStatus(func() Agent {
+		agent := delegatedAgent("ciba-flow-grant-removed", cibaGrantType)
+		agent.InboundAuthConfig[0].Config.RedirectURIs = nil
+		agent.CIBAFlowID = cibaFlowID
+		return agent
+	}(), http.StatusCreated)
+	ts.Require().Equal(cibaFlowID, created.CIBAFlowID)
+
+	agent := delegatedAgent("ciba-flow-grant-removed", "authorization_code")
+	agent.InboundAuthConfig[0].Config.ResponseTypes = []string{"code"}
+	updated, _ := ts.updateAgentWithStatus(created.ID, agent, http.StatusOK)
+	ts.Assert().Empty(updated.CIBAFlowID)
 }
 
 func (ts *AgentAPITestSuite) TestUpdateAgent_NotDelegatedAlwaysHoldsClientCredentials() {

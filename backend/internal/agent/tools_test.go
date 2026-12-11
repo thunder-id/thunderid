@@ -68,7 +68,7 @@ func (s *AgentToolsTestSuite) connect(caller string, withOnboard bool) {
 	// ciba-flow finds the user from login_hint and emails them a link, so approval can run it.
 	s.flows = flowmgtmock.NewFlowMgtServiceInterfaceMock(s.T())
 	s.flows.On("GetFlow", mock.Anything, "ciba-flow").Return(cibaFlow(), (*tidcommon.ServiceError)(nil)).Maybe()
-	s.flows.On("ListFlows", mock.Anything, 100, 0, providers.FlowTypeAuthentication).Return(
+	s.flows.On("ListFlows", mock.Anything, 100, 0, providers.FlowTypeCIBA).Return(
 		&flowmgt.FlowListResponse{Flows: []flowmgt.BasicFlowDefinition{{ID: "ciba-flow", Handle: "ciba-email"}}},
 		(*tidcommon.ServiceError)(nil)).Maybe()
 	s.entityTypes.On("GetEntityTypeByHandle", mock.Anything, entitytype.TypeCategoryAgent,
@@ -325,18 +325,23 @@ func (s *AgentToolsTestSuite) TestGetAgent() {
 		providers.GrantTypeCIBA, providers.GrantTypeJWTBearer)
 	cfg.RedirectURIs = []string{"https://agent.example.com/callback"}
 
-	// The agent's flow-1 only signs in a user who is present, so its approval can't work.
-	s.flows.On("GetFlow", mock.Anything, "flow-1").Return(signInFlow(), (*tidcommon.ServiceError)(nil)).Maybe()
+	// The agent's silent-flow sends the user nothing, so its approval can't work.
+	silent := cibaFlow()
+	silent.Nodes = silent.Nodes[:1]
+	s.flows.On("GetFlow", mock.Anything, "silent-flow").Return(silent, (*tidcommon.ServiceError)(nil)).Maybe()
 
 	s.Run("by agent ID, in onboard_agent's terms", func() {
+		agent := toolAgent(cfg)
+		agent.CIBAFlowID = "silent-flow"
 		s.agents.On("GetAgent", mock.Anything, toolAgentID, true).
-			Return(toolAgent(cfg), (*tidcommon.ServiceError)(nil)).Once()
+			Return(agent, (*tidcommon.ServiceError)(nil)).Once()
 		var out agentMCPDetails
 		s.structured(s.call("get_agent", map[string]any{"agentId": toolAgentID}), &out)
 		s.Require().Len(out.Warnings, 1)
 		s.Contains(out.Warnings[0], "approval is on but can't work")
-		s.Contains(out.Warnings[0], "the flow default-flow can't reach a user who isn't there")
-		s.Contains(out.Warnings[0], "flows that can: ciba-email (ciba-flow)")
+		s.Contains(out.Warnings[0], "the flow ciba-email can't reach a user who isn't there")
+		s.Contains(out.Warnings[0], "CIBA flows that can: ciba-email (ciba-flow)")
+		s.Contains(out.Warnings[0], "update_agent's cibaFlowId")
 		s.Equal("support-agent", out.Name)
 		s.Equal("client_secret", out.Credential)
 		s.Equal([]string{"sign_in", "approval"}, out.ActsForUsers)
@@ -469,13 +474,14 @@ func (s *AgentToolsTestSuite) TestOnboardAgent_KeyAgentActingForUsers() {
 		"name": "support-agent", "owner": toolOwnerID, "ouId": "ou-1",
 		"credential": "private_key_jwt", "jwksUri": "https://agent.example.com/jwks",
 		"actsForUsers": []string{"approval", "sign_in"}, "redirectUris": []string{"https://agent.example.com/cb"},
-		"authFlowId": "ciba-flow", "registrationFlowId": "reg-flow", "include": []string{"token_guide"},
+		"cibaFlowId": "ciba-flow", "registrationFlowId": "reg-flow", "include": []string{"token_guide"},
 	}), &out)
 
 	s.Require().NotNil(created)
 	s.Equal("ou-1", created.OUID)
 	s.Empty(created.OUHandle)
-	s.Equal("ciba-flow", created.AuthFlowID)
+	s.Empty(created.AuthFlowID)
+	s.Equal("ciba-flow", created.CIBAFlowID)
 	s.Equal("reg-flow", created.RegistrationFlowID)
 	s.True(created.IsRegistrationFlowEnabled)
 	cfg := oauthConfigOf(created.InboundAuthConfig)
@@ -513,7 +519,7 @@ func (s *AgentToolsTestSuite) TestOnboardAgent_ReportsEveryProblem() {
 	}))
 	s.Contains(text, "nothing was created")
 	for _, problem := range []string{"modelProvider", "password", "Console", "owner must be", "need a credential",
-		"redirectUris", "authFlowId"} {
+		"redirectUris", "cibaFlowId"} {
 		s.Contains(text, problem)
 	}
 	s.agents.AssertNotCalled(s.T(), "CreateAgent", mock.Anything, mock.Anything)
@@ -652,7 +658,7 @@ func (s *AgentToolsTestSuite) TestUpdateAgent_AddsApprovalAndKeepsTheRest() {
 
 	var out updateAgentMCPResponse
 	s.structured(s.call("update_agent", map[string]any{"agentId": toolAgentID,
-		"actsForUsers": []string{"sign_in", "approval"}, "authFlowId": "ciba-flow"}), &out)
+		"actsForUsers": []string{"sign_in", "approval"}, "cibaFlowId": "ciba-flow"}), &out)
 
 	s.Require().NotNil(req)
 	s.Equal(entitytype.DefaultAgentTypeHandle, req.Type)
@@ -662,7 +668,8 @@ func (s *AgentToolsTestSuite) TestUpdateAgent_AddsApprovalAndKeepsTheRest() {
 	s.JSONEq(`{"name":"support-agent","model":"gpt"}`, string(req.Attributes))
 	s.Equal("theme-1", req.ThemeID)
 	s.Equal([]string{"customer"}, req.AllowedUserTypes)
-	s.Equal("ciba-flow", req.AuthFlowID)
+	s.Equal("flow-1", req.AuthFlowID)
+	s.Equal("ciba-flow", req.CIBAFlowID)
 	s.Nil(req.ValidUntil)
 	s.False(req.Delegated)
 	cfg := oauthConfigOf(req.InboundAuthConfig)
@@ -675,6 +682,24 @@ func (s *AgentToolsTestSuite) TestUpdateAgent_AddsApprovalAndKeepsTheRest() {
 	s.Contains(cfg.GrantTypes, providers.GrantTypeCIBA)
 	s.Contains(cfg.GrantTypes, providers.GrantTypeJWTBearer)
 	s.Empty(out.ClientSecret)
+}
+
+// Changing only the CIBA flow of an agent that already asks for approval checks the new flow.
+func (s *AgentToolsTestSuite) TestUpdateAgent_ChangingTheCIBAFlowChecksIt() {
+	s.agentSchema()
+	cfg := secretConfig()
+	cfg.GrantTypes = append(cfg.GrantTypes, providers.GrantTypeCIBA)
+	silent := cibaFlow()
+	silent.Nodes = silent.Nodes[:1]
+	s.flows.On("GetFlow", mock.Anything, "silent-flow").Return(silent, (*tidcommon.ServiceError)(nil)).Once()
+	s.agents.On("GetAgent", mock.Anything, toolAgentID, false).
+		Return(toolAgent(cfg), (*tidcommon.ServiceError)(nil)).Once()
+
+	text := s.errorText(s.call("update_agent", map[string]any{"agentId": toolAgentID, "cibaFlowId": "silent-flow"}))
+
+	s.Contains(text, "nothing was changed")
+	s.Contains(text, "the flow ciba-email can't reach a user who isn't there")
+	s.agents.AssertNotCalled(s.T(), "UpdateAgent", mock.Anything, mock.Anything, mock.Anything)
 }
 
 func (s *AgentToolsTestSuite) TestUpdateAgent_RenameAndMergeAttributes() {
@@ -877,27 +902,49 @@ func (s *AgentToolsTestSuite) TestRegisterOnboardAgentTool() {
 	s.Equal("onboard_agent", result.Tools[0].Name)
 }
 
-// cibaFlow is a flow that finds the user from login_hint and emails them an approval link.
-// An approval flow must be an authentication flow, however its steps look.
-func (s *AgentToolsTestSuite) TestApprovalFlowMustBeAnAuthenticationFlow() {
-	s.agentSchema()
-	s.ownerExists()
-	admin := cibaFlow()
-	admin.ID, admin.FlowType = "admin-flow", providers.FlowTypeAdministration
-	s.flows.On("GetFlow", mock.Anything, "admin-flow").Return(admin, (*tidcommon.ServiceError)(nil)).Once()
-	text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
-		"actsForUsers": []string{"approval"}, "authFlowId": "admin-flow"}))
-	s.Contains(text, "approval needs an authentication flow")
-	s.agents.AssertNotCalled(s.T(), "CreateAgent", mock.Anything, mock.Anything)
+// An approval flow must be of the type its field names, however its steps look.
+func (s *AgentToolsTestSuite) TestApprovalFlowMustBeOfTheRightType() {
+	s.Run("cibaFlowId names a flow that is not a CIBA flow", func() {
+		s.agentSchema()
+		s.ownerExists()
+		admin := offlineAuthFlow()
+		admin.ID, admin.FlowType = "admin-flow", providers.FlowTypeAdministration
+		s.flows.On("GetFlow", mock.Anything, "admin-flow").Return(admin, (*tidcommon.ServiceError)(nil)).Once()
+		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
+			"actsForUsers": []string{"approval"}, "cibaFlowId": "admin-flow"}))
+		s.Contains(text, "cibaFlowId admin-flow names a ADMINISTRATION flow, and approval needs a CIBA flow")
+		s.agents.AssertNotCalled(s.T(), "CreateAgent", mock.Anything, mock.Anything)
+	})
+
+	s.Run("cibaFlowId names an authentication flow", func() {
+		s.connect("", true)
+		s.agentSchema()
+		s.ownerExists()
+		s.flows.On("GetFlow", mock.Anything, "legacy-flow").Return(offlineAuthFlow(),
+			(*tidcommon.ServiceError)(nil)).Once()
+		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
+			"actsForUsers": []string{"approval"}, "cibaFlowId": "legacy-flow"}))
+		s.Contains(text, "cibaFlowId legacy-flow names a AUTHENTICATION flow, and approval needs a CIBA flow")
+		s.agents.AssertNotCalled(s.T(), "CreateAgent", mock.Anything, mock.Anything)
+	})
 }
 
+// cibaFlow is a CIBA flow that finds the user from login_hint and emails them an approval link.
 func cibaFlow() *providers.CompleteFlowDefinition {
 	return &providers.CompleteFlowDefinition{ID: "ciba-flow", Handle: "ciba-email",
-		FlowType: providers.FlowTypeAuthentication, Nodes: []providers.NodeDefinition{
+		FlowType: providers.FlowTypeCIBA, Nodes: []providers.NodeDefinition{
 			{ID: "identify", Executor: &providers.ExecutorDefinition{Name: executormeta.ExecutorNameIdentifying},
 				Properties: map[string]interface{}{loginHintAttributeProperty: "username"}},
 			{ID: "send", Executor: &providers.ExecutorDefinition{Name: executormeta.ExecutorNameEmailExecutor}},
 		}}
+}
+
+// offlineAuthFlow is an authentication flow with the same steps as cibaFlow, to show that approval refuses a
+// flow of the wrong type however its steps look.
+func offlineAuthFlow() *providers.CompleteFlowDefinition {
+	flow := cibaFlow()
+	flow.ID, flow.Handle, flow.FlowType = "legacy-flow", "legacy-email", providers.FlowTypeAuthentication
+	return flow
 }
 
 // signInFlow is a flow that asks whoever is present for credentials, so it can't reach a user who isn't
@@ -929,17 +976,30 @@ func (s *AgentToolsTestSuite) TestReachesOfflineUser() {
 // Approval is refused with a flow that can't reach a user who isn't there, and the refusal names the
 // flows that can.
 func (s *AgentToolsTestSuite) TestApprovalFlowChecks() {
-	s.Run("onboarding with a sign-in flow", func() {
+	s.Run("onboarding with a CIBA flow that can't reach the user", func() {
+		s.connect("", true)
 		s.agentSchema()
 		s.ownerExists()
-		s.flows.On("GetFlow", mock.Anything, "flow-1").Return(signInFlow(),
-			(*tidcommon.ServiceError)(nil)).Once()
+		silent := cibaFlow()
+		silent.Nodes = silent.Nodes[:1]
+		s.flows.On("GetFlow", mock.Anything, "silent-flow").Return(silent, (*tidcommon.ServiceError)(nil)).Once()
 		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
-			"actsForUsers": []string{"approval"}, "authFlowId": "flow-1"}))
+			"actsForUsers": []string{"approval"}, "cibaFlowId": "silent-flow"}))
 		s.Contains(text, "nothing was created")
-		s.Contains(text, "the flow default-flow can't reach a user who isn't there")
-		s.Contains(text, "flows that can: ciba-email (ciba-flow)")
+		s.Contains(text, "the flow ciba-email can't reach a user who isn't there")
+		s.Contains(text, "CIBA flows that can: ciba-email (ciba-flow)")
 		s.agents.AssertNotCalled(s.T(), "CreateAgent", mock.Anything, mock.Anything)
+	})
+
+	s.Run("onboarding with a CIBA flow that does not exist", func() {
+		s.connect("", true)
+		s.agentSchema()
+		s.ownerExists()
+		s.flows.On("GetFlow", mock.Anything, "missing-flow").Return((*providers.CompleteFlowDefinition)(nil),
+			&flowmgt.ErrorFlowNotFound).Once()
+		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
+			"actsForUsers": []string{"approval"}, "cibaFlowId": "missing-flow"}))
+		s.Contains(text, "cibaFlowId missing-flow names no flow")
 	})
 
 	s.Run("onboarding with no flow names the ones that can", func() {
@@ -948,37 +1008,50 @@ func (s *AgentToolsTestSuite) TestApprovalFlowChecks() {
 		s.ownerExists()
 		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
 			"actsForUsers": []string{"approval"}}))
-		s.Contains(text, "approval needs authFlowId")
-		s.Contains(text, "flows that can: ciba-email (ciba-flow)")
+		s.Contains(text, "approval needs cibaFlowId")
+		s.Contains(text, "CIBA flows that can: ciba-email (ciba-flow)")
 	})
 
-	s.Run("adding approval to an agent whose flow can't reach the user", func() {
+	s.Run("adding approval to an agent whose CIBA flow can't reach the user", func() {
+		s.connect("", true)
+		s.agentSchema()
+		agent := toolAgent(secretConfig())
+		agent.CIBAFlowID = "silent-flow"
+		s.agents.On("GetAgent", mock.Anything, toolAgentID, false).
+			Return(agent, (*tidcommon.ServiceError)(nil)).Once()
+		silent := cibaFlow()
+		silent.Nodes = silent.Nodes[:1]
+		s.flows.On("GetFlow", mock.Anything, "silent-flow").Return(silent, (*tidcommon.ServiceError)(nil)).Once()
+		text := s.errorText(s.call("update_agent", map[string]any{"agentId": toolAgentID,
+			"actsForUsers": []string{"approval"}}))
+		s.Contains(text, "nothing was changed")
+		s.Contains(text, "the flow ciba-email can't reach a user who isn't there")
+		s.agents.AssertNotCalled(s.T(), "UpdateAgent", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	s.Run("adding approval to an agent with no CIBA flow", func() {
 		s.connect("", true)
 		s.agentSchema()
 		s.agents.On("GetAgent", mock.Anything, toolAgentID, false).
 			Return(toolAgent(secretConfig()), (*tidcommon.ServiceError)(nil)).Once()
-		s.flows.On("GetFlow", mock.Anything, "flow-1").Return(signInFlow(),
-			(*tidcommon.ServiceError)(nil)).Once()
 		text := s.errorText(s.call("update_agent", map[string]any{"agentId": toolAgentID,
 			"actsForUsers": []string{"approval"}}))
 		s.Contains(text, "nothing was changed")
-		s.Contains(text, "the flow default-flow can't reach a user who isn't there")
+		s.Contains(text, "approval needs cibaFlowId")
+		s.Contains(text, "CIBA flows that can: ciba-email (ciba-flow)")
 		s.agents.AssertNotCalled(s.T(), "UpdateAgent", mock.Anything, mock.Anything, mock.Anything)
 	})
 
-	s.Run("no flow can reach the user yet", func() {
+	s.Run("no CIBA flow can reach the user yet", func() {
 		s.connect("", true)
 		s.flows.ExpectedCalls = nil
 		s.agentSchema()
 		s.ownerExists()
-		s.flows.On("GetFlow", mock.Anything, "flow-1").Return(signInFlow(),
-			(*tidcommon.ServiceError)(nil)).Twice()
-		s.flows.On("ListFlows", mock.Anything, 100, 0, providers.FlowTypeAuthentication).Return(
-			&flowmgt.FlowListResponse{Flows: []flowmgt.BasicFlowDefinition{{ID: "flow-1", Handle: "default-flow"}}},
-			(*tidcommon.ServiceError)(nil)).Once()
+		s.flows.On("ListFlows", mock.Anything, 100, 0, providers.FlowTypeCIBA).Return(
+			&flowmgt.FlowListResponse{}, (*tidcommon.ServiceError)(nil)).Once()
 		text := s.errorText(s.call("onboard_agent", map[string]any{"name": "a", "owner": toolOwnerID,
-			"actsForUsers": []string{"approval"}, "authFlowId": "flow-1"}))
-		s.Contains(text, "ask the administrator to create one")
+			"actsForUsers": []string{"approval"}}))
+		s.Contains(text, "ask the administrator to create a CIBA flow")
 	})
 }
 
@@ -988,27 +1061,46 @@ func (s *AgentToolsTestSuite) TestApprovalFlowProblems_ReadsFlowsAsTheRuntime() 
 	flows := flowmgtmock.NewFlowMgtServiceInterfaceMock(s.T())
 	runtime := mock.MatchedBy(security.IsRuntimeContext)
 	flows.On("GetFlow", runtime, "ciba-flow").Return(cibaFlow(), (*tidcommon.ServiceError)(nil))
-	flows.On("ListFlows", runtime, 100, 0, providers.FlowTypeAuthentication).Return(
+	flows.On("ListFlows", runtime, 100, 0, providers.FlowTypeCIBA).Return(
 		&flowmgt.FlowListResponse{Flows: []flowmgt.BasicFlowDefinition{{ID: "ciba-flow", Handle: "ciba-email"}}},
 		(*tidcommon.ServiceError)(nil))
 	tools := &agentTools{logger: log.GetLogger(), flowService: flows}
 
 	problems, err := tools.approvalFlowProblems(context.Background(), "")
 	s.Require().NoError(err)
-	s.Equal([]string{"flows that can: ciba-email (ciba-flow)"}, problems)
+	s.Equal([]string{"CIBA flows that can: ciba-email (ciba-flow)"}, problems)
+
+	problems, err = tools.approvalFlowProblems(context.Background(), "ciba-flow")
+	s.Require().NoError(err)
+	s.Empty(problems)
 }
 
-// An agent whose approval flow can reach the user gets no warning.
+// An agent whose CIBA flow can reach the user gets no warning, whatever its authentication flow does.
 func (s *AgentToolsTestSuite) TestGetAgent_NoWarningWithACIBAFlow() {
 	cfg := secretConfig()
 	cfg.GrantTypes = append(cfg.GrantTypes, providers.GrantTypeCIBA)
 	agent := toolAgent(cfg)
-	agent.AuthFlowID = "ciba-flow"
+	agent.CIBAFlowID = "ciba-flow"
 	s.agents.On("GetAgent", mock.Anything, toolAgentID, true).Return(agent, (*tidcommon.ServiceError)(nil)).Once()
 	var out agentMCPDetails
 	s.structured(s.call("get_agent", map[string]any{"agentId": toolAgentID}), &out)
 	s.Equal([]string{"approval"}, out.ActsForUsers)
+	s.Equal("ciba-flow", out.CIBAFlowID)
+	s.Equal("flow-1", out.AuthFlowID)
 	s.Empty(out.Warnings)
+}
+
+// An agent that asks for approval with no CIBA flow is warned, with the flows it could use.
+func (s *AgentToolsTestSuite) TestGetAgent_WarnsWithNoCIBAFlow() {
+	cfg := secretConfig()
+	cfg.GrantTypes = append(cfg.GrantTypes, providers.GrantTypeCIBA)
+	s.agents.On("GetAgent", mock.Anything, toolAgentID, true).
+		Return(toolAgent(cfg), (*tidcommon.ServiceError)(nil)).Once()
+	var out agentMCPDetails
+	s.structured(s.call("get_agent", map[string]any{"agentId": toolAgentID}), &out)
+	s.Require().Len(out.Warnings, 1)
+	s.Contains(out.Warnings[0], "CIBA flows that can: ciba-email (ciba-flow)")
+	s.Contains(out.Warnings[0], "update_agent's cibaFlowId")
 }
 
 // onboard_agent leaves the token guide out unless asked, and says so.

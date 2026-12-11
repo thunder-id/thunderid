@@ -282,7 +282,14 @@ func (ts *FlowSecretFlowTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create jwt-bearer application")
 	flowSecretJWTBearerAppID = jwtBearerAppID
 
+	// The CIBA-only application needs a CIBA flow to be saved. The tests never run it.
+	cibaFlowID, err := testutils.CreateFlow(testutils.IsolatedCIBAFlow("flow_secret_ciba_flow", flowID))
+	ts.Require().NoError(err, "failed to create CIBA flow")
+	// The CIBA flow calls the auth flow, so it is deleted first.
+	ts.config.CreatedFlowIDs = append([]string{cibaFlowID}, ts.config.CreatedFlowIDs...)
+
 	flowSecretCIBAApp.AuthFlowID = flowID
+	flowSecretCIBAApp.CIBAFlowID = cibaFlowID
 	flowSecretCIBAApp.OUID = flowSecretGuardOUID
 	cibaAppID, err := testutils.CreateApplication(flowSecretCIBAApp)
 	ts.Require().NoError(err, "failed to create CIBA application")

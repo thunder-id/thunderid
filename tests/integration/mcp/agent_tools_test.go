@@ -183,8 +183,7 @@ func (ts *MCPTestSuite) TestAgentTools_OnboardUpdateAndRotateSecret() {
 
 // An onboarded agent that update_agent sets up to sign users in and exchange tokens gets the matching
 // grants, and every problem with such a change comes back in one error with nothing changed. Approval is
-// refused while the agent's flow only signs in a user who is present, as the onboarding flow's default
-// flow does, and the refusal says why.
+// refused without a CIBA flow, or with a flow of another type, and the refusal says why.
 func (ts *MCPTestSuite) TestAgentTools_UpdateToActForUsers() {
 	token := ts.mcpScopedAdminToken()
 	flowID, err := testutils.GetFlowIDByHandle("default-flow", "AUTHENTICATION")
@@ -202,8 +201,13 @@ func (ts *MCPTestSuite) TestAgentTools_UpdateToActForUsers() {
 
 	noApproval, raw := ts.callMCPTool(token, "update_agent", map[string]any{
 		"agentId": agentID, "actsForUsers": []string{"approval"}})
-	ts.Truef(noApproval.Result.IsError, "approval must be refused with the default flow: %s", raw)
-	ts.Contains(raw, "can't reach a user who isn't there")
+	ts.Truef(noApproval.Result.IsError, "approval must be refused without a CIBA flow: %s", raw)
+	ts.Contains(raw, "approval needs cibaFlowId")
+
+	notCIBA, raw := ts.callMCPTool(token, "update_agent", map[string]any{
+		"agentId": agentID, "actsForUsers": []string{"approval"}, "cibaFlowId": flowID})
+	ts.Truef(notCIBA.Result.IsError, "approval must be refused with a flow that is not a CIBA flow: %s", raw)
+	ts.Contains(raw, "names a AUTHENTICATION flow, and approval needs a CIBA flow")
 
 	updated, raw := ts.callMCPTool(token, "update_agent", map[string]any{
 		"agentId": agentID, "credential": "private_key_jwt", "jwksUri": "https://agent.example.com/jwks",
