@@ -223,32 +223,56 @@ describe('OrganizationUnitTreePicker', () => {
     expect(document.getElementById('test-picker')).toBeInTheDocument();
   });
 
-  it('should display helper text when provided', async () => {
+  it('should describe the tree with the helper text when provided', async () => {
     renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} helperText="Select a parent" />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Select a parent')).toBeInTheDocument();
-    });
+    expect(await screen.findByRole('tree')).toHaveAccessibleDescription('Select a parent');
+    expect(screen.getByText('Select a parent')).toBeVisible();
   });
 
-  it('should display helper text with error styling when error is true', async () => {
-    renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} helperText="This field is required" error />);
+  it('should expose and clear the validation error on the tree', async () => {
+    const {rerender} = renderWithProviders(
+      <OrganizationUnitTreePicker {...defaultProps} helperText="This field is required" error />,
+    );
 
-    await waitFor(() => {
-      const helperText = screen.getByText('This field is required');
-      expect(helperText).toBeInTheDocument();
-    });
+    const tree = await screen.findByRole('tree');
+    const helperText = screen.getByText('This field is required');
+    expect(tree).toHaveAttribute('aria-invalid', 'true');
+    expect(tree).toHaveAttribute('aria-describedby', helperText.id);
+    expect(tree).toHaveAccessibleDescription('This field is required');
+
+    rerender(<OrganizationUnitTreePicker {...defaultProps} value="ou-1" helperText="Select a parent" />);
+
+    expect(tree).not.toHaveAttribute('aria-invalid');
+    expect(tree).toHaveAccessibleDescription('Select a parent');
+  });
+
+  it('should mark the tree invalid without a helper message', async () => {
+    renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} error />);
+
+    const tree = await screen.findByRole('tree');
+    expect(tree).toHaveAttribute('aria-invalid', 'true');
+    expect(tree).not.toHaveAttribute('aria-describedby');
   });
 
   it('should not display helper text when not provided', async () => {
     renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} />);
 
-    await waitFor(() => {
-      expect(screen.getByText('Root Organization')).toBeInTheDocument();
-    });
-
-    // No helper text element should be present
+    expect(await screen.findByRole('tree')).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByText('Select a parent')).not.toBeInTheDocument();
+  });
+
+  it('should associate each picker with its own validation message', async () => {
+    renderWithProviders(
+      <>
+        <OrganizationUnitTreePicker {...defaultProps} helperText="Select a parent organization unit" error />
+        <OrganizationUnitTreePicker {...defaultProps} helperText="Select a child organization unit" error />
+      </>,
+    );
+
+    const parentTree = await screen.findByRole('tree', {description: 'Select a parent organization unit'});
+    const childTree = screen.getByRole('tree', {description: 'Select a child organization unit'});
+    expect(parentTree.getAttribute('aria-describedby')).not.toBe(childTree.getAttribute('aria-describedby'));
   });
 
   it('should fetch and display child OUs when a node is expanded', async () => {

@@ -7,7 +7,7 @@ import {useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {useThunderID} from '@thunderid/react';
 import {Box, Typography, CircularProgress, TreeView, useTheme} from '@wso2/oxygen-ui';
-import {useState, useCallback, useEffect, useRef, useMemo, type JSX, type SyntheticEvent} from 'react';
+import {useState, useCallback, useEffect, useRef, useMemo, useId, type JSX, type SyntheticEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import fetchChildOrganizationUnits from '../api/fetchChildOrganizationUnits';
 import fetchOrganizationUnits from '../api/fetchOrganizationUnits';
@@ -265,6 +265,7 @@ export default function OrganizationUnitTreePicker({
   projectId = undefined,
   withinOuId = undefined,
 }: OrganizationUnitTreePickerProps): JSX.Element {
+  const helperTextId = useId();
   const theme = useTheme();
   const {t} = useTranslation();
   const logger = useLogger('OrganizationUnitTreePicker');
@@ -709,6 +710,8 @@ export default function OrganizationUnitTreePicker({
       >
         <TreeView.RichTreeView
           id={id}
+          aria-describedby={helperText ? helperTextId : undefined}
+          aria-invalid={error || undefined}
           items={treeItems}
           expandedItems={expandedItems}
           onExpandedItemsChange={handleExpandedItemsChange}
@@ -794,7 +797,12 @@ export default function OrganizationUnitTreePicker({
         />
       </Box>
       {helperText && (
-        <Typography variant="caption" color={error ? 'error' : 'text.secondary'} sx={{mt: 0.5, ml: 1.75}}>
+        <Typography
+          id={helperTextId}
+          variant="caption"
+          color={error ? 'error' : 'text.secondary'}
+          sx={{mt: 0.5, ml: 1.75}}
+        >
           {helperText}
         </Typography>
       )}
