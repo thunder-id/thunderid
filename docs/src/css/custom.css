@@ -4375,3 +4375,33 @@ a.connect-card {
 .docusaurus-mermaid-container .node.ic-alert .nodeLabel::before {
   --mm-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
 }
+
+/* Fit the full navbar between the mobile breakpoint and wide desktop so right-hand items never overlap the logo. */
+@media (min-width: 997px) and (max-width: 1300px) {
+  .navbar,
+  html[data-page='home'] .navbar,
+  html[data-page='home'] .navbar.navbar--fixed-top {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .navbar .navbar__brand {
+    flex-shrink: 0;
+    margin-right: 0.5rem;
+  }
+
+  .navbar__items--right {
+    gap: 0;
+  }
+
+  .navbar__items--right > .navbar__link {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+    white-space: nowrap;
+  }
+
+  .navbar .DocSearch-Button-Placeholder,
+  .navbar .DocSearch-Button-Keys {
+    display: none;
+  }
+}
