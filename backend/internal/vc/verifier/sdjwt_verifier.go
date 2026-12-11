@@ -8,7 +8,9 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +23,10 @@ import (
 
 // FormatSDJWTVC is the credential format identifier for SD-JWT VC.
 const FormatSDJWTVC = "dc+sd-jwt"
+
+// nonDisclosableClaims lists the SD-JWT VC claims that, with their subclaims, must not be
+// selectively disclosed.
+var nonDisclosableClaims = []string{"iss", "nbf", "exp", "cnf", "vct", "vct#integrity", "aka_vcts", "status"}
 
 // sdjwtVCVerifier verifies SD-JWT VC presentations whose issuer is identified by an x5c chain.
 type sdjwtVCVerifier struct {
@@ -43,9 +49,11 @@ func (v *sdjwtVCVerifier) VPFormatParams() map[string]interface{} {
 	}
 }
 
-// Verify parses and verifies an SD-JWT VC presentation: issuer trust and signature,
-// disclosures, key binding against params.Nonce, that the credential's vct is one of the
-// credential query's vct_values when set, and that every disclosure was requested by the query.
+// Verify parses and verifies an SD-JWT VC presentation: the dc+sd-jwt typ, issuer trust and
+// signature, the issuer identifier (iss bound to the issuer certificate, or inferred from it when
+// iss is absent), disclosures, that no claim that must not be selectively disclosed was disclosed,
+// key binding against params.Nonce, that the credential has a vct and it is one of the credential
+// query's vct_values when set, and that every disclosure was requested by the query.
 func (v *sdjwtVCVerifier) Verify(
 	_ context.Context, presentation json.RawMessage, params providers.VCVerifierParams,
 ) (providers.VerifiedCredential, error) {
@@ -58,14 +66,15 @@ func (v *sdjwtVCVerifier) Verify(
 	if err != nil {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
 	}
-	// sdjwt.Parse has already decoded the issuer payload, so IssuerClaims cannot fail here.
-	issuerClaims, _ := p.IssuerClaims()
-	issuer, _ := issuerClaims["iss"].(string)
-	if issuer == "" {
-		return providers.VerifiedCredential{}, fmt.Errorf("%w: credential missing iss", ErrInvalidCredential)
+	header, err := jws.DecodeHeader(p.IssuerJWT)
+	if err != nil {
+		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
+	}
+	if typ, _ := header["typ"].(string); typ != FormatSDJWTVC {
+		return providers.VerifiedCredential{}, fmt.Errorf("%w: unexpected typ %q", ErrInvalidCredential, typ)
 	}
 
-	chain, err := x5cChain(p.IssuerJWT)
+	chain, err := x5cChain(header)
 	if err != nil {
 		return providers.VerifiedCredential{}, err
 	}
@@ -79,10 +88,19 @@ func (v *sdjwtVCVerifier) Verify(
 	if err := sdjwt.VerifyIssuerSignature(p, issuerLeaf.PublicKey); err != nil {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
 	}
+	// sdjwt.Parse has already decoded the issuer payload, so IssuerClaims cannot fail here.
+	issuerClaims, _ := p.IssuerClaims()
+	issuer, err := resolveIssuer(issuerClaims, issuerLeaf)
+	if err != nil {
+		return providers.VerifiedCredential{}, err
+	}
 
 	cred, err := sdjwt.ResolveDisclosures(p)
 	if err != nil {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
+	}
+	if err := verifyNonDisclosableClaims(cred.DisclosedPaths); err != nil {
+		return providers.VerifiedCredential{}, err
 	}
 	if err := verifyDisclosures(cred.DisclosedPaths, params.CredentialQuery); err != nil {
 		return providers.VerifiedCredential{}, err
@@ -95,11 +113,17 @@ func (v *sdjwtVCVerifier) Verify(
 			Leeway:           v.cfg.Leeway,
 			MaxIATAge:        v.cfg.KeyBindingMaxAge,
 		}); err != nil {
+			if errors.Is(err, sdjwt.ErrInvalidVerifyOptions) {
+				return providers.VerifiedCredential{}, err
+			}
 			return providers.VerifiedCredential{}, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
 		}
 	}
 
 	vct, _ := cred.Claims["vct"].(string)
+	if vct == "" {
+		return providers.VerifiedCredential{}, fmt.Errorf("%w: credential missing vct", ErrInvalidCredential)
+	}
 	if meta := params.CredentialQuery.Meta; meta != nil && len(meta.VCTValues) > 0 &&
 		!slices.Contains(meta.VCTValues, vct) {
 		return providers.VerifiedCredential{}, fmt.Errorf("%w: got %q, want one of %q",
@@ -150,6 +174,16 @@ func resolveSubject(claims map[string]interface{}, subjectClaim string) (string,
 		return "", fmt.Errorf("%w: %s", ErrMissingSubjectClaim, subjectClaim)
 	}
 	return subject, nil
+}
+
+// verifyNonDisclosableClaims rejects a disclosure of any of nonDisclosableClaims or their subclaims.
+func verifyNonDisclosableClaims(disclosed []string) error {
+	for _, path := range disclosed {
+		if slices.ContainsFunc(nonDisclosableClaims, func(claim string) bool { return pathContains(claim, path) }) {
+			return fmt.Errorf("%w: claim %s must not be selectively disclosed", ErrInvalidCredential, path)
+		}
+	}
+	return nil
 }
 
 // verifyDisclosures rejects disclosures that the credential query did not request. A disclosure is
@@ -253,13 +287,63 @@ func pathContains(ancestor, path string) bool {
 	return strings.HasPrefix(path, ancestor+".") || strings.HasPrefix(path, ancestor+"[")
 }
 
-// x5cChain extracts the leaf-first DER certificate chain from the issuer JWT's x5c header (RFC 7515).
-func x5cChain(issuerJWT string) ([]*x509.Certificate, error) {
-	header, err := jws.DecodeHeader(issuerJWT)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidCredential, err)
+// resolveIssuer returns the issuer identifier of a credential whose issuer certificate is cert. A
+// present iss must be a non-empty string bound to cert. An absent iss is inferred from cert: its
+// first URI SAN, otherwise its first DNS SAN as a dns URI (RFC 4501).
+func resolveIssuer(claims map[string]any, cert *x509.Certificate) (string, error) {
+	raw, present := claims["iss"]
+	if !present {
+		if len(cert.URIs) > 0 {
+			return cert.URIs[0].String(), nil
+		}
+		if len(cert.DNSNames) > 0 {
+			return "dns:" + cert.DNSNames[0], nil
+		}
+		return "", fmt.Errorf("%w: credential missing iss and issuer certificate has no SAN to infer it from",
+			ErrInvalidCredential)
 	}
-	raw, ok := header["x5c"].([]interface{})
+	iss, ok := raw.(string)
+	if !ok || iss == "" {
+		return "", fmt.Errorf("%w: iss must be a non-empty string", ErrInvalidCredential)
+	}
+	if !issuerBoundToCertificate(iss, cert) {
+		return "", fmt.Errorf("%w: iss %q is not bound to the issuer certificate", ErrInvalidCredential, iss)
+	}
+	return iss, nil
+}
+
+// issuerBoundToCertificate reports whether iss names the subject of cert through a Subject
+// Alternative Name: a DNS name in the dns URI scheme (RFC 4501) must match a DNS SAN, and any
+// other iss must equal a URI SAN.
+func issuerBoundToCertificate(iss string, cert *x509.Certificate) bool {
+	if name, ok := dnsURIName(iss); ok {
+		return slices.ContainsFunc(cert.DNSNames, func(n string) bool {
+			return strings.EqualFold(strings.TrimSuffix(n, "."), name)
+		})
+	}
+	return slices.ContainsFunc(cert.URIs, func(u *url.URL) bool { return u.String() == iss })
+}
+
+// dnsURIName returns the DNS name of a dns URI (RFC 4501), "dns:name" or "dns://authority/name",
+// without a trailing root dot, and reports whether iss is such a URI.
+func dnsURIName(iss string) (string, bool) {
+	u, err := url.Parse(iss)
+	if err != nil || u.Scheme != "dns" {
+		return "", false
+	}
+	name := u.Opaque
+	if name == "" {
+		name = strings.TrimPrefix(u.Path, "/")
+	} else if name, err = url.PathUnescape(name); err != nil {
+		return "", false
+	}
+	name = strings.TrimSuffix(name, ".")
+	return name, name != ""
+}
+
+// x5cChain extracts the leaf-first DER certificate chain from the issuer JWT's x5c header (RFC 7515).
+func x5cChain(header map[string]any) ([]*x509.Certificate, error) {
+	raw, ok := header["x5c"].([]any)
 	if !ok || len(raw) == 0 {
 		return nil, fmt.Errorf("%w: issuer JWT missing x5c header", ErrInvalidCredential)
 	}

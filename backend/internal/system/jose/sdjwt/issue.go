@@ -30,7 +30,7 @@ type IssueParams struct {
 	// Header is the JWS protected header (must carry "alg" and "typ"; typically
 	// also "x5c"/"kid"). It is serialized verbatim.
 	Header map[string]interface{}
-	// Issuer is the "iss" claim (always visible).
+	// Issuer is the "iss" claim (always visible). Empty omits it.
 	Issuer string
 	// VCT is the "vct" credential type claim (always visible).
 	VCT string
@@ -60,8 +60,8 @@ func Issue(p IssueParams, sign SignFunc) (string, []Disclosure, error) {
 	if sign == nil {
 		return "", nil, fmt.Errorf("%w: signer is required", ErrIssue)
 	}
-	if p.Issuer == "" || p.VCT == "" {
-		return "", nil, fmt.Errorf("%w: issuer and vct are required", ErrIssue)
+	if p.VCT == "" {
+		return "", nil, fmt.Errorf("%w: vct is required", ErrIssue)
 	}
 	if alg, _ := p.Header["alg"].(string); alg == "" {
 		return "", nil, fmt.Errorf("%w: header alg is required", ErrIssue)
@@ -89,7 +89,9 @@ func Issue(p IssueParams, sign SignFunc) (string, []Disclosure, error) {
 	for k, v := range p.AlwaysVisible {
 		payload[k] = v
 	}
-	payload["iss"] = p.Issuer
+	if p.Issuer != "" {
+		payload["iss"] = p.Issuer
+	}
 	payload["vct"] = p.VCT
 	if !p.IssuedAt.IsZero() {
 		payload[claimIat] = p.IssuedAt.Unix()
