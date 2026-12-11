@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 
 	authzdetail "github.com/thunder-id/thunderid/internal/authzdetail/common"
 	oauthconfig "github.com/thunder-id/thunderid/internal/oauth/config"
@@ -288,6 +289,19 @@ func (ds *discoveryService) getSupportedSigningAlgorithms(ctx context.Context) (
 			"Failed to retrieve public keys for signing algorithm discovery", log.Error(err))
 		return nil, err
 	}
+	// The key provider returns keys in no fixed order. List the preferred signing key's algorithm
+	// first, then the rest by key ID, so the document is stable and its first value is the
+	// algorithm that signs tokens when a client selects none.
+	preferredKeyID := ds.cfg.JWT.PreferredKeyID
+	slices.SortStableFunc(keys, func(a, b providers.PublicKeyInfo) int {
+		if (a.KeyID == preferredKeyID) != (b.KeyID == preferredKeyID) {
+			if a.KeyID == preferredKeyID {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.KeyID, b.KeyID)
+	})
 	result := make([]string, 0, len(keys))
 	for _, k := range keys {
 		alg := k.Algorithm

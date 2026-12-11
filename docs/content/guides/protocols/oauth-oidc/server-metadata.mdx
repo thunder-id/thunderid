@@ -108,6 +108,7 @@ The OAuth-only document at `/.well-known/oauth-authorization-server` omits the O
 | `authorization_details_types_supported` | The registered RFC 9396 authorization details types, omitted when none are registered (see [Rich Authorization Requests](../rich-authorization-requests#discover-supported-types)) |
 | `authorization_details_types_endpoint` | A <ProductName /> metadata parameter: the public endpoint that describes each registered type. Omitted when `oauth.authorization_details.type_metadata_enabled` is `false` |
 | `dpop_signing_alg_values_supported` | Lists the algorithms configured in `oauth.dpop.allowed_algs`, omitted when none are configured. Identical in both the OpenID configuration and OAuth authorization server discovery documents (see [DPoP](../dpop)) |
+| `id_token_signing_alg_values_supported`, `userinfo_signing_alg_values_supported` | Lists the algorithms of the keys in `crypto.keys`, without duplicates. The algorithm of the key named by `jwt.preferred_key_id` comes first, followed by the other algorithms in key ID order. That first algorithm signs ID tokens and signed UserInfo responses for a client that selects none (see [Token Formats](../token-formats#signing-algorithm-jws)) |
 
 </details>
 

@@ -87,6 +87,9 @@ vi.mock('../TokenUserAttributesSection', () => ({
           <button type="button" onClick={() => onUserInfoConfigChange?.('responseType', 'JSON')}>
             user-info-to-json
           </button>
+          <button type="button" onClick={() => onUserInfoConfigChange?.('responseType', 'NESTED_JWT')}>
+            user-info-to-nested-jwt
+          </button>
           <button type="button" onClick={() => onAttributeClick?.('given_name', 'id')}>
             toggle-id-given-name
           </button>
@@ -789,6 +792,30 @@ describe('EditTokenSettings', () => {
       expect(emitted.userInfo?.encryptionAlg).toBeUndefined();
       expect(emitted.userInfo?.encryptionEnc).toBeUndefined();
       expect(emitted.userInfo?.signingAlg).toBeUndefined();
+    });
+
+    it('keeps the UserInfo signing algorithm when switching to another signed format', () => {
+      const config = {
+        token: {
+          idToken: {userAttributes: ['sub']},
+        },
+        userInfo: {
+          userAttributes: ['sub'],
+          responseType: 'JWS',
+          signingAlg: 'ML-DSA-65',
+        },
+        certificate: {type: 'JWKS', value: '{}'},
+      } as OAuth2Config;
+
+      render(
+        <EditTokenSettings application={buildApp(config)} oauth2Config={config} onFieldChange={mockOnFieldChange} />,
+      );
+
+      fireEvent.click(screen.getByText('user-info-to-nested-jwt'));
+
+      const emitted = lastEmittedOAuthConfig();
+      expect(emitted.userInfo?.responseType).toBe('NESTED_JWT');
+      expect(emitted.userInfo?.signingAlg).toBe('ML-DSA-65');
     });
   });
 
