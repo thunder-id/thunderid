@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
@@ -65,7 +67,7 @@ func agentTypeNodeContext() *providers.NodeContext {
 
 func (suite *AgentTypeResolverTestSuite) listReturns(types ...entitytype.EntityTypeListItem) {
 	suite.mockEntityTypeService.On("GetEntityTypeList", mock.Anything, entitytype.TypeCategoryAgent,
-		entityTypeCandidateLimit, 0, false).
+		serverconst.MaxPageSize, 0, false).
 		Return(&entitytype.EntityTypeListResponse{Types: types}, nil).Once()
 }
 
@@ -98,6 +100,41 @@ func (suite *AgentTypeResolverTestSuite) TestMultipleTypesArePrompted() {
 	suite.Equal(agentTypeKey, resp.Inputs[0].Identifier)
 	suite.ElementsMatch([]string{"default", "worker"}, resp.Inputs[0].Options)
 	suite.Equal(resp.Inputs, resp.ForwardedData[common.ForwardedDataKeyInputs])
+}
+
+func (suite *AgentTypeResolverTestSuite) TestAgentTypePromptIncludesTheSecondPage() {
+	const pageSize = serverconst.MaxPageSize
+	firstPage := make([]entitytype.EntityTypeListItem, pageSize)
+	for i := range firstPage {
+		number := fmt.Sprintf("%03d", i+1)
+		firstPage[i] = entitytype.EntityTypeListItem{Handle: "agent-" + number, OUID: "ou-" + number}
+	}
+	lastHandle := fmt.Sprintf("agent-%03d", pageSize+1)
+	runtime := mock.MatchedBy(security.IsRuntimeContext)
+
+	for _, flowType := range []providers.FlowType{providers.FlowTypeAdministration, providers.FlowTypeRegistration} {
+		suite.Run(string(flowType), func() {
+			suite.mockEntityTypeService.On("GetEntityTypeList", runtime,
+				entitytype.TypeCategoryAgent, pageSize, 0, false).
+				Return(&entitytype.EntityTypeListResponse{Types: firstPage, TotalResults: pageSize + 1}, nil).Once()
+			suite.mockEntityTypeService.On("GetEntityTypeList", runtime,
+				entitytype.TypeCategoryAgent, pageSize, pageSize, false).
+				Return(&entitytype.EntityTypeListResponse{
+					Types:        []entitytype.EntityTypeListItem{{Handle: lastHandle, OUID: "ou-last"}},
+					TotalResults: pageSize + 1,
+				}, nil).Once()
+			ctx := agentTypeNodeContext()
+			ctx.FlowType = flowType
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Require().Equal(providers.ExecUserInputRequired, resp.Status)
+			suite.Require().Len(resp.Inputs, 1)
+			suite.Require().Len(resp.Inputs[0].Options, pageSize+1)
+			suite.Equal(lastHandle, resp.Inputs[0].Options[pageSize])
+		})
+	}
 }
 
 // The prompt offers the type handles as options.
@@ -154,7 +191,7 @@ func (suite *AgentTypeResolverTestSuite) TestAllowedAgentTypesNarrowsTheChoice()
 // The errors are shared across categories, so the category has to reach the rendered message.
 func (suite *AgentTypeResolverTestSuite) TestErrorsNameTheAgentCategory() {
 	suite.mockEntityTypeService.On("GetEntityTypeList", mock.Anything, entitytype.TypeCategoryAgent,
-		entityTypeCandidateLimit, 0, false).
+		serverconst.MaxPageSize, 0, false).
 		Return(&entitytype.EntityTypeListResponse{Types: []entitytype.EntityTypeListItem{}}, nil).Once()
 
 	resp, err := suite.executor.Execute(agentTypeNodeContext())
@@ -270,7 +307,7 @@ func (suite *AgentTypeResolverTestSuite) TestAuthenticationAllowedWhenAgentTypes
 // server's authority.
 func (suite *AgentTypeResolverTestSuite) TestTypesAreReadWithServerAuthority() {
 	suite.mockEntityTypeService.On("GetEntityTypeList", mock.MatchedBy(security.IsRuntimeContext),
-		entitytype.TypeCategoryAgent, entityTypeCandidateLimit, 0, false).
+		entitytype.TypeCategoryAgent, serverconst.MaxPageSize, 0, false).
 		Return(&entitytype.EntityTypeListResponse{
 			Types: []entitytype.EntityTypeListItem{{Handle: "default", OUID: "ou-agents"}},
 		}, nil).Once()

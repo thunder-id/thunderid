@@ -8,6 +8,7 @@ import (
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/entitytype"
 	"github.com/thunder-id/thunderid/internal/flow/common"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/tests/mocks/entitytypemock"
 	"github.com/thunder-id/thunderid/tests/mocks/flow/coremock"
@@ -1174,6 +1176,161 @@ func (suite *UserTypeResolverTestSuite) TestExecute_UserOnboardingFlow_AllowedUs
 	assert.Equal(suite.T(), "employee", result.RuntimeData[categoryTypeKey])
 	assert.Equal(suite.T(), string(entitytype.TypeCategoryUser), result.RuntimeData[categoryNameKey])
 	assert.Equal(suite.T(), "ou-123", result.RuntimeData[defaultOUIDKey])
+}
+
+func (suite *UserTypeResolverTestSuite) TestFlowSelectsTheOnlyAllowedTypeOnTheSecondPage() {
+	const pageSize = serverconst.MaxPageSize
+	selected := fmt.Sprintf("type-%03d", pageSize+1)
+	firstPage := make([]entitytype.EntityTypeListItem, pageSize)
+	for i := range firstPage {
+		firstPage[i] = entitytype.EntityTypeListItem{Handle: fmt.Sprintf("type-%03d", i+1), OUID: "ou-1"}
+	}
+
+	for _, flowType := range []providers.FlowType{providers.FlowTypeUserOnboarding, providers.FlowTypeInvitation} {
+		suite.Run(string(flowType), func() {
+			suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+				entitytype.TypeCategoryUser, pageSize, 0, false).
+				Return(&entitytype.EntityTypeListResponse{Types: firstPage, TotalResults: pageSize + 1}, nil).Once()
+			suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+				entitytype.TypeCategoryUser, pageSize, pageSize, false).
+				Return(&entitytype.EntityTypeListResponse{
+					Types:        []entitytype.EntityTypeListItem{{Handle: selected, OUID: "ou-1"}},
+					TotalResults: pageSize + 1,
+				}, nil).Once()
+			ctx := &providers.NodeContext{
+				Context:  context.Background(),
+				FlowType: flowType,
+				NodeProperties: map[string]interface{}{
+					propertyKeyAllowedUserTypes: []interface{}{selected},
+				},
+			}
+
+			result, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Require().NotNil(result)
+			suite.Require().Equal(providers.ExecComplete, result.Status)
+			suite.Equal(selected, result.RuntimeData[categoryTypeKey])
+			suite.Equal("ou-1", result.RuntimeData[defaultOUIDKey])
+		})
+	}
+}
+
+func (suite *UserTypeResolverTestSuite) TestOnboardingStopsAtAnExactPageBoundary() {
+	const pageSize = serverconst.MaxPageSize
+	types := make([]entitytype.EntityTypeListItem, 2*pageSize)
+	for i := range types {
+		types[i] = entitytype.EntityTypeListItem{Handle: fmt.Sprintf("type-%03d", i+1), OUID: "ou-1"}
+	}
+	for offset := 0; offset < len(types); offset += pageSize {
+		suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+			entitytype.TypeCategoryUser, pageSize, offset, false).
+			Return(&entitytype.EntityTypeListResponse{
+				Types:        types[offset : offset+pageSize],
+				TotalResults: len(types),
+			}, nil).Once()
+	}
+	ctx := &providers.NodeContext{Context: context.Background(), FlowType: providers.FlowTypeUserOnboarding}
+
+	result, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecUserInputRequired, result.Status)
+	suite.Require().Len(result.Inputs, 1)
+	suite.Require().Len(result.Inputs[0].Options, len(types))
+	for i, item := range types {
+		suite.Equal(item.Handle, result.Inputs[0].Options[i])
+	}
+}
+
+func (suite *UserTypeResolverTestSuite) TestInvitationResolvesAnAllowedTypeOnceWhenPagesOverlap() {
+	const pageSize = serverconst.MaxPageSize
+	firstPage := make([]entitytype.EntityTypeListItem, pageSize)
+	for i := range firstPage {
+		firstPage[i] = entitytype.EntityTypeListItem{Handle: fmt.Sprintf("type-%03d", i+1), OUID: "ou-1"}
+	}
+	selected := firstPage[pageSize-1]
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, 0, false).
+		Return(&entitytype.EntityTypeListResponse{Types: firstPage, TotalResults: pageSize + 1}, nil).Once()
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, pageSize, false).
+		Return(&entitytype.EntityTypeListResponse{
+			Types:        []entitytype.EntityTypeListItem{selected},
+			TotalResults: pageSize + 1,
+		}, nil).Once()
+	ctx := &providers.NodeContext{
+		Context:  context.Background(),
+		FlowType: providers.FlowTypeInvitation,
+		NodeProperties: map[string]interface{}{
+			propertyKeyAllowedUserTypes: []interface{}{selected.Handle},
+		},
+	}
+
+	result, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecComplete, result.Status)
+	suite.Equal(selected.Handle, result.RuntimeData[categoryTypeKey])
+	suite.Empty(result.Inputs)
+}
+
+func (suite *UserTypeResolverTestSuite) TestOnboardingAppliesOUFilterAfterAShortPage() {
+	const (
+		pageSize   = serverconst.MaxPageSize
+		selectedOU = "ou-child"
+		ancestorOU = "ou-parent"
+		ancestor   = "parent-type"
+	)
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, 0, false).
+		Return(&entitytype.EntityTypeListResponse{
+			Types:        []entitytype.EntityTypeListItem{{Handle: "unrelated-type", OUID: "ou-other"}},
+			TotalResults: pageSize + 1,
+		}, nil).Once()
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, pageSize, false).
+		Return(&entitytype.EntityTypeListResponse{
+			Types:        []entitytype.EntityTypeListItem{{Handle: ancestor, OUID: ancestorOU}},
+			TotalResults: pageSize + 1,
+		}, nil).Once()
+	suite.mockOUService.On("IsParent", runtimeContext, "ou-other", selectedOU).Return(false, nil).Once()
+	suite.mockOUService.On("IsParent", runtimeContext, ancestorOU, selectedOU).Return(true, nil).Once()
+	ctx := &providers.NodeContext{
+		Context:     context.Background(),
+		FlowType:    providers.FlowTypeUserOnboarding,
+		RuntimeData: map[string]string{ouIDKey: selectedOU},
+	}
+
+	result, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecComplete, result.Status)
+	suite.Equal(ancestor, result.RuntimeData[categoryTypeKey])
+	suite.Equal(ancestorOU, result.RuntimeData[defaultOUIDKey])
+}
+
+func (suite *UserTypeResolverTestSuite) TestOnboardingFailsWhenALaterTypePageCannotBeRead() {
+	const pageSize = serverconst.MaxPageSize
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, 0, false).
+		Return(&entitytype.EntityTypeListResponse{
+			Types:        []entitytype.EntityTypeListItem{{Handle: "first-type", OUID: "ou-1"}},
+			TotalResults: pageSize + 1,
+		}, nil).Once()
+	suite.mockEntityTypeService.On("GetEntityTypeList", runtimeContext,
+		entitytype.TypeCategoryUser, pageSize, pageSize, false).
+		Return(nil, &tidcommon.InternalServerError).Once()
+	ctx := &providers.NodeContext{Context: context.Background(), FlowType: providers.FlowTypeUserOnboarding}
+
+	result, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Require().Equal(providers.ExecFailure, result.Status)
+	suite.Require().NotNil(result.Error)
+	suite.Equal(ErrUserTypeRetrievalFailed.Code, result.Error.Code)
+	suite.Empty(result.Inputs)
+	suite.NotContains(result.RuntimeData, categoryTypeKey)
 }
 
 func (suite *UserTypeResolverTestSuite) TestExecute_UserOnboardingFlow_AllowedUserTypes_MultiplePrompt() {

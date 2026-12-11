@@ -1,7 +1,7 @@
 # Agent Onboarding Flow Specification
 
 - **Status:** Draft
-- **Version:** 0.8
+- **Version:** 0.9
 
 ## Summary
 
@@ -89,7 +89,7 @@ The supplied flow also includes **Permission Validator**. Agent creation remains
 
 An entity category identifies the kind of resource, such as an agent. An entity type identifies the schema within that category. The onboarding flow must resolve both the agent schema type and the organization unit (OU) in which to create the agent.
 
-**Agent Type Resolver** offers agent types that are compatible with the chosen organization unit. A flow author can use `allowedAgentTypes` to restrict that choice; leaving the list empty adds no restriction. The entries are handles, so `*` is not one: a flow that lists it is rejected when it is saved (`FLM-1023`). The type must belong to the target organization unit or one of its ancestors. Type discovery currently considers the first 100 catalog entries, which can limit the choices in a deployment with more agent types (#6603).
+**Agent Type Resolver** offers agent types that are compatible with the chosen organization unit. A flow author can use `allowedAgentTypes` to restrict that choice; leaving the list empty adds no restriction. The entries are handles, so `*` is not one: a flow that lists it is rejected when it is saved (`FLM-1023`). The type must belong to the target organization unit or one of its ancestors. Type discovery reads every page returned by the entity type service before applying these filters. If a page fails to load, the resolver reports a type retrieval failure.
 
 The resolver will handle the remaining candidates as follows:
 
@@ -546,3 +546,4 @@ The default flow and its configuration will be bootstrap resources. Existing dep
 | 0.6 | 2026-11-10 | Add Date Time Input to supported flow inputs, including save/load, backend validation, preview, and deployed rendering. |
 | 0.7 | 2026-11-16 | The default flow and the own-identity template ask for agent details on a dynamic prompt after provisioning, with no provisioning failure connection. The default agent schema no longer has `model` and `function`. The OBO and Choose Mode templates are unchanged. |
 | 0.8 | 2026-11-16 | Agent type attributes can set `display.order` and `display.onCreate.hidden`: provisioning orders requested inputs by display order and skips optional attributes hidden on create (AC6.10, AC6.11), as implemented in #6697. |
+| 0.9 | 2026-12-01 | The resolver considers every available catalog page before choosing or offering a type (#6603). |
