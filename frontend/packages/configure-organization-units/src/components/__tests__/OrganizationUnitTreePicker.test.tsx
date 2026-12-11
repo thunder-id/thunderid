@@ -1086,6 +1086,24 @@ describe('OrganizationUnitTreePicker', () => {
       });
     });
 
+    it('leaves the value empty in project mode when autoSelectFirst is false', async () => {
+      const onChange = vi.fn();
+      renderWithProviders(
+        <OrganizationUnitTreePicker
+          {...defaultProps}
+          onChange={onChange}
+          projectId="project-1"
+          autoSelectFirst={false}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Default')).toBeInTheDocument();
+      });
+
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
     it('keeps an already-selected organization unit', async () => {
       const onChange = vi.fn();
       renderWithProviders(
