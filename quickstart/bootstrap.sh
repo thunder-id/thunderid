@@ -7,14 +7,13 @@
 # package_quickstart) need from the environment, and the helpers both scripts share, so neither
 # carries them.
 
-AUTH_DP_PORT=8091
 DP_PORT=8090
 CP_PORT=8095
 
-# new_gateway_key generates the management key the managed Data Plane trusts and the Control
-# Plane's gateway resource (quickstart/bootstrap/cp/00-quickstart-gateway.yaml) registers it with,
-# so no key is committed to the repository. A key already in QUICKSTART_GATEWAY_KEY is kept, which
-# is how a test pipeline learns the key it later imports deployment-wide resources with. It sets
+# new_gateway_key generates the management key the Data Plane trusts and the Control Plane's
+# gateway resource (quickstart/bootstrap/cp/00-quickstart-gateway.yaml) registers it with, so no
+# key is committed to the repository. A key already in QUICKSTART_GATEWAY_KEY is kept, which is how
+# a test pipeline learns the key it later imports deployment-wide resources with. It sets
 # QUICKSTART_GATEWAY_KEY and its SHA-256 hex digest QUICKSTART_GATEWAY_KEY_HASH, and exports the
 # key for the bootstrap template.
 new_gateway_key() {
@@ -23,7 +22,7 @@ new_gateway_key() {
     export QUICKSTART_GATEWAY_KEY
 }
 
-# trust_gateway_key makes the managed Data Plane trust the generated key, by writing its digest into
+# trust_gateway_key makes the Data Plane trust the generated key, by writing its digest into
 # dp/deployment.yaml as server.security.management_api_key_hash right after the "  security:" line.
 # A digest from an earlier setup is replaced, so running setup again re-keys the link.
 trust_gateway_key() {
@@ -39,73 +38,70 @@ trust_gateway_key() {
     }
 }
 
-# export_console_urls exports the console redirect URIs the bootstrap resources are templated with:
-# CP_CONSOLE_URL for the CP_CONSOLE application on auth-dp, and ADMIN_CONSOLE_URL for the
-# ADMIN_CONSOLE application on the Data Plane and the Control Plane. Call it before the first
-# plane's setup runs, since auth-dp's bootstrap already needs CP_CONSOLE_URL. A value already in
-# the environment is kept, which is how build.sh's dev run points the consoles at their dev servers.
+# export_console_urls exports the console redirect URIs the quickstart's resources are templated
+# with: CP_CONSOLE_URL for the CP_CONSOLE application, and ADMIN_CONSOLE_URL for the ADMIN_CONSOLE
+# application, both on the Data Plane. A value already in the environment is kept, which is how
+# build.sh's dev run points the consoles at their dev servers.
 export_console_urls() {
     export CP_CONSOLE_URL="${CP_CONSOLE_URL:-https://localhost:$CP_PORT/console}"
     export ADMIN_CONSOLE_URL="${ADMIN_CONSOLE_URL:-https://localhost:$DP_PORT/console}"
 }
 
-# export_dp_ca_certificate exports DP_CA_CERTIFICATE, the managed Data Plane's certificate, which
-# the Control Plane's gateway resource trusts it by. Real newlines are escaped to a literal
+# export_dp_ca_certificate exports DP_CA_CERTIFICATE, the Data Plane's certificate, which the
+# Control Plane's gateway resource trusts it by. Real newlines are escaped to a literal
 # two-character "\n" so the multi-line PEM survives as one line of bootstrap-template text; the
 # YAML parser turns them back into real newlines once the file is templated and decoded (a plain
 # double-quoted YAML scalar interprets \n as a line break). Needs dp/config/certs/server.cert, so
-# call it once the key material has been shared.
+# call it once the Data Plane's setup made it.
 export_dp_ca_certificate() {
     local dp_cert
     dp_cert="$(cat dp/config/certs/server.cert)"
     export DP_CA_CERTIFICATE="${dp_cert//$'\n'/\\n}"
 }
 
-# seed_dp_values sets the values auto-apply needs on the managed Data Plane before any write has
-# captured them.
-#
-# Auto-apply (and a manual Capture/Apply, for that matter) refuses every sweep with "the gateway
-# does not hold every value this version refers to" until each value a version names exists on the
-# gateway. Two come from the Control Plane's own bootstrap, which runs while the Data Plane is not
-# up to capture them to:
-#
-#   - the ClientID and redirect URIs of the ADMIN_CONSOLE application
-#     (quickstart/bootstrap/dp-cp/04-quickstart-admin-console.yaml). The redirect URIs are a list,
-#     so the variable holds a JSON array;
-#   - the identifier of the System resource server, which a gateway holds for itself and is
-#     the Data Plane's own MCP URL;
-#   - the Service Desk Admin's password. A version carries that user to the Data Plane like any
-#     other, and the Data Plane fills its password in from this secret. The pack gives that user
-#     the ID 01900000-0000-7000-8000-0000000000f3 (build.sh renames the default admin), and the
-#     secret is named after the ID.
-#
-# All are set directly on the gateway's own stores. Needs SERVICE_DESK_USERNAME and
-# SERVICE_DESK_PASSWORD to be exported.
-seed_dp_values() {
+# json_string prints its argument as a JSON string literal.
+json_string() {
+    printf '%s' "$1" | awk '
+        BEGIN { ORS = ""; print "\"" }
+        {
+            gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t"); gsub(/\r/, "\\r")
+            if (NR > 1) print "\\n"
+            print
+        }
+        END { print "\"" }
+    '
+}
+
+# import_cp_sign_in writes the resources operators sign into the Control Plane's console with
+# (dp/cp-sign-in/*.yaml: the Control Plane resource server, the console's CP_CONSOLE application and
+# the Control Plane Administrator role) to the Data Plane through its managed import, presenting the
+# generated key. What the managed import writes is read only on the Data Plane, so an operator
+# cannot delete what they sign in with, and a version never carries it. Needs the Data Plane
+# running, QUICKSTART_GATEWAY_KEY and CP_CONSOLE_URL.
+import_cp_sign_in() {
     local ready=false
     for _ in $(seq 1 60); do
         if curl -sk -f -o /dev/null "https://localhost:$DP_PORT/health/readiness"; then ready=true; break; fi
         sleep 0.5
     done
     if [ "$ready" != "true" ]; then
-        echo "❌ The Data Plane did not become ready, so its bootstrap values were not seeded."
+        echo "❌ The Data Plane did not become ready, so the Control Plane's sign-in was not set up."
         return 1
     fi
-    local failed=false password_json
-    dp_put() {
-        curl -sk -f -o /dev/null -X PUT "https://localhost:$DP_PORT$1" \
-            -H "API-Key: $QUICKSTART_GATEWAY_KEY" \
-            -H "Content-Type: application/json" \
-            -d "$2" || { echo "❌ Failed to seed $1 on the Data Plane."; failed=true; }
-    }
-    dp_put "/variables/APPLICATION__019000000000700080000000000000F1__CLIENT_ID" '{"value":"ADMIN_CONSOLE"}'
-    dp_put "/variables/APPLICATION__019000000000700080000000000000F1__REDIRECT_URIS" "{\"value\":\"[\\\"$ADMIN_CONSOLE_URL\\\"]\"}"
-    dp_put "/variables/RESOURCE_SERVER__01900000000070008000000000000020__IDENTIFIER" "{\"value\":\"https://localhost:$DP_PORT/mcp\"}"
-    password_json="$(printf '%s' "$SERVICE_DESK_PASSWORD" | sed 's/\\/\\\\/g; s/"/\\"/g')"
-    dp_put "/secrets/USER__019000000000700080000000000000F3__PASSWORD" "{\"value\":\"$password_json\"}"
-    [ "$failed" != "true" ]
+    local content="" file answer
+    for file in dp/cp-sign-in/*.yaml; do
+        [ -n "$content" ] && content+=$'\n---\n'
+        content+="$(cat "$file")"
+    done
+    answer="$(curl -sk -X POST "https://localhost:$DP_PORT/import/managed" \
+        -H "API-Key: $QUICKSTART_GATEWAY_KEY" \
+        -H "Content-Type: application/json" \
+        -d "{\"content\":$(json_string "$content"),\"variables\":{\"CP_CONSOLE_URL\":$(json_string "$CP_CONSOLE_URL")},\"options\":{\"target\":\"runtime\"}}")"
+    if ! printf '%s' "$answer" | grep -q '"failed":0'; then
+        echo "❌ The Data Plane did not take the Control Plane's sign-in resources: $answer"
+        return 1
+    fi
 }
-
 # Stopping by port, not by the PID of the subshell that launched it: start.sh/start-cp.sh each
 # background the actual server binary themselves and wait on it, so killing only the outer
 # subshell orphans that binary — it keeps running and keeps holding the port, which is what made

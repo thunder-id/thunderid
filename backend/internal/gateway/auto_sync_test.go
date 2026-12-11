@@ -290,3 +290,12 @@ func (s *ProjectScopeTestSuite) TestALaterSyncRetriesAPendingProjectChangeAndKee
 	s.NotContains(sent, "hello again", "a change the gateway holds back went with the sync")
 	s.NotContains(sent, "billing change")
 }
+
+// latestResources is the content of the newest version, which a test reads before it captures the next.
+func (s *versionService) latestResources(ctx context.Context) string {
+	seq, err := s.versions.Latest(ctx)
+	if err != nil {
+		return ""
+	}
+	return s.resourcesAt(ctx, seq)
+}

@@ -42,6 +42,9 @@ server:
       issuer: {{ .trustedIssuer.issuer | quote }}
       jwks_url: {{ .trustedIssuer.jwksUrl | quote }}
       audience: {{ .trustedIssuer.audience | quote }}
+      {{- if .trustedIssuer.caCertFile }}
+      ca_cert_file: {{ .trustedIssuer.caCertFile | quote }}
+      {{- end }}
       {{- if .trustedIssuer.requiredClaims }}
       required_claims:
         {{- range .trustedIssuer.requiredClaims }}

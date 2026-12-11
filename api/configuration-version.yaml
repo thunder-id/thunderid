@@ -57,9 +57,19 @@ paths:
       tags: [Configuration Versions]
       summary: Capture a configuration version
       description: |
-        Records this deployment's configuration as it is now, through the export, as a new
-        version. Every resource is captured, users and groups included. A user's credentials are
-        captured as references, which the gateway fills in from its own store.
+        Records the configuration as it is now, through the export, as a new version. Every resource
+        is captured, users and groups included, unless `selection` names what to capture; what the
+        selected resources name is always captured with them. A user's credentials are captured as
+        references, which the gateway fills in from its own store.
+
+        A control plane captures from its default gateway, where the configuration is authored, through
+        the gateway's export of value references (`POST /export` with `options.valueReferences`,
+        presenting the gateway's management key). Each gateway's own administration (its bootstrap
+        `admin` user, `Administrators` group, `Administrator` role, `Console` application and `System`
+        resource server) and the resources operators sign in to the control plane with are never
+        captured. A capture is refused with `400` when a captured resource names one of the sign-in
+        resources (`GTW-1045`), when no default gateway is registered (`GTW-1046`), and when the default
+        gateway refuses the export (`GTW-1047`).
 
         A resource the export cannot write, such as a user with no username, is left out of the
         version, as the export leaves it out of its own answer, and is listed in `skipped` with why.
@@ -224,20 +234,12 @@ components:
         unchanged:
           type: boolean
           description: Only in a capture's answer, when the configuration matched this version already captured.
-        current:
-          type: boolean
-          description: |
-            Set on the newest version when it was captured as the current one: a capture with `current`
-            replaces it in place until it is applied to a gateway. Once an apply sends it, it is kept and
-            stays current until the next capture.
         createdAt:
           type: string
           format: date-time
         createdBy:
           description: |
-            The user the version was captured for: who captured it, or whose change a capture after a
-            change followed. A current version replaced in place names the latest change's user. Left
-            out when the user's name cannot be read.
+            The user who captured the version. Left out when the user's name cannot be read.
           allOf:
             - $ref: '#/components/schemas/Actor'
         resources:
@@ -290,13 +292,24 @@ components:
         note:
           type: string
           description: A note to remember the version by.
-        current:
+        selection:
+          type: object
+          description: |
+            The resources to capture, in the shape of an export request: each resource type a list of IDs,
+            or `["*"]` for all of that type. What the selected resources name is captured with them. Without
+            a selection, every resource is captured.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            applications: ["550e8400-e29b-41d4-a716-446655440000"]
+            roles: ["*"]
+        dryRun:
           type: boolean
           description: |
-            Keeps the configuration as the current version rather than adding one. The newest version is
-            replaced in place when it was captured as current and has not been applied to a gateway;
-            otherwise a new current version is added. A control plane captures this way on its own
-            after each change to the configuration.
+            Answers `200` with what the capture would hold, its documents, hash and references, what the
+            selected resources need included, and keeps, records and deploys nothing.
     ValueReference:
       type: object
       description: |

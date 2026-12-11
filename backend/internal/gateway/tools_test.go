@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+	"github.com/thunder-id/thunderid/internal/system/export"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/variablestore"
 )
@@ -109,7 +110,7 @@ func (s *GatewayToolsTestSuite) TestToolsAreListedWithTheirHints() {
 
 // Each tool answers with its REST endpoint's body; a list is given under a key.
 func (s *GatewayToolsTestSuite) TestAnswersAreTheRESTBodies() {
-	versions := []Version{{Seq: 2, Hash: "bbb", Name: "release", Current: true}, {Seq: 1, Hash: "aaa"}}
+	versions := []Version{{Seq: 2, Hash: "bbb", Name: "release"}, {Seq: 1, Hash: "aaa"}}
 	version := &Version{Seq: 2, Hash: "bbb", Resources: "resource_type: application\nid: app-a\n",
 		References: []ValueReference{{Name: "APPLICATION_A_CLIENT_ID", Kind: ReferenceVariable}}}
 	captured := &Version{Seq: 3, Hash: "ccc", Name: "rc1"}
@@ -164,18 +165,20 @@ func (s *GatewayToolsTestSuite) TestDeployAnswersWithTheApplyResult() {
 	s.JSONEq(s.restJSON(result), answer)
 }
 
-// A capture can keep the configuration as the current version, and a list of a gateway's values can be
-// filtered, as the REST endpoints allow.
-func (s *GatewayToolsTestSuite) TestCurrentCaptureAndFilteredValuesPassThrough() {
-	captured := &Version{Seq: 3, Hash: "ccc", Current: true}
-	s.versions.EXPECT().Capture(mock.Anything, CaptureRequest{Current: true}).Return(captured, nil).Once()
+// A capture can name what to capture, and a list of a gateway's values can be filtered, as the REST
+// endpoints allow.
+func (s *GatewayToolsTestSuite) TestSelectedCaptureAndFilteredValuesPassThrough() {
+	captured := &Version{Seq: 3, Hash: "ccc"}
+	s.versions.EXPECT().Capture(mock.Anything, CaptureRequest{
+		Selection: &export.ExportRequest{Applications: []string{"app-a"}}}).Return(captured, nil).Once()
 	query := StoreListQuery{Limit: "5", Filter: `name sw "APP_"`}
 	s.stores.EXPECT().ListVariables(mock.Anything, "dev", query).Return(
 		&StoreAnswer[variablestore.VariableListResponse]{Value: &variablestore.VariableListResponse{}}, nil).Once()
 	s.stores.EXPECT().ListSecrets(mock.Anything, "dev", query).Return(
 		&StoreAnswer[variablestore.SecretListResponse]{Value: &variablestore.SecretListResponse{}}, nil).Once()
 
-	s.JSONEq(s.restJSON(captured), s.call("capture_configuration_version", map[string]any{"current": true}))
+	s.JSONEq(s.restJSON(captured), s.call("capture_configuration_version",
+		map[string]any{"selection": map[string]any{"applications": []string{"app-a"}}}))
 	args := map[string]any{"gatewayId": "dev", "limit": 5, "filter": `name sw "APP_"`}
 	s.call("list_gateway_variables", args)
 	s.call("list_gateway_secrets", args)

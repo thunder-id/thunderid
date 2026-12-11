@@ -77,23 +77,41 @@ type namedUntil struct {
 
 // New reads the lookup from the server configuration and calls the issuer with an unguarded client
 // from clients: the issuer is one the deployment configuration sets, so it may sit on an internal
-// address.
+// address. When server.security.trusted_issuer.ca_cert_file is set, the client trusts only that file.
 func New(clients syshttp.OutboundClientFactoryInterface) *Lookup {
 	var (
-		once   sync.Once
-		client syshttp.HTTPClientInterface
+		once      sync.Once
+		client    syshttp.HTTPClientInterface
+		clientErr error
 	)
 	return &Lookup{
 		config: configured,
 		do: func(req *http.Request) (*http.Response, error) {
 			// The client reads the TLS settings from the runtime, which is loaded by the time a lookup runs.
-			once.Do(func() { client = clients.NewUnguardedHTTPClient(Timeout) })
+			once.Do(func() { client, clientErr = trustedIssuerClient(clients) })
+			if clientErr != nil {
+				return nil, clientErr
+			}
 			return client.Do(req)
 		},
 		logger: log.GetLogger().With(log.String(log.LoggerKeyComponentName, "UserLookup")),
 		now:    time.Now,
 		names:  map[string]namedUntil{},
 	}
+}
+
+// trustedIssuerClient builds the client the issuer is called with: an unguarded one that trusts only
+// server.security.trusted_issuer.ca_cert_file when it is set.
+func trustedIssuerClient(clients syshttp.OutboundClientFactoryInterface) (syshttp.HTTPClientInterface, error) {
+	if !config.IsServerRuntimeInitialized() ||
+		config.GetServerRuntime().Config.Server.SecurityConfig.TrustedIssuer.CACertFile == "" {
+		return clients.NewUnguardedHTTPClient(Timeout), nil
+	}
+	rootCAs, err := syshttp.LoadRootCAs(config.GetServerRuntime().Config.Server.SecurityConfig.TrustedIssuer.CACertFile)
+	if err != nil {
+		return nil, fmt.Errorf("trusted_issuer.ca_cert_file: %w", err)
+	}
+	return clients.NewUnguardedHTTPClientWithRootCAs(Timeout, rootCAs), nil
 }
 
 // configured reads server.security.trusted_issuer.user_lookup.

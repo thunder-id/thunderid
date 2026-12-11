@@ -25,8 +25,8 @@ import (
 // results list the upserts use.
 //
 // Themes are the fixture throughout: they are read over plain HTTP, nothing else references them, and
-// removing one leaves the rest of the deployment alone. A data plane takes a theme, and its removal,
-// only from an import with the management API key, so the requests here present that key.
+// removing one leaves the rest of the deployment alone. The requests here present the management API
+// key unless a test says otherwise.
 type ImportDeletionsSuite struct {
 	suite.Suite
 	// created holds the themes a test made, so one that fails part way still cleans up after itself.
@@ -112,9 +112,8 @@ func (suite *ImportDeletionsSuite) TestATranslationDeletionClearsTheLanguage() {
 	suite.Empty(suite.overrides(language, namespace), "the language kept its translations")
 }
 
-// A data plane takes no theme removal from a token, so an import presenting one reports the deletion
-// refused and leaves the theme in place.
-func (suite *ImportDeletionsSuite) TestATokenCannotRemoveATheme() {
+// A token holding "system" removes a theme through an import, as the management API key does.
+func (suite *ImportDeletionsSuite) TestATokenRemovesATheme() {
 	id := suite.plantTheme("token")
 
 	result := suite.importWithClient(testutils.GetHTTPClient(), testutils.ImportRequest{
@@ -122,9 +121,9 @@ func (suite *ImportDeletionsSuite) TestATokenCannotRemoveATheme() {
 	})
 
 	suite.Require().Len(result.Results, 1)
-	suite.Equal("failed", result.Results[0].Status)
-	suite.Equal("SSE-4030", result.Results[0].Code)
-	suite.assertPresent(id, "a token removed the theme")
+	suite.Equal("success", result.Results[0].Status, "message: %s", result.Results[0].Message)
+	suite.Equal(1, result.Summary.Deleted)
+	suite.assertGone(id)
 }
 
 // A resource type nothing knows about is refused, not guessed at.

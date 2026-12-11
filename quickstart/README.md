@@ -1,24 +1,25 @@
 # Quickstart pack: build and run
 
-The quickstart pack runs three ThunderID deployments already wired together:
+The quickstart pack runs two ThunderID deployments already wired together:
 
 | Deployment | Port | Role |
 |---|---|---|
-| **auth-dp** | 8091 | A Data Plane whose only job is signing operators into the Control Plane console. It carries one application, `CP_CONSOLE`, and serves no console UI. |
-| **dp** (managed Data Plane) | 8090 | The Data Plane the Control Plane administers. Its own console is the **Admin Console** (Users, Agents, Groups, Roles), registered as the `ADMIN_CONSOLE` application. |
-| **cp** (Control Plane) | 8095 | The Control Plane console. Applications, connections, roles, flows and users written here are captured and applied to dp automatically (`gateway.auto_apply`, on for this pack only). |
+| **dp** (Data Plane) | 8090 | The Control Plane's default gateway: configuration is authored here, and versions are captured from here. It also signs operators into the Control Plane console. Its own console is the **Admin Console** (Users, Agents, Groups, Roles), registered as the `ADMIN_CONSOLE` application. |
+| **cp** (Control Plane) | 8095 | The Control Plane console. It holds projects, the gateway registry and versions: snapshots of the Data Plane taken on request, which populate the other gateways you register. |
 
-There are two accounts, asked for once, in `setup`: **admin** (default username `admin`), created on auth-dp and used to sign into the Control Plane console, and **Service Desk Admin** (default username `servicedeskadmin`), authored on the Control Plane and synced to the managed Data Plane, where it signs into the Admin Console.
+There is one account, asked for once, in `setup`: **admin** (default username `admin`), the Data Plane's own administrator. It signs into the Data Plane's Admin Console and, through the Data Plane, into the Control Plane console.
 
 ## Architecture
 
-How a sign-in and a sync work:
+How a sign-in and a version work:
 
 1. An operator opens the Control Plane console at `https://localhost:8095/console`.
-2. The console has no login of its own. It redirects to auth-dp for an OIDC sign-in (PKCE, client `CP_CONSOLE`).
-3. auth-dp returns a token for the Control Plane's own URL (the `resource` the console asks for). auth-dp holds the Control Plane resource server, which is registered under that URL and declares the `system` permissions the Control Plane enforces, and the Control Plane accepts the token because it shares auth-dp's signing keys and claims auth-dp's issuer.
-4. A write on the Control Plane (a user, a password change, an application) is synced to the Data Plane. The credential value is first written to dp's secret and variable stores, then a configuration version is captured and imported through dp's management API, authenticated with the gateway's API key.
-5. An operator opens the Data Plane Admin Console at `https://localhost:8090/console` and signs in on dp's own Gate (client `ADMIN_CONSOLE`).
+2. The console has no login of its own. It redirects to the Data Plane for an OIDC sign-in (PKCE, client `CP_CONSOLE`).
+3. The Data Plane returns a token for the Control Plane's own URL (the `resource` the console asks for). The Data Plane holds the Control Plane resource server, which is registered under that URL and declares the `system` permissions the Control Plane enforces. The Control Plane trusts the Data Plane as its issuer (`server.security.trusted_issuer`): it checks the token's signature against the Data Plane's published JWKS, fetched over HTTPS and verified against the Data Plane's certificate, and requires the token's audience to be its own URL, so the Data Plane's other tokens do not reach it. The Control Plane holds none of the Data Plane's private keys.
+4. The same token reaches the Data Plane's management APIs, where the configuration is authored.
+5. On request, the Control Plane captures a version from the Data Plane through its export of value references (`POST /export`, authenticated with the gateway's API key). Applying a version to another gateway sends it through that gateway's managed import. A version is never applied to the Data Plane it was captured from (`GTW-1044`).
+
+The Control Plane console's resource pages do not call the Data Plane yet. Until they do, author on the Data Plane through its API or its Admin Console.
 
 ## Prerequisites
 
@@ -46,29 +47,27 @@ The result is `target/dist/thunderid-<version>-<os>-<arch>.zip`.
 
 ### What packaging does
 
-`package_quickstart` in [build.sh](../build.sh) assembles `auth-dp/`, `dp/` and `cp/` from the normal Data Plane and Control Plane packages, then:
+`package_quickstart` in [build.sh](../build.sh) assembles `dp/` and `cp/` from the normal Data Plane and Control Plane packages, then:
 
 - layers the bootstrap resources under [bootstrap/](bootstrap) onto each plane (see below)
-- strips the default `CONSOLE` application from every plane's bootstrap, since none of them use it
-- removes auth-dp's console UI
-- ships `console-cp` (the console that runs every operation as a direct API call) as the Control Plane's console, and points it at auth-dp as its trusted issuer, with client `CP_CONSOLE`
-- adds the Control Plane resource server ([backend/cmd/cpserver/idp-bootstrap](../backend/cmd/cpserver/idp-bootstrap)) to auth-dp, because the console asks auth-dp for a token for the Control Plane's URL, and grants its `system` permission to auth-dp's admin group
-- points the managed dp's admin console at client `ADMIN_CONSOLE`
-- turns the default admin into the Service Desk Admin on dp and cp, with its own group and role under separate IDs, and leaves auth-dp's default `admin` as it is
-- sets auth-dp to port 8091
-- turns on `gateway.auto_apply` and `gateway.allow_private_addresses` in the Control Plane's `deployment.yaml`; the second lets it reach dp on `localhost`, which it refuses by default
-- turns on `server.allow_private_addresses` in the `deployment.yaml` of auth-dp, dp and cp, so identity providers, email and SMS providers, HTTP request steps and back-channel logout receivers you run on `localhost` work out of the box. Every other deployment refuses those addresses by default
+- puts the Control Plane sign-in resources in `dp/cp-sign-in/`, which `setup.sh` writes with the managed import rather than as bootstrap resources
+- strips the default `CONSOLE` application from both planes' bootstrap, since neither uses it
+- ships `console-cp` (the console that runs every operation as a direct API call) as the Control Plane's console, and points it at the Data Plane as its trusted issuer, with client `CP_CONSOLE`
+- points the Data Plane's admin console at client `ADMIN_CONSOLE`
+- makes the Control Plane trust the Data Plane as its issuer: `server.security.trusted_issuer` with the Data Plane's JWKS URL, the Control Plane's URL as the audience, and the Data Plane's certificate as `ca_cert_file`
+- turns on `gateway.allow_private_addresses` in the Control Plane's `deployment.yaml`, which lets it reach the Data Plane on `localhost`, refused by default
+- turns on `server.allow_private_addresses` in the `deployment.yaml` of dp and cp, so identity providers, email and SMS providers, HTTP request steps and back-channel logout receivers you run on `localhost` work out of the box. Every other deployment refuses those addresses by default
 - adds [bootstrap.sh](bootstrap.sh) as `quickstart-bootstrap.sh` next to `setup.sh` and `start.sh`
 
 ### Bootstrap resources
 
 | Directory | Layered onto | Contents |
 |---|---|---|
-| [bootstrap/auth-dp](bootstrap/auth-dp) | auth-dp | CORS allowlist for the CP console origin; the `CP_CONSOLE` application; the role that grants the admin group `system` on the Control Plane resource server |
-| [bootstrap/dp-cp](bootstrap/dp-cp) | dp and cp | The `ADMIN_CONSOLE` application, same fixed ID on both so the Control Plane's copy replaces dp's on sync. |
-| [bootstrap/cp](bootstrap/cp) | cp | Registers dp as a gateway (`00-` prefix so it exists before other resources are written) |
+| [bootstrap/dp](bootstrap/dp) | dp | CORS allowlist for the CP console origin; the `ADMIN_CONSOLE` application |
+| [bootstrap/cp-sign-in](bootstrap/cp-sign-in) | dp, through the managed import | The `CP_CONSOLE` application and the role that grants the Administrators group `system` on the Control Plane resource server, which packaging adds beside them from [backend/cmd/cpserver/idp-bootstrap](../backend/cmd/cpserver/idp-bootstrap). Read only on the Data Plane, and never captured in a version |
+| [bootstrap/cp](bootstrap/cp) | cp | Registers dp as the default gateway |
 
-[bootstrap.sh](bootstrap.sh) holds what these templates need from the environment: the console URLs, the dp certificate, and the values seeded on dp so auto-apply is not blocked (see Run).
+[bootstrap.sh](bootstrap.sh) holds what these templates need from the environment (the console URLs and the dp certificate) and the managed import of the sign-in resources.
 
 ## Run
 
@@ -91,13 +90,13 @@ The two sets of scripts do the same work; [bootstrap.ps1](bootstrap.ps1) is the 
 
 `setup.sh` runs once, in order:
 
-1. Prompts for the two accounts' usernames and passwords (a generated password is offered for each): `admin` (default username `admin`) and Service Desk Admin (default `servicedeskadmin`). Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for the first, and `SERVICE_DESK_USERNAME` and `SERVICE_DESK_PASSWORD` for the second, to skip the prompts, for example in CI. With nothing supplied and no terminal, passwords are generated and printed at the end.
-2. Sets up auth-dp, shares its certificate and signing keys with dp and cp, generates the management key the Control Plane uses to reach dp (dp trusts its SHA-256 digest, written into dp's `deployment.yaml`), then sets up dp and cp. A key already in `QUICKSTART_GATEWAY_KEY` is used instead of a generated one, which is how the E2E pipeline gets the key it imports deployment-wide resources with.
-3. Starts dp briefly to seed the values it has to hold before the first sync: the Admin Console's client ID and redirect URIs, the System resource server's identifier, and the Service Desk Admin's password secret. The Control Plane's bootstrap runs before dp is up, so it cannot hand these over itself.
+1. Prompts for the admin's username and password (a generated password is offered). Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` to skip the prompt, for example in CI. With nothing supplied and no terminal, the password is generated and printed at the end.
+2. Generates the management key the Control Plane uses to reach dp (dp trusts its SHA-256 digest, written into dp's `deployment.yaml`), sets up dp, shares dp's TLS certificate with cp, then sets up cp, which registers dp as its default gateway. A key already in `QUICKSTART_GATEWAY_KEY` is used instead of a generated one, which is how the test pipelines get the key they import with.
+3. Starts dp briefly to write the Control Plane sign-in resources through its managed import, so they are read only there.
 
-`start.sh` then starts all three and prints the URLs. It does not repeat the setup, so settings changed since (for example the onboarding flow) survive a restart. Running `setup.sh` again resets them.
+`start.sh` then starts both and prints the URLs. It does not repeat the setup, so settings changed since (for example the onboarding flow) survive a restart. Running `setup.sh` again resets them.
 
-Press Ctrl+C to stop all three.
+Press Ctrl+C to stop both.
 
 ## URLs
 
@@ -106,35 +105,30 @@ Press Ctrl+C to stop all three.
 | Control Plane console | https://localhost:8095/console |
 | Data Plane Admin Console | https://localhost:8090/console |
 | Data Plane Gate (login) | https://localhost:8090/gate |
-| auth-dp Gate (login) | https://localhost:8091/gate |
 
-All three use one self-signed certificate, so accept the browser warning once. Sign in to the Control Plane console with `admin`, and to the Data Plane Admin Console with the Service Desk Admin.
+Both use one self-signed certificate, so accept the browser warning once. Sign in to either console with `admin`.
 
-## Checking that sync works
+## Capturing a version
 
-1. Sign in to the Control Plane console with `admin`, and create or change something, for example a user under Users, Add User (pick a user type, then click an organization unit; the button stays disabled until one is chosen).
-2. Wait a few seconds. A change is captured about two seconds after the last write, then applied.
-3. Open the Data Plane Admin Console with the Service Desk Admin. The new user is listed under Users, and can sign in with the password set on the Control Plane.
-4. Change that user's password on the Control Plane. After a few seconds only the new password works on dp.
+On the Control Plane, `POST /configuration-versions` captures the Data Plane's configuration as a version; `{"selection": {"applications": ["<id>"]}}` captures only what is named and what it needs. `GET /configuration-versions` lists the versions. Each gateway's own administrator, group, role and console, and the Control Plane sign-in resources, are never captured.
 
-On the Control Plane, `GET /configuration-versions` lists captured versions and `GET /gateways/{id}/applied-version` shows what dp holds. The Control Plane's log says `Applied a configuration version to a gateway` for each sync.
+Register another gateway, give it the values the version refers to (`/gateways/{id}/variables` and `/gateways/{id}/secrets`; a dry run of `POST /gateways/{id}/apply` names any missing), then apply the version to it.
 
 ## Starting over
 
-The three deployments keep their state in their own SQLite databases and key material. To reset, stop the pack and delete the unzipped folder, then unzip again. Do this after rebuilding the pack, because bootstrap resources only apply on a fresh database; a stale one keeps old applications such as `CONSOLE`.
+The two deployments keep their state in their own SQLite databases and key material. To reset, stop the pack and delete the unzipped folder, then unzip again. Do this after rebuilding the pack, because bootstrap resources only apply on a fresh database; a stale one keeps old applications such as `CONSOLE`.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 |---|---|
 | `environment variable ... is not set` during setup | Running an old `setup.sh` against a newly built pack, or the reverse. Rebuild and unzip fresh. |
-| `port already in use` | Another process holds 8090, 8091 or 8095. The script clears them at start, but a process from another user may remain. |
-| The Control Plane logs `Failed to apply the latest version to the default gateway` with code `GTW-1017` | dp lacks a value the version refers to. A dry run names it: `POST /gateways/{id}/apply` with `{"version":"latest","dryRun":true}`, then read `missing`. Seeded values live in `seed_dp_values` in [bootstrap.sh](bootstrap.sh) and `Set-DpValues` in [bootstrap.ps1](bootstrap.ps1); a new one is usually a new upstream reference that needs seeding there. |
-| Nothing is logged after a change on the Control Plane | Auto-apply is off. Check that the Control Plane's `deployment.yaml` has `gateway.auto_apply: true`. |
-| Agents imported on the CP never reach the DP, or the import reports `Owner not found` | An agent's owner must be a user that exists on the CP and, once synced, on the DP. Both Wayfinder sample bundles take it from `AGENT_OWNER_ID` in `thunderid.env`, which defaults to the Service Desk Admin's ID, `01900000-0000-7000-8000-0000000000f3`. In the CP console's Add Agent form, choose that user as the owner. |
-| Signing into the CP console fails with `invalid_target` | auth-dp has no resource server for the Control Plane's URL. The pack registers it at package time, so rebuild and unzip fresh. |
-| Signing into the CP console is rejected on the redirect | The Control Plane's URL is not a redirect URI of `CP_CONSOLE` on auth-dp. Check `CP_CONSOLE_URL` and start with fresh databases. |
+| `port already in use` | Another process holds 8090 or 8095. The script clears them at start, but a process from another user may remain. |
+| `The Data Plane did not take the Control Plane's sign-in resources` during setup | The managed import refused them; the message carries the Data Plane's answer. Check that dp's `deployment.yaml` holds the `management_api_key_hash` setup wrote. |
+| Signing into the CP console fails with `invalid_target` | The Data Plane has no resource server for the Control Plane's URL. Setup writes it; run it again on fresh databases. |
+| Signing into the CP console is rejected on the redirect | The Control Plane's URL is not a redirect URI of `CP_CONSOLE` on the Data Plane. Check `CP_CONSOLE_URL` and start with fresh databases. |
+| The CP refuses a token with `401` | The token was not issued for the Control Plane's URL. Ask for it with `resource=https://localhost:8095`. |
 
 ## Local development without packaging
 
-`make run` starts this same quickstart from source (auth-dp, the Data Plane and the Control Plane) with the gate, admin-console and console-cp dev servers (ports 5190, 5192 and 5193), staged in `target/dev-quickstart/`. `make run_dp` and `make run_cp` start one side.
+`make run` starts this same quickstart from source (the Data Plane and the Control Plane) with the gate, admin-console and console-cp dev servers (ports 5190, 5192 and 5193), staged in `target/dev-quickstart/`. `make run_dp` and `make run_cp` start one side; `run_cp` starts the Data Plane too, since the Control Plane console signs in at it.

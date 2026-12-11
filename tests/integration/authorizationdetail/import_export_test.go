@@ -377,10 +377,10 @@ func (s *ImportExportTestSuite) TestExportedNoneAuthenticationClearsTheStoredCre
 	s.Equal("bearer", storedAuthenticationType(), "a document without the block keeps the stored credential")
 }
 
-// A data plane takes a type only from an import with the management API key, so an import with a token is
-// refused and writes nothing.
-func (s *ImportExportTestSuite) TestImportWithTokenIsRefused() {
+// An import with a token holding "system" writes the type, as an import with the management API key does.
+func (s *ImportExportTestSuite) TestImportWithTokenSucceeds() {
 	id := uniqueTypeID()
+	defer deleteType(s.T(), id)
 	status, body := postImport(s.T(), testutils.GetHTTPClient(), map[string]interface{}{
 		"content": typeDocument(id, uniqueTypeValue("token-import"), ""),
 		"options": map[string]interface{}{"upsert": true, "continueOnError": true, "target": "runtime"},
@@ -391,11 +391,9 @@ func (s *ImportExportTestSuite) TestImportWithTokenIsRefused() {
 	}
 	s.Require().NoError(json.Unmarshal(body, &resp))
 	s.Require().Len(resp.Results, 1, string(body))
-	s.Equal("failed", resp.Results[0]["status"], "%v", resp.Results[0])
-	s.Equal(codeUnauthorized, resp.Results[0]["code"], "%v", resp.Results[0])
+	s.Equal("success", resp.Results[0]["status"], "%v", resp.Results[0])
 
-	status, _ = doJSON(s.T(), http.MethodGet, typesPath+"/"+id, nil)
-	s.Equal(http.StatusNotFound, status, "a refused import writes nothing")
+	s.Equal(id, getType(s.T(), id).ID)
 }
 
 // Exporting every type exports the registered ones and leaves out those declared in files, which a deployment
@@ -455,7 +453,7 @@ func (s *ImportExportTestSuite) importDocument(content string, dryRun, upsert bo
 }
 
 // importDocumentWithVariables imports the given content with the values of its template variables with the
-// management API key, the only way a data plane takes a type, and returns the outcome of its single document.
+// management API key, and returns the outcome of its single document.
 func (s *ImportExportTestSuite) importDocumentWithVariables(content string, variables map[string]interface{},
 	dryRun, upsert bool) map[string]interface{} {
 	status, body := postImport(s.T(), testutils.GetManagementAPIKeyHTTPClient(), map[string]interface{}{

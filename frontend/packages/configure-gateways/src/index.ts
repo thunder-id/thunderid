@@ -33,8 +33,6 @@ export {gatewayColor} from './constants/gateway-colors';
 export {default as FullScreenHeader} from './components/FullScreenHeader';
 export {default as DeployCard} from './components/DeployCard';
 export {default as DEPLOY_CARD_HEIGHT} from './constants/layout';
-export {default as VersionsCard} from './components/VersionsCard';
-export {default as PathConnector} from './components/PathConnector';
 export {default as StageCard} from './components/StageCard';
 export {default as ExplorerCanvas} from './components/explorer/ExplorerCanvas';
 export {default as ExplorerPanel} from './components/explorer/ExplorerPanel';
@@ -56,6 +54,9 @@ export type {PipelineStepsProps} from './components/PipelineSteps';
 export {default as RuntimeEnvironmentsProvider} from './components/RuntimeEnvironmentsProvider';
 export {default as ActorName} from './components/ActorName';
 export {default as useActorName} from './hooks/useActorName';
+export type {RuntimeManagement, RuntimeManagementMode} from './hooks/useRuntimeManagement';
+export {default as useRuntimeManagement} from './hooks/useRuntimeManagement';
+export {default as RegisterGatewayDialog} from './components/RegisterGatewayDialog';
 
 export type {DeploySource, StoredValueInput} from './api/source';
 export {DeploySourceProvider, default as useDeploySource} from './api/source';

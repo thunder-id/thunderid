@@ -77,7 +77,7 @@ describe('PendingDeployBanner', () => {
     expect(selection.selectProject).toHaveBeenCalledWith('bill', '/pipeline');
   });
 
-  it('offers no deploy to an admin who cannot update gateways', () => {
+  it('offers no deploy to an admin who cannot update runtimes', () => {
     render(
       <CapabilitiesProvider capabilities={{can: (_r, action = 'view') => action === 'view', isLoading: false}}>
         <PendingDeployBanner />

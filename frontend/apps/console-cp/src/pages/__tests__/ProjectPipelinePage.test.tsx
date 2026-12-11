@@ -32,7 +32,7 @@ vi.mock('@thunderid/configure-gateways', () => ({
 }));
 
 describe('ProjectPipelinePage', () => {
-  it("is the project's pipeline alone, with the auto deploy switch over its gateways", () => {
+  it("is the project's pipeline alone, with the auto deploy switch over its runtimes", () => {
     render(<ProjectPipelinePage />);
 
     expect(screen.getByTestId('gateways-overview')).toHaveAttribute('data-intro', 'false');

@@ -19,6 +19,7 @@
         "issuer": "",
         "jwks_url": "",
         "audience": "",
+        "ca_cert_file": "",
         "required_claims": [],
         "user_id_claim": "sub",
         "user_lookup": {

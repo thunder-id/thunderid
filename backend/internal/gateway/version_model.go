@@ -9,6 +9,7 @@ import (
 	"time"
 
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
+	"github.com/thunder-id/thunderid/internal/system/export"
 )
 
 // Version is a captured state of this deployment's configuration.
@@ -41,10 +42,6 @@ type Version struct {
 	// References lists each place the version refers to a variable or a secret. Only a read of one
 	// version carries it.
 	References []ValueReference `json:"references,omitempty"`
-	// Current marks the newest version when it was captured as the current one: a capture asked to
-	// keep the configuration current replaces it until a gateway holds it. A listing sets it on the
-	// newest version alone.
-	Current bool `json:"current,omitempty"`
 	// variables are the values the export carried beside the documents, sealed as one secret. A
 	// reference-style export carries none. They are never returned by a read.
 	variables string
@@ -82,12 +79,11 @@ func (r ValueReference) key() string {
 type CaptureRequest struct {
 	Name string `json:"name,omitempty"`
 	Note string `json:"note,omitempty"`
-	// Current keeps the configuration as the current version rather than adding one: the newest
-	// version is replaced when it was captured as current and no gateway holds it or could be
-	// reverted to it. Once a gateway holds it, it stays, and the next such capture adds a new current
-	// version. A console that captures on its own sets this, so it keeps one version up to date
-	// rather than one for every change.
-	Current bool `json:"current,omitempty"`
+	// Selection names the resources to capture, as an export request does, and what they name is
+	// captured with them. Without one, every resource is captured.
+	Selection *export.ExportRequest `json:"selection,omitempty"`
+	// DryRun answers with what the capture would hold, its documents and hash, and keeps nothing.
+	DryRun bool `json:"dryRun,omitempty"`
 }
 
 // AppliedVersion is what a gateway holds: the version last applied to it, and the one before, which

@@ -85,7 +85,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
       {
         onSuccess: () => setEdited({}),
         onError: (err: Error) => {
-          logger.error('Failed to update gateway', {error: err});
+          logger.error('Failed to update runtime', {error: err});
         },
       },
     );
@@ -95,11 +95,11 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
     (async (): Promise<void> => {
       await navigate(routes.list());
     })().catch((err: unknown) => {
-      logger.error('Failed to navigate back to gateways', {error: err});
+      logger.error('Failed to navigate back to runtimes', {error: err});
     });
   };
 
-  const resourceTypeTitle = t('gateways:list.title', 'Gateway management');
+  const resourceTypeTitle = t('gateways:list.title', 'Runtime management');
 
   if (isLoading) {
     return (
@@ -117,14 +117,14 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
         <QueryErrorNotice
-          error={error ?? new Error('Gateway not found')}
+          error={error ?? new Error('Runtime not found')}
           t={tForErrors}
           variant="block"
-          title={t('gateways:detail.error', 'Failed to load the gateway')}
+          title={t('gateways:detail.error', 'Failed to load the runtime')}
           onRetry={() => void refetch()}
           action={
             <Button onClick={goToList} startIcon={<ArrowLeft size={16} />}>
-              {t('gateways:detail.back', 'Back to gateways')}
+              {t('gateways:detail.back', 'Back to runtimes')}
             </Button>
           }
         />
@@ -137,7 +137,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
       <DocumentTitle title={gateway.name} />
       <PageTitle>
         <PageTitle.BackButton component={<Link to={routes.list()} />}>
-          {t('gateways:detail.back', 'Back to gateways')}
+          {t('gateways:detail.back', 'Back to runtimes')}
         </PageTitle.BackButton>
         <PageTitle.Header>
           <Stack direction="row" spacing={1.5} alignItems="center" component="span">
@@ -158,7 +158,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
         {error && <QueryErrorNotice error={error} t={tForErrors} variant="inline" onRetry={() => void refetch()} />}
         <SettingsCard
           title={t('gateways:detail.connection.title', 'Connection')}
-          description={t('gateways:detail.connection.description', 'Where this gateway answers and how it is trusted.')}
+          description={t('gateways:detail.connection.description', 'Where this runtime answers and how it is trusted.')}
         >
           <Stack spacing={3}>
             <TextField
@@ -193,7 +193,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
               disabled={!canUpdate || updateGateway.isPending}
               helperText={t(
                 'gateways:form.caCertificate.hint',
-                'A PEM certificate to trust when calling this gateway, for one serving a certificate no public authority signed.',
+                'A PEM certificate to trust when calling this runtime, for one serving a certificate no public authority signed.',
               )}
               slotProps={{htmlInput: {sx: {fontFamily: 'monospace', fontSize: '0.8rem'}}}}
             />
@@ -204,7 +204,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
           title={t('gateways:detail.key.title', 'Key')}
           description={t(
             'gateways:detail.key.description',
-            'The key presented to this gateway is never shown after it is set. Rotate it to replace it.',
+            'The key presented to this runtime is never shown after it is set. Rotate it to replace it.',
           )}
           headerAction={
             can('gateway', 'update') && (
@@ -217,7 +217,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
           <Typography variant="body2" color="text.secondary">
             {t(
               'gateways:detail.key.hint',
-              'After rotating, configure the gateway with the new key so it keeps accepting configuration from here.',
+              'After rotating, configure the runtime with the new key so it keeps accepting configuration from here.',
             )}
           </Typography>
         </SettingsCard>
@@ -227,18 +227,18 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
             title={t('gateways:detail.dangerZone.title', 'Danger zone')}
             description={t(
               'gateways:detail.dangerZone.description',
-              'Removing the registration stops this deployment administering the gateway.',
+              'Removing the registration stops this deployment administering the runtime.',
             )}
             headerAction={
               <Button variant="contained" color="error" onClick={() => setDeleteOpen(true)}>
-                {t('gateways:delete.title', 'Remove gateway')}
+                {t('gateways:delete.title', 'Remove runtime')}
               </Button>
             }
           >
             <Typography variant="body2" color="text.secondary">
               {t(
                 'gateways:delete.disclaimer',
-                'The gateway itself is not changed. It keeps running with the configuration it already holds.',
+                'The runtime itself is not changed. It keeps running with the configuration it already holds.',
               )}
             </Typography>
           </SettingsCard>
@@ -255,7 +255,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
           saveDisabled={isInvalid || !can('gateway', 'update')}
           error={
             updateGateway.error
-              ? getErrorMessage(updateGateway.error, tForErrors, 'edit.error', 'The gateway could not be updated.')
+              ? getErrorMessage(updateGateway.error, tForErrors, 'edit.error', 'The runtime could not be updated.')
               : undefined
           }
           onReset={handleReset}

@@ -1,0 +1,10 @@
+# Quickstart-only: packaged into the Data Plane, which signs operators into the Control Plane's
+# console and is the gateway that console authors on. The console calls it directly from the
+# browser (sign-in, and every resource page), so the Control Plane console's origin has to be
+# allowed. Without an allowlist the Data Plane answers no cross-origin request at all (see
+# backend/internal/system/cors/dynamic.go).
+resource_type: server_config
+name: cors
+value:
+  allowedOrigins:
+    - "https://localhost:8095"

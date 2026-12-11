@@ -10,19 +10,14 @@ import (
 	"time"
 )
 
-// The pack keeps gateway.auto_apply on, so a write on the Control Plane reaches the Data Plane on its
-// own, some seconds later: the Control Plane waits out a debounce, captures a version, and applies it,
-// while the values the version refers to are pushed to the Data Plane in the background. A test that
-// reads the Data Plane right after a write races all of that. PackSyncToDP is the barrier: it
-// captures, applies and checks, and reports what stopped it rather than sleeping.
+// Configuration is authored on the pack's default gateway, the Data Plane, and reaches another gateway
+// only as a version the operator captures and deploys. The pack has a second Data Plane for that, the
+// staging gateway. PackDeployToStaging is the barrier a test waits on: it captures a version of what
+// was authored, supplies the values the version refers to, applies it to the staging gateway and checks
+// that the gateway then holds it in full, and reports what stopped it rather than sleeping.
 
-const (
-	// gatewayMissingValues is the code an apply answers with while a value it refers to has not
-	// reached the Data Plane yet. It passes once the background push does.
-	gatewayMissingValues = "GTW-1017"
-
-	packSyncPoll = 500 * time.Millisecond
-)
+// packSyncPoll is how long a deploy waits before it asks again.
+const packSyncPoll = 500 * time.Millisecond
 
 // packVersion is a captured configuration version.
 type packVersion struct {
@@ -43,8 +38,18 @@ type packApplyOutcome struct {
 	Code     string `json:"code"`
 }
 
-// PackGatewayID returns the ID the Control Plane knows the pack's Data Plane by.
-func PackGatewayID(cp *PackPlane) (string, error) {
+// PackValue is a value a version refers to, which the operator sets on the gateway it is deployed to
+// before the apply. A deploy copies none from the default gateway.
+type PackValue struct {
+	// Name is the name the version refers to the value by.
+	Name  string
+	Value string
+	// Secret sets the value in the gateway's secret store rather than its variables.
+	Secret bool
+}
+
+// PackGatewayID returns the ID the Control Plane knows a registered gateway by.
+func PackGatewayID(cp *PackPlane, name string) (string, error) {
 	var gateways []struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
@@ -57,40 +62,59 @@ func PackGatewayID(cp *PackPlane) (string, error) {
 		return "", fmt.Errorf("listing the gateways answered %d: %s", status, raw)
 	}
 	for _, gateway := range gateways {
-		if gateway.Name == PackGatewayName {
+		if gateway.Name == name {
 			return gateway.ID, nil
 		}
 	}
-	return "", fmt.Errorf("the control plane has no gateway named %q: %s", PackGatewayName, raw)
+	return "", fmt.Errorf("the control plane has no gateway named %q: %s", name, raw)
 }
 
-// PackSyncToDP returns once the Data Plane holds everything the Control Plane held when it was
-// called, or says why it does not within packSyncTimeout. It captures the Control Plane's
-// configuration as a version, applies the latest version to the Data Plane, and checks that the Data
-// Plane then holds that version in full. It retries an apply refused for a value that has not arrived
-// and one queued behind an apply already running, as the one auto-apply sends.
-func PackSyncToDP() error {
+// PackDeployToStaging captures a version of the default gateway and deploys it to the staging
+// gateway, which holds it in full when this returns. selection names what the version holds, as an
+// export request does, and what those resources name comes with them; a nil selection captures every
+// resource. values are set on the staging gateway first, since an apply is refused while a value its
+// version refers to is missing there.
+func PackDeployToStaging(selection map[string]any, values []PackValue) error {
 	cp := PackCP()
-	gatewayID, err := PackGatewayID(cp)
+	gatewayID, err := PackGatewayID(cp, PackStagingGatewayName)
 	if err != nil {
 		return err
+	}
+
+	staging := PackStagingManagement()
+	for _, value := range values {
+		kind := "variables"
+		if value.Secret {
+			kind = "secrets"
+		}
+		status, raw, err := staging.Do(http.MethodPut, "/"+kind+"/"+value.Name, map[string]any{"value": value.Value}, nil)
+		if err != nil {
+			return err
+		}
+		if status >= http.StatusBadRequest {
+			return fmt.Errorf("setting %s on the staging gateway answered %d: %s", value.Name, status, raw)
+		}
+	}
+
+	request := map[string]any{}
+	if selection != nil {
+		request["selection"] = selection
+	}
+	var captured packVersion
+	status, raw, err := cp.Do(http.MethodPost, "/configuration-versions", request, &captured)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusCreated && status != http.StatusOK {
+		return fmt.Errorf("capturing a version answered %d: %s", status, raw)
 	}
 
 	deadline := time.Now().Add(packSyncTimeout)
 	lastProblem := "no attempt was made"
 	for time.Now().Before(deadline) {
-		var captured packVersion
-		status, raw, err := cp.Do(http.MethodPost, "/configuration-versions", map[string]any{}, &captured)
-		if err != nil {
-			return err
-		}
-		if status != http.StatusCreated && status != http.StatusOK {
-			return fmt.Errorf("capturing a version answered %d: %s", status, raw)
-		}
-
 		var outcome packApplyOutcome
 		status, raw, err = cp.Do(http.MethodPost, "/gateways/"+gatewayID+"/apply",
-			map[string]any{"version": "latest"}, &outcome)
+			map[string]any{"version": captured.Hash}, &outcome)
 		if err != nil {
 			return err
 		}
@@ -103,18 +127,18 @@ func PackSyncToDP() error {
 			if held.Applied == captured.Hash && held.Complete {
 				return nil
 			}
-			lastProblem = fmt.Sprintf("the data plane holds version %q (complete: %t), not %q",
-				held.Applied, held.Complete, captured.Hash)
+			if held.Applied == captured.Hash {
+				return fmt.Errorf("the staging gateway holds version %q only in part: %s", captured.Hash, raw)
+			}
+			lastProblem = fmt.Sprintf("the staging gateway holds version %q, not %q", held.Applied, captured.Hash)
 		case status == http.StatusAccepted && outcome.Queued:
 			lastProblem = "the apply is queued behind one already running"
-		case strings.Contains(string(raw), gatewayMissingValues):
-			lastProblem = "a value the version refers to has not reached the data plane: " + string(raw)
 		default:
 			return fmt.Errorf("applying version %q answered %d: %s", captured.Hash, status, raw)
 		}
 		time.Sleep(packSyncPoll)
 	}
-	return fmt.Errorf("the data plane did not catch up within %s: %s", packSyncTimeout, lastProblem)
+	return fmt.Errorf("the staging gateway did not catch up within %s: %s", packSyncTimeout, lastProblem)
 }
 
 // packAppliedVersion reads the version a gateway holds.
@@ -128,4 +152,9 @@ func packAppliedVersion(cp *PackPlane, gatewayID string) (packApplied, error) {
 		return held, fmt.Errorf("reading the applied version answered %d: %s", status, raw)
 	}
 	return held, nil
+}
+
+// PackExportVariable is the name a version refers to a resource's value by, for a resource of the type.
+func PackExportVariable(resourceType, id, field string) string {
+	return ExportVariableName(strings.ToUpper(resourceType), id, field)
 }

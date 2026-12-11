@@ -1,0 +1,17 @@
+# Quickstart-only: grants the Data Plane's default Administrators group the system root of the
+# Control Plane resource server, which build.sh's package_quickstart copies in beside it from
+# backend/cmd/cpserver/idp-bootstrap, so the admin who signs into the Control Plane console
+# receives a token the Control Plane accepts. Written by quickstart/setup.sh with the managed
+# import, so it is read only on the Data Plane.
+resource_type: role
+id: 01900000-0000-7000-8000-0000000000f6
+name: Control Plane Administrator
+description: Control Plane administrator role with full permissions
+ouHandle: default
+permissions:
+  - resourceServerId: 01900000-0000-7000-8000-000000000021
+    permissions:
+      - system
+assignments:
+  - id: 01900000-0000-7000-8000-000000000040
+    type: group

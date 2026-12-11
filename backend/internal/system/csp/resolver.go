@@ -5,6 +5,7 @@ package csp
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -17,10 +18,23 @@ type ConfigReader interface {
 	GetMergedConfig(ctx context.Context, name string) (any, *common.ServiceError)
 }
 
+// ConnectSources reports the origins a page also connects to beyond the configured policy, such as
+// the gateways a control plane's console works on, which are registered while the server runs.
+type ConnectSources func(ctx context.Context) []string
+
 var (
-	readerMu sync.RWMutex
-	reader   ConfigReader
+	readerMu       sync.RWMutex
+	reader         ConfigReader
+	connectSources ConnectSources
 )
+
+// InitializeConnectSources installs what adds origins to the policy's connect-src. It is called once
+// at the composition root, by a server whose pages reach origins that its configuration cannot name.
+func InitializeConnectSources(s ConnectSources) {
+	readerMu.Lock()
+	defer readerMu.Unlock()
+	connectSources = s
+}
 
 // InitializeConfigReader installs the server-config reader the resolver reads the csp section from.
 // It is called once at the composition root.
@@ -36,21 +50,27 @@ func InitializeConfigReader(r ConfigReader) {
 func Resolve(ctx context.Context) PolicyConfig {
 	readerMu.RLock()
 	r := reader
+	sources := connectSources
 	readerMu.RUnlock()
-	if r == nil {
-		return PolicyConfig{}
-	}
 
-	value, svcErr := r.GetMergedConfig(ctx, configSectionCSP)
-	if svcErr != nil {
-		log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CSP")).Warn(ctx,
-			"Failed to read the csp server config; falling back to the deny-first report-only default",
-			log.String("code", svcErr.Code))
-		return PolicyConfig{}
+	cfg := PolicyConfig{}
+	if r != nil {
+		value, svcErr := r.GetMergedConfig(ctx, configSectionCSP)
+		if svcErr != nil {
+			log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CSP")).Warn(ctx,
+				"Failed to read the csp server config; falling back to the deny-first report-only default",
+				log.String("code", svcErr.Code))
+		} else if configured, ok := value.(PolicyConfig); ok {
+			cfg = configured
+		}
 	}
-	cfg, ok := value.(PolicyConfig)
-	if !ok {
-		return PolicyConfig{}
+	if sources != nil {
+		for _, source := range sources(ctx) {
+			// A source with a separator would add a directive of its own to the header.
+			if source != "" && !strings.ContainsAny(source, invalidValueChars) {
+				cfg.extraConnectSources = append(cfg.extraConnectSources, source)
+			}
+		}
 	}
 	return cfg
 }

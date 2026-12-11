@@ -8,6 +8,7 @@ import (
 	"math"
 	"net/http"
 	"time"
+	"unicode/utf8"
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/session"
@@ -92,6 +93,18 @@ func (h *flowExecutionHandler) HandleFlowExecutionRequest(w http.ResponseWriter,
 			return
 		}
 		ctx = withRequestedMaxAge(ctx, *flowR.MaxAge)
+	}
+
+	// A project is named only to start a user onboarding flow or a flow selected by its ID, and is as long as the
+	// column that holds it at most.
+	projectID := sysutils.SanitizeString(flowR.ProjectID)
+	if projectID != "" {
+		if utf8.RuneCountInString(projectID) > maxProjectIDLength || executionID != "" ||
+			(flowID == "" && flowTypeStr != string(providers.FlowTypeUserOnboarding)) {
+			sysutils.WriteErrorResponse(ctx, w, http.StatusBadRequest, APIErrorProjectIDNotAllowed)
+			return
+		}
+		ctx = withRequestedProjectID(ctx, projectID)
 	}
 
 	// Read the inbound SSO transport inputs and make them available to the flow service, which

@@ -21,7 +21,7 @@ export function useCountReader(): (path: string) => Promise<number> {
 }
 
 /** How many of a listed resource there are, once a path is known. */
-function useCount(path: string | undefined): number | undefined {
+export function useCount(path: string | undefined): number | undefined {
   const read = useCountReader();
   return useQuery<number>({
     queryKey: ['organization-home-count', path],
@@ -53,3 +53,5 @@ export default function useProjectCounts(projectId: string | undefined): string 
     .filter(Boolean)
     .join(' · ');
 }
+
+export const usersPath = (projectId: string): string => `/users?projectId=${encodeURIComponent(projectId)}`;

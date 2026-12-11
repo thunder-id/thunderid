@@ -18,7 +18,9 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -94,10 +96,6 @@ import (
 // observabilitySvc is the observability service instance. This is used for graceful shutdown.
 var observabilitySvc observability.ObservabilityServiceInterface
 
-// changeCapture captures the configuration as the current version after each change to it, and is
-// wrapped around the routes by createHTTPServer.
-var changeCapture = gateway.NewChangeCapture()
-
 // registerServices registers the Control Plane management services with the provided HTTP
 // multiplexer, with the services that audit what they change publishing on auditBus. It also returns
 // the import service so the bootstrap subcommand can create default resources in-process through the
@@ -128,12 +126,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	runtime := config.GetServerRuntime()
 	joseCfg := joseconfig.Config{
-		Issuer:         runtime.Config.JWT.Issuer,
-		ValidityPeriod: runtime.Config.JWT.ValidityPeriod,
-		Audience:       runtime.Config.JWT.Audience,
-		PreferredKeyID: runtime.Config.JWT.PreferredKeyID,
-		Leeway:         runtime.Config.JWT.Leeway,
-		JWKSCacheTTL:   time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		Issuer:                  runtime.Config.JWT.Issuer,
+		ValidityPeriod:          runtime.Config.JWT.ValidityPeriod,
+		Audience:                runtime.Config.JWT.Audience,
+		PreferredKeyID:          runtime.Config.JWT.PreferredKeyID,
+		Leeway:                  runtime.Config.JWT.Leeway,
+		JWKSCacheTTL:            time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		TrustedIssuerCACertFile: runtime.Config.Server.SecurityConfig.TrustedIssuer.CACertFile,
 	}
 	// Calls to destinations an administrator configures, such as identity providers' JWKS and
 	// notification providers, go through clients from this factory, which refuse private addresses
@@ -448,12 +447,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
-	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways,
-	// which is one unless a deployment raises it.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, valueCapture, exporters,
-		changeCapture, serverConfigService, projectService, auditBus, outboundClients,
+	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways.
+	// Versions are captured from the default gateway, where the configuration is authored, so no
+	// exporter or value capture of this plane's own is given.
+	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, nil, nil, exporters,
+		serverConfigService, projectService, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
+	// The console works on each gateway's management API from the browser, so the page may connect to
+	// every gateway registered, including one registered after the server started.
+	csp.InitializeConnectSources(gatewayOrigins(gatewayService))
 
 	// Initialize import service
 	importService, err := importer.Initialize(
@@ -569,6 +572,44 @@ func registerDependencyRegistry(consumers dependencyConsumers, providers ...reso
 // unregisterServices unregisters all services that require cleanup during shutdown.
 func unregisterServices() {
 	observabilitySvc.Shutdown()
+}
+
+// gatewayOriginsTTL is how long the origins read are kept. A gateway registered, changed or removed
+// shows in the pages' policy within this time, and the pages do not read the registry on every response.
+const gatewayOriginsTTL = 10 * time.Second
+
+// gatewayOrigins reports the origin of each registered gateway, so a gateway registered since is reached
+// too once the origins read are older than gatewayOriginsTTL. A gateway list that cannot be read is
+// logged and adds none.
+func gatewayOrigins(gateways gateway.ServiceInterface) csp.ConnectSources {
+	var (
+		mu     sync.Mutex
+		kept   []string
+		readAt time.Time
+	)
+	return func(ctx context.Context) []string {
+		mu.Lock()
+		defer mu.Unlock()
+		if !readAt.IsZero() && time.Since(readAt) < gatewayOriginsTTL {
+			return kept
+		}
+		registered, svcErr := gateways.List(ctx)
+		if svcErr != nil {
+			log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CSP")).Warn(ctx,
+				"Failed to read the gateways to allow their pages to connect", log.String("code", svcErr.Code))
+			return nil
+		}
+		origins := make([]string, 0, len(registered))
+		for _, registration := range registered {
+			parsed, err := url.Parse(registration.BaseURL)
+			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+				continue
+			}
+			origins = append(origins, parsed.Scheme+"://"+parsed.Host)
+		}
+		kept, readAt = origins, time.Now()
+		return kept
+	}
 }
 
 // fatalOnError logs msg and exits the process if err is non-nil.

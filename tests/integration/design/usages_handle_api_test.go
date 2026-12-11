@@ -281,8 +281,7 @@ func (suite *DesignUsagesHandleAPITestSuite) TestUpdateLayoutHandleIsImmutable()
 
 // --- helpers ---
 
-// createTheme creates a theme through an import with the management API key, the only way a data plane
-// takes one, and returns its ID.
+// createTheme creates a theme through an import with the management API key, and returns its ID.
 func (suite *DesignUsagesHandleAPITestSuite) createTheme(handle string) string {
 	id, err := testutils.ImportResource("theme", CreateThemeRequest{
 		Handle:      handle,

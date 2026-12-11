@@ -224,7 +224,7 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
           <Typography variant="caption" color="text.secondary" component="div" sx={{mt: 1.5}}>
             {t(
               'home:organization.pickDeployNote',
-              'Its latest version enters the pipeline at the first gateway, together with shared resources.',
+              'Its latest version enters the pipeline at the first runtime, together with shared resources.',
             )}{' '}
             {canCreateProject && (
               <Box

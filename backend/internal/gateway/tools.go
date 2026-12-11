@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/thunder-id/thunderid/internal/system/export"
 	"github.com/thunder-id/thunderid/internal/variablestore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -45,7 +46,9 @@ type captureInput struct {
 	Name string `json:"name,omitempty" jsonschema:"A name for the version"`
 	Note string `json:"note,omitempty" jsonschema:"What the version is for"`
 	//nolint:lll
-	Current bool `json:"current,omitempty" jsonschema:"Keep the configuration as the current version, replacing the newest version when it was captured as current and no gateway holds it, rather than adding a version"`
+	Selection *export.ExportRequest `json:"selection,omitempty" jsonschema:"The resources to capture, by type, each a list of IDs or [\"*\"], with what they name. Defaults to every resource"`
+	//nolint:lll
+	DryRun bool `json:"dryRun,omitempty" jsonschema:"Answer with what the capture would hold, its documents and hash, and keep nothing"`
 }
 
 type diffInput struct {

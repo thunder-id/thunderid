@@ -53,6 +53,10 @@ type PathPolicy struct {
 	Directives map[string][]string `json:"directives" yaml:"directives"`
 }
 
+// consolePathPrefix is the path of the Console's pages, the only ones allowed to connect to the installed
+// ConnectSources.
+const consolePathPrefix = "/console/"
+
 // PolicyConfig is the value of the "csp" server-config section. For a request, the longest-matching
 // Paths entry's directives override Directives (the default), which override the baseline. ReportOnly
 // is a pointer so an unset value defaults to report-only rather than silently enforcing.
@@ -61,6 +65,10 @@ type PolicyConfig struct {
 	ReportURI  string              `json:"reportUri,omitempty"  yaml:"reportUri,omitempty"`
 	Directives map[string][]string `json:"directives,omitempty" yaml:"directives,omitempty"`
 	Paths      []PathPolicy        `json:"paths,omitempty"      yaml:"paths,omitempty"`
+
+	// extraConnectSources are added to connect-src of the Console's pages whatever it is configured to, as
+	// Resolve finds them from the installed ConnectSources. The sign-in pages never call them.
+	extraConnectSources []string
 }
 
 // EffectiveReportOnly defaults to true when unset, so a policy is never enforced until explicitly
@@ -125,6 +133,25 @@ func sourcesWithNonce(name string, sources []string, nonce string) []string {
 	return withNonce
 }
 
+// withConnectSources adds each extra source to sources that is not already there, without mutating
+// the caller's slice. 'none' gives way to them, since a source list holding 'none' must hold nothing
+// else.
+func withConnectSources(sources, extra []string) []string {
+	if len(extra) == 0 {
+		return sources
+	}
+	combined := make([]string, 0, len(sources)+len(extra))
+	seen := make(map[string]struct{}, len(sources)+len(extra))
+	for _, source := range append(append([]string{}, sources...), extra...) {
+		if _, dup := seen[source]; dup || source == "'none'" {
+			continue
+		}
+		seen[source] = struct{}{}
+		combined = append(combined, source)
+	}
+	return combined
+}
+
 // HeaderValue renders the effective policy for a request path, followed by a report-uri directive when
 // a report endpoint is set. nonce, generated fresh per request by the middleware, is appended to each
 // directive in nonceDirectives.
@@ -138,6 +165,9 @@ func (c PolicyConfig) HeaderValue(path string, nonce string) string {
 		sources := d.sources
 		if override, ok := overrides[d.name]; ok {
 			sources = override
+		}
+		if d.name == "connect-src" && strings.HasPrefix(path, consolePathPrefix) {
+			sources = withConnectSources(sources, c.extraConnectSources)
 		}
 		sources = sourcesWithNonce(d.name, sources, nonce)
 		directives = append(directives, d.name+" "+strings.Join(sources, " "))

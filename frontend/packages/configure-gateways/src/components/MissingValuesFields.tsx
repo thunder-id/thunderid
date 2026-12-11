@@ -69,7 +69,7 @@ export default function MissingValuesFields({
   const [open, setOpen] = useState(true);
   const filled = fields.filter((field: MissingField) => (values[fieldKey(field)] ?? '').trim() !== '').length;
   const done = filled === fields.length;
-  let title = done ? t('missing.allSet', 'All values set') : t('missing.title', 'Values this gateway needs');
+  let title = done ? t('missing.allSet', 'All values set') : t('missing.title', 'Values this runtime needs');
   if (target)
     title = t('missing.titleFor', 'Values {{target}} needs · {{count}} to set', {
       target,

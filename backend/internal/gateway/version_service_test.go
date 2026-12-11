@@ -34,16 +34,10 @@ type fakeVersionStore struct {
 	applied  map[string]*AppliedVersion
 	pruned   int
 	err      error
-	// setErr fails recording what a gateway holds; replaceErr fails replacing the current version.
-	setErr     error
-	replaceErr error
-	settleErr  error
-	// onReplace runs as a replacement fails, and onSettle as a version is settled, standing for what
-	// another capture does at the same moment.
-	onReplace func(version Version)
-	onSettle  func()
-	// settled are the versions an apply sent, which stay current but are not replaced in place.
-	settled map[int]bool
+	// setErr fails recording what a gateway holds.
+	setErr error
+	// onClaim runs once a lease is claimed, standing for what another node does at that moment.
+	onClaim func()
 	// excluded is what each gateway was set to leave alone before masters were recorded.
 	excluded map[string]map[string]excludedResource
 	// leases are the gateways' apply leases; leaseErr fails every lease call.
@@ -85,6 +79,9 @@ func (f *fakeVersionStore) ClaimLease(_ context.Context, gatewayID, token string
 		return false, nil
 	}
 	lease.Token, lease.Since = token, time.Now()
+	if f.onClaim != nil {
+		f.onClaim()
+	}
 	return true, nil
 }
 
@@ -137,55 +134,6 @@ func (f *fakeVersionStore) Add(_ context.Context, version Version) (*Version, er
 	return &answer, nil
 }
 
-// ReplaceCurrent replaces the newest version when it was captured as current and no gateway holds
-// it or could be reverted to it, as the store's statement does.
-func (f *fakeVersionStore) ReplaceCurrent(_ context.Context, version Version) (*Version, error) {
-	if f.replaceErr != nil {
-		if f.onReplace != nil {
-			f.onReplace(version)
-		}
-		return nil, f.replaceErr
-	}
-	if len(f.versions) == 0 {
-		return nil, nil
-	}
-	newest := &f.versions[len(f.versions)-1]
-	if !newest.Current || f.settled[newest.Seq] {
-		return nil, nil
-	}
-	for _, held := range f.applied {
-		if held.AppliedVersion == newest.Seq || held.PreviousVersion == newest.Seq {
-			return nil, nil
-		}
-	}
-	newest.Hash, newest.Name, newest.Note = version.Hash, version.Name, version.Note
-	newest.Resources, newest.variables = version.Resources, version.variables
-	newest.CreatedBy = version.CreatedBy
-	answer := *newest
-	answer.variables = ""
-	return &answer, nil
-}
-
-// Settle keeps the version with the number and hash, when there is one, as it is from now on.
-func (f *fakeVersionStore) Settle(_ context.Context, seq int, hash string) (bool, error) {
-	if f.onSettle != nil {
-		f.onSettle()
-	}
-	if f.settleErr != nil {
-		return false, f.settleErr
-	}
-	for i := range f.versions {
-		if f.versions[i].Seq == seq && f.versions[i].Hash == hash {
-			if f.settled == nil {
-				f.settled = make(map[int]bool)
-			}
-			f.settled[seq] = true
-			return true, nil
-		}
-	}
-	return false, nil
-}
-
 func (f *fakeVersionStore) Find(_ context.Context, prefix string) ([]int, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -218,7 +166,7 @@ func (f *fakeVersionStore) List(context.Context) ([]Version, error) {
 	listed := make([]Version, 0, len(f.versions))
 	for i := len(f.versions) - 1; i >= 0; i-- {
 		listed = append(listed, Version{Seq: f.versions[i].Seq, Hash: f.versions[i].Hash, Name: f.versions[i].Name,
-			Note: f.versions[i].Note, Current: f.versions[i].Current, CreatedBy: f.versions[i].CreatedBy})
+			Note: f.versions[i].Note, CreatedBy: f.versions[i].CreatedBy})
 	}
 	return listed, nil
 }
@@ -246,26 +194,6 @@ func (f *fakeVersionStore) Latest(context.Context) (int, error) {
 func (f *fakeVersionStore) Prune(_ context.Context, through int) error {
 	f.pruned = through
 	return nil
-}
-
-func (f *fakeVersionStore) Unsettle(_ context.Context, seq int, hash string) (bool, error) {
-	if f.err != nil {
-		return false, f.err
-	}
-	if len(f.versions) == 0 || !f.settled[seq] {
-		return false, nil
-	}
-	newest := f.versions[len(f.versions)-1]
-	if newest.Seq != seq || newest.Hash != hash {
-		return false, nil
-	}
-	for _, held := range f.applied {
-		if held.AppliedVersion == seq || held.PreviousVersion == seq {
-			return false, nil
-		}
-	}
-	delete(f.settled, seq)
-	return true, nil
 }
 
 func (f *fakeVersionStore) GetApplied(_ context.Context, gatewayID string) (*AppliedVersion, error) {
@@ -593,10 +521,18 @@ func newVersionFixture(t *testing.T) *versionFixture {
 		names:    &fakeActorNames{names: map[string]string{"u-1": "alice", "u-2": "bob"}},
 	}
 	f.gateways = &fakeStore{gateways: []Gateway{{ID: "gw-1", Name: "dev", BaseURL: "https://dp.test", Key: sealedKey}}}
-	f.svc = newVersionService(f.gateways, f.versions, f.exporter, f.client, testSecretFields, f.names,
-		newPipeline(), discardingBus{})
+	svc := newVersionService(f.gateways, f.versions, f.exporter, f.client, testSecretFields, f.names,
+		newPipeline(false), discardingBus{})
+	// A test deploys only what it asks for; one that checks what a capture deploys runs it inline.
+	svc.deploys = discardedDeploys{}
+	f.svc = svc
 	return f
 }
+
+// discardedDeploys runs nothing it is given.
+type discardedDeploys struct{}
+
+func (discardedDeploys) run(func()) {}
 
 // hash returns the hash of the version at a place in order, which is how an apply names it.
 func (f *versionFixture) hash(seq int) string { return f.versions.hashAt(seq) }
@@ -664,24 +600,23 @@ func signedIn(id string, claims map[string]interface{}) context.Context {
 		security.NewSecurityContextForTest(id, "", "", nil, claims))
 }
 
-// A capture is kept for the user who asked for it, and a current version replaced in place for the
-// user whose change replaced it.
+// Each capture is kept for the user who asked for it.
 func TestACaptureIsKeptForWhoAskedForIt(t *testing.T) {
 	f := newVersionFixture(t)
 
-	v, svcErr := f.svc.Capture(signedIn("u-1", map[string]interface{}{"username": "alice"}),
-		CaptureRequest{Current: true})
+	v, svcErr := f.svc.Capture(signedIn("u-1", map[string]interface{}{"username": "alice"}), CaptureRequest{})
 	require.Nil(t, svcErr)
 	assert.Equal(t, &Actor{ID: "u-1", Name: "alice"}, v.CreatedBy)
 
 	f.exporter.response = exportOf("", "ou-b")
-	replaced, svcErr := f.svc.Capture(withActor(context.Background(), &Actor{ID: "u-2", Name: "bob"}),
-		CaptureRequest{Current: true})
+	next, svcErr := f.svc.Capture(withActor(context.Background(), &Actor{ID: "u-2", Name: "bob"}),
+		CaptureRequest{})
 	require.Nil(t, svcErr)
-	assert.Equal(t, 1, replaced.Seq)
-	assert.Equal(t, &Actor{ID: "u-2", Name: "bob"}, replaced.CreatedBy)
+	assert.Equal(t, 2, next.Seq)
+	assert.Equal(t, &Actor{ID: "u-2", Name: "bob"}, next.CreatedBy)
 	listed, _ := f.svc.ListVersions(context.Background())
 	assert.Equal(t, &Actor{ID: "u-2", Name: "bob"}, listed[0].CreatedBy)
+	assert.Equal(t, &Actor{ID: "u-1", Name: "alice"}, listed[1].CreatedBy)
 }
 
 // A capture and the current version read the whole configuration, whatever the user who asked may read.
@@ -709,165 +644,23 @@ func TestACaptureRemovesVersionsBeyondTheBound(t *testing.T) {
 	assert.Equal(t, 3-maxVersions(), f.versions.pruned)
 }
 
-// A capture asked to keep the configuration current replaces the current version until a gateway
-// holds it, then adds a new current version; only the newest is listed as current.
-func TestACurrentCaptureKeepsOneVersionUntilAGatewayHoldsIt(t *testing.T) {
+// An apply of a version removed after it was read is refused before anything is sent, and one whose
+// version cannot be read fails the same way.
+func TestAnApplyOfAVersionNoLongerKeptSendsNothing(t *testing.T) {
 	f := newVersionFixture(t)
-	current := func(ids ...string) *Version {
-		t.Helper()
-		f.exporter.response = exportOf("", ids...)
-		v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-		require.Nil(t, svcErr)
-		return v
-	}
+	f.capture(t, "ou-a")
+	svc, ok := f.svc.(*versionService)
+	require.True(t, ok)
 
-	first := current("ou-a")
-	second := current("ou-b")
-	assert.Equal(t, 1, first.Seq)
-	assert.Equal(t, 1, second.Seq, "a change made a new version rather than updating the current one")
-	assert.True(t, second.Current)
-	assert.Len(t, f.versions.versions, 1)
-	assert.Contains(t, f.versions.versions[0].Resources, "ou-b")
-
-	_, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: second.Hash})
-	require.Nil(t, svcErr)
-	third := current("ou-c")
-	assert.Equal(t, 2, third.Seq, "the version a gateway holds was replaced")
-	assert.Contains(t, f.versions.versions[0].Resources, "ou-b")
-
-	listed, svcErr := f.svc.ListVersions(context.Background())
-	require.Nil(t, svcErr)
-	require.Len(t, listed, 2)
-	assert.True(t, listed[0].Current)
-	assert.False(t, listed[1].Current, "a version a gateway held was still listed as current")
-}
-
-// A capture that is not asked to keep the configuration current adds a version even after a current
-// one, and a later current capture does not replace it.
-func TestAPlainCaptureIsAlwaysKept(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-
-	kept := f.capture(t, "ou-b")
-	f.exporter.response = exportOf("", "ou-c")
-	next, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-
-	assert.Equal(t, 2, kept.Seq)
-	assert.Equal(t, 3, next.Seq)
-	assert.Len(t, f.versions.versions, 3)
-}
-
-// A current capture that cannot replace the current version fails rather than adding one.
-func TestACurrentCaptureReportsAFailureToReplace(t *testing.T) {
-	f := newVersionFixture(t)
-	f.versions.replaceErr = errors.New("database is down")
-
-	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-
-	require.NotNil(t, svcErr)
-	assert.Equal(t, tidcommon.InternalServerError.Code, svcErr.Code)
-	assert.Empty(t, f.versions.versions)
-}
-
-// A current capture that collides with the same configuration captured by another at the same moment
-// answers with the version the other kept.
-func TestACurrentCaptureCollidingWithAnotherAnswersWithItsVersion(t *testing.T) {
-	f := newVersionFixture(t)
-	f.versions.replaceErr = errors.New("duplicate key value violates unique constraint")
-	f.versions.onReplace = func(version Version) {
-		f.versions.versions = append(f.versions.versions, Version{Seq: 1, Hash: version.Hash, Current: true})
-	}
-
-	v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-
-	require.Nil(t, svcErr)
-	assert.Equal(t, 1, v.Seq)
-	assert.Len(t, f.versions.versions, 1)
-}
-
-// A change captured while a gateway imports the current version adds a version rather than rewriting
-// the one the gateway is receiving, so the apply is recorded as what the gateway was sent.
-func TestAChangeCapturedDuringAnApplyAddsAVersion(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	f.client.onImport = func() {
-		f.exporter.response = exportOf("", "ou-b")
-		_, captureErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-		require.Nil(t, captureErr)
-	}
-
-	result, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: v.Hash})
-
-	require.Nil(t, svcErr)
-	assert.True(t, result.Recorded)
-	require.Len(t, f.versions.versions, 2)
-	assert.Equal(t, v.Hash, f.versions.versions[0].Hash, "the version being applied was rewritten")
-	assert.Equal(t, 1, f.versions.applied["gw-1"].AppliedVersion)
-	listed, svcErr := f.svc.ListVersions(context.Background())
-	require.Nil(t, svcErr)
-	require.Len(t, listed, 2)
-	assert.True(t, listed[0].Current)
-	assert.False(t, listed[1].Current)
-}
-
-// The version an apply sent stays the current one until the next change, and that change adds a
-// version rather than replacing it.
-func TestAnAppliedCurrentVersionStaysCurrentUntilTheNextChange(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: v.Hash})
-	require.Nil(t, svcErr)
-
-	listed, svcErr := f.svc.ListVersions(context.Background())
-	require.Nil(t, svcErr)
-	require.Len(t, listed, 1)
-	assert.True(t, listed[0].Current, "the version a gateway runs stopped being current before any change")
-}
-
-// An apply of a version replaced or removed after it was read is refused before anything is sent,
-// and one whose version cannot be settled fails the same way.
-func TestAnApplyOfAVersionThatCannotBeSettledSendsNothing(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	f.versions.onSettle = func() { f.versions.versions[0].Hash = "replaced" }
-
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: v.Hash})
-
+	svcErr := svc.stillKept(context.Background(), &Version{Seq: 1, Hash: "removed"})
 	require.NotNil(t, svcErr)
 	assert.Equal(t, ErrorVersionRemoved.Code, svcErr.Code)
-	assert.Empty(t, f.client.sent)
 
-	f.versions.onSettle = nil
-	f.versions.versions[0].Hash = v.Hash
-	f.versions.settleErr = errors.New("database is down")
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: v.Hash})
-
+	f.versions.err = errors.New("database is down")
+	svcErr = svc.stillKept(context.Background(), &Version{Seq: 1, Hash: f.hash(1)})
 	require.NotNil(t, svcErr)
 	assert.Equal(t, tidcommon.InternalServerError.Code, svcErr.Code)
 	assert.Empty(t, f.client.sent)
-}
-
-// An apply is not recorded when its version was replaced as the current one while it was written.
-func TestAnApplyOfAReplacedVersionIsNotRecorded(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	v, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	f.client.onImport = func() { f.versions.versions[0].Hash = "replaced" }
-
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{Version: v.Hash})
-
-	require.NotNil(t, svcErr)
-	assert.Equal(t, ErrorVersionRemoved.Code, svcErr.Code)
 }
 
 // A version is named by the SHA-256 of what it captured, and capturing the same configuration again
@@ -1029,6 +822,38 @@ func TestApplySendsTheVersionAndRecordsIt(t *testing.T) {
 	held, _ := f.svc.GetApplied(context.Background(), "gw-1")
 	assert.Equal(t, 1, held.AppliedVersion)
 	assert.Zero(t, held.PreviousVersion)
+}
+
+// Where versions are captured from the default gateway, no apply or dry run reaches it, so what is
+// authored there never turns read only.
+func TestTheSourceGatewayIsNeverDeployedTo(t *testing.T) {
+	f := newVersionFixture(t)
+	f.gateways.gateways[0].IsDefault = true
+	svc, ok := f.svc.(*versionService)
+	require.True(t, ok)
+	svc.defaultIsSource = true
+	f.capture(t, "ou-a")
+
+	_, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
+	require.NotNil(t, svcErr)
+	assert.Equal(t, ErrorDeployToSource.Code, svcErr.Code)
+
+	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{DryRun: true})
+	require.NotNil(t, svcErr)
+	assert.Equal(t, ErrorDeployToSource.Code, svcErr.Code)
+	assert.Empty(t, f.client.sent)
+}
+
+// A default gateway versions are not captured from is deployed to like any other.
+func TestADefaultGatewayThatIsNoSourceIsDeployedTo(t *testing.T) {
+	f := newVersionFixture(t)
+	f.gateways.gateways[0].IsDefault = true
+	f.capture(t, "ou-a")
+
+	result, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
+
+	require.Nil(t, svcErr)
+	assert.True(t, result.Recorded)
 }
 
 // An apply to a gateway that has no managed import says so, since what it deployed is not read only there.
@@ -1403,7 +1228,7 @@ func TestADeclaredGatewaysKeyIsPresentedAsWritten(t *testing.T) {
 	f := newVersionFixture(t)
 	declared := &fakeStore{gateways: []Gateway{{ID: "gw-d", BaseURL: "https://dp.test", Key: "plain-key"}}}
 	svc := newVersionService(declared, f.versions, f.exporter, f.client, testSecretFields, &fakeActorNames{},
-		newPipeline(), discardingBus{})
+		newPipeline(false), discardingBus{})
 	f.capture(t, "ou-a")
 
 	_, svcErr := svc.Apply(context.Background(), "gw-d", ApplyRequest{})
@@ -1591,68 +1416,6 @@ func TestTheCurrentConfigurationReportsAFailedExport(t *testing.T) {
 
 	require.NotNil(t, svcErr)
 	assert.Equal(t, tidcommon.InternalServerError.Code, svcErr.Code)
-}
-
-// An apply settles the current version before anything is sent; when the gateway received nothing,
-// the version is current again, so the next capture after a change replaces it rather than adding one.
-func TestAnApplyThatWroteNothingLeavesTheVersionCurrent(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	f.client.err = errImportNotWritten
-
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
-	require.NotNil(t, svcErr)
-
-	f.exporter.response = exportOf("", "ou-a", "ou-b")
-	replaced, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	assert.Equal(t, 1, replaced.Seq, "a version was added beside one no gateway received")
-	assert.Len(t, f.versions.versions, 1)
-}
-
-// A version a gateway did receive stays settled, whatever a later apply of it does.
-func TestAVersionAGatewayRunsStaysSettled(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = exportOf("", "ou-a")
-	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
-	require.Nil(t, svcErr)
-	// As if the gateway had refused the unit, so the next apply has something to send.
-	f.versions.masters["gw-1"][0].Entries[0].State = EntryFailed
-	f.client.err = errImportNotWritten
-
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
-	require.NotNil(t, svcErr)
-	assert.Equal(t, ErrorGatewayUnreachable.Code, svcErr.Code, "the apply did not reach the import")
-
-	f.exporter.response = exportOf("", "ou-a", "ou-b")
-	added, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	assert.Equal(t, 2, added.Seq)
-}
-
-// An apply refused for a value the gateway lacks sent nothing either, so the version is current again.
-func TestAnApplyRefusedForMissingValuesLeavesTheVersionCurrent(t *testing.T) {
-	f := newVersionFixture(t)
-	f.exporter.response = &export.ExportResponse{Files: []export.ExportFile{
-		{Content: "resource_type: application\nid: app-1\nname: app\nclient_id: var:APP_CLIENT_ID\n"},
-	}}
-	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-
-	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
-	require.NotNil(t, svcErr)
-	assert.Equal(t, ErrorMissingValues.Code, svcErr.Code)
-
-	f.exporter.response = &export.ExportResponse{Files: []export.ExportFile{
-		{Content: "resource_type: application\nid: app-1\nname: renamed\nclient_id: var:APP_CLIENT_ID\n"},
-	}}
-	replaced, svcErr := f.svc.Capture(context.Background(), CaptureRequest{Current: true})
-	require.Nil(t, svcErr)
-	assert.Equal(t, 1, replaced.Seq, "a version was added beside one no gateway received")
 }
 
 // A configuration that refers to a secret from a field that holds no credential is refused by every
@@ -1958,7 +1721,7 @@ func TestAnApplyReportsValuesSetSinceTheLastApply(t *testing.T) {
 func TestAnApplyWhoseLeaseWasTakenOverWritesNothing(t *testing.T) {
 	f := newVersionFixture(t)
 	f.capture(t, "ou-a")
-	f.versions.onSettle = func() { f.versions.leases["gw-1"].Token = "another-node" }
+	f.versions.onClaim = func() { f.versions.leases["gw-1"].Token = "another-node" }
 
 	_, svcErr := f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
 
@@ -1966,7 +1729,7 @@ func TestAnApplyWhoseLeaseWasTakenOverWritesNothing(t *testing.T) {
 	assert.Equal(t, ErrorAppliedChanged.Code, svcErr.Code)
 	assert.Empty(t, f.client.sent, "the import was sent after the lease was lost")
 
-	f.versions.onSettle = nil
+	f.versions.onClaim = nil
 	f.versions.leases["gw-1"].Token = ""
 	f.client.onImport = func() { f.versions.leases["gw-1"].Token = "another-node" }
 	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})

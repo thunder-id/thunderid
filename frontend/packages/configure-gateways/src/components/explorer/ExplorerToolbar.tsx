@@ -53,7 +53,7 @@ export default function ExplorerToolbar({
           onChange={(_event, value: string | null) => {
             if (value) onSwitch(value);
           }}
-          aria-label={t('explorer.switch', 'Gateway')}
+          aria-label={t('explorer.switch', 'Runtime')}
           sx={{'& .MuiToggleButton-root': {borderRadius: 100, px: 1.5, py: 0.25, textTransform: 'none'}}}
         >
           {gateways.map((entry: Gateway) => (
@@ -68,7 +68,7 @@ export default function ExplorerToolbar({
           size="small"
           value={gateway.id}
           onChange={(event) => onSwitch(String(event.target.value))}
-          inputProps={{'aria-label': t('explorer.switch', 'Gateway')}}
+          inputProps={{'aria-label': t('explorer.switch', 'Runtime')}}
           sx={{minWidth: 140}}
         >
           {gateways.map((entry: Gateway) => (

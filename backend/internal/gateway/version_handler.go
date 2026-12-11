@@ -33,9 +33,10 @@ func (h *versionHandler) handleCapture(w http.ResponseWriter, r *http.Request) {
 		handleError(ctx, w, svcErr)
 		return
 	}
-	// A configuration already captured is answered with the version that holds it, not captured again.
+	// A configuration already captured is answered with the version that holds it, not captured again, and a
+	// dry run keeps nothing.
 	status := http.StatusCreated
-	if version.Unchanged {
+	if version.Unchanged || req.DryRun {
 		status = http.StatusOK
 	}
 	sysutils.WriteSuccessResponse(ctx, w, status, version)

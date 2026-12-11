@@ -37,7 +37,7 @@ func (s *VersionStoreTestSuite) SetupTest() {
 // its name and who it was captured for.
 func (s *VersionStoreTestSuite) TestAddPlacesTheVersionWithinTheDeployment() {
 	s.dbClientMock.On("QueryContext", mock.Anything, queryInsertVersion, mock.Anything, "abc123", "Spring",
-		"docs", "sealed", "note", "0", "u-1", storeDeploymentID, storeDeploymentID).
+		"docs", "sealed", "note", "u-1", storeDeploymentID, storeDeploymentID).
 		Return([]map[string]interface{}{{"seq": int64(3)}}, nil).Once()
 
 	v, err := s.store.Add(scoped(),
@@ -53,47 +53,6 @@ func (s *VersionStoreTestSuite) TestAddPlacesTheVersionWithinTheDeployment() {
 	s.Empty(v.variables, "a capture's answer carried its sealed values")
 }
 
-// A version is settled by one statement that matches its number and hash within the deployment; a
-// version with neither is not settled.
-func (s *VersionStoreTestSuite) TestSettleKeepsTheVersionWithItsHash() {
-	s.dbClientMock.On("ExecuteContext", mock.Anything, querySettleVersion, 4, "fff999", storeDeploymentID).
-		Return(int64(1), nil).Once()
-	s.dbClientMock.On("ExecuteContext", mock.Anything, querySettleVersion, 4, "eee888", storeDeploymentID).
-		Return(int64(0), nil).Once()
-	s.dbClientMock.On("ExecuteContext", mock.Anything, querySettleVersion, 5, "ddd777", storeDeploymentID).
-		Return(int64(0), errors.New("database is down")).Once()
-
-	settled, err := s.store.Settle(scoped(), 4, "fff999")
-	s.Require().NoError(err)
-	s.True(settled)
-
-	settled, err = s.store.Settle(scoped(), 4, "eee888")
-	s.Require().NoError(err)
-	s.False(settled)
-
-	_, err = s.store.Settle(scoped(), 5, "ddd777")
-	s.Error(err)
-}
-
-// The current version is replaced by one statement scoped to the deployment; nothing replaced means
-// there is no current version to replace.
-func (s *VersionStoreTestSuite) TestReplaceCurrentUpdatesTheNewestVersionInPlace() {
-	s.dbClientMock.On("QueryContext", mock.Anything, queryReplaceCurrentVersion, "fff999", "", "docs", "",
-		"", nil, storeDeploymentID, storeDeploymentID, storeDeploymentID, storeDeploymentID).
-		Return([]map[string]interface{}{{"seq": int64(4)}}, nil).Once()
-	s.dbClientMock.On("QueryContext", mock.Anything, queryReplaceCurrentVersion, "eee888", "", "docs", "",
-		"", nil, storeDeploymentID, storeDeploymentID, storeDeploymentID, storeDeploymentID).
-		Return([]map[string]interface{}{}, nil).Once()
-
-	replaced, err := s.store.ReplaceCurrent(scoped(), Version{Hash: "fff999", Resources: "docs"})
-	s.Require().NoError(err)
-	s.Equal(4, replaced.Seq)
-	s.True(replaced.Current)
-	none, err := s.store.ReplaceCurrent(scoped(), Version{Hash: "eee888", Resources: "docs"})
-	s.Require().NoError(err)
-	s.Nil(none)
-}
-
 // A prefix is looked up within the deployment, and at most two versions are read back.
 func (s *VersionStoreTestSuite) TestFindLooksUpAHashPrefix() {
 	s.dbClientMock.On("QueryContext", mock.Anything, queryFindVersions, "abc1234%", storeDeploymentID).
@@ -107,9 +66,8 @@ func (s *VersionStoreTestSuite) TestFindLooksUpAHashPrefix() {
 
 func (s *VersionStoreTestSuite) TestReadsAreDeploymentScoped() {
 	s.dbClientMock.On("QueryContext", mock.Anything, queryListVersions, storeDeploymentID).
-		Return([]map[string]interface{}{{"seq": int64(3), "is_current": "2", "created_by": "u-1",
-			"created_by_name": "alice"}, {"seq": int64(2), "is_current": "1"},
-			{"seq": int64(1), "is_current": "0"}}, nil).Once()
+		Return([]map[string]interface{}{{"seq": int64(3), "created_by": "u-1",
+			"created_by_name": "alice"}, {"seq": int64(2)}, {"seq": int64(1)}}, nil).Once()
 	s.dbClientMock.On("QueryContext", mock.Anything, queryGetVersion, 2, storeDeploymentID).
 		Return([]map[string]interface{}{{"seq": int64(2), "resources": "docs", "variables": "sealed",
 			"created_by": "u-2"}}, nil).Once()
@@ -121,9 +79,6 @@ func (s *VersionStoreTestSuite) TestReadsAreDeploymentScoped() {
 	listed, err := s.store.List(scoped())
 	s.Require().NoError(err)
 	s.Require().Len(listed, 3)
-	s.True(listed[0].Current, "a version kept as it is was not read as current")
-	s.True(listed[1].Current)
-	s.False(listed[2].Current)
 	s.Equal(&Actor{ID: "u-1"}, listed[0].CreatedBy)
 	s.Nil(listed[1].CreatedBy, "a version captured for no one names someone")
 
@@ -289,8 +244,6 @@ func (s *VersionStoreTestSuite) TestEveryCallReportsAFailure() {
 	ctx := scoped()
 	_, err := s.store.Add(ctx, Version{})
 	s.Error(err)
-	_, err = s.store.ReplaceCurrent(ctx, Version{})
-	s.Error(err)
 	_, err = s.store.Find(ctx, "abc1234")
 	s.Error(err)
 	_, err = s.store.List(ctx)
@@ -344,24 +297,4 @@ func (s *VersionStoreTestSuite) TestEachRequestIsScopedToItsOwnDeployment() {
 
 	s.Len(a, 1)
 	s.Empty(b)
-}
-
-// A settled version is made current again by one guarded statement; the store reports whether any
-// row was changed.
-func (s *VersionStoreTestSuite) TestUnsettleRestoresTheCurrentVersionWhenNothingHoldsIt() {
-	s.dbClientMock.On("ExecuteContext", mock.Anything, queryUnsettleVersion, 4, "fff999", storeDeploymentID,
-		storeDeploymentID, storeDeploymentID, storeDeploymentID).Return(int64(1), nil).Once()
-	s.dbClientMock.On("ExecuteContext", mock.Anything, queryUnsettleVersion, 3, "eee888", storeDeploymentID,
-		storeDeploymentID, storeDeploymentID, storeDeploymentID).Return(int64(0), nil).Once()
-	s.dbClientMock.On("ExecuteContext", mock.Anything, queryUnsettleVersion, 2, "ddd777", storeDeploymentID,
-		storeDeploymentID, storeDeploymentID, storeDeploymentID).Return(int64(0), errors.New("database is down")).Once()
-
-	restored, err := s.store.Unsettle(scoped(), 4, "fff999")
-	s.Require().NoError(err)
-	s.True(restored)
-	restored, err = s.store.Unsettle(scoped(), 3, "eee888")
-	s.Require().NoError(err)
-	s.False(restored)
-	_, err = s.store.Unsettle(scoped(), 2, "ddd777")
-	s.Error(err)
 }

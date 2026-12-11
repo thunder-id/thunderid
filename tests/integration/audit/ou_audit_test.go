@@ -115,16 +115,16 @@ func (ts *AuditLogTestSuite) TestEveryOrganizationUnitPathRecordsItsOutcome() {
 			outcome: map[string]string{"result": "failed", "reason": "ou_1008"}, target: noUnit,
 		},
 		{
-			// A root unit reaches a data plane only through an import with the management API key, so the
-			// service refuses even the admin's token.
-			name: "a create of a root unit with a token", client: testutils.GetHTTPClient(),
+			// A root unit lies outside every unit's boundary, so only the root system permission creates one
+			// and a token bounded to a unit is refused.
+			name: "a create of a root unit with a token bounded to a unit", client: managerClient,
 			method: http.MethodPost, path: "/organization-units",
 			body:   ts.ouBody(ts.prefix+"ou-root", "Audited Root Unit", nil),
 			status: http.StatusForbidden, event: "ou.create",
 			outcome: map[string]string{"result": "denied", "reason": "forbidden"}, target: noUnit,
 		},
 		{
-			name: "an update that moves a unit to the root with a token", client: testutils.GetHTTPClient(),
+			name: "an update that moves a unit to the root with a token bounded to a unit", client: managerClient,
 			method: http.MethodPut, path: "/organization-units/" + child,
 			body:   ts.ouBody(ts.prefix+"ou-child-ou", "Audited Moved Unit", nil),
 			status: http.StatusForbidden, event: "ou.update",

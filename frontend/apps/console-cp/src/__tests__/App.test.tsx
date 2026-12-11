@@ -441,7 +441,7 @@ describe('App', () => {
     }
   });
 
-  it("opens each of a gateway's sections at the organization level", async () => {
+  it("opens each of a runtime's sections at the organization level", async () => {
     for (const section of ['values', 'endpoints', 'history']) {
       window.history.pushState({}, '', `/deploy/gateways/gw-dev/${section}`);
       const {unmount} = render(<App />);

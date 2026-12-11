@@ -57,4 +57,33 @@ var (
 			DefaultValue: "Two resources derive the same template variable, so both would import one value",
 		},
 	}
+	// ErrorValueReferencesNeedManagementKey is returned when a caller other than the management API key
+	// asks for value references. They are for a control plane capturing a version, which presents the key.
+	ErrorValueReferencesNeedManagementKey = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1004",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.value_references_need_management_key",
+			DefaultValue: "Value references need the management key",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.value_references_need_management_key_description",
+			DefaultValue: "Only a caller presenting the management API key exports value references",
+		},
+	}
+
+	// ErrorManagementKeyNeedsValueReferences is returned when the management API key asks for an export
+	// that carries values. The key exports value references only, so it never reads a value.
+	ErrorManagementKeyNeedsValueReferences = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1005",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.management_key_needs_value_references",
+			DefaultValue: "The management key exports value references only",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.management_key_needs_value_references_description",
+			DefaultValue: "Set options.valueReferences, since the management API key never reads a value",
+		},
+	}
 )

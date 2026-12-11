@@ -11,6 +11,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/thunder-id/thunderid/internal/system/export"
 )
 
 // fixedAutoApply is an auto apply setting that does not change.
@@ -99,20 +101,45 @@ func TestAutoApplyDoesNothingWhenTheGatewaysCannotBeListed(t *testing.T) {
 	assert.Empty(t, f.client.sent)
 }
 
-// The capture that follows a change applies the version it captured, so a write reaches the default
-// gateway without anyone applying anything.
-func TestAChangeCaptureAppliesTheVersionItCaptured(t *testing.T) {
+// inlineRunner runs what it is given at once, so a test sees what a capture deploys.
+type inlineRunner struct{}
+
+func (inlineRunner) run(deploy func()) { deploy() }
+
+// A capture applies the version it captured where auto apply is on, without anyone applying anything,
+// and a capture that matches the latest version applies nothing again.
+func TestACaptureAppliesTheVersionItCaptured(t *testing.T) {
 	f := newVersionFixture(t)
 	svc := f.svc.(*versionService)
 	svc.autoApply = fixedAutoApply(true)
+	svc.deploys = inlineRunner{}
 	svc.gateways.(*fakeStore).gateways[0].IsDefault = true
 	f.exporter.response = exportOf("", "ou-a")
 
-	capture := NewChangeCapture()
-	capture.bind(svc)
-
-	assert.NoError(t, capture.capture(context.Background()))
+	_, svcErr := f.svc.Capture(context.Background(), CaptureRequest{})
+	require.Nil(t, svcErr)
 	assert.Len(t, f.client.sent, 1)
+
+	again, svcErr := f.svc.Capture(context.Background(), CaptureRequest{})
+	require.Nil(t, svcErr)
+	require.True(t, again.Unchanged)
+	assert.Len(t, f.client.sent, 1)
+}
+
+// A version captured from a selection holds only what it names, so a capture deploys it to no gateway.
+func TestACaptureOfASelectionIsNotAppliedOnItsOwn(t *testing.T) {
+	f := newVersionFixture(t)
+	svc := f.svc.(*versionService)
+	svc.autoApply = fixedAutoApply(true)
+	svc.deploys = inlineRunner{}
+	svc.gateways.(*fakeStore).gateways[0].IsDefault = true
+	f.exporter.response = exportOf("", "ou-a")
+
+	_, svcErr := f.svc.Capture(context.Background(),
+		CaptureRequest{Selection: &export.ExportRequest{Applications: []string{"app-1"}}})
+
+	require.Nil(t, svcErr)
+	assert.Empty(t, f.client.sent)
 }
 
 // Going back to what an older version holds, as a revert does, captures a new version, the latest, and

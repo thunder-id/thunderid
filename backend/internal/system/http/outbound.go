@@ -6,7 +6,10 @@ package http
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"fmt"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -40,6 +43,10 @@ type OutboundClientFactoryInterface interface {
 	// deployment configuration sets, such as the trusted issuer's JWKS URL, never for one an
 	// administrator or a client configures.
 	NewUnguardedHTTPClient(timeout time.Duration) HTTPClientInterface
+	// NewUnguardedHTTPClientWithRootCAs is NewUnguardedHTTPClient trusting only rootCAs, for a
+	// destination the deployment configuration sets whose certificate a private authority issued. The
+	// client has its own transport, so release it with CloseIdleConnections once done.
+	NewUnguardedHTTPClientWithRootCAs(timeout time.Duration, rootCAs *x509.CertPool) HTTPClientInterface
 	// NewDialer returns a dialer whose connection attempts are bounded by the given timeout. Zero
 	// leaves the bound to the context a dial is given.
 	NewDialer(timeout time.Duration) DialerInterface
@@ -88,6 +95,26 @@ func (f *outboundClientFactory) NewHTTPClientWithRootCAs(timeout time.Duration,
 func (f *outboundClientFactory) NewUnguardedHTTPClient(timeout time.Duration) HTTPClientInterface {
 	f.buildTransports()
 	return newClient(timeout, f.unguarded, nil)
+}
+
+// NewUnguardedHTTPClientWithRootCAs returns a client with the given timeout that follows redirects,
+// reaches any address and trusts only rootCAs.
+func (f *outboundClientFactory) NewUnguardedHTTPClientWithRootCAs(timeout time.Duration,
+	rootCAs *x509.CertPool) HTTPClientInterface {
+	return newClient(timeout, newTransport(newDialer(dialTimeout, false), rootCAs), nil)
+}
+
+// LoadRootCAs reads the PEM certificate authorities in the file at path.
+func LoadRootCAs(path string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(path) //nolint:gosec // the path is the operator's configured CA file
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the CA certificate file: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, errors.New("the CA certificate file contains no valid PEM certificates")
+	}
+	return pool, nil
 }
 
 // NewDialer returns a dialer whose connection attempts are bounded by the given timeout.

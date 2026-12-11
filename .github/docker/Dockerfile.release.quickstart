@@ -1,11 +1,11 @@
 # Copyright 2026 The ThunderID Authors
 # SPDX-License-Identifier: Apache-2.0
 
-# Quickstart release image: the auth-dp, managed Data Plane and Control Plane of the quickstart
-# pack, already wired together, in one container. The release pipeline packages the quickstart
+# Quickstart release image: the Data Plane and Control Plane of the quickstart pack, already wired
+# together, in one container. The release pipeline packages the quickstart
 # archives first (see Dockerfile.release for the Data Plane image); this only unpacks the one for
 # the target architecture. The build context is a directory of Linux quickstart archives plus
-# quickstart-entrypoint.sh. The three planes share one container because the pack wires them
+# quickstart-entrypoint.sh. The two planes share one container because the pack wires them
 # together over localhost and one set of key material.
 # Unpack the target architecture's archive, on the build platform to avoid emulation.
 FROM --platform=$BUILDPLATFORM alpine:3.23 AS dist
@@ -33,7 +33,7 @@ RUN set -eux; \
 # certificate it generates, stay on localhost, which is where the published ports are reached from.
 RUN set -eux; \
     cd /opt/thunderid-quickstart; \
-    for plane in auth-dp:8091 dp:8090 cp:8095; do \
+    for plane in dp:8090 cp:8095; do \
       dir="${plane%%:*}"; port="${plane##*:}"; \
       sed -i 's/hostname: "localhost"/hostname: "0.0.0.0"/' "$dir/deployment.yaml"; \
       sed -i "/hostname: \"0.0.0.0\"/a\\  public_url: \"https://localhost:$port\"" "$dir/deployment.yaml"; \
@@ -65,12 +65,11 @@ COPY --from=dist --chown=thunderid:thunderid /opt/thunderid-quickstart /opt/thun
 COPY --chown=thunderid:thunderid quickstart-entrypoint.sh /usr/local/bin/quickstart-entrypoint.sh
 
 RUN chmod +x /usr/local/bin/quickstart-entrypoint.sh setup.sh start.sh quickstart-bootstrap.sh \
-      auth-dp/thunderid auth-dp/start.sh auth-dp/setup.sh auth-dp/scripts/init_script.sh \
       dp/thunderid dp/start.sh dp/setup.sh dp/scripts/init_script.sh \
       cp/thunderid-cp cp/start-cp.sh cp/setup-cp.sh cp/scripts/init_script.sh && \
     (find . -path '*/bootstrap/*.sh' -type f -exec chmod +x {} \; 2>/dev/null || true)
 
-EXPOSE 8090 8091 8095
+EXPOSE 8090 8095
 
 USER thunderid
 

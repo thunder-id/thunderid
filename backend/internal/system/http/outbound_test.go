@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -164,4 +165,43 @@ func (suite *OutboundClientFactoryTestSuite) TestClientsShareTheFactoryTransport
 	allowing := newOutboundClientFactory(true)
 	suite.Same(transportOf(allowing.NewHTTPClient(time.Second)),
 		transportOf(allowing.NewUnguardedHTTPClient(time.Second)))
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestUnguardedClientWithRootCAsTrustsOnlyThoseAuthorities() {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	trusted := x509.NewCertPool()
+	trusted.AddCert(server.Certificate())
+	factory := newOutboundClientFactory(false)
+
+	resp, err := factory.NewUnguardedHTTPClientWithRootCAs(time.Second, trusted).Get(server.URL)
+	suite.Require().NoError(err)
+	suite.Equal(http.StatusNoContent, resp.StatusCode)
+	suite.Require().NoError(resp.Body.Close())
+
+	_, err = factory.NewUnguardedHTTPClientWithRootCAs(time.Second, x509.NewCertPool()).Get(server.URL)
+	suite.Error(err, "a server whose certificate no trusted authority issued is refused")
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestLoadRootCAs() {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+	dir := suite.T().TempDir()
+	valid := dir + "/ca.pem"
+	suite.Require().NoError(os.WriteFile(valid,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
+	empty := dir + "/empty.pem"
+	suite.Require().NoError(os.WriteFile(empty, []byte("not a certificate"), 0o600))
+
+	pool, err := LoadRootCAs(valid)
+	suite.Require().NoError(err)
+	suite.NotNil(pool)
+
+	_, err = LoadRootCAs(empty)
+	suite.ErrorContains(err, "no valid PEM certificates")
+
+	_, err = LoadRootCAs(dir + "/missing.pem")
+	suite.ErrorContains(err, "failed to read the CA certificate file")
 }

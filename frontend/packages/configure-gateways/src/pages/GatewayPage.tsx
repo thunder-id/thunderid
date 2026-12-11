@@ -200,8 +200,8 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
       <PageContent>
         <Alert severity="error">
           {pipeline.isError
-            ? t('gateways.failed', 'The gateways could not be read.')
-            : t('gateway.notFound', 'No gateway runs on this gateway.')}
+            ? t('gateways.failed', 'The runtimes could not be read.')
+            : t('gateway.notFound', 'No runtime runs on this runtime.')}
         </Alert>
       </PageContent>
     );
@@ -528,7 +528,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
             }
             subtitle={t(
               'gateway.allValuesHint',
-              'Values belong to the gateway: these are all it holds, including the ones the resources above use.',
+              'Values belong to the runtime: these are all it holds, including the ones the resources above use.',
             )}
             testId={`gateway-other-${kind}`}
           >
@@ -539,7 +539,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
   );
 
   const titles: Record<GatewaySection, string> = {
-    overview: t('gateway.title', '{{name}} gateway', {name: stage.name}),
+    overview: t('gateway.title', '{{name}} runtime', {name: stage.name}),
     values: t('gateway.valuesTitle', 'Variables & secrets'),
     endpoints: t('gateway.endpoints', 'Endpoints'),
     history: t('gateway.historyTitle', 'Deployment history'),

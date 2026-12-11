@@ -42,8 +42,11 @@ const versions = [
     createdBy: {id: 'u-me'},
   },
 ];
+// The default gateway is where the configuration is authored and versions are captured from, so it is not
+// deployed to and the page leaves it out; the others are the gateways it deploys to.
 const gateways = [
-  {id: 'gw-dev', name: 'Dev', baseUrl: 'https://localhost:8090', isDefault: true},
+  {id: 'gw-source', name: 'Source', baseUrl: 'https://localhost:8090', isDefault: true},
+  {id: 'gw-dev', name: 'Dev', baseUrl: 'https://localhost:8096'},
   {id: 'gw-prod', name: 'Prod', baseUrl: 'https://localhost:8097'},
 ];
 const page = (kind: string, values: unknown[]) => ({totalResults: values.length, [kind]: values});
@@ -91,57 +94,84 @@ beforeEach(() => {
 });
 
 describe('DeployPage', () => {
-  it('shows the versions with where each runs, and every gateway with what it runs', async () => {
+  it('captures every resource, or the resources chosen one by one, and shows what comes with them', async () => {
+    const posts = (): Call[] =>
+      http.calls.filter((call: Call) => call.method === 'POST' && call.url.endsWith('/configuration-versions'));
+    routes['GET /configuration-versions/current'] = {
+      version: 'current',
+      resources: [
+        'resource_type: application\nid: a-1\nname: Shop web',
+        'resource_type: application\nid: a-2\nname: Admin portal',
+        'resource_type: flow\nid: f-1\nname: Shop login',
+      ].join('\n---\n'),
+    };
+    routes['POST /configuration-versions'] = (call: Call) =>
+      (call.data as {dryRun?: boolean}).dryRun
+        ? {version: 'preview', resources: 'resource_type: application\nid: a-1\n---\nresource_type: flow\nid: f-1'}
+        : versions[0];
+    render(<DeployPage />);
+
+    await userEvent.click(await screen.findByTestId('capture-version'));
+    await screen.findByTestId('capture-holds');
+    await userEvent.click(screen.getByTestId('capture-version-submit'));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect((posts()[0].data as {selection?: unknown}).selection).toBeUndefined();
+
+    await userEvent.click(await screen.findByTestId('capture-version'));
+    await userEvent.click(within(await screen.findByTestId('capture-scope-choose')).getByRole('radio'));
+    await userEvent.click(screen.getByTestId('capture-open-applications'));
+    await userEvent.click(within(screen.getByTestId('capture-resource-applications/a-2')).getByRole('checkbox'));
+    await userEvent.click(within(screen.getByTestId('capture-type-flows')).getByRole('checkbox', {name: 'Flows'}));
+    expect(await screen.findByText('1 chosen + 1 needed = 2 in this version')).toBeInTheDocument();
+    const preview = posts().find((call: Call) => (call.data as {dryRun?: boolean}).dryRun);
+    expect(preview?.data).toEqual({selection: {applications: ['a-1']}, dryRun: true});
+
+    await userEvent.click(screen.getByTestId('capture-version-submit'));
+    await waitFor(() =>
+      expect(posts().filter((call: Call) => !(call.data as {dryRun?: boolean}).dryRun)).toHaveLength(2),
+    );
+    const chosen = posts().filter((call: Call) => !(call.data as {dryRun?: boolean}).dryRun)[1];
+    expect(chosen.data).toMatchObject({selection: {applications: ['a-1']}});
+  });
+
+  it('shows the versions with where each runs, and every runtime with what it runs', async () => {
     render(<DeployPage />);
 
     expect((await screen.findAllByText('Deploy')).length).toBeGreaterThan(0);
     const list = await screen.findByTestId('deploy-versions');
     const newest = within(list).getByTestId(`deploy-version-${versions[0].version}`);
-    // The newest version is set apart and open: its name, where it is deployed, when it was captured
-    // and for whom, and its Deploy.
+    // Each version is a row: its name, marked latest when it is the newest, when it was captured and for
+    // whom, the runtimes it runs on, and a deploy to any runtime.
     expect(newest).toHaveAttribute('data-latest', 'true');
     expect(within(newest).getByText('v6')).toBeInTheDocument();
     expect(within(newest).getByTestId('timestamp')).toBeInTheDocument();
     expect(within(newest).queryByText('Captured automatically after a change')).not.toBeInTheDocument();
     expect(await within(newest).findByTestId('version-deployed-to')).toHaveTextContent('Dev');
-    // Each gateway is tagged in a colour of its own.
-    expect(within(newest).getByTestId('version-deployed-to').dataset['color']).not.toBe(
-      within(within(list).getByTestId(`deploy-version-${versions[1].version}`)).getByTestId('version-deployed-to')
-        .dataset['color'],
-    );
-    expect(within(newest).getByTestId('actor-name')).toHaveTextContent('alice');
-    expect(within(newest).getByRole('button', {name: 'Deploy'})).toBeInTheDocument();
+    expect(within(newest).getByLabelText('alice')).toBeInTheDocument();
+    expect(within(newest).getByRole('button', {name: 'Deploy to…'})).toBeInTheDocument();
     // The newest version is marked latest, whether or not it is kept up to date in place.
     expect(within(newest).getByText('Latest')).toBeInTheDocument();
     expect(within(newest).queryByText('Current')).not.toBeInTheDocument();
-    // One version is open at a time: the newest to begin with, and opening another closes it.
-    expect(newest).toHaveAttribute('data-open', 'true');
     const older = within(list).getByTestId(`deploy-version-${versions[1].version}`);
-    expect(older).not.toHaveAttribute('data-open');
     expect(within(older).getByText('v5')).toBeInTheDocument();
     expect(within(older).getByTestId('version-deployed-to')).toHaveTextContent('Prod');
-    // A closed version has no Deploy, and names who it was captured for by an avatar alone.
-    expect(within(older).queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
-    expect(within(older).queryByTestId('actor-name')).not.toBeInTheDocument();
-    expect(within(older).getByLabelText('me')).toBeInTheDocument();
-    await userEvent.click(within(older).getByRole('button', {name: 'Details of v5'}));
-    expect(older).toHaveAttribute('data-open', 'true');
+    expect(within(older).getByRole('button', {name: 'Deploy to…'})).toBeInTheDocument();
     // Recorded with no name, the signed-in user is named by the name they signed in with.
-    expect(within(older).getByTestId('actor-name')).toHaveTextContent('me');
-    expect(within(older).getByRole('button', {name: 'Deploy'})).toBeInTheDocument();
-    const closed = within(list).getByTestId(`deploy-version-${versions[0].version}`);
-    expect(closed).not.toHaveAttribute('data-open');
-    expect(within(closed).queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
-    expect(within(list).getByText('Latest')).toBeInTheDocument();
-    // A click anywhere on a row opens it, not only on its chevron, and a click on it again closes it.
-    await userEvent.click(within(closed).getByText('v6'));
-    expect(closed).toHaveAttribute('data-open', 'true');
-    expect(older).not.toHaveAttribute('data-open');
-    await userEvent.click(within(closed).getByText('v6'));
-    expect(closed).not.toHaveAttribute('data-open');
+    expect(within(older).getByLabelText('me')).toBeInTheDocument();
+    expect(within(older).queryByText('Latest')).not.toBeInTheDocument();
 
+    // Versions come from the default runtime, which is named as their source and never as a runtime to deploy to.
+    const source = screen.getByTestId('deploy-source');
+    expect(within(source).getByText('Default runtime')).toBeInTheDocument();
+    expect(within(within(source).getByTestId('deploy-source-latest')).getByText('v6')).toBeInTheDocument();
+    // A version is created from the source, in its card.
+    expect(within(source).getByRole('button', {name: 'Create version'})).toBeInTheDocument();
+    // The versions are listed in the source's card, as what was captured from it.
+    expect(within(source).getByTestId('deploy-versions')).toBe(list);
+
+    expect(screen.queryByTestId('deploy-stage-gw-source')).not.toBeInTheDocument();
     const dev = screen.getByTestId('deploy-stage-gw-dev');
-    expect(within(dev).getByText('https://localhost:8090')).toBeInTheDocument();
+    expect(within(dev).getByText('https://localhost:8096')).toBeInTheDocument();
     expect(within(dev).getByRole('button', {name: 'Copy the URL'})).toBeInTheDocument();
     expect(within(dev).getByText('v6')).toBeInTheDocument();
     // When the version was captured and when Dev came to run it are told apart.
@@ -154,9 +184,16 @@ describe('DeployPage', () => {
     expect(within(prod).getByText('v5')).toBeInTheDocument();
     expect(within(prod).queryByText('Behind latest')).not.toBeInTheDocument();
     expect(within(prod).getByRole('button', {name: 'Rollback'})).toBeDisabled();
+    // Every runtime is on the same level: one behind the latest version says so, and takes it on its own.
+    expect(within(prod).getByTestId('deploy-runtime-behind-gw-prod')).toHaveTextContent(
+      'v6 is newer than what this runtime runs.',
+    );
+    expect(within(prod).getByRole('button', {name: 'Deploy v6'})).toBeInTheDocument();
+    expect(within(dev).queryByTestId('deploy-runtime-behind-gw-dev')).not.toBeInTheDocument();
+    expect(within(dev).queryByRole('button', {name: 'Deploy v6'})).not.toBeInTheDocument();
   });
 
-  it('shows a version a gateway holds in part as partly applied, with how many resources it holds', async () => {
+  it('shows a version a runtime holds in part as partly applied, with how many resources it holds', async () => {
     routes['GET /gateways/gw-prod/applied-version'] = {
       gatewayId: 'gw-prod',
       appliedVersion: versions[1].version,
@@ -172,7 +209,7 @@ describe('DeployPage', () => {
     expect(within(screen.getByTestId('deploy-stage-gw-dev')).queryByTestId('stage-partial')).toBeNull();
   });
 
-  it('keeps a version deployable while a gateway that runs it holds it only in part', async () => {
+  it('keeps a version deployable while a runtime that runs it holds it only in part', async () => {
     const running = (complete: boolean) => ({
       gatewayId: 'gw-prod',
       appliedVersion: versions[0].version,
@@ -180,7 +217,7 @@ describe('DeployPage', () => {
     });
     const deployOf = async (): Promise<HTMLElement> =>
       within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {
-        name: 'Deploy',
+        name: 'Deploy to…',
       });
 
     routes['GET /gateways/gw-prod/applied-version'] = running(true);
@@ -197,7 +234,7 @@ describe('DeployPage', () => {
     // Every gateway runs it, so the deploy opens on the one holding it in part, where it has somewhere to go.
     await userEvent.click(await deployOf());
     const panel = await screen.findByTestId('deploy-apply-panel');
-    expect(within(panel).getByRole('combobox', {name: 'Gateway'})).toHaveTextContent('Prod');
+    expect(within(panel).getByRole('radio', {name: 'Prod'})).toBeChecked();
   });
 
   it('lists the newest versions and every deployed one, and folds the rest away', async () => {
@@ -222,7 +259,7 @@ describe('DeployPage', () => {
     expect(within(list).queryByTestId(`deploy-version-${many[5].version}`)).not.toBeInTheDocument();
   });
 
-  it('opens a gateway"s explorer from its card', async () => {
+  it('opens a runtime"s explorer from its card', async () => {
     render(<DeployPage />);
     await userEvent.click(await screen.findByRole('button', {name: 'Explore Prod'}));
 
@@ -231,7 +268,7 @@ describe('DeployPage', () => {
     expect(navigate).toHaveBeenCalledWith('/deploy/gateways/gw-prod/values');
   });
 
-  it('deploys a version to a gateway after showing what it writes, leaving out an unticked resource', async () => {
+  it('deploys a version to a runtime after showing what it writes, leaving out an unticked resource', async () => {
     routes['POST /gateways/gw-prod/apply'] = (call: Call) => {
       const data = call.data as {dryRun?: boolean; selection?: string[]};
       if (data.dryRun) {
@@ -273,17 +310,21 @@ describe('DeployPage', () => {
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
-    // Deploy is not a click on the row, so the version stays open.
-    expect(newest).toHaveAttribute('data-open', 'true');
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    expect(within(panel).getByText('Deploy v6')).toBeInTheDocument();
+    // The dialog names the version picked and offers every runtime as an equal choice.
+    expect(within(panel).getByText('Deploy a version')).toBeInTheDocument();
+    expect(within(panel).getByTestId('deploy-version-select')).toHaveTextContent('v6 · Latest');
+    expect(within(panel).getByRole('radio', {name: 'Dev'})).toBeChecked();
     // The default gateway is chosen first; Prod is picked instead.
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
 
     expect(await within(panel).findByText('2 resources to write')).toBeInTheDocument();
     expect(within(panel).getByText('1 resource is already as the version has it.')).toBeInTheDocument();
+    // How many resources the deploy adds, changes and removes on Prod, counted over what it lists.
+    const summary = within(panel).getByTestId('deploy-change-summary');
+    expect(within(summary).getByTestId('deploy-change-summary-added').textContent).toMatch(/^\d+$/);
+    expect(within(summary).getByText('Removed')).toBeInTheDocument();
     // What the gateway lacks comes before what the version would write.
     expect(
       within(panel)
@@ -293,7 +334,7 @@ describe('DeployPage', () => {
     const submit = within(panel).getByRole('button', {name: 'Deploy'});
     expect(submit).toBeDisabled();
     const missing = within(panel).getByTestId('missing-values');
-    expect(within(missing).getByText('Values this gateway needs')).toBeInTheDocument();
+    expect(within(missing).getByText('Values this runtime needs')).toBeInTheDocument();
     expect(within(missing).getByText('0 of 1 set')).toBeInTheDocument();
     expect(within(missing).getByText('Needed')).toBeInTheDocument();
     await userEvent.type(within(panel).getByLabelText(/APP_ORDERS_CLIENT_ID/), 'orders');
@@ -347,10 +388,9 @@ describe('DeployPage', () => {
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
     expect(await within(panel).findByTestId('missing-values')).toBeInTheDocument();
     const submit = within(panel).getByRole('button', {name: 'Deploy'});
     expect(submit).toBeDisabled();
@@ -362,7 +402,7 @@ describe('DeployPage', () => {
     expect(submit).toBeEnabled();
   });
 
-  it('offers a redeploy only when a value changed since the gateway was deployed, and deploys its version again', async () => {
+  it('offers a redeploy only when a value changed since the runtime was deployed, and deploys its version again', async () => {
     const unchanged = {
       toVersion: versions[0].version,
       summary: {added: 0, updated: 0, deleted: 0, unchanged: 3},
@@ -416,7 +456,7 @@ describe('DeployPage', () => {
     ]);
   });
 
-  describe('a version every gateway runs', () => {
+  describe('a version every runtime runs', () => {
     const unchanged = {
       toVersion: versions[0].version,
       summary: {added: 0, updated: 0, deleted: 0, unchanged: 3},
@@ -435,7 +475,7 @@ describe('DeployPage', () => {
 
       const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
       await waitFor(() => expect(within(newest).getAllByTestId('version-deployed-to')).toHaveLength(2));
-      const deploy = within(newest).getByRole('button', {name: 'Deploy'});
+      const deploy = within(newest).getByRole('button', {name: 'Deploy to…'});
       expect(deploy).toBeDisabled();
       await userEvent.hover(deploy.parentElement!);
       expect(await screen.findByText('Already deployed to Dev, Prod')).toBeInTheDocument();
@@ -470,8 +510,8 @@ describe('DeployPage', () => {
     const deployNewest = async (): Promise<HTMLElement> => {
       const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
       await waitFor(() => expect(within(newest).getAllByTestId('version-deployed-to')).toHaveLength(2));
-      await waitFor(() => expect(within(newest).getByRole('button', {name: 'Deploy'})).toBeEnabled());
-      await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+      await waitFor(() => expect(within(newest).getByRole('button', {name: 'Deploy to…'})).toBeEnabled());
+      await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
       return screen.findByTestId('deploy-apply-panel');
     };
 
@@ -480,7 +520,7 @@ describe('DeployPage', () => {
         .filter((call: Call) => call.method !== 'GET' && !(call.data as {dryRun?: boolean})?.dryRun)
         .map((call: Call) => [call.method, call.url.replace(SERVER, ''), call.data]);
 
-    it('is deployed again once a value was set on a gateway since, so the value takes effect', async () => {
+    it('is deployed again once a value was set on a runtime since, so the value takes effect', async () => {
       routes['POST /gateways/gw-dev/apply'] = resetOn('gw-dev');
       http = fakeHttp(routes);
       render(<DeployPage />);
@@ -497,14 +537,14 @@ describe('DeployPage', () => {
       ]);
     });
 
-    it('opens on the gateway a value was set on, though it is not the first', async () => {
+    it('opens on the runtime a value was set on, though it is not the first', async () => {
       routes['POST /gateways/gw-dev/apply'] = () => ({gatewayId: 'gw-dev', dryRun: true, diff: unchanged});
       routes['POST /gateways/gw-prod/apply'] = resetOn('gw-prod');
       http = fakeHttp(routes);
       render(<DeployPage />);
 
       const panel = await deployNewest();
-      expect(within(panel).getByRole('combobox', {name: 'Gateway'})).toHaveTextContent('Prod');
+      expect(within(panel).getByRole('radio', {name: 'Prod'})).toBeChecked();
       const submit = within(panel).getByRole('button', {name: 'Deploy'});
       await waitFor(() => expect(submit).toBeEnabled());
       await userEvent.click(submit);
@@ -534,7 +574,9 @@ describe('DeployPage', () => {
     render(<DeployPage />);
 
     await userEvent.click(
-      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {name: 'Deploy'}),
+      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {
+        name: 'Deploy to…',
+      }),
     );
     const panel = await screen.findByTestId('deploy-apply-panel');
     await userEvent.type(await within(panel).findByLabelText(/APP_ORDERS_CLIENT_ID/), 'orders');
@@ -560,7 +602,7 @@ describe('DeployPage', () => {
     expect(navigate).toHaveBeenCalledWith('/home');
   });
 
-  it('shows what a gateway refused, ticks everything, and deploys what is ticked with what it needs', async () => {
+  it('shows what a runtime refused, ticks everything, and deploys what is ticked with what it needs', async () => {
     routes['GET /gateways/gw-dev/master'] = {
       gatewayId: 'gw-dev',
       number: 2,
@@ -614,7 +656,9 @@ describe('DeployPage', () => {
     expect(await within(dev).findByTestId('stage-refused')).toHaveTextContent('1 refused, not running');
 
     await userEvent.click(
-      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {name: 'Deploy'}),
+      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {
+        name: 'Deploy to…',
+      }),
     );
     const panel = await screen.findByTestId('deploy-apply-panel');
     const billing = await within(panel).findByRole('checkbox', {name: /Billing/});
@@ -645,7 +689,7 @@ describe('DeployPage', () => {
     });
   });
 
-  it('retries what a gateway refused: ticks only that, says why, and sets a value it uses first', async () => {
+  it('retries what a runtime refused: ticks only that, says why, and sets a value it uses first', async () => {
     routes['GET /gateways/gw-dev/master'] = {
       gatewayId: 'gw-dev',
       number: 2,
@@ -724,7 +768,7 @@ describe('DeployPage', () => {
     expect(write?.data).toEqual({version: versions[0].version, selection: ['application/app-2']});
   });
 
-  it('starts what an earlier deploy left out unticked, and warns of what the gateway would refuse', async () => {
+  it('starts what an earlier deploy left out unticked, and warns of what the runtime would refuse', async () => {
     routes['POST /gateways/gw-dev/apply'] = (call: Call) => ({
       gatewayId: 'gw-dev',
       dryRun: Boolean((call.data as {dryRun?: boolean}).dryRun),
@@ -762,7 +806,9 @@ describe('DeployPage', () => {
     render(<DeployPage />);
 
     await userEvent.click(
-      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {name: 'Deploy'}),
+      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {
+        name: 'Deploy to…',
+      }),
     );
     const panel = await screen.findByTestId('deploy-apply-panel');
 
@@ -794,7 +840,7 @@ describe('DeployPage', () => {
     });
   });
 
-  it('offers no retry when the gateway refused nothing', async () => {
+  it('offers no retry when the runtime refused nothing', async () => {
     render(<DeployPage />);
 
     const dev = await screen.findByTestId('deploy-stage-gw-dev');
@@ -826,7 +872,9 @@ describe('DeployPage', () => {
     render(<DeployPage />);
 
     await userEvent.click(
-      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {name: 'Deploy'}),
+      within(await screen.findByTestId(`deploy-version-${versions[0].version}`)).getByRole('button', {
+        name: 'Deploy to…',
+      }),
     );
     const panel = await screen.findByTestId('deploy-apply-panel');
     await within(panel).findByRole('checkbox', {name: /Sign in/});
@@ -849,7 +897,7 @@ describe('DeployPage', () => {
     });
   });
 
-  it('rolls a gateway back after showing what that changes', async () => {
+  it('rolls a runtime back after showing what that changes', async () => {
     routes['POST /gateways/gw-dev/revert'] = (call: Call) => ({
       gatewayId: 'gw-dev',
       dryRun: Boolean((call.data as {dryRun?: boolean}).dryRun),
@@ -957,11 +1005,27 @@ describe('DeployPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('says when there is no gateway to deploy to', async () => {
+  it('switches the version in the deploy dialog, keeping the runtime picked', async () => {
+    render(<DeployPage />);
+
+    const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
+    const panel = await screen.findByTestId('deploy-apply-panel');
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
+
+    await userEvent.click(within(within(panel).getByTestId('deploy-version-select')).getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', {name: 'v5'}));
+
+    const reopened = await screen.findByTestId('deploy-apply-panel');
+    expect(within(reopened).getByTestId('deploy-version-select')).toHaveTextContent('v5');
+    expect(within(reopened).getByRole('radio', {name: 'Prod'})).toBeChecked();
+  });
+
+  it('says when there is no runtime to deploy to', async () => {
     routes['GET /gateways'] = [];
     render(<DeployPage />);
 
-    expect(await screen.findByText('Register a gateway to deploy a version to it.')).toBeInTheDocument();
+    expect(await screen.findByText('Register a runtime to deploy a version to it.')).toBeInTheDocument();
     expect(screen.queryByRole('button', {name: 'Deploy'})).not.toBeInTheDocument();
   });
 
@@ -1016,10 +1080,9 @@ describe('DeployPage: apply safety', () => {
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
     const changed = await within(panel).findByTestId('changed-values');
     expect(within(changed).getByText(/^Values set since the last deploy/)).toBeInTheDocument();
     expect(within(changed).getByText('Orders · Client secret')).toBeInTheDocument();
@@ -1050,10 +1113,9 @@ describe('DeployPage: apply safety', () => {
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
     await userEvent.click(await within(panel).findByRole('button', {name: 'Deploy'}));
     expect(await within(panel).findByTestId('deploy-confirm-removals')).toBeInTheDocument();
 
@@ -1099,20 +1161,19 @@ describe('DeployPage: apply safety', () => {
     ]);
   });
 
-  it('says another deploy is running when the gateway is busy, and why any other refusal happened', async () => {
+  it('says another deploy is running when the runtime is busy, and why any other refusal happened', async () => {
     let answer: Error = refusal('GTW-1029');
     routes['POST /gateways/gw-prod/apply'] = (call: Call) =>
       (call.data as {dryRun?: boolean}).dryRun ? {...dryRunWithRemovals, changed: undefined} : answer;
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
     await userEvent.click(await within(panel).findByRole('button', {name: 'Deploy'}));
     expect(
-      await within(panel).findByText('Another deploy to this gateway is running. Try again once it finishes.'),
+      await within(panel).findByText('Another deploy to this runtime is running. Try again once it finishes.'),
     ).toBeInTheDocument();
 
     answer = refusal('GTW-9999', 500);
@@ -1125,20 +1186,19 @@ describe('DeployPage: apply safety', () => {
     expect(await within(panel).findByText('Your account may not deploy to Prod.')).toBeInTheDocument();
   });
 
-  it('names the gateway when what it would receive could not be read', async () => {
+  it('names the runtime when what it would receive could not be read', async () => {
     routes['POST /gateways/gw-prod/apply'] = Object.assign(new Error('Request failed'), {response: {status: 500}});
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
 
     expect(await within(panel).findByText('What Prod would receive could not be read.')).toBeInTheDocument();
   });
 
-  it('says another deploy is running when a rollback finds the gateway busy', async () => {
+  it('says another deploy is running when a rollback finds the runtime busy', async () => {
     routes['POST /gateways/gw-dev/revert'] = (call: Call) =>
       (call.data as {dryRun?: boolean}).dryRun
         ? {...dryRunWithRemovals, gatewayId: 'gw-dev', changed: undefined}
@@ -1150,7 +1210,7 @@ describe('DeployPage: apply safety', () => {
     const panel = await screen.findByTestId('deploy-revert-panel');
     await userEvent.click(await within(panel).findByRole('button', {name: 'Roll back'}));
     expect(
-      await within(panel).findByText('Another deploy to this gateway is running. Try again once it finishes.'),
+      await within(panel).findByText('Another deploy to this runtime is running. Try again once it finishes.'),
     ).toBeInTheDocument();
   });
 
@@ -1175,19 +1235,18 @@ describe('DeployPage: apply safety', () => {
     render(<DeployPage />);
 
     const newest = await screen.findByTestId(`deploy-version-${versions[0].version}`);
-    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy'}));
+    await userEvent.click(within(newest).getByRole('button', {name: 'Deploy to…'}));
     const panel = await screen.findByTestId('deploy-apply-panel');
-    await userEvent.click(within(panel).getByRole('combobox', {name: 'Gateway'}));
-    await userEvent.click(await screen.findByRole('option', {name: 'Prod'}));
+    await userEvent.click(within(panel).getByRole('radio', {name: 'Prod'}));
     expect(
-      await within(panel).findByText('Another deploy to this gateway is running. Try again once it finishes.'),
+      await within(panel).findByText('Another deploy to this runtime is running. Try again once it finishes.'),
     ).toBeInTheDocument();
 
     failing = false;
     await userEvent.click(within(panel).getByRole('button', {name: 'Refresh'}));
     expect(await within(panel).findByRole('checkbox', {name: /Orders/})).toBeInTheDocument();
     expect(
-      within(panel).queryByText('Another deploy to this gateway is running. Try again once it finishes.'),
+      within(panel).queryByText('Another deploy to this runtime is running. Try again once it finishes.'),
     ).not.toBeInTheDocument();
   });
 });

@@ -178,7 +178,7 @@ function replacementCheck(sent: unknown[]): void {
 }
 
 describe('ApplyPanel', () => {
-  it("says why the missing values are locked to an admin who may not set the gateway's values", async () => {
+  it("says why the missing values are locked to an admin who may not set the runtime's values", async () => {
     http = fakeHttp({
       'POST /gateways/gw-dev/apply': () => ({
         gatewayId: 'gw-dev',
@@ -213,7 +213,7 @@ describe('ApplyPanel', () => {
     const panel = await screen.findByTestId('deploy-apply-panel');
     expect(await within(panel).findByLabelText(/APP_ORDERS_CLIENT_ID/)).toBeDisabled();
     expect(
-      within(panel).getByText(/Your account may not set this gateway's variables and secrets/),
+      within(panel).getByText(/Your account may not set this runtime's variables and secrets/),
     ).toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe('ApplyPanel', () => {
     expect(within(panel).queryByText(/this deploy waits for an admin/)).not.toBeInTheDocument();
   });
 
-  it("retries what a project's gateway refused with what it needs, scoped to the project", async () => {
+  it("retries what a project's runtime refused with what it needs, scoped to the project", async () => {
     const sent: unknown[] = [];
     projectCheck(sent);
     render(
@@ -638,7 +638,7 @@ describe('ApplyPanel explaining a refusal', () => {
           params: {missing: 'role/r-1 needs application/app-1'},
         },
       },
-      'Some selected resources need ones the gateway does not hold: role/r-1 needs Orders application. Tick what ' +
+      'Some selected resources need ones the runtime does not hold: role/r-1 needs Orders application. Tick what ' +
         'they need as well, or deploy with what these need.',
     ],
     [
@@ -651,13 +651,13 @@ describe('ApplyPanel explaining a refusal', () => {
           params: {missing: 'variable APP_CLIENT_ID; secret APP_SECRET'},
         },
       },
-      'This gateway lacks variable APP_CLIENT_ID; secret APP_SECRET. Set what is missing on the gateway, then try ' +
+      'This runtime lacks variable APP_CLIENT_ID; secret APP_SECRET. Set what is missing on the runtime, then try ' +
         'again.',
     ],
     [
       'a known refusal without details as the catalog has it',
       {code: 'GTW-1029'},
-      'Another deploy to this gateway is running. Try again once it finishes.',
+      'Another deploy to this runtime is running. Try again once it finishes.',
     ],
     [
       'the generic line for a refusal the catalog does not know, never the server text',

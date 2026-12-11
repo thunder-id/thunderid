@@ -18,7 +18,8 @@ type scopedChange struct {
 // and the flows the application names, which the Data Plane lacks, as needed changes it requires. An
 // apply that leaves them out is refused before anything is sent, and an unknown project is not found.
 func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
-	gatewayID := ts.registerDataPlane()
+	ts.registerSource()
+	gatewayID := ts.registerTarget()
 	var created struct {
 		ID string `json:"id"`
 	}
@@ -29,20 +30,18 @@ func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
 	var app struct {
 		ID string `json:"id"`
 	}
-	status, raw = ts.call(http.MethodPost, "/applications", map[string]any{"name": unique("Scoped App"),
-		"projectId": created.ID, "type": "m2m"}, &app)
+	status, raw = ts.callAtSource(http.MethodPost, "/applications", map[string]any{"name": unique("Scoped App"),
+		"projectId": created.ID, "type": "m2m", "ouId": defaultOUID}, &app)
 	ts.Require().Equal(http.StatusCreated, status, string(raw))
 	defer func() {
-		ts.call(http.MethodDelete, "/applications/"+app.ID, nil, nil)
+		ts.callAtSource(http.MethodDelete, "/applications/"+app.ID, nil, nil)
 		ts.call(http.MethodDelete, "/projects/"+created.ID, nil, nil)
 	}()
 
 	var captured struct {
 		Version string `json:"version"`
 	}
-	status, raw = ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "a project's app"},
-		&captured)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, status, string(raw))
+	captured.Version = ts.captureVersion("a project's app", nil)
 
 	var diff struct {
 		Changes []scopedChange `json:"changes"`
@@ -65,7 +64,7 @@ func (ts *ControlPlaneTestSuite) TestADeployScopedToAProjectSendsWhatItNeeds() {
 	}
 	ts.Positive(required, "nothing the application needs is required")
 
-	status, raw = ts.call(http.MethodPost, "/gateways/"+gatewayID+"/apply", map[string]any{
+	status, raw = ts.applyToTarget(gatewayID, map[string]any{
 		"version": captured.Version, "project": created.ID, "selection": []string{appKey}}, nil)
 	ts.Equal(http.StatusBadRequest, status, string(raw))
 	ts.True(strings.Contains(string(raw), "GTW-1040"), string(raw))

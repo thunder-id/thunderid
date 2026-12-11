@@ -9,6 +9,7 @@ import OrganizationHomePage from '../OrganizationHomePage';
 const navigate = vi.fn();
 // The pipeline's stages; a test may leave only the first.
 const pipeline = vi.hoisted(() => ({only: false, fails: false, loading: false}));
+const runtimes = vi.hoisted(() => ({single: false}));
 const pipelineRefetch = vi.hoisted(() => vi.fn());
 const request = vi.fn();
 vi.mock('react-router', async (importOriginal) => ({
@@ -41,10 +42,27 @@ vi.mock('@thunderid/configure-projects', () => ({
     selectProject,
   }),
 }));
+// Runtime management has tests of its own.
+vi.mock('../../components/DefaultEndpointsCard', () => ({
+  default: () => <div data-testid="default-endpoints-card" />,
+}));
+vi.mock('../../components/RuntimeManagementCard', () => ({
+  default: () => <div data-testid="runtime-management-card" />,
+}));
+
 vi.mock('@thunderid/configure-gateways', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@thunderid/configure-gateways')>();
   return {
     gatewayColor: actual.gatewayColor,
+    useRuntimeManagement: () => ({disabled: runtimes.single, enabled: !runtimes.single, canRegister: true}),
+    useVersions: () => ({
+      data: [
+        {version: 'h3', number: 3, createdAt: '2026-12-10T10:00:00Z', createdBy: {id: 'u1', name: 'admin'}},
+        {version: 'h2', number: 2, createdAt: '2026-12-09T10:00:00Z'},
+      ],
+    }),
+    formatTimestamp: actual.formatTimestamp,
+    versionLabel: actual.versionLabel,
     usePipeline: () => {
       const stages = [
         {
@@ -83,6 +101,7 @@ const totals: Record<string, number> = {
 describe('OrganizationHomePage', () => {
   beforeEach(() => {
     navigate.mockReset();
+    runtimes.single = false;
     selectProject.mockReset();
     request.mockImplementation((call: {url: string}) => {
       const path = Object.keys(totals).find((entry) =>
@@ -92,77 +111,12 @@ describe('OrganizationHomePage', () => {
     });
   });
 
-  it('greets the administrator and says how configuration moves through the gateways', () => {
+  it('greets the administrator and shows the default runtime endpoints, with no map of how configuration moves', () => {
     render(<OrganizationHomePage />);
 
     expect(screen.getByText('Hello, Jerad')).toBeInTheDocument();
-    const path = screen.getByTestId('organization-how-it-works');
-    expect(within(path).getByText('Configure here')).toBeInTheDocument();
-    expect(within(path).getAllByText('Deploy')).toHaveLength(1);
-    expect(within(path).getAllByText('Promote')).toHaveLength(1);
-    expect(within(path).queryByTestId('organization-gateway-more')).not.toBeInTheDocument();
-    // A gateway's page is the organization's, the same as the project home opens.
-    const open = within(screen.getByTestId('organization-gateway-gw-dev')).getByRole('link', {
-      name: 'Open Development (dev.auth.test)',
-    });
-    expect(open).toHaveAttribute('href', '/deploy/gateways/gw-dev');
-    expect(open).toHaveTextContent('Open gateway');
-    // The tiles lead the page, without a heading of their own.
-    expect(screen.queryByRole('heading', {name: 'Applications and agents'})).not.toBeInTheDocument();
-    expect(
-      screen.getByTestId('organization-applications-and-agents').compareDocumentPosition(path) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Nothing is waiting, so no deploy is offered.
-    expect(screen.queryByTestId('organization-pending')).not.toBeInTheDocument();
-    expect(within(path).getByText('Gateways come from the deployment configuration.')).toBeInTheDocument();
-  });
-
-  it('says configuration deploys to the one gateway, and offers to add another', () => {
-    pipeline.only = true;
-    render(<OrganizationHomePage />);
-    pipeline.only = false;
-
-    expect(
-      screen.getByText('Configure here, then deploy to your gateway. It has its own users and apps.'),
-    ).toBeInTheDocument();
-    expect(screen.getByTestId('organization-gateway-more')).toHaveTextContent('Add a gateway');
-  });
-
-  it('says when the gateways could not be read, and reads them again on retry', async () => {
-    pipeline.fails = true;
-    render(<OrganizationHomePage />);
-
-    const how = screen.getByTestId('organization-how-it-works');
-    expect(within(how).getByRole('alert')).toBeInTheDocument();
-    await userEvent.click(within(how).getByRole('button', {name: /refresh/i}));
-    pipeline.fails = false;
-    expect(pipelineRefetch).toHaveBeenCalled();
-  });
-
-  it("holds the diagram's place with a spinner while the gateways are read", () => {
-    pipeline.loading = true;
-    render(<OrganizationHomePage />);
-    pipeline.loading = false;
-
-    expect(screen.getByRole('progressbar', {name: 'Reading the gateways'})).toBeInTheDocument();
-    expect(screen.queryByRole('region', {name: 'Configuration flow diagram'})).not.toBeInTheDocument();
-  });
-
-  it('links to where the gateways are managed, when the deployment says where', () => {
-    // A first render has the test providers set their whole runtime configuration, which the link adds to.
-    render(<div />).unmount();
-    const previous = window.__THUNDERID_RUNTIME_CONFIG__;
-    window.__THUNDERID_RUNTIME_CONFIG__ = {
-      ...previous!,
-      deploy: {manage_environments_url: 'https://platform.test/environments'},
-    };
-    render(<OrganizationHomePage />);
-    window.__THUNDERID_RUNTIME_CONFIG__ = previous;
-
-    const manage = within(screen.getByTestId('organization-how-it-works')).getByTestId('organization-manage-runtime');
-    expect(manage).toHaveAttribute('href', 'https://platform.test/environments');
-    expect(manage).toHaveAttribute('target', '_blank');
+    expect(screen.getByTestId('default-endpoints-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('organization-how-it-works')).not.toBeInTheDocument();
   });
 
   it('lists the projects with their applications and agents, and opens one', async () => {
@@ -179,31 +133,39 @@ describe('OrganizationHomePage', () => {
     expect(selectProject).toHaveBeenCalledWith('shop');
   });
 
-  it('says what each gateway is for along the path', () => {
+  it('lists the latest versions, and offers versions and runtimes only where several runtimes are allowed', () => {
     render(<OrganizationHomePage />);
 
-    const roles = screen.getAllByTestId('organization-gateway-role').map((role) => role.textContent);
-    // Which gateway follows which belongs to each project's pipeline, so only the first is named.
-    expect(roles).toEqual(['Deploy here first', '']);
-    expect(screen.getByTestId('organization-gateway-gw-dev')).toHaveTextContent('AppsTest users');
-    expect(screen.getByTestId('organization-gateway-gw-prod')).toHaveTextContent('Live appsCustomers, employees');
+    expect(screen.getByTestId('organization-activity-h3')).toHaveTextContent('Version v3 created');
+    expect(screen.getByTestId('organization-action-create-version')).toBeInTheDocument();
+    expect(screen.getByTestId('organization-action-register-runtime')).toBeInTheDocument();
+  });
+
+  it('offers no versions, activity or runtime actions where only one runtime is allowed', () => {
+    runtimes.single = true;
+    render(<OrganizationHomePage />);
+
+    expect(screen.queryByTestId('organization-versions')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('organization-activity')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('organization-action-create-version')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('organization-action-deploy')).not.toBeInTheDocument();
+    expect(screen.getByTestId('organization-action-new-application')).toBeInTheDocument();
   });
 
   it('counts the applications and agents across the projects', async () => {
     render(<OrganizationHomePage />);
 
-    await waitFor(() => expect(screen.getByTestId('organization-applications')).toHaveTextContent('2applications'));
-    expect(screen.getByTestId('organization-applications')).toHaveTextContent('Across 1 project');
-    expect(screen.getByTestId('organization-agents')).toHaveTextContent('1agents');
+    await waitFor(() => expect(screen.getByTestId('organization-applications')).toHaveTextContent('2Applications'));
+    expect(screen.getByTestId('organization-agents')).toHaveTextContent('1Agents');
+    expect(screen.getByTestId('organization-project-count')).toHaveTextContent('2Projects');
+    expect(screen.getByTestId('organization-versions')).toHaveTextContent('2Versions captured');
     expect(screen.queryByText('Explore more')).not.toBeInTheDocument();
   });
 
   it('asks which project a new application goes in, then opens its creation in that project', async () => {
     render(<OrganizationHomePage />);
 
-    await userEvent.click(
-      within(screen.getByTestId('organization-applications')).getByRole('button', {name: 'New application'}),
-    );
+    await userEvent.click(screen.getByTestId('organization-action-new-application'));
     const picker = await screen.findByTestId('project-picker');
     await userEvent.click(within(picker).getByTestId('project-picker-p-bill'));
     await userEvent.click(screen.getByTestId('project-picker-continue'));
@@ -214,7 +176,7 @@ describe('OrganizationHomePage', () => {
   it('opens a new agent in the chosen project', async () => {
     render(<OrganizationHomePage />);
 
-    await userEvent.click(within(screen.getByTestId('organization-agents')).getByRole('button', {name: 'New agent'}));
+    await userEvent.click(screen.getByTestId('organization-action-new-agent'));
     await userEvent.click(screen.getByTestId('project-picker-continue'));
 
     expect(selectProject).toHaveBeenCalledWith('shop', '/agents/create');

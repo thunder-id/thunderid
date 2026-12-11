@@ -1,31 +1,33 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle} from '@thunderid/components';
-import {Alert, Box, CircularProgress, PageTitle, Stack} from '@wso2/oxygen-ui';
-import {Fragment, useMemo, type JSX} from 'react';
+import {DocumentTitle, QueryErrorNotice} from '@thunderid/components';
+import {Alert, Box, Button, CircularProgress, PageTitle, Stack, Typography} from '@wso2/oxygen-ui';
+import {ArrowUpCircle, Rocket} from '@wso2/oxygen-ui-icons-react';
+import {useMemo, useState, type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import useAppliedVersions from '../api/useAppliedVersions';
 import {useTargetsWithChangedValues} from '../api/useChangedValues';
 import useGateways from '../api/useGateways';
 import {useVersions} from '../api/useVersions';
+import CaptureVersionDialog from '../components/CaptureVersionDialog';
+import DeploySource from '../components/DeploySource';
 import FullScreenHeader from '../components/FullScreenHeader';
 import GatewayStage from '../components/GatewayStage';
-import PathConnector from '../components/PathConnector';
-import VersionsCard from '../components/VersionsCard';
+import VersionsTable from '../components/VersionsTable';
 import useDeployPanels from '../hooks/useDeployPanels';
 import useDeployRoutes from '../hooks/useDeployRoutes';
 import type {Version} from '../models/deploy';
 import type {Gateway} from '../models/gateway';
+import {versionLabel} from '../utils/format';
 import runnersOf from '../utils/runners';
 
-/** How many stages sit beside the versions card before the rest wrap to another row. */
-const STAGES_PER_ROW = 3;
-
 /**
- * The Deploy page: the captured versions and every gateway, with the way to deploy any version to
- * any gateway, to revert one, and to explore what one runs.
+ * The Deploy page: where versions come from, the runtimes, each on the same level as the others, and the versions
+ * captured from the default runtime, with the way to capture a version, to deploy any version to any runtime, to
+ * roll one back, and to explore what one runs. The default runtime is where configuration is authored, so it is
+ * the source of versions and never a deploy target.
  */
 export default function DeployPage(): JSX.Element {
   const {t} = useTranslation('deploy');
@@ -33,7 +35,12 @@ export default function DeployPage(): JSX.Element {
   const routes = useDeployRoutes();
   const gateways = useGateways();
   const versions = useVersions();
-  const list: Gateway[] = useMemo(() => gateways.data ?? [], [gateways.data]);
+  const source = gateways.data?.find((gateway: Gateway) => gateway.isDefault);
+  const list: Gateway[] = useMemo(
+    () => (gateways.data ?? []).filter((gateway: Gateway) => !gateway.isDefault),
+    [gateways.data],
+  );
+  const [capturing, setCapturing] = useState(false);
   const applied = useAppliedVersions(list.map((gateway: Gateway) => gateway.id));
 
   const all: Version[] = useMemo(() => versions.data ?? [], [versions.data]);
@@ -64,10 +71,16 @@ export default function DeployPage(): JSX.Element {
     panels.deploy(version, owed?.id);
   };
 
-  const stage = (gateway: Gateway): JSX.Element => (
-    <Fragment key={gateway.id}>
-      <PathConnector variant="deploy" testId={`deploy-connector-${gateway.id}`} />
+  const latest: Version | undefined = all[0];
+  const latestLabel = latest ? versionLabel(latest.hash ?? latest.version, latest.number ?? all.length) : '';
+  const runtime = (gateway: Gateway): JSX.Element => {
+    const running = applied.byGateway[gateway.id]?.appliedVersion;
+    const behind = latest !== undefined && running !== undefined && running !== latest.version;
+    const owesLatest =
+      latest !== undefined && (running !== latest.version || applied.byGateway[gateway.id]?.complete === false);
+    return (
       <GatewayStage
+        key={gateway.id}
         gateway={gateway}
         applied={applied.byGateway[gateway.id]}
         versions={all}
@@ -76,13 +89,40 @@ export default function DeployPage(): JSX.Element {
         onRevert={() => panels.revert(gateway)}
         onRedeploy={() => panels.redeploy(gateway)}
         onRetryRefused={(keys: string[]) => panels.retryRefused(gateway, keys)}
+        extra={
+          behind ? (
+            <Stack
+              direction="row"
+              alignItems="center"
+              spacing={1}
+              data-testid={`deploy-runtime-behind-${gateway.id}`}
+              sx={{px: 1.5, py: 1, borderRadius: 1, bgcolor: 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.1)'}}
+            >
+              <Box sx={{display: 'flex', color: 'primary.main'}} aria-hidden>
+                <ArrowUpCircle size={16} />
+              </Box>
+              <Typography variant="body2">
+                {t('runtime.behind', '{{label}} is newer than what this runtime runs.', {label: latestLabel})}
+              </Typography>
+            </Stack>
+          ) : undefined
+        }
+        action={
+          owesLatest ? (
+            <Button
+              variant="contained"
+              size="small"
+              startIcon={<Rocket size={14} />}
+              onClick={() => panels.deploy(latest, gateway.id)}
+              data-testid={`deploy-runtime-latest-${gateway.id}`}
+            >
+              {t('runtime.deployLatest', 'Deploy {{label}}', {label: latestLabel})}
+            </Button>
+          ) : undefined
+        }
       />
-    </Fragment>
-  );
-  const rows: Gateway[][] = [];
-  for (let start = 0; start < list.length; start += STAGES_PER_ROW)
-    rows.push(list.slice(start, start + STAGES_PER_ROW));
-  const columns = (count: number): string => `minmax(0, 1.05fr)${' auto minmax(0, 1fr)'.repeat(count)}`;
+    );
+  };
 
   return (
     <Box sx={{minHeight: '100vh', display: 'flex', flexDirection: 'column'}}>
@@ -97,17 +137,30 @@ export default function DeployPage(): JSX.Element {
           <PageTitle.SubHeader>
             {t(
               'page.description',
-              'Deploy any version of the configuration to any gateway. The newest is kept up to date as the configuration changes.',
+              'Create a version from the default runtime, then deploy any version to any runtime. Every runtime is on the same level: deploy to each one on its own, in any order.',
             )}
           </PageTitle.SubHeader>
         </PageTitle>
+        <CaptureVersionDialog open={capturing} onClose={() => setCapturing(false)} />
         {gateways.isError && (
-          <Alert severity="error">{t('page.gatewaysFailed', 'The gateways could not be read.')}</Alert>
+          <QueryErrorNotice
+            error={gateways.error}
+            t={t}
+            variant="inline"
+            fallbackKey="page.gatewaysFailed"
+            fallbackDefaultValue="The runtimes could not be read."
+            onRetry={() => void gateways.refetch()}
+          />
         )}
         {versions.isError && (
-          <Alert severity="error" sx={{mb: 3}}>
-            {t('page.versionsFailed', 'The configuration versions could not be read.')}
-          </Alert>
+          <QueryErrorNotice
+            error={versions.error}
+            t={t}
+            variant="inline"
+            fallbackKey="page.versionsFailed"
+            fallbackDefaultValue="The configuration versions could not be read."
+            onRetry={() => void versions.refetch()}
+          />
         )}
         {gateways.isLoading && (
           <Box sx={{display: 'flex', justifyContent: 'center', py: 8}}>
@@ -115,38 +168,54 @@ export default function DeployPage(): JSX.Element {
           </Box>
         )}
         {gateways.isSuccess && (
-          <Stack spacing={3}>
-            {rows.length === 0 ? (
-              <Box sx={{display: 'grid', gridTemplateColumns: columns(0), gap: 0, maxWidth: 480}}>
-                <VersionsCard versions={all} isLoading={versions.isLoading} />
-                <Alert severity="info" sx={{mt: 2}}>
-                  {t('page.noGateways', 'Register a gateway to deploy a version to it.')}
+          <Stack spacing={4}>
+            <DeploySource
+              source={source}
+              latest={latest}
+              count={all.length}
+              action={
+                <Button variant="contained" onClick={() => setCapturing(true)} data-testid="capture-version">
+                  {t('capture.open', 'Create version')}
+                </Button>
+              }
+            >
+              <VersionsTable
+                versions={all}
+                isLoading={versions.isLoading}
+                onDeploy={deploy}
+                deploying={panels.deploying}
+                runners={runners.running}
+                partlyRunners={runners.partly}
+                targets={list.map((gateway: Gateway) => gateway.name)}
+                targetsWithChangedValues={targetsWithChangedValues}
+              />
+            </DeploySource>
+            <Box component="section" aria-labelledby="deploy-runtimes-title" data-testid="deploy-runtimes">
+              <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={2} sx={{mb: 2}}>
+                <Typography id="deploy-runtimes-title" variant="h5" component="h2">
+                  {t('runtimes.title', 'Other runtimes')}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {t('runtimes.count', '{{count}} runtimes · deploy to each on its own', {count: list.length})}
+                </Typography>
+              </Stack>
+              {list.length === 0 ? (
+                <Alert severity="info">
+                  {t('page.noGateways', 'Register a runtime besides the default one to deploy a version to it.')}
                 </Alert>
-              </Box>
-            ) : (
-              rows.map((row: Gateway[], rowIndex: number) => (
+              ) : (
                 <Box
-                  key={row[0].id}
-                  sx={{display: 'grid', gridTemplateColumns: columns(row.length), alignItems: 'stretch'}}
+                  sx={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(min(360px, 100%), 1fr))',
+                    gap: 2,
+                    alignItems: 'stretch',
+                  }}
                 >
-                  {rowIndex === 0 ? (
-                    <VersionsCard
-                      versions={all}
-                      isLoading={versions.isLoading}
-                      onDeploy={deploy}
-                      deploying={panels.deploying}
-                      runners={runners.running}
-                      partlyRunners={runners.partly}
-                      targets={list.map((gateway: Gateway) => gateway.name)}
-                      targetsWithChangedValues={targetsWithChangedValues}
-                    />
-                  ) : (
-                    <Box />
-                  )}
-                  {row.map(stage)}
+                  {list.map(runtime)}
                 </Box>
-              ))
-            )}
+              )}
+            </Box>
             {panels.panels}
           </Stack>
         )}

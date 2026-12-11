@@ -95,8 +95,8 @@ func (suite *LayoutAPITestSuite) TearDownSuite() {
 	}
 }
 
-// createLayout creates a layout through an import with the management API key, the only way a data plane
-// takes one, and returns it as the API reads it.
+// createLayout creates a layout through an import with the management API key, and returns it as the API
+// reads it.
 func (suite *LayoutAPITestSuite) createLayout(request CreateLayoutRequest) (*LayoutResponse, error) {
 	id, err := testutils.ImportResource("layout", request, false)
 	if err != nil {
@@ -208,8 +208,8 @@ func (suite *LayoutAPITestSuite) importOutcome(document string) testutils.Import
 	return item
 }
 
-// sendWithToken sends a request with the suite's token and returns the status and the error code.
-func (suite *LayoutAPITestSuite) sendWithToken(method, target, body string) (int, string) {
+// sendWithToken sends a request with the suite's token and returns the status and the response body.
+func (suite *LayoutAPITestSuite) sendWithToken(method, target, body string) (int, []byte) {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
@@ -224,9 +224,14 @@ func (suite *LayoutAPITestSuite) sendWithToken(method, target, body string) (int
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	suite.Require().NoError(err)
+	return resp.StatusCode, bodyBytes
+}
+
+// errorCode decodes the error code from an API error response body.
+func (suite *LayoutAPITestSuite) errorCode(body []byte) string {
 	var errResp ErrorResponse
-	suite.Require().NoError(json.Unmarshal(bodyBytes, &errResp), "body: %s", bodyBytes)
-	return resp.StatusCode, errResp.Code
+	suite.Require().NoError(json.Unmarshal(body, &errResp), "body: %s", body)
+	return errResp.Code
 }
 
 // Create Layout - Success
@@ -287,11 +292,11 @@ func (suite *LayoutAPITestSuite) TestCreateLayout_ValidationErrors() {
 // TestCreateLayout_MalformedBody checks that the handler refuses a body that is not JSON before
 // authorization, so a token is answered as on any server.
 func (suite *LayoutAPITestSuite) TestCreateLayout_MalformedBody() {
-	status, code := suite.sendWithToken(http.MethodPost, testServerURL+layoutBasePath,
+	status, body := suite.sendWithToken(http.MethodPost, testServerURL+layoutBasePath,
 		`{"displayName": "Test", "handle": "test-handle", "layout": invalid json}`)
 
 	suite.Equal(http.StatusBadRequest, status)
-	suite.Equal("LAY-1001", code)
+	suite.Equal("LAY-1001", suite.errorCode(body))
 }
 
 // Get Layout - Success
@@ -483,37 +488,29 @@ func (suite *LayoutAPITestSuite) TestUpdateLayout_Success() {
 	suite.Equal(layout.ID, retrievedLayout.ID)
 }
 
-// TestWritesWithTokenAreForbidden checks that a data plane takes no layout write from a token, whatever
-// its scopes, and that a refused write changes nothing.
-func (suite *LayoutAPITestSuite) TestWritesWithTokenAreForbidden() {
-	before, err := suite.getLayout(sharedLayoutID)
-	suite.Require().NoError(err)
+// TestWritesWithSystemTokenSucceed checks that a token holding "system" creates, updates and deletes a
+// layout through the API.
+func (suite *LayoutAPITestSuite) TestWritesWithSystemTokenSucceed() {
+	status, body := suite.sendWithToken(http.MethodPost, testServerURL+layoutBasePath,
+		`{"handle": "token-layout", "displayName": "Token Layout", "layout": {}}`)
+	suite.Require().Equal(http.StatusCreated, status, "body: %s", body)
+	var created LayoutResponse
+	suite.Require().NoError(json.Unmarshal(body, &created))
+	suite.Require().NotEmpty(created.ID)
+	defer func() { _ = suite.deleteLayout(created.ID) }()
 
-	writes := []struct {
-		method string
-		target string
-		body   string
-	}{
-		{http.MethodPost, testServerURL + layoutBasePath,
-			`{"handle": "token-layout", "displayName": "Token Layout", "layout": {}}`},
-		{http.MethodPut, testServerURL + layoutBasePath + "/" + sharedLayoutID,
-			`{"handle": "shared-test-layout", "displayName": "Renamed", "layout": {}}`},
-		{http.MethodDelete, testServerURL + layoutBasePath + "/" + sharedLayoutID, ""},
-	}
-	for _, write := range writes {
-		status, code := suite.sendWithToken(write.method, write.target, write.body)
-		suite.Equal(http.StatusForbidden, status, "%s %s", write.method, write.target)
-		suite.Equal("SSE-4030", code)
-	}
+	layoutURL := testServerURL + layoutBasePath + "/" + created.ID
+	status, body = suite.sendWithToken(http.MethodPut, layoutURL,
+		`{"handle": "token-layout", "displayName": "Renamed", "layout": {}}`)
+	suite.Require().Equal(http.StatusOK, status, "body: %s", body)
+	updated, err := suite.getLayout(created.ID)
+	suite.Require().NoError(err)
+	suite.Equal("Renamed", updated.DisplayName)
 
-	after, err := suite.getLayout(sharedLayoutID)
-	suite.Require().NoError(err)
-	suite.Equal(before.DisplayName, after.DisplayName)
-	list, err := suite.listLayouts(100, 0)
-	suite.Require().NoError(err)
-	for _, item := range list.Layouts {
-		suite.NotEqual("token-layout", item.Handle)
-	}
+	status, body = suite.sendWithToken(http.MethodDelete, layoutURL, "")
+	suite.Require().Equal(http.StatusNoContent, status, "body: %s", body)
+	_, err = suite.getLayout(created.ID)
+	suite.Error(err, "the deleted layout was still there")
 }
 
 // Update Layout - Validation Errors
@@ -558,10 +555,10 @@ func (suite *LayoutAPITestSuite) TestUpdateLayout_ValidationErrors() {
 		})
 	}
 
-	status, code := suite.sendWithToken(http.MethodPut, testServerURL+layoutBasePath+"/"+layout.ID,
+	status, body := suite.sendWithToken(http.MethodPut, testServerURL+layoutBasePath+"/"+layout.ID,
 		`{"displayName": "Test", "handle": "test-layout-validation", "layout": invalid json}`)
 	suite.Equal(http.StatusBadRequest, status)
-	suite.Equal("LAY-1001", code)
+	suite.Equal("LAY-1001", suite.errorCode(body))
 }
 
 // Delete Layout - Success

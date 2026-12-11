@@ -29,17 +29,14 @@ import (
 //     file declared cannot be changed or removed through the API.
 //
 // The exporter is what a version is captured through, so a version holds exactly what this plane's
-// export writes: references on a control plane, template placeholders with their values elsewhere.
+// export writes, template placeholders with their values. Without one, a version is captured from the
+// default gateway's export of value references, and the default gateway is never deployed to.
 //
-// capture is bound here when given. Only a control plane gives one: its export refers to values the
-// default gateway has to hold, while a plane exporting template placeholders carries the values
-// itself and has nothing to put anywhere.
+// capture is bound here when given, for a plane whose export refers to values the default gateway has
+// to hold. None is given where versions are captured from the default gateway, which holds its own.
 // The exporters it was built from are what show a gateway's applied resources as their own reads do.
 //
 // projects, when given, are what a deploy can be scoped to. Only a control plane gives them.
-//
-// changes is bound here when given, so the configuration is captured as the current version after
-// each change. Only a control plane gives one: it is where the configuration is authored.
 //
 // settings is the server-config service the gateway section is read from, so auto apply can be turned
 // on and off at runtime; without it, gateway.auto_apply alone decides.
@@ -57,7 +54,7 @@ import (
 // is called on shutdown.
 func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.ExportServiceInterface,
 	capture *ValueCapture, exporters []declarativeresource.ResourceExporter,
-	changes *ChangeCapture, settings serverconfig.ServerConfigService,
+	settings serverconfig.ServerConfigService,
 	projects ProjectDirectory, bus eventbus.EventBusInterface,
 	outbound, gatewayOutbound syshttp.OutboundClientFactoryInterface) (ServiceInterface, StopperInterface, error) {
 	if bus == nil {
@@ -79,16 +76,23 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 		gatewayStore = newStore()
 	}
 
+	// Without an exporter, versions are captured from the default gateway, which is never deployed to.
+	defaultIsSource := exporter == nil
 	// One pipeline, so the one the API shows is the one auto apply and value capture deploy to.
-	deployPipeline := newPipeline()
+	deployPipeline := newPipeline(defaultIsSource)
 	service := newService(gatewayStore, deployPipeline, bus)
 	versionStore := newVersionStore()
-	versions := newVersionService(gatewayStore, versionStore, exporter, newGatewayClient(gatewayOutbound),
+	var reader configurationReader = exporter
+	if defaultIsSource {
+		reader = newDefaultGatewayReader(gatewayStore, newGatewayClient(gatewayOutbound))
+	}
+	versions := newVersionService(gatewayStore, versionStore, reader, newGatewayClient(gatewayOutbound),
 		declarativeresource.SecretFieldsOf(exporters), newActorNames(outbound), deployPipeline, bus)
 	if grace, on := unusedValueGrace(context.Background()); on {
 		versions.unusedValues = newUnusedValueSweeper(versionStore, versions, newGatewayClient(gatewayOutbound),
 			goroutineRunner{}, grace, unusedValueSweepInterval())
 	}
+	versions.defaultIsSource = defaultIsSource
 	versions.autoApply = newAutoApplySource(settings)
 	versions.syncSettings = settings
 	if projects != nil {
@@ -99,9 +103,6 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 	stores := newStoreService(gatewayStore, newGatewayClient(gatewayOutbound))
 	if capture != nil {
 		capture.bind(exporter, gatewayStore, stores, deployPipeline)
-	}
-	if changes != nil {
-		changes.bind(versions)
 	}
 	registerRoutes(mux, h)
 	versionRoutes := newVersionHandler(versions)

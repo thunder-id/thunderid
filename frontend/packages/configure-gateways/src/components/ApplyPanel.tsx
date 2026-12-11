@@ -16,9 +16,13 @@ import {
   DialogContent,
   DialogTitle,
   Drawer,
+  FormControl,
   FormControlLabel,
+  FormLabel,
   IconButton,
   MenuItem,
+  Radio,
+  RadioGroup,
   Select,
   Stack,
   Tooltip,
@@ -45,6 +49,7 @@ import type {ApplyResult, Change, MasterEntry, Refusal, StoredValue, ValueRefere
 import type {Gateway} from '../models/gateway';
 import {errorCodeOf, failureText, REMOVALS_NEED_CONFIRMATION} from '../utils/apiError';
 import {carriedWithProject, projectNeeds, sharedByDefault, sharedMissing} from '../utils/changeSummary';
+import {versionLabel} from '../utils/format';
 import {humanize} from '../utils/groupByResource';
 import {fromListText, toListText} from '../utils/listValue';
 import {fieldKey, missingFields, type MissingField, type RefusedFix} from '../utils/missingValues';
@@ -77,6 +82,10 @@ export interface ApplyPanelProps {
   sourceName?: string;
   /** In the drawer, what it says the deploy does, under its title. */
   subtitle?: ReactNode;
+  /** In the dialog, the versions to choose from instead of `version`; given with `onVersionChange`. */
+  versions?: Version[];
+  /** In the dialog, called with the version chosen instead, and the runtime chosen so far. */
+  onVersionChange?: (version: Version, gatewayId: string) => void;
 }
 
 /**
@@ -99,6 +108,8 @@ export default function ApplyPanel({
   targetName = undefined,
   sourceName = undefined,
   subtitle = undefined,
+  versions = undefined,
+  onVersionChange = undefined,
 }: ApplyPanelProps): JSX.Element {
   const nameOfChange = useChangeName();
   const {t} = useTranslation('deploy');
@@ -424,29 +435,88 @@ export default function ApplyPanel({
       </IconButton>
     </Stack>
   ) : (
-    <Stack direction="row" alignItems="center" spacing={2} sx={{flexWrap: 'wrap', rowGap: 1}}>
-      <Box sx={{display: 'flex', color: 'primary.main'}}>
-        <Rocket size={18} />
+    <Stack spacing={2}>
+      <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+        <Box sx={{display: 'flex', color: 'primary.main', pt: 0.5}}>
+          <Rocket size={18} />
+        </Box>
+        <Box sx={{flex: 1, minWidth: 0}}>
+          <Typography variant="h6" component="h2" fontWeight={500}>
+            {versions && onVersionChange
+              ? t('applyPanel.dialogTitle', 'Deploy a version')
+              : t('applyPanel.title', 'Deploy {{label}}', {label})}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {t(
+              'applyPanel.dialogSubtitle',
+              'Pick a version and the runtime to run it. Other runtimes are not touched.',
+            )}
+          </Typography>
+        </Box>
+        <IconButton aria-label={t('applyPanel.close', 'Close')} onClick={onClose} disabled={isWriting}>
+          <X size={18} />
+        </IconButton>
+      </Stack>
+      <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))'}, gap: 2}}>
+        {versions && onVersionChange && (
+          <FormControl size="small">
+            <FormLabel id="deploy-version-label" sx={{mb: 0.5, typography: 'body2'}}>
+              {t('applyPanel.version', 'Version')}
+            </FormLabel>
+            <Select
+              size="small"
+              value={version.version}
+              onChange={(event) => {
+                const next = versions.find((entry: Version) => entry.version === String(event.target.value));
+                if (next) onVersionChange(next, target);
+              }}
+              inputProps={{'aria-labelledby': 'deploy-version-label'}}
+              disabled={isWriting}
+              data-testid="deploy-version-select"
+            >
+              {versions.map((entry: Version, index: number) => (
+                <MenuItem key={entry.version} value={entry.version}>
+                  {index === 0
+                    ? t('applyPanel.versionLatest', '{{label}} · Latest', {
+                        label: versionLabel(entry.hash ?? entry.version, entry.number ?? versions.length - index),
+                      })
+                    : versionLabel(entry.hash ?? entry.version, entry.number ?? versions.length - index)}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
+        )}
+        <FormControl>
+          <FormLabel id="deploy-runtime-label" sx={{mb: 0.5, typography: 'body2'}}>
+            {t('applyPanel.gateway', 'Runtime')}
+          </FormLabel>
+          <RadioGroup
+            row
+            aria-labelledby="deploy-runtime-label"
+            value={target}
+            onChange={(event) => chooseTarget(event.target.value)}
+            sx={{gap: 1}}
+          >
+            {gateways.map((entry: Gateway) => (
+              <FormControlLabel
+                key={entry.id}
+                value={entry.id}
+                disabled={isWriting}
+                control={<Radio size="small" />}
+                label={entry.name}
+                sx={{
+                  m: 0,
+                  pr: 1.5,
+                  border: 1,
+                  borderRadius: 1,
+                  borderColor: entry.id === target ? 'primary.main' : 'divider',
+                  bgcolor: entry.id === target ? 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.08)' : undefined,
+                }}
+              />
+            ))}
+          </RadioGroup>
+        </FormControl>
       </Box>
-      <Typography variant="subtitle1" fontWeight={600}>
-        {t('applyPanel.title', 'Deploy {{label}}', {label})}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('applyPanel.to', 'to')}
-      </Typography>
-      <Select
-        size="small"
-        value={target}
-        onChange={(event) => chooseTarget(String(event.target.value))}
-        inputProps={{'aria-label': t('applyPanel.gateway', 'Gateway')}}
-        sx={{minWidth: 160}}
-      >
-        {gateways.map((entry: Gateway) => (
-          <MenuItem key={entry.id} value={entry.id}>
-            {entry.name}
-          </MenuItem>
-        ))}
-      </Select>
     </Stack>
   );
   // Shared resources the target lacks that the deploy leaves out, which its pages may need.
@@ -488,9 +558,9 @@ export default function ApplyPanel({
           names: leftOut.slice(0, 3).map(nameOfChange).join(', '),
           target: envName,
           defaultValue_one:
-            "{{count}} shared resource this gateway doesn't have yet is left out: {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until it is deployed.",
+            "{{count}} shared resource this runtime doesn't have yet is left out: {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until it is deployed.",
           defaultValue_other:
-            "{{count}} shared resources this gateway doesn't have yet are left out, such as {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until they are deployed.",
+            "{{count}} shared resources this runtime doesn't have yet are left out, such as {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until they are deployed.",
         })}
       </Alert>
     ) : null;
@@ -585,9 +655,32 @@ export default function ApplyPanel({
         <Alert severity="info">
           {t(
             'applyPanel.valuesNeedAccess',
-            "Your account may not set this gateway's variables and secrets, so this deploy waits for an admin who can.",
+            "Your account may not set this runtime's variables and secrets, so this deploy waits for an admin who can.",
           )}
         </Alert>
+      )}
+      {check.isSuccess && !drawer && (
+        <Box
+          sx={{display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1}}
+          data-testid="deploy-change-summary"
+        >
+          {(
+            [
+              ['added', t('applyPanel.summaryAdded', 'Added')],
+              ['updated', t('applyPanel.summaryChanged', 'Changed')],
+              ['deleted', t('applyPanel.summaryRemoved', 'Removed')],
+            ] as const
+          ).map(([kind, name]) => (
+            <Box key={kind} sx={{px: 1.5, py: 1, borderRadius: 1, bgcolor: 'action.hover'}}>
+              <Typography variant="h6" component="p" data-testid={`deploy-change-summary-${kind}`}>
+                {shown.filter((change: Change) => change.change === kind).length}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {name}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
       )}
       {check.isSuccess &&
         (drawer || scoped ? (

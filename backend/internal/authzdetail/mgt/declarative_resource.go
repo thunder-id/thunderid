@@ -168,7 +168,8 @@ func (e *typeExporter) GetResourceRules() *declarativeresource.ResourceRules {
 }
 
 // GetResourceRulesForResource externalizes each processor credential of a type to a template variable.
-func (e *typeExporter) GetResourceRulesForResource(resource interface{}) *declarativeresource.ResourceRules {
+func (e *typeExporter) GetResourceRulesForResource(ctx context.Context,
+	resource interface{}) *declarativeresource.ResourceRules {
 	t, ok := resource.(*typeDeclarativeResource)
 	if !ok || t.Processor == nil {
 		return nil

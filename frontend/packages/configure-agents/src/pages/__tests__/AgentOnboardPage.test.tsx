@@ -35,6 +35,7 @@ const h = vi.hoisted(() => ({
   showToast: vi.fn<(message: string, severity?: string) => void>(),
   resolve: vi.fn<(http: unknown, serverUrl: string) => Promise<AgentOnboardingFlowResolution>>(),
   signedInUser: {current: null as {id?: string} | null},
+  projectId: {current: undefined as string | undefined},
   handleInputChange: vi.fn<(ref: string, value: string) => void>(),
   fetchUsers: vi.fn<(request: SelectPageRequest) => Promise<SelectPage>>(),
   fetchAuthFlows: vi.fn<(request: SelectPageRequest) => Promise<SelectPage>>(),
@@ -113,6 +114,7 @@ vi.mock('@thunderid/configure-organization-units', async (importOriginal) => ({
 
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
+  useProjectScope: () => ({projectId: h.projectId.current}),
   useToast: () => ({showToast: h.showToast}),
 }));
 
@@ -220,6 +222,7 @@ describe('AgentOnboardPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     h.flowProps.current = null;
+    h.projectId.current = undefined;
     h.step.components = [];
     h.step.additionalData = {};
     h.step.values = {};
@@ -303,6 +306,33 @@ describe('AgentOnboardPage', () => {
       expect(request.method).toBe('POST');
       expect(request.url).toContain('/flow/execute');
       expect(request.data).toMatchObject({flowId: 'flow-1', verbose: true});
+    });
+
+    it('should name the project being worked in when the flow starts', async () => {
+      h.projectId.current = 'project-1';
+      render(<AgentOnboardPage />);
+
+      await waitFor(() => expect(h.flowProps.current).not.toBeNull());
+      await act(async () => {
+        await h.flowProps.current?.onInitialize({});
+      });
+
+      const [request] = h.http.request.mock.calls[0] as [{data: unknown}];
+
+      expect(request.data).toMatchObject({flowId: 'flow-1', projectId: 'project-1'});
+    });
+
+    it('should name no project outside one', async () => {
+      render(<AgentOnboardPage />);
+
+      await waitFor(() => expect(h.flowProps.current).not.toBeNull());
+      await act(async () => {
+        await h.flowProps.current?.onInitialize({});
+      });
+
+      const [request] = h.http.request.mock.calls[0] as [{data: Record<string, unknown>}];
+
+      expect(request.data).not.toHaveProperty('projectId');
     });
   });
 

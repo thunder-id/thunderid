@@ -61,7 +61,7 @@ export default function GatewayAdministration({
   return (
     <Box
       component="section"
-      aria-label={t('gateway.manageRegion', 'Manage this gateway')}
+      aria-label={t('gateway.manageRegion', 'Manage this runtime')}
       data-testid="gateway-administration"
       sx={{
         display: 'grid',
@@ -105,7 +105,7 @@ export default function GatewayAdministration({
         <Typography variant="body2" color="text.secondary">
           {t(
             'gateway.adminPortalLead',
-            'Manage the resources that live in this gateway, such as its users, groups, agents and roles.',
+            'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
           )}
         </Typography>
         <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap', rowGap: 0.75}}>
