@@ -32,6 +32,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
@@ -45,6 +46,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/identitygovernancemock"
 	"github.com/thunder-id/thunderid/tests/mocks/inboundclientmock"
 	"github.com/thunder-id/thunderid/tests/mocks/jose/jwtmock"
+	"github.com/thunder-id/thunderid/tests/mocks/managedresourcemock"
 	"github.com/thunder-id/thunderid/tests/mocks/observability/observabilitymock"
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
 	"github.com/thunder-id/thunderid/tests/mocks/rolemock"
@@ -865,6 +867,39 @@ func (suite *AgentServiceTestSuite) TestGetAgent_Success_NoInbound() {
 	assert.Equal(suite.T(), localOwner("alice"), resp.Owner)
 	assert.Equal(suite.T(), providers.AgentKindPersonalAssistant, resp.Kind)
 	assert.Nil(suite.T(), resp.InboundAuthConfig)
+}
+
+func (suite *AgentServiceTestSuite) TestGetAgent_DeployedByControlPlaneIsReadOnly() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	store := managedresourcemock.NewStoreInterfaceMock(suite.T())
+	svc.managed = store
+
+	clearMockCalls(mockEntity, "GetEntity")
+	mockEntity.On("GetEntity", mock.Anything, testAgentID).
+		Return(buildAgentEntityFixture(testAgentName, "desc", "alice", ""), nil)
+	store.EXPECT().IsManaged(mock.Anything, testAgentID, managedresource.TypeAgent).Return(true, nil).Once()
+
+	resp, svcErr := svc.GetAgent(context.Background(), testAgentID, false)
+	suite.Require().Nil(svcErr)
+	suite.Require().NotNil(resp)
+	assert.True(suite.T(), resp.IsReadOnly)
+}
+
+func (suite *AgentServiceTestSuite) TestGetAgent_DeploymentLookupErrorServedWithoutReadOnly() {
+	svc, mockEntity, _, _, _ := suite.setupService()
+	store := managedresourcemock.NewStoreInterfaceMock(suite.T())
+	svc.managed = store
+
+	clearMockCalls(mockEntity, "GetEntity")
+	mockEntity.On("GetEntity", mock.Anything, testAgentID).
+		Return(buildAgentEntityFixture(testAgentName, "desc", "alice", ""), nil)
+	store.EXPECT().IsManaged(mock.Anything, testAgentID, managedresource.TypeAgent).
+		Return(false, errors.New("lookup failed")).Once()
+
+	resp, svcErr := svc.GetAgent(context.Background(), testAgentID, false)
+	suite.Require().Nil(svcErr)
+	suite.Require().NotNil(resp)
+	assert.False(suite.T(), resp.IsReadOnly)
 }
 
 func (suite *AgentServiceTestSuite) TestGetAgent_Success_WithOAuth() {

@@ -3045,8 +3045,8 @@ components:
           readOnly: true
           description: |
             Indicates whether the agent is immutable. When `true`, update and delete operations are
-            rejected. Set by the system for declaratively provisioned agents, and for agents read in an
-            organization unit they are shared into.
+            rejected. Set by the system for declaratively provisioned agents, for agents read in an
+            organization unit they are shared into, and for agents a control plane deployed.
           example: false
         isOwnedByOU:
           type: boolean
