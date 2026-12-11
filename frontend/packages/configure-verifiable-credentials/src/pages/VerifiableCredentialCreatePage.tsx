@@ -258,7 +258,7 @@ export default function VerifiableCredentialCreatePage({
     );
   };
 
-  const pageTitle = t('create.title', 'New credential template');
+  const pageTitle = t('create.title', 'New issuance profile');
 
   if (createInProjectsOnly && !isInProject) {
     return <Navigate to={routes.verifiableCredentials.list()} replace />;
@@ -279,10 +279,10 @@ export default function VerifiableCredentialCreatePage({
         <DocumentTitle title={pageTitle} />
         <OrganizationUnitPickerScreen
           icon={<Home size={26} />}
-          title={t('create.organizationUnit.title', 'Where should this verifiable credential belong?')}
+          title={t('create.organizationUnit.title', 'Where should this issuance profile belong?')}
           subtitle={t(
             'create.organizationUnit.subtitle',
-            "Choose the organization unit that will own this verifiable credential. You can't change this once created.",
+            "Choose the organization unit that will own this issuance profile. You can't change this once created.",
           )}
           value={effectiveOuId}
           projectId={projectId}
@@ -341,7 +341,7 @@ export default function VerifiableCredentialCreatePage({
 
       {createVC.error && (
         <Alert severity="error" sx={{mb: 3}}>
-          {getErrorMessage(createVC.error, t, 'create.error', 'Failed to create credential template')}
+          {getErrorMessage(createVC.error, t, 'create.error', 'Failed to create issuance profile')}
         </Alert>
       )}
 

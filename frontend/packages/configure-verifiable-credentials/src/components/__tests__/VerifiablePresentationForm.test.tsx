@@ -124,7 +124,7 @@ describe('VerifiablePresentationForm issuer trust', () => {
     const user = userEvent.setup();
     renderForm({initial: {...definition, trustedAuthorities: undefined}});
     // The reason Save stays disabled shows on every tab, not only under Issuer trust.
-    const notice = /Without one, this presentation definition rejects every presentation/;
+    const notice = /Without one, this verification profile rejects every presentation/;
     expect(screen.getByText(notice)).toBeInTheDocument();
     await user.click(screen.getByRole('tab', {name: 'Settings'}));
     await user.type(screen.getByRole('textbox', {name: /Credential type/}), ':v2');
@@ -202,7 +202,7 @@ describe('VerifiablePresentationForm issuer trust', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(
-      within(dialog).getByText('A certificate with this name already exists in this presentation definition.'),
+      within(dialog).getByText('A certificate with this name already exists in this verification profile.'),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
@@ -268,7 +268,8 @@ describe('VerifiablePresentationForm sign-in', () => {
     await user.click(screen.getByRole('tab', {name: 'Claims'}));
   }
 
-  const signInSwitch = (): HTMLElement => screen.getByRole('switch', {name: 'Allow sign-in using this definition'});
+  const signInSwitch = (): HTMLElement =>
+    screen.getByRole('switch', {name: 'Allow sign-in using this verification profile'});
   const subjectSelect = (): HTMLElement => screen.getByRole('combobox', {name: /Subject claim/});
 
   it('starts off without a subject claim and keeps the subject claim out of the request', async () => {
@@ -346,7 +347,7 @@ describe('VerifiablePresentationForm sign-in', () => {
     await user.click(signInSwitch());
 
     expect(screen.queryByRole('combobox', {name: /Subject claim/})).not.toBeInTheDocument();
-    expect(screen.getByText('Sign-in flows using this definition will stop working.')).toBeInTheDocument();
+    expect(screen.getByText('Sign-in flows using this verification profile will stop working.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', {name: 'Save'}));
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({subjectClaim: undefined}));
   });

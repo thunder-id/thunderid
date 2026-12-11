@@ -131,7 +131,7 @@ export default function StageCard({
           onClick={onOpen}
           data-testid="stage-open"
         >
-          {t('stage.open', 'Open gateway')}
+          {t('stage.open', 'Open runtime')}
         </Button>
       )}
       {canConfigure && (

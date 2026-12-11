@@ -291,14 +291,14 @@ export default function VerifiablePresentationForm({
         <Alert severity="warning">
           {t(
             'form.issuerTrust.certificates.missing',
-            'Add a trusted issuer certificate under Issuer trust. Without one, this presentation definition rejects every presentation and changes cannot be saved.',
+            'Add a trusted issuer certificate under Issuer trust. Without one, this verification profile rejects every presentation and changes cannot be saved.',
           )}
         </Alert>
       )}
       <Tabs
         value={tab}
         onChange={(_e: SyntheticEvent, v: number): void => setTab(v)}
-        aria-label="presentation definition"
+        aria-label={t('form.tabsLabel', 'Verification profile')}
       >
         <Tab label={t('form.tabs.general')} />
         <Tab label={t('form.tabs.protocolSettings')} />
@@ -520,7 +520,7 @@ export default function VerifiablePresentationForm({
               <Typography variant="body2" color="text.secondary">
                 {t(
                   'form.issuerTrust.certificates.hint',
-                  'Certificates of the issuers, or of the CAs that sign them, that this presentation definition trusts.',
+                  'Certificates of the issuers, or of the CAs that sign them, that this verification profile trusts.',
                 )}
               </Typography>
             </Box>

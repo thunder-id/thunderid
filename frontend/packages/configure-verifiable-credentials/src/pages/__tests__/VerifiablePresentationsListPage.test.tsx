@@ -18,14 +18,14 @@ const viewOnly = {
 };
 
 describe('VerifiablePresentationsListPage', () => {
-  it('hides the Add definition button when the admin may not create definitions', () => {
+  it('hides the Add verification profile button when the admin may not create definitions', () => {
     render(
       <CapabilitiesProvider capabilities={viewOnly}>
         <VerifiablePresentationsListPage />
       </CapabilitiesProvider>,
     );
 
-    expect(screen.queryByRole('button', {name: 'Add definition'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add verification profile'})).not.toBeInTheDocument();
   });
 
   it('hides the wallet QR action in the list by default', () => {

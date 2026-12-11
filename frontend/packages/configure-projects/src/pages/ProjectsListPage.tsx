@@ -79,7 +79,9 @@ export default function ProjectsListPage(): ReactNode {
       <DocumentTitle title={title} />
       <PageTitle>
         <PageTitle.Header>{title}</PageTitle.Header>
-        <PageTitle.SubHeader>{t('projects:listing.subtitle', 'Choose a project to work in.')}</PageTitle.SubHeader>
+        <PageTitle.SubHeader>
+          {t('projects:listing.subtitle', 'Manage your projects and choose one to work in')}
+        </PageTitle.SubHeader>
         <PageTitle.Actions>
           {can('project', 'create') && (
             <Button

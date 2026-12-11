@@ -64,7 +64,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
     updateVP.mutate({id: vpId, data: formData});
   };
 
-  const resourceTypeTitle = t('verifiable-presentations:listing.title', 'Presentation definitions');
+  const resourceTypeTitle = t('verifiable-presentations:listing.title', 'Verification profiles');
 
   // Another project's definition is not shown in the selected one: a deep link, a stale tab or a switch of
   // project goes to the selected project's definitions instead.
@@ -100,7 +100,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('verifiable-presentations:edit.loadError', 'Failed to load presentation definition')}
+          title={t('verifiable-presentations:edit.loadError', 'Failed to load verification profile')}
           onRetry={() => void refetch()}
           action={backButton}
         />
@@ -263,7 +263,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
         readOnly={!can('vc', 'update')}
         error={
           updateVP.error
-            ? getErrorMessage(updateVP.error, tForErrors, 'update.error', 'Failed to update presentation definition')
+            ? getErrorMessage(updateVP.error, tForErrors, 'update.error', 'Failed to update verification profile')
             : undefined
         }
         onErrorClear={() => {

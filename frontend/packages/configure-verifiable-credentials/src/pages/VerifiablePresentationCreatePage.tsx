@@ -299,7 +299,7 @@ export default function VerifiablePresentationCreatePage({
     );
   };
 
-  const pageTitle = t('create.title', 'New presentation definition');
+  const pageTitle = t('create.title', 'New verification profile');
 
   if (createInProjectsOnly && !isInProject) {
     return <Navigate to={routes.verifiablePresentations.list()} replace />;
@@ -320,10 +320,10 @@ export default function VerifiablePresentationCreatePage({
         <DocumentTitle title={pageTitle} />
         <OrganizationUnitPickerScreen
           icon={<Home size={26} />}
-          title={t('create.organizationUnit.title', 'Where should this verifiable presentation belong?')}
+          title={t('create.organizationUnit.title', 'Where should this verification profile belong?')}
           subtitle={t(
             'create.organizationUnit.subtitle',
-            "Choose the organization unit that will own this verifiable presentation. You can't change this once created.",
+            "Choose the organization unit that will own this verification profile. You can't change this once created.",
           )}
           value={effectiveOuId}
           projectId={projectId}
@@ -383,7 +383,7 @@ export default function VerifiablePresentationCreatePage({
           <Typography variant="h4" sx={{mb: 1}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
               ? t('create.trustedIssuers.title', 'Which issuers do you trust?')
-              : t('create.title', 'New presentation definition')}
+              : t('create.title', 'New verification profile')}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
@@ -398,7 +398,7 @@ export default function VerifiablePresentationCreatePage({
 
       {createVP.error && (
         <Alert severity="error" sx={{mb: 3}}>
-          {getErrorMessage(createVP.error, t, 'create.error', 'Failed to create presentation definition')}
+          {getErrorMessage(createVP.error, t, 'create.error', 'Failed to create verification profile')}
         </Alert>
       )}
 

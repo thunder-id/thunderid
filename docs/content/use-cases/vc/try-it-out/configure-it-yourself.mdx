@@ -58,7 +58,7 @@ The Sky Pass claims come from the credential subject's profile. The tryout needs
 
 ## Set Up the Sky Pass Credential
 
-The credential configuration defines what <ProductName /> issues over OpenID4VCI. In the Console, navigate to **Verifiable credentials** → **Templates** and create a new template:
+The issuance profile (a credential configuration in OpenID4VCI terms) defines what <ProductName /> issues over OpenID4VCI. In the Console, navigate to **Verifiable credentials** → **Issuance** and create a new issuance profile:
 
 - **Name:** Wayfinder Sky Pass
 - **Handle (identifier / scope):** `wayfinder-skypass`, the create wizard auto-derives the handle from the name (as `wayfinder-sky-pass`); change it to `wayfinder-skypass` so it matches the sample's frontend and kiosk.
@@ -69,7 +69,7 @@ The credential configuration's identifier doubles as the OAuth scope the wallet 
 
 ## Set Up the Lounge Presentation
 
-The presentation definition is what the Skyline Lounge asks the wallet to disclose. In the Console, navigate to **Verifiable credentials** → **Presentations** and create a new definition:
+The verification profile (a presentation definition in the management API) is what the Skyline Lounge asks the wallet to disclose. In the Console, navigate to **Verifiable credentials** → **Verification** and create a new verification profile:
 
 - **Name:** Skyline Lounge Access
 - **Handle (identifier):** `wayfinder-skypass`, as with the credential, override the auto-derived handle so it stays `wayfinder-skypass` (the kiosk requests this definition by that id).

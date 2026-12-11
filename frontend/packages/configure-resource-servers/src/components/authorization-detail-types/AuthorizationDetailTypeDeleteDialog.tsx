@@ -58,7 +58,7 @@ export default function AuthorizationDetailTypeDeleteDialog({
 
   return (
     <Dialog open={detailType !== null} onClose={handleClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{t('authorizationDetailTypes:delete.title', 'Delete intent')}</DialogTitle>
+      <DialogTitle>{t('authorizationDetailTypes:delete.title', 'Delete authorization intent')}</DialogTitle>
       <DialogContent>
         <Alert severity="warning" sx={{mb: 2}}>
           {t(

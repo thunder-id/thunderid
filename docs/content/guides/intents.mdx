@@ -8,11 +8,11 @@ description: Register the RFC 9396 authorization details types clients request, 
 
 # Manage Intents
 
-An intent describes one kind of fine-grained permission that a client asks a user or a processor to approve, such as a single payment to a named payee. In RFC 9396 terms, an intent is an authorization details type. A client sends its type identifier as the `type` of an entry in the `authorization_details` parameter. <ProductName /> checks every entry against the intent before the entry reaches consent or a token. The Console lists intents under **Intents**, and the management API calls them authorization detail types at `/authorization-detail-types`.
+An intent describes one kind of fine-grained permission that a client asks a user or a processor to approve, such as a single payment to a named payee. In RFC 9396 terms, an intent is an authorization details type. A client sends its type identifier as the `type` of an entry in the `authorization_details` parameter. <ProductName /> checks every entry against the intent before the entry reaches consent or a token. The Console lists intents under **Authorization intents**, and the management API calls them authorization detail types at `/authorization-detail-types`.
 
 To request intents from a client, see [Rich Authorization Requests](./protocols/oauth-oidc/rich-authorization-requests.mdx).
 
-Intents apply to the whole deployment, so where you write them depends on the plane. On a control plane, an access token with the intent permissions creates, changes, and deletes them through the Console or the API, as described below. On a data plane, which includes the all-in-one server, no access token writes an intent, whatever its permissions: a write fails with `403` (`SSE-4030` for a token that carries the root `system` permission), the Console hides **Add intent** and the **Advanced** tab, and the MCP server offers only the tools that read intents. Add or change intents there through an import with the management API key, or as declarative files. See [Resources Imported Only With the Management API Key](./declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key) and [Declarative Intents](#declarative-intents).
+Intents apply to the whole deployment, so where you write them depends on the plane. On a control plane, an access token with the intent permissions creates, changes, and deletes them through the Console or the API, as described below. On a data plane, which includes the all-in-one server, no access token writes an intent, whatever its permissions: a write fails with `403` (`SSE-4030` for a token that carries the root `system` permission), the Console hides **Add authorization intent** and the **Advanced** tab, and the MCP server offers only the tools that read intents. Add or change intents there through an import with the management API key, or as declarative files. See [Resources Imported Only With the Management API Key](./declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key) and [Declarative Intents](#declarative-intents).
 
 ## Prerequisites
 
@@ -36,18 +36,18 @@ Intents are not bound to a resource server. A client can request any registered 
 ## Create an Intent in the Console
 
 <!-- docs-review-style: step-count-confirmed steps=8 -->
-1. In the <ProductName /> Console, navigate to **Intents**. Click **Add intent**.
+1. In the <ProductName /> Console, navigate to **Authorization intents**. Click **Add authorization intent**.
 2. Enter a **Name** and a **Type identifier**, such as `payment_initiation`. Optionally, enter a **Description**.
 3. Leave **Ask every time** on for one-off approvals, such as a single payment. Turn it off to let an earlier approval stand in. See [Reuse Earlier Approvals](#reuse-earlier-approvals). Click **Continue**.
 4. On the **Schema** step, add the fields a request carries. Under **Add a field**, select **Text**, **Number**, **Date**, **Date and time**, **Boolean**, **List**, **Object**, or **Money**.
 5. Select a field on the **Preview** card to open its settings. Set the **Field name**, the **Display name** the user sees, and whether the field is **Required**. Under **Limits** and **Who sets and changes it**, set its limits and its [field policy](#field-policies).
 6. Select the card heading and write the **Summary**. See [Consent Summary](#consent-summary). Click **Continue**.
 7. On the **External processor** step, turn on **Use an external processor** if your system approves each request. Enter the **Endpoint URL**, then select an **Authentication method**. See [Attach a Processor](#attach-a-processor).
-8. Click **Create intent**.
+8. Click **Create authorization intent**.
 
 The intent opens on its settings page, with the **General**, **Schema**, **External processor**, and **Advanced** tabs. To edit the schema as JSON instead of in the composer, select **JSON** above the preview card. After a change, click **Save**. When the change creates a new version, the page shows **Saving creates a new version of this intent. Earlier approvals no longer apply.** before you save.
 
-To delete an intent, open the **Advanced** tab. Click **Delete intent**, then confirm with **Delete**.
+To delete an intent, open the **Advanced** tab. Click **Delete authorization intent**, then confirm with **Delete**.
 
 ## Create an Intent with the API
 

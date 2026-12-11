@@ -63,7 +63,7 @@ describe('useDeleteAuthorizationDetailType', () => {
     expect(invalidateQueries).toHaveBeenCalledWith({
       queryKey: [AuthorizationDetailTypeQueryKeys.AUTHORIZATION_DETAIL_TYPES],
     });
-    expect(mockShowToast).toHaveBeenCalledWith('Intent deleted successfully.', 'success');
+    expect(mockShowToast).toHaveBeenCalledWith('Authorization intent deleted successfully.', 'success');
   });
 
   it('refreshes the list on failure, keeping the type and leaving the message to the caller', async () => {

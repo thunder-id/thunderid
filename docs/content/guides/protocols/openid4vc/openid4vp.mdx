@@ -17,7 +17,7 @@ Presentation definitions are managed resources you create through the <ProductNa
 
 The protocol uses a polling model: a **back-channel** between <ProductName /> and the relying party, and an **out-of-band channel** to the wallet via QR code or deep link.
 
-1. An operator creates a **presentation definition** in the <ProductName /> Console, specifying which credential type (`vct`) to request and which claims are mandatory or optional.
+1. An operator creates a **verification profile** in the <ProductName /> Console, specifying which credential type (`vct`) to request and which claims are mandatory or optional.
 2. The relying party calls `POST /openid4vp/initiate` with the definition `handle` and receives a `txn_id`, `wallet_url`, and `status_url`.
 3. The relying party displays `wallet_url` as a QR code or deep link.
 4. The user scans. The wallet fetches the signed authorization request from `GET /openid4vp/request`.
@@ -49,9 +49,9 @@ The protocol uses a polling model: a **back-channel** between <ProductName /> an
 
 ## Presentation Definitions
 
-A **presentation definition** specifies the credential type to request and which claims the wallet must or may disclose. Its `handle` is the `definition_id` used when initiating a verification.
+A **verification profile**, called a presentation definition in the management API, specifies the credential type to request and which claims the wallet must or may disclose. <ProductName /> derives a DCQL query from it, sent in the `dcql_query` request parameter, that asks for every claim the profile lists. The query does not say which claims are mandatory: <ProductName /> checks those itself when the wallet responds. Its `handle` is the `definition_id` used when initiating a verification.
 
-Manage definitions in **Verifiable Credentials → Presentations** in the <ProductName /> Console, or declare them in YAML for file-based deployments (`resource_type: presentation_definition`). On the control plane, open the project first, where **Verifiable Credentials** is under **Build**.
+Manage definitions in **Verifiable credentials → Verification** in the <ProductName /> Console, or declare them in YAML for file-based deployments (`resource_type: presentation_definition`). On the control plane, open the project first, where **Verifiable credentials** is under **Identities**.
 
 | Field | Description |
 |---|---|
@@ -59,7 +59,7 @@ Manage definitions in **Verifiable Credentials → Presentations** in the <Produ
 | **Credential type (VCT)** | The `vct` URI the wallet must present to satisfy this request. Required. |
 | **Claims** | Each entry has a dotted claim path, a requirement (**Mandatory** or **Optional**), and an optional allowed-values list. Mandatory claims must be disclosed; optional claims may be withheld. When allowed values are set, the disclosed value must match one, enforced at verification. Undisclosed optional claims pass silently regardless of allowed values. |
 | **Trusted issuer certificates** | PEM-encoded X.509 certificates of the issuers, or of the CAs that sign them, that this definition trusts. The SD-JWT VC issuer certificate chain must verify against one of them. Each has a name that is unique within the definition. Required: add at least one and up to 10. A definition stored before they were required, with none, refuses every request with `EUDI-1008` until you add one. To trust the same issuer in another definition, add its certificate to that definition as well. |
-| **Subject claim** | A mandatory claim (dotted path) that identifies the holder at sign-in, such as a national identifier. OpenID4VP §14.4 requires a claim used for sign-in to stay stable for the holder and never be reassigned by the issuer to another holder. <ProductName /> cannot check this, so pick a claim your issuer guarantees it for. The claim must hold a string value and its name must not contain a colon (`:`), since the link subject joins the claim name and value with one. Optional. Without it, the definition only verifies presentations, and a sign-in flow that uses it fails with `EUDI-1007` (`FET-1143` in the flow). The value also becomes the `sub` of the result token. You can change the subject claim later, but links record the claim name, so returning holders then sign in as new users, even when a holder's value for the new claim equals a value recorded under the old one. In the Console, turn on **Allow sign-in using this definition** under **Claims**, then pick one of the mandatory claims. Through the API or a declarative resource, set `subjectClaim`. |
+| **Subject claim** | A mandatory claim (dotted path) that identifies the holder at sign-in, such as a national identifier. OpenID4VP §14.4 requires a claim used for sign-in to stay stable for the holder and never be reassigned by the issuer to another holder. <ProductName /> cannot check this, so pick a claim your issuer guarantees it for. The claim must hold a string value and its name must not contain a colon (`:`), since the link subject joins the claim name and value with one. Optional. Without it, the definition only verifies presentations, and a sign-in flow that uses it fails with `EUDI-1007` (`FET-1143` in the flow). The value also becomes the `sub` of the result token. You can change the subject claim later, but links record the claim name, so returning holders then sign in as new users, even when a holder's value for the new claim equals a value recorded under the old one. In the Console, turn on **Allow sign-in using this verification profile** under **Claims**, then pick one of the mandatory claims. Through the API or a declarative resource, set `subjectClaim`. |
 
 ### Trusted Issuer Certificates
 
