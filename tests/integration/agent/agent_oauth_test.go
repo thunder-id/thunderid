@@ -1478,6 +1478,7 @@ func (s *AgentTokenExchangeTestSuite) TestAgentTE_ExtendsSubjectDelegationChain(
 		s.assertionToken, "urn:ietf:params:oauth:token-type:jwt")
 	firstAct := s.actClaim(firstToken)
 	s.Equal(s.agentID, firstAct["sub"])
+	s.Equal("agent", firstAct["sub_type"], "act.sub_type must name the actor as an agent")
 	s.NotContains(firstAct, "act")
 
 	nextToken := s.exchangeAs(agentTENextClientID, agentTENextClientSecret,
@@ -1488,9 +1489,11 @@ func (s *AgentTokenExchangeTestSuite) TestAgentTE_ExtendsSubjectDelegationChain(
 
 	act := s.actClaim(nextToken)
 	s.Equal(s.nextAgentID, act["sub"], "act.sub must identify the agent that made this exchange")
+	s.Equal("agent", act["sub_type"], "act.sub_type must name the acting agent as an agent")
 	priorAct, ok := act["act"].(map[string]interface{})
 	s.Require().True(ok, "act must keep the subject token's actor as a nested act")
 	s.Equal(s.agentID, priorAct["sub"], "act.act.sub must identify the earlier agent")
+	s.Equal("agent", priorAct["sub_type"], "act.act.sub_type must name the earlier agent as an agent")
 	s.NotContains(priorAct, "act")
 }
 

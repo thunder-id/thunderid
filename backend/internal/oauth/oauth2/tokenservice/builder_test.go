@@ -4407,3 +4407,125 @@ func (suite *TokenBuilderTestSuite) TestBuildAccessToken_ActClaimCarriesActorSub
 		})
 	}
 }
+
+// The actor's sub_type rides in the act claim, with the same values and source as the top-level claim,
+// so a resource server can tell an acting agent from an acting application without a lookup. It is
+// left out for an actor this server cannot classify.
+func (suite *TokenBuilderTestSuite) TestBuildAccessToken_ActClaimCarriesActorSubType() {
+	appClient := &providers.OAuthClient{
+		ID: "app-1", ClientID: "app-1", EntityCategory: providers.EntityCategoryApp,
+	}
+	tests := []struct {
+		name     string
+		actor    *SubjectTokenClaims
+		oauthApp *providers.OAuthClient
+		lookup   *providers.Entity // entity the actor provider returns for "actor-entity"; nil for no lookup
+		want     string            // expected act.sub_type; "" when the claim must be absent
+	}{
+		{
+			name:     "agent client acting as the actor",
+			actor:    &SubjectTokenClaims{Sub: lifespanAgentClientID},
+			oauthApp: agentClientApp(),
+			want:     constants.SubTypeAgent,
+		},
+		{
+			name:     "application client acting as the actor",
+			actor:    &SubjectTokenClaims{Sub: "app-1"},
+			oauthApp: appClient,
+			want:     constants.SubTypeApp,
+		},
+		{
+			name:     "actor token agent resolved to a local entity",
+			actor:    &SubjectTokenClaims{Sub: "actor@example.com", EntityID: "actor-entity"},
+			oauthApp: appClient,
+			lookup:   &providers.Entity{ID: "actor-entity", Category: providers.EntityCategoryAgent},
+			want:     constants.SubTypeAgent,
+		},
+		{
+			name:     "actor token user is not a client identity class",
+			actor:    &SubjectTokenClaims{Sub: "actor@example.com", EntityID: "actor-entity"},
+			oauthApp: appClient,
+			lookup:   &providers.Entity{ID: "actor-entity", Category: providers.EntityCategoryUser},
+		},
+		{
+			name:     "external actor whose sub equals the client ID",
+			actor:    &SubjectTokenClaims{Sub: lifespanAgentClientID, Iss: "https://external.example.com"},
+			oauthApp: agentClientApp(),
+		},
+		{
+			name: "actor issued here for an external identity provider's subject equal to the client ID",
+			actor: &SubjectTokenClaims{
+				Sub: lifespanAgentClientID, Iss: lifespanIssuer, SourceIDP: "https://idp.example.com",
+			},
+			oauthApp: agentClientApp(),
+		},
+		{
+			name:     "actor with no local identity",
+			actor:    &SubjectTokenClaims{Sub: "external-actor"},
+			oauthApp: appClient,
+		},
+	}
+	for _, tc := range tests {
+		suite.Run(tc.name, func() {
+			tb, jwtService := newLifespanBuilder(suite.T(), nil)
+			actors := actorprovidermock.NewActorProviderMock(suite.T())
+			if tc.lookup != nil {
+				actors.On("GetActor", mock.Anything, "actor-entity").
+					Return(tc.lookup, (*tidcommon.ServiceError)(nil))
+			}
+			// The builder also resolves the subject (and, for some actors, the actor's own ID) for
+			// observability; those lookups find no entity here.
+			actors.On("GetActor", mock.Anything, mock.Anything).
+				Return((*providers.Entity)(nil), (*tidcommon.ServiceError)(nil)).Maybe()
+			tb.actorProvider = actors
+
+			var claims map[string]interface{}
+			jwtService.On("GenerateJWTAt", mock.Anything, lifespanUserID, lifespanIssuer, mock.Anything,
+				mock.Anything, mock.Anything, jwt.TokenTypeAccessToken, "").
+				Run(func(args mock.Arguments) { claims = args.Get(5).(map[string]interface{}) }).
+				Return(testAccessToken, time.Now().Unix(), nil)
+
+			_, err := tb.BuildAccessToken(suite.T().Context(), &AccessTokenBuildContext{
+				Subject: lifespanUserID, Audiences: []string{"rs"}, OAuthApp: tc.oauthApp,
+				GrantType: string(providers.GrantTypeTokenExchange), ActorClaims: tc.actor,
+			})
+
+			suite.Require().NoError(err)
+			act, _ := claims["act"].(map[string]interface{})
+			suite.Require().NotNil(act)
+			if tc.want != "" {
+				suite.Equal(tc.want, act[constants.ClaimSubType])
+			} else {
+				suite.NotContains(act, constants.ClaimSubType)
+			}
+			suite.NotContains(claims, constants.ClaimSubType, "an on-behalf-of token carries no top-level sub_type")
+		})
+	}
+}
+
+// A nested actor keeps the sub_type the earlier token carried, beside the current actor's own.
+func (suite *TokenBuilderTestSuite) TestBuildAccessToken_NestedActKeepsEarlierActorSubType() {
+	tb, jwtService := newLifespanBuilder(suite.T(), nil)
+	var claims map[string]interface{}
+	jwtService.On("GenerateJWTAt", mock.Anything, lifespanUserID, lifespanIssuer, mock.Anything,
+		mock.Anything, mock.Anything, jwt.TokenTypeAccessToken, "").
+		Run(func(args mock.Arguments) { claims = args.Get(5).(map[string]interface{}) }).
+		Return(testAccessToken, time.Now().Unix(), nil)
+
+	_, err := tb.BuildAccessToken(suite.T().Context(), &AccessTokenBuildContext{
+		Subject: lifespanUserID, Audiences: []string{"rs"}, OAuthApp: agentClientApp(),
+		GrantType: string(providers.GrantTypeTokenExchange),
+		ActorClaims: &SubjectTokenClaims{
+			Sub:       lifespanAgentClientID,
+			NestedAct: map[string]interface{}{"sub": "agent-1", "sub_type": constants.SubTypeAgent},
+		},
+	})
+
+	suite.Require().NoError(err)
+	act, _ := claims["act"].(map[string]interface{})
+	suite.Require().NotNil(act)
+	suite.Equal(constants.SubTypeAgent, act[constants.ClaimSubType])
+	nested, _ := act["act"].(map[string]interface{})
+	suite.Require().NotNil(nested)
+	suite.Equal(constants.SubTypeAgent, nested[constants.ClaimSubType])
+}
