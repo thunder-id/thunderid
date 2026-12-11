@@ -133,6 +133,7 @@ type flowAdapter interface {
 	) (*providers.CompleteFlowDefinition, *tidcommon.ServiceError)
 	DeleteFlow(ctx context.Context, flowID string) *tidcommon.ServiceError
 	ResolveFlowOU(ctx context.Context, flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError
+	ValidateFlowShape(flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError
 	ValidateSharingPolicies(
 		ctx context.Context, flowID string, policies []sharing.PolicyRequest) *tidcommon.ServiceError
 	SetVariables(ctx context.Context, flowID, ouID string, req flowmgt.SetVariablesRequest) (
@@ -298,6 +299,12 @@ type agentAdapter interface {
 		*agentmodel.AgentCompleteResponse, *tidcommon.ServiceError)
 	UpdateAgentCredentials(ctx context.Context, agentID string, credentials json.RawMessage) *tidcommon.ServiceError
 	DeleteAgent(ctx context.Context, agentID string) *tidcommon.ServiceError
+	CheckOwner(ctx context.Context, owner, currentOwner *providers.AgentOwner,
+		currentKind providers.AgentKind) *tidcommon.ServiceError
+	NormalizeOwner(owner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) (
+		*providers.AgentOwner, *tidcommon.ServiceError)
+	CheckPersonalAgentOwner(ctx context.Context, owner *providers.AgentOwner) *tidcommon.ServiceError
+	CheckClientID(ctx context.Context, clientID, agentID string) *tidcommon.ServiceError
 }
 
 type presentationDefinitionAdapter interface {
@@ -541,6 +548,7 @@ func (s *importService) importResources(
 	}
 
 	orderedDocs := orderDocumentsByDependencies(docs)
+	ctx = withWritten(ctx)
 
 	for _, doc := range orderedDocs {
 		originalFlowID := ""
@@ -587,6 +595,7 @@ func (s *importService) importResources(
 
 		if outcome.Status == statusSuccess {
 			imported++
+			markWritten(ctx, doc)
 		} else {
 			failed++
 			if !options.IsContinueOnErrorEnabled() {
@@ -1322,41 +1331,7 @@ func (s *importService) importFlowDefinition(
 	}
 
 	if dryRun {
-		if options.IsUpsertEnabled() && req.ID != "" {
-			existing, svcErr := s.flowService.GetFlow(ctx, req.ID)
-			if svcErr == nil {
-				// The owner cannot change, so an update that names another one is refused here as the real apply
-				// would refuse it.
-				if existing != nil && existing.OUID != flowDef.OUID {
-					return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate,
-						&flowmgt.ErrorOUUpdateNotAllowed)
-				}
-				return successOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate)
-			}
-
-			if !isNotFoundServiceError(svcErr) {
-				return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate, svcErr)
-			}
-
-			existingByHandle, handleErr := s.flowService.GetFlowByHandle(ctx, req.Handle, req.FlowType)
-			if handleErr == nil {
-				if refusal := s.refuseUnmarkedAdoption(ctx, existingByHandle.ID); refusal != nil {
-					return serviceErrorOutcome(resourceTypeFlow, existingByHandle.ID, req.Name,
-						operationUpdate, refusal)
-				}
-				if existingByHandle.OUID != flowDef.OUID {
-					return serviceErrorOutcome(resourceTypeFlow, existingByHandle.ID, req.Name, operationUpdate,
-						&flowmgt.ErrorOUUpdateNotAllowed)
-				}
-				return successOutcome(resourceTypeFlow, existingByHandle.ID, req.Name, operationUpdate)
-			}
-
-			if !isNotFoundServiceError(handleErr) {
-				return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate, handleErr)
-			}
-		}
-
-		return successOutcome(resourceTypeFlow, req.ID, req.Name, operationCreate)
+		return s.dryRunFlow(ctx, &req, flowDef, options)
 	}
 
 	if options.IsUpsertEnabled() && req.ID != "" {
@@ -1427,6 +1402,54 @@ func (s *importService) importFlowDefinition(
 		Operation:    operationCreate,
 		Status:       statusSuccess,
 	}
+}
+
+// dryRunFlow predicts the outcome of importing a flow: what its definition holds is checked as a write would check
+// it, and an update that would move the flow to another owner is refused as the real apply would refuse it.
+func (s *importService) dryRunFlow(
+	ctx context.Context, req *providers.CompleteFlowDefinition, flowDef *flowmgt.FlowDefinition,
+	options *ImportOptions,
+) ImportItemOutcome {
+	// What the definition holds is checked as a write would check it. The checks that look up other
+	// resources are left to the write, as the same request may be what brings those resources.
+	if svcErr := s.flowService.ValidateFlowShape(flowDef); svcErr != nil {
+		return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationCreate, svcErr)
+	}
+	if options.IsUpsertEnabled() && req.ID != "" {
+		existing, svcErr := s.flowService.GetFlow(ctx, req.ID)
+		if svcErr == nil {
+			// The owner cannot change, so an update that names another one is refused here as the real apply
+			// would refuse it.
+			if existing != nil && existing.OUID != flowDef.OUID {
+				return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate,
+					&flowmgt.ErrorOUUpdateNotAllowed)
+			}
+			return successOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate)
+		}
+
+		if !isNotFoundServiceError(svcErr) {
+			return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate, svcErr)
+		}
+
+		existingByHandle, handleErr := s.flowService.GetFlowByHandle(ctx, req.Handle, req.FlowType)
+		if handleErr == nil {
+			if refusal := s.refuseUnmarkedAdoption(ctx, existingByHandle.ID); refusal != nil {
+				return serviceErrorOutcome(resourceTypeFlow, existingByHandle.ID, req.Name,
+					operationUpdate, refusal)
+			}
+			if existingByHandle.OUID != flowDef.OUID {
+				return serviceErrorOutcome(resourceTypeFlow, existingByHandle.ID, req.Name, operationUpdate,
+					&flowmgt.ErrorOUUpdateNotAllowed)
+			}
+			return successOutcome(resourceTypeFlow, existingByHandle.ID, req.Name, operationUpdate)
+		}
+
+		if !isNotFoundServiceError(handleErr) {
+			return serviceErrorOutcome(resourceTypeFlow, req.ID, req.Name, operationUpdate, handleErr)
+		}
+	}
+
+	return successOutcome(resourceTypeFlow, req.ID, req.Name, operationCreate)
 }
 
 var resourceDependencyOrder = []string{

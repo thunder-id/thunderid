@@ -125,6 +125,8 @@ type ImportItemOutcome struct {
 	Status       string `json:"status"`
 	Code         string `json:"code,omitempty"`
 	Message      string `json:"message,omitempty"`
+	// Description says what in the document was refused, where the refusal gives more than its message.
+	Description string `json:"description,omitempty"`
 	// RemovedSharing lists the sharing policies the import removed from the resource to match the document: ones
 	// the document no longer names and the reshares that lost their standing with them.
 	RemovedSharing []RemovedSharingPolicy `json:"removedSharing,omitempty"`

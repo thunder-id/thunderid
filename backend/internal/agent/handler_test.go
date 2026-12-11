@@ -22,213 +22,19 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thunder-id/thunderid/internal/agent/model"
-	inboundmodel "github.com/thunder-id/thunderid/internal/inboundclient/model"
 	"github.com/thunder-id/thunderid/internal/system/error/apierror"
-	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	"github.com/thunder-id/thunderid/tests/mocks/agentmock"
 )
 
-type InlineStubAgentService struct {
-	OnCreateAgent func(
-		ctx context.Context, agent *providers.Agent,
-	) (*model.AgentCompleteResponse, *tidcommon.ServiceError)
-	OnUpdateAgent func(
-		ctx context.Context, id string, req *model.UpdateAgentRequest,
-	) (*model.AgentCompleteResponse, *tidcommon.ServiceError)
-	OnGetAgent func(
-		ctx context.Context, id string, inc bool,
-	) (*model.AgentGetResponse, *tidcommon.ServiceError)
-	OnDeleteAgent  func(ctx context.Context, id string) *tidcommon.ServiceError
-	OnGetAgentList func(
-		ctx context.Context, limit, offset int, filters map[string]interface{}, inc bool,
-	) (*model.AgentListResponse, *tidcommon.ServiceError)
-	OnGetAgentListByProject func(
-		ctx context.Context, projectID string, limit, offset int, filters map[string]interface{}, inc bool,
-	) (*model.AgentListResponse, *tidcommon.ServiceError)
-	OnGetAgentGroups func(
-		ctx context.Context, id string, limit, offset int,
-	) (*model.AgentGroupListResponse, *tidcommon.ServiceError)
-	OnGetAgentRoles func(
-		ctx context.Context, id string, limit, offset int,
-	) (*model.AgentRoleListResponse, *tidcommon.ServiceError)
-}
-
-func (s *InlineStubAgentService) GetAgentByClientID(
-	context.Context, string, bool) (*model.AgentGetResponse, *tidcommon.ServiceError) {
-	return &model.AgentGetResponse{}, nil
-}
-
-func (s *InlineStubAgentService) GetAgentListByOwner(context.Context, string, int, int,
-	map[string]interface{}, bool) (*model.AgentListResponse, *tidcommon.ServiceError) {
-	return &model.AgentListResponse{}, nil
-}
-
-func (s *InlineStubAgentService) RegenerateAgentSecret(context.Context, string) (
-	*model.ClientSecretResponse, *tidcommon.ServiceError) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) ValidateClientSecretRegeneration(context.Context,
-	string) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) CreateAgent(
-	ctx context.Context, agent *providers.Agent) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-	if s.OnCreateAgent != nil {
-		return s.OnCreateAgent(ctx, agent)
-	}
-	return &model.AgentCompleteResponse{}, nil
-}
-
-func (s *InlineStubAgentService) UpdateAgentCredentials(
-	context.Context, string, json.RawMessage,
-) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) UpdateOwnedAgentCredentials(
-	context.Context, string, string, providers.AgentKind, json.RawMessage,
-) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) UpdateAgent(
-	ctx context.Context, id string, req *model.UpdateAgentRequest,
-) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-	if s.OnUpdateAgent != nil {
-		return s.OnUpdateAgent(ctx, id, req)
-	}
-	return &model.AgentCompleteResponse{}, nil
-}
-
-func (s *InlineStubAgentService) GetAgent(
-	ctx context.Context, id string, inc bool) (*model.AgentGetResponse, *tidcommon.ServiceError) {
-	if s.OnGetAgent != nil {
-		return s.OnGetAgent(ctx, id, inc)
-	}
-	return &model.AgentGetResponse{}, nil
-}
-
-func (s *InlineStubAgentService) DeleteAgent(
-	ctx context.Context, id string) *tidcommon.ServiceError {
-	if s.OnDeleteAgent != nil {
-		return s.OnDeleteAgent(ctx, id)
-	}
-	return nil
-}
-
-func (s *InlineStubAgentService) GetAgentList(
-	ctx context.Context, limit, offset int, filters map[string]interface{}, inc bool,
-) (*model.AgentListResponse, *tidcommon.ServiceError) {
-	if s.OnGetAgentList != nil {
-		return s.OnGetAgentList(ctx, limit, offset, filters, inc)
-	}
-	return &model.AgentListResponse{Agents: []model.BasicAgentResponse{}, Links: []utils.Link{}}, nil
-}
-
-func (s *InlineStubAgentService) GetAgentListByProject(
-	ctx context.Context, projectID string, limit, offset int, filters map[string]interface{}, inc bool,
-) (*model.AgentListResponse, *tidcommon.ServiceError) {
-	if s.OnGetAgentListByProject != nil {
-		return s.OnGetAgentListByProject(ctx, projectID, limit, offset, filters, inc)
-	}
-	return &model.AgentListResponse{Agents: []model.BasicAgentResponse{}, Links: []utils.Link{}}, nil
-}
-
-func (s *InlineStubAgentService) GetAgentGroups(
-	ctx context.Context, id string, limit, offset int) (*model.AgentGroupListResponse, *tidcommon.ServiceError) {
-	if s.OnGetAgentGroups != nil {
-		return s.OnGetAgentGroups(ctx, id, limit, offset)
-	}
-	return &model.AgentGroupListResponse{}, nil
-}
-
-func (s *InlineStubAgentService) GetAgentRoles(
-	ctx context.Context, id string, limit, offset int) (*model.AgentRoleListResponse, *tidcommon.ServiceError) {
-	if s.OnGetAgentRoles != nil {
-		return s.OnGetAgentRoles(ctx, id, limit, offset)
-	}
-	return &model.AgentRoleListResponse{}, nil
-}
-
-func (s *InlineStubAgentService) ValidateAgent(
-	ctx context.Context, agent *providers.Agent, flowID string,
-) (string, string, inboundmodel.InboundClient, *tidcommon.ServiceError) {
-	return "", "", inboundmodel.InboundClient{}, nil
-}
-
-func (s *InlineStubAgentService) GetResourceDependencies(
-	ctx context.Context, resourceType, id string) ([]resourcedependency.ResourceDependency, error) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) SetDependencyRegistry(resourcedependency.Registry) {}
-
-func (s *InlineStubAgentService) GetClientRules(
-	ctx context.Context, agentID string,
-) (*providers.ClientRules, *tidcommon.ServiceError) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) GetOwnedAgent(
-	ctx context.Context, ownerID, agentID string, includeDisplay bool,
-) (*model.AgentGetResponse, *tidcommon.ServiceError) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) GetOwnedAgents(
-	ctx context.Context, ownerID string, kind providers.AgentKind, limit, offset int,
-) (*model.AgentListResponse, *tidcommon.ServiceError) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) UpdateOwnedAgent(
-	ctx context.Context, ownerID, agentID string, kind providers.AgentKind, req *model.UpdateOwnedAgentRequest,
-) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-	return nil, nil
-}
-
-func (s *InlineStubAgentService) DeleteOwnedAgent(
-	ctx context.Context, ownerID, agentID string, kind providers.AgentKind,
-) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) SuspendOwnedAgent(
-	ctx context.Context, ownerID, agentID string, kind providers.AgentKind,
-) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) UnsuspendOwnedAgent(
-	ctx context.Context, ownerID, agentID string, kind providers.AgentKind,
-) *tidcommon.ServiceError {
-	return nil
-}
-
-func (s *InlineStubAgentService) CascadeDeleteDependencies(
-	ctx context.Context, resourceType, id string,
-) (int, error) {
-	return 0, nil
-}
-
-func (s *InlineStubAgentService) SuspendOwnedAgents(
-	ctx context.Context, ownerID string, kind providers.AgentKind,
-) (int, *tidcommon.ServiceError) {
-	return 0, nil
-}
-
 func TestHandleAgentPostRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{
-		OnCreateAgent: func(
-			ctx context.Context, agent *providers.Agent,
-		) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-			return &model.AgentCompleteResponse{ID: "agent-123"}, nil
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().CreateAgent(mock.Anything, mock.Anything).RunAndReturn(func(
+		ctx context.Context, agent *providers.Agent,
+	) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+		return &model.AgentCompleteResponse{ID: "agent-123"}, nil
+	})
 	handler := newAgentHandler(stubService)
 	goodJSON := `{"ouId": "ou-123", "type": "worker", "attributes": {"name": "Valid Agent Name"},` +
 		`"owner": {"id": "admin-id"}}`
@@ -252,14 +58,13 @@ func TestHandleAgentPostRequest_PassesDelegatedToTheService(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var received *providers.Agent
-			stubService := &InlineStubAgentService{
-				OnCreateAgent: func(
-					ctx context.Context, agent *providers.Agent,
-				) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-					received = agent
-					return &model.AgentCompleteResponse{ID: "agent-123"}, nil
-				},
-			}
+			stubService := agentmock.NewAgentServiceInterfaceMock(t)
+			stubService.EXPECT().CreateAgent(mock.Anything, mock.Anything).RunAndReturn(func(
+				ctx context.Context, agent *providers.Agent,
+			) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+				received = agent
+				return &model.AgentCompleteResponse{ID: "agent-123"}, nil
+			})
 			handler := newAgentHandler(stubService)
 			req := httptest.NewRequest(http.MethodPost, "/agents", bytes.NewBufferString(tt.body))
 			w := httptest.NewRecorder()
@@ -276,14 +81,13 @@ func TestHandleAgentPostRequest_PassesDelegatedToTheService(t *testing.T) {
 
 func TestHandleAgentPostRequest_PassesValidUntil(t *testing.T) {
 	var received *string
-	stubService := &InlineStubAgentService{
-		OnCreateAgent: func(
-			ctx context.Context, agent *providers.Agent,
-		) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-			received = agent.ValidUntil
-			return &model.AgentCompleteResponse{ID: "agent-123"}, nil
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().CreateAgent(mock.Anything, mock.Anything).RunAndReturn(func(
+		ctx context.Context, agent *providers.Agent,
+	) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+		received = agent.ValidUntil
+		return &model.AgentCompleteResponse{ID: "agent-123"}, nil
+	})
 	handler := newAgentHandler(stubService)
 	body := `{"ouId": "ou-123", "type": "worker", "validUntil": "2027-03-31T00:00:00Z"}`
 	req := httptest.NewRequest(http.MethodPost, "/agents", bytes.NewBufferString(body))
@@ -302,14 +106,13 @@ func TestHandleAgentPutRequest_DistinguishesAbsentAndNullValidUntil(t *testing.T
 		`{"type": "worker", "validUntil": null}`: "null",
 	} {
 		var received json.RawMessage
-		stubService := &InlineStubAgentService{
-			OnUpdateAgent: func(
-				ctx context.Context, id string, req *model.UpdateAgentRequest,
-			) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-				received = req.ValidUntil
-				return &model.AgentCompleteResponse{ID: id}, nil
-			},
-		}
+		stubService := agentmock.NewAgentServiceInterfaceMock(t)
+		stubService.EXPECT().UpdateAgent(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(func(
+			ctx context.Context, id string, req *model.UpdateAgentRequest,
+		) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+			received = req.ValidUntil
+			return &model.AgentCompleteResponse{ID: id}, nil
+		})
 		handler := newAgentHandler(stubService)
 		req := httptest.NewRequest(http.MethodPut, "/agents/agent-123", bytes.NewBufferString(body))
 		req.SetPathValue("id", "agent-123")
@@ -323,14 +126,13 @@ func TestHandleAgentPutRequest_DistinguishesAbsentAndNullValidUntil(t *testing.T
 
 func TestHandleAgentPostRequest_PassesTheProject(t *testing.T) {
 	var received *providers.Agent
-	stubService := &InlineStubAgentService{
-		OnCreateAgent: func(
-			ctx context.Context, agent *providers.Agent,
-		) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-			received = agent
-			return &model.AgentCompleteResponse{ID: "agent-123"}, nil
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().CreateAgent(mock.Anything, mock.Anything).RunAndReturn(func(
+		ctx context.Context, agent *providers.Agent,
+	) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+		received = agent
+		return &model.AgentCompleteResponse{ID: "agent-123"}, nil
+	})
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodPost, "/agents",
 		bytes.NewBufferString(`{"projectId": "project-1", "type": "worker"}`))
@@ -346,7 +148,7 @@ func TestHandleAgentPostRequest_PassesTheProject(t *testing.T) {
 }
 
 func TestHandleAgentPostRequest_ValidationError(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	badJSON := `{"ouId": "ou-123", "attributes": {"name": "ab"}}`
 	req := httptest.NewRequest(http.MethodPost, "/agents", bytes.NewBufferString(badJSON))
@@ -357,7 +159,7 @@ func TestHandleAgentPostRequest_ValidationError(t *testing.T) {
 }
 
 func TestHandleAgentPostRequest_InvalidJSONFormat(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodPost, "/agents", bytes.NewBufferString(`{bad`))
 	w := httptest.NewRecorder()
@@ -400,7 +202,9 @@ func TestHandleAgentPostRequest_OtherFieldOfTheWrongType(t *testing.T) {
 }
 
 func TestHandleAgentPutRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().UpdateAgent(mock.Anything, "agent-123", mock.Anything).
+		Return(&model.AgentCompleteResponse{}, nil).Once()
 	handler := newAgentHandler(stubService)
 	goodJSON := `{"attributes": {"name": "Updated Valid Name"}}`
 	req := httptest.NewRequest(http.MethodPut, "/agents/agent-123", bytes.NewBufferString(goodJSON))
@@ -434,24 +238,23 @@ func TestHandleAgentPutRequest_ReportsTheDerivedStatus(t *testing.T) {
 }
 
 func TestHandleAgentPutRequest_ValidationError(t *testing.T) {
-	stubService := &InlineStubAgentService{
-		OnUpdateAgent: func(
-			ctx context.Context, id string, req *model.UpdateAgentRequest,
-		) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-			return nil, &tidcommon.ServiceError{
-				Code: "AGENT-4001",
-				Type: tidcommon.ClientErrorType,
-				Error: tidcommon.I18nMessage{
-					Key:          "error.agent.validation_failed",
-					DefaultValue: "Validation Failed",
-				},
-				ErrorDescription: tidcommon.I18nMessage{
-					Key:          "error.agent.invalid_name_length",
-					DefaultValue: "Agent name must be between 3 and 100 characters",
-				},
-			}
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().UpdateAgent(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(func(
+		ctx context.Context, id string, req *model.UpdateAgentRequest,
+	) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+		return nil, &tidcommon.ServiceError{
+			Code: "AGENT-4001",
+			Type: tidcommon.ClientErrorType,
+			Error: tidcommon.I18nMessage{
+				Key:          "error.agent.validation_failed",
+				DefaultValue: "Validation Failed",
+			},
+			ErrorDescription: tidcommon.I18nMessage{
+				Key:          "error.agent.invalid_name_length",
+				DefaultValue: "Agent name must be between 3 and 100 characters",
+			},
+		}
+	})
 	handler := newAgentHandler(stubService)
 	badJSON := `{"attributes": {"name": "a"}}`
 	req := httptest.NewRequest(http.MethodPut, "/agents/agent-123", bytes.NewBufferString(badJSON))
@@ -463,7 +266,7 @@ func TestHandleAgentPutRequest_ValidationError(t *testing.T) {
 }
 
 func TestHandleAgentPutRequest_MissingID(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodPut, "/agents/", bytes.NewBufferString(`{}`))
 	req.SetPathValue("id", "")
@@ -474,7 +277,7 @@ func TestHandleAgentPutRequest_MissingID(t *testing.T) {
 }
 
 func TestHandleAgentPutRequest_InvalidJSONFormat(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodPut, "/agents/agent-123", bytes.NewBufferString(`{bad`))
 	req.SetPathValue("id", "agent-123")
@@ -503,14 +306,13 @@ func TestHandleAgentPostRequest_KindForwarded(t *testing.T) {
 	for _, kind := range []providers.AgentKind{providers.AgentKindPersonalAssistant, "personal_assistant"} {
 		t.Run(string(kind), func(t *testing.T) {
 			var forwarded providers.AgentKind
-			stubService := &InlineStubAgentService{
-				OnCreateAgent: func(
-					ctx context.Context, agent *providers.Agent,
-				) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
-					forwarded = agent.Kind
-					return &model.AgentCompleteResponse{}, nil
-				},
-			}
+			stubService := agentmock.NewAgentServiceInterfaceMock(t)
+			stubService.EXPECT().CreateAgent(mock.Anything, mock.Anything).RunAndReturn(func(
+				ctx context.Context, agent *providers.Agent,
+			) (*model.AgentCompleteResponse, *tidcommon.ServiceError) {
+				forwarded = agent.Kind
+				return &model.AgentCompleteResponse{}, nil
+			})
 			handler := newAgentHandler(stubService)
 			body := `{"ouId": "ou-123", "type": "worker", "attributes": {"name": "Valid Agent Name"},
 				"kind": "` + string(kind) + `"}`
@@ -525,7 +327,9 @@ func TestHandleAgentPostRequest_KindForwarded(t *testing.T) {
 }
 
 func TestHandleAgentGetRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgent(mock.Anything, "agent-123", mock.Anything).
+		Return(&model.AgentGetResponse{}, nil).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent-123", nil)
 	req.SetPathValue("id", "agent-123")
@@ -536,7 +340,7 @@ func TestHandleAgentGetRequest_Success(t *testing.T) {
 }
 
 func TestHandleAgentGetRequest_MissingID(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/", nil)
 	req.SetPathValue("id", "")
@@ -547,7 +351,8 @@ func TestHandleAgentGetRequest_MissingID(t *testing.T) {
 }
 
 func TestHandleAgentDeleteRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().DeleteAgent(mock.Anything, "agent-123").Return(nil).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodDelete, "/agents/agent-123", nil)
 	req.SetPathValue("id", "agent-123")
@@ -558,7 +363,7 @@ func TestHandleAgentDeleteRequest_Success(t *testing.T) {
 }
 
 func TestHandleAgentDeleteRequest_MissingID(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodDelete, "/agents/", nil)
 	req.SetPathValue("id", "")
@@ -603,7 +408,7 @@ func TestHandleClientSecretRegenerateRequest_ReportsARefusal(t *testing.T) {
 }
 
 func TestHandleClientSecretRegenerateRequest_MissingID(t *testing.T) {
-	handler := newAgentHandler(&InlineStubAgentService{})
+	handler := newAgentHandler(agentmock.NewAgentServiceInterfaceMock(t))
 	req := httptest.NewRequest(http.MethodPost, "/agents//client-secret/regenerate", nil)
 	req.SetPathValue("id", "")
 	w := httptest.NewRecorder()
@@ -802,7 +607,9 @@ func TestHandleOwnedAgentCredentialUpdateRequest_CallerGuards(t *testing.T) {
 }
 
 func TestHandleAgentListRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentList(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(&model.AgentListResponse{Agents: []model.BasicAgentResponse{}, Links: []utils.Link{}}, nil).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents", nil)
 	w := httptest.NewRecorder()
@@ -813,14 +620,14 @@ func TestHandleAgentListRequest_Success(t *testing.T) {
 
 func TestHandleAgentListRequest_WithOrganizationUnitFilter(t *testing.T) {
 	var gotFilters map[string]interface{}
-	stubService := &InlineStubAgentService{
-		OnGetAgentList: func(
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentList(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		RunAndReturn(func(
 			ctx context.Context, limit, offset int, filters map[string]interface{}, inc bool,
 		) (*model.AgentListResponse, *tidcommon.ServiceError) {
 			gotFilters = filters
 			return &model.AgentListResponse{}, nil
-		},
-	}
+		})
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, `/agents?filter=ouId+eq+%22ou-1%22`, nil)
 	w := httptest.NewRecorder()
@@ -833,21 +640,16 @@ func TestHandleAgentListRequest_WithOrganizationUnitFilter(t *testing.T) {
 func TestHandleAgentListRequest_WithProject(t *testing.T) {
 	var gotProjectID string
 	var gotFilters map[string]interface{}
-	stubService := &InlineStubAgentService{
-		OnGetAgentList: func(
-			ctx context.Context, limit, offset int, filters map[string]interface{}, inc bool,
-		) (*model.AgentListResponse, *tidcommon.ServiceError) {
-			t.Fatal("GetAgentList must not be called when a project is given")
-			return nil, nil
-		},
-		OnGetAgentListByProject: func(
-			ctx context.Context, projectID string, limit, offset int, filters map[string]interface{}, inc bool,
-		) (*model.AgentListResponse, *tidcommon.ServiceError) {
-			gotProjectID = projectID
-			gotFilters = filters
-			return &model.AgentListResponse{}, nil
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentListByProject(
+		mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+	).RunAndReturn(func(
+		ctx context.Context, projectID string, limit, offset int, filters map[string]interface{}, inc bool,
+	) (*model.AgentListResponse, *tidcommon.ServiceError) {
+		gotProjectID = projectID
+		gotFilters = filters
+		return &model.AgentListResponse{}, nil
+	})
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, `/agents?projectId=project-1&filter=ouId+eq+%22ou-1%22`, nil)
 	w := httptest.NewRecorder()
@@ -859,7 +661,7 @@ func TestHandleAgentListRequest_WithProject(t *testing.T) {
 }
 
 func TestHandleAgentListRequest_InvalidFilter(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents?filter=invalidfilter", nil)
 	w := httptest.NewRecorder()
@@ -1120,13 +922,9 @@ func TestParseFilterParams(t *testing.T) {
 }
 
 func TestHandleAgentListRequest_ServiceError(t *testing.T) {
-	stubService := &InlineStubAgentService{
-		OnGetAgentList: func(
-			ctx context.Context, limit, offset int, filters map[string]interface{}, inc bool,
-		) (*model.AgentListResponse, *tidcommon.ServiceError) {
-			return nil, &tidcommon.InternalServerError
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentList(mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, &tidcommon.InternalServerError).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents", nil)
 	w := httptest.NewRecorder()
@@ -1136,7 +934,9 @@ func TestHandleAgentListRequest_ServiceError(t *testing.T) {
 }
 
 func TestHandleAgentGroupsRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentGroups(mock.Anything, "agent-123", mock.Anything, mock.Anything).
+		Return(&model.AgentGroupListResponse{}, nil).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent-123/groups", nil)
 	req.SetPathValue("id", "agent-123")
@@ -1147,7 +947,7 @@ func TestHandleAgentGroupsRequest_Success(t *testing.T) {
 }
 
 func TestHandleAgentGroupsRequest_MissingID(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents//groups", nil)
 	req.SetPathValue("id", "")
@@ -1159,7 +959,7 @@ func TestHandleAgentGroupsRequest_MissingID(t *testing.T) {
 }
 
 func TestHandleAgentGroupsRequest_InvalidLimit(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent1/groups?limit=abc", nil)
 	req.SetPathValue("id", "agent1")
@@ -1171,13 +971,9 @@ func TestHandleAgentGroupsRequest_InvalidLimit(t *testing.T) {
 }
 
 func TestHandleAgentGroupsRequest_ServiceError(t *testing.T) {
-	stubService := &InlineStubAgentService{
-		OnGetAgentGroups: func(
-			ctx context.Context, id string, limit, offset int,
-		) (*model.AgentGroupListResponse, *tidcommon.ServiceError) {
-			return nil, &ErrorAgentNotFound
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentGroups(mock.Anything, "agent1", mock.Anything, mock.Anything).
+		Return(nil, &ErrorAgentNotFound).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent1/groups", nil)
 	req.SetPathValue("id", "agent1")
@@ -1189,7 +985,9 @@ func TestHandleAgentGroupsRequest_ServiceError(t *testing.T) {
 }
 
 func TestHandleAgentRolesRequest_Success(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentRoles(mock.Anything, "agent-123", mock.Anything, mock.Anything).
+		Return(&model.AgentRoleListResponse{}, nil).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent-123/roles", nil)
 	req.SetPathValue("id", "agent-123")
@@ -1200,7 +998,7 @@ func TestHandleAgentRolesRequest_Success(t *testing.T) {
 }
 
 func TestHandleAgentRolesRequest_MissingID(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents//roles", nil)
 	req.SetPathValue("id", "")
@@ -1212,7 +1010,7 @@ func TestHandleAgentRolesRequest_MissingID(t *testing.T) {
 }
 
 func TestHandleAgentRolesRequest_InvalidLimit(t *testing.T) {
-	stubService := &InlineStubAgentService{}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent1/roles?limit=abc", nil)
 	req.SetPathValue("id", "agent1")
@@ -1224,13 +1022,9 @@ func TestHandleAgentRolesRequest_InvalidLimit(t *testing.T) {
 }
 
 func TestHandleAgentRolesRequest_ServiceError(t *testing.T) {
-	stubService := &InlineStubAgentService{
-		OnGetAgentRoles: func(
-			ctx context.Context, id string, limit, offset int,
-		) (*model.AgentRoleListResponse, *tidcommon.ServiceError) {
-			return nil, &ErrorAgentNotFound
-		},
-	}
+	stubService := agentmock.NewAgentServiceInterfaceMock(t)
+	stubService.EXPECT().GetAgentRoles(mock.Anything, "agent1", mock.Anything, mock.Anything).
+		Return(nil, &ErrorAgentNotFound).Once()
 	handler := newAgentHandler(stubService)
 	req := httptest.NewRequest(http.MethodGet, "/agents/agent1/roles", nil)
 	req.SetPathValue("id", "agent1")

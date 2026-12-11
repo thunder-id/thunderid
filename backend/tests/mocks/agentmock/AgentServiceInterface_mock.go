@@ -124,6 +124,201 @@ func (_c *AgentServiceInterfaceMock_CascadeDeleteDependencies_Call) RunAndReturn
 	return _c
 }
 
+// CheckClientID provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) CheckClientID(ctx context.Context, clientID string, agentID string) *common.ServiceError {
+	ret := _mock.Called(ctx, clientID, agentID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckClientID")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, clientID, agentID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// AgentServiceInterfaceMock_CheckClientID_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckClientID'
+type AgentServiceInterfaceMock_CheckClientID_Call struct {
+	*mock.Call
+}
+
+// CheckClientID is a helper method to define mock.On call
+//   - ctx context.Context
+//   - clientID string
+//   - agentID string
+func (_e *AgentServiceInterfaceMock_Expecter) CheckClientID(ctx any, clientID any, agentID any) *AgentServiceInterfaceMock_CheckClientID_Call {
+	return &AgentServiceInterfaceMock_CheckClientID_Call{Call: _e.mock.On("CheckClientID", ctx, clientID, agentID)}
+}
+
+func (_c *AgentServiceInterfaceMock_CheckClientID_Call) Run(run func(ctx context.Context, clientID string, agentID string)) *AgentServiceInterfaceMock_CheckClientID_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckClientID_Call) Return(serviceError *common.ServiceError) *AgentServiceInterfaceMock_CheckClientID_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckClientID_Call) RunAndReturn(run func(ctx context.Context, clientID string, agentID string) *common.ServiceError) *AgentServiceInterfaceMock_CheckClientID_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CheckOwner provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) CheckOwner(ctx context.Context, owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) *common.ServiceError {
+	ret := _mock.Called(ctx, owner, currentOwner, currentKind)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckOwner")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *providers.AgentOwner, *providers.AgentOwner, providers.AgentKind) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, owner, currentOwner, currentKind)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// AgentServiceInterfaceMock_CheckOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckOwner'
+type AgentServiceInterfaceMock_CheckOwner_Call struct {
+	*mock.Call
+}
+
+// CheckOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner *providers.AgentOwner
+//   - currentOwner *providers.AgentOwner
+//   - currentKind providers.AgentKind
+func (_e *AgentServiceInterfaceMock_Expecter) CheckOwner(ctx any, owner any, currentOwner any, currentKind any) *AgentServiceInterfaceMock_CheckOwner_Call {
+	return &AgentServiceInterfaceMock_CheckOwner_Call{Call: _e.mock.On("CheckOwner", ctx, owner, currentOwner, currentKind)}
+}
+
+func (_c *AgentServiceInterfaceMock_CheckOwner_Call) Run(run func(ctx context.Context, owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind)) *AgentServiceInterfaceMock_CheckOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *providers.AgentOwner
+		if args[1] != nil {
+			arg1 = args[1].(*providers.AgentOwner)
+		}
+		var arg2 *providers.AgentOwner
+		if args[2] != nil {
+			arg2 = args[2].(*providers.AgentOwner)
+		}
+		var arg3 providers.AgentKind
+		if args[3] != nil {
+			arg3 = args[3].(providers.AgentKind)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckOwner_Call) Return(serviceError *common.ServiceError) *AgentServiceInterfaceMock_CheckOwner_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckOwner_Call) RunAndReturn(run func(ctx context.Context, owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) *common.ServiceError) *AgentServiceInterfaceMock_CheckOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// CheckPersonalAgentOwner provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) CheckPersonalAgentOwner(ctx context.Context, owner *providers.AgentOwner) *common.ServiceError {
+	ret := _mock.Called(ctx, owner)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckPersonalAgentOwner")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *providers.AgentOwner) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, owner)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckPersonalAgentOwner'
+type AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call struct {
+	*mock.Call
+}
+
+// CheckPersonalAgentOwner is a helper method to define mock.On call
+//   - ctx context.Context
+//   - owner *providers.AgentOwner
+func (_e *AgentServiceInterfaceMock_Expecter) CheckPersonalAgentOwner(ctx any, owner any) *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call {
+	return &AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call{Call: _e.mock.On("CheckPersonalAgentOwner", ctx, owner)}
+}
+
+func (_c *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call) Run(run func(ctx context.Context, owner *providers.AgentOwner)) *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *providers.AgentOwner
+		if args[1] != nil {
+			arg1 = args[1].(*providers.AgentOwner)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call) Return(serviceError *common.ServiceError) *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call) RunAndReturn(run func(ctx context.Context, owner *providers.AgentOwner) *common.ServiceError) *AgentServiceInterfaceMock_CheckPersonalAgentOwner_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // CreateAgent provides a mock function for the type AgentServiceInterfaceMock
 func (_mock *AgentServiceInterfaceMock) CreateAgent(ctx context.Context, agent *providers.Agent) (*model.AgentCompleteResponse, *common.ServiceError) {
 	ret := _mock.Called(ctx, agent)
@@ -1226,6 +1421,82 @@ func (_c *AgentServiceInterfaceMock_GetResourceDependencies_Call) Return(resourc
 }
 
 func (_c *AgentServiceInterfaceMock_GetResourceDependencies_Call) RunAndReturn(run func(ctx context.Context, resourceType string, id string) ([]resourcedependency.ResourceDependency, error)) *AgentServiceInterfaceMock_GetResourceDependencies_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// NormalizeOwner provides a mock function for the type AgentServiceInterfaceMock
+func (_mock *AgentServiceInterfaceMock) NormalizeOwner(owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) (*providers.AgentOwner, *common.ServiceError) {
+	ret := _mock.Called(owner, currentOwner, currentKind)
+
+	if len(ret) == 0 {
+		panic("no return value specified for NormalizeOwner")
+	}
+
+	var r0 *providers.AgentOwner
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(*providers.AgentOwner, *providers.AgentOwner, providers.AgentKind) (*providers.AgentOwner, *common.ServiceError)); ok {
+		return returnFunc(owner, currentOwner, currentKind)
+	}
+	if returnFunc, ok := ret.Get(0).(func(*providers.AgentOwner, *providers.AgentOwner, providers.AgentKind) *providers.AgentOwner); ok {
+		r0 = returnFunc(owner, currentOwner, currentKind)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*providers.AgentOwner)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(*providers.AgentOwner, *providers.AgentOwner, providers.AgentKind) *common.ServiceError); ok {
+		r1 = returnFunc(owner, currentOwner, currentKind)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AgentServiceInterfaceMock_NormalizeOwner_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'NormalizeOwner'
+type AgentServiceInterfaceMock_NormalizeOwner_Call struct {
+	*mock.Call
+}
+
+// NormalizeOwner is a helper method to define mock.On call
+//   - owner *providers.AgentOwner
+//   - currentOwner *providers.AgentOwner
+//   - currentKind providers.AgentKind
+func (_e *AgentServiceInterfaceMock_Expecter) NormalizeOwner(owner any, currentOwner any, currentKind any) *AgentServiceInterfaceMock_NormalizeOwner_Call {
+	return &AgentServiceInterfaceMock_NormalizeOwner_Call{Call: _e.mock.On("NormalizeOwner", owner, currentOwner, currentKind)}
+}
+
+func (_c *AgentServiceInterfaceMock_NormalizeOwner_Call) Run(run func(owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind)) *AgentServiceInterfaceMock_NormalizeOwner_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 *providers.AgentOwner
+		if args[0] != nil {
+			arg0 = args[0].(*providers.AgentOwner)
+		}
+		var arg1 *providers.AgentOwner
+		if args[1] != nil {
+			arg1 = args[1].(*providers.AgentOwner)
+		}
+		var arg2 providers.AgentKind
+		if args[2] != nil {
+			arg2 = args[2].(providers.AgentKind)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_NormalizeOwner_Call) Return(agentOwner *providers.AgentOwner, serviceError *common.ServiceError) *AgentServiceInterfaceMock_NormalizeOwner_Call {
+	_c.Call.Return(agentOwner, serviceError)
+	return _c
+}
+
+func (_c *AgentServiceInterfaceMock_NormalizeOwner_Call) RunAndReturn(run func(owner *providers.AgentOwner, currentOwner *providers.AgentOwner, currentKind providers.AgentKind) (*providers.AgentOwner, *common.ServiceError)) *AgentServiceInterfaceMock_NormalizeOwner_Call {
 	_c.Call.Return(run)
 	return _c
 }
