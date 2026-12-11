@@ -151,6 +151,7 @@ func (s *FederatedMappingSuite) TestLinksAfterPasswordVerification() {
 	email, existingID := s.linkTarget()
 	user, config := s.matchingIdentity(email)
 	appID := s.passwordLinkingApp("federated-verified")
+	s.Require().NoError(s.audit.Reset())
 
 	step, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the matched identity should reach the linking prompt")
@@ -174,6 +175,15 @@ func (s *FederatedMappingSuite) TestLinksAfterPasswordVerification() {
 	claims, err := testutils.DecodeJWT(final.Assertion)
 	s.Require().NoError(err, "failed to decode the assertion")
 	s.Equal(existingID, claims.Sub, "the assertion should be issued for the verified account")
+
+	link, err := s.audit.Await(func(line testutils.AuditLine) bool {
+		return line.Event == "user.linked_account.create" && line.Target.ID == existingID
+	})
+	s.Require().NoError(err, "the link write should be audited")
+	s.Equal(map[string]string{"result": "succeeded"}, link.Outcome)
+	s.Equal(testutils.AuditRef{Type: "user", ID: existingID}, link.Actor, "the verified account made the link")
+	s.Equal(map[string]string{"connection_id": s.idpID}, link.Details)
+	s.NotContains(link.Raw, user.Sub, "the subject at the connection is never recorded")
 
 	repeat, err := s.authenticate(appID, config, user)
 	s.Require().NoError(err, "the linked identity should authenticate again")

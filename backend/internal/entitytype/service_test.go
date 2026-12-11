@@ -916,6 +916,24 @@ func TestValidateEntityTypeDefinitionSuccess(t *testing.T) {
 	require.Nil(t, err)
 }
 
+func TestValidateEntityTypeDefinitionRejectsAttributesNamedAfterFlowState(t *testing.T) {
+	for _, name := range []string{"externalIdentity", "linkingCheckpoint", "linkingVerificationRequested",
+		"linkingCandidateUserIds"} {
+		schema := EntityType{
+			Handle:      "test-schema",
+			DisplayName: "test-schema",
+			OUID:        testOUID1,
+			Schema:      json.RawMessage(`{"email":{"type":"string"},"` + name + `":{"type":"string"}}`),
+		}
+
+		err := validateEntityTypeDefinition(context.Background(), TypeCategoryUser, &schema)
+
+		require.NotNil(t, err, name)
+		require.Equal(t, ErrorInvalidEntityTypeRequest.Code, err.Code)
+		require.Contains(t, err.ErrorDescription.DefaultValue, "attribute name '"+name+"' is reserved")
+	}
+}
+
 func TestValidateEntityTypeDefinitionReturnsErrorWhenDisplayNameIsEmpty(t *testing.T) {
 	validOUID := testOUID1
 	validSchema := json.RawMessage(`{"email":{"type":"string"}}`)

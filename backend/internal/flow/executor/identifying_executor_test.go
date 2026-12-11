@@ -256,6 +256,23 @@ func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_UserInputs() {
 	assert.Equal(suite.T(), testUserID, resp.RuntimeData[userAttributeUserID])
 }
 
+// An external claim never becomes a search attribute, even for an entry that names no federated identity.
+func (suite *IdentifyingExecutorTestSuite) TestBuildSearchAttributes_IgnoresExternalClaims() {
+	ctx := &providers.NodeContext{
+		UserInputs: map[string]string{},
+		RuntimeData: map[string]string{
+			common.RuntimeKeyExternalIdentity: externalIdentityEntry("", "",
+				map[string]interface{}{"email": "victim@example.com"}),
+		},
+	}
+	mockBase := suite.executor.Executor.(*coremock.ExecutorInterfaceMock)
+	mockBase.On("GetRequiredInputs", mock.Anything).Return([]providers.Input{
+		{Identifier: "email", Type: "string", Required: true},
+	})
+
+	assert.Empty(suite.T(), suite.executor.buildSearchAttributes(ctx))
+}
+
 func (suite *IdentifyingExecutorTestSuite) TestExecute_Success_RuntimeData() {
 	ctx := &providers.NodeContext{
 		ExecutionID: "flow-123",

@@ -15,6 +15,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -35,6 +36,7 @@ type accountLinkingExecutor struct {
 	providers.Executor
 	authnProvider     providers.AuthnProviderManager
 	entityTypeService entitytype.EntityTypeServiceInterface
+	observability     providers.ObservabilityProvider
 	logger            *log.Logger
 }
 
@@ -45,6 +47,7 @@ func newAccountLinkingExecutor(
 	flowFactory core.FlowFactoryInterface,
 	authnProvider providers.AuthnProviderManager,
 	entityTypeService entitytype.EntityTypeServiceInterface,
+	observability providers.ObservabilityProvider,
 ) *accountLinkingExecutor {
 	logger := log.GetLogger().With(
 		log.String(log.LoggerKeyComponentName, ExecutorNameAccountLinking),
@@ -65,6 +68,7 @@ func newAccountLinkingExecutor(
 		Executor:          base,
 		authnProvider:     authnProvider,
 		entityTypeService: entityTypeService,
+		observability:     observability,
 		logger:            logger,
 	}
 }
@@ -106,6 +110,10 @@ func (e *accountLinkingExecutor) Execute(ctx *providers.NodeContext) (*providers
 // account-linking attributes are matched and any candidates are sent to verification.
 func (e *accountLinkingExecutor) resolveIdentity(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse, logger *log.Logger) (*providers.ExecutorResponse, error) {
+	// Candidates left by an earlier cycle that failed belong to an identity this pass replaces. Left
+	// set, they would fail provisioning after a later sign-in that needs no verification.
+	execResp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs] = ""
+
 	// Several users already hold this identity's link, so there is nothing to link. Picking between
 	// them is the job of the node that disambiguates them.
 	if ctx.RuntimeData[common.RuntimeKeyEntityState] == entityStateAmbiguous {
@@ -185,18 +193,25 @@ func (e *accountLinkingExecutor) settleVerification(ctx *providers.NodeContext,
 		logger.Debug(ctx.Context, "Verification was offered but nobody authenticated")
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrVerificationNotCompleted
+		e.publishOutcome(ctx, event.EventTypeAccountLinkFailed, "", execResp.Error)
 		return nil
 	}
 	if !slices.Contains(linkingCandidateIDs(ctx.RuntimeData), authenticatedID) {
 		logger.Debug(ctx.Context, "Verification was completed by an account that is not a candidate",
 			log.MaskedString(log.LoggerKeyEntityID, authenticatedID))
+		e.publishOutcome(ctx, event.EventTypeAccountLinkFailed, authenticatedID, &ErrNonCandidateVerified)
 		return e.retryVerification(ctx, execResp, saved, logger)
 	}
 
-	if err := e.writeLink(ctx, execResp, authenticatedID, logger); err != nil ||
-		execResp.Status == providers.ExecFailure {
+	if err := e.writeLink(ctx, execResp, authenticatedID, logger); err != nil {
+		e.publishOutcome(ctx, event.EventTypeAccountLinkFailed, authenticatedID, &tidcommon.InternalServerError)
 		return err
 	}
+	if execResp.Status == providers.ExecFailure {
+		e.publishOutcome(ctx, event.EventTypeAccountLinkFailed, authenticatedID, execResp.Error)
+		return nil
+	}
+	e.publishOutcome(ctx, event.EventTypeAccountLinked, authenticatedID, nil)
 	// Signing in the account now that it holds the link runs the deferred sync of the federated sign-in. The sync is a
 	// separate write after the link, so a sync that fails keeps the verified link for the next sign-in.
 	restorePendingIdentities(&execResp.AuthUser, saved.AuthUser)
@@ -280,6 +295,22 @@ func (e *accountLinkingExecutor) refuseCandidate(ctx *providers.NodeContext,
 	logger.Debug(ctx.Context, "User refused to link the matched account, continuing as a new user")
 	execResp.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs] = ""
 	execResp.Status = providers.ExecComplete
+	e.publishOutcome(ctx, event.EventTypeAccountLinkRejected, "", nil)
+}
+
+// publishOutcome reports how verification settled, with the number of candidates it was offered.
+func (e *accountLinkingExecutor) publishOutcome(ctx *providers.NodeContext, eventType providers.EventType,
+	entityID string, svcErr *tidcommon.ServiceError) {
+	data := map[string]interface{}{
+		event.DataKey.CandidateCount: len(linkingCandidateIDs(ctx.RuntimeData)),
+	}
+	if eventType == event.EventTypeAccountLinked {
+		data[event.DataKey.LinkMethod] = linkMethodVerified
+	}
+	if svcErr != nil {
+		data[event.DataKey.Error] = svcErr.Code
+	}
+	publishLinkingEvent(e.observability, ctx, eventType, entityID, data)
 }
 
 // writeLink records the federated identity against the entity the AuthUser names. A rejected write
@@ -390,6 +421,32 @@ func (e *accountLinkingExecutor) authenticatedEntityID(ctx *providers.NodeContex
 		return "", nil
 	}
 	return entityRef.EntityID, nil
+}
+
+// publishLinkingEvent reports a linking outcome. It carries the connection and the local account, and
+// never the federated subject, which observability sinks must not hold.
+func publishLinkingEvent(obs providers.ObservabilityProvider, ctx *providers.NodeContext,
+	eventType providers.EventType, entityID string, data map[string]interface{}) {
+	if obs == nil || !obs.IsEnabled() {
+		return
+	}
+	status := providers.StatusSuccess
+	if eventType == event.EventTypeAccountLinkFailed {
+		status = providers.StatusFailure
+	}
+	evt := event.NewEvent(ctx.ExecutionID, string(eventType), event.ComponentAccountLinking).
+		WithStatus(status).
+		WithData(event.DataKey.ExecutionID, ctx.ExecutionID).
+		WithData(event.DataKey.FlowType, string(ctx.FlowType)).
+		WithDataMap(data)
+	if federated := federatedIdentityFrom(ctx); federated != nil {
+		evt.WithData(event.DataKey.IdpID, federated.IdpID)
+	}
+	if entityID != "" {
+		evt.WithData(event.DataKey.Subject, entityID).
+			WithData(event.DataKey.SubjectType, event.PrincipalTypeUser)
+	}
+	obs.PublishEvent(ctx.Context, evt)
 }
 
 // saveLinkingCheckpoint records the checkpoint and clears the external identity, so no claim reaches

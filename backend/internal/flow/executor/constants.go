@@ -223,6 +223,10 @@ const (
 	entityStateNotExists = "not_exists"
 	entityStateExists    = "exists"
 	entityStateAmbiguous = "ambiguous"
+
+	// How a linking event says the link was settled.
+	linkMethodVerified    = "verified"
+	linkMethodProvisioned = "provisioned"
 )
 
 // Executor property keys

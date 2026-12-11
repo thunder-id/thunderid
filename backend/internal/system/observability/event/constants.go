@@ -27,6 +27,8 @@ const (
 	ComponentEntityService = "EntityService"
 	// ComponentAttributeVerification identifies the attribute verification service.
 	ComponentAttributeVerification = "AttributeVerification"
+	// ComponentAccountLinking identifies the executors that link a federated identity to a local account.
+	ComponentAccountLinking = "AccountLinking"
 )
 
 // Authentication and Authorization Event Types
@@ -60,6 +62,18 @@ const (
 
 	// EventTypeIdentitySelfUnlockFailed is triggered when a recovery flow's unlock is refused or fails.
 	EventTypeIdentitySelfUnlockFailed providers.EventType = "IDENTITY_SELF_UNLOCK_FAILED"
+
+	// Account Linking Events. Each carries the flow's execution id, the connection as idp_id and, when one
+	// is known, the local account as sub. The federated subject is never included.
+
+	// EventTypeAccountLinked is triggered when a federated identity is linked to a verified candidate or
+	// to the account provisioned for it. A provider that does not store links still reports it.
+	EventTypeAccountLinked providers.EventType = "ACCOUNT_LINKED"
+	// EventTypeAccountLinkRejected is triggered when the user refuses to link the matched account.
+	EventTypeAccountLinkRejected providers.EventType = "ACCOUNT_LINK_REJECTED"
+	// EventTypeAccountLinkFailed is triggered when verification ends without a link: nobody
+	// authenticated, an account that is not a candidate verified, or the link write was rejected or failed.
+	EventTypeAccountLinkFailed providers.EventType = "ACCOUNT_LINK_FAILED"
 
 	// Administration Events. Each carries the operator as act_sub and the target identity as sub.
 

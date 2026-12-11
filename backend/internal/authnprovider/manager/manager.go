@@ -507,11 +507,13 @@ func (m *authnProviderManager) LinkAccount(ctx context.Context, authUser provide
 
 	svcErr := selectedProvider.StoreAccountLink(ctx, token, idpID, sub)
 	if svcErr == nil {
+		m.publishLink(ctx, state.EntityReference, idpID, nil)
 		return nil
 	}
 	if svcErr.Type == tidcommon.ServerErrorType {
 		m.logger.Error(ctx, "provider returned server error while linking an account",
 			log.String("error", svcErr.ErrorDescription.DefaultValue))
+		m.publishLink(ctx, state.EntityReference, idpID, &tidcommon.InternalServerError)
 		return &tidcommon.InternalServerError
 	}
 	if svcErr.Code == authnprovidercm.ErrorCodeNotImplemented {
@@ -523,7 +525,24 @@ func (m *authnProviderManager) LinkAccount(ctx context.Context, authUser provide
 	}
 	m.logger.Debug(ctx, "provider rejected the account link",
 		log.String("errorDescription", svcErr.ErrorDescription.DefaultValue))
+	m.publishLink(ctx, state.EntityReference, idpID, &ErrorLinkAccountFailed)
 	return &ErrorLinkAccountFailed
+}
+
+// publishLink publishes the audit event of a link the provider was asked to store. It names the
+// connection, never the subject at that connection. The actor is the account the link is written to,
+// which proved its credentials in the flow: the flow endpoints are public, so the request never decides it.
+func (m *authnProviderManager) publishLink(ctx context.Context, entityRef *providers.EntityReference,
+	idpID string, svcErr *tidcommon.ServiceError) {
+	target := audit.Ref{Type: audit.TargetTypeUser}
+	actor := audit.Actor{Type: audit.ActorTypeAnonymous}
+	if entityRef != nil {
+		target.ID = entityRef.EntityID
+		actor = audit.Actor{Type: audit.ActorTypeUser, ID: entityRef.EntityID}
+	}
+	payload := audit.ChangePayload(ctx, target, audit.ActionUpdate, svcErr).
+		WithDetails(map[string]string{audit.DetailConnectionID: idpID}).WithActor(actor)
+	eventbus.TryPublish(ctx, m.bus, eventbus.NewEvent(ctx, audit.EventUserLinkedAccountCreate).With(payload))
 }
 
 // linkTargetProvider picks the provider that should store an account link. With one provider in

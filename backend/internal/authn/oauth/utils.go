@@ -180,8 +180,28 @@ func sendUserInfoRequest(httpReq *http.Request, httpClient httpservice.HTTPClien
 		logger.Error(ctx, "Failed to parse userinfo response", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
+	keepNumericIDExact(userInfo, body)
 
 	return userInfo, nil
+}
+
+// keepNumericIDExact replaces a numeric id with its literal text when there is no sub, since the id
+// then becomes the subject. JSON numbers decode as float64, which rounds an integer above 2^53, so two
+// users' ids could otherwise become the same subject. Only an integer literal is kept: up to 2^53 it reads
+// as the float did, so a subject stored before stays the same. A fraction or exponent keeps the float.
+func keepNumericIDExact(userInfo map[string]interface{}, body []byte) {
+	if _, ok := userInfo["id"].(float64); !ok || GetStringUserClaimValue(userInfo, "sub") != "" {
+		return
+	}
+	// A map keeps member names exactly, where a struct field would also take "ID".
+	var members map[string]json.RawMessage
+	if err := json.Unmarshal(body, &members); err != nil {
+		return
+	}
+	literal := string(members["id"])
+	if digits := strings.TrimPrefix(literal, "-"); digits != "" && strings.Trim(digits, "0123456789") == "" {
+		userInfo["id"] = literal
+	}
 }
 
 // ProcessSubClaim validates and processes the 'sub' claim in the user info.

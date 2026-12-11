@@ -232,6 +232,9 @@ const (
 	EventUserSuspend = "user.suspend"
 	// EventUserUnsuspend names an attempt to release the suspension of a user.
 	EventUserUnsuspend = "user.unsuspend"
+	// EventUserLinkedAccountCreate names an attempt to link a federated identity to a user. It carries the connection,
+	// never the subject at that connection.
+	EventUserLinkedAccountCreate = "user.linked_account.create"
 	// EventAgentLock names a lock that failed authentication attempts placed on an agent.
 	EventAgentLock = "agent.lock"
 	// EventAgentUnlock names an attempt to release every automatic lock on an agent.
@@ -364,6 +367,9 @@ const DetailAuthenticationMethod = "authentication_method"
 
 // DetailAppliedBy is the detail key of who placed or lifted a suspension: organization, owner or cascade.
 const DetailAppliedBy = "applied_by"
+
+// DetailConnectionID is the detail key of the connection a linked federated identity signs in through.
+const DetailConnectionID = "connection_id"
 
 // DetailSelfService records whether an unlock was a recovery the identity completed itself, as "true" or
 // "false".
@@ -521,10 +527,11 @@ var auditedEvents = map[string][]string{
 	EventProjectUpdate: nil,
 	EventProjectDelete: nil,
 
-	EventUserLock:      {DetailAuthenticationMethod},
-	EventUserUnlock:    {DetailSelfService},
-	EventUserSuspend:   {DetailAppliedBy},
-	EventUserUnsuspend: {DetailAppliedBy},
+	EventUserLock:                {DetailAuthenticationMethod},
+	EventUserUnlock:              {DetailSelfService},
+	EventUserSuspend:             {DetailAppliedBy},
+	EventUserUnsuspend:           {DetailAppliedBy},
+	EventUserLinkedAccountCreate: {DetailConnectionID},
 
 	EventAgentLock:      {DetailAuthenticationMethod},
 	EventAgentUnlock:    {DetailSelfService},

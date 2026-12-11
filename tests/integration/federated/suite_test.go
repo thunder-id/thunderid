@@ -369,6 +369,7 @@ type FederatedMappingSuite struct {
 	perTestFlowIDs  []string
 	syncClientID    string
 	syncResource    string
+	audit           *testutils.AuditLogReader
 
 	// Authorization mapping fixtures: an application whose auth flow runs an AuthorizationExecutor
 	// after the federated login, two resource servers (to prove a mapped permission stays scoped to
@@ -389,6 +390,10 @@ func TestFederatedMappingSuite(t *testing.T) {
 
 func (s *FederatedMappingSuite) SetupSuite() {
 	s.config = &common.TestSuiteConfig{}
+
+	s.Require().NoError(testutils.RestartServer(), "failed to restart the server so its audit lines are captured")
+	s.Require().NoError(testutils.ObtainAdminAccessToken(), "failed to re-obtain the admin token after restart")
+	s.audit = testutils.NewAuditLogReader()
 
 	mock, err := testutils.NewMockOIDCServer(oidcClientID, oidcClientSecret)
 	s.Require().NoError(err, "failed to create mock OIDC server")

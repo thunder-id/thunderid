@@ -1107,6 +1107,7 @@ var defaultMessages = map[string]string{
 	"error.flowmgtservice.provisioning_role_not_found_description": "Node '{{param(nodeID)}}' assigns roles that do not exist: {{param(roleIDs)}}. Remove them from assignRole",
 	"error.flowmgtservice.regex_rule_value_not_string_description": "Node '{{param(nodeID)}}': input '{{param(inputID)}}' regex validation rule value must be a string",
 	"error.flowmgtservice.required_executor_missing_description": "Flow type {{param(flowType)}} requires executor '{{param(executorName)}}'",
+	"error.flowmgtservice.response_mapping_reserved_key_description": "Node '{{param(nodeID)}}': responseMapping must not target the reserved key '{{param(targetKey)}}'",
 	"error.flowmgtservice.shared_flow_read_only": "Shared flow cannot be modified",
 	"error.flowmgtservice.shared_flow_read_only_description": "The flow is owned by another organization unit and can only be configured through its variables",
 	"error.flowmgtservice.sharing_policy_declared": "Sharing policy is declared",

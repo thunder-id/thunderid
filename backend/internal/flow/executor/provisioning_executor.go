@@ -24,6 +24,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/role"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/observability/event"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 )
@@ -50,6 +51,7 @@ type provisioningExecutor struct {
 	roleAssignmentService role.RoleAssignmentServiceInterface
 	entityTypeService     entitytype.EntityTypeServiceInterface
 	authnProvider         providers.AuthnProviderManager
+	observability         providers.ObservabilityProvider
 	logger                *log.Logger
 }
 
@@ -68,6 +70,7 @@ func newProvisioningExecutor(
 	agentMgtProvider providers.AgentMgtProvider,
 	entityTypeService entitytype.EntityTypeServiceInterface,
 	authnProvider providers.AuthnProviderManager,
+	observability providers.ObservabilityProvider,
 ) *provisioningExecutor {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, ExecutorNameProvisioning),
 		log.String(log.LoggerKeyExecutorName, ExecutorNameProvisioning))
@@ -107,6 +110,7 @@ func newProvisioningExecutor(
 		roleAssignmentService:        roleAssignmentService,
 		entityTypeService:            entityTypeService,
 		authnProvider:                authnProvider,
+		observability:                observability,
 		logger:                       logger,
 	}
 }
@@ -149,6 +153,16 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 		}
 	}
 
+	// Unsettled linking candidates mean a linking verification failed or never ran, so neither a
+	// new account nor an account that verification signed in may complete the flow. Checked first,
+	// in every flow type.
+	if ctx.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs] != "" {
+		logger.Debug(ctx.Context, "Linking candidate was never verified, refusing to provision")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrUnverifiedLinkingCandidate
+		return execResp, nil
+	}
+
 	// A resolved user needs no provisioning. Checked before required inputs so the user is not
 	// prompted for attributes they already have. Registration flows still apply the existing-user
 	// rules.
@@ -166,16 +180,6 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 			execResp.Error = errForEntityCategory(ErrAmbiguousEntityIdentity, category)
 			return execResp, nil
 		}
-	}
-
-	// Unsettled linking candidates mean provisioning would duplicate one of those accounts. Checked
-	// before the registration shortcut below, so an account a failed verification signed in does not
-	// complete the registration.
-	if ctx.RuntimeData[common.RuntimeKeyLinkingCandidateUserIDs] != "" {
-		logger.Debug(ctx.Context, "Linking candidate was never verified, refusing to provision")
-		execResp.Status = providers.ExecFailure
-		execResp.Error = &ErrUnverifiedLinkingCandidate
-		return execResp, nil
 	}
 
 	// A federated identity resolves users only through its recorded links, and no input can change
@@ -1004,6 +1008,10 @@ func (p *provisioningExecutor) createUserInStore(nodeCtx *providers.NodeContext,
 	createdUser, svcErr := p.userMgtProvider.CreateUser(nodeCtx.Context, user)
 	if svcErr != nil {
 		return nil, svcErr
+	}
+	if user.LinkedAccount != nil && createdUser != nil {
+		publishLinkingEvent(p.observability, nodeCtx, event.EventTypeAccountLinked, createdUser.ID,
+			map[string]interface{}{event.DataKey.LinkMethod: linkMethodProvisioned})
 	}
 	if createdUser != nil && createdUser.ID != "" {
 		logger.Debug(nodeCtx.Context, "User account created successfully",

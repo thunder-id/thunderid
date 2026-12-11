@@ -5,6 +5,7 @@ package flowmgt
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -1539,6 +1540,8 @@ func (v *flowValidator) validateExecutorSpecificConstraints(
 		return validateAgentTypeResolverExecutor(node)
 	case executormeta.ExecutorNameRole:
 		return validateRoleExecutor(node, flowType)
+	case executormeta.ExecutorNameHTTPRequest:
+		return v.validateHTTPRequestExecutor(node)
 	}
 	return nil
 }
@@ -1866,6 +1869,34 @@ func (v *flowValidator) validateSSOCheckExecutor(
 				"a SessionExecutor node, got '{{param(targetNodeID)}}'",
 			Params: map[string]string{"nodeID": node.ID, "targetNodeID": refStr},
 		})
+	}
+	return nil
+}
+
+// validateHTTPRequestExecutor validates that the response mapping of an HTTPRequestExecutor node does
+// not target a reserved RuntimeData key. The mapping is a map or a JSON string, as the executor reads it.
+func (v *flowValidator) validateHTTPRequestExecutor(node *providers.NodeDefinition) *tidcommon.ServiceError {
+	var targetKeys []string
+	switch mapping := node.Properties["responseMapping"].(type) {
+	case map[string]interface{}:
+		targetKeys = slices.Collect(maps.Keys(mapping))
+	case string:
+		// Only the keys are decoded. The executor keeps every key whose value it can read even when
+		// another value fails to decode, so a value that fails here must not hide the keys.
+		var raw map[string]json.RawMessage
+		if json.Unmarshal([]byte(mapping), &raw) == nil {
+			targetKeys = slices.Collect(maps.Keys(raw))
+		}
+	}
+	for _, targetKey := range targetKeys {
+		if common.IsReservedRuntimeKey(targetKey) {
+			return tidcommon.CustomServiceError(ErrorInvalidExecutorConfig, tidcommon.I18nMessage{
+				Key: "error.flowmgtservice.response_mapping_reserved_key_description",
+				DefaultValue: "Node '{{param(nodeID)}}': responseMapping must not target " +
+					"the reserved key '{{param(targetKey)}}'",
+				Params: map[string]string{"nodeID": node.ID, "targetKey": targetKey},
+			})
+		}
 	}
 	return nil
 }
