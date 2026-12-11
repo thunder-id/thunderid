@@ -3,10 +3,10 @@
 
 import userEvent from '@testing-library/user-event';
 import {render, screen} from '@thunderid/test-utils';
-import {useState} from 'react';
+import {useState, type ReactNode} from 'react';
 import {describe, it, expect, vi} from 'vitest';
 import type {Application} from '../../../../models/application';
-import type {OAuth2Config} from '../../../../models/oauth';
+import {OAuth2GrantTypes, type OAuth2Config} from '../../../../models/oauth';
 import EditTokenSettingsTabs from '../EditTokenSettingsTabs';
 
 vi.mock('../ClientAccessTokenSection', () => ({
@@ -23,17 +23,34 @@ vi.mock('../ClientAccessTokenSection', () => ({
   }),
 }));
 vi.mock('../EditTokenSettings', () => ({
-  default: vi.fn(({sectionResetKey}: {sectionResetKey?: number}) => {
-    const [clicks, setClicks] = useState(0);
-    return (
-      <div data-testid="user-token-section">
-        Clicks: {clicks}, Key: {sectionResetKey}
-        <button type="button" data-testid="user-token-section-bump" onClick={() => setClicks((c) => c + 1)}>
-          Bump
-        </button>
-      </div>
-    );
-  }),
+  default: vi.fn(
+    ({
+      sectionResetKey,
+      accessTokenOnly,
+      userAttributeSource,
+      accessTokenNote,
+    }: {
+      sectionResetKey?: number;
+      accessTokenOnly?: boolean;
+      userAttributeSource?: string;
+      accessTokenNote?: ReactNode;
+    }) => {
+      const [clicks, setClicks] = useState(0);
+      return (
+        <div
+          data-testid="user-token-section"
+          data-access-token-only={String(Boolean(accessTokenOnly))}
+          data-user-attribute-source={userAttributeSource ?? ''}
+        >
+          {accessTokenNote}
+          Clicks: {clicks}, Key: {sectionResetKey}
+          <button type="button" data-testid="user-token-section-bump" onClick={() => setClicks((c) => c + 1)}>
+            Bump
+          </button>
+        </div>
+      );
+    },
+  ),
 }));
 
 const application: Application = {id: 'app-1', name: 'Test App'};
@@ -272,5 +289,98 @@ describe('EditTokenSettingsTabs', () => {
     // EditTokenSettings resets its own form in place on a new key, so it must not remount here
     // (the click count survives) while still receiving the updated key as a prop.
     expect(screen.getByTestId('user-token-section')).toHaveTextContent('Clicks: 1, Key: 1');
+  });
+
+  describe('token exchange grant', () => {
+    const tokenExchangeNote =
+      'Token exchange keeps only the selected attributes that the incoming token already carries.';
+
+    it('unlocks the User settings in access-token-only mode when only token exchange is granted', () => {
+      render(
+        <EditTokenSettingsTabs
+          application={application}
+          editedApp={{}}
+          oauth2Config={oauthConfig([OAuth2GrantTypes.TOKEN_EXCHANGE])}
+          onFieldChange={onFieldChange}
+        />,
+      );
+
+      expect(screen.queryByRole('tablist', {name: 'Issued to'})).not.toBeInTheDocument();
+      expect(screen.queryByText(userLockMessage)).not.toBeInTheDocument();
+      const section = screen.getByTestId('user-token-section');
+      expect(section).toHaveAttribute('data-access-token-only', 'true');
+      expect(section).toHaveAttribute('data-user-attribute-source', 'allUserTypes');
+      expect(screen.getByText(tokenExchangeNote)).toBeInTheDocument();
+    });
+
+    it('unlocks both Application and User audiences when client_credentials and token exchange are granted', async () => {
+      const user = userEvent.setup();
+      render(
+        <EditTokenSettingsTabs
+          application={application}
+          editedApp={{}}
+          oauth2Config={oauthConfig([OAuth2GrantTypes.CLIENT_CREDENTIALS, OAuth2GrantTypes.TOKEN_EXCHANGE])}
+          onFieldChange={onFieldChange}
+        />,
+      );
+
+      expect(screen.getByRole('tab', {name: 'Application'})).toBeEnabled();
+      expect(screen.getByRole('tab', {name: 'User'})).toBeEnabled();
+
+      await user.click(screen.getByRole('tab', {name: 'User'}));
+
+      const section = screen.getByTestId('user-token-section');
+      expect(section).toHaveAttribute('data-access-token-only', 'true');
+      expect(section).toHaveAttribute('data-user-attribute-source', 'allUserTypes');
+      expect(screen.getByText(tokenExchangeNote)).toBeInTheDocument();
+    });
+
+    it('keeps the full user token settings when a sign-in grant is present alongside token exchange', () => {
+      render(
+        <EditTokenSettingsTabs
+          application={application}
+          editedApp={{}}
+          oauth2Config={oauthConfig([OAuth2GrantTypes.AUTHORIZATION_CODE, OAuth2GrantTypes.TOKEN_EXCHANGE])}
+          onFieldChange={onFieldChange}
+        />,
+      );
+
+      const section = screen.getByTestId('user-token-section');
+      expect(section).toHaveAttribute('data-access-token-only', 'false');
+      expect(section).toHaveAttribute('data-user-attribute-source', 'allowedUserTypes');
+      expect(screen.queryByText(tokenExchangeNote)).not.toBeInTheDocument();
+    });
+
+    it('restricts user attributes to allowedUserTypes when a token-exchange-only app defines allowedUserTypes', () => {
+      render(
+        <EditTokenSettingsTabs
+          application={{...application, allowedUserTypes: ['employee']}}
+          editedApp={{}}
+          oauth2Config={oauthConfig([OAuth2GrantTypes.TOKEN_EXCHANGE])}
+          onFieldChange={onFieldChange}
+        />,
+      );
+
+      const section = screen.getByTestId('user-token-section');
+      expect(section).toHaveAttribute('data-access-token-only', 'true');
+      expect(section).toHaveAttribute('data-user-attribute-source', 'allowedUserTypes');
+      expect(screen.getByText(tokenExchangeNote)).toBeInTheDocument();
+    });
+
+    it('uses editedApp.allowedUserTypes over application.allowedUserTypes when deciding the attribute source', () => {
+      render(
+        <EditTokenSettingsTabs
+          application={{...application, allowedUserTypes: ['employee']}}
+          editedApp={{allowedUserTypes: []}}
+          oauth2Config={oauthConfig([OAuth2GrantTypes.TOKEN_EXCHANGE])}
+          onFieldChange={onFieldChange}
+        />,
+      );
+
+      const section = screen.getByTestId('user-token-section');
+      expect(section).toHaveAttribute('data-access-token-only', 'true');
+      expect(section).toHaveAttribute('data-user-attribute-source', 'allUserTypes');
+      expect(screen.getByText(tokenExchangeNote)).toBeInTheDocument();
+    });
   });
 });
