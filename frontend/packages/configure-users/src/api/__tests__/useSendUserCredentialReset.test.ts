@@ -2,15 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {waitFor, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {FlowExecutionFailure} from '@thunderid/utils';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import useSendUserCredentialReset from '../useSendUserCredentialReset';
-
-const mockHttpRequest = vi.fn();
-
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 const mockShowToast = vi.fn();
 

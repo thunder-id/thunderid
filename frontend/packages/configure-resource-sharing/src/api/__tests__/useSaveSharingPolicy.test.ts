@@ -2,13 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {waitFor, renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import useSaveSharingPolicy from '../useSaveSharingPolicy';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({http: {request: mockHttpRequest}}),
-}));
 
 const mockShowToast = vi.fn();
 vi.mock('@thunderid/contexts', async (importOriginal) => {

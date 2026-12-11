@@ -3,15 +3,9 @@
 
 import {waitFor} from '@testing-library/react';
 import {renderHook} from '@thunderid/test-utils';
+import {mockHttpRequest} from '@thunderid/test-utils/mocks';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
 import type {AccountAccessConfigResponse} from '../../models/accountAccess';
-
-const mockHttpRequest = vi.fn();
-vi.mock('@thunderid/react', () => ({
-  useThunderID: () => ({
-    http: {request: mockHttpRequest},
-  }),
-}));
 
 const mockShowToast = vi.fn();
 const mockGetServerUrl = vi.fn<() => string>(() => 'https://localhost:8090');

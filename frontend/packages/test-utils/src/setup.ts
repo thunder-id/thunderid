@@ -6,6 +6,7 @@ import {cleanup} from '@testing-library/react';
 import enUS from '@thunderid/i18n/locales/en-US';
 import i18n from 'i18next';
 import {afterEach, beforeAll, vi} from 'vitest';
+import {mockHttpRequest} from './mocks/thunderid';
 
 // Initialize i18n for tests
 // `react-i18next` is imported lazily so a test file's `vi.mock('react-i18next')` still takes effect in
@@ -134,7 +135,7 @@ vi.mock('@thunderid/react', async (importOriginal) => {
     ...(actual as object),
     useThunderID: vi.fn(() => ({
       http: {
-        request: vi.fn(),
+        request: mockHttpRequest,
       },
       signIn: vi.fn(),
       signOut: vi.fn(),
