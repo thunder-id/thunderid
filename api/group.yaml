@@ -227,6 +227,18 @@ paths:
                     description:
                       key: "error.groupservice.member_ou_mismatch_description"
                       defaultValue: "One or more members are neither owned by the group's organization unit nor shared with it"
+                declarative-group-create-not-allowed:
+                  summary: Cannot create group in declarative-only mode
+                  value:
+                    code: "GRP-1016"
+                    message:
+                      key: "error.groupservice.cannot_create_group_in_declarative_only_mode"
+                      defaultValue: "Cannot create group in declarative-only mode"
+                    description:
+                      key: "error.groupservice.cannot_create_group_in_declarative_only_mode_description"
+                      defaultValue: >-
+                        Group creation is not allowed when running in declarative-only mode.
+                        Groups must be defined in declarative configuration files
                 ou-not-found:
                   summary: Organization unit not found
                   value:
@@ -434,6 +446,16 @@ paths:
                     description:
                       key: "error.groupservice.ou_not_in_project_description"
                       defaultValue: "A group in a project must be in the system organization unit or in an organization unit of the project"
+                immutable-declarative-group:
+                  summary: Cannot modify declarative group
+                  value:
+                    code: "GRP-1015"
+                    message:
+                      key: "error.groupservice.cannot_modify_declarative_group"
+                      defaultValue: "Cannot modify declarative group"
+                    description:
+                      key: "error.groupservice.cannot_modify_declarative_group_description"
+                      defaultValue: "The group is defined in declarative configuration and cannot be modified"
                 group-ou-change-not-allowed:
                   summary: Group has members, belongs to other groups, or is assigned roles
                   value:
@@ -521,6 +543,16 @@ paths:
                     description:
                       key: "error.groupservice.missing_group_id_description"
                       defaultValue: "Group ID is required"
+                immutable-declarative-group:
+                  summary: Cannot modify declarative group
+                  value:
+                    code: "GRP-1015"
+                    message:
+                      key: "error.groupservice.cannot_modify_declarative_group"
+                      defaultValue: "Cannot modify declarative group"
+                    description:
+                      key: "error.groupservice.cannot_modify_declarative_group_description"
+                      defaultValue: "The group is defined in declarative configuration and cannot be modified"
                 group-nesting-too-deep:
                   summary: Members nested too deep to revoke
                   value:
@@ -1143,6 +1175,18 @@ paths:
                     description:
                       key: "error.groupservice.member_ou_mismatch_description"
                       defaultValue: "One or more members are neither owned by the group's organization unit nor shared with it"
+                declarative-group-create-not-allowed:
+                  summary: Cannot create group in declarative-only mode
+                  value:
+                    code: "GRP-1016"
+                    message:
+                      key: "error.groupservice.cannot_create_group_in_declarative_only_mode"
+                      defaultValue: "Cannot create group in declarative-only mode"
+                    description:
+                      key: "error.groupservice.cannot_create_group_in_declarative_only_mode_description"
+                      defaultValue: >-
+                        Group creation is not allowed when running in declarative-only mode.
+                        Groups must be defined in declarative configuration files
         "404":
           description: Organization unit not found
           content:
