@@ -2503,6 +2503,45 @@ func TestImportResources_FlowKeepsProjectID(t *testing.T) {
 	assert.Equal(t, "project-1", flowSvc.created[0].ProjectID)
 }
 
+func TestImportResources_FlowKeepsItsInterceptors(t *testing.T) {
+	flowSvc := &fakeFlowService{
+		byID:  map[string]*providers.CompleteFlowDefinition{},
+		byKey: map[string]*providers.CompleteFlowDefinition{},
+	}
+	svc := newFlowImportService(flowSvc)
+	content := strings.Join([]string{
+		"resource_type: flow",
+		"handle: captcha-login",
+		"name: Captcha Login",
+		"flowType: AUTHENTICATION",
+		"ouId: ou-1",
+		"interceptors:",
+		"  - name: CaptchaInterceptor",
+		"    mode: PRE_NODE",
+		"    scope: SELECTED",
+		"    applyTo:",
+		"      - credentials_auth",
+		"    properties:",
+		"      connectionId: \"captcha-1\"",
+		"nodes: []",
+		"",
+	}, "\n")
+
+	resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: content})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	require.Len(t, flowSvc.created, 1)
+	assert.Equal(t, []providers.InterceptorDefinition{{
+		Name:       "CaptchaInterceptor",
+		Mode:       providers.InterceptorModePreNode,
+		Scope:      providers.InterceptorScopeSelected,
+		ApplyTo:    []string{"credentials_auth"},
+		Properties: map[string]interface{}{"connectionId": "captcha-1"},
+	}}, flowSvc.created[0].Interceptors)
+}
+
 func TestImportResources_FlowUpsertCreatePreservesID(t *testing.T) {
 	flowSvc := &fakeFlowService{
 		byID:  map[string]*providers.CompleteFlowDefinition{},

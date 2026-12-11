@@ -425,6 +425,10 @@ func (fe *flowEngine) runInterceptors(
 	if execCtx.SharedData == nil {
 		execCtx.SharedData = make(map[string]string)
 	}
+	if ctx.interceptorRequestData == nil {
+		ctx.interceptorRequestData = make(map[string]string)
+	}
+	execCtx.RequestData = ctx.interceptorRequestData
 
 	resp, svcErr := fe.interceptorRunner.runInterceptors(mode, execCtx)
 	if svcErr != nil {
@@ -1181,6 +1185,7 @@ func (fe *flowEngine) handleIncompleteResponse(ctx *EngineContext, nodeResp *com
 			logger.Error(ctx.Context, "Error while resolving step details for prompt", log.Error(err))
 			return &tidcommon.InternalServerError
 		}
+		fe.attachInterceptorPromptData(ctx, flowStep, logger)
 		return nil
 	default:
 		logger.Error(ctx.Context, "Unsupported response type returned from the node",
@@ -1564,6 +1569,184 @@ func (fe *flowEngine) resolveStepDetailsForPrompt(ctx *EngineContext, nodeResp *
 	flowStep.Status = providers.FlowStatusIncomplete
 	flowStep.Type = common.StepTypeView
 	return nil
+}
+
+// attachInterceptorPromptData adds to a prompt step's additional data the data that the PRE_NODE interceptors on
+// the nodes its next submit can run give the client, such as how to get a token an interceptor checks. An
+// interceptor that cannot give its data is left out, so the routes it does not protect stay usable, and the node
+// it protects refuses the submit.
+func (fe *flowEngine) attachInterceptorPromptData(ctx *EngineContext, flowStep *FlowStep, logger *log.Logger) {
+	callerNext := make([]submitStep, 0, len(ctx.frameStack))
+	for _, caller := range ctx.frameStack {
+		callerNode, _ := caller.graph.GetNode(caller.resumeCallNodeID)
+		callerNext = append(callerNext, submitStep{graph: caller.graph, nodeID: callNodeOnSuccess(callerNode)})
+	}
+	starts := make([]submitStep, 0, len(flowStep.Data.Actions)+1)
+	if ctx.CurrentNode != nil {
+		starts = append(starts, submitStep{graph: ctx.Graph, nodeID: ctx.CurrentNode.GetID(), callerNext: callerNext})
+	}
+	for _, action := range flowStep.Data.Actions {
+		starts = append(starts, submitStep{graph: ctx.Graph, nodeID: action.NextNode, callerNext: callerNext})
+	}
+	promptData := map[string]string{}
+	for _, reached := range fe.nodesReachedBySubmit(ctx.Context, starts, logger) {
+		addInterceptorPromptData(ctx.Context, reached.graph, reached.nodes, promptData, logger)
+	}
+	if len(promptData) == 0 {
+		return
+	}
+	additionalData := maps.Clone(flowStep.Data.AdditionalData)
+	if additionalData == nil {
+		additionalData = make(map[string]string, len(promptData))
+	}
+	maps.Copy(additionalData, promptData)
+	flowStep.Data.AdditionalData = additionalData
+}
+
+// submitStep is a node of a graph that a submit can run, with the nodes of the calling flows it continues at when
+// its flow ends, innermost last.
+type submitStep struct {
+	graph      core.GraphInterface
+	nodeID     string
+	callerNext []submitStep
+}
+
+// key identifies the step, with the flows it returns to, among the steps of one walk.
+func (s submitStep) key() string {
+	var key strings.Builder
+	fmt.Fprintf(&key, "%p %s", s.graph, s.nodeID)
+	for _, next := range s.callerNext {
+		fmt.Fprintf(&key, " %p %s", next.graph, next.nodeID)
+	}
+	return key.String()
+}
+
+// submitReach holds the nodes of one graph that a submit can run.
+type submitReach struct {
+	graph core.GraphInterface
+	nodes []core.NodeInterface
+}
+
+// nodesReachedBySubmit returns, for each graph in the order it is first reached, the nodes a submit can run from
+// the start steps, in breadth-first order. It follows every route until the flow pauses: past a node that can be
+// skipped to its onSkip target, into the flow a call node calls, and back to the calling flow when a called flow
+// ends. Prompts are included and not followed, except to the node their skip goes to.
+func (fe *flowEngine) nodesReachedBySubmit(ctx context.Context, starts []submitStep,
+	logger *log.Logger) []submitReach {
+	reached := make([]submitReach, 0)
+	graphIndex := map[core.GraphInterface]int{}
+	seen := map[string]bool{}
+	queue := slices.Clone(starts)
+	for len(queue) > 0 {
+		step := queue[0]
+		queue = queue[1:]
+		if step.graph == nil || step.nodeID == "" || seen[step.key()] {
+			continue
+		}
+		seen[step.key()] = true
+		node, exists := step.graph.GetNode(step.nodeID)
+		if !exists || node == nil {
+			continue
+		}
+		i, known := graphIndex[step.graph]
+		if !known {
+			i = len(reached)
+			graphIndex[step.graph] = i
+			reached = append(reached, submitReach{graph: step.graph})
+		}
+		reached[i].nodes = append(reached[i].nodes, node)
+		if condition := node.GetCondition(); condition != nil && condition.OnSkip != "" {
+			queue = append(queue, submitStep{graph: step.graph, nodeID: condition.OnSkip, callerNext: step.callerNext})
+		}
+		switch node.GetType() {
+		case common.NodeTypePrompt:
+		case common.NodeTypeEnd:
+			if last := len(step.callerNext) - 1; last >= 0 {
+				next := step.callerNext[last]
+				queue = append(queue, submitStep{graph: next.graph, nodeID: next.nodeID,
+					callerNext: step.callerNext[:last]})
+			}
+		case common.NodeTypeCall:
+			if callee := fe.calleeGraph(ctx, node, len(step.callerNext), logger); callee != nil {
+				callerNext := append(slices.Clone(step.callerNext),
+					submitStep{graph: step.graph, nodeID: callNodeOnSuccess(node)})
+				queue = append(queue,
+					submitStep{graph: callee, nodeID: callee.GetStartNodeID(), callerNext: callerNext})
+			}
+		default:
+			for _, nextID := range node.GetNextNodeList() {
+				queue = append(queue, submitStep{graph: step.graph, nodeID: nextID, callerNext: step.callerNext})
+			}
+		}
+	}
+	return reached
+}
+
+// calleeGraph returns the graph of the flow a call node calls, or nil when it cannot be loaded or a call at the
+// given depth would go deeper than the engine allows.
+func (fe *flowEngine) calleeGraph(ctx context.Context, node core.NodeInterface, depth int,
+	logger *log.Logger) core.GraphInterface {
+	callNode, ok := node.(core.CallNodeInterface)
+	if !ok || depth >= maxCallDepth {
+		return nil
+	}
+	targetFlowID := callNode.GetReferencedFlow()
+	flow, svcErr := fe.flowProvider.GetFlow(security.WithRuntimeContext(ctx), targetFlowID)
+	if svcErr != nil {
+		logger.Error(ctx, "Failed to get a called flow, so its prompt data is left out",
+			log.String("targetFlowID", targetFlowID))
+		return nil
+	}
+	graph, svcErr := fe.graphBuilder.GetGraph(ctx, flow)
+	if svcErr != nil {
+		logger.Error(ctx, "Failed to build a called flow's graph, so its prompt data is left out",
+			log.String("targetFlowID", targetFlowID))
+		return nil
+	}
+	return graph
+}
+
+// addInterceptorPromptData asks each PRE_NODE interceptor of the graph that applies to one of the nodes for its
+// prompt data once, and adds the keys promptData does not hold yet.
+func addInterceptorPromptData(ctx context.Context, graph core.GraphInterface, nodes []core.NodeInterface,
+	promptData map[string]string, logger *log.Logger) {
+	units := graph.GetInterceptors(providers.InterceptorModePreNode)
+	asked := make([]bool, len(units))
+	for _, node := range nodes {
+		skipInterceptors := extractSkipInterceptors(node)
+		for i, unit := range units {
+			if asked[i] || !shouldApplyToNode(unit, node.GetID(), skipInterceptors) {
+				continue
+			}
+			provider, ok := unit.GetInterceptor().(core.PromptDataInterceptorInterface)
+			if !ok {
+				continue
+			}
+			asked[i] = true
+			data, err := provider.GetPromptData(ctx, graph.GetType(), unit.GetProperties())
+			if err != nil {
+				logger.Error(ctx, "Interceptor could not give its prompt data, so the step is shown without it",
+					log.String("interceptorName", unit.GetName()), log.String(log.LoggerKeyNodeID, node.GetID()),
+					log.Error(err))
+				continue
+			}
+			for key, value := range data {
+				if _, exists := promptData[key]; !exists {
+					promptData[key] = value
+				}
+			}
+		}
+	}
+}
+
+// callNodeOnSuccess returns the node a call node continues to when its callee ends, or "" when node is not a call
+// node.
+func callNodeOnSuccess(node core.NodeInterface) string {
+	callNode, ok := node.(core.CallNodeInterface)
+	if !ok {
+		return ""
+	}
+	return callNode.GetOnSuccess()
 }
 
 // isSegmentRestartAllowed checks whether the current flow is resuming inside a segment whose
