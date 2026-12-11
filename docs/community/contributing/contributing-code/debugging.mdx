@@ -204,43 +204,34 @@ Restart the frontend dev server for the changes to take effect. To revert, remov
 
 ## Sample Debug Scenario: User Creation
 
-This walks through debugging the user creation flow from the UI to database storage.
+Use the default user onboarding flow to trace a Console request through to the database. Start the backend in debug mode and connect the VS Code debugger before following these steps.
 
-### 1. Set Console App Breakpoints
+### 1. Open the User Creation Form
 
-In Chrome DevTools, open:
+1. Open [https://localhost:5191/console](https://localhost:5191/console) and sign in with the admin credentials from [Step 2](#step-2-seed-data).
+2. Open **Users** and click **Add user**.
+3. If the wizard asks for a user type, select **Person** and click **Continue**. If it asks for an organization unit, select one and click **Continue**.
+4. Choose **Create User** to open the details form.
+5. Enter a unique **Username** and **Email**.
 
-- `packages/configure-users/src/api/useCreateUser.ts`: set a breakpoint at `const serverUrl: string = getServerUrl();`
+### 2. Set Console and Backend Breakpoints
 
-### 2. Set Backend Breakpoints
+In Chrome DevTools, open **Sources**, expand **XHR/fetch Breakpoints**, and add a breakpoint for `/flow/execute`. The Console renders the onboarding form in `frontend/packages/configure-users/src/pages/UserAddPage.tsx`.
 
 In VS Code, open these files and set breakpoints:
 
-- `backend/internal/user/handler.go`: at the beginning of `HandleUserPostRequest`
-- `backend/internal/user/service.go`: at the beginning of `CreateUser`
-- `backend/internal/user/store.go`: at the beginning of `CreateUser`
+- `backend/internal/flow/flowexec/handler.go`, at the start of `HandleFlowExecutionRequest`.
+- `backend/internal/flow/executor/provisioning_executor.go`, on the call to `p.userMgtProvider.CreateUser` inside `createUserInStore`.
+- `backend/internal/user/service.go`, at the start of `CreateUser`.
+- `backend/internal/entity/store.go`, at the start of `entityDBStore.CreateEntity`.
 
-### 3. Trigger the Flow
+### 3. Follow the Request
 
-1. Navigate to [https://localhost:5191/console](https://localhost:5191/console)
-2. Log in with the admin credentials from Step 2 (username `admin`, password `admin` if you used the example above)
-3. Go to **Users** section
-4. Click **Add User**
-5. Select **User Type: Person**
-6. Fill in:
-   - Username: `john.doe`
-   - Email: `john.doe@example.com`
-   - Password: `Test@1234`
-7. Click **Create User**
+1. Click **Create User** on the details form. Chrome pauses before the Console sends `POST /flow/execute`.
+2. Resume execution in Chrome. VS Code pauses in the flow handler.
+3. Resume execution in VS Code at each breakpoint to follow the request through provisioning and into the entity store.
+4. Continue until the Console shows **User Added Successfully**.
 
-### 4. Debug the Flow
+### 4. Verify in the Database
 
-- Chrome pauses at the frontend breakpoint: inspect variables and step through the API call
-- Once the API call is made, VS Code pauses at the backend breakpoints
-- Use the **Variables** panel to inspect request data
-- Step through the code (`F10` step over, `F11` step into, `F5` continue)
-- After continuing through the flow, the user is saved to the database
-
-### 5. Verify in Database
-
-Open DBeaver and view the `ENTITY` table in the Entity DB to confirm the new user was created.
+In DBeaver, open the `ENTITY` table in the Entity DB and find the new user's username in the `ATTRIBUTES` column.
