@@ -1,0 +1,73 @@
+---
+displayed_sidebar: null
+title: <PersonalAgentList />
+docType: reference
+description: Lists the personal agents the signed-in user owns, a page at a time, in Nuxt apps, through module routes that keep the access token on the server.
+---
+
+# `<PersonalAgentList />`
+
+The `PersonalAgentList` component lists the personal agents the signed-in user owns, a page at a time, with each agent's name, client ID, and status. Selecting an agent emits `select`, so your application decides what to open, for example [`<PersonalAgentDetails />`](../personal-agent-details) for that agent. It is auto-registered by the Nuxt module.
+
+The component reads the agents from `GET /api/auth/user/agents`, and suspends them all through `POST /api/auth/user/agents/suspend`. These are [routes of the Nuxt module](#server-routes) that call `/users/me/agents` with the server-held session, so the access token never reaches the browser. It renders `BasePersonalAgentList` from `@thunderid/vue`, with the same props, events, and slots as the [Vue SDK's `<PersonalAgentList />`](../../../../vue/apis/components/personal-agent-list).
+
+## Usage
+
+```vue title="pages/account/agents/index.vue" showLineNumbers
+<template>
+  <PersonalAgentList suspendable @select="(agent) => navigateTo(`/account/agents/${agent.id}`)" />
+</template>
+```
+
+:::note
+The server lists the agents in the organization unit the access token names, so the application must issue the `ouId` attribute in its access token. Without it, the list is empty.
+:::
+
+## Props
+
+| Prop | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `suspendable` | `boolean` | ❌ | `false` | Lets the user suspend all their personal agents at once. The component asks the user to confirm first, then shows how many agents it suspended. |
+| `limit` | `number` | ❌ | `20` | Page size. |
+| `selectedAgentId` | `string` | ❌ | | Identifier of the agent to highlight. |
+| `onSelect` | `(agent: BasicAgent) => void` | ❌ | | Called when an agent is chosen. Rows are selectable only when set, or when `@select` is bound. |
+| `title` | `string` | ❌ | | Heading of the list. Pass an empty string to hide it. |
+| `description` | `string` | ❌ | | Text under the heading. |
+| `className` | `string` | ❌ | | Additional CSS class names. |
+| `preferences` | `Preferences` | ❌ | | Component-level preference overrides, including i18n. |
+
+Suspending them all places the user's own suspension on every personal agent the user has not already suspended. It does not lift or change a suspension the organization placed. For the events, slots, and slot props, see the [Vue SDK's `<PersonalAgentList />`](../../../../vue/apis/components/personal-agent-list#events).
+
+## Server Routes
+
+The Nuxt module registers these routes for the personal agent components. Each runs the request with the server-held session, and uses `endpoints.usersMeAgents` from the module configuration when it is set.
+
+| Route | Calls | Responds with |
+| :--- | :--- | :--- |
+| `GET /api/auth/user/agents` | `GET /users/me/agents?kind=personal-assistant`, with the optional `limit` and `offset` query parameters | `AgentListResponse` |
+| `POST /api/auth/user/agents/suspend` | `POST /users/me/agents/suspend` | `{ suspendedCount }` |
+| `GET /api/auth/user/agents/{id}` | `GET /users/me/agents/{id}?include=display` | `Agent` |
+| `PUT /api/auth/user/agents/{id}` | `PUT /users/me/agents/{id}` | `Agent` |
+| `DELETE /api/auth/user/agents/{id}` | `DELETE /users/me/agents/{id}` | No content |
+| `POST /api/auth/user/agents/{id}/suspend` | `POST /users/me/agents/{id}/suspend` | No content |
+| `POST /api/auth/user/agents/{id}/unsuspend` | `POST /users/me/agents/{id}/unsuspend` | No content |
+
+The `PUT` route forwards only `attributes`, `description`, `grantTypes`, and `redirectUris` from the body, as [`UpdateMeAgentRequest`](../../../../javascript/apis/user/personal-agents#updatemeagentrequest) describes them.
+
+The routes answer with these statuses:
+
+- `400` for a blank agent identifier, a `limit` or `offset` that is not a whole number of zero or more, or a `PUT` body of the wrong shape. No request reaches the server.
+- `401` for a missing or expired session.
+- The server's status when <ProductName /> refuses the request. The server's message is not passed on.
+- `502` when the request fails without a reply from the server.
+
+The route's own `400` and `401` responses carry no code. A refusal from the server and a network failure both carry the SDK error code in `data.code`, such as `getMeAgent-NotFoundError-001`. See [Error Handling](../../../../javascript/apis/user/personal-agents#error-handling).
+
+## `<BasePersonalAgentList />`
+
+The Nuxt module also auto-registers `BasePersonalAgentList` from `@thunderid/vue`, the presentational table that `PersonalAgentList` renders. It holds no data of its own, so pass it the page of agents and handle selection, pagination, and suspending them all. Its props are listed in the [Vue SDK reference](../../../../vue/apis/components/personal-agent-list).
+
+## Related
+
+- [`<PersonalAgentDetails />`](../personal-agent-details) shows the agent the user chooses.
+- [Personal Agents](../../../../javascript/apis/user/personal-agents) documents the `/users/me/agents` operations.

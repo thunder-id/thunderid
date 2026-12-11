@@ -1,0 +1,94 @@
+---
+displayed_sidebar: null
+title: PersonalAgentDetails
+docType: reference
+description: Flutter widget that shows one of the signed-in user's personal agents and can let the user edit, delete, and suspend it.
+---
+
+# `PersonalAgentDetails`
+
+The `PersonalAgentDetails` widget shows one of the signed-in user's personal agents: its name, description, client ID, status, attributes, grant types, and redirect URIs. When your app turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default.
+
+The widget reads and changes the agent through the [personal agent methods of `ThunderIDClient`](../../thunder-client#personal-agents). These are the signed-in user's own requests: the native iOS and Android SDKs send them with the user's access token, never through the management `fetcher`.
+
+`PersonalAgentDetails` requires `ThunderIDProvider` in its ancestor widget tree. An agent the user does not own, or one outside the organization unit the access token names, is not found.
+
+:::note
+The widget strings are available in English only. See [Internationalization](#internationalization).
+:::
+
+## Usage
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:thunderid_flutter/thunderid_flutter.dart';
+
+class AgentScreen extends StatelessWidget {
+  final String agentId;
+
+  const AgentScreen({super.key, required this.agentId});
+
+  @override
+  Widget build(BuildContext context) {
+    return PersonalAgentDetails(
+      agentId: agentId,
+      editable: true,
+      deletable: true,
+      suspendable: true,
+      onDeleted: () => Navigator.of(context).pop(),
+    );
+  }
+}
+```
+
+To list the agents the user can open, use [`PersonalAgentList`](../personal-agent-list).
+
+## Parameters
+
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `agentId` | `String` | ✅ | | Identifier of the agent to show. |
+| `editable` | `bool` | ❌ | `false` | Lets the user edit the agent's name, description, text attributes, grant types, and redirect URIs. |
+| `deletable` | `bool` | ❌ | `false` | Lets the user delete the agent. The widget asks the user to confirm first. |
+| `suspendable` | `bool` | ❌ | `false` | Lets the user place or lift their own suspension of the agent. Suspending asks the user to confirm first. |
+| `onDeleted` | `VoidCallback?` | ❌ | | Called after the agent is deleted. Use it to navigate away: from then on, the widget shows the agent as not found. |
+| `actions` | `List<Widget>` | ❌ | `[]` | Controls rendered next to the agent's name. |
+| `preferences` | `ThunderIDPreferences?` | ❌ | | Widget-level preference overrides, including i18n. |
+| `builder` | `AdminWidgetBuilder<PersonalAgentDetailsState>?` | ❌ | | Builds custom UI in place of the default view. |
+
+## Behavior
+
+- **Editing.** The edit form shows the name, the agent's other text attributes, the description, the redirect URIs, and the grant types. It offers the authorization code, CIBA, and refresh token grants. It requires a name, and a redirect URI while the authorization code grant is selected. The redirect URI field takes URIs separated by whitespace, one per line by default. Attributes that hold something other than text are not editable, and the form sends them back unchanged, because an update replaces them all. The form stays open with the changes until the save succeeds.
+- **Read-only agents.** Edit and delete are hidden for an agent marked read-only (`isReadOnly`). The server refuses to change or delete a declarative agent, with `403`.
+- **Suspension.** The user's suspension is independent of the organization's. The widget offers **Unsuspend** only while the user holds the agent suspended, and **Suspend** otherwise. Lifting the user's suspension leaves any other suspension in force. When the server names who holds the agent suspended, the widget shows a notice for each party: the user, the organization, or a suspension carried from the user's own suspended account. That last one holds for as long as the user's account stays suspended.
+- **Confirmation.** Deleting and suspending ask the user to confirm first. Unsuspending does not. A pending confirmation and an open edit form belong to the agent they were opened for, and close when `agentId` changes.
+
+## `BasePersonalAgentDetails`
+
+`BasePersonalAgentDetails` is the presentational view. It holds no data of its own: pass the agent and handle editing, deletion, and the user's suspension. Each action is offered only when its handler is set and it applies to the agent. Pair it with `ThunderIDProvider.of(context).personalAgentResources`, or any other source.
+
+### `BasePersonalAgentDetails` Parameters
+
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `agent` | `Agent?` | ❌ | | The agent to show. When `null` and not loading, the view shows `error`, or a not-found message. |
+| `isLoading` | `bool` | ❌ | `false` | Shows a loading state. |
+| `error` | `String?` | ❌ | | A translated message to show. Never pass the server's text. |
+| `isUpdating` | `bool` | ❌ | `false` | Shows the save as in progress. |
+| `isDeleting` | `bool` | ❌ | `false` | Shows the delete as in progress. |
+| `isChangingSuspension` | `bool` | ❌ | `false` | Shows the suspension change as in progress. |
+| `onUpdate` | `Future<bool> Function(UpdateMeAgentRequest)?` | ❌ | | Saves the edited agent and completes with whether it was saved. The edit form stays open with the changes until it completes with `true`. The edit action is hidden when omitted, and for a read-only agent. |
+| `onDelete` | `VoidCallback?` | ❌ | | Deletes the agent. Hidden when omitted, and for a read-only agent. |
+| `onSuspend` | `VoidCallback?` | ❌ | | Places the user's suspension on the agent. Hidden when omitted, and while the user holds the agent suspended. |
+| `onUnsuspend` | `VoidCallback?` | ❌ | | Lifts the user's suspension of the agent. Shown only while the user holds the agent suspended. |
+| `actions` | `List<Widget>` | ❌ | `[]` | Controls rendered next to the agent's name. |
+| `preferences` | `ThunderIDPreferences?` | ❌ | | Widget-level preference overrides, including i18n. |
+| `builder` | `AdminWidgetBuilder<PersonalAgentDetailsState>?` | ❌ | | Builds custom UI in place of the default view. |
+
+The `builder` receives the `BuildContext` and a `PersonalAgentDetailsState` with the `agent`, its `oauth` settings, the `isLoading`, `isUpdating`, `isDeleting`, `isChangingSuspension`, and `error` state, and `onUpdate`, `onDelete`, `onSuspend`, and `onUnsuspend`. An action is `null` when the app has not turned it on or it does not apply to the agent. The built-in view asks the user to confirm before it deletes or suspends, so a custom `builder` must ask too.
+
+To build your own edit form, `PersonalAgentFormValues.fromAgent(agent)` starts the values from the agent as read, `isValid` checks them, and `updateRequest(agent)` builds the `UpdateMeAgentRequest`, sending back the attributes the form does not edit. `PersonalAgentGrantTypes.all` lists the grant types the edit form offers.
+
+## Internationalization
+
+The labels, actions, confirmations, and messages come from the `user.agents` keys in the SDK's built-in strings, which are English only. The status labels, the confirm and cancel buttons, the loading message, and the not-found message come from the shared `admin.common` keys. Override them through `preferences`.

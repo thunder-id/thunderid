@@ -57,9 +57,10 @@ The SDK provides authentication clients designed for server-side Node.js applica
 
 ### Utilities
 
-Helper functions and constants for session and cookie management.
+Helper functions and constants for session and cookie management, and for requests your server forwards for the signed-in user.
 
 - **[`CookieConfig`](../apis/utilities/cookie-config)**: Default cookie configuration constants
 - **[`CookieOptions`](../apis/utilities/cookie-options)**: Cookie configuration interface
 - **[`generateSessionId()`](../apis/utilities/generate-session-id)**: Generate unique session identifiers
 - **[`getSessionCookieOptions()`](../apis/utilities/get-session-cookie-options)**: Build cookie options with defaults applied
+- **[`parseUpdateMeAgentRequest()`](../apis/utilities/parse-update-me-agent-request)**: Read a personal agent update from the browser before forwarding it to `/users/me/agents`
