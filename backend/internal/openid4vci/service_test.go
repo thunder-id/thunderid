@@ -23,6 +23,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/tokenservice"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
+	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/user"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
@@ -881,7 +882,12 @@ func (s *CredentialTestSuite) TestIssueCredentialSuccess() {
 	s.Require().NoError(err)
 	s.Require().NotNil(resp)
 	s.Require().Len(resp.Credentials, 1)
-	s.NotEmpty(resp.Credentials[0].Credential)
+	p, err := sdjwt.Parse(resp.Credentials[0].Credential)
+	s.Require().NoError(err)
+	claims, err := p.IssuerClaims()
+	s.Require().NoError(err)
+	s.NotContains(claims, "iss")
+	s.Equal("urn:v", claims["vct"])
 }
 
 type ClaimsTestSuite struct {

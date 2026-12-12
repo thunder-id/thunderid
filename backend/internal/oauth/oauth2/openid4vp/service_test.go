@@ -1582,6 +1582,7 @@ func newPIDBuilder(t *testing.T) *pidBuilder {
 		KeyUsage:              x509.KeyUsageDigitalSignature,
 		BasicConstraintsValid: true,
 		SubjectKeyId:          []byte{5, 6, 7, 8},
+		URIs:                  []*url.URL{{Scheme: "https", Host: "pid.bundesdruckerei.de"}},
 	}
 	issuerDER, err := x509.CreateCertificate(rand.Reader, issuerTmpl, rootCert, &issuerKey.PublicKey, rootKey)
 	require.NoError(t, err)
@@ -2215,6 +2216,9 @@ func (suite *OpenID4VPServiceTestSuite) TestVerifySubject() {
 	missing := fmt.Errorf("%w: personal.id", verifier.ErrMissingSubjectClaim)
 	suite.Equal(ErrorVerificationFailed.Code, toServiceError(missing).Code)
 	suite.Empty(sub)
+
+	// Missing expected audience or nonce is a server-side fault, not a verification failure.
+	suite.Equal(tidcommon.InternalServerError.Code, toServiceError(sdjwt.ErrInvalidVerifyOptions).Code)
 }
 
 // SubmitResponse does not overwrite a request state that another writer changed after it claimed it.
