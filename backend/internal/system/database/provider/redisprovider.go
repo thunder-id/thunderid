@@ -5,6 +5,7 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -39,68 +40,90 @@ type redisProvider struct {
 
 var (
 	redisInstance *redisProvider
+	redisInitErr  error
 	redisOnce     sync.Once
 )
 
-// initRedisProvider initializes the singleton Redis provider.
+// initRedisProvider initializes the singleton Redis provider once, recording why it failed if it did.
 func initRedisProvider() {
 	redisOnce.Do(func() {
-		cfg := config.GetServerRuntime().Config.Database.RuntimeTransient
-		// This is a no-op when runtime.type is not "redis".
-		if cfg.Type != DataSourceTypeRedis {
-			return
-		}
-
-		logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RedisProvider"))
-
-		r := cfg.Redis
-		tlsConfig, err := dbutils.BuildRedisTLSConfig(r.TLS)
-		if err != nil {
-			logger.Fatal(context.Background(), "Invalid Redis TLS configuration", log.Error(err))
-		}
-		client := redis.NewClient(&redis.Options{
-			Addr:            r.Address,
-			Username:        r.Username,
-			Password:        r.Password,
-			DB:              r.DB,
-			MaxRetries:      r.MaxRetries,
-			MinRetryBackoff: time.Duration(r.MinRetryBackoffMS) * time.Millisecond,
-			MaxRetryBackoff: time.Duration(r.MaxRetryBackoffMS) * time.Millisecond,
-			DialTimeout:     time.Duration(r.DialTimeoutMS) * time.Millisecond,
-			ReadTimeout:     time.Duration(r.ReadTimeoutMS) * time.Millisecond,
-			WriteTimeout:    time.Duration(r.WriteTimeoutMS) * time.Millisecond,
-			TLSConfig:       tlsConfig,
-		})
-
-		if err := client.Ping(context.Background()).Err(); err != nil {
-			if closeErr := client.Close(); closeErr != nil {
-				logger.Fatal(context.Background(),
-					"Failed to connect to Redis runtime store; also failed to close client",
-					log.Error(err), log.String("closeError", closeErr.Error()))
-			}
-			logger.Fatal(context.Background(), "Failed to connect to Redis runtime store", log.Error(err))
-		}
-
-		// Redis client is initialized at startup, outside any request.
-		logger.Info(context.Background(), "Connected to Redis runtime store",
-			log.String("address", r.Address), log.Bool("tls", tlsConfig != nil))
-		redisInstance = &redisProvider{
-			client:    client,
-			keyPrefix: r.KeyPrefix,
-		}
+		redisInitErr = connectRedisProvider()
 	})
+}
+
+// connectRedisProvider connects to the Redis runtime store when the runtime transient datasource is Redis.
+func connectRedisProvider() error {
+	cfg := config.GetServerRuntime().Config.Database.RuntimeTransient
+	// This is a no-op when runtime.type is not "redis".
+	if cfg.Type != DataSourceTypeRedis {
+		return nil
+	}
+
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RedisProvider"))
+
+	r := cfg.Redis
+	tlsConfig, err := dbutils.BuildRedisTLSConfig(r.TLS)
+	if err != nil {
+		return fmt.Errorf("invalid Redis TLS configuration: %w", err)
+	}
+	client := redis.NewClient(&redis.Options{
+		Addr:            r.Address,
+		Username:        r.Username,
+		Password:        r.Password,
+		DB:              r.DB,
+		MaxRetries:      r.MaxRetries,
+		MinRetryBackoff: time.Duration(r.MinRetryBackoffMS) * time.Millisecond,
+		MaxRetryBackoff: time.Duration(r.MaxRetryBackoffMS) * time.Millisecond,
+		DialTimeout:     time.Duration(r.DialTimeoutMS) * time.Millisecond,
+		ReadTimeout:     time.Duration(r.ReadTimeoutMS) * time.Millisecond,
+		WriteTimeout:    time.Duration(r.WriteTimeoutMS) * time.Millisecond,
+		TLSConfig:       tlsConfig,
+	})
+
+	if err := client.Ping(context.Background()).Err(); err != nil {
+		if closeErr := client.Close(); closeErr != nil {
+			return fmt.Errorf("failed to connect to Redis runtime store: %w (close error: %w)", err, closeErr)
+		}
+		return fmt.Errorf("failed to connect to Redis runtime store: %w", err)
+	}
+
+	// Redis client is initialized at startup, outside any request.
+	logger.Info(context.Background(), "Connected to Redis runtime store",
+		log.String("address", r.Address), log.Bool("tls", tlsConfig != nil))
+	redisInstance = &redisProvider{
+		client:    client,
+		keyPrefix: r.KeyPrefix,
+	}
+	return nil
+}
+
+// InitRedisProvider connects to the Redis runtime store, when the configuration uses one, and returns why
+// it failed if it did. Calling it before GetRedisProvider lets the caller handle the failure; without it,
+// GetRedisProvider exits the process on a failure.
+func InitRedisProvider() error {
+	initRedisProvider()
+	return redisInitErr
+}
+
+// getRedisProviderOrExit returns the singleton Redis provider and exits the process if connecting failed.
+func getRedisProviderOrExit() *redisProvider {
+	initRedisProvider()
+	if redisInitErr != nil {
+		// Startup runs outside any request.
+		log.GetLogger().With(log.String(log.LoggerKeyComponentName, "RedisProvider")).
+			Fatal(context.Background(), "Failed to initialize the Redis runtime store", log.Error(redisInitErr))
+	}
+	return redisInstance
 }
 
 // GetRedisProvider returns the singleton Redis provider.
 func GetRedisProvider() RedisProviderInterface {
-	initRedisProvider()
-	return redisInstance
+	return getRedisProviderOrExit()
 }
 
 // GetRedisProviderCloser returns the Redis provider with closing capability.
 func GetRedisProviderCloser() RedisProviderCloser {
-	initRedisProvider()
-	return redisInstance
+	return getRedisProviderOrExit()
 }
 
 // GetRedisClient returns the underlying Redis client.

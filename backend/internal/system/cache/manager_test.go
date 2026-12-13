@@ -578,3 +578,43 @@ func (suite *CacheManagerTestSuite) TestStartCleanupRoutine() {
 	// The mock is configured with Maybe() since we can't predict exactly how many times
 	// the cleanup routine will execute in the short time window
 }
+
+func (suite *CacheManagerTestSuite) TestCloseStopsCleanupRoutine() {
+	manager := &CacheManager{
+		caches:          make(map[string]interface{}),
+		enabled:         true,
+		cleanupInterval: 10 * time.Millisecond,
+	}
+	manager.startCleanupRoutine()
+
+	manager.Close()
+
+	select {
+	case <-manager.cleanupDone:
+	case <-time.After(time.Second):
+		suite.Fail("cleanup routine still running after Close")
+	}
+	suite.Nil(manager.caches)
+	suite.False(manager.IsEnabled())
+}
+
+func (suite *CacheManagerTestSuite) TestCloseTwiceAfterCleanupRoutine() {
+	manager := &CacheManager{
+		caches:          make(map[string]interface{}),
+		enabled:         true,
+		cleanupInterval: 10 * time.Millisecond,
+	}
+	manager.startCleanupRoutine()
+
+	suite.NotPanics(func() {
+		manager.Close()
+		manager.Close()
+	})
+}
+
+func (suite *CacheManagerTestSuite) TestCloseWithoutCleanupRoutine() {
+	manager := &CacheManager{caches: make(map[string]interface{}), enabled: true}
+
+	suite.NotPanics(manager.Close)
+	suite.Nil(manager.cleanupDone)
+}

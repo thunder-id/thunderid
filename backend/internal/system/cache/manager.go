@@ -40,6 +40,9 @@ type CacheManager struct {
 	redisClient     *redis.Client
 	cacheConfig     engineconfig.CacheConfig
 	deploymentID    string
+	stopCleanup     chan struct{}
+	cleanupDone     chan struct{}
+	stopOnce        sync.Once
 }
 
 // Cache logging is infrastructure-scoped: initialization, shutdown, background
@@ -113,6 +116,8 @@ func (cm *CacheManager) Close() {
 	ctx := context.Background()
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CacheManager"))
 
+	cm.stopCleanupRoutine(ctx, logger)
+
 	cm.mu.Lock()
 	defer cm.mu.Unlock()
 
@@ -180,16 +185,41 @@ func (cm *CacheManager) startCleanupRoutine() {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "CacheManager"))
 	logger.Debug(ctx, "Starting cleanup routine for caches")
 
+	cm.stopCleanup = make(chan struct{})
+	cm.cleanupDone = make(chan struct{})
 	go func() {
+		defer close(cm.cleanupDone)
 		ticker := time.NewTicker(cm.cleanupInterval)
 		defer ticker.Stop()
 
-		for range ticker.C {
-			cm.cleanupAllCaches()
+		for {
+			select {
+			case <-cm.stopCleanup:
+				return
+			case <-ticker.C:
+				cm.cleanupAllCaches()
+			}
 		}
 	}()
 
 	logger.Debug(ctx, "Cleanup routine started", log.Any("interval", cm.cleanupInterval))
+}
+
+// stopCleanupRoutine stops the cleanup routine, if one is running, and waits a bounded time for a
+// cleanup pass in progress to finish, so the caches are not released while it still reads them.
+func (cm *CacheManager) stopCleanupRoutine(ctx context.Context, logger *log.Logger) {
+	if cm.stopCleanup == nil {
+		return
+	}
+	cm.stopOnce.Do(func() {
+		close(cm.stopCleanup)
+	})
+	select {
+	case <-cm.cleanupDone:
+		logger.Debug(ctx, "Cleanup routine stopped")
+	case <-time.After(cleanupStopTimeout):
+		logger.Warn(ctx, "Cleanup routine did not stop in time on shutdown")
+	}
 }
 
 // cleanupAllCaches cleans up expired entries in all caches.
