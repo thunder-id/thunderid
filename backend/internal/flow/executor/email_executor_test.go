@@ -596,7 +596,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_BestEffortCompletesWhe
 		emailUserInviteHandle, mock.Anything).
 		Return(&notificationtemplate.ResolvedContent{Subject: "s", Body: "b"}, nil)
 	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", mock.Anything).
-		Return(&notification.ErrorEmailDeliveryFailed)
+		Return(&notification.ErrorMessageDeliveryFailed)
 
 	resp, err := suite.executor.Execute(ctx)
 
@@ -809,7 +809,7 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_DeliveryFailureFailsTh
 		IsHTML:  true,
 	}
 	suite.mockNotifSenderSvc.On("SendEmail", mock.Anything, "", expectedEmail).
-		Return(&notification.ErrorEmailDeliveryFailed)
+		Return(&notification.ErrorMessageDeliveryFailed)
 
 	resp, err := suite.executor.Execute(ctx)
 

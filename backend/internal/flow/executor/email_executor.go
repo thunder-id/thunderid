@@ -180,7 +180,7 @@ func (e *emailExecutor) executeSend(ctx *providers.NodeContext) (*providers.Exec
 		switch {
 		case notifSvcErr.Type == tidcommon.ClientErrorType:
 			failure = &ErrEmailProviderNotConfigured
-		case notifSvcErr.Code == notification.ErrorEmailDeliveryFailed.Code && !bestEffort:
+		case notifSvcErr.Code == notification.ErrorMessageDeliveryFailed.Code && !bestEffort:
 			failure = &ErrEmailDeliveryFailed
 		default:
 			return failOrSkip(fmt.Errorf("email send failed: %s", notifSvcErr.Code))
