@@ -287,8 +287,8 @@ passkey:
 
 openid4vp:
   client_id_scheme: {{ .Values.configuration.openid4vp.clientIdScheme | quote }}
+  client_id: {{ .Values.configuration.openid4vp.clientId | quote }}
   signing_key_id: {{ .Values.configuration.openid4vp.signingKeyId | quote }}
-  ephemeral_key_id: {{ .Values.configuration.openid4vp.ephemeralKeyId | quote }}
   response_enc_values:
   {{- range .Values.configuration.openid4vp.responseEncValues }}
     - {{ . | quote }}
@@ -298,6 +298,13 @@ openid4vp:
   leeway_seconds: {{ .Values.configuration.openid4vp.leewaySeconds }}
   key_binding_max_age_seconds: {{ .Values.configuration.openid4vp.keyBindingMaxAgeSeconds }}
   result_token_validity_seconds: {{ .Values.configuration.openid4vp.resultTokenValiditySeconds }}
+  result_redirect_uri: {{ .Values.configuration.openid4vp.resultRedirectUri | quote }}
+  response_code_ttl_seconds: {{ .Values.configuration.openid4vp.responseCodeTtlSeconds }}
+  user_code_ttl_seconds: {{ .Values.configuration.openid4vp.userCodeTtlSeconds }}
+  user_code_max_attempts: {{ .Values.configuration.openid4vp.userCodeMaxAttempts }}
+  polling:
+    pending_interval_seconds: {{ .Values.configuration.openid4vp.polling.pendingIntervalSeconds }}
+    active_interval_seconds: {{ .Values.configuration.openid4vp.polling.activeIntervalSeconds }}
   enforce_key_binding: {{ .Values.configuration.openid4vp.enforceKeyBinding }}
   registration_cert_file: {{ .Values.configuration.openid4vp.registrationCertFile | quote }}
   {{- if .Values.configuration.openid4vp.store }}

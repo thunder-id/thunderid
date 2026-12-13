@@ -21,6 +21,7 @@ var publicPaths = []string{
 	// (e.g. /openid4vp/presentation-definitions) are deliberately excluded.
 	"/openid4vp/request",
 	"/openid4vp/response",
+	"/openid4vp/response-code",
 	"/openid4vp/initiate",
 	"/openid4vp/status/**",
 	// OpenID4VCI wallet-facing endpoints are public; management endpoints

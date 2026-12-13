@@ -400,3 +400,47 @@ func (s *AuthorizationRuleMappingModelTestSuite) TestIsMultiValued() {
 	s.False(AuthorizationRuleMapping{ValueType: AuthorizationValueTypeBoolean}.IsMultiValued(),
 		"a boolean is always a single value, delimiter is not applicable to it")
 }
+
+// ----- DCQLMeta JSON -----
+
+func (suite *ModelTestSuite) TestDCQLMeta_MarshalJSON() {
+	for name, tc := range map[string]struct {
+		meta DCQLMeta
+		want string
+	}{
+		"sd-jwt vc": {DCQLMeta{VCTValues: []string{"urn:eudi:pid:1"}}, `{"vct_values":["urn:eudi:pid:1"]}`},
+		"mdoc":      {DCQLMeta{DoctypeValue: "org.iso.18013.5.1.mDL"}, `{"doctype_value":"org.iso.18013.5.1.mDL"}`},
+		"w3c vc": {DCQLMeta{TypeValues: [][]string{{"https://example.org/PID"}}},
+			`{"type_values":[["https://example.org/PID"]]}`},
+	} {
+		suite.Run(name, func() {
+			data, err := json.Marshal(tc.meta)
+			suite.Require().NoError(err)
+			suite.JSONEq(tc.want, string(data))
+		})
+	}
+}
+
+func (suite *ModelTestSuite) TestDCQLCredentialQuery_RequireCryptographicHolderBinding_JSON() {
+	enabled, disabled := true, false
+	cases := []struct {
+		value    *bool
+		expected interface{}
+		present  bool
+	}{
+		{value: &enabled, expected: true, present: true},
+		{value: &disabled, expected: false, present: true},
+		{value: nil, present: false},
+	}
+	for _, tc := range cases {
+		out, err := json.Marshal(DCQLCredentialQuery{ID: "pid", RequireCryptographicHolderBinding: tc.value})
+		suite.Require().NoError(err)
+		var decoded map[string]interface{}
+		suite.Require().NoError(json.Unmarshal(out, &decoded))
+		value, ok := decoded["require_cryptographic_holder_binding"]
+		suite.Equal(tc.present, ok)
+		if tc.present {
+			suite.Equal(tc.expected, value)
+		}
+	}
+}

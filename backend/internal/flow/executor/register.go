@@ -17,7 +17,6 @@ import (
 	"github.com/thunder-id/thunderid/internal/authn/magiclink"
 	"github.com/thunder-id/thunderid/internal/authn/oauth"
 	"github.com/thunder-id/thunderid/internal/authn/oidc"
-	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/entityprovider"
 	"github.com/thunder-id/thunderid/internal/entitytype"
@@ -26,6 +25,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/notification"
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/role"
@@ -302,22 +302,48 @@ func sortedMapKeys(m map[string]builtInExecutorRegistrar) []string {
 }
 
 // registerBuiltInExecutors registers the requested built-in executors on reg.
-// When names is empty, all built-in executors are registered.
+// When names is empty, all built-in executors are registered, except those whose optional
+// dependencies are not configured. A requested executor whose dependencies are not configured
+// is an error.
 func registerBuiltInExecutors(reg ExecutorRegistryInterface, deps ExecutorDependencies, names []string) error {
 	catalog := newBuiltInExecutorRegistrars()
 	resolved, err := resolveBuiltInExecutorNames(catalog, names)
 	if err != nil {
 		return err
 	}
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "ExecutorRegistry"))
+	if len(names) == 0 {
+		resolved = slices.DeleteFunc(resolved, func(name string) bool {
+			if err := checkBuiltInExecutorDependencies(name, deps); err != nil {
+				logger.Info(context.Background(), "Skipping built-in flow executor", log.Error(err))
+				return true
+			}
+			return false
+		})
+	} else {
+		for _, name := range resolved {
+			if err := checkBuiltInExecutorDependencies(name, deps); err != nil {
+				return err
+			}
+		}
+	}
 	for _, name := range resolved {
 		if err := registerBuiltInExecutor(reg, catalog, deps, name); err != nil {
 			return err
 		}
 	}
-	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "ExecutorRegistry"))
 	logger.Debug(context.Background(), "Registered built-in flow executors",
 		log.Int("count", len(resolved)),
 		log.Any("executors", resolved))
+	return nil
+}
+
+// checkBuiltInExecutorDependencies returns an error when an optional dependency of the built-in
+// executor is not configured.
+func checkBuiltInExecutorDependencies(name string, deps ExecutorDependencies) error {
+	if name == ExecutorNameOpenID4VPVerify && deps.OpenID4VPVerifierSvc == nil {
+		return fmt.Errorf("built-in executor %q requires OpenID4VP to be configured", name)
+	}
 	return nil
 }
 

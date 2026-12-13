@@ -8,6 +8,7 @@ package providers
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -1584,4 +1585,149 @@ type PublicKeyInfo struct {
 	Thumbprint          string
 	CertificateDER      []byte
 	CertificateChainDER [][]byte // leaf first, then intermediates; nil if not certificate-backed
+}
+
+// VCVerifierClientConfig is the configuration of a verifier client that requests and verifies
+// verifiable credentials (VCs) over OpenID4VP.
+type VCVerifierClientConfig struct {
+	VerifierID string
+	// DCQL is the credential query sent to the wallet. The engine derives the expected credential
+	// type, the requested claims and their allowed values from its first credential query. Every claim
+	// listed there is mandatory unless claim_sets or ClaimsOptional says otherwise; credential_sets is
+	// not supported. At least one credential query is required, and only one is supported: additional
+	// queries are not rejected and still reach the wallet, but their formats are not advertised in
+	// vp_formats_supported and their presentations are not verified.
+	DCQL DCQLQuery
+	// ClaimsOptional accepts a presentation that discloses none of the DCQL query's claims. Its
+	// claim_sets still guide the wallet, since DCQL cannot express a set with no required claims.
+	ClaimsOptional bool
+	// TrustedAuthorities restricts the accepted trust anchors, keyed by the base64url-encoded
+	// SubjectKeyId of each anchor certificate; empty means any. The DCQL query must carry the same
+	// keys as its trusted_authorities (aki) entries; the engine sends DCQL to the wallet as-is.
+	TrustedAuthorities map[string]*x509.Certificate
+	// EnforceTrustedIssuer requires the issuer chain to terminate at a trust anchor; nil means the
+	// engine default.
+	EnforceTrustedIssuer *bool
+	// ClientIDScheme selects how the verifier's client_id is formed; empty means x509_san_dns.
+	ClientIDScheme ClientIDScheme
+	// ClientID is the verifier's client_id, used only with ClientIDSchemePreRegistered.
+	ClientID string
+	// SubjectClaim is the dotted claim path holding the holder's identifier. When set, a credential
+	// without it fails verification. When empty, the sub claim is used, then the key binding
+	// thumbprint URN.
+	SubjectClaim string
+	// ClaimMappings renames verified claims, keyed by dotted VC claim path, to user claim names.
+	// Unmapped claims keep their path.
+	ClaimMappings map[string]string
+	// WalletURI is the base of the wallet deep link; empty means openid4vp://.
+	WalletURI string
+	// ResponseMode is how the wallet returns the presentation; empty means
+	// ResponseModeDirectPostJWT.
+	ResponseMode ResponseMode
+	// EnforceKeyBinding requires a key binding proof of holder possession; nil means the engine
+	// default.
+	EnforceKeyBinding *bool
+	// VerifierInfo is the request object's verifier_info array of attestations about the verifier
+	// (e.g. a registration certificate); empty omits it.
+	VerifierInfo []interface{}
+}
+
+// ClientIDScheme selects how an OpenID4VP verifier's client_id is formed (OpenID4VP 1.0 §5.9).
+type ClientIDScheme string
+
+const (
+	// ClientIDSchemePreRegistered uses the configured ClientID as is, without a prefix.
+	ClientIDSchemePreRegistered ClientIDScheme = "pre-registered"
+	// ClientIDSchemeX509SanDNS prefixes the first DNS SAN of the signing certificate.
+	ClientIDSchemeX509SanDNS ClientIDScheme = "x509_san_dns"
+	// ClientIDSchemeX509Hash prefixes the SHA-256 hash of the signing certificate.
+	ClientIDSchemeX509Hash ClientIDScheme = "x509_hash"
+	// ClientIDSchemeRedirectURI prefixes the response URI.
+	ClientIDSchemeRedirectURI ClientIDScheme = "redirect_uri"
+)
+
+// ResponseMode is how the wallet returns an OpenID4VP authorization response.
+type ResponseMode string
+
+const (
+	// ResponseModeDirectPost posts the response parameters as a form to the response URI.
+	ResponseModeDirectPost ResponseMode = "direct_post"
+	// ResponseModeDirectPostJWT posts the response as a JWE encrypted to the verifier.
+	ResponseModeDirectPostJWT ResponseMode = "direct_post.jwt"
+)
+
+// DCQLQuery is an OpenID4VP Digital Credentials Query Language (DCQL) query.
+type DCQLQuery struct {
+	Credentials []DCQLCredentialQuery `json:"credentials"`
+}
+
+// DCQLCredentialQuery requests a single credential.
+type DCQLCredentialQuery struct {
+	ID     string            `json:"id"`
+	Format string            `json:"format"`
+	Meta   *DCQLMeta         `json:"meta,omitempty"`
+	Claims []DCQLClaimsQuery `json:"claims,omitempty"`
+	// ClaimSets lists the acceptable combinations of claim IDs, most preferred first. When empty,
+	// every claim in Claims is required.
+	ClaimSets                         [][]string             `json:"claim_sets,omitempty"`
+	TrustedAuthorities                []DCQLTrustedAuthority `json:"trusted_authorities,omitempty"`
+	RequireCryptographicHolderBinding *bool                  `json:"require_cryptographic_holder_binding,omitempty"`
+}
+
+// DCQLMeta carries format-specific credential matching metadata.
+type DCQLMeta struct {
+	// VCTValues lists the accepted credential types of an SD-JWT VC.
+	VCTValues []string `json:"vct_values,omitempty"`
+	// DoctypeValue is the accepted document type of an ISO mdoc.
+	DoctypeValue string `json:"doctype_value,omitempty"`
+	// TypeValues lists the accepted combinations of fully expanded types of a W3C verifiable credential.
+	TypeValues [][]string `json:"type_values,omitempty"`
+}
+
+// DCQLClaimsQuery selects a single claim by its path, optionally constrained to a set of values.
+type DCQLClaimsQuery struct {
+	// ID identifies the claim within its credential query; required when ClaimSets is present.
+	ID     string        `json:"id,omitempty"`
+	Path   []interface{} `json:"path"`
+	Values []interface{} `json:"values,omitempty"`
+}
+
+// DCQLTrustedAuthority is a per-credential-query trust constraint.
+type DCQLTrustedAuthority struct {
+	Type   string   `json:"type"`
+	Values []string `json:"values"`
+}
+
+// VCVerifierParams carries the verification inputs for VCVerifierProvider.Verify.
+type VCVerifierParams struct {
+	SubjectClaim string
+	// CredentialQuery is the requested DCQL credential query for the credential to verify.
+	CredentialQuery DCQLCredentialQuery
+	// Nonce is the expected holder key binding nonce.
+	Nonce string
+	// Audience is the expected holder key binding audience.
+	Audience string
+	// EnforceTrustedIssuer requires the issuer chain to terminate at a configured trust anchor.
+	EnforceTrustedIssuer bool
+	// TrustedAuthorities restricts the accepted trust anchors, keyed by the base64url-encoded
+	// SubjectKeyId of each anchor certificate; empty means any configured anchor.
+	TrustedAuthorities map[string]*x509.Certificate
+	// EnforceKeyBinding requires a key binding proof of holder possession.
+	EnforceKeyBinding bool
+	// OtherParams carries format-specific inputs not covered by the fields above. Promote a key
+	// to a typed field once a built-in verifier or more than one format relies on it.
+	OtherParams map[string]interface{}
+}
+
+// VerifiedCredential represents a verifiable credential that has been successfully verified,
+// including its format, issuer, type, claims and key binding thumbprint. The verifier has already
+// applied its format's disclosure rules, such as rejecting SD-JWT disclosures the query did not request.
+type VerifiedCredential struct {
+	Format  string
+	Issuer  string
+	Type    []string
+	Subject string
+	// Claims is a map of claim paths to their corresponding values, representing the verified claims in the credential.
+	Claims               map[string]interface{}
+	KeyBindingThumbprint string
 }

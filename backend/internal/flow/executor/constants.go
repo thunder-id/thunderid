@@ -68,6 +68,7 @@ const (
 	userInputOuDesc           = "ouDescription"
 	userInputInviteToken      = "inviteToken"
 	userInputOTP              = "otp"
+	userInputUserCode         = "user_code"
 	userInputMagicLinkToken   = "token"
 	userInputConsentDecisions = "consent_decisions"
 	userInputLoginHint        = "login_hint"

@@ -2013,7 +2013,8 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 
 **Prerequisites:**
 - The OpenID4VP service must be configured in <ProductName /> with at least one presentation definition (see the [OpenID4VP protocol guide](../../protocols/openid4vc/openid4vp)).
-- A certificate-backed signing key and an ephemeral encryption key must be registered in the key store.
+- A certificate-backed signing key must be registered in the key store.
+- When `require_user_code_confirmation` is `true`, `result_redirect_uri` must be set in the OpenID4VP server configuration (see [Server Configurations](../../protocols/openid4vc/openid4vp#server-configurations)).
 
 **View pairing:** Use the **EUDI Wallet** widget (or manually pair with a custom View that renders `openid4vpWalletUri` as a QR code). The View must post back to the same TASK EXECUTION node to trigger the poll step.
 
@@ -2023,8 +2024,13 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 |---|---|---|---|---|
 | `presentation_definition_id` | Presentation Definition | No | `eudi-pid` | The identifier of the presentation definition to request. Must match a definition registered in the server configuration. |
 | `allowAuthenticationWithoutLocalUser` | Allow Auth Without Local User | No | `false` | When `true` in an authentication flow, sets the `userEligibleForProvisioning` runtime flag on completion so a downstream Provisioning executor can create the account. |
+| `require_user_code_confirmation` | - | No | `false` | When `true`, a verified presentation does not complete the flow until the browser that started the request proves it is on the same device, or the user enters the user code that the wallet device shows. See **User code confirmation** below. |
 
-**Input Configuration:** None. The executor generates the request internally; no user inputs are required.
+**Input Configuration:** None by default. The executor generates the request internally. When `require_user_code_confirmation` is `true` and the presentation finished on another device, the executor requests one input:
+
+| Input | Required | Description |
+|---|---|---|
+| `user_code` | Yes | The 6-digit code shown on the wallet device after the response code exchange. |
 
 **How it works:**
 
@@ -2032,9 +2038,12 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
    - `openid4vpWalletUri`: the `openid4vp://` authorization URI for the wallet (QR code target or deep link)
    - `openid4vpClientId`: the verifier's `client_id`
    - `openid4vpRequestUri`: the signed request object URI
+   - `openid4vpRequestUriExpiresAt`: the time the request expires, as an RFC 3339 UTC timestamp (for example, `2026-01-02T03:04:05Z`)
+   - `openid4vpPollIntervalSeconds`: the number of seconds to wait before the next poll. A value of `0` means stop polling.
+   - `openid4vpBinding`: a secret for the browser that started the request. Present only when `require_user_code_confirmation` is `true`. Keep it in the browser (for example, in session storage) and send it to the response code endpoint. Do not show it or send it to the wallet.
    Returns `INCOMPLETE` so the flow pauses at the View node.
 
-2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires.
+2. On **subsequent executions** (state present in runtime data): polls the request state. Returns `INCOMPLETE` again (re-emitting the QR data, the expiry time, and the current polling interval) if the wallet has not yet responded; completes the flow if the credential is verified; fails the flow if verification fails or the request expires. The polling interval changes after the wallet fetches the request, so read it from each response. When the response contains `openid4vpUserCodeRequired`, the interval is `0`: stop polling and submit the user code shown on the wallet device as the `user_code` input (see **User code confirmation** below). To configure the intervals, see [Server Configurations](../../protocols/openid4vc/openid4vp#server-configurations).
 
 3. On **completion**: sets `AuthenticatedUser` with the verified holder's `subject` and all selectively disclosed credential claims. If an existing local account matches the disclosed attributes, `AuthenticatedUser.UserID` is populated automatically. When `allowAuthenticationWithoutLocalUser` is `true`, the `userEligibleForProvisioning` runtime flag is set so a downstream **Provisioning** executor can create the account.
 
@@ -2056,9 +2065,23 @@ Initiates an OpenID4VP presentation request and, on each subsequent poll, checks
 }
 ```
 
+**User code confirmation:**
+
+Set `require_user_code_confirmation` to `true` to stop a presentation made on one device from completing a sign-in started on another device without the user's knowledge. With this property set, a verified presentation waits for one of two confirmations before the flow continues:
+
+1. After verifying the presentation, <ProductName /> returns a `redirect_uri` to the wallet. It is the configured `result_redirect_uri` with the `state` query parameter and a one-time `response_code` in the URL fragment, for example `https://app.example.com/openid4vp/result?state=a1b2c3#response_code=XyZ...`. The wallet opens this URL in the browser of the device it runs on.
+2. The page at `result_redirect_uri` reads `state` from the query and `response_code` from the fragment, and posts them, with the `openid4vpBinding` value if this browser has it, to `POST /openid4vp/response-code` (see [Response Code Exchange](../../protocols/openid4vc/openid4vp#response-code-exchange)). The `response_code` is valid for `response_code_ttl_seconds` and can be exchanged once.
+3. **Same device:** the binding matches, the endpoint returns `"completed": true`, and the next poll of the flow completes it.
+4. **Other device:** the binding is missing or does not match, so the endpoint returns a `user_code` for the page to show on the wallet device. The next poll of the flow returns `openid4vpUserCodeRequired` and a polling interval of `0`. The user enters the code in the browser that started the flow, and the View submits it as the `user_code` input.
+5. A wrong code returns the **Invalid user code** error and requests the input again. The flow fails when the code is older than `user_code_ttl_seconds` or after `user_code_max_attempts` wrong codes, and the user must start again.
+
+The user code never outlives the request: it expires at `user_code_ttl_seconds` or at the request expiry, whichever comes first.
+
 **Failure conditions:**
 - OpenID4VP service not configured in the server
 - Presentation definition ID not registered
+- `require_user_code_confirmation` is `true` and `result_redirect_uri` is not set
+- User code expired, or too many wrong user codes entered
 - Request expired before the wallet responded (state TTL elapsed)
 - Wallet presented an untrusted credential (issuer not in the trust store)
 - Credential signature or key binding verification failed

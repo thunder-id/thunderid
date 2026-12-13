@@ -9,6 +9,7 @@ import (
 
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"gopkg.in/yaml.v3"
@@ -119,13 +120,23 @@ type definitionRequestWithID struct {
 	TrustedAuthorities   []string            `yaml:"trustedAuthorities"`
 }
 
-// loadDeclarativeResources loads declarative presentation-definition resources from files.
-func loadDeclarativeResources(store declarativeresource.Storer) error {
+// loadDeclarativeResources loads declarative presentation-definition resources from files. Each
+// definition's trusted authorities must name configured trust anchors of trustStore.
+func loadDeclarativeResources(store declarativeresource.Storer, trustStore truststore.TrustStoreInterface) error {
 	resourceConfig := declarativeresource.ResourceConfig{
 		ResourceType:  "PresentationDefinition",
 		DirectoryName: "presentation_definitions",
 		Parser:        parseToDefinitionDTOWrapper,
-		Validator:     validateDefinitionWrapper,
+		Validator: func(dto interface{}) error {
+			if err := validateDefinitionWrapper(dto); err != nil {
+				return err
+			}
+			def := dto.(*PresentationDefinitionDTO)
+			if err := validateTrustedAuthorityNames(trustStore, def.TrustedAuthorities); err != nil {
+				return fmt.Errorf("presentation definition %q: %w", def.Handle, err)
+			}
+			return nil
+		},
 		IDExtractor: func(dto interface{}) string {
 			return dto.(*PresentationDefinitionDTO).ID
 		},
