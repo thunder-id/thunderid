@@ -224,6 +224,7 @@ After connecting, ask your agent to use the <ProductName /> MCP server for tasks
 | `onboarding` | On a data plane, create an agent with `onboard_agents` or a user with `onboard_users`. Each runs the configured onboarding flow step by step, as the Console does |
 | `agent_types` | List the agent type and its required, unique, and credential attributes |
 | `groups` | Find groups by name or by who belongs to them, see who is in a group, create groups, and add and remove members in one call. On the data plane, removing a member revokes the tokens that carried the access the group gave, as the API does. On the control plane, which issues no tokens, the removal is written directly |
+| `connections` | Find the connections that let users sign in with an external identity provider, see one with what uses it, add one for Google, GitHub, or any OpenID Connect or OAuth 2.0 provider, and change one, such as rotating its client secret. See [Connect an External Identity Provider](#connect-an-external-identity-provider) |
 | `react_sdk` | Get tailored integration code for the <ProductName /> React SDK |
 | `deployments` | List gateways and configuration versions, capture a version, compare it with what a gateway runs, deploy, promote, or roll back a gateway, list, set, and remove a gateway's variables and secrets, and export and import declarative configuration |
 
@@ -238,6 +239,8 @@ After connecting, ask your agent to use the <ProductName /> MCP server for tasks
 - "Integrate authentication with <ProductName /> for this application"
 - "Capture the configuration and show me what deploying it to the staging gateway would change"
 - "Promote what staging runs to production"
+- "Add Google sign-in with this client ID and secret"
+- "Rotate the client secret of the Okta connection"
 
 ## Use Cases
 
@@ -293,6 +296,35 @@ A completed deploy's `import` lists the resources the gateway refused, such as a
 
 :::warning
 Setting a secret through an agent passes its value through the agent's conversation, and an export from a deployment that is not a control plane returns the values its placeholders refer to, secrets included. Configure your MCP client to ask before it runs these tools.
+:::
+
+### Connect an External Identity Provider
+
+The `connections` tools set up and maintain sign-in with an external identity provider, such as Google, GitHub, or a company's single sign-on. They go through the same service as the `/connections` REST API, so the same checks apply.
+
+| Tool | What it does |
+|------|--------------|
+| `list_idp_connections` | Lists the connections, or only those of one type: `google`, `github`, `oidc` for any OpenID Connect provider, or `oauth` for an OAuth 2.0 provider without OpenID Connect. Each entry shows its organization unit, whether it is shared from another organization unit, and whether a control plane deployed it |
+| `get_idp_connection` | Returns one connection with its settings. With `include` set to `usages`, it also lists the resources that use the connection |
+| `create_idp_connection` | Creates a connection from the client ID and client secret of the app you registered at the provider. Google and GitHub need nothing else. OpenID Connect and OAuth 2.0 connections also need the authorization and token endpoints. A request with anything wrong creates nothing, and the error names every problem |
+| `update_idp_connection` | Changes a connection. Send only what changes. A field you leave out keeps its value, and `clear` removes optional fields by name |
+
+Register the app at the provider first. Without `redirectUri`, the connection uses the sign-in callback of your <ProductName /> instance, and the result returns it so you can register it at the provider. Without `ouId`, the connection goes in the Default organization unit.
+
+Creating a connection does not turn sign-in on. The connection signs users in only after the sign-in flow of an application uses it. Add it with the `flows` and `applications` tools, or in the Console.
+
+When you update a connection:
+
+- Leave out `clientSecret` to keep the stored secret. Send it to replace the secret, for example to rotate it. Sending `******`, the mask a read returns, is refused.
+- Moving `tokenEndpoint` to another origin, meaning a different scheme, host, or port, needs `clientSecret` again, because the secret is sent to the token endpoint. The stored secret is not carried to the new origin.
+- `attributeConfiguration` is replaced as a whole, so read it with `get_idp_connection` and send the complete section.
+- The type and the organization unit cannot change.
+- A connection that a control plane deployed, one shared from another organization unit, and one declared in a file cannot be changed.
+
+The tools do not delete a connection. Removing one can stop users from signing in to every application that uses it, so delete it in the Console or through the [API Reference](../../apis) after checking its usages.
+
+:::warning
+Sending a client secret through an agent passes its value through the agent's conversation. <ProductName /> stores it encrypted and never returns it, but the conversation still holds it. Configure your MCP client to ask before it runs these tools.
 :::
 
 ## Test and Debug with MCP Inspector

@@ -20,6 +20,9 @@ var errInvalidSMSGatewayAuthentication = errors.New("invalid SMS gateway authent
 // mapping refuses, such as a password sent as the mask.
 var errInvalidHTTPAuthentication = errors.New("invalid HTTP connection authentication")
 
+// errMaskedSecret reports an identity provider connection payload whose client secret is the mask a read returns.
+var errMaskedSecret = errors.New("client secret is the mask")
+
 // Client errors for connection operations.
 var (
 	// ErrorInvalidConnectionCategory is the error returned when the category query parameter
@@ -259,6 +262,35 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.connectionservice.shared_connection_read_only_description",
 			DefaultValue: "Only the organization unit that owns the connection can change or delete it",
+		},
+	}
+	// ErrorMaskedSecret is returned when a connection's client secret is sent as the mask a read returns.
+	ErrorMaskedSecret = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "CON-1042",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.connectionservice.masked_secret",
+			DefaultValue: "Invalid client secret",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.connectionservice.masked_secret_description",
+			DefaultValue: "The client secret is the mask a read returns. Send the secret itself, " +
+				"or leave the field out to keep the stored one",
+		},
+	}
+	// ErrorClientSecretRequiredForNewTokenEndpoint is returned when an update points a connection's token endpoint
+	// at another host without sending the client secret again.
+	ErrorClientSecretRequiredForNewTokenEndpoint = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "CON-1043",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.connectionservice.client_secret_required_for_new_token_endpoint",
+			DefaultValue: "Client secret required",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.connectionservice.client_secret_required_for_new_token_endpoint_description",
+			DefaultValue: "The token endpoint is on a different origin than the stored one, so the stored client " +
+				"secret is not kept. Send the client secret again",
 		},
 	}
 )

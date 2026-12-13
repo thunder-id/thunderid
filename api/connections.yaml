@@ -334,7 +334,7 @@ paths:
     put:
       tags: [Connections]
       summary: Update a Google connection
-      description: Omit clientSecret to keep the stored value.
+      description: Omit clientSecret to keep the stored value. The mask `******` that a read returns is refused (CON-1042).
       requestBody:
         required: true
         content:
@@ -436,6 +436,7 @@ paths:
     put:
       tags: [Connections]
       summary: Update a GitHub connection
+      description: Omit clientSecret to keep the stored value. The mask `******` that a read returns is refused (CON-1042).
       requestBody:
         required: true
         content:
@@ -537,6 +538,8 @@ paths:
     put:
       tags: [Connections]
       summary: Update an OIDC connection
+      description: >-
+        Omit clientSecret to keep the stored value. The mask `******` that a read returns is refused (CON-1042). If `tokenEndpoint` is on another origin than the stored one, the stored secret is not kept and the secret must be sent again (CON-1043).
       requestBody:
         required: true
         content:
@@ -1048,6 +1051,8 @@ paths:
     put:
       tags: [Connections]
       summary: Update an OAuth 2.0 connection
+      description: >-
+        Omit clientSecret to keep the stored value. The mask `******` that a read returns is refused (CON-1042). If `tokenEndpoint` is on another origin than the stored one, the stored secret is not kept and the secret must be sent again (CON-1043).
       requestBody:
         required: true
         content:
@@ -2890,6 +2895,32 @@ components:
                 description:
                   key: "error.connectionservice.connection_ou_required_description"
                   defaultValue: "A connection needs an organization unit. Give its ouId in the request"
+            masked-client-secret:
+              summary: Client secret sent as the mask
+              description: >-
+                The client secret of a Google, GitHub, OIDC or OAuth 2.0 connection is the `******` a read returns.
+                Send the secret itself, or omit the field on update to keep the stored one.
+              value:
+                code: "CON-1042"
+                message:
+                  key: "error.connectionservice.masked_secret"
+                  defaultValue: "Invalid client secret"
+                description:
+                  key: "error.connectionservice.masked_secret_description"
+                  defaultValue: "The client secret is the mask a read returns. Send the secret itself, or leave the field out to keep the stored one"
+            client-secret-required-for-new-token-endpoint:
+              summary: Token endpoint moved without the client secret
+              description: >-
+                An update of an OIDC or OAuth 2.0 connection names a token endpoint on another origin than the stored
+                one and omits the client secret, which is sent to the token endpoint.
+              value:
+                code: "CON-1043"
+                message:
+                  key: "error.connectionservice.client_secret_required_for_new_token_endpoint"
+                  defaultValue: "Client secret required"
+                description:
+                  key: "error.connectionservice.client_secret_required_for_new_token_endpoint_description"
+                  defaultValue: "The token endpoint is on a different origin than the stored one, so the stored client secret is not kept. Send the client secret again"
     NotFound:
       description: Connection not found
       content:
@@ -3148,7 +3179,7 @@ components:
             to keep the owner, or give the one the connection has (IDP-1015).
           example: "01900000-0000-7000-8000-000000000001"
         clientId: { type: string }
-        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update." }
+        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update. The mask `******` is refused (CON-1042)." }
         redirectUri: { type: string }
         scopes: { type: array, items: { type: string } }
         prompt: { type: string }
@@ -3199,7 +3230,7 @@ components:
             to keep the owner, or give the one the connection has (IDP-1015).
           example: "01900000-0000-7000-8000-000000000001"
         clientId: { type: string }
-        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update." }
+        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update. The mask `******` is refused (CON-1042)." }
         redirectUri: { type: string }
         scopes: { type: array, items: { type: string } }
         prompt: { type: string }
@@ -3244,7 +3275,7 @@ components:
             to keep the owner, or give the one the connection has (IDP-1015).
           example: "01900000-0000-7000-8000-000000000001"
         clientId: { type: string }
-        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update." }
+        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update, unless tokenEndpoint moves to another origin, which needs the secret again (CON-1043). The mask `******` is refused (CON-1042)." }
         redirectUri: { type: string }
         authorizationEndpoint: { type: string }
         tokenEndpoint: { type: string }
@@ -3310,7 +3341,7 @@ components:
             to keep the owner, or give the one the connection has (IDP-1015).
           example: "01900000-0000-7000-8000-000000000001"
         clientId: { type: string }
-        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update." }
+        clientSecret: { type: string, description: "Write-only. Omit to keep the stored value on update, unless tokenEndpoint moves to another origin, which needs the secret again (CON-1043). The mask `******` is refused (CON-1042)." }
         redirectUri: { type: string }
         authorizationEndpoint: { type: string }
         tokenEndpoint: { type: string }

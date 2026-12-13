@@ -548,20 +548,47 @@ func validateIDP(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger)
 // validateSyncConfiguration checks each set sync mode is a known value. Override received is valid
 // for attributes only, and override all for groups and roles only.
 func validateSyncConfiguration(config *providers.AttributeConfiguration) *tidcommon.ServiceError {
+	if invalid := invalidSyncModes(config); len(invalid) > 0 {
+		return invalidSyncModeError(invalid[0].setting, invalid[0].mode)
+	}
+	return nil
+}
+
+// unsupportedSyncMode is a sync mode a setting does not support.
+type unsupportedSyncMode struct {
+	setting string
+	mode    providers.SyncMode
+}
+
+// invalidSyncModes returns every set sync mode the setting it is on does not support, in setting order.
+func invalidSyncModes(config *providers.AttributeConfiguration) []unsupportedSyncMode {
 	if config == nil || config.Sync == nil {
 		return nil
 	}
+	var invalid []unsupportedSyncMode
 	if mode := config.Sync.Attributes; mode != "" && !slices.Contains([]providers.SyncMode{
 		providers.SyncModeNoSync, providers.SyncModeSessionOnly, providers.SyncModeOverrideReceived,
 	}, mode) {
-		return invalidSyncModeError("attributes", mode)
+		invalid = append(invalid, unsupportedSyncMode{"attributes", mode})
 	}
 	if mode := config.Sync.GroupsAndRoles; mode != "" && !slices.Contains([]providers.SyncMode{
 		providers.SyncModeNoSync, providers.SyncModeSessionOnly, providers.SyncModeOverrideAll,
 	}, mode) {
-		return invalidSyncModeError("groupsAndRoles", mode)
+		invalid = append(invalid, unsupportedSyncMode{"groupsAndRoles", mode})
 	}
-	return nil
+	return invalid
+}
+
+// InvalidSyncModes describes every sync mode of the attribute configuration that its setting does not support,
+// so a caller can report them together.
+func InvalidSyncModes(config *providers.AttributeConfiguration) []string {
+	invalidModes := invalidSyncModes(config)
+	problems := make([]string, 0, len(invalidModes))
+	for _, invalid := range invalidModes {
+		problems = append(problems, fmt.Sprintf("sync mode '%s' is not supported for '%s'", invalid.mode,
+			invalid.setting))
+	}
+	return problems
 }
 
 // invalidSyncModeError returns the error for a sync mode that setting does not support.

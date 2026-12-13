@@ -949,6 +949,99 @@ func (ts *MCPTestSuite) TestHTTPConnectionTools_MaskedPasswordReadBackIsRefused(
 	ts.NotContains(raw, password)
 }
 
+// The identity provider connection tools run the /connections path end to end: a connection is created with the
+// deployment's sign-in callback and the Default organization unit, its secret is never returned, an update sends
+// only what changes, the mask is refused, and the secret is required again once the token endpoint moves to another
+// origin.
+func (ts *MCPTestSuite) TestIDPConnectionTools_CreateUpdateAndRetainSecret() {
+	const (
+		secret  = "mcp-idp-connection-secret"
+		rotated = "mcp-idp-connection-rotated-secret"
+		name    = "MCP Tools IdP Connection"
+	)
+	token := ts.mcpScopedAdminToken()
+
+	created, raw := ts.callMCPTool(token, "create_idp_connection", map[string]any{
+		"type": "oidc", "name": name, "clientId": "mcp-idp-client", "clientSecret": secret,
+		"authorizationEndpoint": "https://idp.example.com/authorize",
+		"tokenEndpoint":         "https://idp.example.com/token", "prompt": "login",
+	})
+	ts.Require().Falsef(created.Result.IsError, "create failed: %s", raw)
+	ts.NotContains(raw, secret)
+	id, _ := created.Result.StructuredContent["id"].(string)
+	ts.Require().NotEmpty(id)
+	ts.T().Cleanup(func() { ts.deleteIDPConnection("oidc", id) })
+	redirectURI, _ := created.Result.StructuredContent["redirectUri"].(string)
+	ts.True(strings.HasSuffix(redirectURI, "/callback"), "redirectUri defaults to the sign-in callback: %s", raw)
+	ts.NotEmpty(created.Result.StructuredContent["ouId"], "ouId defaults to the Default organization unit")
+	ts.Equal("******", created.Result.StructuredContent["clientSecret"])
+
+	listed, raw := ts.callMCPTool(token, "list_idp_connections", map[string]any{"type": "oidc"})
+	ts.Require().Falsef(listed.Result.IsError, "list failed: %s", raw)
+	ts.Contains(raw, id)
+	ts.NotContains(raw, secret)
+
+	got, raw := ts.callMCPTool(token, "get_idp_connection", map[string]any{
+		"id": id, "include": []string{"usages"}})
+	ts.Require().Falsef(got.Result.IsError, "get failed: %s", raw)
+	ts.Contains(raw, `"clientSecret":"******"`)
+	ts.NotNil(got.Result.StructuredContent["usages"])
+	ts.NotContains(raw, secret)
+
+	scoped, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "scopes": []string{"openid", "email", "groups"}})
+	ts.Falsef(scoped.Result.IsError, "an update of one field must keep the rest: %s", raw)
+	ts.Equal(name, scoped.Result.StructuredContent["name"])
+	ts.Equal("login", scoped.Result.StructuredContent["prompt"])
+	ts.NotContains(raw, secret)
+
+	masked, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "clientSecret": "******"})
+	ts.Truef(masked.Result.IsError, "the mask must be refused: %s", raw)
+	ts.Contains(raw, "clientSecret is the mask a read returns")
+
+	moved, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "tokenEndpoint": "https://elsewhere.example.net/token"})
+	ts.Truef(moved.Result.IsError, "a token endpoint on another origin must need the secret again: %s", raw)
+	ts.Contains(raw, "Send the client secret again")
+
+	movedWithSecret, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "tokenEndpoint": "https://elsewhere.example.net/token", "clientSecret": rotated})
+	ts.Falsef(movedWithSecret.Result.IsError, "the token endpoint moves with a new secret: %s", raw)
+	ts.NotContains(raw, rotated)
+
+	cleared, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "clear": []string{"prompt"}})
+	ts.Falsef(cleared.Result.IsError, "clearing an optional field must succeed: %s", raw)
+	ts.Nil(cleared.Result.StructuredContent["prompt"])
+
+	invalid, raw := ts.callMCPTool(token, "update_idp_connection", map[string]any{
+		"id": id, "clear": []string{"tokenEndpoint"}})
+	ts.Truef(invalid.Result.IsError, "a required field can't be cleared: %s", raw)
+	ts.Contains(raw, "tokenEndpoint can't be cleared")
+}
+
+// A Google connection needs only the client credentials, and a request with anything wrong creates nothing.
+func (ts *MCPTestSuite) TestIDPConnectionTools_GoogleNeedsOnlyClientCredentials() {
+	token := ts.mcpScopedAdminToken()
+
+	refused, raw := ts.callMCPTool(token, "create_idp_connection", map[string]any{
+		"type": "google", "name": "MCP Tools Google Connection", "clientId": "mcp-google-client",
+		"clientSecret": "mcp-google-secret", "tokenEndpoint": "https://elsewhere.example.net/token"})
+	ts.Truef(refused.Result.IsError, "an endpoint google already knows must be refused: %s", raw)
+	ts.Contains(raw, "tokenEndpoint doesn't apply to google connections")
+
+	created, raw := ts.callMCPTool(token, "create_idp_connection", map[string]any{
+		"type": "google", "name": "MCP Tools Google Connection", "clientId": "mcp-google-client",
+		"clientSecret": "mcp-google-secret"})
+	ts.Require().Falsef(created.Result.IsError, "create failed: %s", raw)
+	id, _ := created.Result.StructuredContent["id"].(string)
+	ts.Require().NotEmpty(id)
+	ts.T().Cleanup(func() { ts.deleteIDPConnection("google", id) })
+	ts.NotContains(raw, "mcp-google-secret")
+	ts.Contains(created.Result.StructuredContent["notice"], "doesn't sign anyone in")
+}
+
 // A caller holding only org:user:view connects to the MCP server and can call list_users, but cannot
 // call create_user or an unmapped tool that requires root.
 func (ts *MCPTestSuite) TestUserTools_EnforceFineGrainedPermissions() {
@@ -991,6 +1084,19 @@ func (ts *MCPTestSuite) TestUserTools_EnforceFineGrainedPermissions() {
 	unmappedResult, rawUnmapped := ts.callMCPTool(token, "export_configuration", map[string]any{})
 	ts.Require().Truef(unmappedResult.Result.IsError, "export_configuration should be refused: %s", rawUnmapped)
 	ts.Contains(rawUnmapped, "The caller is not authorized to call this tool")
+}
+
+func (ts *MCPTestSuite) deleteIDPConnection(vendor, id string) {
+	adminToken, err := testutils.GetAccessToken()
+	ts.Require().NoError(err, "failed to obtain the admin token")
+	req, err := http.NewRequest(http.MethodDelete, testServerURL+"/connections/"+vendor+"/"+id, nil)
+	ts.Require().NoError(err)
+	req.Header.Set("Authorization", "Bearer "+adminToken)
+
+	resp, err := ts.client.Do(req)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Equal(http.StatusNoContent, resp.StatusCode)
 }
 
 func (ts *MCPTestSuite) deleteHTTPConnection(id string) {

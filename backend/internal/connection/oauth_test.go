@@ -110,7 +110,7 @@ func (s *OAuthTestSuite) TestUpdateAndDelete() {
 	s.mockIDP.On("DeleteIdentityProvider", mock.Anything, "o-1").Return((*tidcommon.ServiceError)(nil))
 
 	body, _ := json.Marshal(oauthConnectionRequest{
-		Name: "Acme OAuth2", ClientID: "c", ClientSecret: maskedSecretValue, RedirectURI: "https://app/cb",
+		Name: "Acme OAuth2", ClientID: "c", ClientSecret: "new-secret", RedirectURI: "https://app/cb",
 		AuthorizationEndpoint: "https://acme/auth", TokenEndpoint: "https://acme/token",
 		UserInfoEndpoint: "https://acme/userinfo",
 	})
