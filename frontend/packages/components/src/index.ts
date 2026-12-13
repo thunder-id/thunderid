@@ -101,6 +101,8 @@ export {default as StackblitzQuickstartCard} from './StackblitzQuickstartCard/St
 export type {StackblitzQuickstartCardProps} from './StackblitzQuickstartCard/StackblitzQuickstartCard';
 export {default as GuideOptionMenu} from './GuideOptionMenu/GuideOptionMenu';
 export type {GuideOption, GuideOptionMenuProps} from './GuideOptionMenu/GuideOptionMenu';
+export {default as ScrollStrip} from './ScrollStrip/ScrollStrip';
+export type {ScrollStripProps} from './ScrollStrip/ScrollStrip';
 export {default as SEGMENTED_CONTROL_SX} from './SegmentedControl/segmentedControlSx';
 export {default as ToggleCard} from './ToggleCard/ToggleCard';
 export type {ToggleCardProps} from './ToggleCard/ToggleCard';
