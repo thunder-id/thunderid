@@ -6,6 +6,8 @@ package openid4vp
 import (
 	"errors"
 
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
+	"github.com/thunder-id/thunderid/internal/vc/verifier"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -67,6 +69,7 @@ var (
 		},
 	}
 
+<<<<<<< HEAD:backend/internal/authn/openid4vp/error_constants.go
 	// ErrorNoHolderIdentifier indicates the presentation carries nothing that identifies the holder, so
 	// no user can be resolved or provisioned for it.
 	ErrorNoHolderIdentifier = tidcommon.ServiceError{
@@ -124,12 +127,54 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.eudi.definition_without_trusted_issuers_description",
 			DefaultValue: "Add a trusted issuer certificate to the presentation definition",
+=======
+	// ErrorInvalidResponseCode indicates the response_code is unknown, expired, or already used.
+	ErrorInvalidResponseCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EUDI-1005",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.eudi.invalid_response_code",
+			DefaultValue: "Invalid response code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.eudi.invalid_response_code_description",
+			DefaultValue: "The response code is unknown, expired, or already used",
+		},
+	}
+
+	// ErrorInvalidUserCode indicates a wrong user code; the user can try again.
+	ErrorInvalidUserCode = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EUDI-1006",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.eudi.invalid_user_code",
+			DefaultValue: "Invalid user code",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.eudi.invalid_user_code_description",
+			DefaultValue: "The user code does not match the code shown on the wallet device",
+		},
+	}
+
+	// ErrorUserCodeRejected indicates the user code expired or its attempts were exhausted, and the request failed.
+	ErrorUserCodeRejected = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EUDI-1007",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.eudi.user_code_rejected",
+			DefaultValue: "User code rejected",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.eudi.user_code_rejected_description",
+			DefaultValue: "The user code expired or too many wrong codes were entered",
+>>>>>>> 349806008 (Fixes #5734):backend/internal/oauth/oauth2/openid4vp/error_constants.go
 		},
 	}
 )
 
 // Sentinel errors returned by the verifier. HTTP-facing service errors live in error_constants.go.
 var (
+<<<<<<< HEAD:backend/internal/authn/openid4vp/error_constants.go
 	ErrUntrustedIssuer       = errors.New("openid4vp: untrusted credential issuer")
 	ErrUnexpectedVCT         = errors.New("openid4vp: unexpected credential type (vct)")
 	ErrUnrequestedClaim      = errors.New("openid4vp: disclosed claim was not requested")
@@ -137,6 +182,9 @@ var (
 	ErrInvalidSubjectClaim   = errors.New("openid4vp: subject claim missing or not a string")
 	ErrClaimValueNotAllowed  = errors.New("openid4vp: disclosed claim value not in the allowed set")
 	ErrInvalidPresentation   = errors.New("openid4vp: invalid presentation")
+=======
+	ErrMissingMandatoryClaim = errors.New("openid4vp: requested claims missing")
+>>>>>>> 349806008 (Fixes #5734):backend/internal/oauth/oauth2/openid4vp/error_constants.go
 	ErrInvalidResponse       = errors.New("openid4vp: invalid authorization response")
 	ErrPolicy                = errors.New("openid4vp: invalid verification policy")
 	ErrUnknownDefinition     = errors.New("openid4vp: unknown presentation definition")
@@ -154,14 +202,22 @@ func toServiceError(err error) *tidcommon.ServiceError {
 	case errors.Is(err, ErrPolicy):
 		return &tidcommon.InternalServerError
 	case errors.Is(err, ErrInvalidResponse),
-		errors.Is(err, ErrInvalidPresentation),
 		errors.Is(err, ErrStateMismatch),
+<<<<<<< HEAD:backend/internal/authn/openid4vp/error_constants.go
 		errors.Is(err, ErrUntrustedIssuer),
 		errors.Is(err, ErrUnexpectedVCT),
 		errors.Is(err, ErrUnrequestedClaim),
 		errors.Is(err, ErrMissingMandatoryClaim),
 		errors.Is(err, ErrInvalidSubjectClaim),
 		errors.Is(err, ErrClaimValueNotAllowed):
+=======
+		errors.Is(err, truststore.ErrUntrustedIssuer),
+		errors.Is(err, verifier.ErrInvalidCredential),
+		errors.Is(err, verifier.ErrUnexpectedCredentialType),
+		errors.Is(err, verifier.ErrUnrequestedClaim),
+		errors.Is(err, verifier.ErrMissingSubjectClaim),
+		errors.Is(err, ErrMissingMandatoryClaim):
+>>>>>>> 349806008 (Fixes #5734):backend/internal/oauth/oauth2/openid4vp/error_constants.go
 		return &ErrorVerificationFailed
 	default:
 		return &tidcommon.InternalServerError

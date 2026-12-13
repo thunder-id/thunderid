@@ -139,6 +139,15 @@ packages:
       pkgname: granthandlersmock
       filename: "{{.InterfaceName}}_mock.go"
 
+  github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp:
+    interfaces:
+      OpenID4VPServiceInterface:
+        config:
+          dir: tests/mocks/oauth/oauth2/openid4vpmock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: openid4vpmock
+          filename: "{{.InterfaceName}}_mock.go"
+
   github.com/thunder-id/thunderid/internal/oauth/oauth2/ciba:
     interfaces:
       CIBARequestStoreInterface:
@@ -804,6 +813,7 @@ packages:
           structname: '{{.InterfaceName}}Mock'
           pkgname: runtimestoreprovidermock
           filename: "{{.InterfaceName}}_mock.go"
+<<<<<<< HEAD
       PermissionProvider:
         config:
           dir: tests/mocks/permissionprovidermock
@@ -828,6 +838,20 @@ packages:
       filename: "{{.InterfaceName}}_mock.go"
     interfaces:
       StoreInterface:
+=======
+      VCVerifierProvider:
+        config:
+          dir: tests/mocks/vc/vcverifierprovidermock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: vcverifierprovidermock
+          filename: "{{.InterfaceName}}_mock.go"
+      VCVerifierClientConfigProvider:
+        config:
+          dir: tests/mocks/vc/vcverifierclientconfigprovidermock
+          structname: '{{.InterfaceName}}Mock'
+          pkgname: vcverifierclientconfigprovidermock
+          filename: "{{.InterfaceName}}_mock.go"
+>>>>>>> 349806008 (Fixes #5734)
 
   github.com/thunder-id/thunderid/internal/system/sysauthz:
     config:
@@ -888,6 +912,7 @@ packages:
       structname: '{{.InterfaceName}}Mock'
       pkgname: presentationmock
       filename: "{{.InterfaceName}}_mock.go"
+<<<<<<< HEAD
   github.com/thunder-id/thunderid/internal/scim/discovery:
     config:
       all: true
@@ -919,3 +944,21 @@ packages:
       EventBusInterface:
       RegistryInterface:
       Subscriber:
+=======
+
+  github.com/thunder-id/thunderid/internal/vc/verifier:
+    config:
+      all: true
+      dir: tests/mocks/vc/verifiermock
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: verifiermock
+      filename: "{{.InterfaceName}}_mock.go"
+
+  github.com/thunder-id/thunderid/internal/vc/truststore:
+    config:
+      all: true
+      dir: tests/mocks/vc/truststoremock
+      structname: '{{.InterfaceName}}Mock'
+      pkgname: truststoremock
+      filename: "{{.InterfaceName}}_mock.go"
+>>>>>>> 349806008 (Fixes #5734)

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/thunder-id/thunderid/internal/ou"
+	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
@@ -20,14 +21,16 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
 const maxProjectIDLength = 36
 
 // PresentationDefinitionServiceInterface manages OpenID4VP presentation
-// definitions in the configdb store, which the verifier engine reads on demand.
+// definitions in the configdb store.
 type PresentationDefinitionServiceInterface interface {
 	// GetResourceDependencies reports the presentation definitions an organization unit owns, which block its deletion.
 	GetResourceDependencies(
@@ -65,6 +68,7 @@ type presentationDefinitionDeclarativeService interface {
 }
 
 type definitionService struct {
+<<<<<<< HEAD
 	store     definitionStoreInterface
 	ouService ou.OrganizationUnitServiceInterface
 	authzSvc  sysauthz.SystemAuthorizationServiceInterface
@@ -133,6 +137,57 @@ func (s *definitionService) ResolvePresentationDefinitionOUHandle(
 }
 
 // resolveOU verifies the requested organization unit exists.
+=======
+	store        definitionStoreInterface
+	ouService    ou.OrganizationUnitServiceInterface
+	trustStore   truststore.TrustStoreInterface
+	logger       *log.Logger
+	uuid         func() (string, error)
+	config       config.OpenID4VPConfig
+	verifierInfo []interface{}
+}
+
+var (
+	_ PresentationDefinitionServiceInterface   = (*definitionService)(nil)
+	_ providers.VCVerifierClientConfigProvider = (*definitionService)(nil)
+)
+
+// newPresentationDefinitionService builds a presentation-definition service over the given store.
+// verifierInfo is the request object's verifier_info array, loaded once at startup.
+func newPresentationDefinitionService(
+	store definitionStoreInterface, ouService ou.OrganizationUnitServiceInterface,
+	trustStore truststore.TrustStoreInterface, config config.OpenID4VPConfig, verifierInfo []interface{},
+) *definitionService {
+	return &definitionService{
+		store:        store,
+		ouService:    ouService,
+		trustStore:   trustStore,
+		logger:       log.GetLogger().With(log.String(log.LoggerKeyComponentName, "OpenID4VPDefinitionService")),
+		uuid:         utils.GenerateUUIDv7,
+		config:       config,
+		verifierInfo: verifierInfo,
+	}
+}
+
+// validateTrustedAuthorities verifies each trusted authority names a configured trust anchor.
+func (s *definitionService) validateTrustedAuthorities(dto *PresentationDefinitionDTO) *tidcommon.ServiceError {
+	if err := validateTrustedAuthorityNames(s.trustStore, dto.TrustedAuthorities); err != nil {
+		return &ErrorDefinitionUnknownTrustedAuthority
+	}
+	return nil
+}
+
+// validateTrustedAuthorityNames returns an error if any name is not a configured trust anchor of
+// trustStore. Without a trust store the names are not checked.
+func validateTrustedAuthorityNames(trustStore truststore.TrustStoreInterface, names []string) error {
+	if trustStore == nil || len(names) == 0 {
+		return nil
+	}
+	return trustStore.ValidateNames(names)
+}
+
+// resolveOU resolves ouHandle to ouId when needed and verifies the OU exists.
+>>>>>>> 349806008 (Fixes #5734)
 func (s *definitionService) resolveOU(
 	ctx context.Context, dto *PresentationDefinitionDTO,
 ) *tidcommon.ServiceError {
@@ -191,6 +246,7 @@ func (s *definitionService) CreatePresentationDefinition(
 	if svcErr := validateDefinition(dto); svcErr != nil {
 		return nil, svcErr
 	}
+<<<<<<< HEAD
 	if svcErr := rejectExpiredCertificates(dto.TrustedAuthorities); svcErr != nil {
 		return nil, svcErr
 	}
@@ -198,6 +254,12 @@ func (s *definitionService) CreatePresentationDefinition(
 		return nil, svcErr
 	}
 	if svcErr := s.checkAccess(ctx, security.ActionCreateVC, dto.OUID); svcErr != nil {
+=======
+	if svcErr := s.validateTrustedAuthorities(dto); svcErr != nil {
+		return nil, svcErr
+	}
+	if svcErr := s.resolveOU(ctx, dto); svcErr != nil {
+>>>>>>> 349806008 (Fixes #5734)
 		return nil, svcErr
 	}
 
@@ -430,7 +492,17 @@ func (s *definitionService) UpdatePresentationDefinition(
 	if strings.TrimSpace(id) == "" || dto == nil {
 		return nil, &ErrorDefinitionInvalidRequest
 	}
+<<<<<<< HEAD
 	if svcErr := rejectExpiredCertificates(dto.TrustedAuthorities); svcErr != nil {
+=======
+	if svcErr := validateDefinition(dto); svcErr != nil {
+		return nil, svcErr
+	}
+	if svcErr := s.validateTrustedAuthorities(dto); svcErr != nil {
+		return nil, svcErr
+	}
+	if svcErr := s.resolveOU(ctx, dto); svcErr != nil {
+>>>>>>> 349806008 (Fixes #5734)
 		return nil, svcErr
 	}
 

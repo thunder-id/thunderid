@@ -289,6 +289,7 @@ type AppleAttestationConfig struct {
 // anchors) live at the top level; presentation definitions are managed at runtime
 // via the management API and stored in configdb, not in static configuration.
 type OpenID4VPConfig struct {
+	engineconfig.OpenID4VPConfig `yaml:",inline"`
 	// Store defines the storage mode for presentation definitions.
 	// Valid values: "mutable", "declarative", "composite" (hybrid mode)
 	// If not specified, falls back to global DeclarativeResources.Enabled setting:
@@ -297,6 +298,7 @@ type OpenID4VPConfig struct {
 	Store string `yaml:"store" json:"store"`
 	// ClientIDScheme selects how the verifier's client_id is determined.
 	// Supported values: "x509_hash" (SHA-256 thumbprint of signing cert leaf),
+<<<<<<< HEAD
 	// "x509_san_dns" (first DNS SAN of signing cert leaf), "redirect_uri" (response URI).
 	ClientIDScheme             string   `yaml:"client_id_scheme" json:"client_id_scheme"`
 	SigningKeyID               string   `yaml:"signing_key_id" json:"signing_key_id"`
@@ -319,6 +321,14 @@ type OpenID4VPConfig struct {
 // when unset (an explicit default lives in default.json).
 func (c OpenID4VPConfig) EnforceKeyBindingEnabled() bool {
 	return derefBool(c.EnforceKeyBinding)
+=======
+	// "x509_san_dns" (first DNS SAN of signing cert leaf), "redirect_uri" (response URI),
+	// "pre-registered" (ClientID as is, without a prefix).
+	ClientIDScheme string `yaml:"client_id_scheme" json:"client_id_scheme"`
+	// ClientID is the verifier's client_id registered with the wallets. It is required for, and
+	// used only with, the "pre-registered" client_id_scheme.
+	ClientID string `yaml:"client_id" json:"client_id"`
+>>>>>>> 349806008 (Fixes #5734)
 }
 
 // OpenID4VCIConfig holds the OpenID4VCI credential issuer engine configuration.

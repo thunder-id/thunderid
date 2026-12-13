@@ -13,14 +13,20 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
+<<<<<<< HEAD
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+=======
+	"github.com/thunder-id/thunderid/internal/system/config"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
+>>>>>>> 349806008 (Fixes #5734)
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
+	"github.com/thunder-id/thunderid/tests/mocks/vc/truststoremock"
 )
 
 type DefinitionServiceTestSuite struct {
@@ -134,7 +140,11 @@ func newStatefulDefinitionStore(t *testing.T) *definitionStoreInterfaceMock {
 
 func newTestDefinitionService(t *testing.T) (*definitionService, *definitionStoreInterfaceMock) {
 	store := newStatefulDefinitionStore(t)
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(t), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	return svc, store
 }
 
@@ -209,7 +219,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceRequiresAndValidat
 		map[string]string{"default": "ou-1"},
 		map[string]string{"ou-1": "default"})
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, err := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -415,7 +429,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummaries() {
 		map[string]string{"default": "ou-1"},
 		map[string]string{"ou-1": "default"})
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -475,7 +493,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetUpdateDeleteNot
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceRejectsMissingOUID() {
 	resolver := newFailingOUServiceMock(suite.T())
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -489,7 +511,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceRejectsMissingOUID
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceResolveOUExistsCheckFails() {
 	resolver := newFailingOUServiceMock(suite.T())
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	// OUID is supplied directly, so existence verification runs and returns an error.
@@ -505,7 +531,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceResolveOUNotExists
 	resolver := newOUServiceMock(suite.T(),
 		map[string]bool{"ou-1": false}, nil, nil)
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -550,7 +580,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceCreateIDLookupErro
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceCreateHandleLookupError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -564,7 +598,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceCreatePersistError
 	store := newDefinitionStoreInterfaceMock(suite.T())
 	store.EXPECT().GetPresentationDefinitionByHandle(mock.Anything, mock.Anything).Return(nil, ErrNotFound)
 	store.EXPECT().CreatePresentationDefinition(mock.Anything, mock.Anything).Return(errors.New("insert failed"))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -577,7 +615,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceCreatePersistError
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceCreateUUIDError() {
 	store := newDefinitionStoreInterfaceMock(suite.T())
 	store.EXPECT().GetPresentationDefinitionByHandle(mock.Anything, mock.Anything).Return(nil, ErrNotFound)
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	svc.uuid = func() (string, error) { return "", errors.New("uuid failed") }
 	ctx := context.Background()
 
@@ -597,7 +639,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetInvalidRequest(
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.GetPresentationDefinition(context.Background(), "id-1")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -605,7 +651,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetStoreError() {
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetByHandleStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.GetPresentationDefinitionByHandle(context.Background(), "h")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -613,7 +663,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceGetByHandleStoreEr
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.ListPresentationDefinitions(context.Background())
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -621,8 +675,13 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListStoreError() {
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListResultLimitExceeded() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), ErrResultLimitExceededInCompositeMode), nil,
 		allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), ErrResultLimitExceededInCompositeMode),
+		nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.ListPresentationDefinitions(context.Background())
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorDefinitionResultLimitExceeded.Code, svcErr.Code)
@@ -630,7 +689,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListResultLimitExc
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.ListPresentationDefinitionSummaries(context.Background())
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -638,8 +701,13 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesStore
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesResultLimitExceeded() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), ErrResultLimitExceededInCompositeMode), nil,
 		allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), ErrResultLimitExceededInCompositeMode),
+		nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.ListPresentationDefinitionSummaries(context.Background())
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorDefinitionResultLimitExceeded.Code, svcErr.Code)
@@ -651,7 +719,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListPopulatesOUHan
 		map[string]string{"default": "ou-1"},
 		map[string]string{"ou-1": "default"})
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newStatefulDefinitionStore(suite.T()), resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+		newStatefulDefinitionStore(suite.T()), resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
@@ -672,7 +744,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesPopul
 	suite.Require().NoError(store.CreatePresentationDefinition(context.Background(), PresentationDefinitionDTO{
 		ID: "id-1", Handle: "h", VCT: "v", OUID: "ou-1", Format: DefaultCredentialFormat,
 	}))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	// Handle resolution fails, but the summaries still return with unresolved handles.
@@ -688,7 +764,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServicePopulateOUHandleRe
 	suite.Require().NoError(store.CreatePresentationDefinition(context.Background(), PresentationDefinitionDTO{
 		ID: "id-1", Handle: "h", VCT: "v", OUID: "ou-1", Format: DefaultCredentialFormat,
 	}))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, resolver, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, resolver, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	ctx := context.Background()
 
 	// Handle resolution fails, but the get still succeeds with an unresolved handle.
@@ -718,7 +798,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdateValidationFa
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdateLoadStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.UpdatePresentationDefinition(context.Background(), "id-1",
 		&PresentationDefinitionDTO{Handle: "h", VCT: "v", TrustedAuthorities: testCA(suite.T())})
 	suite.Require().NotNil(svcErr)
@@ -731,7 +815,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdateHandleClashL
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "old", VCT: "v"}, nil)
 	store.EXPECT().GetPresentationDefinitionByHandle(mock.Anything, mock.Anything).Return(
 		nil, errors.New("db boom"))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	_, svcErr := svc.UpdatePresentationDefinition(context.Background(), "id-1",
 		&PresentationDefinitionDTO{Handle: "new", VCT: "v", TrustedAuthorities: testCA(suite.T())})
@@ -745,7 +833,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdateHandleClashC
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "old", VCT: "v"}, nil)
 	store.EXPECT().GetPresentationDefinitionByHandle(mock.Anything, mock.Anything).Return(
 		&PresentationDefinitionDTO{ID: "id-2", Handle: "new", VCT: "v"}, nil)
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	_, svcErr := svc.UpdatePresentationDefinition(context.Background(), "id-1",
 		&PresentationDefinitionDTO{Handle: "new", VCT: "v", TrustedAuthorities: testCA(suite.T())})
@@ -758,7 +850,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdateImmutable() 
 	store.EXPECT().GetPresentationDefinitionByID(mock.Anything, mock.Anything).Return(
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "h", VCT: "v"}, nil)
 	store.EXPECT().UpdatePresentationDefinition(mock.Anything, mock.Anything).Return(ErrDefinitionIsImmutable)
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	_, svcErr := svc.UpdatePresentationDefinition(context.Background(), "id-1",
 		&PresentationDefinitionDTO{Handle: "h", VCT: "v", TrustedAuthorities: testCA(suite.T())})
@@ -771,7 +867,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceUpdatePersistError
 	store.EXPECT().GetPresentationDefinitionByID(mock.Anything, mock.Anything).Return(
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "h", VCT: "v"}, nil)
 	store.EXPECT().UpdatePresentationDefinition(mock.Anything, mock.Anything).Return(errors.New("update failed"))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	_, svcErr := svc.UpdatePresentationDefinition(context.Background(), "id-1",
 		&PresentationDefinitionDTO{Handle: "h", VCT: "v", TrustedAuthorities: testCA(suite.T())})
@@ -788,7 +888,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceDeleteInvalidReque
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceDeleteLoadStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	svcErr := svc.DeletePresentationDefinition(context.Background(), "id-1")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -799,7 +903,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceDeleteImmutable() 
 	store.EXPECT().GetPresentationDefinitionByID(mock.Anything, mock.Anything).Return(
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "h", VCT: "v"}, nil)
 	store.EXPECT().DeletePresentationDefinition(mock.Anything, mock.Anything).Return(ErrDefinitionIsImmutable)
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	svcErr := svc.DeletePresentationDefinition(context.Background(), "id-1")
 	suite.Require().NotNil(svcErr)
@@ -811,7 +919,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceDeletePersistError
 	store.EXPECT().GetPresentationDefinitionByID(mock.Anything, mock.Anything).Return(
 		&PresentationDefinitionDTO{ID: "id-1", Handle: "h", VCT: "v"}, nil)
 	store.EXPECT().DeletePresentationDefinition(mock.Anything, mock.Anything).Return(errors.New("delete failed"))
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 
 	svcErr := svc.DeletePresentationDefinition(context.Background(), "id-1")
 	suite.Require().NotNil(svcErr)
@@ -820,7 +932,11 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceDeletePersistError
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceIsDeclarativeStoreError() {
 	svc := newPresentationDefinitionService(
+<<<<<<< HEAD
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
+=======
+		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	_, svcErr := svc.IsPresentationDefinitionDeclarative(context.Background(), "id-1")
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
@@ -828,12 +944,17 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceIsDeclarativeStore
 
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceIsDeclarativeSuccess() {
 	store := newStatefulDefinitionStore(suite.T())
+<<<<<<< HEAD
 	svc := newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), nil, false)
+=======
+	svc := newPresentationDefinitionService(store, nil, nil, config.OpenID4VPConfig{}, nil)
+>>>>>>> 349806008 (Fixes #5734)
 	isDeclarative, svcErr := svc.IsPresentationDefinitionDeclarative(context.Background(), "id-1")
 	suite.Require().Nil(svcErr)
 	suite.False(isDeclarative)
 }
 
+<<<<<<< HEAD
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceRejectsDuplicateClaims() {
 	ctx := context.Background()
 
@@ -1371,4 +1492,44 @@ func (suite *DefinitionServiceTestSuite) TestListByProject() {
 	_, err = limitSvc.ListPresentationDefinitionSummariesByProject(context.Background(), testProjectID)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorDefinitionResultLimitExceeded.Code, err.Code)
+=======
+func (suite *DefinitionServiceTestSuite) TestDefinitionServiceValidatesTrustedAuthorities() {
+	ctx := context.Background()
+	newSvc := func(validateErr error) *definitionService {
+		svc, _ := newTestDefinitionService(suite.T())
+		trust := truststoremock.NewTrustStoreInterfaceMock(suite.T())
+		trust.EXPECT().ValidateNames(mock.Anything).Return(validateErr).Maybe()
+		svc.trustStore = trust
+		return svc
+	}
+
+	suite.Run("create accepts known authority", func() {
+		svc := newSvc(nil)
+		created, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
+			Handle: "h", VCT: "v", TrustedAuthorities: []string{"root-a"},
+		})
+		suite.Require().Nil(svcErr)
+		suite.Equal([]string{"root-a"}, created.TrustedAuthorities)
+	})
+
+	suite.Run("create rejects unknown authority", func() {
+		svc := newSvc(truststore.ErrUnknownAnchor)
+		_, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{
+			Handle: "h", VCT: "v", TrustedAuthorities: []string{"gone"},
+		})
+		suite.Require().NotNil(svcErr)
+		suite.Equal(ErrorDefinitionUnknownTrustedAuthority.Code, svcErr.Code)
+	})
+
+	suite.Run("update rejects unknown authority", func() {
+		svc := newSvc(truststore.ErrUnknownAnchor)
+		created, svcErr := svc.CreatePresentationDefinition(ctx, &PresentationDefinitionDTO{Handle: "h", VCT: "v"})
+		suite.Require().Nil(svcErr)
+		_, svcErr = svc.UpdatePresentationDefinition(ctx, created.ID, &PresentationDefinitionDTO{
+			Handle: "h", VCT: "v", TrustedAuthorities: []string{"gone"},
+		})
+		suite.Require().NotNil(svcErr)
+		suite.Equal(ErrorDefinitionUnknownTrustedAuthority.Code, svcErr.Code)
+	})
+>>>>>>> 349806008 (Fixes #5734)
 }

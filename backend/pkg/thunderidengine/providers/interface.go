@@ -7,7 +7,10 @@ package providers
 import (
 	"context"
 	"encoding/json"
+<<<<<<< HEAD
 	"time"
+=======
+>>>>>>> 349806008 (Fixes #5734)
 
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -440,6 +443,7 @@ type RuntimeCryptoProvider interface {
 	GetSupportedEncryptionAlgorithms() []string
 }
 
+<<<<<<< HEAD
 // IdentityGovernanceProvider checks access, records granted activity, and applies lifecycle operations.
 type IdentityGovernanceProvider interface {
 	// EvaluateAccess reports whether the identity may be used at the plane and authentication method;
@@ -472,4 +476,24 @@ type IdentityGovernanceProvider interface {
 	// recovery or an unlock clears; an agent keeps any automatic lock still in force, and an
 	// application becomes active.
 	Unsuspend(ctx context.Context, entityID string) *common.ServiceError
+=======
+// VCVerifierClientConfigProvider resolves verifiable credential (VC) verifier client configurations.
+type VCVerifierClientConfigProvider interface {
+	// GetVCVerifierClientConfigByID returns the configuration for verifierID. An unknown verifierID
+	// must be reported as a client error.
+	GetVCVerifierClientConfigByID(ctx context.Context, verifierID string) (
+		*VCVerifierClientConfig, *common.ServiceError)
+}
+
+// VCVerifierProvider represents the common interface for all VC format verifiers
+type VCVerifierProvider interface {
+	// Verify parses and verifies a verifiable credential presentation, returning the verified claims and metadata.
+	// The presentation is a single vp_token entry: a JSON string or a JSON object, depending on the credential format.
+	// The params argument provides additional context for the verification process.
+	Verify(ctx context.Context, presentation json.RawMessage, params VCVerifierParams) (VerifiedCredential, error)
+
+	// VPFormatParams returns the format-specific parameters advertised to wallets for this verifier's format in
+	// vp_formats_supported, such as the accepted algorithms. It may be empty.
+	VPFormatParams() map[string]interface{}
+>>>>>>> 349806008 (Fixes #5734)
 }

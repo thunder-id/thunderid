@@ -6,6 +6,7 @@ package common
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -77,11 +78,38 @@ type FederatedAuthCredential struct {
 
 // OpenID4VPCredential carries the verified presentation result to the authn provider.
 type OpenID4VPCredential struct {
+<<<<<<< HEAD
 	DefinitionID  string
 	Issuer        string
 	IssuerTrusted bool
 	Subject       string
 	Claims        map[string]interface{}
+=======
+	// VerifierID identifies the verifier configuration the presentation was requested for.
+	// This is used to look up the verifier configuration and its associated presentation
+	// definition by the authn provider.
+	VerifierID           string
+	Format               string
+	Type                 []string
+	Subject              string
+	Claims               map[string]interface{}
+	KeyBindingThumbprint string
+	// Issuer identifies the issuer of the verified credential. Subject is unique only within Issuer.
+	Issuer string
+	// ValidatedVP is the presentation that passed verification, as the JSON value the wallet sent: a
+	// JSON string or a JSON object, depending on Format. Whitespace between tokens and character escaping
+	// may differ from the bytes the wallet sent.
+	ValidatedVP json.RawMessage `json:",omitempty"`
+}
+
+// FederatedAuthResult is the result of a federated authentication attempt.
+// InternalEntity is nil when no local user was found or when the user is ambiguous.
+type FederatedAuthResult struct {
+	Sub             string
+	Claims          map[string]interface{}
+	InternalEntity  *providers.Entity
+	IsAmbiguousUser bool
+>>>>>>> 349806008 (Fixes #5734)
 }
 
 // FederatedAuthenticator defines the interface for federated authentication services.

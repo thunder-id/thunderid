@@ -10,11 +10,14 @@ import (
 	"github.com/thunder-id/thunderid/internal/attributeverification"
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/magiclink"
-	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
 	"github.com/thunder-id/thunderid/internal/authn/otp"
 	"github.com/thunder-id/thunderid/internal/authn/passkey"
 	"github.com/thunder-id/thunderid/internal/entity"
+<<<<<<< HEAD
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
+=======
+	"github.com/thunder-id/thunderid/internal/oauth/oauth2/openid4vp"
+>>>>>>> 349806008 (Fixes #5734)
 )
 
 // Name is the name of the built-in default authn provider. It is the catch-all for any

@@ -11,6 +11,7 @@ import (
 
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/vc/truststore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"gopkg.in/yaml.v3"
@@ -130,6 +131,7 @@ type definitionRequestWithID struct {
 	SubjectClaim       string              `yaml:"subjectClaim"`
 }
 
+<<<<<<< HEAD
 // loadDeclarativeResources loads declarative presentation-definition resources from YAML files
 // into the file store. The dbStore parameter is optional and is used only for duplicate checking
 // in composite mode. The service parameter resolves ouHandle to ouId.
@@ -137,12 +139,28 @@ func loadDeclarativeResources(
 	fileStore *definitionFileBasedStore, dbStore definitionStoreInterface,
 	service presentationDefinitionDeclarativeService,
 ) error {
+=======
+// loadDeclarativeResources loads declarative presentation-definition resources from files. Each
+// definition's trusted authorities must name configured trust anchors of trustStore.
+func loadDeclarativeResources(store declarativeresource.Storer, trustStore truststore.TrustStoreInterface) error {
+>>>>>>> 349806008 (Fixes #5734)
 	resourceConfig := declarativeresource.ResourceConfig{
 		ResourceType:  paramTypePresentationDefinition,
 		DirectoryName: "presentation_definitions",
 		Parser:        parseToDefinitionDTOWrapper,
 		Validator: func(dto interface{}) error {
+<<<<<<< HEAD
 			return validateDefinitionWrapper(dto, fileStore, dbStore, service)
+=======
+			if err := validateDefinitionWrapper(dto); err != nil {
+				return err
+			}
+			def := dto.(*PresentationDefinitionDTO)
+			if err := validateTrustedAuthorityNames(trustStore, def.TrustedAuthorities); err != nil {
+				return fmt.Errorf("presentation definition %q: %w", def.Handle, err)
+			}
+			return nil
+>>>>>>> 349806008 (Fixes #5734)
 		},
 		IDExtractor: func(dto interface{}) string {
 			return dto.(*PresentationDefinitionDTO).ID
