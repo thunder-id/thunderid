@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"sync"
 	"time"
@@ -23,11 +24,18 @@ import (
 const (
 	dataSourceTypePostgres = "postgres"
 	dataSourceTypeSQLite   = "sqlite"
+)
 
-	dbNameConfig            = "config"
-	dbNameRuntimeTransient  = "runtime_transient"
-	dbNameEntity            = "entity"
-	dbNameRuntimePersistent = "runtime_persistent"
+// Names of the databases the provider serves, as used in transaction keys and SetExternalDB.
+const (
+	// DBNameConfig is the config database.
+	DBNameConfig = "config"
+	// DBNameRuntimeTransient is the runtime transient database.
+	DBNameRuntimeTransient = "runtime_transient"
+	// DBNameEntity is the entity database.
+	DBNameEntity = "entity"
+	// DBNameRuntimePersistent is the runtime persistent database.
+	DBNameRuntimePersistent = "runtime_persistent"
 )
 
 // dbConfig represents the local database configuration.
@@ -64,19 +72,47 @@ type dbProvider struct {
 	entityMutex             sync.RWMutex
 	runtimePersistentClient DBClientInterface
 	runtimePersistentMutex  sync.RWMutex
+	externalDBs             map[string]*sql.DB
 }
 
 var (
-	instance *dbProvider
-	once     sync.Once
+	instance      *dbProvider
+	once          sync.Once
+	externalDBs   = map[string]*sql.DB{}
+	externalMutex sync.Mutex
 )
 
 // initDBProvider initializes the singleton instance of DBProvider.
 func initDBProvider() {
 	once.Do(func() {
-		instance = &dbProvider{}
+		externalMutex.Lock()
+		instance = &dbProvider{externalDBs: maps.Clone(externalDBs)}
+		externalMutex.Unlock()
 		instance.initializeAllClients()
 	})
+}
+
+// SetExternalDB makes the provider use db, a connection pool its caller owns, for the named database
+// instead of opening one from the server config. The datasource type in the server config must still
+// match db, since it selects the SQL dialect. It must be called before the provider is first used.
+// The provider applies no pool settings or connection options to db and never closes it.
+func SetExternalDB(dbName string, db *sql.DB) error {
+	if db == nil {
+		return errors.New("external database is nil")
+	}
+	switch dbName {
+	case DBNameConfig, DBNameRuntimeTransient, DBNameEntity, DBNameRuntimePersistent:
+	default:
+		return fmt.Errorf("unknown database %q", dbName)
+	}
+
+	externalMutex.Lock()
+	defer externalMutex.Unlock()
+	if instance != nil {
+		return errors.New("database provider is already initialized")
+	}
+	externalDBs[dbName] = db
+	return nil
 }
 
 // GetDBProvider returns the instance of DBProvider.
@@ -96,7 +132,7 @@ func GetDBProviderCloser() DBProviderCloser {
 // Not required to close the returned client manually since it manages its own connection pool.
 func (d *dbProvider) GetConfigDBClient() (DBClientInterface, error) {
 	configDBConfig := config.GetServerRuntime().Config.Database.Config
-	return d.getOrInitClient(&d.configClient, &d.configMutex, configDBConfig, dbNameConfig)
+	return d.getOrInitClient(&d.configClient, &d.configMutex, configDBConfig, DBNameConfig)
 }
 
 // GetRuntimeTransientDBClient returns a database client for the runtime transient datasource.
@@ -104,14 +140,14 @@ func (d *dbProvider) GetConfigDBClient() (DBClientInterface, error) {
 func (d *dbProvider) GetRuntimeTransientDBClient() (DBClientInterface, error) {
 	runtimeTransientDBConfig := config.GetServerRuntime().Config.Database.RuntimeTransient
 	return d.getOrInitClient(
-		&d.runtimeTransientClient, &d.runtimeTransientMutex, runtimeTransientDBConfig, dbNameRuntimeTransient)
+		&d.runtimeTransientClient, &d.runtimeTransientMutex, runtimeTransientDBConfig, DBNameRuntimeTransient)
 }
 
 // GetEntityDBClient returns a database client for the entity datasource.
 // Not required to close the returned client manually since it manages its own connection pool.
 func (d *dbProvider) GetEntityDBClient() (DBClientInterface, error) {
 	entityDBConfig := config.GetServerRuntime().Config.Database.Entity
-	return d.getOrInitClient(&d.entityClient, &d.entityMutex, entityDBConfig, dbNameEntity)
+	return d.getOrInitClient(&d.entityClient, &d.entityMutex, entityDBConfig, DBNameEntity)
 }
 
 // GetRuntimePersistentDBClient returns a database client for the runtime persistent datasource.
@@ -119,19 +155,19 @@ func (d *dbProvider) GetEntityDBClient() (DBClientInterface, error) {
 func (d *dbProvider) GetRuntimePersistentDBClient() (DBClientInterface, error) {
 	runtimePersistentDBConfig := config.GetServerRuntime().Config.Database.RuntimePersistent
 	return d.getOrInitClient(
-		&d.runtimePersistentClient, &d.runtimePersistentMutex, runtimePersistentDBConfig, dbNameRuntimePersistent)
+		&d.runtimePersistentClient, &d.runtimePersistentMutex, runtimePersistentDBConfig, DBNameRuntimePersistent)
 }
 
 // GetConfigDBTransactioner returns a transactioner for the config database.
 // The transactioner manages database transactions with automatic nesting detection.
 func (d *dbProvider) GetConfigDBTransactioner() (providers.Transactioner, error) {
-	return d.getTransactioner(d.GetConfigDBClient, dbNameConfig)
+	return d.getTransactioner(d.GetConfigDBClient, DBNameConfig)
 }
 
 // GetEntityDBTransactioner returns a transactioner for the entity database.
 // The transactioner manages database transactions with automatic nesting detection.
 func (d *dbProvider) GetEntityDBTransactioner() (providers.Transactioner, error) {
-	return d.getTransactioner(d.GetEntityDBClient, dbNameEntity)
+	return d.getTransactioner(d.GetEntityDBClient, DBNameEntity)
 }
 
 // GetRuntimeTransientDBTransactioner returns a transactioner for the runtime transient database.
@@ -141,13 +177,13 @@ func (d *dbProvider) GetRuntimeTransientDBTransactioner() (providers.Transaction
 	if config.GetServerRuntime().Config.Database.RuntimeTransient.Type == DataSourceTypeRedis {
 		return transaction.NewNoOpTransactioner(), nil
 	}
-	return d.getTransactioner(d.GetRuntimeTransientDBClient, dbNameRuntimeTransient)
+	return d.getTransactioner(d.GetRuntimeTransientDBClient, DBNameRuntimeTransient)
 }
 
 // GetRuntimePersistentDBTransactioner returns a transactioner for the runtime persistent database.
 // The transactioner manages database transactions with automatic nesting detection.
 func (d *dbProvider) GetRuntimePersistentDBTransactioner() (providers.Transactioner, error) {
-	return d.getTransactioner(d.GetRuntimePersistentDBClient, dbNameRuntimePersistent)
+	return d.getTransactioner(d.GetRuntimePersistentDBClient, DBNameRuntimePersistent)
 }
 
 // getTransactioner is a helper method that creates a transactioner for a given database client.
@@ -170,28 +206,28 @@ func (d *dbProvider) initializeAllClients() {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, "DBProvider"))
 
 	configDBConfig := config.GetServerRuntime().Config.Database.Config
-	err := d.initializeClient(&d.configClient, configDBConfig, dbNameConfig)
+	err := d.initializeClient(&d.configClient, configDBConfig, DBNameConfig)
 	if err != nil {
 		logger.Error(ctx, "Failed to initialize config database client", log.Error(err))
 	}
 
 	runtimeTransientDBConfig := config.GetServerRuntime().Config.Database.RuntimeTransient
 	if runtimeTransientDBConfig.Type != DataSourceTypeRedis {
-		err = d.initializeClient(&d.runtimeTransientClient, runtimeTransientDBConfig, dbNameRuntimeTransient)
+		err = d.initializeClient(&d.runtimeTransientClient, runtimeTransientDBConfig, DBNameRuntimeTransient)
 		if err != nil {
 			logger.Error(ctx, "Failed to initialize runtime transient database client", log.Error(err))
 		}
 	}
 
 	entityDBConfig := config.GetServerRuntime().Config.Database.Entity
-	err = d.initializeClient(&d.entityClient, entityDBConfig, dbNameEntity)
+	err = d.initializeClient(&d.entityClient, entityDBConfig, DBNameEntity)
 	if err != nil {
 		logger.Error(ctx, "Failed to initialize entity database client", log.Error(err))
 	}
 
 	runtimePersistentDBConfig := config.GetServerRuntime().Config.Database.RuntimePersistent
 	if runtimePersistentDBConfig.Type != "" {
-		err = d.initializeClient(&d.runtimePersistentClient, runtimePersistentDBConfig, dbNameRuntimePersistent)
+		err = d.initializeClient(&d.runtimePersistentClient, runtimePersistentDBConfig, DBNameRuntimePersistent)
 		if err != nil {
 			logger.Error(ctx, "Failed to initialize runtime persistent database client", log.Error(err))
 		}
@@ -236,13 +272,33 @@ func (d *dbProvider) getOrInitClient(
 	return *clientPtr, nil
 }
 
-// initializeClient initializes a database client and assigns it to the provided pointer.
+// initializeClient initializes a database client and assigns it to the provided pointer. It uses the
+// external connection pool registered for dbName when there is one, and opens its own otherwise.
 func (d *dbProvider) initializeClient(clientPtr *DBClientInterface, dataSource config.DataSource, dbName string) error {
 	dbConfig := d.getDBConfig(dataSource)
 
+	db, external := d.externalDBs[dbName]
+	if external {
+		if err := db.Ping(); err != nil {
+			return fmt.Errorf("failed to ping external database %s: %w", dbName, err)
+		}
+	} else {
+		var err error
+		if db, err = d.openDB(dataSource, dbConfig, dbName); err != nil {
+			return err
+		}
+	}
+
+	*clientPtr = NewDBClient(model.NewDB(db), dbConfig.driverName, dbName, d.getRetryConfig(dataSource))
+	return nil
+}
+
+// openDB opens a connection pool for the data source, configures it from the server config, and
+// checks that the database is reachable.
+func (d *dbProvider) openDB(dataSource config.DataSource, dbConfig dbConfig, dbName string) (*sql.DB, error) {
 	db, err := sql.Open(dbConfig.driverName, dbConfig.dsn)
 	if err != nil {
-		return fmt.Errorf("failed to connect to database %s: %w", dbName, err)
+		return nil, fmt.Errorf("failed to connect to database %s: %w", dbName, err)
 	}
 
 	// Configure connection pool using values from the type-specific sub-config.
@@ -264,9 +320,9 @@ func (d *dbProvider) initializeClient(clientPtr *DBClientInterface, dataSource c
 	// Test the database connection.
 	if err := db.Ping(); err != nil {
 		if closeErr := db.Close(); closeErr != nil {
-			return fmt.Errorf("failed to ping database %s: %w (close error: %w)", dbName, err, closeErr)
+			return nil, fmt.Errorf("failed to ping database %s: %w (close error: %w)", dbName, err, closeErr)
 		}
-		return fmt.Errorf("failed to ping database %s: %w", dbName, err)
+		return nil, fmt.Errorf("failed to ping database %s: %w", dbName, err)
 	}
 
 	// Enable foreign key constraints for SQLite databases
@@ -274,13 +330,18 @@ func (d *dbProvider) initializeClient(clientPtr *DBClientInterface, dataSource c
 		_, err := db.Exec("PRAGMA foreign_keys = ON;")
 		if err != nil {
 			if closeErr := db.Close(); closeErr != nil {
-				return fmt.Errorf("failed to enable foreign key constraints for %s: %w (close error: %w)",
+				return nil, fmt.Errorf("failed to enable foreign key constraints for %s: %w (close error: %w)",
 					dbName, err, closeErr)
 			}
-			return fmt.Errorf("failed to enable foreign key constraints for %s: %w", dbName, err)
+			return nil, fmt.Errorf("failed to enable foreign key constraints for %s: %w", dbName, err)
 		}
 	}
 
+	return db, nil
+}
+
+// getRetryConfig returns the query retry settings of the data source.
+func (d *dbProvider) getRetryConfig(dataSource config.DataSource) retryConfig {
 	var rc retryConfig
 	switch dataSource.Type {
 	case dataSourceTypePostgres:
@@ -296,9 +357,7 @@ func (d *dbProvider) initializeClient(clientPtr *DBClientInterface, dataSource c
 			MaxBackoff:  time.Duration(dataSource.SQLite.MaxRetryBackoffMS) * time.Millisecond,
 		}
 	}
-
-	*clientPtr = NewDBClient(model.NewDB(db), dbConfig.driverName, dbName, rc)
-	return nil
+	return rc
 }
 
 // getDBConfig returns the database configuration based on the provided data source.
@@ -330,10 +389,11 @@ func (d *dbProvider) Close() error {
 	// DB shutdown runs outside any request.
 	logger.Debug(context.Background(), "Closing database connections")
 
-	configErr := d.closeClient(&d.configClient, &d.configMutex, "config")
-	runtimeTransientErr := d.closeClient(&d.runtimeTransientClient, &d.runtimeTransientMutex, "runtimeTransient")
-	entityErr := d.closeClient(&d.entityClient, &d.entityMutex, "entity")
-	runtimePersistentErr := d.closeClient(&d.runtimePersistentClient, &d.runtimePersistentMutex, "runtimePersistent")
+	configErr := d.closeClient(&d.configClient, &d.configMutex, DBNameConfig)
+	runtimeTransientErr := d.closeClient(&d.runtimeTransientClient, &d.runtimeTransientMutex, DBNameRuntimeTransient)
+	entityErr := d.closeClient(&d.entityClient, &d.entityMutex, DBNameEntity)
+	runtimePersistentErr := d.closeClient(
+		&d.runtimePersistentClient, &d.runtimePersistentMutex, DBNameRuntimePersistent)
 
 	// Close the Redis runtime provider if it was initialized.
 	var redisErr error
@@ -344,14 +404,16 @@ func (d *dbProvider) Close() error {
 	return errors.Join(configErr, runtimeTransientErr, entityErr, runtimePersistentErr, redisErr)
 }
 
-// closeClient is a helper to close a DB client with locking.
-func (d *dbProvider) closeClient(clientPtr *DBClientInterface, mutex *sync.RWMutex, clientName string) error {
+// closeClient is a helper to close a DB client with locking. An external connection pool is left
+// open for its owner to close.
+func (d *dbProvider) closeClient(clientPtr *DBClientInterface, mutex *sync.RWMutex, dbName string) error {
 	mutex.Lock()
 	defer mutex.Unlock()
 	if *clientPtr != nil {
-		if client, ok := (*clientPtr).(*DBClient); ok {
+		_, external := d.externalDBs[dbName]
+		if client, ok := (*clientPtr).(*DBClient); ok && !external {
 			if err := client.close(); err != nil {
-				return fmt.Errorf("failed to close %s client: %w", clientName, err)
+				return fmt.Errorf("failed to close %s client: %w", dbName, err)
 			}
 		}
 		*clientPtr = nil

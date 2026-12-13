@@ -5,14 +5,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
-	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
-	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -27,11 +23,10 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/logout/backchannel"
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
-	"github.com/thunder-id/thunderid/internal/system/constants"
-	sysContext "github.com/thunder-id/thunderid/internal/system/context"
 	"github.com/thunder-id/thunderid/internal/system/database/provider"
 	"github.com/thunder-id/thunderid/internal/system/eventbus"
 	"github.com/thunder-id/thunderid/internal/system/eventbus/defaultaudit"
+	"github.com/thunder-id/thunderid/internal/system/frontendapp"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/common"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -126,7 +121,7 @@ func main() {
 	mcp.Initialize(mux, mcpServer, mcpGuard, mcpResourceMeta)
 
 	// Register static file handlers for frontend applications.
-	registerStaticFileHandlers(ctx, logger, mux, serverHome)
+	frontendapp.Register(ctx, logger, mux, serverHome, frontendapp.Gate, frontendapp.Console)
 
 	// Setup signal handling for graceful shutdown
 	sigChan := make(chan os.Signal, 1)
@@ -260,43 +255,13 @@ func loadCertConfig(ctx context.Context, logger *log.Logger, runtimeSvc common.T
 	}
 }
 
-// accessLogExcludePaths returns the path prefixes excluded from the access log: the always-excluded
-// Gate and Console frontend paths plus any configured extras. Empty and root ("/") entries are
-// dropped because they match every request and would silently disable all access logging.
-func accessLogExcludePaths(configured []string) []string {
-	paths := []string{"/gate/", "/console/"}
-	for _, prefix := range configured {
-		if prefix != "" && prefix != "/" {
-			paths = append(paths, prefix)
-		}
-	}
-	return paths
-}
-
 // createHTTPServer creates and configures an HTTP server with common settings.
 func createHTTPServer(ctx context.Context, logger *log.Logger, cfg *config.Config, mux *http.ServeMux,
 	jwtService jwt.JWTServiceInterface, revocationEnforcer revocationcache.EnforcerInterface) *http.Server {
-	securityMiddleware := createSecurityMiddleware(ctx, logger, cfg, mux, jwtService, revocationEnforcer)
-
-	// Build the middleware chain with proper execution order.
-	// Request flow: CorrelationID (outermost) -> RequestMetadata -> Client -> DeploymentID -> SecurityHeaders ->
-	// AccessLog -> Security -> Route Handler (innermost)
-	// Note: Middlewares are wrapped in reverse order - the last added will execute first.
-	// The Gate and Console frontend paths are always excluded from the access log to keep it
-	// focused on API traffic. Additional prefixes can be excluded via log.access.exclude_paths.
-	handler := log.AccessLogHandler(logger, accessLogExcludePaths(cfg.Log.Access.ExcludePaths), securityMiddleware)
-	handler = middleware.SecurityHeadersMiddleware()(handler)
-	// Outside the security layer, so that every request carries the deployment id it acts for by the
-	// time any store is reached.
-	handler = middleware.DeploymentIDMiddleware(handler)
-	// Records the client every audit event a service publishes for the request carries.
-	handler = middleware.ClientMiddleware(handler)
-	requestMetadataMiddleware, err := middleware.RequestMetadataMiddleware(cfg.Server.TrustedProxies)
+	handler, err := middleware.WithServerMiddleware(ctx, logger, cfg, mux, jwtService, revocationEnforcer)
 	if err != nil {
-		logger.Fatal(ctx, "Failed to initialize request metadata middleware", log.Error(err))
+		logger.Fatal(ctx, "Failed to build the server middleware", log.Error(err))
 	}
-	handler = requestMetadataMiddleware(handler)
-	handler = middleware.CorrelationIDMiddleware(handler)
 
 	// Build the server address using hostname and port from the configurations.
 	serverAddr := fmt.Sprintf("%s:%d", cfg.Server.Hostname, cfg.Server.Port)
@@ -331,28 +296,6 @@ func createTLSListener(ctx context.Context, logger *log.Logger, server *http.Ser
 		logger.Fatal(ctx, "Failed to start TLS listener", log.Error(err))
 	}
 	return ln
-}
-
-func createSecurityMiddleware(ctx context.Context, logger *log.Logger, cfg *config.Config,
-	mux *http.ServeMux, jwtService jwt.JWTServiceInterface,
-	revocationEnforcer revocationcache.EnforcerInterface) http.Handler {
-	// Record which posture is in force, so it is not inferred from a missing config key. Info, not
-	// Warn: leaving the audience unchecked is the documented default, and config validation already
-	// rejects the one value that would be a mistake.
-	expectedAud := ""
-	if restAudience := cfg.Server.SecurityConfig.REST.Audience; restAudience != nil {
-		expectedAud = *restAudience
-		logger.Info(ctx, "REST API audience validation enabled")
-	} else {
-		logger.Info(ctx, "REST API audience validation not enabled, accepting tokens for any audience")
-	}
-
-	middlewareFunc, err := security.Initialize(jwtService, revocationEnforcer, expectedAud,
-		cfg.Server.SecurityConfig.ManagementAPIKeyHash)
-	if err != nil {
-		logger.Fatal(ctx, "Failed to initialize security middleware", log.Error(err))
-	}
-	return middlewareFunc(mux)
 }
 
 // gracefulShutdown handles the graceful shutdown of all components.
@@ -419,112 +362,4 @@ func gracefulShutdown(
 	}
 
 	logger.Info(ctx, "Server shutdown completed")
-}
-
-// registerStaticFileHandlers registers static file handlers for frontend applications.
-func registerStaticFileHandlers(ctx context.Context, logger *log.Logger, mux *http.ServeMux, serverHome string) {
-	// Override the OS-level MIME mapping so .js/.mjs files are served as
-	// application/javascript. Most proxies (Envoy, NGINX, Cloudflare) only
-	// compress application/javascript in their default allowlists, not
-	// text/javascript, which is Go's default on some systems.
-	_ = mime.AddExtensionType(".js", "application/javascript; charset=utf-8")
-	_ = mime.AddExtensionType(".mjs", "application/javascript; charset=utf-8")
-
-	// Serve gate application from /gate
-	gateDir := path.Join(serverHome, "apps", "gate")
-	if handler, err := createStaticFileHandler("/gate/", gateDir, logger); err != nil {
-		logger.Warn(ctx, "Gate application not registered", log.String("directory", gateDir), log.Error(err))
-	} else {
-		logger.Debug(ctx, "Registering static file handler for Gate application",
-			log.String("path", "/gate/"), log.String("directory", gateDir))
-		mux.Handle("/gate/", handler)
-	}
-
-	// Serve console application from /console
-	consoleDir := path.Join(serverHome, "apps", "console")
-	if handler, err := createStaticFileHandler("/console/", consoleDir, logger); err != nil {
-		logger.Warn(ctx, "Console application not registered", log.String("directory", consoleDir), log.Error(err))
-	} else {
-		logger.Debug(ctx, "Registering static file handler for Console application",
-			log.String("path", "/console/"), log.String("directory", consoleDir))
-		mux.Handle("/console/", handler)
-	}
-}
-
-// createStaticFileHandler creates a handler for serving static files with SPA fallback.
-//
-// All filesystem access is performed through an os.Root anchored at `directory`, which
-// confines every lookup below that directory: any request path that would escape it fails
-// with a path-escape error rather than reaching the filesystem.
-func createStaticFileHandler(routePrefix, directory string, logger *log.Logger) (http.Handler, error) {
-	root, err := os.OpenRoot(directory)
-	if err != nil {
-		return nil, err
-	}
-	rootFS := root.FS()
-	fileServer := http.FileServerFS(rootFS)
-
-	// serveIndex serves index.html with no-cache headers, substituting the request's CSP nonce
-	// (see SecurityHeadersMiddleware) for the placeholder in its <meta property="csp-nonce"> tag, so
-	// the frontend can apply the same nonce to its own inline <style> tags. It reports whether
-	// index.html existed and was served.
-	serveIndex := func(w http.ResponseWriter, r *http.Request) bool {
-		content, err := fs.ReadFile(rootFS, "index.html")
-		if err != nil {
-			return false
-		}
-		nonce := sysContext.GetCSPNonce(r.Context())
-		content = bytes.ReplaceAll(content, []byte(constants.CSPNoncePlaceholder), []byte(nonce))
-
-		w.Header().Set(constants.CacheControlHeaderName, constants.CacheControlNoCacheComposite)
-		w.Header().Set(constants.PragmaHeaderName, constants.PragmaNoCache)
-		w.Header().Set(constants.ExpiresHeaderName, constants.ExpiresZero)
-		w.Header().Set(constants.ContentTypeHeaderName, constants.ContentTypeHTML)
-		_, _ = w.Write(content)
-		return true
-	}
-
-	return http.StripPrefix(routePrefix, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// Handle the application root by explicitly serving index.html.
-		if r.URL.Path == "/" || r.URL.Path == "" {
-			if serveIndex(w, r) {
-				return
-			}
-		}
-
-		// Resolve the request against the served directory.
-		name := strings.TrimPrefix(r.URL.Path, "/")
-		isIndexHTML := name == "index.html"
-
-		if name != "" {
-			if _, err := root.Stat(name); err != nil {
-				if errors.Is(err, fs.ErrNotExist) {
-					// For SPA routing, serve index.html for non-existent in-bounds paths.
-					logger.Debug(r.Context(), "Serving index.html for SPA routing",
-						log.String("requested_path", r.URL.Path),
-						log.String("route_prefix", routePrefix))
-					if serveIndex(w, r) {
-						return
-					}
-				} else {
-					// The path escapes the served directory (or is otherwise invalid).
-					logger.Warn(r.Context(), "Rejected request with out-of-bounds path",
-						log.String("requested_path", r.URL.Path),
-						log.String("route_prefix", routePrefix))
-					http.NotFound(w, r)
-					return
-				}
-			}
-		}
-
-		// Serve index.html directly with no-cache headers when requested.
-		if isIndexHTML {
-			if serveIndex(w, r) {
-				return
-			}
-		}
-
-		// Serve the requested file or directory listing.
-		fileServer.ServeHTTP(w, r)
-	})), nil
 }

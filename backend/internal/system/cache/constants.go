@@ -3,6 +3,11 @@
 
 package cache
 
+import "time"
+
+// cleanupStopTimeout bounds how long Close waits for a cleanup pass in progress to finish.
+const cleanupStopTimeout = 5 * time.Second
+
 // evictionPolicy defines the eviction policy for cache entries.
 type evictionPolicy string
 
