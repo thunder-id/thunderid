@@ -5,7 +5,9 @@
 package ou
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/url"
@@ -39,6 +41,8 @@ const (
 	placementQueryParam = "placement"
 	// withinQueryParam is the placement listing query parameter that keeps only an organization unit's subtree.
 	withinQueryParam = "within"
+	// defaultOUTypeHandle is the handle of the built-in organization unit type, which any organization unit can use.
+	defaultOUTypeHandle = "default"
 )
 
 // OrganizationUnitServiceInterface defines the interface for organization unit service operations.
@@ -813,6 +817,12 @@ func (ous *organizationUnitService) createOrganizationUnit(
 		return OrganizationUnit{}, &ErrorCannotModifyDeclarativeResource
 	}
 
+	attributes := request.Attributes
+	if request.Type != "" && isEmptyAttributes(attributes) {
+		// Validated as an empty object, so the attributes the type requires are still enforced.
+		attributes = json.RawMessage("{}")
+	}
+
 	var createdOU OrganizationUnit
 	var capturedSvcErr *tidcommon.ServiceError
 
@@ -870,6 +880,11 @@ func (ous *organizationUnitService) createOrganizationUnit(
 			return errors.New("conflict")
 		}
 
+		if svcErr := ous.validateNewOUType(txCtx, request.Parent, request.Type, attributes); svcErr != nil {
+			capturedSvcErr = svcErr
+			return errors.New("type error")
+		}
+
 		ouID := request.ID
 		if request.ID == "" {
 			ouID, err = utils.GenerateUUIDv7()
@@ -903,8 +918,20 @@ func (ous *organizationUnitService) createOrganizationUnit(
 			UpdatedAt:                 now,
 		}
 
-		err = ous.ouStore.CreateOrganizationUnit(txCtx, createdOU)
-		return err
+		if err := ous.ouStore.CreateOrganizationUnit(txCtx, createdOU); err != nil {
+			return err
+		}
+		if request.Type == "" {
+			return nil
+		}
+		if svcErr := ous.entityStore.CreateOUEntity(
+			txCtx, ouID, createdOU.ProjectID, request.Type, attributes); svcErr != nil {
+			capturedSvcErr = svcErr
+			return errors.New("entity error")
+		}
+		createdOU.Type = request.Type
+		createdOU.Attributes = attributes
+		return nil
 	})
 
 	if capturedSvcErr != nil {
@@ -1466,7 +1493,20 @@ func (ous *organizationUnitService) deleteOUInternal(
 		return svcErr
 	}
 
-	err := ous.ouStore.DeleteOrganizationUnit(ctx, id)
+	var capturedSvcErr *tidcommon.ServiceError
+	err := ous.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		if err := ous.ouStore.DeleteOrganizationUnit(txCtx, id); err != nil {
+			return err
+		}
+		capturedSvcErr = ous.deleteOUEntity(txCtx, id)
+		if capturedSvcErr != nil {
+			return errors.New("entity error")
+		}
+		return nil
+	})
+	if capturedSvcErr != nil {
+		return capturedSvcErr
+	}
 	if err != nil {
 		if errors.Is(err, ErrOrganizationUnitNotFound) {
 			return &ErrorOrganizationUnitNotFound
@@ -1475,6 +1515,56 @@ func (ous *organizationUnitService) deleteOUInternal(
 		return &tidcommon.InternalServerError
 	}
 	return nil
+}
+
+// deleteOUEntity deletes the entity that holds the attributes of an organization unit with a type. An
+// organization unit without a type has no entity, so nothing is deleted for it.
+func (ous *organizationUnitService) deleteOUEntity(ctx context.Context, id string) *tidcommon.ServiceError {
+	ouType, _, svcErr := ous.entityStore.GetOUEntity(ctx, id)
+	if svcErr != nil {
+		return svcErr
+	}
+	if ouType == "" {
+		return nil
+	}
+	return ous.entityStore.DeleteOUEntity(ctx, id)
+}
+
+// validateNewOUType checks the type and attributes of a new organization unit without writing anything. The
+// type must be owned by a strict ancestor of the organization unit, except the default type, which any
+// organization unit can use. An organization unit without a type takes no attributes.
+func (ous *organizationUnitService) validateNewOUType(
+	ctx context.Context, parent *string, ouType string, attributes json.RawMessage,
+) *tidcommon.ServiceError {
+	if ouType == "" {
+		if !isEmptyAttributes(attributes) {
+			return &ErrorInvalidOUAttributes
+		}
+		return nil
+	}
+	if ouType != defaultOUTypeHandle {
+		owner, svcErr := ous.entityStore.GetOUTypeOwner(ctx, ouType)
+		if svcErr != nil {
+			return svcErr
+		}
+		if parent == nil {
+			return &ErrorOUTypeNotAllowed
+		}
+		ownedByAncestor, svcErr := ous.IsParent(ctx, owner, *parent)
+		if svcErr != nil {
+			return svcErr
+		}
+		if !ownedByAncestor {
+			return &ErrorOUTypeNotAllowed
+		}
+	}
+	return ous.entityStore.ValidateOUEntity(ctx, ouType, attributes)
+}
+
+// isEmptyAttributes reports whether a request carries no attributes, either by leaving them out or by sending null.
+func isEmptyAttributes(attributes json.RawMessage) bool {
+	trimmed := bytes.TrimSpace(attributes)
+	return len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null"))
 }
 
 // ensureNoBlockingDependencies refuses deletion when other resources depend on the organization unit

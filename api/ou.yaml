@@ -213,6 +213,17 @@ paths:
                   description: "Handles UI/UX work"
                   parent: "afc77cfd-620b-4cf0-a31c-7377b0ea8902"
                   projectId: "019a3000-0000-7000-8000-0000000000a1"
+              typed-ou:
+                summary: Organization unit with a type and attributes
+                value:
+                  handle: "partner-a"
+                  name: "Partner A"
+                  parent: "afc77cfd-620b-4cf0-a31c-7377b0ea8902"
+                  projectId: "019a3000-0000-7000-8000-0000000000a1"
+                  type: "partner"
+                  attributes:
+                    registrationNo: "REG-123"
+                    tier: "gold"
       responses:
         "201":
           description: Organization unit created
@@ -239,6 +250,18 @@ paths:
                     description: "Handles UI/UX work"
                     parent: "afc77cfd-620b-4cf0-a31c-7377b0ea8902"
                     projectId: "019a3000-0000-7000-8000-0000000000a1"
+                typed-ou:
+                  summary: Organization unit with a type and attributes
+                  value:
+                    id: "0e2bbd0f-6a43-4d63-9d8e-4f1b6a1c2d3e"
+                    handle: "partner-a"
+                    name: "Partner A"
+                    parent: "afc77cfd-620b-4cf0-a31c-7377b0ea8902"
+                    projectId: "019a3000-0000-7000-8000-0000000000a1"
+                    type: "partner"
+                    attributes:
+                      registrationNo: "REG-123"
+                      tier: "gold"
         "400":
           description: Bad request
           content:
@@ -326,6 +349,36 @@ paths:
                     description:
                       key: "error.ouservice.system_ou_in_project_description"
                       defaultValue: "The system organization unit is shared by every project and cannot belong to one"
+                invalid-ou-type:
+                  summary: Organization unit type does not exist
+                  value:
+                    code: "OU-1030"
+                    message:
+                      key: "error.ouservice.invalid_ou_type"
+                      defaultValue: "Invalid organization unit type"
+                    description:
+                      key: "error.ouservice.invalid_ou_type_description"
+                      defaultValue: "No organization unit type has the given handle"
+                invalid-ou-attributes:
+                  summary: Attributes do not match the organization unit type
+                  value:
+                    code: "OU-1031"
+                    message:
+                      key: "error.ouservice.invalid_ou_attributes"
+                      defaultValue: "Invalid organization unit attributes"
+                    description:
+                      key: "error.ouservice.invalid_ou_attributes_description"
+                      defaultValue: "The attributes do not match the schema of the organization unit type"
+                ou-type-not-allowed:
+                  summary: Organization unit type not owned by an ancestor
+                  value:
+                    code: "OU-1033"
+                    message:
+                      key: "error.ouservice.ou_type_not_allowed"
+                      defaultValue: "Organization unit type not allowed"
+                    description:
+                      key: "error.ouservice.ou_type_not_allowed_description"
+                      defaultValue: "The organization unit type must be owned by an ancestor of the organization unit. Use a type of a parent organization unit or the default type"
         "403":
           description: |
             The caller may not create an organization unit under the parent. Creating a root organization unit
@@ -370,6 +423,16 @@ paths:
                     description:
                       key: "error.ouservice.organization_unit_handle_conflict_description"
                       defaultValue: "An organization unit with the same handle already exists under the same parent"
+                ou-attribute-conflict:
+                  summary: Unique attribute value already in use
+                  value:
+                    code: "OU-1032"
+                    message:
+                      key: "error.ouservice.ou_attribute_conflict"
+                      defaultValue: "Attribute value already in use"
+                    description:
+                      key: "error.ouservice.ou_attribute_conflict_description"
+                      defaultValue: "A unique attribute of the organization unit type already has this value. Use another value"
         "500":
           description: Internal server error
 
@@ -2353,6 +2416,13 @@ components:
           type: string
           format: uri
           description: "Cookie Policy URI"
+        type:
+          type: string
+          description: "Handle of the organization unit type. Omitted for an organization unit without a type."
+        attributes:
+          type: object
+          additionalProperties: true
+          description: "Attribute values of the organization unit. Omitted for an organization unit without a type."
         createdAt:
           type: string
           format: date-time
@@ -2586,10 +2656,37 @@ components:
           type: string
           format: uuid
           nullable: true
+        type:
+          type: string
+          maxLength: 100
+          description: |
+            Handle of the organization unit type. Optional: an organization unit created without a type has
+            no attributes. The type must be owned by an ancestor of the new organization unit, not by the
+            organization unit itself, so a root organization unit can only use the built-in `default` type,
+            which any organization unit can use. An unknown type fails with `OU-1030`, and a type that is
+            not owned by an ancestor fails with `OU-1033`.
+          example: "partner"
+        attributes:
+          type: object
+          additionalProperties: true
+          description: |
+            Attribute values, checked against the schema of the organization unit type. Omitted attributes
+            are checked as an empty object, so the attributes the type requires must be sent. Attributes that
+            do not match the schema, or attributes without a type, fail with `OU-1031`. A value of a unique
+            attribute that is already in use fails with `OU-1032`.
+          example:
+            registrationNo: "REG-123"
+            tier: "gold"
 
     UpdateOrganizationUnitRequest:
       allOf:
-        - $ref: '#/components/schemas/CreateOrganizationUnitRequest'
+        - $ref: '#/components/schemas/CreateOrganizationUnitByHandleRequest'
+      required: [handle, name, parent]
+      properties:
+        parent:
+          type: string
+          format: uuid
+          nullable: true
 
     OrganizationUnitListResponse:
       type: object

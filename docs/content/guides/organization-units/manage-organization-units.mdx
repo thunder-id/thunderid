@@ -135,6 +135,33 @@ curl -kL -X POST "https://localhost:8095/organization-units" \
 
 An OU created on the control plane reaches a data plane only when its project is deployed. See [Deploy One Project](../declarative-configurations/configuration-versions.mdx#deploy-one-project). The data plane then serves it read only, unless the data plane runs an older release that took it through a plain import. See [Apply a Version](../declarative-configurations/configuration-versions.mdx#apply-a-version). For a read-only OU, view and list it on either server, but update or delete it on the control plane on port `8095`, since the data plane refuses those changes with `OU-1026`. The update and delete examples below use port `8090` for an OU created on the data plane itself.
 
+### Create an OU With a Type and Attributes
+
+An organization unit type defines the attributes an OU can hold, such as a registration number or a tier. Create the type with the `/organization-unit-types` API, in the OU whose child OUs will use it. When creating an OU through the API, set `type` to the type's handle and `attributes` to the values:
+
+```bash
+curl -kL -X POST "https://localhost:8090/organization-units" \
+  -H 'Authorization: Bearer <access-token>' \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "name": "Partner A",
+    "handle": "partner-a",
+    "parent": "<parent-ou-id>",
+    "type": "partner",
+    "attributes": {
+      "registrationNo": "REG-123",
+      "tier": "gold"
+    }
+  }'
+```
+
+The response returns the `type` and `attributes`. The following rules apply:
+
+- The type is optional. An OU created without a type has no attributes, and sending `attributes` without `type` fails with `OU-1031`.
+- The type must be owned by an ancestor of the new OU, not by the OU itself. A type owned by any other OU fails with `OU-1033`. A root OU has no ancestor, so it can only use the built-in `default` type, which any OU can use.
+- The attributes are checked against the type's schema. Attributes that don't match it fail with `OU-1031`, including a missing required attribute. An unknown type fails with `OU-1030`.
+- A value of a unique attribute must not already be in use. A value in use fails with `OU-1032`.
+
 ## View an Organization Unit
 
 Navigate to **Organization units** in the <ProductName /> Console to see all OUs. On the control plane, open the project first and select **Organization units** under **Identities**. Click the three-dot menu on any OU and select **Edit** to view its details:
@@ -355,6 +382,8 @@ curl -kL -G "https://localhost:8090/groups" \
 :::warning
 Deletion fails if the OU still contains users, groups, roles, applications, agents, resource servers, notification templates, credential configurations, presentation definitions, user types, agent types, organization unit types, connections, flows, or child OUs. Delete or reassign all contained resources before deleting the OU. An agent type can be deleted only when no agent is of that type and no application, agent, or flow lists it in its allowed agent types. See [Agent Schema](../../agents/agent-schema).
 :::
+
+Deleting an OU with a type also deletes its attributes.
 
 To delete an OU using the API by its ID:
 

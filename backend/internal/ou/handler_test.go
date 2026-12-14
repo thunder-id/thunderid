@@ -576,6 +576,28 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUPostRequest
 			},
 		},
 		{
+			name: "passes the type and attributes",
+			body: `{"handle": "partner-a", "name": "Partner A", "type": " partner ",
+				"attributes": {"registrationNo": "REG-1"}}`,
+			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
+				serviceMock.
+					On("CreateOrganizationUnit", mock.Anything,
+						mock.MatchedBy(func(req OrganizationUnitRequestWithID) bool {
+							return req.Type == "partner" && string(req.Attributes) == `{"registrationNo": "REG-1"}`
+						})).
+					Return(OrganizationUnit{ID: "ou-1", Handle: "partner-a", Name: "Partner A", Type: "partner",
+						Attributes: json.RawMessage(`{"registrationNo":"REG-1"}`)}, nil).
+					Once()
+			},
+			assert: func(recorder *httptest.ResponseRecorder) {
+				suite.Equal(http.StatusCreated, recorder.Code)
+				var created OrganizationUnit
+				suite.NoError(json.Unmarshal(recorder.Body.Bytes(), &created))
+				suite.Equal("partner", created.Type)
+				suite.JSONEq(`{"registrationNo":"REG-1"}`, string(created.Attributes))
+			},
+		},
+		{
 			name: "sanitizes payload",
 			body: `{
 				"handle": "finance ",
@@ -2250,6 +2272,16 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_handleErrorStatusMa
 			name:       "name conflict maps 409",
 			err:        &ErrorOrganizationUnitNameConflict,
 			wantStatus: http.StatusConflict,
+		},
+		{
+			name:       "attribute value in use maps 409",
+			err:        &ErrorOUAttributeConflict,
+			wantStatus: http.StatusConflict,
+		},
+		{
+			name:       "invalid attributes maps 400",
+			err:        &ErrorInvalidOUAttributes,
+			wantStatus: http.StatusBadRequest,
 		},
 		{
 			name:       "unauthorized maps 403",
