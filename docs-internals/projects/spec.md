@@ -1,8 +1,8 @@
 # Projects Specification
 
 - **Status:** Draft
-- **Version:** 0.6
-- **Related documents:** [Discussion #5862: Projects in ThunderID](https://github.com/thunder-id/thunderid/discussions/5862), [Issue #5861: Projects in ThunderID](https://github.com/thunder-id/thunderid/issues/5861), [#3310: Resource modeling first principles](https://github.com/thunder-id/thunderid/issues/3310), [#3346: Common resource architecture](https://github.com/thunder-id/thunderid/issues/3346), [#5511: Resource sharing](https://github.com/thunder-id/thunderid/issues/5511), [Issue #7313: Make projects optional with per-project managed resource types](https://github.com/thunder-id/thunderid/issues/7313), [Discussion #7278: Making project scoping optional](https://github.com/thunder-id/thunderid/discussions/7278)
+- **Version:** 0.7
+- **Related documents:** [Discussion #5862: Projects in ThunderID](https://github.com/thunder-id/thunderid/discussions/5862), [Issue #5861: Projects in ThunderID](https://github.com/thunder-id/thunderid/issues/5861), [#3310: Resource modeling first principles](https://github.com/thunder-id/thunderid/issues/3310), [#3346: Common resource architecture](https://github.com/thunder-id/thunderid/issues/3346), [#5511: Resource sharing](https://github.com/thunder-id/thunderid/issues/5511), [Issue #7313: Make projects optional with per-project managed resource types](https://github.com/thunder-id/thunderid/issues/7313), [Discussion #7278: Making project scoping optional](https://github.com/thunder-id/thunderid/discussions/7278), [Control Plane and Data Plane separation specification](../control-plane-data-plane-separation/spec.md) (where configuration is authored and how a version reaches a gateway)
 
 ## Summary
 
@@ -19,10 +19,10 @@ Whether a project is required is a Control Plane deployment setting, `project.re
 - **Organization-level:** user types, agent types, and connections. They have no `projectId`.
 - **Deployment-level:** translations, server configuration, variables, and secrets. They belong to neither an organization unit nor a project.
 
-Projects are a Control Plane concept:
+Projects are a Control Plane concept, and configuration is no longer authored there. Since version 0.5 of the Control Plane and Data Plane separation specification, an operator authors applications, flows, users and the rest on the **default gateway**, a Data Plane, and the Control Plane captures versions from it. The project registry stays on the Control Plane, and a resource carries its project as a `projectId` that the default gateway stores:
 
-- The Control Plane serves the project management API and MCP tools, checks every `projectId` a resource names, and scopes the Console and gateway deploys to a project.
-- The Data Plane has no project API and does not link the project package. It stores a `projectId` it receives without checking that the project exists, and uses it only in management APIs, such as to filter lists. Sign-in and tokens never read it. Flow execution accepts a `projectId` on the start of a user or agent onboarding flow and hands it to the provisioning executor, which stores it on the user or agent it creates (see the Control Plane and Data Plane separation specification, R10).
+- The Control Plane serves the project management API and MCP tools, keeps the project registry, and scopes the Console and gateway deploys to a project. It checks every `projectId` that reaches a resource service of its own (the rules below), but the Console no longer authors resources there: it sends the selected project's ID to the default gateway, which does not check it.
+- The Data Plane, the default gateway included, has no project API and does not link the project package. It stores a `projectId` it receives without checking that the project exists, and uses it only in management APIs, such as to filter lists. Sign-in and tokens never read it. Flow execution accepts a `projectId` on the start of a user or agent onboarding flow and hands it to the provisioning executor, which stores it on the user or agent it creates (see the Control Plane and Data Plane separation specification, R10).
 - The project boundary is a configuration-time grouping, not runtime isolation. Hard isolation remains a deployment (environment) concern, separated by `DEPLOYMENT_ID`.
 
 The feature was delivered in steps:
@@ -52,7 +52,7 @@ A solid arrow is a request moving to the next step. A dotted arrow is a step con
 ```mermaid
 flowchart TD
     CPC([Control Plane caller<br/>Console, MCP, API client]) -->|"/projects"| PH[Project handler and MCP tools]
-    CPC -->|"resource APIs<br/>with projectId"| RH[Resource handlers and MCP tools]
+    CPC -->|"resource APIs with projectId<br/>(not called by the Console)"| RH[Resource handlers and MCP tools]
 
     PH --> PS[Project service]
     RH --> RSV[Resource services]
@@ -67,7 +67,7 @@ flowchart TD
     EXP[Exporter] -. project documents .-> PS
     GW[Gateway deploy] -. project scope .-> PS
 
-    DPC([Data Plane caller]) -->|"resource APIs<br/>with projectId"| DRV[Resource services<br/>no project checker]
+    DPC([Data Plane caller<br/>Console on the default gateway]) -->|"resource APIs<br/>with projectId"| DRV[Resource services<br/>no project checker]
 ```
 
 | Component | Responsibility |
@@ -121,7 +121,7 @@ A caller-supplied project ID lets a system that manages projects across several 
 - **Create.** Validates the optional ID (a UUID that no project uses), the handle, the display name, the description, and the managed types (an unknown type is refused with `PRJ-1015`, whether projects are required or not), then stores the project in one transaction. A handle that another project uses is refused with `PRJ-1012`. No organization unit is created.
 - **Read and list.** Lists are paged with `limit` and `offset`, oldest first.
 - **Update.** Replaces the display name and description, and the managed types when the request names them. A request that omits `managedTypes` keeps them. A request that sends a different handle is refused with `PRJ-1007`. A request that omits the handle, or sends the current one, succeeds. Removing a type the project still holds resources of is refused with `PRJ-1016`. That check runs the registered resource checks outside the update's transaction, so a resource created between the check and the update keeps the project until the type is managed again.
-- **Delete.** Refused with `PRJ-1013` while the project still holds a resource. The project service first runs the resource checks that each project-scoped type registers: organization units, resource servers, intents, groups, roles, notification templates, presentation definitions, credential configurations, flows, themes, and layouts. It then checks the entity store, which holds users, applications, and agents, and deletes the project record in the same entity database transaction. The registered checks read other databases, so a resource created between a check and the delete keeps the ID of the deleted project. Deleting a project that does not exist succeeds.
+- **Delete.** Refused with `PRJ-1013` while the project still holds a resource. The project service first runs the resource checks that each project-scoped type registers: organization units, resource servers, intents, groups, roles, notification templates, presentation definitions, credential configurations, flows, themes, and layouts. It then checks the entity store, which holds users, applications, and agents, and deletes the project record in the same entity database transaction. The registered checks read other databases, so a resource created between a check and the delete keeps the ID of the deleted project. Deleting a project that does not exist succeeds. These checks read the Control Plane's own stores. Resources authored on the default gateway are not in them, so a project is not refused for what the default gateway holds (see [Open questions](#open-questions)).
 - **Deletion check.** `GET /projects/{id}/deletion-check` answers as a delete would, without deleting: `204` when the project can be deleted, `409` with `PRJ-1013` while it holds a resource. Unlike the delete, a project that does not exist is `404`.
 
 A project that a control plane deployed is read only outside the managed import, and an update or delete of it is refused with `PRJ-1014`. Only a deployment that keeps a managed resource store can have such a project, and today only the all-in-one server keeps one, so the Control Plane never returns `PRJ-1014`.
@@ -135,7 +135,7 @@ The Control Plane reads `project.required` once at startup. The service manager 
 - **`false` (optional projects, the default):** every resource type can be created without a project, at organization level. A project holds only the types in its `managedTypes`. Creating a resource in, or moving it into, a project that does not manage its type is refused with `PRJ-1017`. No Default project is created.
 - **`true` (required projects):** every project manages every type, whichever types a request names or the project stored. The types that `projectscope` lists as requiring a project refuse a missing `projectId` with their own project-required error. Users, groups, roles, and resource servers stay optional. The bootstrap adds the Default project.
 
-The Data Plane serves no projects and ignores the setting. `GET /capabilities` reports it in `projects.required`. Only the Control Plane can report `true`; the Data Plane always reports `false`.
+The Data Plane serves no projects and ignores the setting, the default gateway included, so the setting does not require a project of what the Console authors there. `GET /capabilities` reports it in `projects.required`. Only the Control Plane can report `true`; the Data Plane always reports `false`.
 
 **Upgrading.** Before this change, every Control Plane required a project for the project-level types. An upgraded Control Plane is optional by default, and the new `MANAGED_TYPES` column comes up empty, so every existing project manages nothing: the first resource created in, or moved into, one is refused with `PRJ-1017`. The same happens to exports, bundles, and samples made before this change, whose project documents name no managed types. To upgrade, either set `project.required: true` to keep the old model, or set the managed types on each existing project. This is an open problem (see [Open questions](#open-questions)).
 
@@ -161,6 +161,8 @@ The default organization unit, `01900000-0000-7000-8000-000000000001`, is the sy
 The sample configurations declare a **Samples** project (`019e5a00-0000-7000-8000-000000000001`) and a **Wayfinder** project (`019e5a00-0000-7000-8000-000000000002`), so they import on a Control Plane.
 
 ### Placing a resource in a project
+
+A create or update request may carry a `projectId`. The rules in this section run in a service that has a project checker, which only a Control Plane fills. The Console authors on the default gateway, a Data Plane with a nil checker, so there the project is stored as given and none of these refusals applies (see [Control Plane and Data Plane](#control-plane-and-data-plane)). They apply to the Control Plane's own resource APIs and MCP tools, and to imports on a Control Plane.
 
 A Control Plane create or update request may carry a `projectId`. A resource that also lives in an organization unit is checked with `ValidateProjectOU(projectId, ouId, resourceType)`, which first checks the type with `ValidateProjectType(projectId, resourceType)`:
 
@@ -210,7 +212,7 @@ A list request with a `projectId` lists the resources of that project. With an `
 
 On a Control Plane with optional projects, a list without a `projectId` from a caller that may list every organization unit leaves out the resources that belong to a project, unless `includeAll=true`. An `ouId` filter, or a caller limited to some organization units, lists the resources of those units, project resources included. Each store has its own query for the resources outside every project.
 
-On a Control Plane with required projects, the organization lists of applications, agents, flows, themes, layouts, notification templates, organization units, intents, credential configurations, and presentation definitions list every resource, as before this change. Users, groups, roles, and resource servers stay optional, so their organization lists leave out project resources in both modes unless `includeAll=true`. The Data Plane always lists every resource and ignores `includeAll`.
+On a Control Plane with required projects, the organization lists of applications, agents, flows, themes, layouts, notification templates, organization units, intents, credential configurations, and presentation definitions list every resource, as before this change. Users, groups, roles, and resource servers stay optional, so their organization lists leave out project resources in both modes unless `includeAll=true`. The Data Plane always lists every resource and ignores `includeAll`. The Console reads these lists from the default gateway, which therefore lists by `projectId` alone and shows organization-level and project resources together unless a project is selected.
 
 Wherever `includeAll` is accepted, a value that is not a boolean is refused with `400` and the list's own code, even where the parameter changes nothing:
 
@@ -240,13 +242,13 @@ Known gaps: an agent list filtered by `kind` or `owner`, and the list of an orga
 Both planes are built from the same code. Behavior differs per build, and on the Control Plane also by `project.required`:
 
 - The Control Plane initializes the project service, registers the project API and MCP tools, passes the project service to every project-scoped resource service as its checker, registers the delete checks, and passes the project service to the importer and the gateway deploy.
-- The all-in-one server, which also runs as the Data Plane, initializes none of these. Each resource service gets a nil checker, so it stores a `projectId` as given, which keeps it on imported configuration, and requires none.
+- The all-in-one server, which also runs as the Data Plane, initializes none of these. Each resource service gets a nil checker, so it stores a `projectId` as given, which keeps it on imported configuration, and requires none. The default gateway is this server. A version captured from it carries each resource's `projectId`, and no project document, since a Data Plane has no project exporter.
 
 ### Gateway deploys scoped to a project
 
-On the Control Plane, the gateway apply, promote, and revert requests take a `project`. A deploy scoped to a project sends:
+On the Control Plane, the gateway apply, promote, and revert requests take a `project`. The project is read from the `projectId` of each resource in a version, which the default gateway stored when the operator authored it, and the Control Plane's registry says which projects exist. The default gateway is never a target of a deploy (`GTW-1044`). A deploy scoped to a project sends:
 
-- The project's own resources: those whose top-level `projectId` names it, and the project document itself.
+- The project's own resources: those whose top-level `projectId` names it, and nothing else of the project itself: a version never holds a project document, so a gateway that receives the project's resources gets no project record (see open question 14).
 - What they need that the gateway lacks or refused, including a resource of another project that the gateway does not hold yet, so a project can be deployed before the projects it builds on.
 - Shared resources that name no project, such as organization units, translations, and branding, only when they are selected. CORS settings and translations go along unless left out.
 - A non-project resource that exactly one project needs, with that project.
@@ -347,7 +349,7 @@ Each project-scoped resource API takes `projectId` on its create and update requ
 
 ### UI
 
-The project screens are in the Control Plane Console (`console-cp`), mostly in the `@thunderid/configure-projects` package. The main Console is unchanged.
+The project screens are in the Control Plane Console (`console-cp`), mostly in the `@thunderid/configure-projects` package. It is the one Console: the project and deploy pages call the Control Plane, and the resource pages call the runtime chosen in the sidebar, the default gateway until another is chosen.
 
 - **Project URLs:** a project's pages are under `/project/{handle}/...`. The project in the URL is the selected project, so a reload or a shared link keeps it, and nothing is kept in the browser. An unknown handle opens the projects page. The Console root opens the organization home.
 - **Default project at the root (not built yet, ships with the separate Console change):** the Console root opens the Default project's home when projects are required and the Default project exists, and the organization home otherwise.
@@ -360,7 +362,7 @@ The project screens are in the Control Plane Console (`console-cp`), mostly in t
 - **Managed types (not built yet, ships with the separate Console change):** a project's sidebar footer offers a dialog that changes the types the project manages, when the user may update projects and projects are optional.
 - **Import / Export in a project (not built yet, ships with the separate Console change):** opened from a project, it is at `/project/{handle}/import-export` and `/project/{handle}/export`, and exports only that project.
 - **Delete confirmation:** a dialog that closes only when the deletion succeeds. A refusal, such as `PRJ-1013` for a project that still holds resources, is shown with the reason from the API response.
-- **Project-scoped pages:** each page reads the selected project's ID from `ProjectScopeProvider` in `@thunderid/contexts`, puts it in its query keys, and sends it on list and create requests. Without a project, a list shows what the API lists without a `projectId`, which on a Control Plane with optional projects leaves out project resources (see [Listing the resources of a project](#listing-the-resources-of-a-project)). The pages for applications, agents, flows, intents, organization units, notification templates, and verifiable credentials offer create only in a project. A role that belongs to another project opens the roles list instead of its edit page. In a flow's Provisioning step, the Assign group and Assign role pickers list the project's groups and roles and also those that belong to no project, since a project's flow can assign either.
+- **Project-scoped pages:** each page reads the selected project's ID from `ProjectScopeProvider` in `@thunderid/contexts`, puts it in its query keys, and sends it on list and create requests to the chosen runtime, which stores it and lists by it without checking it. Without a project, a list shows what the API lists without a `projectId`, which on a Control Plane with optional projects leaves out project resources (see [Listing the resources of a project](#listing-the-resources-of-a-project)). The pages for applications, agents, flows, intents, organization units, notification templates, and verifiable credentials offer create only in a project. A role that belongs to another project opens the roles list instead of its edit page. In a flow's Provisioning step, the Assign group and Assign role pickers list the project's groups and roles and also those that belong to no project, since a project's flow can assign either.
 
 An export from the organization selects every project, and the import and export summaries list them. An export from a project selects only that project (not built yet, ships with the separate Console change).
 
@@ -398,7 +400,7 @@ The Data Plane and the all-in-one server ignore the key, and their capabilities 
 - **AC1.5:** Given a project, when an administrator updates its display name and description, then the project reads them back.
 - **AC1.6:** Given a project, when an administrator updates it with a different handle, then the request is refused with `PRJ-1007`.
 - **AC1.7:** Given an empty project, when an administrator deletes it, then the project is gone.
-- **AC1.8:** Given a project that holds a resource of any project-scoped type, when an administrator deletes it, or checks its deletion, then the request is refused with `PRJ-1013` and the project still exists.
+- **AC1.8:** Given a project that holds a resource of any project-scoped type in the Control Plane's own stores, when an administrator deletes it, or checks its deletion, then the request is refused with `PRJ-1013` and the project still exists.
 - **AC1.9:** Given a caller without the `system` scope, when it calls any project operation, then the request is refused.
 - **AC1.10:** Given a project create, update, or delete, when it completes or is refused, then a project audit event is published; and given a delete of a project that does not exist, then no event is published.
 
@@ -413,7 +415,7 @@ The Data Plane and the all-in-one server ignore the key, and their capabilities 
 
 ### R3. A caller places a resource in a project
 
-**Requirement:** A Control Plane caller creates and updates project-scoped resources with a project ID, and places them in the system organization unit or an organization unit of the same project.
+**Requirement:** A caller of the Control Plane's own resource APIs creates and updates project-scoped resources with a project ID, and places them in the system organization unit or an organization unit of the same project. A Data Plane, the default gateway included, stores the `projectId` it receives and enforces none of this (R6).
 
 **Acceptance criteria:**
 
@@ -456,7 +458,7 @@ The Data Plane and the all-in-one server ignore the key, and their capabilities 
 
 ### R6. The Data Plane is unchanged at runtime
 
-**Requirement:** A Data Plane has no project API, keeps the `projectId` it receives, and behaves at runtime as it did before projects existed.
+**Requirement:** A Data Plane has no project API, keeps the `projectId` it receives, and behaves at runtime as it did before projects existed. This holds for the default gateway, where the Console authors, so the project rules of R3 and R4 are not enforced for what is authored there. One check does not depend on a project checker: the system organization unit refuses a `projectId` with `OU-1025` on every plane.
 
 **Acceptance criteria:**
 
@@ -509,7 +511,7 @@ The Data Plane and the all-in-one server ignore the key, and their capabilities 
 - **AC10.3:** Given a selected project, when an administrator creates an application, then the request carries the project's `projectId`.
 - **AC10.4:** Given no selected project, when an administrator opens the applications list, then it offers no create action.
 - **AC10.5:** Given an administrator completes the create project page, when it is submitted, then the project is created and its applications open.
-- **AC10.6:** Given a project that is not empty, when an administrator confirms its deletion, then the dialog stays open and shows why the deletion was refused.
+- **AC10.6:** Given a project that is not empty in the Control Plane's own stores, when an administrator confirms its deletion, then the dialog stays open and shows why the deletion was refused.
 - **AC10.7:** Given a project URL, when an administrator reloads the page, then the same project stays selected.
 - **AC10.8 (not built yet, ships with the separate Console change):** Given optional projects and a user who may update projects, when the user changes a project's managed types from its sidebar footer, then the project manages the chosen types.
 - **AC10.9 (not built yet, ships with the separate Console change):** Given a selected project, when an administrator exports from its Import / Export page, then only that project is exported.
@@ -531,6 +533,10 @@ The questions below come from optional projects ([Issue #7313](https://github.co
 10. **Empty managed types on upgrade.** Upgraded projects, project documents exported before this change, samples, and old bundles manage no type, so their first resource is refused with `PRJ-1017`. Should an upgrade, or an import of a project document without `managedTypes`, give the project the types it already holds resources of, or every type?
 11. **Declared resources and managed types.** Declared (file-based) resources are not checked against their project's managed types when they are loaded, so a declared resource can sit in a project that does not manage its type. Should loading refuse it, as the API does with `PRJ-1017`?
 
+12. **Deleting a project that the default gateway still uses.** The delete checks read the Control Plane's stores, and configuration is authored on the default gateway, so a project holding applications, users or flows there is deleted without `PRJ-1013`, and those resources keep a `projectId` that names nothing. Should the Control Plane ask the default gateway, for example by a list filtered by `projectId`, before it deletes?
+13. **Managed types and required projects where authoring happens.** `managedTypes` (`PRJ-1017`), `project.required` and the organization unit rules run only in services with a project checker. The default gateway has none, so a resource of an unmanaged type can be authored in a project there. Should the Console enforce them before it sends a request, should the default gateway learn them from the Control Plane, or are they dropped for authoring and kept for imports and versions?
+14. **Project records on other gateways.** A version carries a resource's `projectId` and no project document, and a Data Plane skips project documents, so a gateway populated from a version names projects it has no record of. That is harmless to sign-in, and project scoped deploys read the registry on the Control Plane. Is a project name or handle needed on the gateway, for example in its Console?
+
 ## Change log
 
 | Version | Date | Change |
@@ -541,3 +547,4 @@ The questions below come from optional projects ([Issue #7313](https://github.co
 | 0.4 | 2026-12-11 | In a project, a flow's Provisioning step pickers also list the groups and roles that belong to no project (#7329). |
 | 0.5 | 2026-12-14 | Adds the `project.required` deployment setting, the resource types a project manages (`managedTypes`, `PRJ-1015`, `PRJ-1016`, `PRJ-1017`), the Default project only when projects are required, organization lists that leave out project resources unless `includeAll` is set when projects are optional, `projects.required` in the capabilities, `managedTypes` on import and in the project MCP tools, dry runs that check flows and authorization details types against the managed types of a project the same import creates or upserts, the upgrade path and switching between modes, and export limited to a project. The project Import / Export and managed types in the Console, the Console opening the Default project at the root, and export from a project in the Console are not built yet; they ship with the separate Console change. |
 | 0.6 | 2026-12-14 | Flow execution accepts and stores `projectId` on the start of a user or agent onboarding flow, so a user or agent onboarded in the Console belongs to the project being worked in. |
+| 0.7 | 2026-12-14 | Aligns the specification with configuration authored on the default gateway (Control Plane and Data Plane separation 0.5 and later). The Control Plane keeps the project registry and project scoped deploys. The Console sends `projectId` to the chosen runtime, which stores it unchecked, so the placement, required and managed type rules apply to the Control Plane's own resource APIs and imports only. Records that a version carries no project document, that the default gateway is never a deploy target, and, as open questions 12 to 14, the project delete, managed type and project record gaps this leaves. |
