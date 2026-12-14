@@ -27,7 +27,7 @@ export default function EditAdvancedSettings({onDeleteClick = undefined}: EditAd
           <Typography variant="h6" gutterBottom color="error">
             {t('userTypes:edit.general.dangerZone.deleteUserType', 'Delete user type')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
             {t(
               'userTypes:edit.general.dangerZone.deleteUserTypeDescription',
               'Permanently delete this user type and all associated schema definitions. This action cannot be undone.',

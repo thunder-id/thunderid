@@ -93,9 +93,7 @@ function CountTile({
       </Avatar>
       <Box>
         <Typography sx={{fontSize: 28, fontWeight: 500, lineHeight: 1}}>{count ?? '·'}</Typography>
-        <Typography color="text.secondary" sx={{fontSize: 13, mt: 0.5}}>
-          {label}
-        </Typography>
+        <Typography sx={{color: 'text.secondary', fontSize: 13, mt: 0.5}}>{label}</Typography>
       </Box>
     </Card>
   );
@@ -135,7 +133,7 @@ function OnboardCard({kind}: {kind: Onboarding}): JSX.Element {
           <Typography variant="subtitle2" noWrap>
             {kind.title}
           </Typography>
-          <Typography color="text.secondary" noWrap sx={{fontSize: 12}}>
+          <Typography noWrap sx={{color: 'text.secondary', fontSize: 12}}>
             {kind.description}
           </Typography>
         </Box>
@@ -236,8 +234,13 @@ function OnboardResources(): JSX.Element | null {
       data-testid="project-onboard"
     >
       <Typography
-        color="text.secondary"
-        sx={{fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+        sx={{
+          color: 'text.secondary',
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+        }}
       >
         {t('home:project.onboard.eyebrow', 'Get started')}
       </Typography>
@@ -315,7 +318,7 @@ export default function ProjectHomePage(): JSX.Element {
           <Typography variant="h1" sx={{fontSize: {xs: '2rem', md: '2.5rem'}, fontWeight: 500}} gutterBottom>
             {project?.displayName}
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {t(
               'home:project.leadOverview',
               'Everything in this project: applications, agents, users and the access rules that bind them.',
@@ -349,11 +352,19 @@ export default function ProjectHomePage(): JSX.Element {
 
         {multiRuntime && pipelinePath && (
           <Card variant="outlined" component="section" sx={{...CARD, p: '24px 28px'}} data-testid="project-pipeline">
-            <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{gap: 2, flexWrap: 'wrap'}}>
+            <Stack
+              direction="row"
+              sx={{alignItems: 'center', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap'}}
+            >
               <Box>
                 <Typography
-                  color="text.secondary"
-                  sx={{fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+                  sx={{
+                    color: 'text.secondary',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    letterSpacing: '0.08em',
+                    textTransform: 'uppercase',
+                  }}
                 >
                   {t('home:project.pipelineEyebrow', 'Deployment pipeline')}
                 </Typography>
@@ -372,7 +383,7 @@ export default function ProjectHomePage(): JSX.Element {
                 {t('home:project.openPipeline', 'Open the pipeline')}
               </Button>
             </Stack>
-            <Stack direction="row" alignItems="stretch" sx={{gap: 1.5, flexWrap: 'wrap', mt: 2.5}}>
+            <Stack direction="row" sx={{alignItems: 'stretch', gap: 1.5, flexWrap: 'wrap', mt: 2.5}}>
               {stages.map((stage: Stage, index: number) => (
                 <Fragment key={stage.id}>
                   {index > 0 && <ArrowRight size={18} aria-hidden style={{alignSelf: 'center', flex: 'none'}} />}
@@ -390,7 +401,7 @@ export default function ProjectHomePage(): JSX.Element {
                     <Typography sx={{fontWeight: 600}} noWrap>
                       {stage.name}
                     </Typography>
-                    <Typography color="text.secondary" noWrap sx={{fontSize: 12}}>
+                    <Typography noWrap sx={{color: 'text.secondary', fontSize: 12}}>
                       {stage.detail}
                     </Typography>
                   </Box>

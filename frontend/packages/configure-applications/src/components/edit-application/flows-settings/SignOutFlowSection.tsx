@@ -117,14 +117,18 @@ export default function SignOutFlowSection({
               'The flow that runs when a user logs out of this {{entity}}.',
               {entity: entityLabel},
             )}
-            InputProps={{
-              ...params.InputProps,
-              endAdornment: (
-                <>
-                  {loadingSignOutFlows ? <CircularProgress color="inherit" size={20} /> : null}
-                  {params.InputProps.endAdornment}
-                </>
-              ),
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+                ...params.slotProps.input,
+                endAdornment: (
+                  <>
+                    {loadingSignOutFlows ? <CircularProgress color="inherit" size={20} /> : null}
+                    {params.slotProps.input.endAdornment}
+                  </>
+                ),
+              },
             }}
           />
         )}
@@ -132,7 +136,7 @@ export default function SignOutFlowSection({
           <li {...props} key={option.id}>
             <Box>
               <Typography variant="body1">{option.name}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {option.handle}
               </Typography>
             </Box>

@@ -346,7 +346,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           {t('resourceServers:edit.back', 'Back to resource servers')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -410,7 +410,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -436,7 +436,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedFields.description ??
                     resourceServer.description ??
                     t('resourceServers:edit.noDescription', 'No description')}
@@ -557,7 +557,7 @@ function ResourceServerEdit({resourceServerId}: {resourceServerId: string | unde
                 ? t('resourceServers:edit.dangerZone.deleteServer.titleMcp', 'Delete MCP server')
                 : t('resourceServers:edit.dangerZone.deleteServer.title', 'Delete resource server')}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
               {resourceServer.type === 'MCP'
                 ? t(
                     'resourceServers:edit.dangerZone.deleteServer.descriptionMcp',

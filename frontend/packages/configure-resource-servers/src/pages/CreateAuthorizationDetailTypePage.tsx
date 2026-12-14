@@ -251,7 +251,7 @@ export default function CreateAuthorizationDetailTypePage({
             <Typography variant="h1" gutterBottom>
               {steps[currentStep].title}
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{color: 'text.secondary'}}>
               {steps[currentStep].description}
             </Typography>
           </Box>

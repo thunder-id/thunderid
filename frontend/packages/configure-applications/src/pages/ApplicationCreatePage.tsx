@@ -1280,7 +1280,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
                     >
                       <ChevronLeft size={18} />
                     </IconButton>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t('applications:onboarding.preview.stepOf', 'Step {{n}} of {{total}}', {
                         n: previewStepIndex + 1,
                         total: totalPreviewSteps,

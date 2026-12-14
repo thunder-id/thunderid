@@ -190,13 +190,14 @@ describe('DefaultTheme progress and links', () => {
     expect(toRgb(getComputedStyle(bar).backgroundColor)).toBe(toRgb(primary.main));
   });
 
-  it('colours links primary.main', () => {
+  // On light surfaces Oxygen sets primary text in primary.dark, as primary.main misses WCAG AA contrast there.
+  it('colours links primary.dark on light surfaces', () => {
     const {container} = renderWithTheme(
       <Link data-testid="link" href="#docs">
         Docs
       </Link>,
     );
 
-    expect(toRgb(styleOf(container, 'link').color)).toBe(toRgb(palette('light').primary.main));
+    expect(toRgb(styleOf(container, 'link').color)).toBe(toRgb(palette('light').primary.dark!));
   });
 });

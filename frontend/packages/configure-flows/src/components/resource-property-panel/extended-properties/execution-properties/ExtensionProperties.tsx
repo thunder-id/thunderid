@@ -74,9 +74,9 @@ function KeyListField({
         onChange={(_event: SyntheticEvent, newValue: string[]) =>
           onChange([...new Set(newValue.map((key) => key.trim()).filter((key) => key !== ''))])
         }
-        renderTags={(tags: string[], getTagProps) =>
+        renderValue={(tags: string[], getItemProps) =>
           tags.map((tag: string, index: number) => {
-            const {key, ...tagProps} = getTagProps({index});
+            const {key, ...tagProps} = getItemProps({index});
             return <Chip key={key} size="small" label={tag} {...tagProps} />;
           })
         }
@@ -138,8 +138,8 @@ function ExtensionProperties({resource, onChange}: CommonResourcePropertiesProps
   };
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t(
           'flows:core.executions.extension.description',
           'Calls your service through a service endpoint connection and routes the flow on its answer.',
@@ -262,10 +262,10 @@ function ExtensionProperties({resource, onChange}: CommonResourcePropertiesProps
         normalize={(raw) => clampToInteger(raw, 1, 20)}
         fullWidth
         size="small"
-        inputProps={{min: 1, max: 20, step: 1}}
+        slotProps={{htmlInput: {min: 1, max: 20, step: 1}}}
       />
 
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t(
           'flows:core.executions.extension.contract.hint',
           'The service must answer with actionStatus SUCCESS, FAILED, INCOMPLETE or ERROR.',

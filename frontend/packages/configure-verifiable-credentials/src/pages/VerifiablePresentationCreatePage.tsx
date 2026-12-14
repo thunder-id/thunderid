@@ -259,7 +259,7 @@ export default function VerifiablePresentationCreatePage({
     }
     return (
       <Stack spacing={2}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.claims.help')}
         </Typography>
         <ClaimsEditor
@@ -331,7 +331,7 @@ export default function VerifiablePresentationCreatePage({
             : undefined,
       }))}
       footer={
-        <Stack direction="row" justifyContent={stepIndex > 0 ? 'space-between' : 'flex-end'} spacing={2}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: stepIndex > 0 ? 'space-between' : 'flex-end'}}>
           {stepIndex > 0 && (
             <Button variant="outlined" onClick={handleBack} sx={{minWidth: 100}} disabled={createVP.isPending}>
               {t('common:actions.back')}
@@ -360,7 +360,7 @@ export default function VerifiablePresentationCreatePage({
               ? t('create.trustedIssuers.title', 'Which issuers do you trust?')
               : t('create.title', 'New verification profile')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 4}}>
             {effectiveStep === 'TRUSTED_ISSUERS'
               ? t('create.trustedIssuers.subtitle', 'Only credentials from these credential issuers are accepted.')
               : t('create.subtitle', 'Configure the credential type and the claims to request from the wallet.')}

@@ -222,8 +222,9 @@ vi.mock('react-router', async () => {
   return {
     ...actual,
     Outlet: () => <div data-testid="outlet">Outlet Content</div>,
-    Link: ({children, to, onClick = undefined}: {children: React.ReactNode; to: string; onClick?: () => void}) => (
-      <a href={to} data-testid="router-link" onClick={onClick}>
+    // Passes on the rest of its props, as the real link does: the sidebar renders its entries as the link itself.
+    Link: ({children, to, ...rest}: {children: React.ReactNode; to: string} & React.ComponentProps<'a'>) => (
+      <a {...rest} href={to} data-testid="router-link">
         {children}
       </a>
     ),
@@ -834,7 +835,7 @@ describe('DashboardLayout', () => {
   it.each([false, true])('keeps navigation icon sizes consistent when collapseSidebar is %s', (collapseSidebar) => {
     render(<DashboardLayout collapseSidebar={collapseSidebar} />);
 
-    const applicationIcon = screen.getByRole('button', {name: 'navigation:pages.connections'}).querySelector('svg');
+    const applicationIcon = screen.getByRole('link', {name: 'navigation:pages.connections'}).querySelector('svg');
     expect(applicationIcon).toBeInTheDocument();
 
     const navigationIcons = screen.getByRole('navigation').querySelectorAll('.MuiListItemIcon-root svg');

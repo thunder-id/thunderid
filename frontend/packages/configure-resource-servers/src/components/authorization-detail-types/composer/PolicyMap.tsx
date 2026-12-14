@@ -28,7 +28,7 @@ export default function PolicyMap({fields, onSelect = undefined}: PolicyMapProps
 
   if (rows.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('authorizationDetailTypes:composer.canvas.none', 'This intent has no fields.')}
       </Typography>
     );
@@ -79,14 +79,13 @@ export default function PolicyMap({fields, onSelect = undefined}: PolicyMapProps
                   <Typography
                     variant="caption"
                     component="span"
-                    color="text.secondary"
-                    sx={{fontFamily: 'monospace'}}
                     noWrap
+                    sx={{color: 'text.secondary', fontFamily: 'monospace'}}
                   >
                     {row.path}
                   </Typography>
                 </Box>
-                <Typography variant="caption" component="span" color="text.secondary" sx={{display: 'block'}}>
+                <Typography variant="caption" component="span" sx={{color: 'text.secondary', display: 'block'}}>
                   {summary}
                 </Typography>
               </Box>

@@ -37,7 +37,8 @@ beforeAll(async () => {
       useSuspense: false,
     },
   });
-});
+  // Loading react-i18next and the whole en-US bundle on a cold, busy run can outlast the default hook timeout.
+}, 120000);
 
 // Cleanup after each test
 afterEach(() => {

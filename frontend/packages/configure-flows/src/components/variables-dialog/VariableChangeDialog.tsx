@@ -51,7 +51,7 @@ function VariableChangeDialog({
     >
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>
-        <Stack gap={1}>
+        <Stack sx={{gap: 1}}>
           {details.map((detail: string) => (
             <Typography key={detail} variant="body2">
               {detail}

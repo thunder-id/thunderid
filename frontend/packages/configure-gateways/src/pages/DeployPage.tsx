@@ -111,10 +111,15 @@ export default function DeployPage(): JSX.Element {
           behind ? (
             <Stack
               direction="row"
-              alignItems="center"
               spacing={1}
               data-testid={`deploy-runtime-behind-${gateway.id}`}
-              sx={{px: 1.5, py: 1, borderRadius: 1, bgcolor: 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.1)'}}
+              sx={{
+                alignItems: 'center',
+                px: 1.5,
+                py: 1,
+                borderRadius: 1,
+                bgcolor: 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.1)',
+              }}
             >
               <Box sx={{display: 'flex', color: 'primary.main'}} aria-hidden>
                 <ArrowUpCircle size={16} />
@@ -211,11 +216,11 @@ export default function DeployPage(): JSX.Element {
               />
             </DeploySource>
             <Box component="section" aria-labelledby="deploy-runtimes-title" data-testid="deploy-runtimes">
-              <Stack direction="row" alignItems="baseline" justifyContent="space-between" spacing={2} sx={{mb: 2}}>
+              <Stack direction="row" spacing={2} sx={{alignItems: 'baseline', justifyContent: 'space-between', mb: 2}}>
                 <Typography id="deploy-runtimes-title" variant="h5" component="h2">
                   {t('runtimes.title', 'Other runtimes')}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('runtimes.count', '{{count}} runtimes · deploy to each on its own', {count: list.length})}
                 </Typography>
               </Stack>

@@ -35,7 +35,7 @@ export default function DangerZoneSection({onDeleteClick}: DangerZoneSectionProp
       <Typography variant="h6" gutterBottom color="error">
         {t('organizationUnits:edit.general.sections.dangerZone.deleteOU.title')}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
         {t('organizationUnits:edit.general.sections.dangerZone.deleteOU.description')}
       </Typography>
       <Button variant="contained" color="error" onClick={onDeleteClick}>

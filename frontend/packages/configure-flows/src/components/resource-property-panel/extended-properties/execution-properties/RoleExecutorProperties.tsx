@@ -49,7 +49,7 @@ function RoleExecutorProperties({resource, onChange}: CommonResourcePropertiesPr
   }, [currentMode, flowType, invitation, signUp]);
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       <ModeSelectorProperties
         resource={resource}
         onChange={onChange}

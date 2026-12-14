@@ -104,7 +104,7 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
             {isLoadingMore ? (
               <>
                 <CircularProgress size={14} />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t('common:status.loading')}
                 </Typography>
               </>
@@ -132,8 +132,7 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
         label={
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{fontStyle: spacious ? 'normal' : 'italic', pl: spacious ? 0 : 1}}
+            sx={{color: 'text.secondary', fontStyle: spacious ? 'normal' : 'italic', pl: spacious ? 0 : 1}}
           >
             {labelStr}
           </Typography>
@@ -155,7 +154,7 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
         label={
           <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
             <CircularProgress size={16} />
-            <Typography variant="caption" color="text.secondary" sx={{fontStyle: 'italic'}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', fontStyle: 'italic'}}>
               {t('common:status.loading')}
             </Typography>
           </Box>
@@ -198,7 +197,7 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
               {labelStr}
             </Typography>
             {itemData?.handle && (
-              <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.2, display: 'block'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2, display: 'block'}}>
                 {itemData.handle}
               </Typography>
             )}
@@ -650,7 +649,7 @@ export default function OrganizationUnitTreePicker({
 
   if (!rootOuId && data?.organizationUnits.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('organizationUnits:treePicker.empty')}
       </Typography>
     );
@@ -658,7 +657,7 @@ export default function OrganizationUnitTreePicker({
 
   if (hideRoot && rootOuChildrenData?.organizationUnits.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{px: 1, py: 0.75}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', px: 1, py: 0.75}}>
         {t('organizationUnits:listing.treeView.noChildren')}
       </Typography>
     );
@@ -710,7 +709,8 @@ export default function OrganizationUnitTreePicker({
                       borderColor: theme.vars?.palette.text.secondary,
                     },
                   },
-                  '& .Mui-selected > .MuiTreeItem-content': {
+                  // The tree view marks a selected item's content with `data-selected`.
+                  '& .MuiTreeItem-content[data-selected]': {
                     backgroundColor: `${theme.vars?.palette.primary.main}1f`,
                     borderColor: theme.vars?.palette.primary.main,
                   },
@@ -740,7 +740,8 @@ export default function OrganizationUnitTreePicker({
                       borderColor: theme.vars?.palette.primary.main,
                     },
                   },
-                  '& .Mui-selected > .MuiTreeItem-content': {
+                  // The tree view marks a selected item's content with `data-selected`.
+                  '& .MuiTreeItem-content[data-selected]': {
                     backgroundColor: `${theme.vars?.palette.primary.main}14`,
                     borderColor: theme.vars?.palette.primary.main,
                   },

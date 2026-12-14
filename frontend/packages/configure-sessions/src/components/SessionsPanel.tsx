@@ -76,7 +76,7 @@ export default function SessionsPanel({filter}: SessionsPanelProps): JSX.Element
     );
   } else if (sessions.length === 0) {
     content = (
-      <Typography variant="body2" color="text.secondary" sx={{py: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', py: 2}}>
         {t('panel.empty', 'No active sessions')}
       </Typography>
     );

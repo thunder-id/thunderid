@@ -109,8 +109,8 @@ function AttributeVerificationProperties({resource, onChange}: CommonResourcePro
   };
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t(
           'flows:core.executions.attributeVerification.description',
           'Choose whose email address or mobile number this step verifies. The flow then sends it a code or a link, and a Record Verification step marks it verified.',
@@ -141,7 +141,7 @@ function AttributeVerificationProperties({resource, onChange}: CommonResourcePro
 
       {isAgentOwner ? (
         <>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'flows:core.executions.attributeVerification.agentOwner.hint',
               'The email address or mobile number that names the external owner of the agent the request names. The owner needs no account.',

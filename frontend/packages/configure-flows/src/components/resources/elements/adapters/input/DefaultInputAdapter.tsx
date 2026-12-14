@@ -61,20 +61,18 @@ function DefaultInputAdapter({resource}: DefaultInputAdapterPropsInterface): Rea
       className={inputElement?.classes}
       defaultValue={inputElement?.defaultValue}
       helperText={inputElement?.hint && <Hint hint={inputElement?.hint} />}
-      inputProps={{
-        maxLength: inputElement?.maxLength,
-        minLength: inputElement?.minLength,
-      }}
       label={labelNode}
       multiline={inputElement?.multiline}
       placeholder={resolve(inputElement?.placeholder, {t}) ?? inputElement?.placeholder ?? ''}
       required={inputElement?.required}
-      InputLabelProps={{
-        required: inputElement?.required,
-      }}
       type={inputElement?.inputType}
       style={inputElement?.styles}
       autoComplete={inputElement?.inputType === 'password' ? 'new-password' : 'off'}
+      slotProps={{
+        htmlInput: {maxLength: inputElement?.maxLength, minLength: inputElement?.minLength},
+
+        inputLabel: {required: inputElement?.required},
+      }}
     />
   );
 }

@@ -111,7 +111,7 @@ function ButtonExtendedProperties({resource, onChange}: ButtonExtendedProperties
   };
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       <Divider sx={{marginY: 2}} />
 
       <div>

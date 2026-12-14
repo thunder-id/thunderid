@@ -119,14 +119,18 @@ export default function AuthenticationFlowSection({
               'Select the flow that handles user sign-in for this {{entity}}.',
               {entity: entityLabel},
             )}
-            InputProps={{
-              ...params.InputProps,
-              endAdornment: (
-                <>
-                  {loadingAuthFlows ? <CircularProgress color="inherit" size={20} /> : null}
-                  {params.InputProps.endAdornment}
-                </>
-              ),
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+                ...params.slotProps.input,
+                endAdornment: (
+                  <>
+                    {loadingAuthFlows ? <CircularProgress color="inherit" size={20} /> : null}
+                    {params.slotProps.input.endAdornment}
+                  </>
+                ),
+              },
             }}
           />
         )}
@@ -134,7 +138,7 @@ export default function AuthenticationFlowSection({
           <li {...props} key={option.id}>
             <Box>
               <Typography variant="body1">{option.name}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {option.handle}
               </Typography>
             </Box>

@@ -9,7 +9,11 @@ import loadOxygenIcons from '../../../../utils/loadOxygenIcons';
 import IconAdapter from '../IconAdapter';
 
 const createComponent = (overrides: Partial<FlowComponent> = {}): FlowComponent =>
-  ({id: 'icon-1', type: 'ICON', ...overrides}) as FlowComponent;
+  ({
+    id: 'icon-1',
+    type: 'ICON',
+    ...overrides,
+  }) as FlowComponent;
 
 describe('IconAdapter', () => {
   // IconAdapter draws icons from the icon set it loads on first use. Load it up front, so the tests

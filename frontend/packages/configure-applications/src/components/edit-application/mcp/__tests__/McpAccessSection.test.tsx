@@ -62,6 +62,14 @@ describe('McpAccessSection', () => {
     expect(screen.getByText('Admin')).toBeInTheDocument();
   });
 
+  it('shows a loading indicator in the allowed user types field while user types load', () => {
+    vi.mocked(useGetUserTypes).mockReturnValue({data: undefined, isLoading: true} as unknown as MockedUseGetUserTypes);
+
+    render(<McpAccessSection application={mockApplication} onFieldChange={mockOnFieldChange} isReadOnly={false} />);
+
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
   it('renders the agent sign-in toggle off when no agent type is allowed', () => {
     render(<McpAccessSection application={mockApplication} onFieldChange={mockOnFieldChange} isReadOnly={false} />);
 

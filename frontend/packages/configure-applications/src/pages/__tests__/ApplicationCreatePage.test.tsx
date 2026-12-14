@@ -3514,7 +3514,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      expect(screen.getByRole('checkbox', {name: 'Confidential client'})).not.toBeChecked();
+      expect(screen.getByRole('switch', {name: 'Confidential client'})).not.toBeChecked();
     });
 
     it('should submit a confidential user-delegated oauth2 config when the confidential client switch is on', async () => {
@@ -3525,7 +3525,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      await user.click(screen.getByRole('checkbox', {name: 'Confidential client'}));
+      await user.click(screen.getByRole('switch', {name: 'Confidential client'}));
       await user.type(
         screen.getByPlaceholderText('http://localhost:8080/callback'),
         'https://agent.example.com/oauth/cb',
@@ -3571,7 +3571,7 @@ describe('ApplicationCreatePage', () => {
       renderWithProviders();
       await selectMcpClientTemplateAndName();
 
-      await user.click(screen.getByRole('checkbox', {name: 'Confidential client'}));
+      await user.click(screen.getByRole('switch', {name: 'Confidential client'}));
       await user.type(
         screen.getByPlaceholderText('http://localhost:8080/callback'),
         'https://agent.example.com/oauth/cb',

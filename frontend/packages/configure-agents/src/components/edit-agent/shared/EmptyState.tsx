@@ -15,9 +15,9 @@ interface EmptyStateProps {
  */
 export default function EmptyState({icon, message}: EmptyStateProps): JSX.Element {
   return (
-    <Stack alignItems="center" spacing={1} sx={{py: 3}}>
+    <Stack spacing={1} sx={{alignItems: 'center', py: 3}}>
       <Box sx={{color: 'text.disabled', display: 'inline-flex'}}>{icon}</Box>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {message}
       </Typography>
     </Stack>

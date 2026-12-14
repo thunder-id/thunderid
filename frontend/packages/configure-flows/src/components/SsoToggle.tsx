@@ -86,20 +86,23 @@ function SsoToggle({
 
   return (
     <Tooltip title={tooltip} placement="right">
-      <Stack direction="row" alignItems="center" gap={1} sx={{width: '100%'}}>
+      <Stack direction="row" sx={{alignItems: 'center', gap: 1, width: '100%'}}>
         <Box
           component="span"
-          display="inline-flex"
-          alignItems="center"
-          sx={{flexShrink: 0, color: isDisabled ? 'text.disabled' : 'text.primary'}}
+          sx={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            flexShrink: 0,
+            color: isDisabled ? 'text.disabled' : 'text.primary',
+          }}
         >
           <ShieldCheck size={16} />
         </Box>
         <Stack direction="column" sx={{flex: 1, minWidth: 0}}>
-          <Typography variant="subtitle2" fontWeight={600} color={isDisabled ? 'text.disabled' : 'text.primary'}>
+          <Typography variant="subtitle2" color={isDisabled ? 'text.disabled' : 'text.primary'} sx={{fontWeight: 600}}>
             {t('flows:sso.toggleLabel', 'Enable SSO')}
           </Typography>
-          <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.3}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.3}}>
             {t('flows:sso.toggleDescription', 'Reuse an active session to skip sign-in')}
           </Typography>
         </Stack>

@@ -14,8 +14,8 @@ function OtpProperties({resource, onChange}: CommonResourcePropertiesPropsInterf
   const {t} = useTranslation();
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.otp.description')}
       </Typography>
 
@@ -39,7 +39,7 @@ function OtpProperties({resource, onChange}: CommonResourcePropertiesPropsInterf
             placeholder={t('flows:core.executions.otp.otpLength.placeholder')}
             fullWidth
             size="small"
-            inputProps={{min: 4, max: 10}}
+            slotProps={{htmlInput: {min: 4, max: 10}}}
           />
         )}
       </VariableBinding>
@@ -64,7 +64,7 @@ function OtpProperties({resource, onChange}: CommonResourcePropertiesPropsInterf
             placeholder={t('flows:core.executions.otp.otpValidityPeriodSeconds.placeholder')}
             fullWidth
             size="small"
-            inputProps={{min: 30, max: 600}}
+            slotProps={{htmlInput: {min: 30, max: 600}}}
           />
         )}
       </VariableBinding>
@@ -116,7 +116,7 @@ function OtpProperties({resource, onChange}: CommonResourcePropertiesPropsInterf
             placeholder={t('flows:core.executions.otp.maxAttempts.placeholder')}
             fullWidth
             size="small"
-            inputProps={{min: 1}}
+            slotProps={{htmlInput: {min: 1}}}
           />
         )}
       </VariableBinding>

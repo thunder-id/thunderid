@@ -275,7 +275,7 @@ describe('Preview', () => {
     const signInButton = screen.getByRole('button', {name: 'Sign in'});
     // Buttons omit variant="contained" to avoid CSS-variable specificity issues with
     // the outer app's theme; visual styles are applied entirely through the sx prop.
-    expect(signInButton).not.toHaveClass('MuiButton-containedPrimary');
+    expect(signInButton).not.toHaveClass('MuiButton-contained');
     expect(signInButton).toHaveStyle({backgroundColor: '#FF5733'});
   });
 

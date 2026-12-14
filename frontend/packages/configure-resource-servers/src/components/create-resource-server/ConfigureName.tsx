@@ -134,7 +134,7 @@ export default function ConfigureName({
             }
             label={t('resourceServers:create.name.makeDefaultLabel', 'Make this the default resource server')}
           />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'resourceServers:setDefault.explanation',
               'When an application requests a token without naming a resource server, its permissions come from this one. Only one resource server can be the default at a time.',

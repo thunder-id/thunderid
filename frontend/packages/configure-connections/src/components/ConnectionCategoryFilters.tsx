@@ -28,10 +28,9 @@ export default function ConnectionCategoryFilters({
     <Stack
       direction="row"
       spacing={1}
-      alignItems="center"
-      flexWrap="wrap"
       useFlexGap
       data-testid="connection-category-filters"
+      sx={{alignItems: 'center', flexWrap: 'wrap'}}
     >
       {values.map((value) => (
         <Chip

@@ -85,7 +85,7 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
         flex: 1,
         minWidth: 200,
         renderCell: (params: DataGrid.GridRenderCellParams<AuthorizationDetailType>) => (
-          <Typography variant="body2" fontWeight={500}>
+          <Typography variant="body2" sx={{fontWeight: 500}}>
             {params.row.name}
           </Typography>
         ),
@@ -107,10 +107,9 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
           <Box sx={{display: 'flex', alignItems: 'center', height: '100%', overflow: 'hidden'}}>
             <Typography
               variant="body2"
-              color="text.secondary"
               noWrap
               title={params.row.type}
-              sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}
+              sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}
             >
               {params.row.type}
             </Typography>

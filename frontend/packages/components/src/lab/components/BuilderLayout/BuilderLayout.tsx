@@ -68,7 +68,7 @@ function BuilderLayout({
   ...rest
 }: BuilderLayoutProps): ReactElement {
   return (
-    <Box width="100%" height="100%" display="flex" position="relative" {...rest}>
+    <Box sx={{width: '100%', height: '100%', display: 'flex', position: 'relative'}} {...rest}>
       {/* Floating expand button — visible only when panel is collapsed and has content */}
       {!open && panelContent && (
         <Tooltip title={expandTooltip} placement="right">

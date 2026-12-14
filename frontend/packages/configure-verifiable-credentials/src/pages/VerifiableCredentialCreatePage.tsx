@@ -250,7 +250,7 @@ export default function VerifiableCredentialCreatePage({
     }
     return (
       <Stack spacing={2}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.claims.help')}
         </Typography>
         <ClaimsEditor claims={claims} onChange={handleClaimsChange} nameErrors={claimNameErrors} />
@@ -306,7 +306,7 @@ export default function VerifiableCredentialCreatePage({
         onClick: index < array.length - 1 ? () => setStep(s) : undefined,
       }))}
       footer={
-        <Stack direction="row" justifyContent={stepIndex > 0 ? 'space-between' : 'flex-end'} spacing={2}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: stepIndex > 0 ? 'space-between' : 'flex-end'}}>
           {stepIndex > 0 && (
             <Button variant="outlined" onClick={handleBack} sx={{minWidth: 100}} disabled={createVC.isPending}>
               {t('common:actions.back')}
@@ -333,7 +333,7 @@ export default function VerifiableCredentialCreatePage({
           <Typography variant="h4" sx={{mb: 1}}>
             {t('create.title')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 4}}>
             {t('create.subtitle')}
           </Typography>
         </>

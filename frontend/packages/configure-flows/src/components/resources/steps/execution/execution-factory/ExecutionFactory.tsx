@@ -59,7 +59,7 @@ function ExecutionFactory({resource}: ExecutionFactoryPropsInterface): ReactElem
 
   return (
     <Box>
-      <Box display="flex" gap={1} alignItems="center">
+      <Box sx={{display: 'flex', gap: 1, alignItems: 'center'}}>
         <ResourceDisplayImage
           image={displayImage}
           label={displayLabel}
@@ -70,9 +70,8 @@ function ExecutionFactory({resource}: ExecutionFactoryPropsInterface): ReactElem
       {summary && (
         <Typography
           variant="caption"
-          color="text.secondary"
-          sx={{display: 'block', mt: 0.5}}
           data-testid="attribute-verification-summary"
+          sx={{color: 'text.secondary', display: 'block', mt: 0.5}}
         >
           {summary}
         </Typography>

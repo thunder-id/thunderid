@@ -38,7 +38,7 @@ export default function DangerZoneSection({onDeleteClick}: DangerZoneSectionProp
       <Typography variant="h6" gutterBottom color="error">
         {t('applications:edit.general.sections.dangerZone.deleteApplication.title', 'Delete application')}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
         {t(
           'applications:edit.general.sections.dangerZone.deleteApplication.description',
           'Permanently delete this application and all associated data. This action cannot be undone.',

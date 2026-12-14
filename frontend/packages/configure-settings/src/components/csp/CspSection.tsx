@@ -104,7 +104,7 @@ export default function CspSection(): JSX.Element {
             }}
           />
         ))}
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t(
             'settings:csp.header.nonceHint',
             "Each response also adds a one-time nonce to script-src, and to style-src-elem when it is set, unless the directive allows 'unsafe-inline'.",

@@ -52,7 +52,7 @@ function FederationProperties({resource, onChange}: CommonResourcePropertiesProp
   const showError = hasConnections && (isPlaceholder || !!errorMessage);
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       <VariableBinding
         resource={resource}
         onChange={onChange}
@@ -101,7 +101,7 @@ function FederationProperties({resource, onChange}: CommonResourcePropertiesProp
       )}
 
       {isFederatedExecutor && (
-        <Stack gap={1}>
+        <Stack sx={{gap: 1}}>
           <VariableBinding
             inline
             resource={resource}

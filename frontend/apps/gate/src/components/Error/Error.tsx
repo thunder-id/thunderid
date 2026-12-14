@@ -34,7 +34,7 @@ export default function Error(): JSX.Element {
         },
       ]}
     >
-      <Stack gap={5}>
+      <Stack sx={{gap: 5}}>
         <ColorSchemeImage
           src={{
             light: `${import.meta.env.BASE_URL}/assets/images/logo.svg`,
@@ -57,7 +57,7 @@ export default function Error(): JSX.Element {
           <Typography component="h1" variant="h2" color="error" sx={{mb: 1}}>
             {errorTitle}
           </Typography>
-          <Typography component="p" variant="body1" color="text.secondary" textAlign="center">
+          <Typography component="p" variant="body1" sx={{color: 'text.secondary', textAlign: 'center'}}>
             {errorDescription}
           </Typography>
         </Stack>

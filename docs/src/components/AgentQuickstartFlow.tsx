@@ -160,7 +160,17 @@ export function AgentOwnTokenFlow({action = 'List modules'}: {action?: string}) 
   const H = 320;
   return (
     <Figure label="The user asks; the agent gets its own token from ThunderID and calls a tool with it" width={W} height={H}>
-      <Box component="svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden sx={{position: 'absolute', inset: 0, pointerEvents: 'none'}}>
+      <Box
+        component="svg"
+        viewBox={`0 0 ${W} ${H}`}
+        aria-hidden
+        sx={{
+          width: W,
+          height: H,
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none'
+        }}>
         {arrowDefs('own-arrow')}
         {/* User → Agent: asks */}
         <path d="M108,246 H204" style={lineSx} markerEnd="url(#own-arrow)" />
@@ -194,7 +204,17 @@ export function AgentOboFlow({action = 'Enroll module'}: {action?: string}) {
   const H = 340;
   return (
     <Figure label="The agent has the user authenticate at ThunderID, gets a delegated token, and calls a tool with the user's authority" width={W} height={H}>
-      <Box component="svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden sx={{position: 'absolute', inset: 0, pointerEvents: 'none'}}>
+      <Box
+        component="svg"
+        viewBox={`0 0 ${W} ${H}`}
+        aria-hidden
+        sx={{
+          width: W,
+          height: H,
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none'
+        }}>
         {arrowDefs('obo-arrow')}
         {/* Agent → User: authenticate (up) */}
         <path d="M90,230 V106" style={lineSx} markerEnd="url(#obo-arrow)" />

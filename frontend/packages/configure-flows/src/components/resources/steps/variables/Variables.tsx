@@ -78,10 +78,10 @@ function Variables({data = {}, id}: VariablesPropsInterface): ReactElement {
       sx={[{borderRadius: 1, position: 'relative', width: VARIABLES_NODE_WIDTH}, nodeShadowMixin]}
     >
       <Box
-        display="flex"
-        justifyContent="space-between"
-        alignItems="center"
         sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           backgroundColor: 'primary.main',
           borderBottomLeftRadius: 0,
           borderBottomRightRadius: 0,
@@ -96,7 +96,7 @@ function Variables({data = {}, id}: VariablesPropsInterface): ReactElement {
         <Box sx={{fontWeight: 500}}>
           <StepTitle label={label} />
         </Box>
-        <Box display="flex" alignItems="center" gap={0.5}>
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
           <Tooltip title={t('flows:core.variables.tooltip.configure', 'Configure variables')}>
             <IconButton
               aria-label={t('flows:core.variables.tooltip.configure', 'Configure variables')}
@@ -144,7 +144,7 @@ function Variables({data = {}, id}: VariablesPropsInterface): ReactElement {
           },
         ]}
       >
-        <Box display="flex" alignItems="center" gap={1.5}>
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5}}>
           <Box
             sx={{
               alignItems: 'center',
@@ -162,7 +162,7 @@ function Variables({data = {}, id}: VariablesPropsInterface): ReactElement {
           </Box>
           <Box sx={{minWidth: 0}}>
             <Typography variant="body1">{label}</Typography>
-            <Typography variant="caption" color="text.secondary" data-testid="variables-node-count">
+            <Typography variant="caption" data-testid="variables-node-count" sx={{color: 'text.secondary'}}>
               {t('flows:core.variables.count', '{{count}} variables', {count: declared.length})}
             </Typography>
           </Box>

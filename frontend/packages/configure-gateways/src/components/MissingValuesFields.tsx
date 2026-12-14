@@ -106,14 +106,13 @@ export default function MissingValuesFields({
             <Typography
               component="span"
               variant="caption"
-              color="text.secondary"
-              sx={{fontFamily: 'monospace', overflowWrap: 'anywhere'}}
+              sx={{color: 'text.secondary', fontFamily: 'monospace', overflowWrap: 'anywhere'}}
             >
               {field.name}
             </Typography>
           )}
           {others && (
-            <Typography component="span" variant="caption" color="text.secondary">
+            <Typography component="span" variant="caption" sx={{color: 'text.secondary'}}>
               {t('missing.alsoUsedBy', 'also used by {{names}}', {names: others})}
             </Typography>
           )}
@@ -170,12 +169,11 @@ export default function MissingValuesFields({
     >
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
         component={target ? ButtonBase : 'div'}
         onClick={target ? () => setOpen((previous: boolean) => !previous) : undefined}
         aria-expanded={target ? open : undefined}
-        sx={{width: '100%', textAlign: 'left', justifyContent: 'flex-start'}}
+        sx={{alignItems: 'center', width: '100%', textAlign: 'left', justifyContent: 'flex-start'}}
       >
         <Box sx={{display: 'flex', color: done ? 'success.main' : 'warning.main'}}>
           {done ? <CircleCheck size={18} /> : <CircleAlert size={18} />}
@@ -198,7 +196,7 @@ export default function MissingValuesFields({
             <Stack key={group.key} spacing={1.25} data-testid={`missing-group-${group.key}`}>
               {group.resourceType && (
                 <Box data-testid={`missing-resource-${group.key}`}>
-                  <Stack direction="row" spacing={1} alignItems="center" sx={{flexWrap: 'wrap', rowGap: 0.5}}>
+                  <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5}}>
                     <Chip
                       size="small"
                       variant="outlined"
@@ -216,13 +214,18 @@ export default function MissingValuesFields({
                   {group.resourceId && group.resourceId !== group.resourceName && (
                     <Typography
                       variant="caption"
-                      color="text.secondary"
-                      sx={{display: 'block', mt: 0.25, fontFamily: 'monospace', overflowWrap: 'anywhere'}}
+                      sx={{
+                        color: 'text.secondary',
+                        display: 'block',
+                        mt: 0.25,
+                        fontFamily: 'monospace',
+                        overflowWrap: 'anywhere',
+                      }}
                     >
                       {group.resourceId}
                     </Typography>
                   )}
-                  <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 0.25}}>
+                  <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mt: 0.25}}>
                     {t('missing.usedBy', 'Uses {{fields}}', {
                       fields: group.fields
                         .map((field: MissingField) =>

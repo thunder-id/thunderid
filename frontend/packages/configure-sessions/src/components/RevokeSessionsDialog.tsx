@@ -105,7 +105,7 @@ export default function RevokeSessionsDialog({
       : t('revoke.result.sessionTitle', 'Session revoked');
     content = (
       <>
-        <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
           {all ? t('revoke.result.grouped', 'Grouped by participant') : device}
         </Typography>
         <RevocationResult sessions={result.sessions} grouped={all} agentSessions={agent} />

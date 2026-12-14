@@ -61,9 +61,9 @@ export default function AgentTypesList(): JSX.Element {
         // A display name can be a translation template, so the list shows and sorts by what it reads as.
         valueGetter: (_value, row): string => resolveDisplayName(row.displayName) || row.handle,
         renderCell: (params: DataGrid.GridRenderCellParams<AgentTypeListItem>) => (
-          <Stack justifyContent="center" sx={{height: '100%'}}>
+          <Stack sx={{justifyContent: 'center', height: '100%'}}>
             <Typography variant="body2">{resolveDisplayName(params.row.displayName) || params.row.handle}</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {params.row.handle}
             </Typography>
           </Stack>

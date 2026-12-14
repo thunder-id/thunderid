@@ -3,8 +3,11 @@
 
 import {render, screen} from '@testing-library/react';
 import {describe, it, expect, vi} from 'vitest';
+// Imported once, while the file loads: vi.mock calls are hoisted above it, and loading it inside a test counted
+// against that test's timeout.
+import withI18n from '../withI18n';
 
-// Mock i18next top-level await before importing withI18n
+// Mock i18next top-level await, which withI18n runs as it loads
 vi.mock('i18next', () => ({
   default: {
     use: vi.fn().mockReturnThis(),
@@ -26,8 +29,7 @@ vi.mock('../../i18n/I18nProvider', () => ({
 }));
 
 describe('withI18n (console)', () => {
-  it('renders without crashing', async () => {
-    const {default: withI18n} = await import('../withI18n');
+  it('renders without crashing', () => {
     function MockChild() {
       return <div data-testid="mock-child">Child</div>;
     }
@@ -37,8 +39,7 @@ describe('withI18n (console)', () => {
     expect(container).toBeInTheDocument();
   });
 
-  it('renders the wrapped component', async () => {
-    const {default: withI18n} = await import('../withI18n');
+  it('renders the wrapped component', () => {
     function MockChild() {
       return <div data-testid="mock-child">Child</div>;
     }
@@ -48,8 +49,7 @@ describe('withI18n (console)', () => {
     expect(screen.getByTestId('mock-child')).toBeInTheDocument();
   });
 
-  it('wraps with I18nProvider', async () => {
-    const {default: withI18n} = await import('../withI18n');
+  it('wraps with I18nProvider', () => {
     function MockChild() {
       return <div data-testid="mock-child">Child</div>;
     }
@@ -59,8 +59,7 @@ describe('withI18n (console)', () => {
     expect(screen.getByTestId('i18n-provider')).toBeInTheDocument();
   });
 
-  it('places the wrapped component inside I18nProvider', async () => {
-    const {default: withI18n} = await import('../withI18n');
+  it('places the wrapped component inside I18nProvider', () => {
     function MockChild() {
       return <div data-testid="mock-child">Child</div>;
     }
@@ -72,8 +71,7 @@ describe('withI18n (console)', () => {
     expect(provider).toContainElement(child);
   });
 
-  it('wraps different components correctly', async () => {
-    const {default: withI18n} = await import('../withI18n');
+  it('wraps different components correctly', () => {
     function AnotherChild() {
       return <div data-testid="another-child">Another</div>;
     }

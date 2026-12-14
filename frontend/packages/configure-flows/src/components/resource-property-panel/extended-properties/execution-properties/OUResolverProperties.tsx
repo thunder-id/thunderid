@@ -48,8 +48,8 @@ function OUResolverProperties({resource, onChange}: CommonResourcePropertiesProp
   );
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.ouResolver.description')}
       </Typography>
 

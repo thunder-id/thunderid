@@ -127,10 +127,10 @@ export default function IdMultiSelect({
         getOptionLabel={(option: IdMultiSelectOption) => option.name}
         isOptionEqualToValue={(option: IdMultiSelectOption, current: IdMultiSelectOption) => option.id === current.id}
         onChange={(_event: SyntheticEvent, next: IdMultiSelectOption[]) => onChange(next.map((option) => option.id))}
-        renderTags={(tags: IdMultiSelectOption[], getTagProps) =>
+        renderValue={(tags: IdMultiSelectOption[], getItemProps) =>
           tags.map((tag, index) => {
             const unavailable = optionsLoaded && !options.some((option) => option.id === tag.id);
-            const {key, ...tagProps} = getTagProps({index});
+            const {key, ...tagProps} = getItemProps({index});
 
             return (
               <Chip

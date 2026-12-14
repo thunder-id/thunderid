@@ -63,7 +63,7 @@ export default function GatewayAdministration({tag, consoleUrl = undefined}: Gat
       }}
     >
       <Stack spacing={1.75} sx={{p: 3}} data-testid="gateway-console">
-        <Stack direction="row" spacing={1.75} alignItems="center">
+        <Stack direction="row" spacing={1.75} sx={{alignItems: 'center'}}>
           <Box
             sx={{
               width: 48,
@@ -81,17 +81,17 @@ export default function GatewayAdministration({tag, consoleUrl = undefined}: Gat
             <Server size={24} />
           </Box>
           <Box sx={{minWidth: 0}}>
-            <Typography variant="subtitle1" component="h2" fontWeight={600}>
+            <Typography variant="subtitle1" component="h2" sx={{fontWeight: 600}}>
               {t('gateway.consoleTitle', '{{tag}} Console', {tag})}
             </Typography>
             {consoleUrl && (
-              <Typography sx={{fontFamily: 'monospace', fontSize: 12}} color="text.secondary" noWrap>
+              <Typography noWrap sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: 12}}>
                 {hostOf(consoleUrl)}
               </Typography>
             )}
           </Box>
         </Stack>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t(
             'gateway.consoleLead',
             'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
@@ -133,11 +133,11 @@ export default function GatewayAdministration({tag, consoleUrl = undefined}: Gat
         }}
         data-testid="gateway-administrators"
       >
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
-          <Typography variant="subtitle1" component="h2" fontWeight={600}>
+        <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Typography variant="subtitle1" component="h2" sx={{fontWeight: 600}}>
             {t('gateway.administrators', 'Administrators')}{' '}
             {administrators.data && (
-              <Typography component="span" color="text.secondary" fontWeight={400}>
+              <Typography component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
                 {administrators.data.totalResults}
               </Typography>
             )}
@@ -146,12 +146,12 @@ export default function GatewayAdministration({tag, consoleUrl = undefined}: Gat
             {t('gateway.viewAllAdministrators', 'View all')}
           </Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('gateway.administratorsLead', 'They can sign in to the {{tag}} Console', {tag})}
         </Typography>
         {administrators.isLoading && <CircularProgress size={20} />}
         {administrators.isError && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('gateway.administratorsFailed', 'The administrators could not be read.')}
           </Typography>
         )}
@@ -164,20 +164,19 @@ export default function GatewayAdministration({tag, consoleUrl = undefined}: Gat
                 component="li"
                 key={user.id}
                 direction="row"
-                alignItems="center"
                 spacing={1.5}
-                sx={{py: 1.25, borderTop: index > 0 ? 1 : 0, borderColor: 'divider'}}
                 data-testid={`gateway-administrator-${user.id}`}
+                sx={{alignItems: 'center', py: 1.25, borderTop: index > 0 ? 1 : 0, borderColor: 'divider'}}
               >
                 <Avatar sx={{width: 32, height: 32, fontSize: 12, fontWeight: 600}} aria-hidden>
                   {getInitials(name)}
                 </Avatar>
                 <Box sx={{flex: 1, minWidth: 0}}>
-                  <Typography variant="body2" fontWeight={500} noWrap>
+                  <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
                     {name}
                   </Typography>
                   {email && (
-                    <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                    <Typography variant="caption" component="div" noWrap sx={{color: 'text.secondary'}}>
                       {email}
                     </Typography>
                   )}

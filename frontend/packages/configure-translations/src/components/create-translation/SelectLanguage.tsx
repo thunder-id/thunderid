@@ -80,7 +80,7 @@ export default function SelectLanguage({
         <Typography variant="h1" gutterBottom>
           {t('language.create.language.title')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t('language.create.language.subtitle', {country: selectedCountry.name})}
         </Typography>
       </Box>
@@ -125,9 +125,9 @@ export default function SelectLanguage({
         />
       </FormControl>
 
-      <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
         <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('language.create.language.helperText')}
         </Typography>
       </Stack>

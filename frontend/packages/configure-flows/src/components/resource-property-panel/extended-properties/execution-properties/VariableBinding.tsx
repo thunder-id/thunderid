@@ -209,7 +209,13 @@ function VariableBinding({
   );
 
   const menu = (
-    <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
+    <Menu
+      anchorEl={anchor}
+      open={anchor !== null}
+      onClose={() => setAnchor(null)}
+      // MUI skips an aria-disabled item in arrow-key navigation unless disabled items stay focusable.
+      slotProps={{list: {disabledItemsFocusable: true}}}
+    >
       {offered.map((variable: FlowVariableDefinition) => (
         <MenuItem
           key={variable.identifier}

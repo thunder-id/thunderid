@@ -173,7 +173,7 @@ export default function OrganizationUnitPickerScreen({
           <Typography variant="h4" gutterBottom>
             {title}
           </Typography>
-          <Typography variant="body1" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body1" sx={{color: 'text.secondary', mb: 4}}>
             {subtitle}
           </Typography>
         </MotionBox>

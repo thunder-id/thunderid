@@ -40,7 +40,12 @@ vi.mock('@thunderid/logger', async (importOriginal) => {
 });
 
 const nativeApplication = (assertion?: Application['assertion']): Application =>
-  ({id: 'app-1', name: 'App Native App', allowedUserTypes: ['default'], assertion}) as Application;
+  ({
+    id: 'app-1',
+    name: 'App Native App',
+    allowedUserTypes: ['default'],
+    assertion,
+  }) as Application;
 
 /**
  * The validity effect runs again whenever one of its dependencies changes identity, which happens in

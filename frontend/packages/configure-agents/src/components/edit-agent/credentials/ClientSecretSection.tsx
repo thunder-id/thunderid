@@ -46,7 +46,7 @@ export default function ClientSecretSection({
         <FormLabel htmlFor="agent-credentials-secret">
           {t('agents:edit.credentials.sections.secret.clientSecretLabel', 'Client secret')}
         </FormLabel>
-        <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
           {t(
             'agents:edit.credentials.sections.secret.hint',
             'A confidential credential used with the Client ID to authenticate this agent. Keep it secret.',
@@ -57,9 +57,9 @@ export default function ClientSecretSection({
             fullWidth
             id="agent-credentials-secret"
             value="••••••••••••••••"
-            InputProps={{readOnly: true}}
             disabled
             sx={{flex: '0 0 80%', '& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+            slotProps={{input: {readOnly: true}}}
           />
           <Button
             variant="contained"

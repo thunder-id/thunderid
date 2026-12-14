@@ -31,9 +31,9 @@ export default function ShapeBuilderContent({draft, onUpdate}: ShapeBuilderConte
   const borderStyle: string = (draftRecord.border?.style as string | undefined) ?? 'solid';
 
   return (
-    <Stack gap={1}>
+    <Stack sx={{gap: 1}}>
       <ConfigCard title={t('themes.forms.shape_builder.border_radius.title', 'Border radius')}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" mb={0.5}>
+        <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', mb: 0.5}}>
           <Typography variant="body2" sx={{fontWeight: 600, fontSize: '0.875rem', color: 'text.secondary'}}>
             {t('themes.forms.shape_builder.fields.radius.label', 'Radius')}
           </Typography>

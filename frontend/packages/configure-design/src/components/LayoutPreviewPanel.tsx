@@ -176,7 +176,7 @@ function RulerLayout({children}: {children: JSX.Element}): JSX.Element {
 function ScreenPreview({screenName, slots, background = 'grey.50', maxWidth = 360}: ScreenPreviewProps): JSX.Element {
   return (
     <Box sx={{textAlign: 'center'}}>
-      <Typography variant="caption" color="text.secondary" sx={{mb: 1, display: 'block'}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', mb: 1, display: 'block'}}>
         {screenName}
       </Typography>
       <Box
@@ -334,7 +334,7 @@ function PreviewChrome({label}: {label: string}): JSX.Element {
           justifyContent: 'center',
         }}
       >
-        <Typography variant="caption" color="text.disabled" sx={{fontSize: 10}}>
+        <Typography variant="caption" sx={{color: 'text.disabled', fontSize: 10}}>
           {label}
         </Typography>
       </Box>
@@ -366,13 +366,13 @@ function SlotLegend(): JSX.Element {
         bgcolor: 'background.paper',
       }}
     >
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{color: 'text.secondary'}}>
         {t('layouts.preview.labels.slots', 'Slots:')}
       </Typography>
       {slotLegend.map(({label, color}) => (
-        <Stack key={label} direction="row" alignItems="center" spacing={0.5}>
+        <Stack key={label} direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
           <Box sx={{width: 10, height: 10, bgcolor: color, borderRadius: 0.5}} />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{color: 'text.secondary'}}>
             {label}
           </Typography>
         </Stack>
@@ -392,7 +392,7 @@ function LayoutPreviewContent({
   if (!layoutId) {
     return (
       <Box sx={{height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('layouts.preview.select_layout.message', 'Select a layout to preview')}
         </Typography>
       </Box>
@@ -410,7 +410,7 @@ function LayoutPreviewContent({
   if (!layout) {
     return (
       <Box sx={{height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('layouts.preview.errors.load.message', 'Failed to load layout')}
         </Typography>
       </Box>
@@ -463,7 +463,7 @@ function LayoutPreviewContent({
           }}
         >
           {baseName && (
-            <Typography variant="caption" color="text.secondary" sx={{fontSize: '0.7rem'}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', fontSize: '0.7rem'}}>
               extends <strong>{baseName}</strong>
             </Typography>
           )}
@@ -493,11 +493,11 @@ function LayoutPreviewContent({
       <PreviewChrome label={`${layout.displayName} — Layout Preview`} />
       <Box sx={{flex: 1, overflowY: 'auto', p: 4, bgcolor: 'grey.50'}}>
         {baseScreens.length > 0 && (
-          <Box mb={4}>
+          <Box sx={{mb: 4}}>
             <Typography variant="overline" sx={{color: 'text.secondary', fontSize: '0.65rem', mb: 2, display: 'block'}}>
               {t('layouts.preview.labels.base_layout', 'Base layout')}
             </Typography>
-            <Stack direction="row" flexWrap="wrap" gap={3} justifyContent="center">
+            <Stack direction="row" sx={{flexWrap: 'wrap', gap: 3, justifyContent: 'center'}}>
               {baseScreens.map(([name, def]) => (
                 <ScreenPreview
                   key={name}
@@ -517,7 +517,7 @@ function LayoutPreviewContent({
             <Typography variant="overline" sx={{color: 'text.secondary', fontSize: '0.65rem', mb: 2, display: 'block'}}>
               {t('layouts.preview.labels.screen_variants', 'Screen variants')}
             </Typography>
-            <Stack direction="row" flexWrap="wrap" gap={2} justifyContent="center">
+            <Stack direction="row" sx={{flexWrap: 'wrap', gap: 2, justifyContent: 'center'}}>
               {derivedScreens.map(([name, def]) => {
                 const mergedSlots = parseScreenSlots(
                   {

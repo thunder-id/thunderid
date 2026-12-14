@@ -260,7 +260,7 @@ export default function ProjectCreatePage(): ReactNode {
               <FormLabel component="legend">
                 {t('projects:create.managedTypes.label', 'What does this project manage?')}
               </FormLabel>
-              <Typography variant="body2" color="text.secondary" sx={{mb: 1}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', mb: 1}}>
                 {t(
                   'projects:create.managedTypes.hint',
                   'The project shows only these. Everything else stays with the organization, and you can add more later.',

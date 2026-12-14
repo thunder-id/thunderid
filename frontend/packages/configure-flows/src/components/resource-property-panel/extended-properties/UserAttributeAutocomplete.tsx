@@ -12,7 +12,7 @@ import {
   type SxProps,
   type Theme,
 } from '@wso2/oxygen-ui';
-import type {HTMLAttributes, ReactElement, ReactNode, SyntheticEvent} from 'react';
+import type {HTMLAttributes, Key, ReactElement, ReactNode, SyntheticEvent} from 'react';
 
 /**
  * Props interface of {@link UserAttributeAutocomplete}
@@ -118,14 +118,14 @@ function UserAttributeAutocomplete({
       loading={loading}
       getOptionLabel={getAttributeName}
       renderOption={(
-        props: HTMLAttributes<HTMLLIElement> & {key?: string},
+        props: HTMLAttributes<HTMLLIElement> & {key?: Key},
         option: string | AggregatedUserTypeAttribute,
       ) => (
         <li {...props} key={getAttributeName(option)}>
           <Stack>
             <Typography variant="body2">{getAttributeName(option)}</Typography>
             {typeof option !== 'string' && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {option.userTypes.join(', ')}
               </Typography>
             )}

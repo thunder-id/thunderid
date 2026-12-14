@@ -75,7 +75,7 @@ export default function ImportExportPage(): JSX.Element {
 
       <Box sx={{flex: 1, display: 'flex', flexDirection: 'column'}}>
         <Box sx={{p: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
             <IconButton
               aria-label={t('common:actions.close', 'Close')}
               onClick={handleClose}
@@ -110,7 +110,7 @@ export default function ImportExportPage(): JSX.Element {
                 <Typography variant="h1" gutterBottom>
                   {t('landing.title', 'Import / Export')}
                 </Typography>
-                <Typography variant="body1" color="text.secondary">
+                <Typography variant="body1" sx={{color: 'text.secondary'}}>
                   {t('landing.subtitle', 'Choose whether to import a configuration file or export your current one.')}{' '}
                   <ExternalLink docKey="importExport" confirmBeforeNavigate={false} />
                 </Typography>
@@ -144,13 +144,13 @@ export default function ImportExportPage(): JSX.Element {
                       }}
                     >
                       <CardContent sx={{py: 2, px: 2}}>
-                        <Stack direction="column" spacing={1.5} alignItems="flex-start">
+                        <Stack direction="column" spacing={1.5} sx={{alignItems: 'flex-start'}}>
                           <Box sx={{color: 'text.secondary'}}>{option.icon}</Box>
                           <Stack direction="column" spacing={0.5}>
                             <Typography variant="subtitle1" sx={{fontWeight: 500}}>
                               {t(option.labelKey, option.labelDefault)}
                             </Typography>
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{color: 'text.secondary'}}>
                               {t(option.descriptionKey, option.descriptionDefault, {productName})}
                             </Typography>
                           </Stack>

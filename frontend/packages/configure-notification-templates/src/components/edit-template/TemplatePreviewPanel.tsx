@@ -92,7 +92,7 @@ export default function TemplatePreviewPanel({
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             disabled={languagesLoading}
-            SelectProps={{displayEmpty: true}}
+            slotProps={{select: {displayEmpty: true}}}
           >
             <MenuItem value="">{t('editor.preview.languageDefault', 'English (US)')}</MenuItem>
             {languages.map((code) => (
@@ -115,7 +115,7 @@ export default function TemplatePreviewPanel({
               value={themeId}
               onChange={(e) => setThemeId(e.target.value)}
               disabled={themesLoading}
-              SelectProps={{displayEmpty: true}}
+              slotProps={{select: {displayEmpty: true}}}
             >
               <MenuItem value="">{t('editor.preview.designThemeNone', 'No Theme')}</MenuItem>
               {themes.map((theme) => (

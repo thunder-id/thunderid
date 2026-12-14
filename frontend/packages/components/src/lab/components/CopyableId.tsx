@@ -66,7 +66,6 @@ export default function CopyableId({value, copyLabel = undefined}: CopyableIdPro
     >
       <Stack
         direction="row"
-        alignItems="center"
         spacing={0.5}
         role="button"
         tabIndex={0}
@@ -74,6 +73,7 @@ export default function CopyableId({value, copyLabel = undefined}: CopyableIdPro
         onClick={handleClick}
         onKeyDown={handleKeyDown}
         sx={{
+          alignItems: 'center',
           cursor: 'pointer',
           width: 'fit-content',
           mt: 0.5,

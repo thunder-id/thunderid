@@ -117,8 +117,7 @@ function ValueEditForm({
             }}
             placeholder={secret ? t('values.secretPlaceholder', 'Enter a new value to replace') : undefined}
             helperText={list ? t('values.listHint', 'One per line.') : undefined}
-            inputProps={{'aria-label': row.name}}
-            slotProps={{input: {sx: {fontFamily: 'monospace', fontSize: 13}}}}
+            slotProps={{input: {sx: {fontFamily: 'monospace', fontSize: 13}}, htmlInput: {'aria-label': row.name}}}
           />
           {setValue.error && (
             <Alert severity="error">

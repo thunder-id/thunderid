@@ -61,7 +61,7 @@ export default function DelimiterField({
           placeholder={t('authorizationRules.delimiter.custom.placeholder')}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          inputProps={{'aria-label': t('authorizationRules.delimiter.custom.label')}}
+          slotProps={{htmlInput: {'aria-label': t('authorizationRules.delimiter.custom.label')}}}
         />
       )}
     </Stack>

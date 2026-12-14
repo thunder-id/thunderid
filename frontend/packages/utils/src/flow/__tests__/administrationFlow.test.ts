@@ -250,7 +250,10 @@ describe('startAdminInitiatedFlow', () => {
 
 describe('readSentVerificationLink', () => {
   const paused = (additionalData: Record<string, string>) =>
-    ({flowStatus: 'INCOMPLETE', data: {additionalData}}) as FlowExecutionResponse;
+    ({
+      flowStatus: 'INCOMPLETE',
+      data: {additionalData},
+    }) as FlowExecutionResponse;
 
   it.each([
     ['email', {channel: 'email', emailSent: 'true', maskedDestination: 'j•••@example.com'}],

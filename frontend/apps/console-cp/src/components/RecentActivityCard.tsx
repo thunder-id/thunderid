@@ -51,7 +51,7 @@ export default function RecentActivityCard(): JSX.Element | null {
                 label: versionLabel(version.version, version.number),
               })}
             </Typography>
-            <Typography color="text.secondary" sx={{fontSize: 12}}>
+            <Typography sx={{color: 'text.secondary', fontSize: 12}}>
               {[formatTimestamp(version.createdAt), version.createdBy?.name].filter(Boolean).join(' · ')}
             </Typography>
           </Box>

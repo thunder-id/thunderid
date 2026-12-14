@@ -55,10 +55,8 @@ function PhoneNumberInputAdapter({resource}: PhoneNumberInputAdapterPropsInterfa
         className={phoneElement?.classes}
         label={labelNode}
         placeholder={resolve(phoneElement?.placeholder, {t}) ?? phoneElement?.placeholder ?? ''}
-        InputLabelProps={{
-          required: phoneElement?.required,
-        }}
         type="number"
+        slotProps={{inputLabel: {required: phoneElement?.required}}}
       />
       {phoneElement?.hint && (
         <FormHelperText>

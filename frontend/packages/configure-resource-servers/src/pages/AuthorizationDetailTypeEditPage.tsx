@@ -403,7 +403,7 @@ function AuthorizationDetailTypeEditor({
           {t('authorizationDetailTypes:edit.back', 'Back to authorization intents')}
         </PageTitle.BackButton>
         <PageTitle.Header component="div" id={HEADER_ID}>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1} data-save-error-target="name">
+          <Stack direction="row" spacing={1} data-save-error-target="name" sx={{alignItems: 'center', mb: 1}}>
             {nameEditorOpen ? (
               <TextField
                 // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -442,7 +442,7 @@ function AuthorizationDetailTypeEditor({
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader component="div">
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {descriptionEditorOpen ? (
               <TextField
                 // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -465,7 +465,7 @@ function AuthorizationDetailTypeEditor({
               />
             ) : (
               <>
-                <Typography component="span" variant="body2" color="text.secondary">
+                <Typography component="span" variant="body2" sx={{color: 'text.secondary'}}>
                   {form.description.trim() || t('authorizationDetailTypes:edit.noDescription', 'No description')}
                 </Typography>
                 {!readOnly && (
@@ -489,8 +489,7 @@ function AuthorizationDetailTypeEditor({
             <Typography
               component="span"
               variant="body2"
-              color="text.secondary"
-              sx={{fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all'}}
+              sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem', wordBreak: 'break-all'}}
             >
               {detailType.type}
             </Typography>
@@ -536,7 +535,7 @@ function AuthorizationDetailTypeEditor({
               key={section}
               label={
                 tabHasProblem(section) ? (
-                  <Stack component="span" direction="row" alignItems="center" spacing={0.75}>
+                  <Stack component="span" direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
                     <span>{tabLabels[section]}</span>
                     <Box
                       component="span"
@@ -587,7 +586,7 @@ function AuthorizationDetailTypeEditor({
         </TabPanel>
 
         <TabPanel value={activeTab} index={1}>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
             {readOnly
               ? t(
                   'authorizationDetailTypes:schema.descriptionReadOnly',
@@ -625,7 +624,7 @@ function AuthorizationDetailTypeEditor({
               <Typography variant="h6" gutterBottom color="error">
                 {t('authorizationDetailTypes:edit.dangerZone.delete.title', 'Delete authorization intent')}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
                 {t(
                   'authorizationDetailTypes:edit.dangerZone.delete.description',
                   'Permanently delete this intent. Clients can no longer request it. This action cannot be undone.',

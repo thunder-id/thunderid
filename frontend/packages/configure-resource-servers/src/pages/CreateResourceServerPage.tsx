@@ -398,7 +398,7 @@ export default function CreateResourceServerPage(): JSX.Element {
         <Box sx={{flex: 1, display: 'flex', flexDirection: 'column'}}>
           {/* Header */}
           <Box sx={{p: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-            <Stack direction="row" alignItems="center" spacing={2}>
+            <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
               <IconButton
                 onClick={handleClose}
                 sx={{bgcolor: 'background.paper', '&:hover': {bgcolor: 'action.hover'}, boxShadow: 1}}
@@ -409,7 +409,7 @@ export default function CreateResourceServerPage(): JSX.Element {
                 {getBreadcrumbSteps().map((step, index, array) => {
                   const isLast = index === array.length - 1;
                   return isLast ? (
-                    <Typography key={step} variant="h5" color="text.primary">
+                    <Typography key={step} variant="h5" sx={{color: 'text.primary'}}>
                       {steps[step].label}
                     </Typography>
                   ) : (

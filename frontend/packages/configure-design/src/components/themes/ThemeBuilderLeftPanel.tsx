@@ -78,7 +78,7 @@ export default function ThemeBuilderLeftPanel({
   const {t} = useTranslation('design');
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       {/* Top-level global settings */}
       {draftTheme && (
         <>
@@ -166,7 +166,7 @@ export default function ThemeBuilderLeftPanel({
         <Typography variant="h6" gutterBottom>
           {t('themes.forms.settings.heading', 'Settings')}
         </Typography>
-        <Stack gap={1}>
+        <Stack sx={{gap: 1}}>
           {SECTION_IDS.map((id) => (
             <SectionCard
               key={id}

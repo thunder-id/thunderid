@@ -114,7 +114,7 @@ export default function ResourceServersList(): JSX.Element {
         renderCell: (params: DataGrid.GridRenderCellParams<ResourceServer>) => (
           <Box sx={{display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
             <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
-              <Typography variant="body2" fontWeight={500}>
+              <Typography variant="body2" sx={{fontWeight: 500}}>
                 {params.row.name}
               </Typography>
               {params.row.id === defaultId && (
@@ -168,11 +168,11 @@ export default function ResourceServersList(): JSX.Element {
         minWidth: 240,
         renderCell: (params: DataGrid.GridRenderCellParams<ResourceServer>) =>
           params.row.identifier ? (
-            <Typography variant="body2" color="text.secondary" sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}>
               {params.row.identifier}
             </Typography>
           ) : (
-            <Typography variant="body2" color="text.disabled">
+            <Typography variant="body2" sx={{color: 'text.disabled'}}>
               -
             </Typography>
           ),
@@ -310,7 +310,7 @@ export default function ResourceServersList(): JSX.Element {
               {t('resourceServers:setDefault.action', 'Make default resource server')}
             </Typography>
             {menuBlockedReason !== undefined && (
-              <Typography variant="caption" color="text.secondary" display="block">
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>
                 {menuBlockedReason}
               </Typography>
             )}

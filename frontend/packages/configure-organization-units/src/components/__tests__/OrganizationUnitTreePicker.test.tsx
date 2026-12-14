@@ -589,8 +589,8 @@ describe('OrganizationUnitTreePicker', () => {
       expect(screen.getByText('Root Organization')).toBeInTheDocument();
     });
 
-    // The Mui-selected class should be applied to the selected item
-    const selectedElements = document.querySelectorAll('.Mui-selected');
+    // The tree view marks the selected item's content with `data-selected`
+    const selectedElements = document.querySelectorAll('.MuiTreeItem-content[data-selected]');
     expect(selectedElements.length).toBeGreaterThan(0);
   });
 

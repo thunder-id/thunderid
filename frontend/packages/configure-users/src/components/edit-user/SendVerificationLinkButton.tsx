@@ -69,7 +69,7 @@ export default function SendVerificationLinkButton({
 
   if (edited) {
     return heldHint ? null : (
-      <Typography variant="caption" color="text.secondary" sx={{whiteSpace: 'nowrap'}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', whiteSpace: 'nowrap'}}>
         {t('users:verification.saveToVerify', 'Save to verify')}
       </Typography>
     );

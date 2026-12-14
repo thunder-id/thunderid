@@ -70,7 +70,7 @@ export default function DeviceBox(): JSX.Element {
                     ? t('deviceGrant.messages.complete', 'Device authorized')
                     : t('deviceGrant.messages.failed', 'Device authorization failed')}
                 </Typography>
-                <Typography color="text.secondary" component="p" variant="body2">
+                <Typography component="p" variant="body2" sx={{color: 'text.secondary'}}>
                   {isSuccess
                     ? t('deviceGrant.messages.completeDescription', 'You can return to your device.')
                     : t('deviceGrant.messages.failedDescription', 'Return to your device and start again.')}

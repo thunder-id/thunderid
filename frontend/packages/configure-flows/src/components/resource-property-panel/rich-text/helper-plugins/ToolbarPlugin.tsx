@@ -245,7 +245,7 @@ function ToolbarPlugin({
 
   return (
     <Paper className={className} variant="outlined" sx={{boxShadow: 'none !important', marginBottom: 2}}>
-      <Stack direction="row" alignItems="center" justifyContent="space-evenly">
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-evenly'}}>
         {history && (
           <>
             <IconButton
@@ -311,7 +311,7 @@ function ToolbarPlugin({
         )}
       </Stack>
       <Divider />
-      <Stack direction="row" alignItems="center" justifyContent="space-evenly" margin={1}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-evenly', margin: 1}}>
         {bold && (
           <IconButton
             disabled={disabled}

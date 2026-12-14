@@ -57,10 +57,10 @@ function UserTable() {
           }}
         >
           <Box>
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{ fontWeight: 600 }}>
               Registered Users
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
               {users.length} user{users.length !== 1 ? "s" : ""} registered
             </Typography>
           </Box>
@@ -99,7 +99,9 @@ function UserTable() {
           </Box>
         ) : users.length === 0 ? (
           <Box sx={{ textAlign: "center", py: 8 }}>
-            <Typography color="text.secondary">No users found</Typography>
+            <Typography sx={{ color: "text.secondary" }}>
+              No users found
+            </Typography>
           </Box>
         ) : (
           <TableContainer>
@@ -119,7 +121,7 @@ function UserTable() {
                     sx={{ "&:hover": { bgcolor: "action.hover" } }}
                   >
                     <TableCell>
-                      <Typography variant="body2" fontWeight={500}>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }}>
                         {user.attributes.username || "-"}
                       </Typography>
                     </TableCell>
@@ -131,8 +133,8 @@ function UserTable() {
                     <TableCell>
                       <Typography
                         variant="body2"
-                        color="text.secondary"
                         sx={{
+                          color: "text.secondary",
                           maxWidth: 250,
                           overflow: "hidden",
                           textOverflow: "ellipsis",

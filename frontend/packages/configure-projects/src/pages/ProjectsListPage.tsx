@@ -82,10 +82,10 @@ function NoProjects({canCreate, onCreate}: {canCreate: boolean; onCreate: () => 
   const {projectsRequired} = useCapabilitiesContext();
 
   return (
-    <Stack alignItems="center" spacing={2} sx={{py: 8, textAlign: 'center'}} data-testid="projects-empty">
+    <Stack spacing={2} data-testid="projects-empty" sx={{alignItems: 'center', py: 8, textAlign: 'center'}}>
       <ProjectsIllustration />
       <Typography variant="h5">{t('projects:empty.title', 'Scope resources to a product or team')}</Typography>
-      <Typography variant="body1" color="text.secondary" sx={{maxWidth: 560}}>
+      <Typography variant="body1" sx={{color: 'text.secondary', maxWidth: 560}}>
         {projectsRequired
           ? t(
               'projects:empty.bodyRequired',
@@ -154,7 +154,7 @@ export default function ProjectsListPage(): ReactNode {
 
     if (filtered.length === 0) {
       return (
-        <Typography variant="body2" color="text.secondary" sx={{py: 6, textAlign: 'center'}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', py: 6, textAlign: 'center'}}>
           {t('projects:listing.noMatches', 'No matching projects')}
         </Typography>
       );

@@ -30,12 +30,11 @@ function PropertySection({title, children}: PropertySectionPropsInterface): Reac
     <Box component="section" sx={{'& + &': {mt: 1}}}>
       <Typography
         variant="overline"
-        color="text.secondary"
-        sx={{display: 'block', letterSpacing: '0.08em', lineHeight: 1.6, mb: 0.5}}
+        sx={{color: 'text.secondary', display: 'block', letterSpacing: '0.08em', lineHeight: 1.6, mb: 0.5}}
       >
         {title}
       </Typography>
-      <Stack gap={2}>{children}</Stack>
+      <Stack sx={{gap: 2}}>{children}</Stack>
     </Box>
   );
 }

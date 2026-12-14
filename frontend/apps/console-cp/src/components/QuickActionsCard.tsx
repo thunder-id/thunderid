@@ -95,8 +95,16 @@ export default function QuickActionsCard({
       data-testid="organization-quick-actions"
     >
       <Typography
-        color="text.secondary"
-        sx={{px: 2, pt: 2, pb: 1, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+        sx={{
+          color: 'text.secondary',
+          px: 2,
+          pt: 2,
+          pb: 1,
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+        }}
       >
         {t('home:organization.quickActions', 'Quick actions')}
       </Typography>
@@ -131,9 +139,7 @@ export default function QuickActionsCard({
             </Avatar>
             <Box sx={{minWidth: 0}}>
               <Typography sx={{fontWeight: 600}}>{action.title}</Typography>
-              <Typography color="text.secondary" sx={{fontSize: 12}}>
-                {action.hint}
-              </Typography>
+              <Typography sx={{color: 'text.secondary', fontSize: 12}}>{action.hint}</Typography>
             </Box>
           </ButtonBase>
         ))}

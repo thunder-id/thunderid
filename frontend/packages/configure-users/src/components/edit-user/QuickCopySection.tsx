@@ -31,38 +31,35 @@ export default function QuickCopySection({user, copiedField, onCopyToClipboard}:
           fullWidth
           id="user-id-input"
           value={user.id}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip
-                  title={
-                    copiedField === 'userId'
-                      ? t('common:actions.copied', 'Copied')
-                      : t('users:manageUser.sections.quickCopy.copyUserId', 'Copy user ID')
-                  }
-                >
-                  <IconButton
-                    aria-label={
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip
+                    title={
                       copiedField === 'userId'
                         ? t('common:actions.copied', 'Copied')
                         : t('users:manageUser.sections.quickCopy.copyUserId', 'Copy user ID')
                     }
-                    onClick={() => {
-                      onCopyToClipboard(user.id, 'userId').catch(() => null);
-                    }}
-                    edge="end"
                   >
-                    {copiedField === 'userId' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+                    <IconButton
+                      aria-label={
+                        copiedField === 'userId'
+                          ? t('common:actions.copied', 'Copied')
+                          : t('users:manageUser.sections.quickCopy.copyUserId', 'Copy user ID')
+                      }
+                      onClick={() => {
+                        onCopyToClipboard(user.id, 'userId').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'userId' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />

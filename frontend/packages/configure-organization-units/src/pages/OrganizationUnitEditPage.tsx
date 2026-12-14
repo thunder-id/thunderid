@@ -340,7 +340,7 @@ export default function OrganizationUnitEditPage({
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -384,7 +384,7 @@ export default function OrganizationUnitEditPage({
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -418,7 +418,7 @@ export default function OrganizationUnitEditPage({
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {(editedOU.description !== undefined ? editedOU.description : organizationUnit.description) ??
                     t('organizationUnits:edit.page.description.empty')}
                 </Typography>

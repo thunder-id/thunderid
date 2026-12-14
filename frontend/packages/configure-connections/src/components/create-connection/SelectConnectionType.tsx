@@ -132,7 +132,7 @@ export default function SelectConnectionType({selectedType, onSelect}: SelectCon
     <Stack direction="column" spacing={3} data-testid="select-connection-type">
       <Stack direction="column" spacing={0.5}>
         <Typography variant="h1">{t('wizard.type.heading', 'What kind of connection do you want to add?')}</Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t(
             'wizard.type.subheading',
             "Custom connections aren't in the vendor catalog. Pick the type of integration you want to wire up.",

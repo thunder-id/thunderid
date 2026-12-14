@@ -16,8 +16,8 @@ export interface SwitchRowProps {
  */
 export default function SwitchRow({label, value, onChange}: SwitchRowProps): JSX.Element {
   return (
-    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{py: 0.5}}>
-      <Typography variant="caption" color="text.secondary" sx={{fontSize: '0.75rem'}}>
+    <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', py: 0.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', fontSize: '0.75rem'}}>
         {label}
       </Typography>
       <Switch checked={value} onChange={(e) => onChange((e.target as HTMLInputElement).checked)} size="small" />

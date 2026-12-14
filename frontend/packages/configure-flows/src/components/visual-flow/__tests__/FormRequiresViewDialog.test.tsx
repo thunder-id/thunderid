@@ -220,7 +220,7 @@ describe('FormRequiresViewDialog', () => {
       );
 
       const alert = screen.getByRole('alert');
-      expect(alert).toHaveClass('MuiAlert-standardInfo');
+      expect(alert).toHaveClass('MuiAlert-standard', 'MuiAlert-colorInfo');
     });
   });
 

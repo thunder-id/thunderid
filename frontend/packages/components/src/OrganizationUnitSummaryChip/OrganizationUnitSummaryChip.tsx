@@ -76,7 +76,10 @@ export default function OrganizationUnitSummaryChip({
         sx={{borderRadius: '8px', bgcolor: 'primary.main', flexShrink: 0}}
       />
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography variant="overline" color="text.secondary" sx={{display: 'block', lineHeight: 1.2, fontWeight: 600}}>
+        <Typography
+          variant="overline"
+          sx={{color: 'text.secondary', display: 'block', lineHeight: 1.2, fontWeight: 600}}
+        >
           {label}
         </Typography>
         <Typography variant="body2" sx={{fontWeight: 600}}>

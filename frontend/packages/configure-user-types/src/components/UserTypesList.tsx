@@ -91,11 +91,11 @@ export default function UserTypesList() {
         flex: 1.5,
         minWidth: 220,
         renderCell: (params: DataGrid.GridRenderCellParams<UserTypeListItem>) => (
-          <Stack justifyContent="center" sx={{height: '100%'}}>
+          <Stack sx={{justifyContent: 'center', height: '100%'}}>
             <Typography variant="body2" sx={{fontWeight: 500, lineHeight: 1.3}}>
               {params.row.displayName}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.2}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2}}>
               {params.row.handle}
             </Typography>
           </Stack>

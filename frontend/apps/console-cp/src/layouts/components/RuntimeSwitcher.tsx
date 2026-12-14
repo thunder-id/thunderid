@@ -125,10 +125,10 @@ export default function RuntimeSwitcher(): ReactNode {
         <Server size={16} />
       </Box>
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography component="div" variant="caption" color="text.secondary" sx={{lineHeight: 1.2}}>
+        <Typography component="div" variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2}}>
           {t('common:header.runtime', 'Runtime')}
         </Typography>
-        <Typography component="div" variant="body2" fontWeight={600} noWrap data-testid="runtime-switcher-name">
+        <Typography component="div" variant="body2" noWrap data-testid="runtime-switcher-name" sx={{fontWeight: 600}}>
           {name}
         </Typography>
       </Box>
@@ -147,15 +147,24 @@ export default function RuntimeSwitcher(): ReactNode {
         onClose={close}
         anchorOrigin={{vertical: 'bottom', horizontal: 'left'}}
         transformOrigin={{vertical: 'top', horizontal: 'left'}}
-        slotProps={{paper: {sx: {mt: 0.5, minWidth: 288, maxWidth: 360, borderRadius: 3}}}}
-        MenuListProps={{disablePadding: true, 'aria-label': t('common:header.switchRuntime', 'Switch runtime')}}
+        slotProps={{
+          paper: {sx: {mt: 0.5, minWidth: 288, maxWidth: 360, borderRadius: 3}},
+          list: {disablePadding: true, 'aria-label': t('common:header.switchRuntime', 'Switch runtime')},
+        }}
       >
         <Typography
           component="li"
           role="presentation"
           variant="caption"
-          color="text.secondary"
-          sx={{display: 'block', px: 2, py: 1.5, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            px: 2,
+            py: 1.5,
+            fontWeight: 600,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
         >
           {t('common:header.switchRuntime', 'Switch runtime')}
         </Typography>
@@ -178,8 +187,7 @@ export default function RuntimeSwitcher(): ReactNode {
                     ? t('common:header.defaultRuntime', 'Default · {{host}}', {host: hostOf(runtime.baseUrl)})
                     : hostOf(runtime.baseUrl)
                 }
-                primaryTypographyProps={{noWrap: true}}
-                secondaryTypographyProps={{noWrap: true}}
+                slotProps={{primary: {noWrap: true}, secondary: {noWrap: true}}}
               />
               {selected && (
                 <Box sx={{display: 'flex', flex: 'none'}} aria-hidden>

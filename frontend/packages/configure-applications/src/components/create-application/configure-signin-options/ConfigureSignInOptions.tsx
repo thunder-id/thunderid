@@ -326,10 +326,10 @@ export default function ConfigureSignInOptions({
         </Stack>
       )}
 
-      <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap">
-        <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap'}}>
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('applications:onboarding.configure.SignInOptions.hint')}
           </Typography>
         </Stack>

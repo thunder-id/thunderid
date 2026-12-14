@@ -141,7 +141,7 @@ export default function ExportPage(): JSX.Element {
             <Box sx={{display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 400}}>
               <Stack spacing={2} sx={{alignItems: 'center'}}>
                 <CircularProgress />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('export.page.loading')}
                 </Typography>
               </Stack>

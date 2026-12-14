@@ -107,10 +107,7 @@ function isMissingOnboardingFlow(error: unknown): boolean {
       description?: {defaultValue?: string; key?: string};
       message?: {defaultValue?: string; key?: string};
     };
-    response?: {
-      data?: ApiError;
-      status?: number;
-    };
+    response?: {data?: ApiError; status?: number};
     status?: number;
   };
   const {response} = flowError;
@@ -448,7 +445,7 @@ function InviteUserStepContent({
             )}
           />
           {hint && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {hint}
             </Typography>
           )}
@@ -530,12 +527,12 @@ function InviteUserStepContent({
                   ))}
                 </Select>
                 {formErrors[ref] && (
-                  <Typography variant="caption" color="error.main" sx={{mt: 0.5}}>
+                  <Typography variant="caption" sx={{color: 'error.main', mt: 0.5}}>
                     {formErrors[ref]?.message as string}
                   </Typography>
                 )}
                 {hint && (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {hint}
                   </Typography>
                 )}
@@ -676,7 +673,13 @@ function InviteUserStepContent({
 
             if (variant === 'HEADING_1') {
               return (
-                <Typography key={component.id ?? index} variant="h1" gutterBottom textAlign={align} color={textColor}>
+                <Typography
+                  key={component.id ?? index}
+                  variant="h1"
+                  gutterBottom
+                  color={textColor}
+                  sx={{textAlign: align}}
+                >
                   {resolve(label) ?? label}
                 </Typography>
               );
@@ -688,7 +691,7 @@ function InviteUserStepContent({
                 key={component.id ?? index}
                 variant={variant === 'HEADING_2' ? 'h2' : 'body1'}
                 color={textColor}
-                textAlign={align}
+                sx={{textAlign: align}}
               >
                 {resolve(label) ?? label}
               </Typography>
@@ -785,9 +788,7 @@ function InviteUserStepContent({
                           key={subComponent.id ?? compIndex}
                           direction={direction}
                           spacing={2}
-                          justifyContent={justify}
-                          flexWrap="wrap"
-                          sx={{mt: 2}}
+                          sx={{justifyContent: justify, flexWrap: 'wrap', mt: 2}}
                         >
                           {stackActions.map((action, actionIndex) => {
                             const actionKey = action.id ?? String(actionIndex);
@@ -816,7 +817,7 @@ function InviteUserStepContent({
                                   }}
                                 >
                                   <CardContent sx={{p: 0, '&:last-child': {pb: 0}}}>
-                                    <Stack direction="column" spacing={1.5} alignItems="flex-start">
+                                    <Stack direction="column" spacing={1.5} sx={{alignItems: 'flex-start'}}>
                                       {metadata.icon && <Box sx={{color: 'text.secondary'}}>{metadata.icon}</Box>}
                                       <Stack direction="column" spacing={0.5}>
                                         <Typography variant="subtitle1" sx={{fontWeight: 500}}>
@@ -827,7 +828,7 @@ function InviteUserStepContent({
                                           )}
                                         </Typography>
                                         {metadata.descriptionKey && (
-                                          <Typography variant="body2" color="text.secondary">
+                                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                                             {t(metadata.descriptionKey, metadata.descriptionDefault)}
                                           </Typography>
                                         )}
@@ -848,9 +849,7 @@ function InviteUserStepContent({
                         key={subComponent.id ?? compIndex}
                         direction={direction}
                         spacing={2}
-                        justifyContent={justify}
-                        flexWrap="wrap"
-                        sx={{mt: 2}}
+                        sx={{justifyContent: justify, flexWrap: 'wrap', mt: 2}}
                       >
                         {stackActions.map((action, actionIndex) => {
                           const actionKey = action.id ?? String(actionIndex);
@@ -891,8 +890,7 @@ function InviteUserStepContent({
                       key={subComponent.id ?? compIndex}
                       direction="row"
                       spacing={2}
-                      justifyContent="flex-end"
-                      sx={{mt: 4}}
+                      sx={{justifyContent: 'flex-end', mt: 4}}
                     >
                       <Button
                         type="button"
@@ -918,7 +916,7 @@ function InviteUserStepContent({
         })}
       </Stack>
       {!hasInteractiveComponents && (
-        <Stack direction="row" spacing={2} justifyContent="flex-start" sx={{mt: 4}}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: 'flex-start', mt: 4}}>
           <Button variant="outlined" onClick={handleClose}>
             {t('common:actions.close', 'Close')}
           </Button>

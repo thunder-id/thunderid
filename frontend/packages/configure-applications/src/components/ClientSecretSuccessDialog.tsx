@@ -136,7 +136,7 @@ export default function ClientSecretSuccessDialog({
             <Typography variant="h5" component="h2">
               {title ?? t('applications:regenerateSecret.success.title')}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {subtitle ?? t('applications:regenerateSecret.success.subtitle')}
             </Typography>
           </Stack>
@@ -152,7 +152,7 @@ export default function ClientSecretSuccessDialog({
             }}
           >
             <Box>
-              <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
                 {secretLabel ?? t('applications:regenerateSecret.success.secretLabel')}
               </Typography>
               <TextField

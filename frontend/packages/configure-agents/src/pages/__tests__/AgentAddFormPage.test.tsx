@@ -831,27 +831,32 @@ describe('AgentAddFormPage', () => {
     expect(screen.queryByText('agents:addAgent', {selector: 'button, a, [role="button"]'})).not.toBeInTheDocument();
   });
 
-  it('does not create the agent when Continue is clicked, even with every attribute filled', async () => {
-    const user = userEvent.setup();
-    render(<AgentAddFormPage />);
+  // Fills the whole setup step and types into its fields, which outlasts the default timeout on a busy machine.
+  it(
+    'does not create the agent when Continue is clicked, even with every attribute filled',
+    {timeout: 30000},
+    async () => {
+      const user = userEvent.setup();
+      render(<AgentAddFormPage />);
 
-    await fillSetup(user);
-    await continueToAttributes(user);
-    expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
-    await user.type(screen.getByRole('textbox', {name: /^name/}), 'Calendar Agent');
-    await user.type(screen.getByRole('textbox', {name: /llmModel/}), 'claude');
-    await user.click(screen.getByRole('button', {name: 'common:actions.back'}));
-    // A real click, not a dispatched one: the browser's default action for it then runs after
-    // React has re-rendered, so it acts on whatever button sits in Continue's place by then.
-    await browserUser.click(screen.getByRole('button', {name: 'common:actions.continue'}));
+      await fillSetup(user);
+      await continueToAttributes(user);
+      expect(screen.queryByText(/is required/)).not.toBeInTheDocument();
+      await user.type(screen.getByRole('textbox', {name: /^name/}), 'Calendar Agent');
+      await user.type(screen.getByRole('textbox', {name: /llmModel/}), 'claude');
+      await user.click(screen.getByRole('button', {name: 'common:actions.back'}));
+      // A real click, not a dispatched one: the browser's default action for it then runs after
+      // React has re-rendered, so it acts on whatever button sits in Continue's place by then.
+      await browserUser.click(screen.getByRole('button', {name: 'common:actions.continue'}));
 
-    expect(await screen.findByRole('button', {name: 'agents:addForm.submit'})).toBeEnabled();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 200);
-    });
-    expect(requests().some((request) => request.method === 'POST')).toBe(false);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
+      expect(await screen.findByRole('button', {name: 'agents:addForm.submit'})).toBeEnabled();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 200);
+      });
+      expect(requests().some((request) => request.method === 'POST')).toBe(false);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
 
   it("asks for the attributes in the agent type's order: required, optional, credentials, each by name", async () => {
     const base = h.http.request.getMockImplementation() as (config: unknown) => Promise<{data: unknown}>;

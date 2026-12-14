@@ -181,7 +181,7 @@ export default function SelectFlowTemplate({
         {icons.map((icon, idx) => (
           <Box key={icon} sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
             {idx > 0 && (
-              <Typography variant="caption" color="text.disabled" sx={{fontSize: '0.6rem', mx: 0.25}}>
+              <Typography variant="caption" sx={{color: 'text.disabled', fontSize: '0.6rem', mx: 0.25}}>
                 +
               </Typography>
             )}
@@ -215,7 +215,7 @@ export default function SelectFlowTemplate({
         >
           <CardActionArea onClick={() => onTemplateChange(blankTemplate)}>
             <CardContent sx={{py: 2, px: 2.5}}>
-              <Stack direction="row" spacing={2} alignItems="center">
+              <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
                 <Box
                   sx={{
                     display: 'flex',
@@ -235,7 +235,7 @@ export default function SelectFlowTemplate({
                   <Typography variant="subtitle2" sx={{fontWeight: 600}}>
                     {t('flows:create.template.blank.title', 'Start from scratch')}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {t(
                       'flows:create.template.blank.description',
                       'Build your flow from the ground up with an empty canvas',
@@ -249,7 +249,7 @@ export default function SelectFlowTemplate({
       )}
 
       {/* Search + category filters */}
-      <Stack direction="row" spacing={2} alignItems="center" sx={{flexWrap: 'wrap', gap: 1}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'center', flexWrap: 'wrap', gap: 1}}>
         <TextField
           size="small"
           placeholder={t('flows:create.template.search', 'Search templates...')}
@@ -289,7 +289,7 @@ export default function SelectFlowTemplate({
 
       {/* Template grid */}
       {filteredTemplates.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('flows:create.template.noResults', 'No templates match your search.')}
         </Typography>
       ) : (
@@ -341,7 +341,7 @@ export default function SelectFlowTemplate({
                         {template.display.label}
                       </Typography>
                       {template.display.description && (
-                        <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+                        <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
                           {template.display.description}
                         </Typography>
                       )}

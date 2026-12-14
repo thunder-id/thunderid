@@ -96,7 +96,7 @@ export default function ConfigureProperties({
         <Typography variant="h1" gutterBottom>
           {t('userTypes:createWizard.properties.title')}
         </Typography>
-        <Typography variant="subtitle1" color="text.secondary">
+        <Typography variant="subtitle1" sx={{color: 'text.secondary'}}>
           {t('userTypes:createWizard.properties.subtitle')}
         </Typography>
       </Stack>
@@ -112,7 +112,7 @@ export default function ConfigureProperties({
             <Paper variant="outlined" sx={{px: 3, py: 3, borderRadius: 2}}>
               <FormControl fullWidth>
                 <FormLabel>{t('userTypes:displayAttribute', 'Display attribute')}</FormLabel>
-                <Typography variant="body2" color="text.secondary" sx={{mb: 1}}>
+                <Typography variant="body2" sx={{color: 'text.secondary', mb: 1}}>
                   {t(
                     'userTypes:displayAttributeHint',
                     'The property used to display user names in listings and references',
@@ -127,7 +127,7 @@ export default function ConfigureProperties({
                     const value = typeof selected === 'string' ? selected : '';
                     if (!value) {
                       return (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{color: 'text.secondary'}}>
                           {t('userTypes:selectDisplayAttribute', 'Select a display attribute')}
                         </Typography>
                       );
@@ -138,7 +138,7 @@ export default function ConfigureProperties({
                   }}
                 >
                   <MenuItem value="">
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t('common:none', 'None')}
                     </Typography>
                   </MenuItem>

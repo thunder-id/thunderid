@@ -333,12 +333,12 @@ export default function ConfigureExport({
                   <Stack key={appKey} spacing={0.5}>
                     <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                       <LayoutGrid size={14} />
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {app.name ?? t('importExport:configureExport.fallback.unnamedApplication')}
                       </Typography>
                     </Stack>
                     {app.description && (
-                      <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                      <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                         {app.description}
                       </Typography>
                     )}
@@ -352,7 +352,7 @@ export default function ConfigureExport({
                       </Box>
                     )}
                     {app.url && (
-                      <Typography variant="caption" color="primary.main" sx={{pl: 2.5}}>
+                      <Typography variant="caption" sx={{color: 'primary.main', pl: 2.5}}>
                         {app.url}
                       </Typography>
                     )}
@@ -402,7 +402,7 @@ export default function ConfigureExport({
                 <Stack key={connection.handle ?? connection.name ?? `connection-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Layers size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {connection.name ?? t('importExport:configureExport.fallback.unnamedProvider')}
                     </Typography>
                     {connection.type && (
@@ -454,7 +454,7 @@ export default function ConfigureExport({
                 <Stack key={flow.handle ?? flow.name ?? `flow-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Workflow size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {flow.name ?? flow.handle ?? t('importExport:configureExport.fallback.unnamedFlow')}
                     </Typography>
                     {flow.flowType && (
@@ -462,7 +462,7 @@ export default function ConfigureExport({
                     )}
                   </Stack>
                   {flow.handle && flow.name !== flow.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {flow.handle}
                     </Typography>
                   )}
@@ -511,17 +511,17 @@ export default function ConfigureExport({
                 <Stack key={theme.handle ?? theme.name ?? `theme-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Palette size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {theme.name ?? theme.handle ?? t('importExport:configureExport.fallback.unnamedTheme')}
                     </Typography>
                   </Stack>
                   {theme.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {theme.description}
                     </Typography>
                   )}
                   {theme.handle && theme.name !== theme.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {theme.handle}
                     </Typography>
                   )}
@@ -572,7 +572,7 @@ export default function ConfigureExport({
                 <Stack key={user.attributes?.username ?? user.attributes?.email ?? `user-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <UsersRound size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {user.attributes?.name ??
                         user.attributes?.username ??
                         user.attributes?.email ??
@@ -581,12 +581,12 @@ export default function ConfigureExport({
                     {user.type && <Chip label={user.type} size="small" sx={{height: 18, fontSize: '0.65rem'}} />}
                   </Stack>
                   {user.attributes?.username && user.attributes.name !== user.attributes.username && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       @{user.attributes.username}
                     </Typography>
                   )}
                   {user.attributes?.email && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {user.attributes.email}
                     </Typography>
                   )}
@@ -635,19 +635,19 @@ export default function ConfigureExport({
                 <Stack key={project.handle ?? project.displayName ?? `project-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <BoxIcon size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {project.displayName ??
                         project.handle ??
                         t('importExport:configureExport.fallback.unnamedProject')}
                     </Typography>
                   </Stack>
                   {project.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {project.description}
                     </Typography>
                   )}
                   {project.handle && project.displayName !== project.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {project.handle}
                     </Typography>
                   )}
@@ -697,17 +697,17 @@ export default function ConfigureExport({
                 <Stack key={org.handle ?? org.name ?? `org-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Building size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {org.name ?? org.handle ?? t('importExport:configureExport.fallback.unnamedOrganization')}
                     </Typography>
                   </Stack>
                   {org.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {org.description}
                     </Typography>
                   )}
                   {org.handle && org.name !== org.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {org.handle}
                     </Typography>
                   )}
@@ -738,11 +738,7 @@ export default function ConfigureExport({
   // Add user types if present
   if (userTypesCount > 0) {
     const schemas =
-      (configData?.['user_type'] as {
-        displayName?: string;
-        handle?: string;
-        allow_self_registration?: boolean;
-      }[]) ?? [];
+      (configData?.['user_type'] as {displayName?: string; handle?: string; allow_self_registration?: boolean}[]) ?? [];
     const displayedSchemas = expandedSchemas ? schemas : schemas.slice(0, 5);
     const remainingCount = schemas.length - 5;
 
@@ -761,7 +757,7 @@ export default function ConfigureExport({
                 <Stack key={schema.handle ?? `schema-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <UserRoundCog size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {schema.displayName ?? schema.handle ?? t('importExport:configureExport.fallback.unnamedSchema')}
                     </Typography>
                     {schema.allow_self_registration && (
@@ -819,7 +815,7 @@ export default function ConfigureExport({
                 <Stack key={agentType.handle ?? `agent-type-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <BotCogIcon size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {agentType.displayName ??
                         agentType.handle ??
                         t('importExport:configureExport.fallback.unnamedAgentType', 'Unnamed agent type')}
@@ -870,7 +866,7 @@ export default function ConfigureExport({
                 <Stack key={translation.locale ?? `translation-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Languages size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {translation.locale ?? t('importExport:configureExport.fallback.unnamedTranslation')}
                     </Typography>
                     {translation.namespace && (
@@ -927,12 +923,12 @@ export default function ConfigureExport({
                 <Stack key={layout.handle ?? layout.name ?? `layout-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <LayoutIcon size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {layout.name ?? layout.handle ?? t('importExport:configureExport.fallback.unnamedLayout')}
                     </Typography>
                   </Stack>
                   {layout.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {layout.description}
                     </Typography>
                   )}
@@ -982,17 +978,17 @@ export default function ConfigureExport({
                 <Stack key={rs.handle ?? rs.name ?? `rs-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Server size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {rs.name ?? rs.handle ?? t('importExport:configureExport.fallback.unnamedResourceServer')}
                     </Typography>
                   </Stack>
                   {rs.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {rs.description}
                     </Typography>
                   )}
                   {rs.handle && rs.name !== rs.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {rs.handle}
                     </Typography>
                   )}
@@ -1049,7 +1045,7 @@ export default function ConfigureExport({
                 <Stack key={detailType.id ?? detailType.type ?? `authorization-detail-type-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <ListChecks size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {detailType.name ??
                         detailType.type ??
                         t(
@@ -1059,12 +1055,12 @@ export default function ConfigureExport({
                     </Typography>
                   </Stack>
                   {detailType.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {detailType.description}
                     </Typography>
                   )}
                   {detailType.type && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {detailType.type}
                     </Typography>
                   )}
@@ -1113,17 +1109,17 @@ export default function ConfigureExport({
                 <Stack key={role.handle ?? role.name ?? `role-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <ShieldCheck size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {role.name ?? role.handle ?? t('importExport:configureExport.fallback.unnamedRole')}
                     </Typography>
                   </Stack>
                   {role.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {role.description}
                     </Typography>
                   )}
                   {role.handle && role.name !== role.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {role.handle}
                     </Typography>
                   )}
@@ -1172,12 +1168,12 @@ export default function ConfigureExport({
                 <Stack key={group.id ?? group.name ?? `group-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Group size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {group.name ?? t('importExport:configureExport.fallback.unnamedGroup')}
                     </Typography>
                   </Stack>
                   {group.description && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                       {group.description}
                     </Typography>
                   )}
@@ -1236,12 +1232,12 @@ export default function ConfigureExport({
                   <Stack key={agentKey} spacing={0.5}>
                     <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                       <Bot size={14} />
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {getAgentLabel(agent) ?? t('importExport:configureExport.fallback.unnamedAgent')}
                       </Typography>
                     </Stack>
                     {agent.description && (
-                      <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+                      <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
                         {agent.description}
                       </Typography>
                     )}
@@ -1300,7 +1296,7 @@ export default function ConfigureExport({
                 <Stack key={serverConfig.name ?? `server-config-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Settings size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {serverConfig.name ?? t('importExport:configureExport.fallback.unnamedServerConfig')}
                     </Typography>
                   </Stack>
@@ -1357,7 +1353,7 @@ export default function ConfigureExport({
                 >
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <IdCard size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {credentialConfiguration.name ??
                         credentialConfiguration.handle ??
                         t('importExport:configureExport.fallback.unnamedCredentialConfiguration')}
@@ -1368,7 +1364,7 @@ export default function ConfigureExport({
                   </Stack>
                   {credentialConfiguration.handle &&
                     credentialConfiguration.name !== credentialConfiguration.handle && (
-                      <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                      <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                         {credentialConfiguration.handle}
                       </Typography>
                     )}
@@ -1423,7 +1419,7 @@ export default function ConfigureExport({
                 >
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <ShieldCheck size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {presentationDefinition.name ??
                         presentationDefinition.handle ??
                         t('importExport:configureExport.fallback.unnamedPresentationDefinition')}
@@ -1433,7 +1429,7 @@ export default function ConfigureExport({
                     )}
                   </Stack>
                   {presentationDefinition.handle && presentationDefinition.name !== presentationDefinition.handle && (
-                    <Typography variant="caption" color="text.secondary" sx={{pl: 2.5, fontFamily: 'monospace'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5, fontFamily: 'monospace'}}>
                       {presentationDefinition.handle}
                     </Typography>
                   )}
@@ -1488,7 +1484,7 @@ export default function ConfigureExport({
                 >
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Mail size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {template.displayName ??
                         template.handle ??
                         t('importExport:configureExport.fallback.unnamedNotificationTemplate', 'Unnamed template')}
@@ -1531,7 +1527,7 @@ export default function ConfigureExport({
         <Typography variant="h3" component="h1">
           {projectId ? t('export.projectTitle', 'Project export summary') : t('export.title')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t('export.subtitle')}
         </Typography>
       </Stack>
@@ -1550,14 +1546,14 @@ export default function ConfigureExport({
             {/* Project Details */}
             <Paper variant="outlined" sx={{p: 3, borderRadius: 2}}>
               <Stack spacing={2}>
-                <Typography variant="h6" fontWeight={600}>
+                <Typography variant="h6" sx={{fontWeight: 600}}>
                   {t('importExport:configureExport.labels.projectDetails')}
                 </Typography>
                 <Box>
-                  <Typography variant="caption" color="text.secondary" sx={{mb: 0.5, display: 'block'}}>
+                  <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.5, display: 'block'}}>
                     {t('importExport:configureExport.labels.totalResources')}
                   </Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{fontWeight: 600}}>
                     {items.reduce((sum, item) => sum + (typeof item.value === 'number' ? item.value : 0), 0)}
                   </Typography>
                 </Box>
@@ -1627,11 +1623,11 @@ export default function ConfigureExport({
                     >
                       <Terminal size={18} />
                     </Box>
-                    <Typography variant="h6" fontWeight={600}>
+                    <Typography variant="h6" sx={{fontWeight: 600}}>
                       {t('importExport:configureExport.runProduct.title', {productName})}
                     </Typography>
                   </Stack>
-                  <Typography variant="body2" color="text.secondary" mb={2}>
+                  <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
                     {t('importExport:configureExport.runProduct.subtitle', {productName})}
                   </Typography>
 
@@ -1678,16 +1674,16 @@ export default function ConfigureExport({
               </Stack>
 
               <Stack spacing={1.5}>
-                <Typography variant="subtitle2" fontWeight={600}>
+                <Typography variant="subtitle2" sx={{fontWeight: 600}}>
                   {t('importExport:configureExport.runProduct.nextStepsTitle')}
                 </Typography>
                 <Stack spacing={1} sx={{pl: 2}}>
                   {nextSteps.map((step) => (
                     <Stack key={step} direction="row" spacing={1.5}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{color: 'text.secondary'}}>
                         •
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{color: 'text.secondary'}}>
                         {step}
                       </Typography>
                     </Stack>

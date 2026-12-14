@@ -264,7 +264,7 @@ export default function RoleEditPage(): JSX.Element {
           {t('edit.page.back', 'Back to roles')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -315,7 +315,7 @@ export default function RoleEditPage(): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader component="div">
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -346,7 +346,7 @@ export default function RoleEditPage(): JSX.Element {
               />
             ) : (
               <>
-                <Typography component="span" variant="body2" color="text.secondary">
+                <Typography component="span" variant="body2" sx={{color: 'text.secondary'}}>
                   {effectiveDescription || t('edit.page.description.empty', 'No description')}
                 </Typography>
                 {!isReadOnly && (

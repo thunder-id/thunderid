@@ -148,7 +148,7 @@ function BuilderPanelHeader({
       {/* Title section */}
       {title &&
         (isEditing ? (
-          <Stack direction="row" alignItems="center" spacing={0.5}>
+          <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
             <TextField
               inputRef={inputRef}
               value={editedTitle}
@@ -178,7 +178,7 @@ function BuilderPanelHeader({
           </Stack>
         ) : (
           <Stack direction="column" spacing={0}>
-            <Stack direction="row" alignItems="center" spacing={0.5}>
+            <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
               <Typography variant="h6" sx={{fontWeight: 600}}>
                 {title}
               </Typography>
@@ -191,7 +191,7 @@ function BuilderPanelHeader({
               )}
             </Stack>
             {handle && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {handle}
               </Typography>
             )}
@@ -200,7 +200,7 @@ function BuilderPanelHeader({
 
       {/* Back button + collapse toggle row */}
       {(onBack !== undefined || onPanelToggle !== undefined) && (
-        <Box display="flex" alignItems="center" justifyContent="space-between" sx={{mb: 1}}>
+        <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1}}>
           {onBack !== undefined && (
             <Button
               onClick={onBack}

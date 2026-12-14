@@ -169,7 +169,7 @@ export default function FieldInspector({
 
   const label = (text: string, tooltip: string): ReactNode => (
     <Tooltip title={tooltip} placement="top" arrow describeChild>
-      <Stack direction="row" alignItems="center" spacing={0.5} component="span">
+      <Stack direction="row" spacing={0.5} component="span" sx={{alignItems: 'center'}}>
         <span>{text}</span>
         <Info size={14} color="inherit" />
       </Stack>
@@ -207,7 +207,7 @@ export default function FieldInspector({
         slotProps={{typography: {variant: 'body2', sx: {fontWeight: 500}}}}
         sx={{mr: 0}}
       />
-      <Typography id={id} variant="caption" color="text.secondary" component="div" sx={{pl: 3.75, mt: -0.75}}>
+      <Typography id={id} variant="caption" component="div" sx={{color: 'text.secondary', pl: 3.75, mt: -0.75}}>
         {hint}
       </Typography>
     </Box>
@@ -433,7 +433,7 @@ export default function FieldInspector({
   };
 
   const title = (
-    <Stack direction="row" spacing={1} alignItems="center" component="span">
+    <Stack direction="row" spacing={1} component="span" sx={{alignItems: 'center'}}>
       <Box component="span" sx={{display: 'flex', color: 'text.secondary'}}>
         <KindIcon kind={field.kind} />
       </Box>
@@ -846,10 +846,6 @@ export default function FieldInspector({
                 <TextField
                   {...params}
                   id={`${field.key}-allowed-values`}
-                  inputProps={{
-                    ...params.inputProps,
-                    'aria-label': t('authorizationDetailTypes:fields.allowedValues', 'Allowed values'),
-                  }}
                   error={Boolean(allowedError) || hasIssue(...ALLOWED_VALUE_ISSUES)}
                   placeholder={
                     field.allowedValues?.length
@@ -865,6 +861,14 @@ export default function FieldInspector({
                         )
                       : t('authorizationDetailTypes:fields.allowedValuesFieldHint', 'Leave empty to allow any value.'))
                   }
+                  slotProps={{
+                    ...params.slotProps,
+
+                    htmlInput: {
+                      ...params.slotProps.htmlInput,
+                      'aria-label': t('authorizationDetailTypes:fields.allowedValues', 'Allowed values'),
+                    },
+                  }}
                 />
               )}
             />
@@ -970,7 +974,7 @@ export default function FieldInspector({
             )}
 
             {!fixed && modifications.length === 1 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {t(
                   'authorizationDetailTypes:composer.inspector.noChanges',
                   'Only numbers, dates, and lists can change after the request, so this value stays as requested.',

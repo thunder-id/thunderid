@@ -96,11 +96,11 @@ export default function RevertPanel({
   // Hidden resources are rolled back with the rest, but not shown.
   const shown = changes.filter((change: Change) => !isHiddenResource(change.resourceType, change.id));
   const header = (
-    <Stack direction="row" alignItems="center" spacing={1.5}>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
       <Box sx={{display: 'flex', color: 'error.main'}}>
         <Undo2 size={18} />
       </Box>
-      <Typography variant="subtitle1" fontWeight={600}>
+      <Typography variant="subtitle1" sx={{fontWeight: 600}}>
         {undo
           ? t('revertPanel.titleUndo', 'Undo the last deploy to {{target}}', {target: targetName ?? gateway.name})
           : previousLabel
@@ -158,13 +158,13 @@ export default function RevertPanel({
             {!preview && !error && (
               <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5}}>
                 <CircularProgress size={18} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('revertPanel.checking', 'Working out what rolling back would change...')}
                 </Typography>
               </Box>
             )}
             {preview && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {shown.length === 0
                   ? t('revertPanel.noChanges', 'Rolling back changes nothing the runtime runs.')
                   : t(

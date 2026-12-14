@@ -208,7 +208,7 @@ export default function SubjectMappingSection({values, onChange}: SubjectMapping
                       sx={{border: '1px solid', borderColor: 'warning.main', borderRadius: 2, p: 2}}
                       data-testid={`subject-mapping-unresolved-${group.key}`}
                     >
-                      <Stack direction="row" spacing={2} alignItems="center">
+                      <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
                         <Box sx={{flex: 1}}>
                           <Typography variant="subtitle2">
                             {t('subjectMapping.mappings.unresolved.entityType', 'Entity type: {{entityType}}', {
@@ -216,7 +216,7 @@ export default function SubjectMappingSection({values, onChange}: SubjectMapping
                             })}
                           </Typography>
                           {attributes.length > 0 && (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" sx={{color: 'text.secondary'}}>
                               {t('subjectMapping.mappings.unresolved.attributes', 'Attributes: {{attributes}}', {
                                 attributes: attributes.join(', '),
                               })}
@@ -239,7 +239,7 @@ export default function SubjectMappingSection({values, onChange}: SubjectMapping
                 })}
               </Stack>
             )}
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {t(
                 'subjectMapping.mappings.hint',
                 'Select extra user or agent attributes to include in the PDP request. The PDP attribute is optional and is only needed when the PDP expects a different name.',

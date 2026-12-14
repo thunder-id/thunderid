@@ -162,10 +162,10 @@ export default function OwnerVerificationPanel({
 
   return (
     <Box data-testid="agent-owner-verification" sx={{mt: 2, p: 2, border: 1, borderColor: 'divider', borderRadius: 1}}>
-      <Stack direction="row" spacing={2} alignItems="flex-start" justifyContent="space-between">
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', justifyContent: 'space-between'}}>
         <Box>
           <Typography variant="subtitle2">{t('agents:owner.verification.title', 'Ownership verification')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mt: 0.5}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.5}}>
             {description}
           </Typography>
         </Box>

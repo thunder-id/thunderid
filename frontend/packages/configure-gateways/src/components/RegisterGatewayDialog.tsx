@@ -139,7 +139,7 @@ export default function RegisterGatewayDialog({open, onClose, onRegistered}: Reg
           </Stack>
         ) : (
           <Stack spacing={3} sx={{pt: 1}}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t(
                 'gateways:register.description',
                 'Record where a runtime answers. The runtime is not contacted until a configuration is applied to it.',

@@ -58,12 +58,10 @@ function DeployJoint({testId}: {testId: string}): JSX.Element {
   const {t} = useTranslation('deploy');
   return (
     <Stack
-      alignItems="center"
-      justifyContent="center"
-      sx={{flex: '0 0 auto', pt: 5, px: 0.5, color: 'primary.main'}}
       data-testid={testId}
+      sx={{alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', pt: 5, px: 0.5, color: 'primary.main'}}
     >
-      <Typography variant="caption" fontWeight={600} color="inherit">
+      <Typography variant="caption" sx={{fontWeight: 600, color: 'inherit'}}>
         {t('pipeline.deployJoint', 'Deploy')}
       </Typography>
       <Box sx={{display: 'flex', alignItems: 'center', height: 16}} aria-hidden>
@@ -78,12 +76,10 @@ function PromoteJoint({testId}: {testId: string}): JSX.Element {
   const {t} = useTranslation('deploy');
   return (
     <Stack
-      alignItems="center"
-      justifyContent="center"
-      sx={{flex: '0 0 auto', px: 0.5, color: 'text.secondary'}}
       data-testid={testId}
+      sx={{alignItems: 'center', justifyContent: 'center', flex: '0 0 auto', px: 0.5, color: 'text.secondary'}}
     >
-      <Typography variant="caption" fontWeight={600} color="inherit">
+      <Typography variant="caption" sx={{fontWeight: 600, color: 'inherit'}}>
         {t('gateways.promote', 'Promote')}
       </Typography>
       <Box sx={{display: 'flex', alignItems: 'center', height: 16}} aria-hidden>
@@ -335,7 +331,7 @@ export default function GatewaysOverview({
           <Typography variant="h1" sx={{fontSize: {xs: '2rem', md: '2.5rem'}, fontWeight: 400, lineHeight: 1.15}}>
             {headline ?? t('pipeline.headline', 'Identity and access, deployed like code')}
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {lead ??
               (single
                 ? t(
