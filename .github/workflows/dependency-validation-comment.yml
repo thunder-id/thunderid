@@ -1,0 +1,152 @@
+name: Dependency Validation Comment
+
+# Posts the Dependency Validation result as a PR comment. It runs after the read-only
+# "Dependency Validation" workflow via workflow_run, so it has the write token that a fork
+# pull_request run cannot get. It only reads the result artifact that workflow uploaded; it
+# never checks out or runs the pull request's code, and the artifact fields are escaped before
+# they are shown. The PR to comment on is resolved from the trusted workflow_run head commit,
+# not from the artifact, so a crafted PR cannot redirect the comment to another PR.
+on:
+  workflow_run:
+    workflows: ["Dependency Validation"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  comment:
+    name: Comment validation results
+    runs-on: ubuntu-latest
+    # Only for pull_request runs that uploaded a result (the validation workflow skips the
+    # upload when no go.mod changed, so the download simply finds nothing and we stop).
+    if: github.event.workflow_run.event == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: write
+      actions: read
+    steps:
+      - name: Download validation result
+        id: download
+        uses: actions/download-artifact@v4
+        with:
+          name: dependency-validation-result
+          path: result
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+        continue-on-error: true
+
+      - name: Post the result as a PR comment
+        if: steps.download.outcome == 'success'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+
+            // Resolve which PR to comment on from the TRUSTED workflow_run head commit, never
+            // from the artifact alone. A crafted fork PR controls the artifact, so trusting its
+            // pr-number would let it redirect this write-access comment to another PR. The
+            // artifact number is only used to disambiguate between PRs that genuinely contain
+            // this run's head commit.
+            const runHeadSha = context.payload.workflow_run.head_sha;
+
+            let artifactPr = NaN;
+            try { artifactPr = parseInt(fs.readFileSync('result/pr-number.txt', 'utf8').trim(), 10); } catch (e) {}
+
+            let prNumber = null;
+            const associated = await github.paginate(
+              github.rest.repos.listPullRequestsAssociatedWithCommit,
+              { owner: context.repo.owner, repo: context.repo.repo, commit_sha: runHeadSha }
+            );
+            const openAssociated = associated.filter((p) => p.state === 'open');
+            if (openAssociated.length === 1) {
+              prNumber = openAssociated[0].number;
+            } else if (openAssociated.length > 1) {
+              const hinted = openAssociated.find((p) => p.number === artifactPr);
+              prNumber = (hinted || openAssociated[0]).number;
+            } else if (Number.isInteger(artifactPr)) {
+              // Fallback: accept the artifact's number only if that PR's head is exactly this
+              // run's head commit — a forged number cannot satisfy this.
+              try {
+                const { data: pr } = await github.rest.pulls.get({
+                  owner: context.repo.owner, repo: context.repo.repo, pull_number: artifactPr,
+                });
+                if (pr.head.sha === runHeadSha) prNumber = pr.number;
+              } catch (e) {}
+            }
+
+            if (!Number.isInteger(prNumber)) {
+              core.setFailed(`Could not resolve a PR for workflow_run head ${runHeadSha}.`);
+              return;
+            }
+            const outcome = fs.existsSync('result/outcome.txt')
+              ? fs.readFileSync('result/outcome.txt', 'utf8').trim()
+              : '';
+
+            // Module names and versions come from the PR's go.mod. Show them as inline code,
+            // and escape the rest, so they can't add links, mentions or formatting to the comment.
+            const code = (value) => '`' + String(value ?? '').replace(/[`\r\n]/g, '') + '`';
+            const text = (value) => String(value ?? '').replace(/[\r\n]+/g, ' ').replace(/[\\`*_{}\[\]()<>#+!|~@:]/g, '\\$&');
+
+            let comment = '## Dependency Validation Results\n\n';
+            let hasUnapproved = false;
+
+            if (fs.existsSync('result/all_deps_status.txt')) {
+              const allDepsStatus = fs.readFileSync('result/all_deps_status.txt', 'utf8').trim();
+              if (allDepsStatus) {
+                for (const line of allDepsStatus.split('\n')) {
+                  if (!line.trim()) continue;
+                  const parts = line.split('|');
+                  const status = parts[0];
+                  const module = parts[1];
+                  const version = parts[2];
+                  const reason = parts.slice(3).join('|');
+
+                  if (status === 'UNAPPROVED') {
+                    hasUnapproved = true;
+                    comment += `**Dependency name:** ${code(module)}\n`;
+                    comment += `**Version:** ${code(version)}\n`;
+                    comment += `**Approved:** ❌ No - ${text(reason)}\n\n`;
+                  } else if (status === 'APPROVED') {
+                    let allowedRange = '';
+                    if (reason && reason.includes('constraint:')) {
+                      const match = reason.match(/constraint:\s*([^\)]+)/);
+                      if (match) {
+                        allowedRange = match[1].trim();
+                      }
+                    }
+                    comment += `**Dependency name:** ${code(module)}\n`;
+                    comment += `**Version:** ${code(version)}\n`;
+                    if (allowedRange) {
+                      comment += `**Allowed range:** ${text(allowedRange)}\n`;
+                    }
+                    comment += `**Approved:** ✅ Yes\n\n`;
+                  }
+                }
+              }
+            }
+
+            if (hasUnapproved) {
+              comment += '---\n\n';
+              comment += '### Next Steps\n\n';
+              comment += '1. **Review** the validation failures listed above\n';
+              comment += '2. **Check** if dependencies are in the [approved dependency list](https://github.com/wso2/engineering-governance/blob/main/dependency-registry/go.yaml)\n';
+              comment += '3. **Options to resolve:**\n';
+              comment += '   - Remove the unapproved dependencies from this PR\n';
+              comment += '   - OR submit a PR to add these dependencies to the approved list in engineering-governance\n';
+              comment += '4. Once resolved, push changes to re-run validation\n\n';
+              comment += '> **This PR is blocked until all dependencies are approved.**\n\n';
+              comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
+            } else if (outcome === 'failure') {
+              // The validation job failed without listing unapproved dependencies, for example a
+              // missing commit or a go mod error. The PR check is already red; say so here too.
+              comment += '❌ Dependency validation failed. See the workflow run logs for details.\n';
+            } else {
+              comment += '⚠️ Please verify the scope of the dependencies usage is necessary\n';
+            }
+
+            await github.rest.issues.createComment({
+              issue_number: prNumber,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: comment,
+            });
