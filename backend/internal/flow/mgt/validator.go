@@ -181,6 +181,10 @@ func (v *flowValidator) validateFlow(ctx context.Context, flowDef *FlowDefinitio
 		return err
 	}
 
+	if err := validateCaptchaInterceptors(flowDef.Interceptors, flowDef.Nodes, nodeIndex); err != nil {
+		return err
+	}
+
 	if err := v.validateExtensionSteps(ctx, flowDef.Nodes); err != nil {
 		return err
 	}
@@ -2373,6 +2377,104 @@ func (v *flowValidator) validateInterceptorApplyTo(
 		}
 	}
 	return nil
+}
+
+// validateCaptchaInterceptors checks the flow's captcha interceptor declaration: there is at most one, so every
+// step of the flow gives the client the same challenge; it runs before the steps it protects, which are named
+// nodes that are neither prompts nor nodes the flow runs before its first prompt; and its properties pass
+// ParseCaptchaProperties. A client gets a token only from a prompt it was shown, so a check on a prompt, which
+// runs once before the user has seen it, or on a node before the first prompt, would fail every time.
+func validateCaptchaInterceptors(interceptors []providers.InterceptorDefinition,
+	nodes []providers.NodeDefinition, nodeIndex map[string]*providers.NodeDefinition,
+) *tidcommon.ServiceError {
+	var beforeFirstPrompt map[string]bool
+	declared := false
+	for _, ic := range interceptors {
+		if ic.Name != interceptor.CaptchaInterceptor {
+			continue
+		}
+		if declared {
+			return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+				Key:          "error.flowmgtservice.captcha_interceptor_declared_twice",
+				DefaultValue: "A flow can declare the captcha interceptor only once",
+			})
+		}
+		declared = true
+		if ic.Mode != providers.InterceptorModePreNode || ic.Scope != providers.InterceptorScopeSelected {
+			return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+				Key:          "error.flowmgtservice.captcha_interceptor_invalid_mode",
+				DefaultValue: "Captcha interceptor must use mode PRE_NODE and scope SELECTED",
+			})
+		}
+		if beforeFirstPrompt == nil {
+			beforeFirstPrompt = nodesBeforeFirstPrompt(nodes, nodeIndex)
+		}
+		for _, nodeID := range ic.ApplyTo {
+			if node := nodeIndex[nodeID]; node != nil && node.Type == string(common.NodeTypePrompt) {
+				return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+					Key:          "error.flowmgtservice.captcha_interceptor_prompt_target",
+					DefaultValue: "Captcha interceptor must not apply to the prompt node '{{param(nodeID)}}'",
+					Params:       map[string]string{"nodeID": nodeID},
+				})
+			}
+			if beforeFirstPrompt[nodeID] {
+				return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+					Key: "error.flowmgtservice.captcha_interceptor_before_first_prompt",
+					DefaultValue: "Captcha interceptor must not apply to the node '{{param(nodeID)}}', " +
+						"which runs before the flow first shows a prompt",
+					Params: map[string]string{"nodeID": nodeID},
+				})
+			}
+		}
+		if _, invalid := interceptor.ParseCaptchaProperties(ic.Properties); invalid != "" {
+			return invalidCaptchaProperty(invalid)
+		}
+	}
+	return nil
+}
+
+// nodesBeforeFirstPrompt returns the IDs of the nodes a flow's first request can run before it pauses at a prompt:
+// its start nodes and the nodes reachable from them without passing a prompt. A call node is included, and the
+// nodes after it are not, since the flow it calls can show a prompt first.
+func nodesBeforeFirstPrompt(nodes []providers.NodeDefinition,
+	nodeIndex map[string]*providers.NodeDefinition) map[string]bool {
+	adjacency := buildAdjacencyList(nodes)
+	reached := map[string]bool{}
+	queue := make([]string, 0)
+	for i := range nodes {
+		if nodes[i].Type == string(common.NodeTypeStart) {
+			queue = append(queue, nodes[i].ID)
+		}
+	}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		node := nodeIndex[id]
+		if reached[id] || node == nil || node.Type == string(common.NodeTypePrompt) {
+			continue
+		}
+		reached[id] = true
+		if node.Type != string(common.NodeTypeCall) {
+			queue = append(queue, adjacency[id]...)
+		}
+	}
+	return reached
+}
+
+// invalidCaptchaProperty returns the error for the captcha interceptor property ParseCaptchaProperties refuses.
+func invalidCaptchaProperty(property string) *tidcommon.ServiceError {
+	switch property {
+	case interceptor.PropertyKeyConnectionID:
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.captcha_interceptor_connection_required",
+			DefaultValue: "Captcha interceptor needs a connectionId",
+		})
+	default:
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key:          "error.flowmgtservice.captcha_interceptor_invalid_trigger",
+			DefaultValue: "Captcha interceptor supports only the trigger 'always'",
+		})
+	}
 }
 
 // ---------------------------------------------------------------------------

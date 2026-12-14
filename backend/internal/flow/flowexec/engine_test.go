@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -3341,6 +3342,7 @@ func (s *EngineTestSuite) TestExecuteNodePackage_IncompleteExitClearsNodeScopeBe
 	unit.SetInterceptor(interceptorMock)
 
 	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("GetNode", mock.Anything).Return(nil, false).Maybe()
 	mockGraph.On("HasSegments").Return(false).Maybe()
 	mockGraph.On("GetID").Return("flow-incomplete").Maybe()
 	mockGraph.On("GetInterceptors", providers.InterceptorModePreNode).
@@ -3402,6 +3404,7 @@ func (s *EngineTestSuite) TestExecuteNodePackage_IncompleteExitClearsNodeScopeBe
 func (s *EngineTestSuite) TestExecuteNodePackage_BoundSubjectIsReadOnlyForNodes() {
 	t := s.T()
 	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("GetNode", mock.Anything).Return(nil, false).Maybe()
 	mockGraph.On("HasSegments").Return(false).Maybe()
 	mockGraph.On("GetID").Return("self-flow").Maybe()
 	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{}).Maybe()
@@ -3666,6 +3669,7 @@ func (s *EngineTestSuite) TestFlowEngineExecute_DropsSubmittedInputsNothingUsedU
 		s.Run(tt.name, func() {
 			t := s.T()
 			mockGraph := coremock.NewGraphInterfaceMock(t)
+			mockGraph.On("GetNode", mock.Anything).Return(nil, false).Maybe()
 			mockGraph.On("HasSegments").Return(false).Maybe()
 			mockGraph.On("GetID").Return("auth-flow").Maybe()
 			mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{}).Maybe()
@@ -3748,6 +3752,34 @@ func (s *EngineTestSuite) TestRunInterceptors_RecordsConsumedInputs() {
 	s.True(continueExec)
 	s.Nil(err)
 	s.Equal(map[string]struct{}{"captcha_token": {}}, ctx.consumedInputs)
+}
+
+func (s *EngineTestSuite) TestRunInterceptors_KeepsRequestDataForTheRestOfTheRequest() {
+	t := s.T()
+	var seen []map[string]string
+	mockRunner := NewInterceptorRunnerInterfaceMock(t)
+	mockRunner.On("runInterceptors", providers.InterceptorModePreNode,
+		mock.AnythingOfType("*flowexec.InterceptorRunnerContext")).
+		Run(func(args mock.Arguments) {
+			requestData := args.Get(1).(*InterceptorRunnerContext).RequestData
+			seen = append(seen, maps.Clone(requestData))
+			requestData["verified"] = "true"
+		}).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil).Twice()
+	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("HasSegments").Return(false).Maybe()
+	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{
+		newTestInterceptorUnitMock(t, "captcha", providers.InterceptorModePreNode, providers.InterceptorScopeAll, nil),
+	})
+	fe := &flowEngine{interceptorRunner: mockRunner, logger: log.GetLogger()}
+	ctx := &EngineContext{ExecutionID: "exec-request-data", Graph: mockGraph}
+
+	for range 2 {
+		_, err := fe.runInterceptors(providers.InterceptorModePreNode, ctx, nil, &FlowStep{})
+		s.Require().Nil(err)
+	}
+
+	s.Equal([]map[string]string{{}, {"verified": "true"}}, seen)
 }
 
 func (s *EngineTestSuite) TestRunInterceptors_NilGraph() {
@@ -6459,4 +6491,366 @@ func (s *EngineTestSuite) TestProcessNodeResponse_RefusedSignInCalleeLeavesNoUse
 	s.False(seen.IsAuthenticated())
 	s.Empty(seen.ProviderNames())
 	s.Empty(c.ctx.Assertion)
+}
+
+// promptDataInterceptor is an interceptor that gives prompt data, built from the generated interceptor and
+// prompt data provider mocks.
+type promptDataInterceptor struct {
+	*coremock.InterceptorInterfaceMock
+	*coremock.PromptDataInterceptorInterfaceMock
+}
+
+// promptDataGraph builds start -> prompt -> check -> protected -> end, with prompt's action leading to check and
+// protected's onIncomplete leading back to prompt, and the given PRE_NODE interceptor units attached.
+func (s *EngineTestSuite) promptDataGraph(units ...core.InterceptorUnitInterface) core.GraphInterface {
+	factory, _ := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+	graph := factory.CreateGraph("flow-1", providers.FlowTypeAuthentication, 1)
+	for _, n := range []struct{ id, nodeType string }{
+		{"start", string(common.NodeTypeStart)}, {"prompt", string(common.NodeTypePrompt)},
+		{"check", string(common.NodeTypeTaskExecution)}, {"protected", string(common.NodeTypeTaskExecution)},
+		{"end", string(common.NodeTypeEnd)},
+	} {
+		node, err := factory.CreateNode(n.id, n.nodeType, nil, false, false)
+		s.Require().NoError(err)
+		s.Require().NoError(graph.AddNode(node))
+	}
+	for _, edge := range [][2]string{
+		{"start", "prompt"}, {"prompt", "check"}, {"check", "protected"}, {"protected", "end"},
+		{"protected", "prompt"},
+	} {
+		s.Require().NoError(graph.AddEdge(edge[0], edge[1]))
+	}
+	graph.SetInterceptors(map[providers.InterceptorMode][]core.InterceptorUnitInterface{
+		providers.InterceptorModePreNode: units,
+	})
+	return graph
+}
+
+// promptDataUnit returns a PRE_NODE interceptor unit on nodeID whose interceptor must be asked once for its
+// prompt data, and gives the given data.
+func (s *EngineTestSuite) promptDataUnit(nodeID string, data map[string]string,
+	err error) core.InterceptorUnitInterface {
+	unit, provider := s.newPromptDataUnit(nodeID)
+	provider.EXPECT().GetPromptData(mock.Anything, providers.FlowTypeAuthentication, unit.GetProperties()).
+		Return(data, err).Once()
+	return unit
+}
+
+// unaskedPromptDataUnit returns a PRE_NODE interceptor unit on nodeID whose interceptor must not be asked for
+// its prompt data.
+func (s *EngineTestSuite) unaskedPromptDataUnit(nodeID string) core.InterceptorUnitInterface {
+	unit, _ := s.newPromptDataUnit(nodeID)
+	return unit
+}
+
+// newPromptDataUnit returns a PRE_NODE interceptor unit on nodeID and the mock that gives its prompt data.
+func (s *EngineTestSuite) newPromptDataUnit(nodeID string) (
+	core.InterceptorUnitInterface, *coremock.PromptDataInterceptorInterfaceMock) {
+	factory, _ := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+	properties := map[string]interface{}{"connectionId": "captcha-1"}
+	unit := factory.CreateInterceptorUnit("CaptchaInterceptor", providers.InterceptorModePreNode,
+		providers.InterceptorScopeSelected, []string{nodeID}, properties)
+	provider := coremock.NewPromptDataInterceptorInterfaceMock(s.T())
+	unit.SetInterceptor(promptDataInterceptor{coremock.NewInterceptorInterfaceMock(s.T()), provider})
+	return unit, provider
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_AddsTheDataOfAnInterceptorASubmitReaches() {
+	contextData := map[string]string{"idpName": "Google"}
+	ctx := &EngineContext{Context: context.Background(), AdditionalData: contextData,
+		Graph: s.promptDataGraph(s.promptDataUnit("protected", map[string]string{"captcha": `{"siteKey":"site"}`},
+			nil))}
+	step := &FlowStep{Data: FlowData{AdditionalData: contextData,
+		Actions: []common.Action{{Ref: "submit", NextNode: "check"}}}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Equal(map[string]string{"idpName": "Google", "captcha": `{"siteKey":"site"}`}, step.Data.AdditionalData)
+	s.NotContains(ctx.AdditionalData, "captcha", "The data must not stay on later steps")
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_AddsTheDataOfThePausedNode() {
+	graph := s.promptDataGraph(s.promptDataUnit("protected", map[string]string{"captcha": "challenge"}, nil))
+	protected, _ := graph.GetNode("protected")
+	ctx := &EngineContext{Context: context.Background(), Graph: graph, CurrentNode: protected}
+	step := &FlowStep{Data: FlowData{}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Equal(map[string]string{"captcha": "challenge"}, step.Data.AdditionalData)
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_DoesNotFollowAPausedPrompt() {
+	graph := s.promptDataGraph(s.unaskedPromptDataUnit("check"))
+	prompt, _ := graph.GetNode("prompt")
+	ctx := &EngineContext{Context: context.Background(), Graph: graph, CurrentNode: prompt}
+	step := &FlowStep{Data: FlowData{}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Nil(step.Data.AdditionalData, "Only the prompt's actions lead past it")
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_FollowsTheCallerWhenTheCalleeEnds() {
+	factory, _ := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+	caller := factory.CreateGraph("caller", providers.FlowTypeRegistration, 1)
+	for _, n := range []struct{ id, nodeType string }{
+		{"call", string(common.NodeTypeCall)}, {"after", string(common.NodeTypeTaskExecution)},
+		{"done", string(common.NodeTypeEnd)},
+	} {
+		node, err := factory.CreateNode(n.id, n.nodeType, nil, false, false)
+		s.Require().NoError(err)
+		s.Require().NoError(caller.AddNode(node))
+	}
+	callNode, _ := caller.GetNode("call")
+	callNode.(core.CallNodeInterface).SetOnSuccess("after")
+	s.Require().NoError(caller.AddEdge("after", "done"))
+	callerUnit, callerProvider := s.newPromptDataUnit("after")
+	callerProvider.EXPECT().GetPromptData(mock.Anything, providers.FlowTypeRegistration,
+		callerUnit.GetProperties()).Return(map[string]string{"captcha": "caller"}, nil).Once()
+	caller.SetInterceptors(map[providers.InterceptorMode][]core.InterceptorUnitInterface{
+		providers.InterceptorModePreNode: {callerUnit},
+	})
+	callee := s.promptDataGraph()
+	ctx := &EngineContext{Context: context.Background(), Graph: caller, CurrentNode: callNode}
+	ctx.pushFrame("call")
+	ctx.Graph = callee
+	ctx.CurrentNode, _ = callee.GetNode("prompt")
+	step := &FlowStep{Data: FlowData{Actions: []common.Action{{NextNode: "check"}}}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Equal(map[string]string{"captcha": "caller"}, step.Data.AdditionalData)
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_KeepsTheFirstValueOfAKey() {
+	ctx := &EngineContext{Context: context.Background(), Graph: s.promptDataGraph(
+		s.promptDataUnit("check", map[string]string{"captcha": "first", "a": "1"}, nil),
+		s.promptDataUnit("protected", map[string]string{"captcha": "second", "b": "2"}, nil))}
+	step := &FlowStep{Data: FlowData{Actions: []common.Action{{NextNode: "check"}}}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Equal(map[string]string{"captcha": "first", "a": "1", "b": "2"}, step.Data.AdditionalData)
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_LeavesStepsWithoutDataAlone() {
+	for name, tc := range map[string]struct {
+		graph   core.GraphInterface
+		actions []common.Action
+	}{
+		"no graph":        {nil, []common.Action{{NextNode: "check"}}},
+		"no interceptors": {s.promptDataGraph(), []common.Action{{NextNode: "check"}}},
+		"interceptor on a node the submit does not reach": {
+			s.promptDataGraph(s.unaskedPromptDataUnit("start")), []common.Action{{NextNode: "check"}},
+		},
+		"action leads nowhere": {
+			s.promptDataGraph(s.unaskedPromptDataUnit("protected")), []common.Action{{NextNode: "missing"}},
+		},
+		"interceptor gives no data": {
+			s.promptDataGraph(s.promptDataUnit("protected", nil, nil)), []common.Action{{NextNode: "check"}},
+		},
+	} {
+		s.Run(name, func() {
+			ctx := &EngineContext{Context: context.Background(), Graph: tc.graph}
+			step := &FlowStep{Data: FlowData{Actions: tc.actions}}
+
+			(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+			s.Nil(step.Data.AdditionalData)
+		})
+	}
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_SkipsInterceptorsThatGiveNoPromptData() {
+	factory, _ := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+	other := factory.CreateInterceptorUnit("OtherInterceptor", providers.InterceptorModePreNode,
+		providers.InterceptorScopeSelected, []string{"protected"}, nil)
+	other.SetInterceptor(coremock.NewInterceptorInterfaceMock(s.T()))
+	ctx := &EngineContext{Context: context.Background(), Graph: s.promptDataGraph(other)}
+	step := &FlowStep{Data: FlowData{Actions: []common.Action{{NextNode: "check"}}}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Nil(step.Data.AdditionalData)
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_LeavesOutAnInterceptorThatCannotGiveItsData() {
+	ctx := &EngineContext{Context: context.Background(), Graph: s.promptDataGraph(
+		s.promptDataUnit("check", nil, errors.New("connection gone")),
+		s.promptDataUnit("protected", map[string]string{"other": "data"}, nil))}
+	step := &FlowStep{Data: FlowData{Actions: []common.Action{{NextNode: "check"}}}}
+
+	(&flowEngine{}).attachInterceptorPromptData(ctx, step, log.GetLogger())
+
+	s.Equal(map[string]string{"other": "data"}, step.Data.AdditionalData)
+}
+
+func (s *EngineTestSuite) TestHandleIncompleteResponse_ViewCarriesInterceptorPromptData() {
+	graph := s.promptDataGraph(s.promptDataUnit("protected", map[string]string{"captcha": "challenge"}, nil))
+	prompt, _ := graph.GetNode("prompt")
+	ctx := &EngineContext{Context: context.Background(), Graph: graph, CurrentNode: prompt}
+	flowStep := &FlowStep{}
+	nodeResp := &common.NodeResponse{
+		Status: common.NodeStatusIncomplete, Type: common.NodeResponseTypeView,
+		Actions: []common.Action{{Ref: "submit", NextNode: "check"}},
+	}
+
+	svcErr := (&flowEngine{logger: log.GetLogger()}).handleIncompleteResponse(ctx, nodeResp, flowStep,
+		log.GetLogger())
+
+	s.Nil(svcErr)
+	s.Equal("challenge", flowStep.Data.AdditionalData["captcha"])
+}
+
+func (s *EngineTestSuite) TestHandleIncompleteResponse_ViewIsShownWhenPromptDataCannotBeRead() {
+	graph := s.promptDataGraph(s.promptDataUnit("protected", nil, errors.New("connection unavailable")))
+	prompt, _ := graph.GetNode("prompt")
+	ctx := &EngineContext{Context: context.Background(), Graph: graph, CurrentNode: prompt}
+	flowStep := &FlowStep{}
+	nodeResp := &common.NodeResponse{
+		Status: common.NodeStatusIncomplete, Type: common.NodeResponseTypeView,
+		Actions: []common.Action{{Ref: "submit", NextNode: "check"}},
+	}
+
+	svcErr := (&flowEngine{logger: log.GetLogger()}).handleIncompleteResponse(ctx, nodeResp, flowStep,
+		log.GetLogger())
+
+	s.Nil(svcErr)
+	s.Equal(providers.FlowStatusIncomplete, flowStep.Status)
+	s.NotContains(flowStep.Data.AdditionalData, "captcha")
+}
+
+// reachedIDs returns the IDs of the nodes a submit can run from startID, per graph in the order reached.
+func (s *EngineTestSuite) reachedIDs(fe *flowEngine, graph core.GraphInterface, startID string) [][]string {
+	reachedGraphs := fe.nodesReachedBySubmit(context.Background(),
+		[]submitStep{{graph: graph, nodeID: startID}}, log.GetLogger())
+	out := make([][]string, 0, len(reachedGraphs))
+	for _, reached := range reachedGraphs {
+		ids := make([]string, 0, len(reached.nodes))
+		for _, node := range reached.nodes {
+			ids = append(ids, node.GetID())
+		}
+		out = append(out, ids)
+	}
+	return out
+}
+
+// buildTestGraph builds a graph of the given type from nodes given as ID and type, with the first node as start,
+// and the edges between them.
+func (s *EngineTestSuite) buildTestGraph(id string, flowType providers.FlowType, nodes [][2]string,
+	edges [][2]string) core.GraphInterface {
+	factory, _ := core.Initialize(cache.Initialize(engineconfig.CacheConfig{}, "test-deployment"))
+	graph := factory.CreateGraph(id, flowType, 1)
+	for i, n := range nodes {
+		node, err := factory.CreateNode(n[0], n[1], nil, i == 0, false)
+		s.Require().NoError(err)
+		s.Require().NoError(graph.AddNode(node))
+	}
+	s.Require().NoError(graph.SetStartNode(nodes[0][0]))
+	for _, edge := range edges {
+		s.Require().NoError(graph.AddEdge(edge[0], edge[1]))
+	}
+	return graph
+}
+
+func (s *EngineTestSuite) TestNodesReachedBySubmit_StopsAtPromptsAndEnds() {
+	graph := s.promptDataGraph()
+	fe := &flowEngine{}
+
+	s.Equal([][]string{{"check", "protected", "end", "prompt"}}, s.reachedIDs(fe, graph, "check"))
+	s.Equal([][]string{{"prompt"}}, s.reachedIDs(fe, graph, "prompt"))
+	s.Empty(s.reachedIDs(fe, graph, ""))
+	s.Empty(s.reachedIDs(fe, graph, "missing"))
+}
+
+func (s *EngineTestSuite) TestNodesReachedBySubmit_FollowsTheSkipOfAConditionalPrompt() {
+	graph := s.buildTestGraph("flow-1", providers.FlowTypeAuthentication, [][2]string{
+		{"start", string(common.NodeTypeStart)}, {"gate", string(common.NodeTypePrompt)},
+		{"protected", string(common.NodeTypeTaskExecution)}, {"end", string(common.NodeTypeEnd)},
+	}, [][2]string{{"start", "gate"}, {"gate", "protected"}, {"protected", "end"}})
+	gate, _ := graph.GetNode("gate")
+	gate.SetCondition(&core.NodeCondition{Key: "k", Value: "v", OnSkip: "protected"})
+
+	s.Equal([][]string{{"gate", "protected", "end"}}, s.reachedIDs(&flowEngine{}, graph, "gate"))
+}
+
+func (s *EngineTestSuite) TestNodesReachedBySubmit_FollowsACallIntoTheCalledFlowAndBack() {
+	caller := s.buildTestGraph("caller", providers.FlowTypeAuthentication, [][2]string{
+		{"start", string(common.NodeTypeStart)}, {"call", string(common.NodeTypeCall)},
+		{"after", string(common.NodeTypeTaskExecution)}, {"done", string(common.NodeTypeEnd)},
+	}, [][2]string{{"after", "done"}})
+	callNode, _ := caller.GetNode("call")
+	callNode.(core.CallNodeInterface).SetReferencedFlow("callee-flow")
+	callNode.(core.CallNodeInterface).SetOnSuccess("after")
+	callee := s.buildTestGraph("callee-flow", providers.FlowTypeRegistration, [][2]string{
+		{"callee_start", string(common.NodeTypeStart)}, {"callee_task", string(common.NodeTypeTaskExecution)},
+		{"callee_end", string(common.NodeTypeEnd)},
+	}, [][2]string{{"callee_start", "callee_task"}, {"callee_task", "callee_end"}})
+	flow := &providers.CompleteFlowDefinition{ID: "callee-flow", FlowType: providers.FlowTypeRegistration}
+	flowProvider := NewFlowProviderMock(s.T())
+	flowProvider.On("GetFlow", mock.Anything, "callee-flow").Return(flow, nil).Once()
+	graphBuilder := NewGraphBuilderInterfaceMock(s.T())
+	graphBuilder.On("GetGraph", mock.Anything, flow).Return(callee, nil).Once()
+	fe := &flowEngine{flowProvider: flowProvider, graphBuilder: graphBuilder}
+
+	s.Equal([][]string{{"call", "after", "done"}, {"callee_start", "callee_task", "callee_end"}},
+		s.reachedIDs(fe, caller, "call"))
+}
+
+func (s *EngineTestSuite) TestNodesReachedBySubmit_LeavesOutACalledFlowThatCannotBeLoaded() {
+	caller := s.buildTestGraph("caller", providers.FlowTypeAuthentication, [][2]string{
+		{"call", string(common.NodeTypeCall)}, {"after", string(common.NodeTypeTaskExecution)},
+	}, nil)
+	callNode, _ := caller.GetNode("call")
+	callNode.(core.CallNodeInterface).SetReferencedFlow("callee-flow")
+	callNode.(core.CallNodeInterface).SetOnSuccess("after")
+	flowProvider := NewFlowProviderMock(s.T())
+	flowProvider.On("GetFlow", mock.Anything, "callee-flow").Return(nil, &tidcommon.InternalServerError).Once()
+	fe := &flowEngine{flowProvider: flowProvider}
+
+	s.Equal([][]string{{"call"}}, s.reachedIDs(fe, caller, "call"))
+}
+
+func (s *EngineTestSuite) TestCalleeGraph_StopsAtTheCallDepthLimit() {
+	caller := s.buildTestGraph("caller", providers.FlowTypeAuthentication, [][2]string{
+		{"call", string(common.NodeTypeCall)},
+	}, nil)
+	callNode, _ := caller.GetNode("call")
+	fe := &flowEngine{flowProvider: NewFlowProviderMock(s.T())}
+
+	s.Nil(fe.calleeGraph(context.Background(), callNode, maxCallDepth, log.GetLogger()))
+}
+
+func (s *EngineTestSuite) TestAttachInterceptorPromptData_AddsTheDataOfACalledFlow() {
+	caller := s.buildTestGraph("caller", providers.FlowTypeAuthentication, [][2]string{
+		{"start", string(common.NodeTypeStart)}, {"prompt", string(common.NodeTypePrompt)},
+		{"call", string(common.NodeTypeCall)}, {"done", string(common.NodeTypeEnd)},
+	}, [][2]string{{"start", "prompt"}, {"prompt", "call"}})
+	callNode, _ := caller.GetNode("call")
+	callNode.(core.CallNodeInterface).SetReferencedFlow("callee-flow")
+	callNode.(core.CallNodeInterface).SetOnSuccess("done")
+	callee := s.buildTestGraph("callee-flow", providers.FlowTypeRegistration, [][2]string{
+		{"callee_start", string(common.NodeTypeStart)}, {"protected", string(common.NodeTypeTaskExecution)},
+		{"callee_end", string(common.NodeTypeEnd)},
+	}, [][2]string{{"callee_start", "protected"}, {"protected", "callee_end"}})
+	unit, provider := s.newPromptDataUnit("protected")
+	provider.EXPECT().GetPromptData(mock.Anything, providers.FlowTypeRegistration, unit.GetProperties()).
+		Return(map[string]string{"captcha": "callee"}, nil).Once()
+	callee.SetInterceptors(map[providers.InterceptorMode][]core.InterceptorUnitInterface{
+		providers.InterceptorModePreNode: {unit},
+	})
+	flow := &providers.CompleteFlowDefinition{ID: "callee-flow", FlowType: providers.FlowTypeRegistration}
+	flowProvider := NewFlowProviderMock(s.T())
+	flowProvider.On("GetFlow", mock.Anything, "callee-flow").Return(flow, nil).Once()
+	graphBuilder := NewGraphBuilderInterfaceMock(s.T())
+	graphBuilder.On("GetGraph", mock.Anything, flow).Return(callee, nil).Once()
+	prompt, _ := caller.GetNode("prompt")
+	ctx := &EngineContext{Context: context.Background(), Graph: caller, CurrentNode: prompt}
+	step := &FlowStep{Data: FlowData{Actions: []common.Action{{NextNode: "call"}}}}
+
+	(&flowEngine{flowProvider: flowProvider, graphBuilder: graphBuilder}).attachInterceptorPromptData(ctx, step,
+		log.GetLogger())
+
+	s.Equal(map[string]string{"captcha": "callee"}, step.Data.AdditionalData)
 }

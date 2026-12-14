@@ -609,11 +609,15 @@ func (b *graphBuilder) attachInterceptors(flow *providers.CompleteFlowDefinition
 		if _, isDefault := interceptor.DefaultInterceptorNames[def.Name]; isDefault {
 			continue
 		}
-		if err := b.validateInterceptorName(def.Name); err != nil {
-			return fmt.Errorf("error while validating interceptor %s: %w", def.Name, err)
+		ic, err := b.resolveInterceptor(def.Name)
+		if err != nil {
+			return fmt.Errorf("error while resolving interceptor %s: %w", def.Name, err)
 		}
 
 		unit := b.flowFactory.CreateInterceptorUnit(def.Name, def.Mode, def.Scope, def.ApplyTo, def.Properties)
+		// The unit carries its interceptor from the start, so the inputs it declares are known before it
+		// first runs, such as the inputs a prompt in front of it asks for.
+		unit.SetInterceptor(ic)
 		resolved[def.Mode] = append(resolved[def.Mode], unit)
 	}
 
@@ -647,16 +651,17 @@ func (b *graphBuilder) getInterceptorPriority(name string) int {
 	return ic.GetPriority()
 }
 
-// validateInterceptorName validates that an interceptor with the given name is registered.
-func (b *graphBuilder) validateInterceptorName(interceptorName string) error {
+// resolveInterceptor returns the registered interceptor with the given name.
+func (b *graphBuilder) resolveInterceptor(interceptorName string) (core.InterceptorInterface, error) {
 	if interceptorName == "" {
-		return fmt.Errorf("interceptor name cannot be empty")
+		return nil, fmt.Errorf("interceptor name cannot be empty")
 	}
-	if !b.interceptorRegistry.IsRegistered(interceptorName) {
-		return fmt.Errorf("interceptor with name %s not registered", interceptorName)
+	ic, err := b.interceptorRegistry.GetInterceptor(interceptorName)
+	if err != nil {
+		return nil, fmt.Errorf("interceptor with name %s not registered", interceptorName)
 	}
 
-	return nil
+	return ic, nil
 }
 
 // addGraphEdges adds all collected edges to the graph.

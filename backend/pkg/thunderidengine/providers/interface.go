@@ -299,10 +299,13 @@ type AuthorizationDetailTypeProvider interface {
 
 // CaptchaValidationProvider defines the contract for verifying captcha tokens.
 type CaptchaValidationProvider interface {
-	// Verify validates the given captcha token and returns the verification result. An invalid
-	// token is reported through the result's negative verdict, while operational failures (provider
-	// unavailable or misconfigured) are returned as a server-side service error.
-	Verify(ctx context.Context, token string) (*CaptchaVerificationResult, *common.ServiceError)
+	// Verify validates the captcha token in the request and returns the verification result. An
+	// invalid token is reported through the result's negative verdict, while operational failures
+	// (provider unavailable or misconfigured) are returned as a server-side service error.
+	Verify(ctx context.Context, req CaptchaVerificationRequest) (*CaptchaVerificationResult, *common.ServiceError)
+	// GetChallenge describes how a client gets a token for the captcha provider connection with the given
+	// ID: the provider, its key type, and its site key. It leaves the action empty.
+	GetChallenge(ctx context.Context, connectionID string) (*CaptchaChallenge, *common.ServiceError)
 }
 
 // Executor defines the interface for executors.

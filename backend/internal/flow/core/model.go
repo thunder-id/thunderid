@@ -65,6 +65,9 @@ type InterceptorContext struct {
 
 	// Mode is the lifecycle point at which this interceptor is executing.
 	Mode providers.InterceptorMode
+	// Properties are the properties of the flow's declaration of this interceptor. Interceptors read
+	// them and must not change them.
+	Properties map[string]interface{}
 
 	// Engine state
 	FlowStatus          providers.FlowStatus
@@ -79,6 +82,9 @@ type InterceptorContext struct {
 	// consumedInputs accumulates identifiers of inputs the interceptor has used
 	// up during this call
 	consumedInputs []string
+	// RequestData is interceptor-layer state shared across interceptors for the rest of the current request.
+	// The engine does not keep it once the flow pauses.
+	RequestData map[string]string
 	// SharedData is interceptor-layer state shared across interceptors and preserved across
 	// the requests of a single flow instance. Interceptors may read and write this map directly.
 	// Each interceptor is responsible for reading any information it needs from SharedData and

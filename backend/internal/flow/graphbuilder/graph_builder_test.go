@@ -1226,7 +1226,7 @@ func (s *GraphBuilderTestSuite) TestConfigureNodeExecutor_EmptyExecutorNameInVal
 	s.Contains(err.Error(), "executor name cannot be empty")
 }
 
-// Tests for attachInterceptors and validateInterceptorName
+// Tests for attachInterceptors and resolveInterceptor
 
 func (s *GraphBuilderTestSuite) TestAttachInterceptors_NoInterceptors() {
 	flow := &providers.CompleteFlowDefinition{
@@ -1254,13 +1254,14 @@ func (s *GraphBuilderTestSuite) TestAttachInterceptors_ValidInterceptor() {
 	mockGraph := coremock.NewGraphInterfaceMock(s.T())
 	mockUnit := coremock.NewInterceptorUnitInterfaceMock(s.T())
 	mockUnit.EXPECT().GetName().Return("test-interceptor").Maybe()
+	interceptor := coremock.NewInterceptorInterfaceMock(s.T())
+	interceptor.EXPECT().GetPriority().Return(200).Maybe()
 
-	s.mockInterceptorRegistry.EXPECT().IsRegistered("test-interceptor").Return(true)
-	s.mockInterceptorRegistry.EXPECT().GetInterceptor("test-interceptor").Return(
-		coremock.NewInterceptorInterfaceMock(s.T()), nil).Maybe()
+	s.mockInterceptorRegistry.EXPECT().GetInterceptor("test-interceptor").Return(interceptor, nil)
 	s.mockFlowFactory.EXPECT().CreateInterceptorUnit(
 		"test-interceptor", providers.InterceptorModePreNode, providers.InterceptorScopeAll,
 		[]string{"node-1"}, map[string]interface{}(nil)).Return(mockUnit)
+	mockUnit.EXPECT().SetInterceptor(interceptor).Return().Once()
 	mockGraph.EXPECT().SetInterceptors(mock.Anything)
 
 	err := s.builder.attachInterceptors(flow, mockGraph)
@@ -1279,12 +1280,12 @@ func (s *GraphBuilderTestSuite) TestAttachInterceptors_UnregisteredInterceptor()
 	}
 	mockGraph := coremock.NewGraphInterfaceMock(s.T())
 
-	s.mockInterceptorRegistry.EXPECT().IsRegistered("unregistered-interceptor").Return(false)
+	s.mockInterceptorRegistry.EXPECT().GetInterceptor("unregistered-interceptor").Return(nil, errors.New("not found"))
 
 	err := s.builder.attachInterceptors(flow, mockGraph)
 
 	s.NotNil(err)
-	s.Contains(err.Error(), "error while validating interceptor")
+	s.Contains(err.Error(), "error while resolving interceptor")
 	s.Contains(err.Error(), "interceptor with name unregistered-interceptor not registered")
 }
 
@@ -1325,25 +1326,27 @@ func (s *GraphBuilderTestSuite) TestAttachInterceptors_SkipsDefaultInterceptor()
 	s.Nil(err)
 }
 
-func (s *GraphBuilderTestSuite) TestValidateInterceptorName_EmptyName() {
-	err := s.builder.validateInterceptorName("")
+func (s *GraphBuilderTestSuite) TestResolveInterceptor_EmptyName() {
+	_, err := s.builder.resolveInterceptor("")
 
 	s.NotNil(err)
 	s.Contains(err.Error(), "interceptor name cannot be empty")
 }
 
-func (s *GraphBuilderTestSuite) TestValidateInterceptorName_Registered() {
-	s.mockInterceptorRegistry.EXPECT().IsRegistered("test-interceptor").Return(true)
+func (s *GraphBuilderTestSuite) TestResolveInterceptor_Registered() {
+	registered := coremock.NewInterceptorInterfaceMock(s.T())
+	s.mockInterceptorRegistry.EXPECT().GetInterceptor("test-interceptor").Return(registered, nil)
 
-	err := s.builder.validateInterceptorName("test-interceptor")
+	ic, err := s.builder.resolveInterceptor("test-interceptor")
 
 	s.Nil(err)
+	s.Equal(registered, ic)
 }
 
-func (s *GraphBuilderTestSuite) TestValidateInterceptorName_NotRegistered() {
-	s.mockInterceptorRegistry.EXPECT().IsRegistered("unknown").Return(false)
+func (s *GraphBuilderTestSuite) TestResolveInterceptor_NotRegistered() {
+	s.mockInterceptorRegistry.EXPECT().GetInterceptor("unknown").Return(nil, errors.New("not found"))
 
-	err := s.builder.validateInterceptorName("unknown")
+	_, err := s.builder.resolveInterceptor("unknown")
 
 	s.NotNil(err)
 	s.Contains(err.Error(), "interceptor with name unknown not registered")

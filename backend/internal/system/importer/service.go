@@ -1356,14 +1356,15 @@ func (s *importService) importFlowDefinition(
 	}
 
 	flowDef := &flowmgt.FlowDefinition{
-		ID:        req.ID,
-		Handle:    req.Handle,
-		Name:      req.Name,
-		FlowType:  req.FlowType,
-		Nodes:     req.Nodes,
-		OUID:      req.OUID,
-		OUHandle:  req.OUHandle,
-		ProjectID: req.ProjectID,
+		ID:           req.ID,
+		Handle:       req.Handle,
+		Name:         req.Name,
+		FlowType:     req.FlowType,
+		Interceptors: req.Interceptors,
+		Nodes:        req.Nodes,
+		OUID:         req.OUID,
+		OUHandle:     req.OUHandle,
+		ProjectID:    req.ProjectID,
 	}
 
 	svcErr := s.resolveImportedFlowOU(ctx, options, &req, flowDef)
