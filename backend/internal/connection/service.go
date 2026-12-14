@@ -88,7 +88,7 @@ func (s *service) refuseManaged(ctx context.Context, id string) *tidcommon.Servi
 func (s *service) listByType(ctx context.Context, idpType providers.IDPType) ([]connectionInstance,
 	*tidcommon.ServiceError) {
 	vendor, _ := idpVendorName(idpType)
-	return s.listVendorInstances(ctx, categoryIdentityProvider, vendor)
+	return s.listVendorInstances(ctx, idpCategory(idpType), vendor)
 }
 
 // listVendorInstances returns the configured connections of one vendor the caller may list, as the organization unit
@@ -195,7 +195,7 @@ func (s *service) gatherInstances(ctx context.Context, category connectionCatego
 	// requested. GetIdentityProviderList has no category-scoped variant (every idp.IDPType is
 	// vendor-backed, so there is nothing to filter server-side the way notification senders
 	// are), but the category check still avoids an unnecessary store call in that case.
-	if category == "" || category == categoryIdentityProvider {
+	if category == "" || category == categoryIdentityProvider || category == categoryCredentialIssuer {
 		idps, svcErr := s.idpService.GetIdentityProviderList(ctx)
 		if svcErr != nil {
 			return nil, svcErr
@@ -205,13 +205,17 @@ func (s *service) gatherInstances(ctx context.Context, category connectionCatego
 			if !ok {
 				continue
 			}
+			instanceCategory := idpCategory(instance.Type)
+			if category != "" && category != instanceCategory {
+				continue
+			}
 			instances = append(instances, connectionInstance{
 				ID:           instance.ID,
 				Name:         instance.Name,
 				Description:  instance.Description,
 				Type:         vendor,
 				OUID:         instance.OUID,
-				Categories:   []connectionCategory{categoryIdentityProvider},
+				Categories:   []connectionCategory{instanceCategory},
 				IDJagEnabled: instance.IDJagEnabled,
 			})
 		}

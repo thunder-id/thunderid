@@ -526,14 +526,15 @@ func (ts *GatewayVersionsTestSuite) TestAppliedCredentialsShowAsTheirReads() {
 	})
 	ts.Require().NoError(err)
 	defer func() { _ = testutils.DeleteCredentialConfiguration(configurationID) }()
-	certificate, err := testutils.NewSelfSignedCertificatePEM("Viewed Issuer CA", time.Now().Add(24*time.Hour))
+	issuerID, err := testutils.CreateTestVCIssuerConnection("Viewed Issuer "+suffix, ouID)
 	ts.Require().NoError(err)
+	defer func() { _ = testutils.DeleteVCIssuerConnection(issuerID) }()
 	definitionID, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
 		Handle: "viewed-presentation-" + suffix, OUID: ouID, Name: "Viewed Presentation", Description: "Viewed",
 		VCT: "urn:viewed:credential:" + suffix, Format: "dc+sd-jwt",
 		RequestedClaims: []string{"given_name", "email"}, MandatoryClaims: []string{"given_name"},
-		OptionalClaims:     []string{"email"},
-		TrustedAuthorities: []testutils.TrustedAuthority{{Name: "viewed-issuer", Certificate: certificate}},
+		OptionalClaims: []string{"email"},
+		TrustedIssuers: []string{issuerID},
 	})
 	ts.Require().NoError(err)
 	defer func() { _ = testutils.DeletePresentationDefinition(definitionID) }()
@@ -553,7 +554,7 @@ func (ts *GatewayVersionsTestSuite) TestAppliedCredentialsShowAsTheirReads() {
 	delete(liveDefinition, "ouHandle")
 	definition := ts.shown(applied, "presentation_definition", definitionID)
 	ts.Equal(liveDefinition, definition.Resource)
-	ts.Equal([]any{"viewed-issuer"}, definition.Resource["trustedAuthorities"])
+	ts.Equal([]any{issuerID}, definition.Resource["trustedIssuers"])
 	ts.Empty(definition.Parts)
 }
 

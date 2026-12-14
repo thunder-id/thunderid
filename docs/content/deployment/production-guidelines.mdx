@@ -356,10 +356,10 @@ openssl req -new -x509 -days 365 \
   -key config/certs/ecdsa-signing.key \
   -out config/certs/ecdsa-signing.cert \
   -subj "/O={{ProductName}}/OU={{ProductName}}/CN=id.example.com" \
-  -addext "subjectAltName=DNS:id.example.com"
+  -addext "subjectAltName=DNS:id.example.com,URI:https://id.example.com"
 ```
 
-Replace `id.example.com` with the production hostname. Confirm `deployment.yaml` references the generated files:
+Replace `id.example.com` with the production hostname. The URI SAN of the ECDSA certificate must equal the server's public URL, including any port or path, because credentials the server issues carry that URL as their issuer. Without it, a credential issuer connection cannot trust those credentials. Confirm `deployment.yaml` references the generated files:
 
 ```yaml
 crypto:

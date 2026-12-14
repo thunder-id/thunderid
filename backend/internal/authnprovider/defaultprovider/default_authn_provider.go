@@ -90,7 +90,7 @@ func (p *defaultAuthnProvider) Authenticate(
 	if svcErr != nil {
 		return nil, p.handleAuthenticationFailure(ctx, method, failure, svcErr)
 	}
-	_, federated := credentials[authnprovidercm.CredentialTypeFederated]
+	federated := authnprovidercm.IsFederatedCredential(credentials)
 	_, provisioned := credentials[authnprovidercm.CredentialTypeProvisionedEntityID]
 	result, svcErr := p.buildAuthnResult(ctx, res, !federated && !provisioned)
 	if svcErr != nil {

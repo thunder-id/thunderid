@@ -14,6 +14,7 @@ import useUpdateVerifiablePresentation from '../api/useUpdateVerifiablePresentat
 import VerifiablePresentationDeleteDialog from '../components/VerifiablePresentationDeleteDialog';
 import VerifiablePresentationForm from '../components/VerifiablePresentationForm';
 import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoutes';
+import {isIssuerError} from '../models/credential-issuer';
 import type {UpdateVerifiablePresentationRequest} from '../models/presentation-requests';
 
 export default function VerifiablePresentationEditPage(): JSX.Element {
@@ -261,8 +262,13 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
         onSubmit={handleSubmit}
         onDelete={can('vc', 'delete') ? (): void => setDeleteOpen(true) : undefined}
         readOnly={!can('vc', 'update')}
+        issuerError={
+          updateVP.error && isIssuerError(updateVP.error)
+            ? getErrorMessage(updateVP.error, tForErrors, 'update.error', 'Failed to update presentation definition')
+            : undefined
+        }
         error={
-          updateVP.error
+          updateVP.error && !isIssuerError(updateVP.error)
             ? getErrorMessage(updateVP.error, tForErrors, 'update.error', 'Failed to update presentation definition')
             : undefined
         }

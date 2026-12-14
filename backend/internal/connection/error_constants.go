@@ -34,7 +34,7 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key: "error.connectionservice.invalid_category_description",
 			DefaultValue: "The category must be one of: identity-provider, sms-provider, " +
-				"authorization-pdp, email-provider, http",
+				"authorization-pdp, email-provider, http, credential-issuer",
 		},
 	}
 	// ErrorInvalidLimit is the error returned when an invalid limit query parameter is provided.

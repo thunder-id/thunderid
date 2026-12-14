@@ -29,7 +29,7 @@ The fastest way to create the resources the walkthroughs need. First, [set up yo
 
 Prefer to build each resource by hand and understand it as you go? Work through the [Build It](../build-index) tutorial instead.
 
-1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`, which the bundle's Skyline Lounge presentation definition trusts. Setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
+1. Set `SKYPASS_ISSUER_CERTIFICATE` in `thunderid-config/redirect/thunderid.env`, which the bundle's Sky Pass credential issuer connection trusts. Setup generates a signing certificate for each <ProductName /> deployment, so the file ships without a value. Paste the certificate after `SKYPASS_ISSUER_CERTIFICATE=` on one line, with `\n` between its lines. To print it that way, run this from the extracted <ProductName /> directory on Linux or macOS:
 
    ```bash
    awk '{printf "%s\\n", $0}' dp/config/certs/ecdsa-signing.cert
@@ -48,6 +48,8 @@ Prefer to build each resource by hand and understand it as you go? Work through 
    ```
 
    A gateway distribution keeps the certificate at `config/certs/ecdsa-signing.cert` instead.
+
+   Set `SKYPASS_CREDENTIAL_ISSUER` to the server's public URL, which the signing certificate names as a URI SAN. The file ships with `https://localhost:8090`.
 
 2. Sign in to the <ProductName /> Console at <ConsoleUrl />.
 3. Click **Import / Export** at the bottom of the sidebar, then click **Import**.

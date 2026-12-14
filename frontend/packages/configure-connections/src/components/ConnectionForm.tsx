@@ -23,10 +23,11 @@ import {type JSX, type ReactNode, useMemo, useState} from 'react';
 import {Trans, useTranslation} from 'react-i18next';
 import AuthenticationSection from './AuthenticationSection';
 import ReadOnlyCopyField from './ReadOnlyCopyField';
+import TrustedCertificatesField from './TrustedCertificatesField';
 import useConnectionMeta from '../api/useConnectionMeta';
 import {fieldsForMode, type ConnectionFieldDef, type ConnectionFieldOption} from '../config/connectionFormFields';
 import type {ConnectionType, OutboundAuthMethod} from '../models/connection';
-import {type ConnectionFormValues, validateConnectionForm} from '../utils/connectionFormMapping';
+import {decodeCertificates, type ConnectionFormValues, validateConnectionForm} from '../utils/connectionFormMapping';
 
 const NO_EXCLUDED_FIELD_NAMES: ReadonlySet<string> = new Set();
 
@@ -212,6 +213,19 @@ export default function ConnectionForm({
               error={errors[field.name] ? t(errors[field.name]) : undefined}
             />
           );
+        } else if (field.kind === 'certificates') {
+          // An empty list has nothing to correct yet, so the count error waits for the first row.
+          const listed: boolean = decodeCertificates(values[field.name] ?? '').length > 0;
+          fieldContent = (
+            <TrustedCertificatesField
+              id={`connection-field-${field.name}`}
+              label={label}
+              value={values[field.name] ?? ''}
+              hint={field.hintKey ? t(field.hintKey) : undefined}
+              error={listed && errors[field.name] ? t(errors[field.name]) : undefined}
+              onChange={(next) => setField(field.name, next)}
+            />
+          );
         } else if (field.kind === 'select') {
           // A select can only hold one of its own choices, so an error on it is always a
           // consequence of another control. It shows as soon as that control changes rather than
@@ -260,6 +274,7 @@ export default function ConnectionForm({
               labelPlacement="top"
               label={label}
               required={required}
+              disabled={mode === 'edit' && field.immutable}
               id={`connection-field-${field.name}`}
               fullWidth
               type={field.kind === 'number' ? 'number' : undefined}

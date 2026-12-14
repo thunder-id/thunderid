@@ -61,6 +61,8 @@ type ProjectAPITestSuite struct {
 	smsTemplates []string
 	// presentationDefinitions are the presentation definitions a test created.
 	presentationDefinitions []string
+	// issuers are the credential issuer connections a test created, by the organization unit that owns them.
+	issuers map[string]string
 	// credentialConfigurations are the credential configurations a test created.
 	credentialConfigurations []string
 	// authorizationDetailTypes are the authorization details types a test created.
@@ -115,6 +117,9 @@ func (ts *ProjectAPITestSuite) TearDownTest() {
 	for _, id := range ts.presentationDefinitions {
 		ts.do(http.MethodDelete, definitionsPath+"/"+id, "")
 	}
+	for _, id := range ts.issuers {
+		ts.do(http.MethodDelete, "/connections/vc-issuer/"+id, "")
+	}
 	for _, id := range ts.credentialConfigurations {
 		ts.do(http.MethodDelete, configurationsPath+"/"+id, "")
 	}
@@ -141,6 +146,7 @@ func (ts *ProjectAPITestSuite) TearDownTest() {
 	ts.themes, ts.templates, ts.smsTemplates, ts.presentationDefinitions, ts.credentialConfigurations =
 		nil, nil, nil, nil, nil
 	ts.users, ts.userTypes, ts.groups, ts.authorizationDetailTypes = nil, nil, nil, nil
+	ts.issuers = nil
 }
 
 func (ts *ProjectAPITestSuite) handle(name string) string {
