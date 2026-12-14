@@ -219,13 +219,14 @@ curl -i 'http://127.0.0.1:9180/apisix/admin/routes' -X PUT -d '{
 
 #### Obtain an Access Token with the Required Scope
 
-Request a token for the application that has the role assigned:
+Request a token for the application that has the role assigned. The `resource` parameter is the resource server's identifier, which binds the token to that resource server:
 
 ```bash
 curl -k -X POST 'https://<THUNDER_HOST>:8090/oauth2/token' \
   --header 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode 'grant_type=client_credentials' \
   --data-urlencode 'scope=headers:read' \
+  --data-urlencode 'resource=https://httpbin.example.com' \
   --data-urlencode 'client_id=<CLIENT_ID>' \
   --data-urlencode 'client_secret=<CLIENT_SECRET>'
 ```
