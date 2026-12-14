@@ -43,17 +43,9 @@ export default function AppearanceSection({
   onFieldChange,
 }: AppearanceSectionProps): JSX.Element {
   const {t} = useTranslation();
-  // Every theme and layout, those of projects too, read a page of the most the server returns at a time.
-  const {data: themesData, isLoading: loadingThemes} = useGetThemes({
-    limit: 100,
-    includeAll: true,
-    fetchAllPages: true,
-  });
-  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({
-    limit: 100,
-    includeAll: true,
-    fetchAllPages: true,
-  });
+  // Every theme and layout, those of projects too.
+  const {data: themesData, isLoading: loadingThemes} = useGetThemes({includeAll: true, fetchAllPages: true});
+  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({includeAll: true, fetchAllPages: true});
 
   const themeOptions = themesData?.themes ?? [];
   const layoutOptions = layoutsData?.layouts ?? [];

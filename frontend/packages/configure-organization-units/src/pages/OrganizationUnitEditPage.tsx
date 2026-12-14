@@ -8,7 +8,8 @@ import {
   ResourceAvatar,
   UnsavedChangesBar,
 } from '@thunderid/components';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
 import {

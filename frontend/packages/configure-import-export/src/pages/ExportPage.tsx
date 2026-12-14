@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, QueryErrorNotice} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {
   Alert,

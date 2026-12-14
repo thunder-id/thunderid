@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {fireEvent, render, screen} from '@thunderid/test-utils';
 import type {ReactElement} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -169,6 +169,30 @@ describe('VerifiablePresentationCreatePage', () => {
       data: id === 'system-ou' ? {id, name: 'Default'} : undefined,
       isLoading: false,
     }));
+  });
+
+  // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+  // step nor creates the definition without one.
+  it('stays on the organization unit step and offers a retry when the organization units cannot be loaded', () => {
+    const mockRefetch = vi.fn();
+    mockUseHasMultipleOUs.mockReturnValue({
+      hasMultipleOUs: false,
+      isLoading: false,
+      isError: true,
+      error: new Error('Boom'),
+      refetch: mockRefetch,
+      ouList: [{id: 'ou-a'}],
+    });
+    render(<VerifiablePresentationCreatePage />);
+
+    expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'fill name'})).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(mockMutate).not.toHaveBeenCalled();
   });
 
   it('asks for an organization unit outside a project', () => {

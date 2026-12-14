@@ -14,7 +14,8 @@ import {
   getInitials,
 } from '@thunderid/components';
 import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {useThunderID} from '@thunderid/react';

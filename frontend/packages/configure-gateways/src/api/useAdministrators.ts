@@ -17,7 +17,7 @@ export interface Administrators {
   users: Administrator[];
 }
 
-/** The first few of the console's administrators, the users its Administrators page lists, and their count. */
+/** The first few of the console's administrators, the users its Users page lists, and their count. */
 export default function useAdministrators(limit: number): UseQueryResult<Administrators> {
   const request = useRequest();
   return useQuery<Administrators>({

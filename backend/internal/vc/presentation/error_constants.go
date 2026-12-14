@@ -245,8 +245,8 @@ var (
 		},
 	}
 
-	// ErrorDefinitionOUNotInProject is returned when a presentation definition names an organization unit outside
-	// its project.
+	// ErrorDefinitionOUNotInProject is returned when a presentation definition in a project names an
+	// organization unit that does not exist.
 	ErrorDefinitionOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VP-2019",

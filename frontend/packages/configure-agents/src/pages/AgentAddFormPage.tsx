@@ -4,8 +4,8 @@
 import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {useGetAgentType, useGetAllAgentTypes, type AgentTypeListItem} from '@thunderid/configure-agent-types';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {renderSchemaField, useGetUser, useGetUsers} from '@thunderid/configure-users';
-import {useProjectScope} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {useThunderID} from '@thunderid/react';
 import {getErrorMessage, orderAttributes} from '@thunderid/utils';

@@ -601,7 +601,7 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is returned when a flow names an organization unit outside its project.
+	// ErrorOUNotInProject is returned when a flow in a project names an organization unit that does not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FLM-1046",

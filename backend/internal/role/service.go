@@ -149,7 +149,7 @@ type roleService struct {
 	managed managedresource.StoreInterface
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
 	ValidateProjectOU(ctx context.Context, projectID, ouID string,
 		resourceType security.ResourceType) *tidcommon.ServiceError
@@ -484,7 +484,7 @@ func (rs *roleService) createRole(
 		return nil, svcErr
 	}
 
-	// A project checks that the role's organization unit belongs to it.
+	// A project checks that the role's organization unit exists.
 	if role.ProjectID != "" {
 		if svcErr := rs.validateProjectOU(ctx, role.ProjectID, role.OUID); svcErr != nil {
 			return nil, svcErr
@@ -889,7 +889,7 @@ func (rs *roleService) updateRoleWithPermissions(
 		return nil, svcErr
 	}
 
-	// A project checks that the role's organization unit belongs to it. It is checked only when the update
+	// A project checks that the role's organization unit exists. It is checked only when the update
 	// changes the project or the organization unit, so a role whose project is gone can still be edited.
 	if role.ProjectID != "" && (role.ProjectID != stored.ProjectID || role.OUID != stored.OUID) {
 		if svcErr := rs.validateProjectOU(ctx, role.ProjectID, role.OUID); svcErr != nil {
@@ -2238,9 +2238,9 @@ func translateSharingError(svcErr *tidcommon.ServiceError) *tidcommon.ServiceErr
 	return sharingErrors.Translate(svcErr)
 }
 
-// validateProjectOU checks that a role's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a role's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the

@@ -42,7 +42,6 @@ export default function TemplatePreviewPanel({
 
   const {data: languagesData, isLoading: languagesLoading} = useGetLanguages();
   const {data: themesData, isLoading: themesLoading} = useGetThemes({
-    limit: 100,
     includeAll: true,
     fetchAllPages: true,
   });

@@ -124,4 +124,28 @@ describe('useGetLayouts', () => {
     expect(mockHttpRequest).toHaveBeenCalledTimes(2);
     expect((mockHttpRequest.mock.calls[1][0] as {url: string}).url).toContain('offset=2');
   });
+
+  it('reads every page the largest the server allows when no limit is given', async () => {
+    mockHttpRequest.mockReset();
+    mockHttpRequest.mockResolvedValueOnce({data: {totalResults: 0, startIndex: 1, count: 0, layouts: [], links: []}});
+
+    const {result} = renderHook(() => useGetLayouts({fetchAllPages: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('limit=100');
+  });
+
+  it('reads the default page when it reads one page and no limit is given', async () => {
+    mockHttpRequest.mockReset();
+    mockHttpRequest.mockResolvedValueOnce({data: {totalResults: 0, startIndex: 1, count: 0, layouts: [], links: []}});
+
+    const {result} = renderHook(() => useGetLayouts());
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('limit=30');
+  });
 });

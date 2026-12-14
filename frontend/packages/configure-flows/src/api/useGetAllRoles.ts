@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQuery, type UseQueryResult} from '@tanstack/react-query';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {RoleQueryKeys, useThunderID, type RoleListResponse, type RoleSummary} from '@thunderid/react';
 import fetchAllPages from '../utils/fetchAllPages';
 

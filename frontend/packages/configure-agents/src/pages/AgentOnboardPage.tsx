@@ -4,8 +4,9 @@
 import {useQuery} from '@tanstack/react-query';
 import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useFlowTextResolver} from '@thunderid/configure-users';
-import {useConfig, useProjectScope, useToast} from '@thunderid/contexts';
+import {useConfig, useToast} from '@thunderid/contexts';
 import {FlowComponentRenderer, getResourceSelectAdapter, type RenderFlowField} from '@thunderid/design';
 import {useLogger} from '@thunderid/logger/react';
 import {

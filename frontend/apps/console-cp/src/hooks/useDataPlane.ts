@@ -38,12 +38,17 @@ const DATA_PLANE_SEGMENTS: ReadonlySet<string> = new Set<string>([
 ]);
 
 /**
- * Reports whether a page works on what the chosen runtime holds, at the organization or in a project.
+ * Reports whether a page works on what the chosen runtime holds, at the organization or in a project. A project's
+ * export is the exception: only this deployment serves projects, so it exports the project's own resources from here.
  */
 export function isDataPlanePath(path: string): boolean {
   const segments = path.split('/').filter(Boolean);
-  const inPage = segments[0] === ROUTE_SEGMENTS.project ? segments.slice(2) : segments;
+  const inProject = segments[0] === ROUTE_SEGMENTS.project;
+  const inPage = inProject ? segments.slice(2) : segments;
 
+  if (inProject && inPage[0] === ROUTE_SEGMENTS.export) {
+    return false;
+  }
   return inPage.length > 0 && DATA_PLANE_SEGMENTS.has(inPage[0]);
 }
 

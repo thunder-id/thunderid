@@ -37,16 +37,24 @@ describe('isDataPlanePath', () => {
     '/import-configuration/validate',
     '/project/shop/flows',
     '/project/my%20shop/applications',
+    '/project/shop/import-export',
   ])('works on what the default runtime holds: %s', (path) => {
     expect(isDataPlanePath(path)).toBe(true);
   });
 
-  it.each(['/', '/home', '/projects', '/gateways', '/gateways/gw-1', '/deploy', '/project/shop', '/project'])(
-    'works on what only this deployment holds: %s',
-    (path) => {
-      expect(isDataPlanePath(path)).toBe(false);
-    },
-  );
+  it.each([
+    '/',
+    '/home',
+    '/projects',
+    '/gateways',
+    '/gateways/gw-1',
+    '/deploy',
+    '/project/shop',
+    '/project',
+    '/project/shop/export',
+  ])('works on what only this deployment holds: %s', (path) => {
+    expect(isDataPlanePath(path)).toBe(false);
+  });
 });
 
 describe('useDataPlane', () => {

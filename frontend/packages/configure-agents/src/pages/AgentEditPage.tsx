@@ -21,8 +21,9 @@ import {
   validateBackchannelLogoutUri,
 } from '@thunderid/configure-applications';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {dropNonConformingOptionalAttributes} from '@thunderid/configure-users';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';

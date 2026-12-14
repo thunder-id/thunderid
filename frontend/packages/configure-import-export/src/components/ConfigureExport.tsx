@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BotCogIcon} from '@thunderid/components';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Button, Chip, ColorSchemeSVG, IconButton, Paper, Stack, Typography} from '@wso2/oxygen-ui';
 import {

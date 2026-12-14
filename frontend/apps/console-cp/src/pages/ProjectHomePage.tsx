@@ -3,7 +3,7 @@
 
 import {DocumentTitle} from '@thunderid/components';
 import {useRuntimeManagement, useVersions, versionLabel, type Gateway} from '@thunderid/configure-gateways';
-import {useProjectSelection} from '@thunderid/configure-projects';
+import {ManagedTypes, useProjectSelection, type ManagedType} from '@thunderid/configure-projects';
 import {useCapabilitiesContext, useRoutes} from '@thunderid/contexts';
 import {
   Avatar,
@@ -48,7 +48,7 @@ interface Onboarding {
   description: string;
   path: string;
   /** The resource type the kind creates, as a project's managed types name it. */
-  type?: string;
+  type?: ManagedType;
 }
 
 /** One step of the pipeline: a runtime or the version between them. */
@@ -158,7 +158,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.web', 'Web application'),
       description: t('home:project.onboard.webHint', 'Sign users in with OpenID Connect'),
       path: applicationOf('FULL_STACK'),
-      type: 'app',
+      type: ManagedTypes.APP,
     },
     {
       id: 'mobile',
@@ -166,7 +166,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.mobile', 'Mobile app'),
       description: t('home:project.onboard.mobileHint', 'Native sign-in with PKCE'),
       path: applicationOf('MOBILE'),
-      type: 'app',
+      type: ManagedTypes.APP,
     },
     {
       id: 'm2m',
@@ -174,7 +174,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.m2m', 'M2M / service'),
       description: t('home:project.onboard.m2mHint', 'Client credentials for backends'),
       path: applicationOf('BACKEND'),
-      type: 'app',
+      type: ManagedTypes.APP,
     },
     {
       id: 'api',
@@ -182,7 +182,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.api', 'API'),
       description: t('home:project.onboard.apiHint', 'Protect endpoints with scopes'),
       path: paths.resourceServers.create(),
-      type: 'rs',
+      type: ManagedTypes.RESOURCE_SERVER,
     },
     {
       id: 'agent',
@@ -190,7 +190,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.agent', 'AI agent'),
       description: t('home:project.onboard.agentHint', 'Give an agent its own identity'),
       path: paths.agents.create(),
-      type: 'agent',
+      type: ManagedTypes.AGENT,
     },
     {
       id: 'mcp',
@@ -198,7 +198,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.mcp', 'MCP server or client'),
       description: t('home:project.onboard.mcpHint', 'Secure tool access for agents'),
       path: applicationOf('MCP_CLIENT'),
-      type: 'app',
+      type: ManagedTypes.APP,
     },
     {
       id: 'workforce',
@@ -213,7 +213,7 @@ function OnboardResources(): JSX.Element | null {
       title: t('home:project.onboard.wallet', 'Digital wallet'),
       description: t('home:project.onboard.walletHint', 'Issue and verify credentials'),
       path: applicationOf('WALLET'),
-      type: 'app',
+      type: ManagedTypes.APP,
     },
   ];
   // Where projects are optional, a project offers only the kinds it manages.

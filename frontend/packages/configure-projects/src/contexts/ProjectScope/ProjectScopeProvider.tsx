@@ -3,6 +3,7 @@
 
 import {useMemo, type JSX, type PropsWithChildren} from 'react';
 import ProjectScopeContext, {type ProjectScopeContextType} from './ProjectScopeContext';
+import type {ManagedType} from '../../models/managed-types';
 
 /**
  * Props for the ProjectScopeProvider component.
@@ -17,7 +18,7 @@ export interface ProjectScopeProviderProps extends PropsWithChildren {
     /** ID of the project. */
     id: string;
     /** The resource types the project manages. */
-    managedTypes?: string[];
+    managedTypes?: ManagedType[];
   };
   /**
    * Opens the way to change the resource types the project manages. Leave it unset when the user may not change

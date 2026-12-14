@@ -636,7 +636,6 @@ const translations = {
     'pages.deploymentHistory': 'Deployment history',
     'pages.organizationSettings': 'Organization settings',
     'pages.users': 'Users',
-    'pages.administrators': 'Administrators',
     'pages.userTypes': 'User types',
     'pages.agentTypes': 'Agent types',
     'pages.organizationUnits': 'Organization units',
@@ -710,9 +709,6 @@ const translations = {
   users: {
     // Listing page
     title: 'Users',
-    administratorsTitle: 'Administrators',
-    administratorsNotice:
-      'Administrators sign in to this console to author configuration, capture versions and deploy them to runtimes. Each runtime has its own users, which its own Console manages.',
     subtitle: 'Manage users, roles, and permissions across your organization',
     addUser: 'Add user',
     inviteUser: 'Invite user',
@@ -2113,6 +2109,7 @@ const translations = {
     'create.title': 'Create group',
     'create.heading': 'Create a new group',
     'create.error': 'Failed to create group. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
     'create.form.name.label': 'Group name',
     'create.form.name.placeholder': 'Enter group name',
     'create.form.name.required': 'Group name is required',
@@ -2236,6 +2233,7 @@ const translations = {
     // Create page
     'create.title': 'Create role',
     'create.error': 'Failed to create role. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
     'create.form.name.label': 'Role name',
     'create.form.name.placeholder': 'Enter role name',
     'create.form.name.required': 'Role name is required',
@@ -3363,7 +3361,7 @@ const translations = {
       'You can always change these settings later in the application settings.',
     'onboarding.configure.SignInOptions.organizationFlowNote':
       "This project doesn't manage flows, so the sign-in flow is created in the organization, where other projects can use it too.",
-    'onboarding.configure.SignInOptions.manageFlowsInProject': 'Manage flows in this project instead',
+    'onboarding.configure.SignInOptions.manageFlowsInProject': 'Manage',
     'onboarding.configure.SignInOptions.preConfiguredFlows.searchFlows': 'Search flows...',
     'onboarding.configure.SignInOptions.preConfiguredFlows.toggleLabel': 'Use a pre-configured flow instead',
     'onboarding.configure.SignInOptions.smsOtp': 'SMS OTP',
@@ -4277,6 +4275,7 @@ const translations = {
       'This server does not allow the token exchange grant, so identity assertions cannot be issued.',
     'create.success': 'Application created successfully.',
     'create.error': 'Failed to create application. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
     'create.flowGenerationError': 'Failed to generate the authentication flow. Please try again.',
     'update.success': 'Application updated successfully.',
     'update.error': 'Failed to update application. Please try again.',
@@ -4777,6 +4776,7 @@ const translations = {
     'create.template.search': 'Search templates...',
     'create.template.noResults': 'No templates match your search.',
     'create.error.createFailed': 'Failed to create flow. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
 
     // Flow labels and navigation
     label: 'Flows',
@@ -6532,6 +6532,7 @@ const translations = {
     'create.template.noResults': 'No templates match your search.',
     'create.submit': 'Create',
     'create.error': 'Failed to create template. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
     'create.details.titleEmail': "Let's collect some details about your email template",
     'create.details.titleSms': "Let's collect some details about your SMS template",
     'create.displayName.label': 'Display name',
@@ -6680,6 +6681,7 @@ const translations = {
     'create.success': 'Resource server created successfully.',
     'create.successMcp': 'MCP server created successfully.',
     'create.error': 'Failed to create resource server. Please try again.',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
     'create.creating': 'Creating…',
     'create.submit': 'Create resource server',
     'create.submitMcp': 'Create MCP server',
@@ -7376,6 +7378,7 @@ const translations = {
     'create.claims.help': 'Add each claim once and set whether it is mandatory and restrict its allowed values.',
     'create.success': 'Verification profile created',
     'create.error': 'Failed to create verification profile',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
 
     // Edit page
     'edit.back': 'Back to verification profiles',
@@ -7449,6 +7452,7 @@ const translations = {
       'Add each claim once and set the attribute name as it appears in the user profile and how it should be displayed in the wallet.',
     'create.success': 'Issuance profile created',
     'create.error': 'Failed to create issuance profile',
+    'create.organizationUnitsLoadError': 'The organization units could not be loaded.',
 
     // Form
     'form.tabs.general': 'General',

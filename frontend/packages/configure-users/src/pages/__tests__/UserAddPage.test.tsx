@@ -124,9 +124,13 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: () => ({...actual.useConfig(), getServerUrl: () => 'https://dp.example'}),
-    useProjectScope: () => ({projectId: mockProjectId}),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => ({projectId: mockProjectId}),
+}));
 
 vi.mock('@thunderid/hooks', async (importOriginal) => {
   const actual = await importOriginal();

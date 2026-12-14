@@ -10,8 +10,8 @@ import {
   useRuntimeManagement,
   type PipelineStage,
 } from '@thunderid/configure-gateways';
-import {useProjectSelection} from '@thunderid/configure-projects';
-import {ProjectScopeProvider, useCapabilitiesContext, useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectSelection, ProjectScopeProvider, useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {SignOutButton, User, useThunderID} from '@thunderid/react';
 import {
@@ -56,7 +56,6 @@ import {
   ShieldCheck,
   SquareArrowRightEnter,
   UserRoundCog,
-  UserStar,
   UsersRound,
   Wallet,
   Workflow,
@@ -660,13 +659,6 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           path: RouteConfig.gateways.list(),
           // The runtime switcher below Home is how it is reached. The entry stays to say who may view the page.
           hidden: true,
-        },
-        {
-          id: 'administrators',
-          resource: 'user',
-          text: t('navigation:pages.administrators', 'Administrators'),
-          icon: <UserStar />,
-          path: RouteConfig.administrators.list(),
         },
         {
           id: 'settings',

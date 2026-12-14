@@ -13,6 +13,9 @@ const mockProjectScope = vi.fn<() => {projectId?: string}>(() => ({}));
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
   useConfig: () => ({getServerUrl: () => 'https://api.example.com'}),
+}));
+
+vi.mock('@thunderid/configure-projects', () => ({
   useProjectScope: () => mockProjectScope(),
 }));
 

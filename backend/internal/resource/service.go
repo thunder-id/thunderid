@@ -190,7 +190,7 @@ type resourceService struct {
 	managed managedresource.StoreInterface
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
 	ValidateProjectOU(ctx context.Context, projectID, ouID string,
 		resourceType security.ResourceType) *tidcommon.ServiceError
@@ -445,7 +445,7 @@ func (rs *resourceService) createResourceServer(
 		resourceServer.OUID); svcErr != nil {
 		return nil, svcErr
 	}
-	// A project checks that the resource server's organization unit belongs to it.
+	// A project checks that the resource server's organization unit exists.
 	if resourceServer.ProjectID != "" {
 		if svcErr := rs.validateProjectOU(ctx, resourceServer.ProjectID, resourceServer.OUID); svcErr != nil {
 			return nil, svcErr
@@ -896,9 +896,9 @@ func (rs *resourceService) ProjectHasResourceServers(ctx context.Context, projec
 	return count > 0, nil
 }
 
-// validateProjectOU checks that a resource server's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a resource server's project and that its organization unit exists, which may be any
+// organization unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the
+// organization unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the

@@ -239,8 +239,8 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is the error returned when a group names an organization unit outside the
-	// project it names.
+	// ErrorOUNotInProject is the error returned when a group in a project names an organization unit that does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "GRP-1022",

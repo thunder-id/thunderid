@@ -4,7 +4,8 @@
 import {useMutation} from '@tanstack/react-query';
 import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {orderAttributes} from '@thunderid/utils';
 import {

@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider, type ManagedType} from '@thunderid/configure-projects';
 import {render, screen, userEvent, waitFor} from '@thunderid/test-utils';
 import {afterEach, describe, it, expect, vi, beforeEach, type MockInstance} from 'vitest';
 import DashboardLayout from '../DashboardLayout';
@@ -48,7 +48,7 @@ interface MockProject {
   id: string;
   handle: string;
   displayName: string;
-  managedTypes: string[];
+  managedTypes: ManagedType[];
 }
 
 interface MockProjectSelection {
@@ -92,10 +92,15 @@ function projectSelection(overrides: Partial<MockProjectSelection> = {}): MockPr
 /** The selection while the Shop project is open. */
 const inShop = (): MockProjectSelection => projectSelection({projects: [shop], selectedProject: shop});
 
-vi.mock('@thunderid/configure-projects', () => ({
-  PROJECT_HANDLE_PARAM: 'projectHandle',
-  useProjectSelection: () => mockUseProjectSelection(),
-}));
+vi.mock('@thunderid/configure-projects', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@thunderid/configure-projects')>();
+  return {
+    PROJECT_HANDLE_PARAM: 'projectHandle',
+    ProjectScopeProvider: actual.ProjectScopeProvider,
+    useProjectScope: actual.useProjectScope,
+    useProjectSelection: () => mockUseProjectSelection(),
+  };
+});
 
 // The breadcrumb is tested on its own; here it is enough to see where it shows and whether it names the project.
 vi.mock('../components/ContextBreadcrumbs', () => ({
@@ -322,7 +327,6 @@ describe('DashboardLayout', () => {
     expect(screen.getAllByText('navigation:pages.notifications')).toHaveLength(1);
     // Nothing of the organization's own is listed inside a project.
     expect(screen.queryByText('navigation:pages.home')).not.toBeInTheDocument();
-    expect(screen.queryByText('navigation:pages.administrators')).not.toBeInTheDocument();
     expect(screen.queryByText('navigation:pages.identityTypes')).not.toBeInTheDocument();
     expect(screen.queryByText('navigation:pages.connections')).not.toBeInTheDocument();
     // Resource servers sit with the applications that call them.
@@ -622,7 +626,6 @@ describe('DashboardLayout', () => {
       'navigation:pages.translations',
       'navigation:categories.administration',
       'navigation:pages.projects',
-      'navigation:pages.administrators',
       'navigation:pages.platformSettings',
     ].map((text) => screen.getByText(text));
     order.slice(1).forEach((entry, index) => {
@@ -631,7 +634,6 @@ describe('DashboardLayout', () => {
     expect(screen.getByText('navigation:pages.projects').closest('a')).toHaveAttribute('href', '/projects');
     expect(screen.getByText('navigation:pages.platformSettings').closest('a')).toHaveAttribute('href', '/settings');
     expect(screen.queryByTestId('gateway-switcher')).not.toBeInTheDocument();
-    expect(screen.getByText('navigation:pages.administrators').closest('a')).toHaveAttribute('href', '/administrators');
     // Nothing is set apart as shared by every project.
     expect(screen.queryByTestId('nav-shared')).not.toBeInTheDocument();
     // With one runtime to run on, there is no runtime to switch, and the Runtimes page has no entry of its own.
@@ -791,7 +793,7 @@ describe('DashboardLayout', () => {
       'navigation:pages.verifiableCredentials',
       'navigation:pages.identityTypes',
       'navigation:pages.connections',
-      'navigation:pages.administrators',
+      'navigation:pages.users',
     ]) {
       expect(screen.getAllByText(page)).toHaveLength(1);
     }
@@ -887,7 +889,7 @@ describe('DashboardLayout', () => {
       mockCapabilities = {can: (resource) => resource !== 'project', isLoading: false};
       render(<DashboardLayout />);
 
-      expect(screen.getByText('navigation:pages.administrators')).toBeInTheDocument();
+      expect(screen.getByText('navigation:pages.platformSettings')).toBeInTheDocument();
       expect(screen.queryByText('navigation:pages.projects')).not.toBeInTheDocument();
       expect(screen.getByText('navigation:categories.administration')).toBeInTheDocument();
     });

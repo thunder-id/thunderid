@@ -9,13 +9,8 @@ import {
   UnsavedChangesBar,
 } from '@thunderid/components';
 import {OrganizationAccessSettings, useOrganizationAccess} from '@thunderid/configure-resource-sharing';
-import {
-  useCapabilitiesContext,
-  useHiddenResources,
-  useProjectScope,
-  useRecordAccess,
-  useToast,
-} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useHiddenResources, useRecordAccess, useToast} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
 import {

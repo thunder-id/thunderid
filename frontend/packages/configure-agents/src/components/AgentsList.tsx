@@ -10,7 +10,8 @@ import {
   useDeployStatusSource,
 } from '@thunderid/components';
 import {useGetAllAgentTypes} from '@thunderid/configure-agent-types';
-import {isRecordLocked, useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText, useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, IconButton, Stack, Tab, Tabs, Tooltip, Typography, ListingTable, DataGrid} from '@wso2/oxygen-ui';

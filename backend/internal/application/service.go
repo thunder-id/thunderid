@@ -92,7 +92,7 @@ type ApplicationServiceInterface interface {
 // duration, leaves the revocation service on its configured default.
 type artifactLifetimeResolver func(client *providers.OAuthClient) time.Duration
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
 	ValidateProjectOU(ctx context.Context, projectID, ouID string,
 		resourceType security.ResourceType) *tidcommon.ServiceError
@@ -496,9 +496,9 @@ func (as *applicationService) checkProjectGiven(projectID string) *tidcommon.Ser
 	return nil
 }
 
-// validateProjectOU checks that an application's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks an application's project and that its organization unit exists, which may be any
+// organization unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the
+// organization unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
@@ -1986,7 +1986,7 @@ func (as *applicationService) validateApplicationFields(
 		}
 		app.OUID = systemOUID
 	}
-	// A project checks that the application's organization unit belongs to it.
+	// A project checks that the application's organization unit exists.
 	if app.ProjectID != "" {
 		if svcErr := as.validateProjectOU(ctx, app.ProjectID, app.OUID); svcErr != nil {
 			return svcErr

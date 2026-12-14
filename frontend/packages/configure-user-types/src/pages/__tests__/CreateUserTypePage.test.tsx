@@ -13,6 +13,10 @@ import CreateUserTypePage from '../CreateUserTypePage';
 const mockNavigate = vi.fn();
 const mockMutateAsync = vi.fn();
 
+const {ouState} = vi.hoisted(() => ({
+  ouState: {error: null as Error | null, refetch: vi.fn()},
+}));
+
 // Mock react-router
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
@@ -145,8 +149,11 @@ vi.mock('../../constants/attributes', () => ({default: mockAttributes}));
 // Mock useHasMultipleOUs and the full-screen OU picker (rendered as the wizard's first step)
 vi.mock('@thunderid/configure-organization-units', () => ({
   useHasMultipleOUs: () => ({
-    hasMultipleOUs: true,
+    hasMultipleOUs: ouState.error === null,
     isLoading: false,
+    isError: ouState.error !== null,
+    error: ouState.error,
+    refetch: ouState.refetch,
     ouList: [
       {id: 'root-ou', name: 'Root Organization', handle: 'root', description: null, parent: null},
       {id: 'child-ou', name: 'Child Organization', handle: 'child', description: null, parent: 'root-ou'},
@@ -259,6 +266,7 @@ const getPropertyNameInputs = () => screen.queryAllByPlaceholderText(/e\.g\., em
 describe('CreateUserTypePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    ouState.error = null;
     mockUseCreateUserType.mockReturnValue({
       mutateAsync: mockMutateAsync,
       isPending: false,
@@ -271,6 +279,26 @@ describe('CreateUserTypePage', () => {
   // ============================================================================
   // Step 0: Organization Unit
   // ============================================================================
+
+  // A failed lookup says nothing about how many organization units exist, so the wizard neither
+  // skips the step nor creates the user type without one.
+  it('stays on the organization unit step and offers a retry when the organization units cannot be loaded', async () => {
+    const user = userEvent.setup();
+    ouState.error = new Error('Boom');
+    renderPage();
+
+    expect(await screen.findByText('Failed to load organization units')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('configure-name')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('organization-unit-picker-screen')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', {name: 'Refresh'}));
+    expect(ouState.refetch).toHaveBeenCalledTimes(1);
+    expect(mockMutateAsync).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', {name: 'Cancel'}));
+    expect(mockNavigate).toHaveBeenCalledWith('/user-types');
+  });
 
   it('renders the organization unit picker initially', () => {
     renderPage();

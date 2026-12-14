@@ -98,7 +98,7 @@ type AgentServiceInterface interface {
 	SuspendOwnedAgents(ctx context.Context, ownerID string, kind providers.AgentKind) (int, *tidcommon.ServiceError)
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
 	ValidateProjectOU(ctx context.Context, projectID, ouID string,
 		resourceType security.ResourceType) *tidcommon.ServiceError
@@ -2352,7 +2352,7 @@ func (s *agentService) resolveAgentOU(ctx context.Context, agent *providers.Agen
 		}
 		agent.OUID = systemOUID
 	}
-	// A project checks that the agent's organization unit belongs to it.
+	// A project checks that the agent's organization unit exists.
 	if agent.ProjectID != "" {
 		if svcErr := s.validateProjectOU(ctx, agent.ProjectID, agent.OUID); svcErr != nil {
 			return svcErr
@@ -2432,9 +2432,9 @@ func (s *agentService) checkProjectGiven(projectID string) *tidcommon.ServiceErr
 	return nil
 }
 
-// validateProjectOU checks that an agent's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks an agent's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the

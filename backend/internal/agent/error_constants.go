@@ -561,8 +561,8 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is returned when an agent names an organization unit outside the project
-	// it names.
+	// ErrorOUNotInProject is returned when an agent in a project names an organization unit that does not
+	// exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "AGT-1048",

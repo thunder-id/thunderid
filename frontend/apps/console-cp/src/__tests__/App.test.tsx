@@ -49,8 +49,8 @@ vi.mock('../pages/OrganizationExplorerPage', () => ({
   default: () => <div data-testid="gateway-explorer-page" />,
 }));
 
-vi.mock('../pages/AdministratorsListPage', () => ({
-  default: () => <div data-testid="administrators-list-page" />,
+vi.mock('@thunderid/configure-users/pages/UsersListPage', () => ({
+  default: () => <div data-testid="users-list-page" />,
 }));
 
 vi.mock('@thunderid/configure-gateways', () => ({
@@ -428,7 +428,7 @@ describe('App', () => {
       ['/project/shop/resource-servers/rs-123', 'resource-server-edit-page'],
       ['/project/shop/resource-servers/create', 'create-resource-server-page'],
       ['/project/shop/groups/create', 'create-group-page'],
-      ['/project/shop/users', 'administrators-list-page'],
+      ['/project/shop/users', 'users-list-page'],
       ['/project/shop/deploy/gateways/gw-dev/history', 'gateway-page-history'],
       ['/project/shop/import-export', 'import-export-page'],
       ['/project/shop/export', 'export-page'],
@@ -468,10 +468,10 @@ describe('App', () => {
     expect(await screen.findByTestId('gateway-page-overview')).toBeInTheDocument();
   });
 
-  it('lists the administrators at /users', async () => {
+  it('lists the users at /users', async () => {
     window.history.pushState({}, '', '/users');
     render(<App />);
-    expect(await screen.findByTestId('administrators-list-page')).toBeInTheDocument();
+    expect(await screen.findByTestId('users-list-page')).toBeInTheDocument();
   });
 
   it('loads ResourceServersListPage lazily at /resource-servers', async () => {

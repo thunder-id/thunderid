@@ -7,7 +7,8 @@ import {
   ThemeThumbnail,
   type LayoutPresetVariant,
 } from '@thunderid/configure-design';
-import {useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig} from '@thunderid/contexts';
 import {
   useGetThemes,
   useGetTheme,
