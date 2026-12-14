@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	flowcm "github.com/thunder-id/thunderid/internal/flow/common"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -76,4 +78,35 @@ func buildUserInfoAllowedSet(userInfoConfig *providers.UserInfoConfig) map[strin
 		allowedSet[attr] = true
 	}
 	return allowedSet
+}
+
+// calledFlowRuntimeKeys are the keys of a CIBA request that the authentication flow the CIBA flow calls reads.
+// Everything else the request carries stays in the CIBA flow's own runtime data.
+var calledFlowRuntimeKeys = []string{
+	flowcm.RuntimeKeyAuthorizationRequestID,
+	flowcm.RuntimeKeyCallbackType,
+	flowcm.RuntimeKeyRequestedPermissions,
+	flowcm.RuntimeKeyResourceServerIdentifier,
+	flowcm.RuntimeKeyRequiredEssentialAttributes,
+	flowcm.RuntimeKeyRequiredOptionalAttributes,
+	flowcm.RuntimeKeyUserAttributesCacheTTLSeconds,
+	flowcm.RuntimeKeyBindingMessage,
+	flowcm.RuntimeKeyForceConsentReprompt,
+	flowcm.RuntimeKeyRequestedAuthClasses,
+	flowcm.RuntimeKeyRequestedAuthorizationDetails,
+}
+
+// calledFlowRuntimeData returns the shared runtime data a CIBA request starts with: the part of the request's runtime
+// data that stays readable inside the flows the CIBA flow calls, and the client that sent the request. The user
+// approves on another device, so the session the called flow records names the sending client, not that device.
+func calledFlowRuntimeData(runtimeData map[string]string, initiator session.ClientInfo) map[string]string {
+	shared := make(map[string]string, len(calledFlowRuntimeKeys)+2)
+	for _, key := range calledFlowRuntimeKeys {
+		if value, ok := runtimeData[key]; ok {
+			shared[key] = value
+		}
+	}
+	shared[flowcm.RuntimeKeyInitiatorClientIP] = initiator.IP
+	shared[flowcm.RuntimeKeyInitiatorUserAgent] = initiator.UserAgent
+	return shared
 }

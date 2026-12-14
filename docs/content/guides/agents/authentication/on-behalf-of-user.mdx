@@ -102,12 +102,23 @@ The issued token names the user as `sub` and the agent as `act`. The `act` claim
 
 <DelegationContent value="approval">
 
-The agent cannot open a browser for the user, so it requests approval over a back channel with CIBA (Client-Initiated Backchannel Authentication): the user approves on their own device. Add the CIBA grant alongside the authorization code grant:
+The agent cannot open a browser for the user, so it requests approval over a back channel with CIBA (Client-Initiated Backchannel Authentication): the user approves on their own device. The agent runs a CIBA flow that notifies the user, asks them to approve, and then calls the agent's Authentication flow.
 
-- **Console:** on the **Advanced** tab, with the agent extended to act for a user, add the **CIBA** grant.
-- **API:** add `urn:openid:params:grant-type:ciba` to the agent's `grantTypes`.
+<Tabs groupId="agent-config">
+<TabItem value="console" label="Console" default>
 
-The backchannel request and approval flow is the same as for any client. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication), using this agent as the client.
+1. On the **Advanced** tab, with the agent extended to act for a user, add the **CIBA** grant.
+2. On the **Flows** tab, select a flow under **CIBA flow**. Its **Call** node must target the agent's Authentication flow.
+
+</TabItem>
+<TabItem value="api" label="API">
+
+Add `urn:openid:params:grant-type:ciba` to the agent's `grantTypes`, and set the top-level `cibaFlowId` to the CIBA flow's ID. The API refuses a CIBA flow whose **Call** node targets a different Authentication flow than the agent's.
+
+</TabItem>
+</Tabs>
+
+An agent with the CIBA grant needs a CIBA flow, and it is not saved without one (`AGT-1071`). The backchannel request and approval flow is the same as for any client. See [Backchannel Authentication (CIBA)](../../../protocols/oauth-oidc/backchannel-authentication#assign-the-ciba-flow-to-the-client), using this agent as the client.
 
 The token the agent polls out of the token endpoint names the user as `sub` and the agent as `act`, exactly as the sign-in path does:
 

@@ -165,11 +165,11 @@ const accessTerms = `- credential: how it proves who it is. client_secret issues
 	`secret exists; prefer it when the agent can hold a private key. none: no credential.
 - actsForUsers: leave it empty if the agent acts only on its own. sign_in: a user who is present signs in ` +
 	`and the agent acts in that session; needs redirectUris. approval: the agent asks a user who isn't ` +
-	`there, or is offline, to approve on their own device (CIBA); needs authFlowId, a flow that can reach ` +
-	`that user, and the error names the flows that can if the one given can't. token_exchange: the ` +
+	`there, or is offline, to approve on their own device (CIBA); needs cibaFlowId, a CIBA flow that can ` +
+	`reach that user, and the error names the flows that can if the one given can't. token_exchange: the ` +
 	`agent exchanges a user token it already holds, or takes sub-tasks from another agent. Any ` +
-	`combination works, and approval and token_exchange need a credential. sign_in and approval share ` +
-	`one authentication flow.`
+	`combination works, and approval and token_exchange need a credential. sign_in runs the ` +
+	`authentication flow, and the CIBA flow of approval calls it.`
 
 // endpointsNote says where the paths in a token guide are served. Only a control plane registers
 // onboard_agent, and it serves no token endpoints.

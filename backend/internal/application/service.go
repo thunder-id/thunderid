@@ -281,6 +281,7 @@ func (as *applicationService) createApplication(ctx context.Context, app *model.
 	appForReturn := *app
 	appForReturn.AuthFlowID = inboundClient.AuthFlowID
 	appForReturn.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	appForReturn.CIBAFlowID = inboundClient.CIBAFlowID
 	appForReturn.RegistrationFlowID = inboundClient.RegistrationFlowID
 	appForReturn.RecoveryFlowID = inboundClient.RecoveryFlowID
 	appForReturn.SignOutFlowID = inboundClient.SignOutFlowID
@@ -375,6 +376,7 @@ func (as *applicationService) ValidateApplication(ctx context.Context, app *mode
 	}
 	processedDTO.AuthFlowID = inboundClient.AuthFlowID
 	processedDTO.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	processedDTO.CIBAFlowID = inboundClient.CIBAFlowID
 	processedDTO.RegistrationFlowID = inboundClient.RegistrationFlowID
 	processedDTO.RecoveryFlowID = inboundClient.RecoveryFlowID
 	processedDTO.SignOutFlowID = inboundClient.SignOutFlowID
@@ -831,6 +833,7 @@ func (as *applicationService) updateApplication(ctx context.Context, appID strin
 	appForReturn := *app
 	appForReturn.AuthFlowID = inboundClient.AuthFlowID
 	appForReturn.DeviceGrantFlowID = inboundClient.DeviceGrantFlowID
+	appForReturn.CIBAFlowID = inboundClient.CIBAFlowID
 	appForReturn.RegistrationFlowID = inboundClient.RegistrationFlowID
 	appForReturn.RecoveryFlowID = inboundClient.RecoveryFlowID
 	appForReturn.SignOutFlowID = inboundClient.SignOutFlowID
@@ -1587,6 +1590,7 @@ func toInboundClient(dto *model.ApplicationProcessedDTO) inboundmodel.InboundCli
 		ID:                        dto.ID,
 		AuthFlowID:                dto.AuthFlowID,
 		DeviceGrantFlowID:         dto.DeviceGrantFlowID,
+		CIBAFlowID:                dto.CIBAFlowID,
 		RegistrationFlowID:        dto.RegistrationFlowID,
 		IsRegistrationFlowEnabled: dto.IsRegistrationFlowEnabled,
 		RecoveryFlowID:            dto.RecoveryFlowID,
@@ -1646,6 +1650,7 @@ func toProcessedDTO(
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                dao.AuthFlowID,
 			DeviceGrantFlowID:         dao.DeviceGrantFlowID,
+			CIBAFlowID:                dao.CIBAFlowID,
 			RegistrationFlowID:        dao.RegistrationFlowID,
 			IsRegistrationFlowEnabled: dao.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            dao.RecoveryFlowID,
@@ -2447,6 +2452,10 @@ func translateInboundClientFKError(err error) *tidcommon.ServiceError {
 		return &ErrorDeviceGrantFlowRequired
 	case errors.Is(err, inboundclient.ErrFKInvalidDeviceGrantFlow):
 		return &ErrorInvalidDeviceGrantFlowID
+	case errors.Is(err, inboundclient.ErrFKCIBAFlowRequired):
+		return &errCIBAFlowRequired
+	case errors.Is(err, inboundclient.ErrFKInvalidCIBAFlow):
+		return &errInvalidCIBAFlowID
 	case errors.Is(err, inboundclient.ErrFKFlowDefinitionRetrievalFailed):
 		return &ErrorWhileRetrievingFlowDefinition
 	case errors.Is(err, inboundclient.ErrFKFlowServerError):
@@ -2720,6 +2729,7 @@ func buildApplicationResponse(dto *model.ApplicationProcessedDTO) *providers.App
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                dto.AuthFlowID,
 			DeviceGrantFlowID:         dto.DeviceGrantFlowID,
+			CIBAFlowID:                dto.CIBAFlowID,
 			RegistrationFlowID:        dto.RegistrationFlowID,
 			IsRegistrationFlowEnabled: dto.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            dto.RecoveryFlowID,
@@ -2785,6 +2795,7 @@ func buildBasicApplicationResponse(
 		ID:                        cfg.ID,
 		AuthFlowID:                cfg.AuthFlowID,
 		DeviceGrantFlowID:         cfg.DeviceGrantFlowID,
+		CIBAFlowID:                cfg.CIBAFlowID,
 		RegistrationFlowID:        cfg.RegistrationFlowID,
 		IsRegistrationFlowEnabled: cfg.IsRegistrationFlowEnabled,
 		RecoveryFlowID:            cfg.RecoveryFlowID,
@@ -2840,6 +2851,7 @@ func buildBaseApplicationProcessedDTO(appID string, app *model.ApplicationDTO,
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                app.AuthFlowID,
 			DeviceGrantFlowID:         app.DeviceGrantFlowID,
+			CIBAFlowID:                app.CIBAFlowID,
 			RegistrationFlowID:        app.RegistrationFlowID,
 			IsRegistrationFlowEnabled: app.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            app.RecoveryFlowID,
@@ -2931,6 +2943,7 @@ func buildReturnApplicationDTO(
 		InboundAuthProfile: providers.InboundAuthProfile{
 			AuthFlowID:                app.AuthFlowID,
 			DeviceGrantFlowID:         app.DeviceGrantFlowID,
+			CIBAFlowID:                app.CIBAFlowID,
 			RegistrationFlowID:        app.RegistrationFlowID,
 			IsRegistrationFlowEnabled: app.IsRegistrationFlowEnabled,
 			RecoveryFlowID:            app.RecoveryFlowID,
