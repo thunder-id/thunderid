@@ -224,30 +224,8 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateEntity() {
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateCredentials() {
-	creds := json.RawMessage(`{"password":"newpassword"}`)
-
-	// Test Success
-	suite.mockService.On("UpdateCredentials", mock.Anything, testEntityID, creds).
-		Return(nil).Once()
-
-	err := suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
-	suite.Nil(err)
-
-	// Test Not Found
-	suite.mockService.On("UpdateCredentials", mock.Anything, testEntityID, creds).
-		Return(entity.ErrEntityNotFound).Once()
-
-	err = suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
-	suite.NotNil(err)
-	suite.Equal(ErrorCodeEntityNotFound, err.Code)
-
-	// Test Invalid Credential
-	suite.mockService.On("UpdateCredentials", mock.Anything, testEntityID, creds).
-		Return(entity.ErrInvalidCredential).Once()
-
-	err = suite.provider.UpdateCredentials(context.Background(), testEntityID, creds)
-	suite.NotNil(err)
-	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+	suite.runUpdateCredentialsCases("UpdateCredentials", json.RawMessage(`{"password":"newpassword"}`),
+		suite.provider.UpdateCredentials)
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestDeleteEntity() {
@@ -309,30 +287,32 @@ func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemAttributes() {
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestUpdateSystemCredentials() {
-	creds := json.RawMessage(`{"clientSecret":"secret"}`)
+	suite.runUpdateCredentialsCases("UpdateSystemCredentials", json.RawMessage(`{"clientSecret":"secret"}`),
+		suite.provider.UpdateSystemCredentials)
+}
 
-	// Test Success
-	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
-		Return(nil).Once()
-
-	err := suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
-	suite.Nil(err)
-
-	// Test Not Found
-	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
-		Return(entity.ErrEntityNotFound).Once()
-
-	err = suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
-	suite.NotNil(err)
-	suite.Equal(ErrorCodeEntityNotFound, err.Code)
-
-	// Test Invalid Credential
-	suite.mockService.On("UpdateSystemCredentials", mock.Anything, testEntityID, creds).
-		Return(entity.ErrInvalidCredential).Once()
-
-	err = suite.provider.UpdateSystemCredentials(context.Background(), testEntityID, creds)
-	suite.NotNil(err)
-	suite.Equal(ErrorCodeInvalidRequestFormat, err.Code)
+func (suite *DefaultEntityProviderTestSuite) runUpdateCredentialsCases(
+	method string, creds json.RawMessage,
+	call func(ctx context.Context, id string, creds json.RawMessage) *EntityProviderError) {
+	cases := []struct {
+		name     string
+		svcErr   error
+		wantCode ErrorCode
+	}{
+		{"success", nil, ""},
+		{"not found", entity.ErrEntityNotFound, ErrorCodeEntityNotFound},
+		{"invalid credential", entity.ErrInvalidCredential, ErrorCodeInvalidRequestFormat},
+	}
+	for _, tc := range cases {
+		suite.mockService.On(method, mock.Anything, testEntityID, creds).Return(tc.svcErr).Once()
+		err := call(context.Background(), testEntityID, creds)
+		if tc.wantCode == "" {
+			suite.Nil(err, tc.name)
+			continue
+		}
+		suite.NotNil(err, tc.name)
+		suite.Equal(tc.wantCode, err.Code, tc.name)
+	}
 }
 
 func (suite *DefaultEntityProviderTestSuite) TestSyncFederatedEntity() {

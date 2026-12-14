@@ -121,8 +121,8 @@ func (_c *walletInterfaceMock_ExchangeResponseCode_Call) RunAndReturn(run func(c
 }
 
 // GetRequestObject provides a mock function for the type walletInterfaceMock
-func (_mock *walletInterfaceMock) GetRequestObject(ctx context.Context, state string) (string, *common.ServiceError) {
-	ret := _mock.Called(ctx, state)
+func (_mock *walletInterfaceMock) GetRequestObject(ctx context.Context, state string, walletNonce string) (string, *common.ServiceError) {
+	ret := _mock.Called(ctx, state, walletNonce)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetRequestObject")
@@ -130,16 +130,16 @@ func (_mock *walletInterfaceMock) GetRequestObject(ctx context.Context, state st
 
 	var r0 string
 	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (string, *common.ServiceError)); ok {
-		return returnFunc(ctx, state)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (string, *common.ServiceError)); ok {
+		return returnFunc(ctx, state, walletNonce)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) string); ok {
-		r0 = returnFunc(ctx, state)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) string); ok {
+		r0 = returnFunc(ctx, state, walletNonce)
 	} else {
 		r0 = ret.Get(0).(string)
 	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, state)
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, state, walletNonce)
 	} else {
 		if ret.Get(1) != nil {
 			r1 = ret.Get(1).(*common.ServiceError)
@@ -156,11 +156,12 @@ type walletInterfaceMock_GetRequestObject_Call struct {
 // GetRequestObject is a helper method to define mock.On call
 //   - ctx context.Context
 //   - state string
-func (_e *walletInterfaceMock_Expecter) GetRequestObject(ctx interface{}, state interface{}) *walletInterfaceMock_GetRequestObject_Call {
-	return &walletInterfaceMock_GetRequestObject_Call{Call: _e.mock.On("GetRequestObject", ctx, state)}
+//   - walletNonce string
+func (_e *walletInterfaceMock_Expecter) GetRequestObject(ctx interface{}, state interface{}, walletNonce interface{}) *walletInterfaceMock_GetRequestObject_Call {
+	return &walletInterfaceMock_GetRequestObject_Call{Call: _e.mock.On("GetRequestObject", ctx, state, walletNonce)}
 }
 
-func (_c *walletInterfaceMock_GetRequestObject_Call) Run(run func(ctx context.Context, state string)) *walletInterfaceMock_GetRequestObject_Call {
+func (_c *walletInterfaceMock_GetRequestObject_Call) Run(run func(ctx context.Context, state string, walletNonce string)) *walletInterfaceMock_GetRequestObject_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -170,9 +171,14 @@ func (_c *walletInterfaceMock_GetRequestObject_Call) Run(run func(ctx context.Co
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -183,7 +189,7 @@ func (_c *walletInterfaceMock_GetRequestObject_Call) Return(s string, serviceErr
 	return _c
 }
 
-func (_c *walletInterfaceMock_GetRequestObject_Call) RunAndReturn(run func(ctx context.Context, state string) (string, *common.ServiceError)) *walletInterfaceMock_GetRequestObject_Call {
+func (_c *walletInterfaceMock_GetRequestObject_Call) RunAndReturn(run func(ctx context.Context, state string, walletNonce string) (string, *common.ServiceError)) *walletInterfaceMock_GetRequestObject_Call {
 	_c.Call.Return(run)
 	return _c
 }

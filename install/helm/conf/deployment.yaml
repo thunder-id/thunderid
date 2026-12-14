@@ -288,6 +288,7 @@ passkey:
 openid4vp:
   client_id_scheme: {{ .Values.configuration.openid4vp.clientIdScheme | quote }}
   client_id: {{ .Values.configuration.openid4vp.clientId | quote }}
+  request_uri_method: {{ .Values.configuration.openid4vp.requestUriMethod | quote }}
   signing_key_id: {{ .Values.configuration.openid4vp.signingKeyId | quote }}
   response_enc_values:
   {{- range .Values.configuration.openid4vp.responseEncValues }}
