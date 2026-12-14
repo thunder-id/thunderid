@@ -274,7 +274,7 @@ help:
 	@echo "  build_with_coverage_only      - Build with coverage instrumentation (unit tests only, no integration tests)."
 	@echo "  test                          - Run all tests (unit and integration)."
 	@echo "  run                           - Build and run the quickstart (Data Plane and Control Plane) locally."
-	@echo "  run_dp                        - Build and run the Data Plane and its Admin Console locally."
+	@echo "  run_dp                        - Build and run the Data Plane locally."
 	@echo "  run_cp                        - Build and run the Control Plane, its console and the Data Plane it signs in at locally."
 	@echo "  run_backend                   - Build and run the $(PRODUCT_NAME) backend locally."
 	@echo "  debug_backend                 - Build and run the $(PRODUCT_NAME) backend locally in debug mode."

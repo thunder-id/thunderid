@@ -165,9 +165,6 @@ $FRONTEND_GATE_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/gate"
 $FRONTEND_CONSOLE_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/console"
 # The console the Control Plane serves, packaged into the same apps/console slot.
 $FRONTEND_CONSOLE_CP_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/console-cp"
-# The Data Plane's own admin app (Users, Agents, Groups, Roles). Only the quickstart's Data
-# Plane ships it, in place of the full console, in the same apps/console slot.
-$FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR = Join-Path $FRONTEND_BASE_DIR "apps/admin-console"
 $SAMPLE_BASE_DIR = "samples"
 $VANILLA_SAMPLE_APP_DIR = Join-Path $SAMPLE_BASE_DIR "apps/vanilla-sample"
 $REACT_SDK_SAMPLE_APP_DIR = Join-Path $SAMPLE_BASE_DIR "apps/react-sdk-sample"
@@ -185,7 +182,6 @@ $QUICKSTART_BUNDLE_STAGE_DIR = Join-Path $FRONTEND_CONSOLE_APP_SOURCE_DIR "src/d
 # Default ports
 $GATE_APP_DEFAULT_PORT = 5190
 $CONSOLE_APP_DEFAULT_PORT = 5191
-$ADMIN_CONSOLE_APP_DEFAULT_PORT = 5192
 $QUICKSTART_DP_PORT = 8090
 $QUICKSTART_CP_PORT = 8095
 $DOCS_DEFAULT_PORT = 3000
@@ -814,7 +810,6 @@ function Package {
 
     Prepare-Frontend-For-Packaging
     Prepare-Backend-For-Packaging
-    Prepare-Admin-Console-For-Packaging -PackDir $package_folder
 
     # Copy the appropriate startup and setup scripts based on the target OS
     if ($GO_OS -eq "windows") {
@@ -919,26 +914,6 @@ function Prepare-Cp-Frontend-For-Packaging {
     }
 
     Write-Host "================================================================"
-}
-
-# Prepare-Admin-Console-For-Packaging replaces the full console in the Data Plane folder named by
-# $PackDir with the admin console (Users, Agents, Groups, Roles). Applications, connections, flows
-# and roles are authored on a Control Plane, so a Data Plane only needs what manages its own local
-# identity data.
-function Prepare-Admin-Console-For-Packaging {
-    param([string]$PackDir)
-
-    $dist = Join-Path $FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR "dist"
-    if (-not (Test-Path $dist)) {
-        Write-Host "Warning: Admin Console build output not found at $dist"
-        return
-    }
-
-    Write-Host "Replacing the Console with the Admin Console in $PackDir..."
-    $console_dir = Join-Path $PackDir $CONSOLE_APP_DIST_DIR
-    Remove-Item -Path $console_dir -Recurse -Force -ErrorAction SilentlyContinue
-    New-Item -Path $console_dir -ItemType Directory -Force | Out-Null
-    Copy-Item -Path (Join-Path $dist "*") -Destination $console_dir -Recurse -Force
 }
 
 # Package-Cp mirrors Package for the Control Plane: a ready-to-run distribution with its own
@@ -1064,7 +1039,6 @@ function Package-Quickstart {
         $script:PRODUCT_FOLDER = "$QUICKSTART_PRODUCT_FOLDER/dp"
         Prepare-Frontend-For-Packaging
         Prepare-Backend-For-Packaging
-        Prepare-Admin-Console-For-Packaging -PackDir $dp_dir
 
         $script:CP_PRODUCT_FOLDER = "$QUICKSTART_PRODUCT_FOLDER/cp"
         Prepare-Cp-Frontend-For-Packaging
@@ -1092,8 +1066,7 @@ function Package-Quickstart {
     Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "cp/*.yaml") -Destination (Join-Path $cp_dir "bootstrap") -Force
 
     # Layer the Data Plane's quickstart-only resources onto it: the CORS allowlist for the Control
-    # Plane console's origin, which calls it from the browser, and its own admin console's
-    # application. The standalone DP pack must never see them.
+    # Plane console's origin, which calls it from the browser. The standalone DP pack must never see it.
     Copy-Item -Path (Join-Path $QUICKSTART_BOOTSTRAP_DIR "dp/*.yaml") -Destination (Join-Path $dp_dir "bootstrap") -Force
 
     # The resources operators sign into the Control Plane's console with: its OAuth2 client, the
@@ -1107,17 +1080,9 @@ function Package-Quickstart {
     Copy-Item -Path (Join-Path $CPSERVER_DIR "idp-bootstrap/control-plane-resource-server.yaml") `
         -Destination (Join-Path $dp_cp_sign_in_dir "00-control-plane-resource-server.yaml") -Force
 
-    # No plane in this pack uses the default CONSOLE application: the Control Plane's console signs
-    # in with its own CP_CONSOLE client, and the Data Plane's admin console has its own
-    # ADMIN_CONSOLE client. It is dropped from both bootstraps, so it appears nowhere.
-    Remove-ConsoleApplication -PlaneDir $dp_dir
+    # The Control Plane does not use the default CONSOLE application: its console signs in with its
+    # own CP_CONSOLE client. It is dropped from the Control Plane's bootstrap.
     Remove-ConsoleApplication -PlaneDir $cp_dir
-
-    # The Data Plane's admin console signs in with its own ADMIN_CONSOLE client rather than the
-    # CONSOLE one every other copy of this app (a standalone Data Plane) uses.
-    $dp_console_config = Join-Path $dp_dir "$CONSOLE_APP_DIST_DIR/config.js"
-    Write-QuickstartFile -Path $dp_console_config -Content ((Read-QuickstartFile $dp_console_config).Replace(
-            "client_id: 'CONSOLE'", "client_id: 'ADMIN_CONSOLE'"))
 
     # The CP issues no tokens of its own: the DP signs its operators in, so the CP trusts the DP as
     # its issuer. It verifies a token against the DP's published JWKS, fetched over HTTPS, and holds
@@ -1173,7 +1138,6 @@ function Package-Quickstart {
     }
 
     Assert-QuickstartPatch (Join-Path $dp_dir "cp-sign-in/00-control-plane-resource-server.yaml") "identifier: https://localhost:$QUICKSTART_CP_PORT"
-    Assert-QuickstartPatch (Join-Path $dp_dir "$CONSOLE_APP_DIST_DIR/config.js") "client_id: 'ADMIN_CONSOLE'"
     Assert-QuickstartPatch (Join-Path $dp_dir "deployment.yaml") "  security:"
     Assert-QuickstartPatch (Join-Path $cp_dir "deployment.yaml") "jwks_url: `"https://localhost:$QUICKSTART_DP_PORT/oauth2/jwks`""
     Assert-QuickstartPatch (Join-Path $cp_dir "deployment.yaml") "audience: `"https://localhost:$QUICKSTART_CP_PORT`""
@@ -2040,7 +2004,6 @@ value:
   allowedOrigins:
     - "https://localhost:$GATE_APP_DEFAULT_PORT"
     - "https://localhost:$CONSOLE_APP_DEFAULT_PORT"
-    - "https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT"
 "@
     Set-Content -Path (Join-Path $BACKEND_DIR "bootstrap/03-dev-server-configurations.yaml") -Value $devServerConfig
 
@@ -2051,9 +2014,8 @@ value:
     $env:ADMIN_PASSWORD = if ($env:ADMIN_PASSWORD) { $env:ADMIN_PASSWORD } else { "admin" }
     Push-Location $BACKEND_DIR
     try {
-        # Both the Console and Admin Console dev servers use the same CONSOLE OAuth2 client, each on
-        # its own origin, so both need a registered redirect URI here.
-        & go run . bootstrap --console-redirect-uris "https://localhost:${CONSOLE_APP_DEFAULT_PORT}/console,https://localhost:${ADMIN_CONSOLE_APP_DEFAULT_PORT}/console"
+        # The Console dev server is on its own origin, so it needs a registered redirect URI here.
+        & go run . bootstrap --console-redirect-uris "https://localhost:${CONSOLE_APP_DEFAULT_PORT}/console"
         $bootstrapExit = $LASTEXITCODE
     }
     finally {
@@ -2074,7 +2036,6 @@ value:
     Write-Host "  📱 Frontend :"
     Write-Host "      🚪 Gate (Login/Register): https://localhost:${GATE_APP_DEFAULT_PORT}/gate"
     Write-Host "      🛠️  Console (System Management): https://localhost:${CONSOLE_APP_DEFAULT_PORT}/console"
-    Write-Host "      🛠️  Admin Console (Users, Agents, Groups, Roles): https://localhost:${ADMIN_CONSOLE_APP_DEFAULT_PORT}/console"
     Write-Host ""
 
     Write-Host "Press Ctrl+C to stop."
@@ -2188,7 +2149,7 @@ function Run-Frontend {
         # In dev the apps are served on their own origins, so point them at the backend via
         # THUNDERID_DEV_SERVER_URL (injected into __DEV_SERVER_URL__; applied only in dev builds).
         $env:THUNDERID_DEV_SERVER_URL = $PUBLIC_URL
-        $frontendProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "pnpm", "-r", "--parallel", "--filter", "@thunderid/console", "--filter", "@thunderid/gate", "--filter", "@thunderid/admin-console", "dev" -PassThru -NoNewWindow
+        $frontendProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "pnpm", "-r", "--parallel", "--filter", "@thunderid/console", "--filter", "@thunderid/gate", "dev" -PassThru -NoNewWindow
         $script:FRONTEND_PID = $frontendProcess.Id
     }
     finally {

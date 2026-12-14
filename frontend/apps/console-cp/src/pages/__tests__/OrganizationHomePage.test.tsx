@@ -73,12 +73,12 @@ vi.mock('@thunderid/configure-gateways', async (importOriginal) => {
       const stages = [
         {
           name: 'Development',
-          adminConsoleUrl: 'https://dev.auth.test/console',
+          consoleUrl: 'https://dev.auth.test/console',
           gateway: {id: 'gw-dev', name: 'dev', baseUrl: 'https://dev.auth.test'},
         },
         {
           name: 'Production',
-          adminConsoleUrl: 'https://auth.test/console',
+          consoleUrl: 'https://auth.test/console',
           gateway: {id: 'gw-prod', name: 'prod', baseUrl: 'https://auth.test'},
         },
       ];

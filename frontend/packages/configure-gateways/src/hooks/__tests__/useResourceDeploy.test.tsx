@@ -55,8 +55,8 @@ beforeEach(() => {
   http = fakeHttp({
     'GET /gateways/pipeline': {
       stages: [
-        {name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: dev},
-        {name: 'Production', adminConsoleUrl: 'https://prod.test/console', gateway: prod},
+        {name: 'Development', consoleUrl: 'https://dev.test/console', gateway: dev},
+        {name: 'Production', consoleUrl: 'https://prod.test/console', gateway: prod},
       ],
     },
     'GET /configuration-versions': versions,

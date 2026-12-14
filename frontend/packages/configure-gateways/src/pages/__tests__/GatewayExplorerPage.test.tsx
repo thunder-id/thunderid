@@ -534,7 +534,7 @@ describe('GatewayExplorerPage', () => {
 
   it('goes back to the page of the stage the runtime stands for', async () => {
     routes['GET /gateways/pipeline'] = {
-      stages: [{name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
+      stages: [{name: 'Development', consoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
     };
     render(<GatewayExplorerPage />);
     await screen.findByTestId('explorer-node-application/app-1');
@@ -545,7 +545,7 @@ describe('GatewayExplorerPage', () => {
 
   it("stays within the project: exits to the runtime's page there, and switches to another runtime's map", async () => {
     routes['GET /gateways/pipeline'] = {
-      stages: [{name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
+      stages: [{name: 'Development', consoleUrl: 'https://dev.test/console', gateway: {id: 'gw-dev'}}],
     };
     routes['POST /gateways/gw-dev/apply'] = {
       gatewayId: 'gw-dev',

@@ -1,7 +1,7 @@
 # Control Plane and Data Plane Separation Specification
 
 - **Status:** Draft
-- **Version:** 0.12
+- **Version:** 0.13
 - **Related documents:** [#4281](https://github.com/thunder-id/thunderid/issues/4281) (separate ThunderID into a Control Plane and a Data Plane), [#5602](https://github.com/thunder-id/thunderid/issues/5602) (capture configuration versions and apply them to a gateway), [#5582](https://github.com/thunder-id/thunderid/issues/5582) (default gateway), [#5738](https://github.com/thunder-id/thunderid/issues/5738) (Control Plane and Data Plane out of the box for on-prem), [#6246](https://github.com/thunder-id/thunderid/issues/6246) (a revert on the Control Plane must reach the Data Plane), [#6392](https://github.com/thunder-id/thunderid/issues/6392) (pack naming), [Discussion #5862](https://github.com/thunder-id/thunderid/discussions/5862#discussioncomment-19390966) (projects). User guides: [configuration versions](../../docs/content/guides/declarative-configurations/configuration-versions.mdx), [import resources](../../docs/content/guides/declarative-configurations/import-resources.mdx), [value references](../../docs/content/guides/declarative-configurations/value-references.mdx), [centralized configuration](../../docs/content/use-cases/managed-deployments/centralized-configuration.mdx). API: [gateway](../../api/gateway.yaml), [configuration-version](../../api/configuration-version.yaml), [export](../../api/export.yaml), [import](../../api/import.yaml), [variable-store](../../api/variable-store.yaml), [project](../../api/project.yaml). Threat model: not yet written (see Open questions).
 
 > **Version 0.5 is a redesign that is mostly built.** The backend, the quickstart pack and the Console (the runtime switcher, the Deploy page and the overview pages) are built; an acceptance criterion still marked *(planned)* has no test yet. Configuration is now authored on the default gateway, not on the CP. *(planned)* marks only what has no code or test. See the [change log](#change-log) for what 0.5 removes.
@@ -120,7 +120,7 @@ When `server.security.trusted_issuer.user_lookup` is configured, the CP resolves
 A gateway is a DP the CP deploys to. It has a name, a `baseUrl`, a management key, an optional CA certificate and an `isDefault` flag. Name and address are each unique per deployment, and at most one gateway is the default.
 
 - **Store modes.** `gateway.store` is `mutable` (database only), `declarative` (files only, API registration refused) or `composite` (both; a gateway declared in a file cannot be edited or deleted through the API and never returns its key). `composite` is the default.
-- **Bound.** `gateway.max_gateways` (default 1). An explicit zero means administer none. `GET /server-config/gateway` returns it as `maxRuntimes` in the merged value, read only, so the Console shows runtime management only where it is two or more. The default gateway counts toward the bound, so the CP's own `deployment.yaml` sets 2: the default gateway and one gateway to populate. A DP alone keeps the default.
+- **Bound.** `gateway.max_gateways` (default 1). An explicit zero means administer none. `GET /server-config/gateway` returns it as `maxRuntimes` in the merged value, read only, so the Console shows runtime management only where it is two or more. The default gateway counts toward the bound, so the CP's own `deployment.yaml` keeps the default of 1, which administers the default gateway alone. A CP that populates one more gateway sets 2, and the pack's integration tests do.
 - **Address rules.** The control plane calls a gateway only at an `https://` address, and only on a public one: a base URL naming a loopback, link-local or private address is refused at registration, and a host that resolves to one is refused at call time, unless `gateway.allow_private_addresses` is on. This keeps the management key, which every call carries, from being aimed at the CP's own network.
 - **Key handling.** The key is returned once, on registration, and never again. It is stored encrypted.
 - **Default gateway.** Registering a default moves the default. The default gateway is the source of every version and is never a deploy target: an apply, revert, promotion or project sync that names it is refused with a new `GTW` code (`GTW-1044`). It is not a stage of the pipeline.
@@ -259,7 +259,7 @@ Error codes are listed in the user guides and in `error_constants.go` of each mo
 
 | Key | Plane | Default | Notes |
 |---|---|---|---|
-| `gateway.max_gateways` | CP | 1 | Counts the default gateway. The CP's `deployment.yaml` sets 2. |
+| `gateway.max_gateways` | CP | 1 | Counts the default gateway. The CP's `deployment.yaml` keeps 1, and a CP that populates one more gateway needs 2. |
 | `gateway.max_versions` | CP | 3 | |
 | `gateway.store` | CP | `composite` | |
 | `gateway.allow_private_addresses` | CP | `false` | |
@@ -302,7 +302,7 @@ Each acceptance criterion names the test that covers it. A criterion marked *(pl
 - **AC2.6:** Given the quickstart pack, when the `admin` user signs in at the DP for the CP console, then the token is accepted by the CP and by the DP's management APIs. Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
 - **AC2.7:** *(planned)* Given a CP and a default gateway that both trust a separate issuer DP, when an operator signs in there, then the token is accepted by both.
 - **AC2.8:** Given the operator sign-in resources on the default gateway, when an operator's token updates or deletes them, then it is refused. The refusal is `400` (`APP-1069`). Verified for the console application by `pack/smoke` `TestTheControlPlaneSignInIsReadOnlyOnTheDataPlane`.
-- **AC2.9:** Given the quickstart pack, when a token the DP issued for its own Admin Console calls the CP, then it is refused, as the CP takes only a token whose audience is its own URL (`server.security.trusted_issuer.audience`). Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
+- **AC2.9:** Given the quickstart pack, when a token the DP issued for its own Console calls the CP, then it is refused, as the CP takes only a token whose audience is its own URL (`server.security.trusted_issuer.audience`). Verified by `pack/smoke` `TestOneSignInReachesBothPlanes`.
 
 ### R3. Gateways are registered and bounded
 
@@ -460,3 +460,4 @@ These are known gaps in what is built, or decisions not yet made. None is a requ
 | 0.10 | 2026-12-11 | Records the accepted decision that the Console sends the operator's token to any registered gateway URL (open question 13), and that gateway origins reach only the Console's `connect-src`. |
 | 0.11 | 2026-12-11 | The integration tests follow the 0.5 design: they author on the default gateway, capture a version on the CP and deploy it to a second gateway. The tests of value capture on write, the kept up to date current version and the apply to the default gateway are removed, and AC7.1 names no test until auto apply to a pipeline is built. |
 | 0.12 | 2026-12-14 | Marks as built what the code and tests cover, and points the criteria at the renamed pack tests. The current read takes no selection and the preview is the capture's dry run. Auto apply and auto sync deploy only a capture of everything. The managed refusal is `400`. Records `EXP-1007` and `EXP-1008`. Describes what a gateway needs to be reached from the Console (CORS, the CP's token audience). Open question 2 says the token goes to any registered gateway. |
+| 0.13 | 2026-12-14 | The Data Plane no longer ships a separate Admin Console: it serves the Console, and the quickstart's Data Plane keeps the default `CONSOLE` application. AC2.9 refers to the Data Plane's own Console token, and the keep-out of versions no longer names a quickstart Admin Console application. The CP's shipped `deployment.yaml` keeps `gateway.max_gateways` at 1, so the Console shows no runtime management there, and the pack's integration tests raise it to 2 to register a second gateway. |

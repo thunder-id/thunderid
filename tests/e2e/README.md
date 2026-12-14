@@ -1,6 +1,6 @@
 # ThunderID Data Plane E2E Tests
 
-End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Data Plane and a Control Plane) and drives the Data Plane at `https://localhost:8090`: its Admin Console (users, agents, groups, roles), and the business applications that sign in through it (the React SDK sample, the Wayfinder sample).
+End-to-end automation test suite for the Data Plane, built with [Playwright](https://playwright.dev/). It runs against the quickstart pack (a Data Plane and a Control Plane) and drives the Data Plane at `https://localhost:8090`: its Console, and the business applications that sign in through it (the React SDK sample, the Wayfinder sample).
 
 Applications, connections, flows, user types and settings are authored on the default gateway, the Data Plane, through the Console or the API. The Console pages for them are not part of this suite, and no test here covers the Control Plane console's version flows (create a version, the deploy dialog, the runtime switcher); the API and component tests cover what they call.
 

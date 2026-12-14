@@ -15,7 +15,7 @@ import svgr from 'vite-plugin-svgr';
 import {defineConfig} from 'vitest/config';
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const PORT = process.env.PORT ? Number(process.env.PORT) : 5193;
+const PORT = process.env.PORT ? Number(process.env.PORT) : 5191;
 const HOST = process.env.HOST ?? 'localhost';
 const BASE_URL = process.env.BASE_URL ?? '/console';
 

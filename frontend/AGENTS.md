@@ -1,8 +1,8 @@
 # Frontend — Agent Guide
 
 Read with the root [AGENTS.md](../AGENTS.md). The frontend is a pnpm monorepo under `frontend/` with three React apps,
-`frontend/apps/console` (admin console), `frontend/apps/console-cp` (the console the control plane serves: the same
-shell plus runtime management, deploy and versions; the pages that work on a runtime's resources run against the runtime
+`frontend/apps/console` (the console), `frontend/apps/console-cp` (the console the control plane serves: the same shell
+plus runtime management, deploy and versions; the pages that work on a runtime's resources run against the runtime
 chosen in the switcher, the default one where none is chosen, and run its lifecycle operations through that runtime's
 administration flows) and `frontend/apps/gate` (login, registration, recovery), plus shared and feature packages under
 `frontend/packages/`.
@@ -16,13 +16,13 @@ Console management features ship as `@thunderid/configure-*` packages (e.g. `@th
 `frontend/packages/`. Shared building blocks live in packages such as `@thunderid/components`, `@thunderid/hooks`,
 `@thunderid/contexts`, and `@thunderid/i18n`.
 
-The Admin Console's (`apps/admin-console`) pages ship as `@thunderid/manage-*` packages (`manage-users`,
-`manage-groups`, `manage-roles`, `manage-agents`), built on the React SDK's admin components. The two families split by
-runtime: `configure-*` call the native management APIs only, while `manage-*` run destructive and lifecycle operations
-through the server's administration flows (`administrationMode: 'flow'` by default), so grants are revoked and sessions
-end first. Don't add flow handling to a `configure-*` package. The exception is an action that has no native endpoint
-and starts an `ADMIN_INITIATED` flow that emails the user a link, such as attribute verification and credential reset;
-start it with `startAdminInitiatedFlow` from `@thunderid/utils`.
+The `@thunderid/manage-*` packages (`manage-users`, `manage-groups`, `manage-roles`, `manage-agents`) are built on the
+React SDK's admin components. The two families split by runtime: `configure-*` call the native management APIs only,
+while `manage-*` run destructive and lifecycle operations through the server's administration flows
+(`administrationMode: 'flow'` by default), so grants are revoked and sessions end first. Don't add flow handling to a
+`configure-*` package. The exception is an action that has no native endpoint and starts an `ADMIN_INITIATED` flow that
+emails the user a link, such as attribute verification and credential reset; start it with `startAdminInitiatedFlow`
+from `@thunderid/utils`.
 
 **SDK first.** A feature that calls the server or adds a view of a server resource is built on the SDK: add the missing
 operation or component to [javascript-sdks](https://github.com/thunder-id/javascript-sdks) first, then use it here. In a

@@ -4,10 +4,10 @@ The quickstart pack runs two ThunderID deployments already wired together:
 
 | Deployment | Port | Role |
 |---|---|---|
-| **dp** (Data Plane) | 8090 | The Control Plane's default gateway: configuration is authored here, and versions are captured from here. It also signs operators into the Control Plane console. Its own console is the **Admin Console** (Users, Agents, Groups, Roles), registered as the `ADMIN_CONSOLE` application. |
+| **dp** (Data Plane) | 8090 | The Control Plane's default gateway: configuration is authored here, and versions are captured from here. It also signs operators into the Control Plane console. Its own console is the standard **Console**, registered as the `CONSOLE` application. |
 | **cp** (Control Plane) | 8095 | The Control Plane console. It holds projects, the gateway registry and versions: snapshots of the Data Plane taken on request, which populate the other gateways you register. |
 
-There is one account, asked for once, in `setup`: **admin** (default username `admin`), the Data Plane's own administrator. It signs into the Data Plane's Admin Console and, through the Data Plane, into the Control Plane console.
+There is one account, asked for once, in `setup`: **admin** (default username `admin`), the Data Plane's own administrator. It signs into the Data Plane's Console and, through the Data Plane, into the Control Plane console.
 
 ## Architecture
 
@@ -32,7 +32,7 @@ The Control Plane console's resource pages call the Data Plane, the default gate
 Run from the repository root.
 
 ```bash
-# 1. Build the frontend apps (gate, console, console-cp, admin-console)
+# 1. Build the frontend apps (gate, console, console-cp)
 ./build.sh build_frontend
 
 # 2. Build both backends and package the pack
@@ -51,9 +51,8 @@ The result is `target/dist/thunderid-<version>-<os>-<arch>.zip`.
 
 - layers the bootstrap resources under [bootstrap/](bootstrap) onto each plane (see below)
 - puts the Control Plane sign-in resources in `dp/cp-sign-in/`, which `setup.sh` writes with the managed import rather than as bootstrap resources
-- strips the default `CONSOLE` application from both planes' bootstrap, since neither uses it
+- strips the default `CONSOLE` application from the Control Plane's bootstrap, since it does not use it
 - ships `console-cp` (the console that runs every operation as a direct API call) as the Control Plane's console, and points it at the Data Plane as its trusted issuer, with client `CP_CONSOLE`
-- points the Data Plane's admin console at client `ADMIN_CONSOLE`
 - makes the Control Plane trust the Data Plane as its issuer: `server.security.trusted_issuer` with the Data Plane's JWKS URL, the Control Plane's URL as the audience, and the Data Plane's certificate as `ca_cert_file`
 - turns on `gateway.allow_private_addresses` in the Control Plane's `deployment.yaml`, which lets it reach the Data Plane on `localhost`, refused by default
 - turns on `server.allow_private_addresses` in the `deployment.yaml` of dp and cp, so identity providers, email and SMS providers, HTTP request steps and back-channel logout receivers you run on `localhost` work out of the box. Every other deployment refuses those addresses by default
@@ -63,7 +62,7 @@ The result is `target/dist/thunderid-<version>-<os>-<arch>.zip`.
 
 | Directory | Layered onto | Contents |
 |---|---|---|
-| [bootstrap/dp](bootstrap/dp) | dp | CORS allowlist for the CP console origin; the `ADMIN_CONSOLE` application |
+| [bootstrap/dp](bootstrap/dp) | dp | CORS allowlist for the CP console origin |
 | [bootstrap/cp-sign-in](bootstrap/cp-sign-in) | dp, through the managed import | The `CP_CONSOLE` application and the role that grants the Administrators group `system` on the Control Plane resource server, which packaging adds beside them from [backend/cmd/cpserver/idp-bootstrap](../backend/cmd/cpserver/idp-bootstrap). Read only on the Data Plane, and never captured in a version |
 | [bootstrap/cp](bootstrap/cp) | cp | Registers dp as the default gateway |
 
@@ -102,11 +101,10 @@ Press Ctrl+C to stop both.
 
 | What | URL |
 |---|---|
-| Control Plane console | https://localhost:8095/console |
-| Data Plane Admin Console | https://localhost:8090/console |
+| Console | https://localhost:8095/console |
 | Data Plane Gate (login) | https://localhost:8090/gate |
 
-Both use one self-signed certificate, so accept the browser warning once. Sign in to either console with `admin`.
+Both use one self-signed certificate, so accept the browser warning once. Sign in to the console with `admin`.
 
 ## Capturing a version
 
@@ -131,4 +129,4 @@ The two deployments keep their state in their own SQLite databases and key mater
 
 ## Local development without packaging
 
-`make run` starts this same quickstart from source (the Data Plane and the Control Plane) with the gate, admin-console and console-cp dev servers (ports 5190, 5192 and 5193), staged in `target/dev-quickstart/`. `make run_dp` and `make run_cp` start one side; `run_cp` starts the Data Plane too, since the Control Plane console signs in at it.
+`make run` starts this same quickstart from source (the Data Plane and the Control Plane) with the gate and console-cp dev servers (ports 5190 and 5191), staged in `target/dev-quickstart/`. `make run_dp` and `make run_cp` start one side; `run_cp` starts the Data Plane too, since the Control Plane console signs in at it.

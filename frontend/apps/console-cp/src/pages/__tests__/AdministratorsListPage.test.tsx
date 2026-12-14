@@ -17,13 +17,11 @@ vi.mock('@thunderid/configure-users', () => ({
 }));
 
 describe('AdministratorsListPage', () => {
-  it('lists the users as the administrators of this console, and says project users are listed in their project', () => {
+  it('lists the users as the administrators of this console, and says each runtime has its own users', () => {
     render(<AdministratorsListPage />);
 
     expect(screen.getByRole('heading', {name: 'Administrators'})).toBeInTheDocument();
-    expect(screen.getByTestId('administrators-notice')).toHaveTextContent(
-      /users of a project are listed in that project/,
-    );
+    expect(screen.getByTestId('administrators-notice')).toHaveTextContent(/Each runtime has its own users/);
   });
 
   it("lists the project's users, not the administrators, inside a project", () => {

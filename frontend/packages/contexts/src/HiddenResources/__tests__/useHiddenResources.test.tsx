@@ -12,15 +12,15 @@ const APP_ID = '01a19b04-d7f7-7790-ad53-9139664d0a6a';
 const RS_ID = '01a1864b-ef42-7c41-b0a2-97f53fd3b1e4';
 
 const HIDDEN: HiddenResources = {
-  applicationClientIds: ['ADMIN_CONSOLE'],
+  applicationClientIds: ['HIDDEN_APP'],
   resourceServerIdentifiers: ['var:DATA_PLANE_URL'],
   ids: {application: [APP_ID], resource_server: [RS_ID]},
 };
 
 /** Each check, by name, with what it answers for the probed values. */
 const PROBES: Record<string, (checks: ReturnType<typeof useHiddenResources>) => boolean> = {
-  clientId: (checks) => checks.isHiddenApplication('ADMIN_CONSOLE'),
-  clientIdOtherCase: (checks) => checks.isHiddenApplication('admin_console'),
+  clientId: (checks) => checks.isHiddenApplication('HIDDEN_APP'),
+  clientIdOtherCase: (checks) => checks.isHiddenApplication('hidden_app'),
   otherClientId: (checks) => checks.isHiddenApplication('CONSOLE'),
   noClientId: (checks) => checks.isHiddenApplication(undefined),
   identifier: (checks) => checks.isHiddenResourceServer('var:DATA_PLANE_URL'),

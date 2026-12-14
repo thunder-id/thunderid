@@ -513,7 +513,7 @@ describe('ApplicationEditPage', () => {
       } as UseQueryResult<Application>);
 
       render(
-        <HiddenResourcesProvider hidden={{applicationClientIds: ['ADMIN_CONSOLE']}}>
+        <HiddenResourcesProvider hidden={{applicationClientIds: ['HIDDEN_APP']}}>
           <ApplicationEditPage />
         </HiddenResourcesProvider>,
       );

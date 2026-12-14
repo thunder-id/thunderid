@@ -11,16 +11,16 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/log"
 )
 
-// adminConsolePath is where a gateway serves its own console, under its base URL.
-const adminConsolePath = "/console"
+// consolePath is where a gateway serves its own console, under its base URL.
+const consolePath = "/console"
 
 // PipelineStage is one stage a version is deployed and promoted through: a gateway, named.
 type PipelineStage struct {
 	// Name is what the stage is called.
 	Name string `json:"name"`
-	// AdminConsoleURL is where the gateway's own console is reached, to manage its users and
+	// ConsoleURL is where the gateway's own console is reached, to manage its users and
 	// sessions.
-	AdminConsoleURL string `json:"adminConsoleUrl"`
+	ConsoleURL string `json:"consoleUrl"`
 	// Gateway is the gateway the stage runs on.
 	Gateway Gateway `json:"gateway"`
 }
@@ -120,12 +120,12 @@ func (p pipeline) resolve(ctx context.Context, gateways []Gateway) ([]PipelineSt
 
 // stage names a gateway's place in the pipeline, falling back to the gateway's own name and console.
 func (p pipeline) stage(gw Gateway, configured config.GatewayPipelineStage) PipelineStage {
-	stage := PipelineStage{Name: configured.Name, AdminConsoleURL: configured.AdminConsoleURL, Gateway: gw}
+	stage := PipelineStage{Name: configured.Name, ConsoleURL: configured.ConsoleURL, Gateway: gw}
 	if stage.Name == "" {
 		stage.Name = gw.Name
 	}
-	if stage.AdminConsoleURL == "" {
-		stage.AdminConsoleURL = strings.TrimRight(gw.BaseURL, "/") + adminConsolePath
+	if stage.ConsoleURL == "" {
+		stage.ConsoleURL = strings.TrimRight(gw.BaseURL, "/") + consolePath
 	}
 	return stage
 }

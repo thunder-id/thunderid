@@ -566,7 +566,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
               {titles[section]}
             </Typography>
           </Box>
-          {section === 'overview' && <GatewayAdministration tag={tag} adminConsoleUrl={stage.adminConsoleUrl} />}
+          {section === 'overview' && <GatewayAdministration tag={tag} consoleUrl={stage.consoleUrl} />}
           {section === 'overview' && overview}
           {section === 'values' && values}
           {section === 'endpoints' && (

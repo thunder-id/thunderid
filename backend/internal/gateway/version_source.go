@@ -21,9 +21,6 @@ const (
 	bootstrapAdministratorsGroup  = "01900000-0000-7000-8000-000000000040"
 	bootstrapAdministratorRoleID  = "01900000-0000-7000-8000-000000000050"
 	bootstrapConsoleApplicationID = "01900000-0000-7000-8000-000000000060"
-	// quickstartConsoleApplicationID is the Admin Console application the quickstart's data plane adds,
-	// defined in quickstart/bootstrap/dp/04-quickstart-admin-console.yaml.
-	quickstartConsoleApplicationID = "01900000-0000-7000-8000-0000000000f1"
 )
 
 // IDs of the resources a default gateway signs operators in to the control plane with. The resource server
@@ -36,7 +33,7 @@ const (
 
 // deploymentAdministrationIDs are the resources every data plane bootstraps to administer itself: the
 // System resource server, the admin user, the Administrators group, the Administrator role and the
-// Console application, and the quickstart's Admin Console application. Each gateway keeps its own, so a
+// Console application. Each gateway keeps its own, so a
 // version never carries them, and a resource that names one resolves on a gateway to that gateway's own
 // copy.
 var deploymentAdministrationIDs = map[string]bool{
@@ -45,7 +42,6 @@ var deploymentAdministrationIDs = map[string]bool{
 	bootstrapAdministratorsGroup:     true,
 	bootstrapAdministratorRoleID:     true,
 	bootstrapConsoleApplicationID:    true,
-	quickstartConsoleApplicationID:   true,
 }
 
 // controlPlaneSignInIDs are the resources a default gateway signs operators in to the control plane

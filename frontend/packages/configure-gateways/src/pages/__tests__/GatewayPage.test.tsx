@@ -43,8 +43,8 @@ beforeEach(() => {
   routes = {
     'GET /gateways/pipeline': {
       stages: [
-        {name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: dev},
-        {name: 'Production', adminConsoleUrl: 'https://prod.test/console', gateway: prod},
+        {name: 'Development', consoleUrl: 'https://dev.test/console', gateway: dev},
+        {name: 'Production', consoleUrl: 'https://prod.test/console', gateway: prod},
       ],
     },
     'GET /configuration-versions': versions,
@@ -139,7 +139,6 @@ describe('GatewayPage', () => {
     const endpoints = screen.getByTestId('gateway-endpoints');
     expect(within(endpoints).getByText('Issuer')).toBeInTheDocument();
     expect(within(endpoints).getByText('https://dev.test/.well-known/openid-configuration')).toBeInTheDocument();
-    expect(screen.queryByText('Open the admin portal')).not.toBeInTheDocument();
 
     expect(await screen.findByText('Compared with configuration v2')).toBeInTheDocument();
     const orders = await screen.findByTestId('gateway-resource-application/a-1');
@@ -193,25 +192,25 @@ describe('GatewayPage', () => {
     expect(within(history).queryByText(/Billing/)).not.toBeInTheDocument();
   });
 
-  it("opens the runtime's admin portal, and lists the administrators who sign in to it", async () => {
+  it("opens the runtime's Console, and lists the administrators who sign in to it", async () => {
     render(<GatewayPage />);
 
-    const portal = await screen.findByTestId('gateway-admin-portal');
-    expect(within(portal).getByRole('heading', {name: 'Development admin portal'})).toBeInTheDocument();
+    const portal = await screen.findByTestId('gateway-console');
+    expect(within(portal).getByRole('heading', {name: 'Development Console'})).toBeInTheDocument();
     expect(portal).toHaveTextContent('dev.test');
     expect(portal).toHaveTextContent(
       'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
     );
     for (const kind of ['Users', 'Groups', 'Agents', 'Roles'])
       expect(within(portal).getByText(kind)).toBeInTheDocument();
-    const open = within(portal).getByRole('link', {name: 'Open admin portal (opens in a new tab)'});
+    const open = within(portal).getByRole('link', {name: 'Open Console (opens in a new tab)'});
     expect(open).toHaveAttribute('href', 'https://dev.test/console');
     expect(open).toHaveAttribute('target', '_blank');
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
 
     const administrators = screen.getByTestId('gateway-administrators');
     await waitFor(() => expect(administrators).toHaveTextContent('Administrators 13'));
-    expect(administrators).toHaveTextContent('They can sign in to the Development admin portal');
+    expect(administrators).toHaveTextContent('They can sign in to the Development Console');
     expect(within(administrators).getByRole('link', {name: 'View all'})).toHaveAttribute('href', '/users');
     const jerad = within(administrators).getByTestId('gateway-administrator-u-1');
     expect(jerad).toHaveTextContent('Jerad');

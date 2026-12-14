@@ -5,7 +5,7 @@
 # run-e2e.sh - Local E2E test runner for ThunderID.
 #
 # Extracts the built quickstart pack (make build_quickstart) to tests/e2e/distribution/, runs its
-# setup.sh once, then starts its two deployments (the Data Plane and the Control Plane). The suite exercises the Data Plane (https://localhost:8090): its Admin Console and the
+# setup.sh once, then starts its two deployments (the Data Plane and the Control Plane). The suite exercises the Data Plane (https://localhost:8090): its Console and the
 # applications it authenticates. The Data Plane's resources are imported directly through its
 # import API, authenticated with the management API key this script hands setup.sh (a Data Plane
 # takes deployment-wide resources such as server configuration only from that key), and the
@@ -102,7 +102,7 @@ DIST_FOLDER="thunderid-${VERSION}-${PKG_OS}-${GO_ARCH}"
 DIST_HOME="$SCRIPT_DIR/distribution"
 DIST_ZIP="$PROJECT_ROOT/target/dist/${DIST_FOLDER}.zip"
 
-# The pack's admin: the account that signs into the Data Plane's Admin Console.
+# The pack's admin: the account that signs into the Data Plane's Console.
 ADMIN_USER="${ADMIN_USERNAME:-admin}"
 ADMIN_PASS="${ADMIN_PASSWORD:-admin}"
 

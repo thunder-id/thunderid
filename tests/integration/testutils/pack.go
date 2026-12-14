@@ -43,18 +43,18 @@ const (
 	PackExtractedDir = "../../target/out/.test-pack"
 	PackLogDir       = "../../target/out/.test-pack-logs"
 
-	// PackAdminUsername is the Data Plane's admin, who signs into the Data Plane's Admin Console and,
+	// PackAdminUsername is the Data Plane's admin, who signs into the Data Plane's console and,
 	// through the Data Plane, into the Control Plane's console, with PackPassword.
 	PackAdminUsername = "admin"
 	PackPassword      = AdminPassword
 
 	// PackCPConsoleClientID is the client the Data Plane signs the Control Plane's operators in with,
-	// and PackAdminConsoleClientID the Data Plane's own Admin Console client.
-	PackCPConsoleClientID    = "CP_CONSOLE"
-	PackAdminConsoleClientID = "ADMIN_CONSOLE"
+	// and PackConsoleClientID the Data Plane's own Console client.
+	PackCPConsoleClientID = "CP_CONSOLE"
+	PackConsoleClientID   = "CONSOLE"
 
 	// PackGatewayName is the name the pack registers the Data Plane under on the Control Plane.
-	PackGatewayName = "dp"
+	PackGatewayName = "Default Instance"
 
 	// PackStagingPort is where the pack's second Data Plane answers, and PackStagingGatewayName the
 	// name it is registered under on the Control Plane. It is a copy of the Data Plane made after setup, so
@@ -316,7 +316,18 @@ func RunPackSetup() error {
 // Plane's gateway section is edited in place and the Data Plane's new section is appended.
 func ApplyPackOverlays() error {
 	cpYaml := filepath.Join(packHome, "cp", "deployment.yaml")
-	err := insertAfterLine(cpYaml, "gateway:", fmt.Sprintf("  removal_confirmation_threshold: %d",
+	shipped, err := os.ReadFile(cpYaml)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(shipped), "max_gateways: 1") {
+		return fmt.Errorf("%s does not set max_gateways to 1", cpYaml)
+	}
+	raised := strings.Replace(string(shipped), "max_gateways: 1", "max_gateways: 2", 1)
+	if err = os.WriteFile(cpYaml, []byte(raised), 0o600); err != nil {
+		return err
+	}
+	err = insertAfterLine(cpYaml, "gateway:", fmt.Sprintf("  removal_confirmation_threshold: %d",
 		packRemovalThreshold))
 	if err != nil {
 		return err
@@ -593,11 +604,11 @@ func PackCPToken() (string, error) {
 	})
 }
 
-// PackDPToken returns a Data Plane token for the pack's admin, through the Data Plane's own Admin
-// Console client.
+// PackDPToken returns a Data Plane token for the pack's admin, through the Data Plane's own Console
+// client.
 func PackDPToken() (string, error) {
 	return cachedPackToken(packDataPlane, func() (*TokenResponse, error) {
-		return packLogin(PackDPURL(), PackAdminConsoleClientID, PackDPURL()+"/console", "system",
+		return packLogin(PackDPURL(), PackConsoleClientID, PackDPURL()+"/console", "system",
 			PackDPURL()+"/mcp", PackAdminUsername, PackPassword)
 	})
 }
@@ -646,7 +657,7 @@ func PackDPWithCPToken() *PackPlane {
 	return &PackPlane{BaseURL: PackDPURL(), client: NewHTTPClientWithTokenProvider(PackCPToken), name: packControlPlane}
 }
 
-// PackCPWithDPToken is a client for the Control Plane that sends the Data Plane's own Admin Console
+// PackCPWithDPToken is a client for the Control Plane that sends the Data Plane's own Console
 // token, which the Control Plane does not accept.
 func PackCPWithDPToken() *PackPlane {
 	return &PackPlane{BaseURL: PackCPURL(), client: NewHTTPClientWithTokenProvider(PackDPToken)}

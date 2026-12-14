@@ -46,7 +46,6 @@ export default function useCurrentOrganization(): CurrentOrganizationState {
     enabled: Boolean(id) && !handle,
     // Runs only with an ID, as `enabled` says.
     queryFn: (): Promise<OrganizationUnit> => getOrganizationUnit({...config, ouId: id ?? ''}),
-    // Shared with the admin console's lookup of the same organization unit.
     queryKey: ['organization-unit', id],
     staleTime: Infinity,
     retry: false,
