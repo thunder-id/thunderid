@@ -68,9 +68,9 @@ func (ts *SmokeTestSuite) TestOneSignInReachesBothPlanes() {
 	ts.Equal(http.StatusOK, status, "the data plane refused the control plane console's token: %s", raw)
 
 	status, raw = ts.Call(ts.DP, http.MethodGet, "/applications", nil, nil)
-	ts.Equal(http.StatusOK, status, "the data plane refused the Admin Console token: %s", raw)
+	ts.Equal(http.StatusOK, status, "the data plane refused the Console token: %s", raw)
 
-	// The control plane takes only a token issued for it, not the data plane's Admin Console token.
+	// The control plane takes only a token issued for it, not the data plane's Console token.
 	status, _ = ts.Call(testutils.PackCPWithDPToken(), http.MethodGet, "/gateways", nil, nil)
 	ts.Equal(http.StatusUnauthorized, status, "the control plane took a token issued for the data plane")
 

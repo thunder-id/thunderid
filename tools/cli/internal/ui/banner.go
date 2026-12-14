@@ -181,7 +181,7 @@ func PrintBanner() {
 
 // StatusBoxString returns a bordered box showing the backend and console URLs
 // for a running server, styled to match the rest of the intro/banner chrome.
-// dataPlaneURL is the quickstart's Data Plane, whose Admin Console is listed too;
+// dataPlaneURL is the quickstart's Data Plane, whose console is listed too;
 // pass "" for an install that runs a single server.
 func StatusBoxString(baseURL, dataPlaneURL string) string {
 	dot := greenStyle.Render("●")

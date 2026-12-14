@@ -10,7 +10,7 @@ services:
   thunderid-quickstart:
     image: ghcr.io/thunder-id/thunderid:latest
     ports:
-      # Data Plane, its sign-in and its Admin Console
+      # Data Plane, its sign-in and its console
       - "8090:8090"
       # Control Plane console
       - "8095:8095"

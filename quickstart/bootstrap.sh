@@ -39,12 +39,10 @@ trust_gateway_key() {
 }
 
 # export_console_urls exports the console redirect URIs the quickstart's resources are templated
-# with: CP_CONSOLE_URL for the CP_CONSOLE application, and ADMIN_CONSOLE_URL for the ADMIN_CONSOLE
-# application, both on the Data Plane. A value already in the environment is kept, which is how
-# build.sh's dev run points the consoles at their dev servers.
+# with: CP_CONSOLE_URL for the CP_CONSOLE application on the Data Plane. A value already in the
+# environment is kept, which is how build.sh's dev run points the console at its dev server.
 export_console_urls() {
     export CP_CONSOLE_URL="${CP_CONSOLE_URL:-https://localhost:$CP_PORT/console}"
-    export ADMIN_CONSOLE_URL="${ADMIN_CONSOLE_URL:-https://localhost:$DP_PORT/console}"
 }
 
 # export_dp_ca_certificate exports DP_CA_CERTIFICATE, the Data Plane's certificate, which the

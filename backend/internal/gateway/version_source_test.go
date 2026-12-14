@@ -234,11 +234,10 @@ func (s *VersionSourceTestSuite) TestACaptureThatLeavesNothingIsRefused() {
 // defines it, so an ID changed there fails here instead of leaking into versions.
 func (s *VersionSourceTestSuite) TestKeptOutIDsAreDefinedByTheBootstrap() {
 	const (
-		dataPlane      = "../../cmd/server/bootstrap/01-default-resources.yaml"
-		quickstartPlan = "../../../quickstart/bootstrap/dp/04-quickstart-admin-console.yaml"
-		cpResource     = "../../cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml"
-		cpApp          = "../../../quickstart/bootstrap/cp-sign-in/01-quickstart-cp-console.yaml"
-		cpAdminRole    = "../../../quickstart/bootstrap/cp-sign-in/02-quickstart-cp-administrator.yaml"
+		dataPlane   = "../../cmd/server/bootstrap/01-default-resources.yaml"
+		cpResource  = "../../cmd/cpserver/idp-bootstrap/control-plane-resource-server.yaml"
+		cpApp       = "../../../quickstart/bootstrap/cp-sign-in/01-quickstart-cp-console.yaml"
+		cpAdminRole = "../../../quickstart/bootstrap/cp-sign-in/02-quickstart-cp-administrator.yaml"
 	)
 	definitions := map[string]string{
 		constants.SystemResourceServerID: dataPlane,
@@ -246,7 +245,6 @@ func (s *VersionSourceTestSuite) TestKeptOutIDsAreDefinedByTheBootstrap() {
 		bootstrapAdministratorsGroup:     dataPlane,
 		bootstrapAdministratorRoleID:     dataPlane,
 		bootstrapConsoleApplicationID:    dataPlane,
-		quickstartConsoleApplicationID:   quickstartPlan,
 		controlPlaneResourceServerID:     cpResource,
 		controlPlaneConsoleApplicationID: cpApp,
 		controlPlaneAdministratorRoleID:  cpAdminRole,
@@ -259,19 +257,4 @@ func (s *VersionSourceTestSuite) TestKeptOutIDsAreDefinedByTheBootstrap() {
 		s.True(deploymentAdministrationIDs[id] || controlPlaneSignInIDs[id], "%s is not kept out of versions", id)
 	}
 	s.Len(definitions, len(deploymentAdministrationIDs)+len(controlPlaneSignInIDs))
-}
-
-// The quickstart's own Admin Console application is each gateway's own, so no version carries it.
-func (s *VersionSourceTestSuite) TestTheQuickstartAdminConsoleIsKeptOutOfVersions() {
-	exported := &export.ExportResponse{Files: []export.ExportFile{
-		{ResourceType: "application", ResourceID: quickstartConsoleApplicationID,
-			Content: "id: " + quickstartConsoleApplicationID},
-		{ResourceType: "application", ResourceID: "app-1", Content: "id: app-1"},
-	}}
-
-	kept, namesSignIn := keepOutOfVersions(exported)
-
-	s.Require().Len(kept.Files, 1)
-	s.Equal("app-1", kept.Files[0].ResourceID)
-	s.Empty(namesSignIn)
 }

@@ -41,7 +41,7 @@ func (s *PipelineTestSuite) TestPipelineIsTheDefaultGatewayWhenNoneIsConfigured(
 	s.Require().Len(p.Stages, 1)
 	s.Equal("gw-dev", p.Stages[0].Gateway.ID)
 	s.Equal("dev", p.Stages[0].Name)
-	s.Equal("https://dev.test/console", p.Stages[0].AdminConsoleURL)
+	s.Equal("https://dev.test/console", p.Stages[0].ConsoleURL)
 }
 
 // No default gateway and no pipeline is no stage, not an error.
@@ -60,13 +60,13 @@ func (s *PipelineTestSuite) TestPipelineFollowsTheConfiguredOrder() {
 	p := pipelineOf(
 		config.GatewayPipelineStage{Gateway: "prod"},
 		config.GatewayPipelineStage{Gateway: "missing", Name: "Staging"},
-		config.GatewayPipelineStage{Gateway: "dev", Name: "Development", AdminConsoleURL: "https://admin.dev.test"},
+		config.GatewayPipelineStage{Gateway: "dev", Name: "Development", ConsoleURL: "https://admin.dev.test"},
 	).of(context.Background(), pipelineGateways)
 
 	s.Require().Len(p.Stages, 2)
-	s.Equal(PipelineStage{Name: "prod", AdminConsoleURL: "https://prod.test/console",
+	s.Equal(PipelineStage{Name: "prod", ConsoleURL: "https://prod.test/console",
 		Gateway: pipelineGateways[1]}, p.Stages[0])
-	s.Equal(PipelineStage{Name: "Development", AdminConsoleURL: "https://admin.dev.test",
+	s.Equal(PipelineStage{Name: "Development", ConsoleURL: "https://admin.dev.test",
 		Gateway: pipelineGateways[0]}, p.Stages[1])
 
 	first, ok := pipelineOf(config.GatewayPipelineStage{Gateway: "prod"}).first(context.Background(),

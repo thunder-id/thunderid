@@ -130,7 +130,7 @@ paths:
         The order, names and console addresses come from `gateway.pipeline` in the deployment
         configuration. A stage naming a gateway that is not registered is left out. Without
         `gateway.pipeline`, a control plane has no stages: the default gateway is the source of
-        versions and is never a stage. A stage without an `admin_console_url` is given the console its gateway serves, at
+        versions and is never a stage. A stage without an `console_url` is given the console its gateway serves, at
         `/console` under its base URL.
       responses:
         "200":
@@ -1161,12 +1161,12 @@ components:
     PipelineStage:
       type: object
       description: One stage of the pipeline, and the gateway it runs on.
-      required: [name, adminConsoleUrl, gateway]
+      required: [name, consoleUrl, gateway]
       properties:
         name:
           type: string
           description: What the stage is called. The gateway's name unless the pipeline names it.
-        adminConsoleUrl:
+        consoleUrl:
           type: string
           description: Where the gateway's own console is reached, to manage its users and sessions.
         gateway:

@@ -957,7 +957,7 @@ describe('DeployPage', () => {
             key: 'application/app-9',
             resourceType: 'application',
             id: 'app-9',
-            name: 'Admin Console',
+            name: 'Platform App',
             change: 'updated',
           },
         ],
@@ -980,7 +980,7 @@ describe('DeployPage', () => {
     expect(
       await within(panel).findByText('Rolling back writes 1 resource as the earlier version has it.'),
     ).toBeInTheDocument();
-    expect(within(panel).queryByText(/Admin Console/)).not.toBeInTheDocument();
+    expect(within(panel).queryByText(/Platform App/)).not.toBeInTheDocument();
     await userEvent.click(within(panel).getByRole('button', {name: 'Roll back'}));
 
     await waitFor(() => expect(screen.queryByTestId('deploy-revert-panel')).not.toBeInTheDocument());

@@ -56,7 +56,7 @@ try {
     Write-Host "  Control Plane Console: https://localhost:$CP_PORT/console"
     Write-Host "  Data Plane (the default gateway):"
     Write-Host "      Gate (Login/Register): https://localhost:$DP_PORT/gate"
-    Write-Host "      Admin Console (Users, Agents, Groups, Roles): https://localhost:$DP_PORT/console"
+    Write-Host "      Console: https://localhost:$DP_PORT/console"
     Write-Host ""
     Write-Host "  Sign into the Control Plane's console as the admin: you sign in at the Data Plane, and the"
     Write-Host "  console authors on it. Capture a version of what you built there on the Control Plane, and"

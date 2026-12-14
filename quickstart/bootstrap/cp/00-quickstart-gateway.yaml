@@ -2,7 +2,7 @@
 # gateway, the one configuration is authored on and versions are captured from, with the key
 # quickstart/setup.sh generates and the Data Plane's own certificate.
 resource_type: gateway
-name: "dp"
+name: "Default Instance"
 baseUrl: "https://localhost:8090"
 key: "{{.QUICKSTART_GATEWAY_KEY}}"
 caCertificate: "{{.DP_CA_CERTIFICATE}}"

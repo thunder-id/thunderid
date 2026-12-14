@@ -384,7 +384,7 @@ paths:
                     behaviorOnDelete: fallback
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000002"
-                    displayName: "Admin Console"
+                    displayName: "Internal Portal"
                     behaviorOnDelete: fallback
                   - resourceType: agent
                     id: "a1b2c3d4-0000-0000-0000-000000000003"
@@ -902,7 +902,7 @@ paths:
                     behaviorOnDelete: fallback
                   - resourceType: application
                     id: "a1b2c3d4-0000-0000-0000-000000000002"
-                    displayName: "Admin Console"
+                    displayName: "Internal Portal"
                     behaviorOnDelete: fallback
         "400":
           $ref: '#/components/responses/BadRequest'

@@ -19,7 +19,7 @@ export interface HiddenResourcesProviderProps extends PropsWithChildren {
  *
  * @example
  * ```tsx
- * <HiddenResourcesProvider hidden={{applicationClientIds: ['ADMIN_CONSOLE']}}>
+ * <HiddenResourcesProvider hidden={{applicationClientIds: ['HIDDEN_APP']}}>
  *   <Routes />
  * </HiddenResourcesProvider>
  * ```

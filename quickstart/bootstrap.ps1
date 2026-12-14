@@ -48,11 +48,9 @@ function Set-GatewayKeyTrust {
 }
 
 # Set-ConsoleUrls exports the console redirect URIs the quickstart's resources are templated with:
-# CP_CONSOLE_URL for the CP_CONSOLE application, and ADMIN_CONSOLE_URL for the ADMIN_CONSOLE
-# application, both on the Data Plane.
+# CP_CONSOLE_URL for the CP_CONSOLE application on the Data Plane.
 function Set-ConsoleUrls {
     $env:CP_CONSOLE_URL = "https://localhost:$CP_PORT/console"
-    $env:ADMIN_CONSOLE_URL = "https://localhost:$DP_PORT/console"
 }
 
 # Set-DpCaCertificate exports DP_CA_CERTIFICATE, the Data Plane's certificate, which the Control

@@ -42,8 +42,8 @@ beforeEach(() => {
   routes = {
     'GET /gateways/pipeline': {
       stages: [
-        {name: 'Development', adminConsoleUrl: 'https://dev.test/console', gateway: dev},
-        {name: 'Production', adminConsoleUrl: 'https://admin.prod.test', gateway: prod},
+        {name: 'Development', consoleUrl: 'https://dev.test/console', gateway: dev},
+        {name: 'Production', consoleUrl: 'https://admin.prod.test', gateway: prod},
       ],
     },
     'GET /configuration-versions': versions,
@@ -78,8 +78,6 @@ describe('GatewaysOverview', () => {
     expect(within(devCard).getByRole('heading', {name: 'Development'})).toBeInTheDocument();
     expect(within(prodCard).getByRole('heading', {name: 'Production'})).toBeInTheDocument();
     expect(devCard.compareDocumentPosition(prodCard) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
-    expect(within(prodCard).queryByText('Open the admin portal')).not.toBeInTheDocument();
 
     await userEvent.click(within(prodCard).getByTestId('stage-open'));
     expect(navigate).toHaveBeenCalledWith('gw-prod');
@@ -593,7 +591,7 @@ describe('GatewaysOverview', () => {
 
   it('shows one runtime on its own, with nothing to promote or scroll', async () => {
     routes['GET /gateways/pipeline'] = {
-      stages: [{name: 'dev-gateway', adminConsoleUrl: 'https://dev.test/console', gateway: dev}],
+      stages: [{name: 'dev-gateway', consoleUrl: 'https://dev.test/console', gateway: dev}],
     };
 
     render(<GatewaysOverview />);

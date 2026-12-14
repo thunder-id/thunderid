@@ -17,8 +17,8 @@ const LISTED = 3;
 export interface GatewayAdministrationProps {
   /** The gateway's tag, such as DEV. */
   tag: string;
-  /** Where the gateway's admin portal is, if it has one. */
-  adminConsoleUrl?: string;
+  /** Where the gateway's Console is, if it has one. */
+  consoleUrl?: string;
 }
 
 function nameOf(user: Administrator): string {
@@ -32,13 +32,10 @@ function emailOf(user: Administrator): string | undefined {
 }
 
 /**
- * Where a gateway's own resources are managed: its admin portal, with what lives there, beside the
+ * Where a gateway's own resources are managed: its Console, with what lives there, beside the
  * administrators who can sign in to it.
  */
-export default function GatewayAdministration({
-  tag,
-  adminConsoleUrl = undefined,
-}: GatewayAdministrationProps): JSX.Element {
+export default function GatewayAdministration({tag, consoleUrl = undefined}: GatewayAdministrationProps): JSX.Element {
   const {t} = useTranslation('deploy');
   const users = userRoutesOf(useDeployRoutes());
   const administrators = useAdministrators(LISTED);
@@ -65,7 +62,7 @@ export default function GatewayAdministration({
         overflow: 'hidden',
       }}
     >
-      <Stack spacing={1.75} sx={{p: 3}} data-testid="gateway-admin-portal">
+      <Stack spacing={1.75} sx={{p: 3}} data-testid="gateway-console">
         <Stack direction="row" spacing={1.75} alignItems="center">
           <Box
             sx={{
@@ -85,18 +82,18 @@ export default function GatewayAdministration({
           </Box>
           <Box sx={{minWidth: 0}}>
             <Typography variant="subtitle1" component="h2" fontWeight={600}>
-              {t('gateway.adminPortalTitle', '{{tag}} admin portal', {tag})}
+              {t('gateway.consoleTitle', '{{tag}} Console', {tag})}
             </Typography>
-            {adminConsoleUrl && (
+            {consoleUrl && (
               <Typography sx={{fontFamily: 'monospace', fontSize: 12}} color="text.secondary" noWrap>
-                {hostOf(adminConsoleUrl)}
+                {hostOf(consoleUrl)}
               </Typography>
             )}
           </Box>
         </Stack>
         <Typography variant="body2" color="text.secondary">
           {t(
-            'gateway.adminPortalLead',
+            'gateway.consoleLead',
             'Manage the resources that live in this runtime, such as its users, groups, agents and roles.',
           )}
         </Typography>
@@ -105,17 +102,17 @@ export default function GatewayAdministration({
             <Chip key={kind} size="small" label={kind} />
           ))}
         </Stack>
-        {adminConsoleUrl && (
+        {consoleUrl && (
           <Button
             variant="contained"
-            href={adminConsoleUrl}
+            href={consoleUrl}
             target="_blank"
             rel="noopener noreferrer"
             endIcon={<ExternalLink size={14} aria-hidden />}
             sx={{alignSelf: 'flex-start', mt: 'auto'}}
-            data-testid="gateway-open-admin-portal"
+            data-testid="gateway-open-console"
           >
-            {t('gateway.openAdminPortal', 'Open admin portal')}
+            {t('gateway.openConsole', 'Open Console')}
             <Box
               component="span"
               sx={{position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)'}}
@@ -150,7 +147,7 @@ export default function GatewayAdministration({
           </Button>
         </Stack>
         <Typography variant="body2" color="text.secondary">
-          {t('gateway.administratorsLead', 'They can sign in to the {{tag}} admin portal', {tag})}
+          {t('gateway.administratorsLead', 'They can sign in to the {{tag}} Console', {tag})}
         </Typography>
         {administrators.isLoading && <CircularProgress size={20} />}
         {administrators.isError && (

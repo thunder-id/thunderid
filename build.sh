@@ -113,11 +113,6 @@ FRONTEND_CONSOLE_APP_SOURCE_DIR=$FRONTEND_BASE_DIR/apps/console
 # prepare_cp_frontend_for_packaging): it runs every administration operation as a direct API call,
 # since a Control Plane executes no flows.
 FRONTEND_CONSOLE_CP_APP_SOURCE_DIR=$FRONTEND_BASE_DIR/apps/console-cp
-# The Data Plane's own admin app (Users, Agents, Groups, Roles). Every Data Plane distribution ships
-# it, in place of the full console, in the same apps/console slot (see
-# prepare_admin_console_for_packaging). Applications, connections and flows are authored on a
-# Control Plane.
-FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR=$FRONTEND_BASE_DIR/apps/admin-console
 SAMPLE_BASE_DIR=samples
 VANILLA_SAMPLE_APP_DIR=$SAMPLE_BASE_DIR/apps/vanilla-sample
 REACT_SDK_SAMPLE_APP_DIR=$SAMPLE_BASE_DIR/apps/react-sdk-sample
@@ -137,8 +132,7 @@ QUICKSTART_BUNDLE_STAGE_DIR="$FRONTEND_CONSOLE_APP_SOURCE_DIR/src/data/sample-bu
 # Default ports
 GATE_APP_DEFAULT_PORT=5190
 CONSOLE_APP_DEFAULT_PORT=5191
-ADMIN_CONSOLE_APP_DEFAULT_PORT=5192
-CONSOLE_CP_APP_DEFAULT_PORT=5193
+CONSOLE_CP_APP_DEFAULT_PORT=5191
 DOCS_DEFAULT_PORT=3000
 
 # Integration test filters (optional)
@@ -665,24 +659,6 @@ function prepare_frontend_for_packaging() {
     echo "================================================================"
 }
 
-# prepare_admin_console_for_packaging replaces the full console in the Data Plane folder named by
-# $1 with the admin console (Users, Agents, Groups, Roles). Applications, connections, flows and
-# roles are authored on a Control Plane, so a Data Plane only needs what manages its own local
-# identity data.
-function prepare_admin_console_for_packaging() {
-    local pack_dir="$1"
-    if [ ! -d "$FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR/dist" ]; then
-        echo "Warning: Admin Console build output not found at $FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR/dist"
-        return
-    fi
-    echo "Replacing the Console with the Admin Console in $pack_dir..."
-    rm -rf "${pack_dir:?}/$CONSOLE_APP_DIST_DIR"
-    mkdir -p "$pack_dir/$CONSOLE_APP_DIST_DIR"
-    shopt -s dotglob
-    cp -r "$FRONTEND_ADMIN_CONSOLE_APP_SOURCE_DIR/dist/"* "$pack_dir/$CONSOLE_APP_DIST_DIR"
-    shopt -u dotglob
-}
-
 # prepare_cp_frontend_for_packaging copies only the console app: the Control Plane serves no
 # login/registration traffic, so cpserver's own static file handlers mount no gate app to match.
 # It ships the Control Plane console, which runs every operation as a direct API call.
@@ -745,7 +721,6 @@ function package() {
 
     prepare_frontend_for_packaging
     prepare_backend_for_packaging
-    prepare_admin_console_for_packaging "$DIST_DIR/$PRODUCT_FOLDER"
 
     # Copy the appropriate startup and setup scripts based on the target OS
     if [ "$GO_OS" = "windows" ]; then
@@ -854,7 +829,6 @@ function stage_quickstart_pack() {
     PRODUCT_FOLDER="$QUICKSTART_PRODUCT_FOLDER/dp"
     prepare_frontend_for_packaging
     prepare_backend_for_packaging
-    prepare_admin_console_for_packaging "$DIST_DIR/$PRODUCT_FOLDER"
 
     CP_PRODUCT_FOLDER="$QUICKSTART_PRODUCT_FOLDER/cp"
     prepare_cp_frontend_for_packaging
@@ -884,8 +858,7 @@ function stage_quickstart_pack() {
     cp "$QUICKSTART_BOOTSTRAP_DIR/cp"/*.yaml "$cp_dir/bootstrap/"
 
     # Layer the Data Plane's quickstart-only resources onto it: the CORS allowlist for the Control
-    # Plane console's origin, which calls it from the browser, and its own admin console's
-    # application. The standalone DP pack must never see them.
+    # Plane console's origin, which calls it from the browser. The standalone DP pack must never see it.
     cp "$QUICKSTART_BOOTSTRAP_DIR/dp"/*.yaml "$dp_dir/bootstrap/"
 
     # The resources operators sign into the Control Plane's console with: its OAuth2 client, the
@@ -898,22 +871,15 @@ function stage_quickstart_pack() {
     cp "$CPSERVER_DIR/idp-bootstrap/control-plane-resource-server.yaml" \
         "$dp_dir/cp-sign-in/00-control-plane-resource-server.yaml"
 
-    # No plane in this pack uses the default CONSOLE application: the Control Plane's console signs
-    # in with its own CP_CONSOLE client, and the Data Plane's admin console has its own
-    # ADMIN_CONSOLE client. It is dropped from both bootstraps, so it appears nowhere.
-    strip_console_application "$dp_dir"
+    # The Control Plane does not use the default CONSOLE application: its console signs in with its
+    # own CP_CONSOLE client. It is dropped from the Control Plane's bootstrap.
     strip_console_application "$cp_dir"
-
-    # The Data Plane's admin console signs in with its own ADMIN_CONSOLE client rather than the
-    # CONSOLE one every other copy of this app (a standalone Data Plane) uses.
-    sed -i.bak "s/client_id: 'CONSOLE'/client_id: 'ADMIN_CONSOLE'/" "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js"
-    rm -f "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js.bak"
 
     # The CP issues no tokens of its own: the DP signs its operators in, so the CP trusts the DP as
     # its issuer. It verifies a token against the DP's published JWKS, fetched over HTTPS, and holds
     # none of the DP's private keys. It accepts only a token issued for it, one whose audience is the
     # Control Plane's URL, the resource its console asks a token for, so the DP's other tokens, such
-    # as its own admin console's, do not reach it. The DP's certificate is self-signed, so the JWKS
+    # as its console's, do not reach it. The DP's certificate is self-signed, so the JWKS
     # endpoint is verified against it: setup.sh gives the CP the DP's certificate as its own, at
     # config/certs/server.cert.
     awk -v dp_port="$QUICKSTART_DP_PORT" -v cp_port="$QUICKSTART_CP_PORT" '
@@ -993,7 +959,6 @@ function stage_quickstart_pack() {
     done
 
     assert_patched "$dp_dir/cp-sign-in/00-control-plane-resource-server.yaml" "identifier: https://localhost:$QUICKSTART_CP_PORT"
-    assert_patched "$dp_dir/$CONSOLE_APP_DIST_DIR/config.js" "client_id: 'ADMIN_CONSOLE'"
     assert_patched "$dp_dir/deployment.yaml" "  security:"
     assert_patched "$cp_dir/deployment.yaml" "jwks_url: \"https://localhost:$QUICKSTART_DP_PORT/oauth2/jwks\""
     assert_patched "$cp_dir/deployment.yaml" "audience: \"https://localhost:$QUICKSTART_CP_PORT\""
@@ -1537,12 +1502,11 @@ function apply_dev_quickstart_overrides() {
 
     # The Data Plane keeps one CORS list, the pack's own, which allows the Control Plane console's
     # origin and gains the dev ones: the Control Plane console's, which signs in at the Data Plane
-    # and authors on it, the Gate's and the admin console's. A second list would replace it.
+    # and authors on it, and the Gate's. A second list would replace it.
     write_cors_bootstrap "$root/dp/bootstrap/03-quickstart-cors.yaml" \
         "https://localhost:$QUICKSTART_CP_PORT" \
         "https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT" \
-        "https://localhost:$GATE_APP_DEFAULT_PORT" \
-        "https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT"
+        "https://localhost:$GATE_APP_DEFAULT_PORT"
     write_cors_bootstrap "$root/cp/bootstrap/03-dev-cors.yaml" "https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT"
 }
 
@@ -1566,6 +1530,9 @@ function stage_dev_quickstart() {
     )
 
     mkdir -p "$DEV_QUICKSTART_DIR"
+    # The bootstrap files are copied afresh, so one an earlier run staged and the pack no longer ships is
+    # not applied again.
+    rm -rf "${DEV_QUICKSTART_DIR:?}/dp/bootstrap" "${DEV_QUICKSTART_DIR:?}/cp/bootstrap"
     rsync -a \
         --exclude '/*/database/*' --exclude '/*/config/certs/*' --exclude '/*/config/secrets/*' \
         "$DEV_QUICKSTART_STAGE_DIR/quickstart/" "$DEV_QUICKSTART_DIR/"
@@ -1579,7 +1546,7 @@ function stage_dev_quickstart() {
 
 # run_quickstart runs the quickstart from source: the Data Plane and the Control Plane, wired
 # together as in the packaged quickstart, with the frontends on their dev servers. $1 limits it to
-# one side: "dp" runs the Data Plane and its Admin Console, "cp" runs the Control Plane and its
+# one side: "dp" runs the Data Plane, "cp" runs the Control Plane and its
 # console, with the Data Plane its console signs in at and authors on. Setup always covers both,
 # since the planes share key material and the Control Plane registers the Data Plane.
 function run_quickstart() {
@@ -1621,9 +1588,8 @@ function run_quickstart() {
     # distributed artifact, so a fixed default here is acceptable.
     export ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
     export ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
-    # The consoles sign in from their dev servers, so those are the origins their OAuth2 clients
-    # register (the pack registers the origins the planes serve them from).
-    export ADMIN_CONSOLE_URL="https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT/console"
+    # The Control Plane console signs in from its dev server, so that is the origin its OAuth2 client
+    # registers (the pack registers the origin the plane serves it from).
     export CP_CONSOLE_URL="https://localhost:$CONSOLE_CP_APP_DEFAULT_PORT/console"
 
     echo "⚙️  Setting up the quickstart..."
@@ -1651,12 +1617,6 @@ function run_quickstart() {
     THUNDERID_DEV_SERVER_URL="$dp_url" \
         pnpm --filter "@thunderid/gate" dev &
     DEV_PIDS+=($!)
-    if [ "$run_dp" = "true" ]; then
-        THUNDERID_DEV_SERVER_URL="$dp_url" THUNDERID_DEV_GATE_URL="https://localhost:$GATE_APP_DEFAULT_PORT" \
-            THUNDERID_DEV_CLIENT_ID=ADMIN_CONSOLE \
-            pnpm --filter "@thunderid/admin-console" dev &
-        DEV_PIDS+=($!)
-    fi
     if [ "$run_cp" = "true" ]; then
         THUNDERID_DEV_SERVER_URL="$cp_url" THUNDERID_DEV_TRUSTED_ISSUER_URL="$dp_url" \
             pnpm --filter "@thunderid/console-cp" dev &
@@ -1668,7 +1628,7 @@ function run_quickstart() {
     if [ "$run_dp" = "true" ]; then
         echo "  📱 Data Plane: $dp_url"
         echo "      🚪 Gate (Login/Register): https://localhost:$GATE_APP_DEFAULT_PORT/gate"
-        echo "      🛠️  Admin Console (Users, Agents, Groups, Roles): https://localhost:$ADMIN_CONSOLE_APP_DEFAULT_PORT/console"
+        echo "      🛠️  Console: $dp_url/console"
         echo "      Sign in as $ADMIN_USERNAME"
     fi
     if [ "$run_cp" = "true" ]; then
@@ -1771,7 +1731,7 @@ function run_frontend() {
     # In dev the apps are served on their own origins, so point them at the backend via
     # THUNDERID_DEV_SERVER_URL (injected into __DEV_SERVER_URL__; applied only in dev builds).
     THUNDERID_DEV_SERVER_URL="$PUBLIC_URL" \
-        pnpm -r --parallel --filter "@thunderid/console" --filter "@thunderid/gate" --filter "@thunderid/admin-console" dev &
+        pnpm -r --parallel --filter "@thunderid/console" --filter "@thunderid/gate" dev &
     FRONTEND_PID=$!
     
     # Return to script directory
@@ -1931,7 +1891,7 @@ case "$1" in
         echo "  merge_coverage           - Merge unit and integration test coverage reports"
         echo "  test                     - Run all tests (unit and integration)"
         echo "  run                      - Run the ${PRODUCT_NAME} quickstart (Data Plane and Control Plane) from source for development"
-        echo "  run_dp                   - Run the Data Plane and its Admin Console from the quickstart for development"
+        echo "  run_dp                   - Run the Data Plane from the quickstart for development"
         echo "  run_cp                   - Run the Control Plane, its console and the Data Plane it signs in at, from the quickstart, for development"
         echo "  run_backend              - Run the ${PRODUCT_NAME} backend for development"
         echo "  debug_backend            - Run the ${PRODUCT_NAME} backend for development in debug mode"

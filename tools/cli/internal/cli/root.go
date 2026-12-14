@@ -239,7 +239,7 @@ func Run(verbose, forceSetup bool) {
 		ui.Green("✓"), product.Name, port, ui.Dim("logs: "+setup.LogDir(path)))
 	if dpPort := setup.DataPlanePort(path); dpPort > 0 {
 		fmt.Printf("  %s Control Plane console: https://localhost:%d/console\n", ui.Green("✓"), port)
-		fmt.Printf("  %s Data Plane Admin Console: https://localhost:%d/console\n", ui.Green("✓"), dpPort)
+		fmt.Printf("  %s Data Plane console: https://localhost:%d/console\n", ui.Green("✓"), dpPort)
 	}
 
 	replLoop(runVersion, path, proc, verbose, isFirstRun, newVersion, nodeWarning, port, creds)
