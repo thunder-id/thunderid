@@ -150,7 +150,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Initialize MCP server early so packages initializing below can register tools.
 	// Route mounting (mcp.Initialize) happens later in main(), once the token-revocation enforcer
 	// exists - mcp.DefaultGuard needs it to reject revoked tokens the same way the REST gate does.
-	mcpServer := mcp.NewServer()
+	mcpServer := mcp.NewServer(changeCapture)
 
 	// List to collect exporters from each package
 	var exporters []declarativeresource.ResourceExporter

@@ -123,7 +123,7 @@ func TestNewServer_ReportsNameFromProductName(t *testing.T) {
 
 	ctx := context.Background()
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()
-	serverSession, err := NewServer().Connect(ctx, serverTransport, nil)
+	serverSession, err := NewServer(nil).Connect(ctx, serverTransport, nil)
 	require.NoError(t, err)
 	defer func() { _ = serverSession.Close() }()
 

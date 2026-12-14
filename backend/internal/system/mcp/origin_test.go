@@ -143,7 +143,7 @@ func (suite *OriginTestSuite) TestInitialize_UntrustedOriginRefusedBeforeGuard()
 		})
 	}
 	mux := http.NewServeMux()
-	Initialize(mux, NewServer(), guard, nil)
+	Initialize(mux, NewServer(nil), guard, nil)
 
 	for _, path := range []string{MCPEndpointPath, MCPEndpointPath + "/"} {
 		req := httptest.NewRequest(http.MethodPost, path, nil)
