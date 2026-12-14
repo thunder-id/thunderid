@@ -165,14 +165,13 @@ function DashboardPage() {
       <Box sx={{ my: 4 }}>
         <Stack
           direction="row"
-          justifyContent="space-between"
-          alignItems="center"
+          sx={{ justifyContent: "space-between", alignItems: "center" }}
         >
           <Box>
-            <Typography variant="h4" component="h1" fontWeight={600}>
+            <Typography variant="h4" component="h1" sx={{ fontWeight: 600 }}>
               Dashboard
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
               Welcome, {displayName}! You are successfully authenticated.
             </Typography>
           </Box>

@@ -152,10 +152,10 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
           }}
         >
           <Stack spacing={1} sx={{mb: 4}}>
-            <Typography variant="h2" fontWeight={600}>
+            <Typography variant="h2" sx={{fontWeight: 600}}>
               {t('validate.title')}
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{color: 'text.secondary'}}>
               {t('validate.subtitle')}
             </Typography>
           </Stack>
@@ -163,10 +163,10 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
           <Box sx={{mb: 4}}>
             <Stack spacing={0.5} sx={{mb: 2}}>
               <Stack direction="row" sx={{justifyContent: 'space-between', alignItems: 'center'}}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('validate.progress')}
                 </Typography>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="body2" sx={{fontWeight: 600}}>
                   {completedSteps} / {validationSteps.length}
                 </Typography>
               </Stack>
@@ -241,8 +241,8 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
                 </Box>
                 <Typography
                   variant="body1"
-                  fontWeight={step.status === 'validating' ? 600 : 400}
                   color={step.status === 'pending' ? 'text.secondary' : 'text.primary'}
+                  sx={{fontWeight: step.status === 'validating' ? 600 : 400}}
                 >
                   {step.label}
                 </Typography>
@@ -253,10 +253,10 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
           {hasParseErrors && (
             <Box sx={{mt: 4}}>
               <Alert severity="error" sx={{mb: 2}}>
-                <Typography variant="body2" fontWeight={600} gutterBottom>
+                <Typography variant="body2" gutterBottom sx={{fontWeight: 600}}>
                   {t('validate.parseErrors.invalidSections', {count: state.parseErrors!.length})}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {state.parseStats &&
                     t('validate.parseErrors.summary', {
                       successCount: state.parseStats.successCount,
@@ -266,7 +266,7 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
               </Alert>
 
               <Stack spacing={2}>
-                <Typography variant="h6" fontWeight={600}>
+                <Typography variant="h6" sx={{fontWeight: 600}}>
                   {t('validate.parseErrors.title')}
                 </Typography>
                 {state.parseErrors!.map((error) => (
@@ -282,12 +282,12 @@ export default function ImportConfigurationValidatePage(): JSX.Element {
                   >
                     <Stack spacing={1}>
                       <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
-                        <Typography variant="body2" fontWeight={600}>
+                        <Typography variant="body2" sx={{fontWeight: 600}}>
                           {error.fileName ?? t('validate.parseErrors.unknownFile')}
                         </Typography>
                         <Chip label={error.resourceType} size="small" />
                       </Stack>
-                      <Typography variant="caption" color="error.dark" sx={{fontFamily: 'monospace'}}>
+                      <Typography variant="caption" sx={{color: 'error.dark', fontFamily: 'monospace'}}>
                         {error.error}
                       </Typography>
                     </Stack>

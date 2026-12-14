@@ -117,7 +117,7 @@ export default function LockLadderRows({
         {t('settings:accountLock.ladder.label', 'Lockout duration')}
       </Typography>
       {hint && (
-        <Typography variant="body2" color="text.secondary" sx={{mb: 1.5}}>
+        <Typography variant="body2" sx={{color: 'text.secondary', mb: 1.5}}>
           {hint}
         </Typography>
       )}
@@ -126,7 +126,7 @@ export default function LockLadderRows({
         {timed.map((seconds, index) => (
           // The list is positional and its entries are not unique, so the index is the identity.
           // eslint-disable-next-line react/no-array-index-key
-          <Stack key={index} direction="row" spacing={1.5} alignItems="center">
+          <Stack key={index} direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
             {numbered && (
               <Typography variant="body2" sx={{minWidth: 130}}>
                 {rowLabel(index)}
@@ -196,7 +196,7 @@ export default function LockLadderRows({
                   <Typography variant="body2">
                     {t('settings:accountLock.ladder.end.repeat', 'Continue using the final duration')}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t(
                       'settings:accountLock.ladder.end.repeatHint',
                       'Apply the same duration to all subsequent lockouts.',
@@ -214,7 +214,7 @@ export default function LockLadderRows({
                   <Typography variant="body2">
                     {t(`settings:accountLock.ladder.end.untilUnlocked.${category}`, held.endLabel)}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t(`settings:accountLock.ladder.end.untilUnlockedHint.${category}`, held.endHint)}
                   </Typography>
                 </Box>

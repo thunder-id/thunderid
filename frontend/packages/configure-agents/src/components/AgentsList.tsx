@@ -116,7 +116,7 @@ export default function AgentsList(): JSX.Element {
             icon={<ResourceAvatar size={30} value={params.row.logoUrl} fallback={AgentConstants.DEFAULT_AVATAR} />}
             primary={
               params.row.kind === PERSONAL_AGENT_KIND ? (
-                <Stack direction="row" alignItems="center" spacing={1} component="span">
+                <Stack direction="row" spacing={1} component="span" sx={{alignItems: 'center'}}>
                   <span>{params.row.display ?? params.row.id}</span>
                   <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
                 </Stack>

@@ -119,9 +119,9 @@ function InlineCSSField({id, content, colorMode, onChange, registerFlush}: Inlin
         />
         <Stack
           direction="row"
-          alignItems="center"
-          justifyContent="flex-end"
           sx={{
+            alignItems: 'center',
+            justifyContent: 'flex-end',
             borderTop: '1px solid',
             borderColor: 'divider',
             px: 0.5,

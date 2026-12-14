@@ -55,8 +55,8 @@ function CallProperties({resource, onChange}: CallPropertiesPropsInterface): Rea
   }
 
   return (
-    <Stack gap={2} data-testid="call-properties">
-      <Typography variant="body2" color="text.secondary">
+    <Stack data-testid="call-properties" sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.call.properties.description', 'Pick the flow to invoke when this node executes.')}
       </Typography>
       <FormControl fullWidth size="small" error={Boolean(errorMessage)}>

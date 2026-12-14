@@ -208,13 +208,7 @@ function SMSOTPStepUpModal({
     : "";
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      maxWidth="sm"
-      fullWidth
-      disableEscapeKeyDown={loading}
-    >
+    <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>
         <Typography variant="h6" component="div">
           Step-Up Authentication
@@ -224,7 +218,7 @@ function SMSOTPStepUpModal({
         <Box sx={{ mt: 2 }}>
           {criticalOperationMessage && (
             <Alert severity="warning" sx={{ mb: 2 }}>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 Critical Operation
               </Typography>
               <Typography variant="body2">
@@ -232,7 +226,7 @@ function SMSOTPStepUpModal({
               </Typography>
             </Alert>
           )}
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+          <Typography variant="body2" sx={{ color: "text.secondary", mb: 3 }}>
             For enhanced security, please verify your identity with an OTP sent
             to your mobile number.
           </Typography>
@@ -271,13 +265,15 @@ function SMSOTPStepUpModal({
                 placeholder="123456"
                 required
                 disabled={loading || !otpSent || sendingOTP}
-                inputProps={{
-                  maxLength: 6,
-                  inputMode: "numeric",
-                  pattern: "[0-9]*",
-                  autoComplete: "one-time-code",
-                }}
                 helperText="Enter the 6-digit code sent to your mobile number"
+                slotProps={{
+                  htmlInput: {
+                    maxLength: 6,
+                    inputMode: "numeric",
+                    pattern: "[0-9]*",
+                    autoComplete: "one-time-code",
+                  },
+                }}
               />
 
               <Stack direction="row" spacing={2}>

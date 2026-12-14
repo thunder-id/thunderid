@@ -57,7 +57,7 @@ export default function SettingField({
 
   return (
     <Box>
-      <Stack direction="row" spacing={1} useFlexGap alignItems="center" sx={{flexWrap: 'wrap', mb: 1}}>
+      <Stack direction="row" spacing={1} useFlexGap sx={{alignItems: 'center', flexWrap: 'wrap', mb: 1}}>
         <Typography id={labelId} variant="subtitle2">
           {label}
         </Typography>
@@ -83,7 +83,7 @@ export default function SettingField({
       </Stack>
       {children(hint ? hintId : undefined)}
       {hint && (
-        <Typography id={hintId} variant="body2" color="text.secondary" sx={{mt: 1}}>
+        <Typography id={hintId} variant="body2" sx={{color: 'text.secondary', mt: 1}}>
           {hint}
         </Typography>
       )}

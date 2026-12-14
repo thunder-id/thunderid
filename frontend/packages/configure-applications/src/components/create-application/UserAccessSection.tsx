@@ -131,8 +131,8 @@ export default function UserAccessSection({
                   <Checkbox
                     checked={selectedUserTypes.includes(userType.handle)}
                     onChange={(_event, checked) => handleToggleUserType(userType.handle, checked)}
-                    inputProps={{'aria-label': userType.displayName}}
                     sx={{p: 0.5}}
+                    slotProps={{input: {'aria-label': userType.displayName}}}
                   />
                   <Typography variant="body2">{userType.displayName}</Typography>
                 </Box>

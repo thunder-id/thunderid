@@ -7,172 +7,172 @@ importers:
     configDependencies: {}
     packageManagerDependencies:
       pnpm:
-        specifier: 12.25.1
-        version: 12.25.1
+        specifier: 12.29.0
+        version: 12.29.0
 
 packages:
 
-  '@pnpm/exe.android-arm64@12.25.1':
-    resolution: {integrity: sha512-QHXIyWMsuntq05xq9twYS6upQZS2TYeJIfmBWDFw1Xyi8XQxiaD06DSTWwZYjR38GwOP/dveeMC2jk2Y68IAAg==}
+  '@pnpm/exe.android-arm64@12.29.0':
+    resolution: {integrity: sha512-ZmPIJSxTwkYLwBTkxkv41jKaNUFL9+0u1rTSrYs+PJo+WJGYQ58LJhMZhaqFWmItcf+yczBevOAVb/FfNPe2Yw==}
     cpu: [arm64]
     os: [android]
 
-  '@pnpm/exe.android-x64@12.25.1':
-    resolution: {integrity: sha512-bOJZTzi5c0MrI8xn6qU+0QzYu3gHMUtwLxb8ZRzuk/by7u6XhGXpn+gfppw7BF3te+rxpqK/mSR2PXb40d/7kg==}
+  '@pnpm/exe.android-x64@12.29.0':
+    resolution: {integrity: sha512-GmerSw4ZcDDwWLBovWyx9G/BW+NqMTa1a0c5shkbga/8ONTlL0zdR0cDeFoP24u2TFq8KehAEmYdyAf8W+BZNA==}
     cpu: [x64]
     os: [android]
 
-  '@pnpm/exe.darwin-arm64@12.25.1':
-    resolution: {integrity: sha512-NXG2kaXA7ui3T7aznhAmG8AwWZ/BmKkxqT9DIIQJ0jU1jLKkRhGce1gbyJ+RAeGKx0HcRHAJbRi38lcHgpCteA==}
+  '@pnpm/exe.darwin-arm64@12.29.0':
+    resolution: {integrity: sha512-TORKHG9GItCv7/14kQ6zZXSn/bygexOmhQGQnGHNVMjOZnIGO//3tgyXFJGYUhsVCst9F3JllzvWfFikxpE9HA==}
     cpu: [arm64]
     os: [darwin]
 
-  '@pnpm/exe.darwin-x64@12.25.1':
-    resolution: {integrity: sha512-cDnnUeocsg6ESvgjxTs9az5SUt9MEaINaMKGzAEqrfFMCRvaYgkC+0Ct7eYb/41i9WYPvd9DFv8H29LHECwcVA==}
+  '@pnpm/exe.darwin-x64@12.29.0':
+    resolution: {integrity: sha512-/zm+wzVr5L3KUXobSRf7o2XKKxwF4wuD+b0XiuvvU2vRvRi8QsBgDr1YBkZekaHzl879Rnmqa1KJOxcriby0eA==}
     cpu: [x64]
     os: [darwin]
 
-  '@pnpm/exe.freebsd-x64@12.25.1':
-    resolution: {integrity: sha512-LEDM+BE5BdYEetfEHKSD9f5IhOWmMAHix9bMqhds6dn3cMICNQeJZQaoimwUDeVVAR8yMtvaDwRZGuWXOq5gJw==}
+  '@pnpm/exe.freebsd-x64@12.29.0':
+    resolution: {integrity: sha512-XhKuxemgNKnVofGv/p0CLD16h6pCxwYmueBYEU4perAa7aGLlMlXb8LiuXozH1rDEg0TdHu1hUSGH38sX/NHsQ==}
     cpu: [x64]
     os: [freebsd]
 
-  '@pnpm/exe.linux-arm64-musl@12.25.1':
-    resolution: {integrity: sha512-LtURUp1sJoS0ENQtKLk+oTI7oSlcEDHl3SOxxS8AUD/FTmP1AM1htwYwxi+91J+MTinOYqcUFrgb1f87Zn1Vfw==}
+  '@pnpm/exe.linux-arm64-musl@12.29.0':
+    resolution: {integrity: sha512-QLxTQdIv48YhEDVpqjjWPO1DHOalo0mHKf64yxwFpItf0M1oJS9+DdGj2OKB6g65ZIB9RAsImV4rOl66Zm/VqQ==}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-arm64@12.25.1':
-    resolution: {integrity: sha512-55Ni6+zebnL2zdvKq23tZCEWbtPSMKeQ1MwJAwqDqS/VjD/Z6hT0BlJSTFvHKUgrWOBxnH501iTIyQgLVD+Cfw==}
+  '@pnpm/exe.linux-arm64@12.29.0':
+    resolution: {integrity: sha512-tejnXtwjwGTI/vmQU5oX5ixkL0EWtLh0Hdi2o+ULaMNxMHMX4nYmV6WXOI4btYxHpC1bz3vx9XhVl4urDg5I3g==}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-loong64@12.25.1':
-    resolution: {integrity: sha512-52Fzal3IdcqsJ1kChNZC00JoFcwA9tDem/qTuZxpeJcc0KTALXTI5U/LbVF1+OXBfn72ADjS0Hxewkng7Q1iBA==}
+  '@pnpm/exe.linux-loong64@12.29.0':
+    resolution: {integrity: sha512-Ygo4BKonDop7DmVHOsR6WAdMQbZRGAGbfKByn1GCdpH6F34rDUnsWgife3T4llhy4eNcDMp7KDgkhs3qve+rfw==}
     cpu: [loong64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-ppc64@12.25.1':
-    resolution: {integrity: sha512-x3b9VQyrmHi1IIejDGqZWrdmgbtTV/qgE3Sca0NVYmY6gT1cAvkKFq6tQvHJEgeEdny7hGKl+1sk6YkKRs1Sfg==}
+  '@pnpm/exe.linux-ppc64@12.29.0':
+    resolution: {integrity: sha512-wVfbR0Tydxj2Fpa/Cc3jQl0slz3FnPhjzuQ36qLgG1fgNLw5T4kfGjjJenXjZuJMXSKDyJM62TlFQ6aBMtoQ9g==}
     cpu: [ppc64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-riscv64@12.25.1':
-    resolution: {integrity: sha512-lPQ5PjYog/N07VsOBEZr661GgZ7y39wQLRCviHcL4RfpMBpe4XeJKK3W7YKl9NJz6+5/nzMYYfTcvZPFLWuMvA==}
+  '@pnpm/exe.linux-riscv64@12.29.0':
+    resolution: {integrity: sha512-NSR1TLEBufeEyMay1wJFJHcYEcUUxsmN9rtItggiXRKRf2bVI5OxEL7K+QG2PCY7vPc5Nie6Rg6AsHlw9wExnQ==}
     cpu: [riscv64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-s390x@12.25.1':
-    resolution: {integrity: sha512-5kdJeOXns1O/PYqdR2Zk/0ci/0mCz1LhaJDIA6NiqNdgFxwCC6ufRTBiu9u4FB/F2MWBLPDtyHxwzpcbBFCP9Q==}
+  '@pnpm/exe.linux-s390x@12.29.0':
+    resolution: {integrity: sha512-w6q9l2BTxBw1GlhYFHES8bxD8PvAFMb9EUH9ZlTkl39jowuKsOhW1buvLCGbj1U8V1mpHQ3hARG10OnxIu4n6g==}
     cpu: [s390x]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.linux-x64-musl@12.25.1':
-    resolution: {integrity: sha512-GRsFj54bSmdhceZwrA+zReMfGJw6X6qpC4pJh6iLaUcy3p0fG7A7Zqr70AKmtzvW1Zm2VGkeeIzja6QSkN09Vw==}
+  '@pnpm/exe.linux-x64-musl@12.29.0':
+    resolution: {integrity: sha512-zUBAx9QItglXuR1ds6BYCNi/K+jYzIshfOUZca8wrbarVv9l6dsck7YDTV5Lu/I5slG5+N83wo7txij9azzdnQ==}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@pnpm/exe.linux-x64@12.25.1':
-    resolution: {integrity: sha512-Db2T6CtSNO8hjG6FISkOaZ2PW/OpynoXcT+jWEh44xDgSBt68rgbjGIbzjXSKJ+vH2mkoUxaUZCcLLusBVqelw==}
+  '@pnpm/exe.linux-x64@12.29.0':
+    resolution: {integrity: sha512-mDruKCmsGUqjfdPn8UuE8f/AyzOnM4jOOcV+biMlUwTZ2JnmZJ2z0Jn0aszNxaMiBR7np8qKvUq+hp+zHYbTQQ==}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@pnpm/exe.netbsd-x64@12.25.1':
-    resolution: {integrity: sha512-2hU5yNM/C8FT5eqbrNzB+0yGw/SS3oMJ1afk8pXEDsGU4vWdiiWxSqQ0kM8GHIvCDa/qRyw9ns98XWu5KZxxiA==}
+  '@pnpm/exe.netbsd-x64@12.29.0':
+    resolution: {integrity: sha512-kDApgDB2yTTGVbF8JvjdKA+hBSMLrJHImYhRoHoIgvGJw5AZ5SyVImXV3ulZxncYnUTF6390UfO5DG9Yp7seCg==}
     cpu: [x64]
     os: [netbsd]
 
-  '@pnpm/exe.win32-arm64@12.25.1':
-    resolution: {integrity: sha512-v7YduE+TgEid1AiIThVBmYBnF0dj6vtk3ymcCkcM5FvanAM8MXoZhSiQYayQruh8xDwTXf5n8Zgn1OOi8WtqDg==}
+  '@pnpm/exe.win32-arm64@12.29.0':
+    resolution: {integrity: sha512-R5Hdr1GMPRQX6gkpYEjkkLZWCJobRKu0hfmQ+F3Fk9wlc3WXBRXYlr9w7eE7/QCAIUOIyO/UW9p8hhlzYOXiHg==}
     cpu: [arm64]
     os: [win32]
 
-  '@pnpm/exe.win32-x64@12.25.1':
-    resolution: {integrity: sha512-cMfLsOE4zxSYBZYWyK1tr6BvCKVDyC81CnZg953t/6MEL592D8gk0eGdHQilEcd+yO+o6Ey1W9LLQdjl7pglsQ==}
+  '@pnpm/exe.win32-x64@12.29.0':
+    resolution: {integrity: sha512-5tZodpAuQ2IDOP3sCDBJwjeq9C0y0vycMOoAUdQzX1urqIcusSRaDy4rwooBLyXZPDbN/0z71kqLTgLfJ9k0MQ==}
     cpu: [x64]
     os: [win32]
 
-  pnpm@12.25.1:
-    resolution: {integrity: sha512-psZ31wNNPXmvE28z2zPNbUEz1z+lZaBr1kqPCW0lN92HoI1o4Y/zd3cf9RwY4uwxvgO0RnDrGeJBiQ6uOu0Bag==}
+  pnpm@12.29.0:
+    resolution: {integrity: sha512-3q6a4pKKUXx0tiL0aCmoYSZcAk2KJvCQDVUaiU8CaVG4w6i/oJzM2hUtNUra4p/eozZn9nrWsZwHlFClI5oocQ==}
     engines: {node: '>=18'}
     hasBin: true
 
 snapshots:
 
-  '@pnpm/exe.android-arm64@12.25.1':
+  '@pnpm/exe.android-arm64@12.29.0':
     optional: true
 
-  '@pnpm/exe.android-x64@12.25.1':
+  '@pnpm/exe.android-x64@12.29.0':
     optional: true
 
-  '@pnpm/exe.darwin-arm64@12.25.1':
+  '@pnpm/exe.darwin-arm64@12.29.0':
     optional: true
 
-  '@pnpm/exe.darwin-x64@12.25.1':
+  '@pnpm/exe.darwin-x64@12.29.0':
     optional: true
 
-  '@pnpm/exe.freebsd-x64@12.25.1':
+  '@pnpm/exe.freebsd-x64@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64-musl@12.25.1':
+  '@pnpm/exe.linux-arm64-musl@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-arm64@12.25.1':
+  '@pnpm/exe.linux-arm64@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-loong64@12.25.1':
+  '@pnpm/exe.linux-loong64@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-ppc64@12.25.1':
+  '@pnpm/exe.linux-ppc64@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-riscv64@12.25.1':
+  '@pnpm/exe.linux-riscv64@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-s390x@12.25.1':
+  '@pnpm/exe.linux-s390x@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-x64-musl@12.25.1':
+  '@pnpm/exe.linux-x64-musl@12.29.0':
     optional: true
 
-  '@pnpm/exe.linux-x64@12.25.1':
+  '@pnpm/exe.linux-x64@12.29.0':
     optional: true
 
-  '@pnpm/exe.netbsd-x64@12.25.1':
+  '@pnpm/exe.netbsd-x64@12.29.0':
     optional: true
 
-  '@pnpm/exe.win32-arm64@12.25.1':
+  '@pnpm/exe.win32-arm64@12.29.0':
     optional: true
 
-  '@pnpm/exe.win32-x64@12.25.1':
+  '@pnpm/exe.win32-x64@12.29.0':
     optional: true
 
-  pnpm@12.25.1:
+  pnpm@12.29.0:
     optionalDependencies:
-      '@pnpm/exe.android-arm64': 12.25.1
-      '@pnpm/exe.android-x64': 12.25.1
-      '@pnpm/exe.darwin-arm64': 12.25.1
-      '@pnpm/exe.darwin-x64': 12.25.1
-      '@pnpm/exe.freebsd-x64': 12.25.1
-      '@pnpm/exe.linux-arm64': 12.25.1
-      '@pnpm/exe.linux-arm64-musl': 12.25.1
-      '@pnpm/exe.linux-loong64': 12.25.1
-      '@pnpm/exe.linux-ppc64': 12.25.1
-      '@pnpm/exe.linux-riscv64': 12.25.1
-      '@pnpm/exe.linux-s390x': 12.25.1
-      '@pnpm/exe.linux-x64': 12.25.1
-      '@pnpm/exe.linux-x64-musl': 12.25.1
-      '@pnpm/exe.netbsd-x64': 12.25.1
-      '@pnpm/exe.win32-arm64': 12.25.1
-      '@pnpm/exe.win32-x64': 12.25.1
+      '@pnpm/exe.android-arm64': 12.29.0
+      '@pnpm/exe.android-x64': 12.29.0
+      '@pnpm/exe.darwin-arm64': 12.29.0
+      '@pnpm/exe.darwin-x64': 12.29.0
+      '@pnpm/exe.freebsd-x64': 12.29.0
+      '@pnpm/exe.linux-arm64': 12.29.0
+      '@pnpm/exe.linux-arm64-musl': 12.29.0
+      '@pnpm/exe.linux-loong64': 12.29.0
+      '@pnpm/exe.linux-ppc64': 12.29.0
+      '@pnpm/exe.linux-riscv64': 12.29.0
+      '@pnpm/exe.linux-s390x': 12.29.0
+      '@pnpm/exe.linux-x64': 12.29.0
+      '@pnpm/exe.linux-x64-musl': 12.29.0
+      '@pnpm/exe.netbsd-x64': 12.29.0
+      '@pnpm/exe.win32-arm64': 12.29.0
+      '@pnpm/exe.win32-x64': 12.29.0
 
 ---
 lockfileVersion: '9.0'
@@ -253,11 +253,11 @@ catalogs:
       specifier: 4.1.12
       version: 4.1.12
     '@wso2/oxygen-ui':
-      specifier: 0.27.2
-      version: 0.27.2
+      specifier: 1.0.0
+      version: 1.0.0
     '@wso2/oxygen-ui-icons-react':
-      specifier: 0.27.2
-      version: 0.27.2
+      specifier: 1.0.0
+      version: 1.0.0
     babel-plugin-react-compiler:
       specifier: 19.1.0-rc.3
       version: 19.1.0-rc.3
@@ -322,8 +322,8 @@ catalogs:
       specifier: 2.8.1
       version: 2.8.1
     turbo:
-      specifier: 2.10.2
-      version: 2.10.2
+      specifier: 2.11.14
+      version: 2.11.14
     typescript:
       specifier: 5.9.3
       version: 5.9.3
@@ -437,7 +437,7 @@ importers:
         version: 2.8.1
       turbo:
         specifier: 'catalog:'
-        version: 2.10.2
+        version: 2.11.14
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -509,10 +509,10 @@ importers:
         version: link:../frontend/packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       clsx:
         specifier: 2.1.1
         version: 2.1.1
@@ -591,7 +591,7 @@ importers:
         version: 6.1.4
       turbo:
         specifier: 'catalog:'
-        version: 2.10.2
+        version: 2.11.14
 
   frontend/apps/console:
     dependencies:
@@ -738,10 +738,10 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       '@xyflow/react':
         specifier: 12.9.2
         version: 12.9.2(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -1030,10 +1030,10 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       '@xyflow/react':
         specifier: 12.9.2
         version: 12.9.2(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -1211,10 +1211,10 @@ importers:
         version: link:../../packages/utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       dompurify:
         specifier: 'catalog:'
         version: 3.5.0
@@ -1353,10 +1353,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       i18next:
         specifier: 25.6.0
         version: 25.6.0(typescript@5.9.3)
@@ -1459,10 +1459,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -1640,10 +1640,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -1778,10 +1778,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -1841,10 +1841,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -2016,10 +2016,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2187,10 +2187,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       '@xyflow/react':
         specifier: 12.9.2
         version: 12.9.2(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -2322,10 +2322,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2430,10 +2430,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2529,10 +2529,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2583,10 +2583,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -2740,10 +2740,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -2794,10 +2794,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-hook-form:
         specifier: 'catalog:'
         version: 7.65.0(react@19.2.9)
@@ -2960,10 +2960,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -3017,10 +3017,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-hook-form:
         specifier: 'catalog:'
         version: 7.65.0(react@19.2.9)
@@ -3138,10 +3138,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -3298,10 +3298,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -3388,10 +3388,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -3481,10 +3481,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -3535,10 +3535,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -3638,10 +3638,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-hook-form:
         specifier: 'catalog:'
         version: 7.65.0(react@19.2.9)
@@ -3756,10 +3756,10 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       react-hook-form:
         specifier: 'catalog:'
         version: 7.65.0(react@19.2.9)
@@ -3928,10 +3928,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4001,7 +4001,7 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4104,10 +4104,10 @@ importers:
         version: link:../utils
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       dompurify:
         specifier: 'catalog:'
         version: 3.5.0
@@ -4286,7 +4286,7 @@ importers:
     dependencies:
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react-i18next:
         specifier: 'catalog:'
         version: 16.0.1(i18next@25.6.0(typescript@5.9.3))(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(typescript@5.9.3)
@@ -4505,10 +4505,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4586,10 +4586,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4667,10 +4667,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4748,10 +4748,10 @@ importers:
         version: 4.1.12(supports-color@10.2.2)(vitest@4.1.12)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui-icons-react':
         specifier: 'catalog:'
-        version: 0.27.2(react@19.2.9)
+        version: 1.0.0(@types/react@19.2.14)(react@19.2.9)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4855,7 +4855,7 @@ importers:
         version: 19.2.3(@types/react@19.2.14)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)(supports-color@10.2.2)
@@ -4975,7 +4975,7 @@ importers:
     dependencies:
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       react:
         specifier: 'catalog:'
         version: 19.2.9
@@ -5030,7 +5030,7 @@ importers:
         version: 1.30.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       '@wso2/oxygen-ui':
         specifier: 'catalog:'
-        version: 0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
+        version: 1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)
       jwt-decode:
         specifier: 4.0.0
         version: 4.0.0
@@ -5090,14 +5090,14 @@ importers:
         specifier: 11.11.0
         version: 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@mui/icons-material':
-        specifier: 7.1.0
-        version: 7.1.0(@mui/material@7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@types/react@19.2.14)(react@19.2.9)
+        specifier: 9.6.0
+        version: 9.6.0(@mui/material@9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@types/react@19.2.14)(react@19.2.9)
       '@mui/material':
-        specifier: 7.1.0
-        version: 7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+        specifier: 9.6.0
+        version: 9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@mui/system':
-        specifier: 7.1.0
-        version: 7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+        specifier: 9.6.0
+        version: 9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
       next:
         specifier: 'catalog:'
         version: 16.4.5(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.9.0)(@playwright/test@1.60.0)(@types/node@24.7.2)(babel-plugin-macros@3.1.0)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
@@ -6054,9 +6054,8 @@ packages:
     resolution: {integrity: sha512-Vj1jF3cPfxg7OAfoI7QnVKLoILlm2JF9pnVHrX8qx7AHMiYWT+NDAA7jChlNgRS4WTLc/fD1lXLmPixluj+3Gg==}
     engines: {node: '>=6.9.0'}
 
-  '@base-ui-components/utils@0.1.2':
-    resolution: {integrity: sha512-aEitDGpMsYO2qnSpYOwZNykn9Rzn2ioyEVk2fyDRH7t+TIHVKpp9CeV7SPTq43M9mMSDxQ+7UeZJVkrj2dCVIQ==}
-    deprecated: Package was renamed to @base-ui/utils
+  '@base-ui/utils@0.5.0':
+    resolution: {integrity: sha512-dYGGcEttjkYiMoa5nHm8vLaJ2UcuTWxo3BFAwOYXeRg/q7UVVvA6cacEIXEs3FgBfK1CGtW1ptElqs7wsx+t9A==}
     peerDependencies:
       '@types/react': ^17 || ^18 || ^19
       react: ^17 || ^18 || ^19
@@ -7080,6 +7079,9 @@ packages:
   '@floating-ui/utils@0.2.11':
     resolution: {integrity: sha512-RiB/yIh78pcIxl6lLMG0CgBXAZ2Y0eVHqMPYugu+9U0AeT6YBeiJpf7lbdJNIugFP5SIjwNRgo4DhR1Qxi26Gg==}
 
+  '@floating-ui/utils@0.2.12':
+    resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
   '@floating-ui/vue@1.1.11':
     resolution: {integrity: sha512-HzHKCNVxnGS35r9fCHBc3+uCnjw9IWIlCPL683cGgM9Kgj2BiAl8x1mS7vtvP6F9S/e/q4O6MApwSHj8hNLGfw==}
 
@@ -7764,27 +7766,26 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@mui/core-downloads-tracker@7.3.11':
-    resolution: {integrity: sha512-a7I/b/nBTdXYz2cOSlEmkQ9WWE1x8FHpqMhFPp+Y1VPFxcOw91G5ELOHARQAGSPy5V+UCgJua6K/1x70bAtQPw==}
+  '@mui/core-downloads-tracker@9.6.0':
+    resolution: {integrity: sha512-hClkK55kDHHGisQKypIzY78F8HtXkb75/Pr3PSTI/tEEj63ZovLFCXfG6+MxVCliVRiEnd/xTf73ZXTNXTMH+g==}
 
-  '@mui/icons-material@7.1.0':
-    resolution: {integrity: sha512-1mUPMAZ+Qk3jfgL5ftRR06ATH/Esi0izHl1z56H+df6cwIlCWG66RXciUqeJCttbOXOQ5y2DCjLZI/4t3Yg3LA==}
-    engines: {node: '>=14.0.0'}
+  '@mui/icons-material@9.6.0':
+    resolution: {integrity: sha512-AIpyiLQyY5f6kcb52C/2bGY0+wk0T3kRfNkPcb2oFYofh5aqIoyy3X+iqpMuSdZmS4LG5ZAkH8MtcmJ4a8FyGA==}
     peerDependencies:
-      '@mui/material': ^7.1.0
+      '@mui/material': ^9.6.0
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
       '@types/react':
         optional: true
 
-  '@mui/material@7.1.0':
-    resolution: {integrity: sha512-ahUJdrhEv+mCp4XHW+tHIEYzZMSRLg8z4AjUOsj44QpD1ZaMxQoVOG2xiHvLFdcsIPbgSRx1bg1eQSheHBgvtg==}
+  '@mui/material@9.5.0':
+    resolution: {integrity: sha512-QgqvdVjZoKxP8E8SBxYY6LrdV+kw00moXweZQWBbMMdifPKZAGfUaaXhGKIca6fjKnCL6HJIe/AWWCpqNvyHVw==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       '@emotion/react': ^11.5.0
       '@emotion/styled': ^11.3.0
-      '@mui/material-pigment-css': ^7.1.0
+      '@mui/material-pigment-css': ^9.5.0
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -7798,13 +7799,12 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/material@7.3.4':
-    resolution: {integrity: sha512-gEQL9pbJZZHT7lYJBKQCS723v1MGys2IFc94COXbUIyCTWa+qC77a7hUax4Yjd5ggEm35dk4AyYABpKKWC4MLw==}
-    engines: {node: '>=14.0.0'}
+  '@mui/material@9.6.0':
+    resolution: {integrity: sha512-9nWGE9z2fqHBbf66jrC++VyoK74Hpts7g1k95yCOTHhY6mib4YnYYX74vILoJEapCpfZ6gNNa8EE5jLF9Xhefg==}
     peerDependencies:
       '@emotion/react': ^11.5.0
       '@emotion/styled': ^11.3.0
-      '@mui/material-pigment-css': ^7.3.3
+      '@mui/material-pigment-css': ^9.6.0
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -7818,9 +7818,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/private-theming@7.3.11':
-    resolution: {integrity: sha512-9B+YKms0fRHbNrqp9tOT/DNbNnU5gyvJ1o3qAGXfq8GmZcbJnE3At9x07Zr/o0pkhzg4aDdwXVqe4+AcgtOCPA==}
-    engines: {node: '>=14.0.0'}
+  '@mui/private-theming@9.6.0':
+    resolution: {integrity: sha512-qu3Irx9lY0U+ruTCsd0xeVIcAhCDRGpPDtVRGdCTUJnEmeFbLwLt112dNqP0MES69PmY4+QIMhrxyjIB5XHgnA==}
     peerDependencies:
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -7828,9 +7827,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/styled-engine@7.3.10':
-    resolution: {integrity: sha512-WxE9SiF8xskAQqGjsp0poXCkCqsoXFEsSr0HBXfApmGHR+DBnXRp+z46Vsltg4gpPM4Z96DeAQRpeAOnhNg7Ng==}
-    engines: {node: '>=14.0.0'}
+  '@mui/styled-engine@9.6.0':
+    resolution: {integrity: sha512-Iqpsj7T3cRu716ElZq2FZ9OzrDAopGxjxPZXzUTb8HYv9ckyARj4mwKOeXeo8/kiDFdaUETpRdwd2dIQM7qpqQ==}
     peerDependencies:
       '@emotion/react': ^11.4.1
       '@emotion/styled': ^11.3.0
@@ -7841,9 +7839,8 @@ packages:
       '@emotion/styled':
         optional: true
 
-  '@mui/system@7.1.0':
-    resolution: {integrity: sha512-iedAWgRJMCxeMHvkEhsDlbvkK+qKf9me6ofsf7twk/jfT4P1ImVf7Rwb5VubEA0sikrVL+1SkoZM41M4+LNAVA==}
-    engines: {node: '>=14.0.0'}
+  '@mui/system@9.6.0':
+    resolution: {integrity: sha512-V9nSndKLviFEExixSpxFDHSXi0zWmG3aaZaeIw57cM9kOMB+89dmfhpuH6EDa2oNNGNiX5mdZW1FVsUeBWaMbw==}
     peerDependencies:
       '@emotion/react': ^11.5.0
       '@emotion/styled': ^11.3.0
@@ -7857,40 +7854,16 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/system@7.3.11':
-    resolution: {integrity: sha512-7izwGWdNawAKpBKcRlx7f2gFnAAjmASBWvMcyX4YYEeLOFsbfGRbUYGInvnAcUeql3rPxI7F9Ft4oY2OLRz44g==}
-    engines: {node: '>=14.0.0'}
-    peerDependencies:
-      '@emotion/react': ^11.5.0
-      '@emotion/styled': ^11.3.0
-      '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
-      react: ^17.0.0 || ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@emotion/react':
-        optional: true
-      '@emotion/styled':
-        optional: true
-      '@types/react':
-        optional: true
-
-  '@mui/types@7.4.12':
-    resolution: {integrity: sha512-iKNAF2u9PzSIj40CjvKJWxFXJo122jXVdrmdh0hMYd+FR+NuJMkr/L88XwWLCRiJ5P1j+uyac25+Kp6YC4hu6w==}
+  '@mui/types@9.6.0':
+    resolution: {integrity: sha512-51w7j6oeH1SC8VosQM/lI0lXxWPiVEMIdYM0TNzpDL8gbBwKMC91nNLgh+1qJxV3cwXchLPllSYMl+NdVe5+hA==}
     peerDependencies:
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
       '@types/react':
         optional: true
 
-  '@mui/types@9.0.0':
-    resolution: {integrity: sha512-i1cuFCAWN44b3AJWO7mh7tuh1sqbQSeVr/94oG0TX5uXivac8XalgE4/6fQZcmGZigzbQ35IXxj/4jLpRIBYZg==}
-    peerDependencies:
-      '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-
-  '@mui/utils@7.3.11':
-    resolution: {integrity: sha512-XTjGnifwteg71/ij+0e7Y7d+hwyntMYP5wPoA/g2drdGH+Flkvjwy0OfrVpKBbaOvofq4zU/LIyUZyKgmWu18g==}
+  '@mui/utils@9.5.0':
+    resolution: {integrity: sha512-8m0LfSgE2pj58znY3kZ+anwRKbnBkcu/7AJPA8L/77wEjN0QnpX4/zRAccyplp1VEUnMsUBADeTRin5Mkf7epA==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -7899,9 +7872,8 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/utils@9.0.0':
-    resolution: {integrity: sha512-bQcqyg/gjULUqTuyUjSAFr6LQGLvtkNtDbJerAtoUn9kGZ0hg5QJiN1PLHMLbeFpe3te1831uq7GFl2ITokGdg==}
-    engines: {node: '>=14.0.0'}
+  '@mui/utils@9.6.0':
+    resolution: {integrity: sha512-npPzDfUoo6f5BweKMmyXgMHJs1JZKn+GhUSJhpolMAlQpjRc8yk+eJbHW2ZRfWEml1kt2ZjDJSoC0TGU3l12yw==}
     peerDependencies:
       '@types/react': ^17.0.0 || ^18.0.0 || ^19.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -7909,14 +7881,13 @@ packages:
       '@types/react':
         optional: true
 
-  '@mui/x-data-grid@8.16.0':
-    resolution: {integrity: sha512-yJ+v+E1yI1HxrEUdOfgrUTCxobAFvotGggU6cy6MnM7c7/TPPg9d5mDzjzxb0imOCJ6WyiM/vtd5WKbY/5sUNw==}
-    engines: {node: '>=14.0.0'}
+  '@mui/x-data-grid@9.18.0':
+    resolution: {integrity: sha512-dsuZFMmL4ir+gIKUJW3bl18QZs7CulRsv/BJhFN+Bi3Lbi31NYVXoei1nwC2HJOdknsL+UIjbtzc+wiyyNkD0A==}
     peerDependencies:
       '@emotion/react': ^11.9.0
       '@emotion/styled': ^11.8.1
-      '@mui/material': ^5.15.14 || ^6.0.0 || ^7.0.0
-      '@mui/system': ^5.15.14 || ^6.0.0 || ^7.0.0
+      '@mui/material': ^7.3.0 || ^9.0.0
+      '@mui/system': ^7.3.0 || ^9.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
@@ -7925,14 +7896,13 @@ packages:
       '@emotion/styled':
         optional: true
 
-  '@mui/x-date-pickers@8.16.0':
-    resolution: {integrity: sha512-zvUoO9ImWiKRaOWvQVbB1vCa6aUQIX5GM0tJ+nAyNNIVV0VqpXz3CvkRR6ovBBFzIcChc7FXlqrMKcJ//EhePQ==}
-    engines: {node: '>=14.0.0'}
+  '@mui/x-date-pickers@9.18.0':
+    resolution: {integrity: sha512-Tm85SkZuzJa4JXSczItG7VOaBD9TvuEEgSiQDLv+AYfq1IRIRIioUQf4IyyI3wFTb1FYCH9hqi7xI1Pcjyw1tQ==}
     peerDependencies:
       '@emotion/react': ^11.9.0
       '@emotion/styled': ^11.8.1
-      '@mui/material': ^5.15.14 || ^6.0.0 || ^7.0.0
-      '@mui/system': ^5.15.14 || ^6.0.0 || ^7.0.0
+      '@mui/material': ^7.3.0 || ^9.0.0
+      '@mui/system': ^7.3.0 || ^9.0.0
       date-fns: ^2.25.0 || ^3.2.0 || ^4.0.0
       date-fns-jalali: ^2.13.0-0 || ^3.2.0-0 || ^4.0.0-0
       dayjs: 1.11.18
@@ -7962,26 +7932,19 @@ packages:
       moment-jalaali:
         optional: true
 
-  '@mui/x-internals@8.14.0':
-    resolution: {integrity: sha512-esYyl61nuuFXiN631TWuPh2tqdoyTdBI/4UXgwH3rytF8jiWvy6prPBPRHEH1nvW3fgw9FoBI48FlOO+yEI8xg==}
-    engines: {node: '>=14.0.0'}
+  '@mui/x-internals@9.18.0':
+    resolution: {integrity: sha512-6gdqj9FjwmnIeqxX63ZL0eGIiLVNxusn4x6GCVQNZ7Unor3DepzRea4cKh8g0NPuUbeXV7yqTzv5sOcwkkAoCQ==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
+      react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@mui/x-internals@8.16.0':
-    resolution: {integrity: sha512-JR53WOFqmQYQzurOpB0H91K7/9uMcte1ooxHxTLGB+97PgB+rKY6siRWvUALGS56XyPV+1a2ALI33hd2E7+Rgg==}
-    engines: {node: '>=14.0.0'}
-    peerDependencies:
-      react: ^17.0.0 || ^18.0.0 || ^19.0.0
-
-  '@mui/x-tree-view@8.14.0':
-    resolution: {integrity: sha512-LyB48R6ANSY/1nP84Qw1AEdEAjsMM6iCxPtCpUqO1GVJSFNP3Jy2xZuPkTO9Ilsd2Ud1p2sjy7AtQVpMRsDTyA==}
-    engines: {node: '>=14.0.0'}
+  '@mui/x-tree-view@9.18.0':
+    resolution: {integrity: sha512-MT7gqURBQA7+6ZjSb0j+9gagC5uVLlgy9R6p7xukNdHD83f7h3MxXb7tUzXHC7eoOFpoH/YJF/q4IbkdFUaujg==}
     peerDependencies:
       '@emotion/react': ^11.9.0
       '@emotion/styled': ^11.8.1
-      '@mui/material': ^5.15.14 || ^6.0.0 || ^7.0.0
-      '@mui/system': ^5.15.14 || ^6.0.0 || ^7.0.0
+      '@mui/material': ^7.3.0 || ^9.0.0
+      '@mui/system': ^7.3.0 || ^9.0.0
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
     peerDependenciesMeta:
@@ -7990,9 +7953,8 @@ packages:
       '@emotion/styled':
         optional: true
 
-  '@mui/x-virtualizer@0.2.6':
-    resolution: {integrity: sha512-t45EHhD9kStSwIYMkqYYQIFbZNVQws9LRANktf0e/+j+MxsRTFk41r0rgiazMSOSugJlCuSh/H8xUUuMCZdtow==}
-    engines: {node: '>=14.0.0'}
+  '@mui/x-virtualizer@0.7.6':
+    resolution: {integrity: sha512-W+SKKm0CR+cY/0HOOkvFwyGeEGObMgtdZC9q4h+9eLumzfxV0kx/ED23nonH1Lpav0urNnWiVOQynF3/6/5YwA==}
     peerDependencies:
       react: ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -8921,33 +8883,33 @@ packages:
       react: '>=16.8.0'
       react-dom: '>=16.8.0'
 
-  '@turbo/darwin-64@2.10.2':
-    resolution: {integrity: sha512-wBM3ObqOWnKUDmg7QfUFDkDHPFUAJmrYlYqmEM8jMPAPA/I6wRJIbWimeQUqhOiQ8xPKhzyWM+xaiUP0wz8FEQ==}
+  '@turbo/darwin-64@2.11.14':
+    resolution: {integrity: sha512-ti7YYdhZf2RemBVwDAl1fp3GfpnmSX/mT6tfMzAroFhg6r/b4fB+bTUGLCH8sHDe4Bg2uy91mM4ASsrc84NDRg==}
     cpu: [x64]
     os: [darwin]
 
-  '@turbo/darwin-arm64@2.10.2':
-    resolution: {integrity: sha512-/Cq0joWnuMjDPfhjbFP4sv+C/7gkQ415zlaO4XUzD5EZxbtrKgXKvuuydMvogG8GeUnN1aDltW71RlmEfpjbyw==}
+  '@turbo/darwin-arm64@2.11.14':
+    resolution: {integrity: sha512-4kT3JrXkyn9DHvBmwkFJBxN1uz83cXoHl/JSlwyi2QADpVhb63Wj8ItRFNssOQcIl5siU44EL0eiXz7JIBQrng==}
     cpu: [arm64]
     os: [darwin]
 
-  '@turbo/linux-64@2.10.2':
-    resolution: {integrity: sha512-mMsf5IIhiKuceEXNstd25IbadjBXZ0amxzFOqliEzJX6HyeeHdBQPVSY583PWqYDyqM/FB8d5ZjkthfBSeuH3Q==}
+  '@turbo/linux-64@2.11.14':
+    resolution: {integrity: sha512-AqmDeAQy8w4ABe4PQ9letFbE6OW/2VZu+O6yG9mxTPoXtc4kMR3sG6k4oJnzrt01bc7S5csVgxL80zqbp8NMOA==}
     cpu: [x64]
-    os: [linux]
+    os: [android, linux]
 
-  '@turbo/linux-arm64@2.10.2':
-    resolution: {integrity: sha512-Wcng1i2kaKmXutmwxT9MUoYZvdaIekXAdlGr4+0TpgbhGLw7nDuEcRBFrxb5BbRoX1d1q8SpdRxLc45TvDZIdQ==}
+  '@turbo/linux-arm64@2.11.14':
+    resolution: {integrity: sha512-iOWbqKASlqtE0hvOAgvdxZkAeC/oeZIzkGNpwjXFHZh+VpGo83PkB5e+LHY04f0/0xxOfCTD75fQ4QCKjGk6Mw==}
     cpu: [arm64]
-    os: [linux]
+    os: [android, linux]
 
-  '@turbo/windows-64@2.10.2':
-    resolution: {integrity: sha512-SsNhM7Ho7EpAdwtrJKBOic9Hso23vu6Dp0gAfLOvUFjPzurr/sGQlXZEvr6z89ne4RDOypTwz5CBDrixpMKtXw==}
+  '@turbo/windows-64@2.11.14':
+    resolution: {integrity: sha512-Yg1b0RZLzcahJiaJKkYdPkFzZjrNBoffe+3moSXsXlHQQD5SW7hrn6xLhwtRdUCjK3wmQbaM9Dt/vKoNun2O5Q==}
     cpu: [x64]
     os: [win32]
 
-  '@turbo/windows-arm64@2.10.2':
-    resolution: {integrity: sha512-Gf+S7ICAdimT/n02bOuVWKvhHnct/HYjZg3oBNIz5hZ9ZyWHbQim9J3P5Qip8WpX0ksxF7eaBVziJCuLnjhqDg==}
+  '@turbo/windows-arm64@2.11.14':
+    resolution: {integrity: sha512-jPN+YTn5XkP7OY8Wh2qhdbF4XuBCFjIJDAwse2Vp3hHVCxGnosnKYr4bf7Mm1qECxWdeipFObb9WMhA3fvhEAA==}
     cpu: [arm64]
     os: [win32]
 
@@ -9712,13 +9674,13 @@ packages:
   '@webassemblyjs/wast-printer@1.14.1':
     resolution: {integrity: sha512-kPSSXE6De1XOR820C90RIo2ogvZG+c3KiHzqUoO/F34Y2shGzesfqv7o57xrxovZJH/MetF5UjroJ/R/3isoiw==}
 
-  '@wso2/oxygen-ui-icons-react@0.27.2':
-    resolution: {integrity: sha512-IJaOxhpydyS63cDQ6ELalQHpbZEXBCmwd/a1gKZ4W3xZF1DlFI2xmRsBVTvjpIWi6fKQ5rEUmHRMWRC8PgNaNg==}
+  '@wso2/oxygen-ui-icons-react@1.0.0':
+    resolution: {integrity: sha512-tmPy6dvxR8qCNKg6RVP6POSk2I7vczibycEbdve1AC5+cChm4J3AjhnrFHTBYel9DlkdgZBBDx0fRn3nQOIviw==}
     peerDependencies:
       react: 19.2.3
 
-  '@wso2/oxygen-ui@0.27.2':
-    resolution: {integrity: sha512-obmPpT1uzKhXbtdmEVcOthct0wFJaIBdIH09JpPkkUx5sOyH7Jlv3Nbl5ZRXK2k/M8p14kD0u8jXKssalKwL/Q==}
+  '@wso2/oxygen-ui@1.0.0':
+    resolution: {integrity: sha512-uLWE/qTXvd3LjAuuayk19SWmWVdlQ6zzjt8ZVKUtH4E/vGfvej5/BAZWh0V7WpcnFwGt4aIYj2hRM4DkVz7TpQ==}
     hasBin: true
     peerDependencies:
       '@wso2/oxygen-ui-icons-react': '>=0.1.0'
@@ -12688,10 +12650,14 @@ packages:
     peerDependencies:
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  lucide-react@1.16.0:
-    resolution: {integrity: sha512-dYwyPzb4MEKpGUmNYk3WKWPnMrHs3FKM+q94kAnJrcDIqqn1hq2xY8scaS2ovsOCM5D51ey2gaRG3PBb1vgoYQ==}
+  lucide-react@1.75.0:
+    resolution: {integrity: sha512-piesXAZIXru9d5lHBoM6cPHOBs5+QkMx+3EXwG3xWJ7qdViuz92JtYN0u9jMB6jt+2WbQrwhvJGdMwGnL3EOfA==}
     peerDependencies:
+      '@types/react': '*'
       react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   lz-string@1.5.0:
     resolution: {integrity: sha512-h5bgJWpxJNswbU7qCrV0tIKQCaS3blPDrqKWx+QxzuzL1zGUzij9XCWLrSLsJPu5t+eWA/ycetzYAO5IOMcWAQ==}
@@ -14077,8 +14043,8 @@ packages:
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
 
-  react-is@19.2.6:
-    resolution: {integrity: sha512-XjBR15BhXuylgWGuslhDKqlSayuqvqBX91BP8pauG8kd1zY8kotkNWbXksTCNRarse4kuGbe2kIY05ARtwNIvw==}
+  react-is@19.3.1:
+    resolution: {integrity: sha512-RRieF6IyxQBkcK6pP8xOHprLTPW6QjRkbGdImtqNme+/hYVwCZkLQLdlZGOhUqXwkS9IEynaGvPJtv6XB/cz0Q==}
 
   react-json-view-lite@2.5.0:
     resolution: {integrity: sha512-tk7o7QG9oYyELWHL8xiMQ8x4WzjCzbWNyig3uexmkLb54r8jO0yH3WCWx8UZS0c49eSA4QUmG5caiRJ8fAn58g==}
@@ -14298,8 +14264,8 @@ packages:
   requires-port@1.0.0:
     resolution: {integrity: sha512-KigOCHcocU3XODJxsu8i/j8T9tzT4adHiecwORRQ0ZZFcp7ahwXuRU1m+yuO90C5ZUyGeGfocHDI14M3L3yDAQ==}
 
-  reselect@5.2.0:
-    resolution: {integrity: sha512-AgZ3UOZm3YndfrJ4OYjgrT7bmCm/1iqkjvEfH/oYjzh6PD2qw4QuT3jjnXIrpdt4MTpMXclMT3lXbmRY+XRakw==}
+  reselect@5.3.0:
+    resolution: {integrity: sha512-XGoLeRAVzUTcJ1qkxPQhDJyIZ5d6zzZD9nT7AEZOaaU9UbWclhycElmhO+VD5bFeLuzhPBaOV2oXC8uG35ZSpg==}
 
   reserved-identifiers@1.2.0:
     resolution: {integrity: sha512-yE7KUfFvaBFzGPs5H3Ops1RevfUEsDc5Iz65rOwWg4lE8HJSYtle77uul3+573457oHvBKuHYDl/xqUkKpEEdw==}
@@ -15076,8 +15042,8 @@ packages:
     resolution: {integrity: sha512-1h/Lnq9yajKY2PEbBadPXj3VxsDDu844OnaAo52UVmIzIvwwtBPIuNvkjuzBlTWpfJyUbG3ez0KSBibQkj4ojg==}
     engines: {node: '>=0.6.11 <=0.7.0 || >=0.7.3'}
 
-  turbo@2.10.2:
-    resolution: {integrity: sha512-wTExrNrRjB8qzIcg+ZLm0A3GFNLDsWNwdS/RBXB0FPrBDyzk3i96Yx+TxWZC7a0k1SIreFB8ciUbxjmEqTH8IQ==}
+  turbo@2.11.14:
+    resolution: {integrity: sha512-Gbr1JioMrSQDTDOsDiyTslb5SHtmsoG51U9N10umeX/in6wvQL0Ph978WyMR1e4nc6L9j/xPFLdq/wMJRuEHbw==}
     hasBin: true
 
   type-check@0.4.0:
@@ -15268,6 +15234,11 @@ packages:
 
   use-sync-external-store@1.6.0:
     resolution: {integrity: sha512-Pp6GSwGP/NrPIrxVFAIkOQeyw8lFenOHijQWkUTrDvrF4ALqylP2C/KCkeS9dpUM3KvYRQhna5vt7IL95+ZQ9w==}
+    peerDependencies:
+      react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
+
+  use-sync-external-store@1.7.0:
+    resolution: {integrity: sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
@@ -16762,14 +16733,14 @@ snapshots:
       '@babel/helper-string-parser': 7.29.7
       '@babel/helper-validator-identifier': 7.29.7
 
-  '@base-ui-components/utils@0.1.2(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@base-ui/utils@0.5.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@floating-ui/utils': 0.2.11
+      '@floating-ui/utils': 0.2.12
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
-      reselect: 5.2.0
-      use-sync-external-store: 1.6.0(react@19.2.9)
+      reselect: 5.3.0
+      use-sync-external-store: 1.7.0(react@19.2.9)
     optionalDependencies:
       '@types/react': 19.2.14
 
@@ -18681,6 +18652,8 @@ snapshots:
 
   '@floating-ui/utils@0.2.11': {}
 
+  '@floating-ui/utils@0.2.12': {}
+
   '@floating-ui/vue@1.1.11(vue@3.5.42(typescript@5.9.3))':
     dependencies:
       '@floating-ui/dom': 1.7.6
@@ -19474,44 +19447,23 @@ snapshots:
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
 
-  '@mui/core-downloads-tracker@7.3.11': {}
+  '@mui/core-downloads-tracker@9.6.0': {}
 
-  '@mui/icons-material@7.1.0(@mui/material@7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@types/react@19.2.14)(react@19.2.9)':
-    dependencies:
-      '@babel/runtime': 7.29.2
-      '@mui/material': 7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      react: 19.2.9
-    optionalDependencies:
-      '@types/react': 19.2.14
-
-  '@mui/material@7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
-    dependencies:
-      '@babel/runtime': 7.29.2
-      '@mui/core-downloads-tracker': 7.3.11
-      '@mui/system': 7.3.11(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
-      '@mui/types': 7.4.12(@types/react@19.2.14)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@popperjs/core': 2.11.8
-      '@types/react-transition-group': 4.4.12(@types/react@19.2.14)
-      clsx: 2.1.1
-      csstype: 3.2.3
-      prop-types: 15.8.1
-      react: 19.2.9
-      react-dom: 19.2.9(react@19.2.9)
-      react-is: 19.2.6
-      react-transition-group: 4.4.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-    optionalDependencies:
-      '@emotion/react': 11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
-      '@emotion/styled': 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
-      '@types/react': 19.2.14
-
-  '@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@mui/icons-material@9.6.0(@mui/material@9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/core-downloads-tracker': 7.3.11
-      '@mui/system': 7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
-      '@mui/types': 7.4.12(@types/react@19.2.14)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
+      '@mui/material': 9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      react: 19.2.9
+    optionalDependencies:
+      '@types/react': 19.2.14
+
+  '@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+    dependencies:
+      '@babel/runtime': 7.29.13
+      '@mui/core-downloads-tracker': 9.6.0
+      '@mui/system': 9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
       '@popperjs/core': 2.11.8
       '@types/react-transition-group': 4.4.12(@types/react@19.2.14)
       clsx: 2.1.1
@@ -19519,23 +19471,44 @@ snapshots:
       prop-types: 15.8.1
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
-      react-is: 19.2.6
+      react-is: 19.3.1
       react-transition-group: 4.4.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     optionalDependencies:
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@types/react': 19.2.14
 
-  '@mui/private-theming@7.3.11(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/material@9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
+      '@mui/core-downloads-tracker': 9.6.0
+      '@mui/system': 9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
+      '@mui/utils': 9.6.0(@types/react@19.2.14)(react@19.2.9)
+      '@popperjs/core': 2.11.8
+      '@types/react-transition-group': 4.4.12(@types/react@19.2.14)
+      clsx: 2.1.1
+      csstype: 3.2.3
+      prop-types: 15.8.1
+      react: 19.2.9
+      react-dom: 19.2.9(react@19.2.9)
+      react-is: 19.3.1
+      react-transition-group: 4.4.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+    optionalDependencies:
+      '@emotion/react': 11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
+      '@emotion/styled': 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
+      '@types/react': 19.2.14
+
+  '@mui/private-theming@9.6.0(@types/react@19.2.14)(react@19.2.9)':
+    dependencies:
+      '@babel/runtime': 7.29.13
+      '@mui/utils': 9.6.0(@types/react@19.2.14)(react@19.2.9)
       prop-types: 15.8.1
       react: 19.2.9
     optionalDependencies:
       '@types/react': 19.2.14
 
-  '@mui/styled-engine@7.3.10(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)':
+  '@mui/styled-engine@9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
       '@emotion/cache': 11.14.0
@@ -19548,7 +19521,7 @@ snapshots:
       '@emotion/react': 11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
 
-  '@mui/styled-engine@7.3.10(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)':
+  '@mui/styled-engine@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
       '@emotion/cache': 11.14.0
@@ -19561,13 +19534,13 @@ snapshots:
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
 
-  '@mui/system@7.1.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/system@9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
-      '@babel/runtime': 7.29.2
-      '@mui/private-theming': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/styled-engine': 7.3.10(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)
-      '@mui/types': 7.4.12(@types/react@19.2.14)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
+      '@babel/runtime': 7.29.13
+      '@mui/private-theming': 9.6.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/styled-engine': 9.6.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
+      '@mui/utils': 9.6.0(@types/react@19.2.14)(react@19.2.9)
       clsx: 2.1.1
       csstype: 3.2.3
       prop-types: 15.8.1
@@ -19577,29 +19550,13 @@ snapshots:
       '@emotion/styled': 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@types/react': 19.2.14
 
-  '@mui/system@7.3.11(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/private-theming': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/styled-engine': 7.3.10(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)
-      '@mui/types': 7.4.12(@types/react@19.2.14)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      clsx: 2.1.1
-      csstype: 3.2.3
-      prop-types: 15.8.1
-      react: 19.2.9
-    optionalDependencies:
-      '@emotion/react': 11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
-      '@emotion/styled': 11.11.0(@emotion/react@11.11.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
-      '@types/react': 19.2.14
-
-  '@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)':
-    dependencies:
-      '@babel/runtime': 7.29.13
-      '@mui/private-theming': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/styled-engine': 7.3.10(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)
-      '@mui/types': 7.4.12(@types/react@19.2.14)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
+      '@mui/private-theming': 9.6.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/styled-engine': 9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(react@19.2.9)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
+      '@mui/utils': 9.6.0(@types/react@19.2.14)(react@19.2.9)
       clsx: 2.1.1
       csstype: 3.2.3
       prop-types: 15.8.1
@@ -19609,68 +19566,63 @@ snapshots:
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@types/react': 19.2.14
 
-  '@mui/types@7.4.12(@types/react@19.2.14)':
+  '@mui/types@9.6.0(@types/react@19.2.14)':
     dependencies:
       '@babel/runtime': 7.29.13
     optionalDependencies:
       '@types/react': 19.2.14
 
-  '@mui/types@9.0.0(@types/react@19.2.14)':
+  '@mui/utils@9.5.0(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-    optionalDependencies:
-      '@types/react': 19.2.14
-
-  '@mui/utils@7.3.11(@types/react@19.2.14)(react@19.2.9)':
-    dependencies:
-      '@babel/runtime': 7.29.13
-      '@mui/types': 7.4.12(@types/react@19.2.14)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
       '@types/prop-types': 15.7.15
       clsx: 2.1.1
       prop-types: 15.8.1
       react: 19.2.9
-      react-is: 19.2.6
+      react-is: 19.3.1
     optionalDependencies:
       '@types/react': 19.2.14
 
-  '@mui/utils@9.0.0(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/utils@9.6.0(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/types': 9.0.0(@types/react@19.2.14)
+      '@mui/types': 9.6.0(@types/react@19.2.14)
       '@types/prop-types': 15.7.15
       clsx: 2.1.1
       prop-types: 15.8.1
       react: 19.2.9
-      react-is: 19.2.6
+      react-is: 19.3.1
     optionalDependencies:
       '@types/react': 19.2.14
 
-  '@mui/x-data-grid@8.16.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@mui/x-data-grid@9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/material': 7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/system': 7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-internals': 8.16.0(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-virtualizer': 0.2.6(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@base-ui/utils': 0.5.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/material': 9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/system': 9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/x-internals': 9.18.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/x-virtualizer': 0.7.6(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       clsx: 2.1.1
       prop-types: 15.8.1
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
-      use-sync-external-store: 1.6.0(react@19.2.9)
+      use-sync-external-store: 1.7.0(react@19.2.9)
     optionalDependencies:
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mui/x-date-pickers@8.16.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(date-fns@4.1.0)(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@mui/x-date-pickers@9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(date-fns@4.1.0)(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/material': 7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/system': 7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-internals': 8.16.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/material': 9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/system': 9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/x-internals': 9.18.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       '@types/react-transition-group': 4.4.12(@types/react@19.2.14)
       clsx: 2.1.1
       prop-types: 15.8.1
@@ -19685,51 +19637,40 @@ snapshots:
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mui/x-internals@8.14.0(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/x-internals@9.18.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
+      '@base-ui/utils': 0.5.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
       react: 19.2.9
-      reselect: 5.2.0
-      use-sync-external-store: 1.6.0(react@19.2.9)
+      react-dom: 19.2.9(react@19.2.9)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mui/x-internals@8.16.0(@types/react@19.2.14)(react@19.2.9)':
+  '@mui/x-tree-view@9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      react: 19.2.9
-      reselect: 5.2.0
-      use-sync-external-store: 1.6.0(react@19.2.9)
-    transitivePeerDependencies:
-      - '@types/react'
-
-  '@mui/x-tree-view@8.14.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
-    dependencies:
-      '@babel/runtime': 7.29.13
-      '@base-ui-components/utils': 0.1.2(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/material': 7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/system': 7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-internals': 8.14.0(@types/react@19.2.14)(react@19.2.9)
-      '@types/react-transition-group': 4.4.12(@types/react@19.2.14)
+      '@base-ui/utils': 0.5.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/material': 9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/system': 9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/x-internals': 9.18.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       clsx: 2.1.1
       prop-types: 15.8.1
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
-      react-transition-group: 4.4.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
     optionalDependencies:
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
     transitivePeerDependencies:
       - '@types/react'
 
-  '@mui/x-virtualizer@0.2.6(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
+  '@mui/x-virtualizer@0.7.6(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)':
     dependencies:
       '@babel/runtime': 7.29.13
-      '@mui/utils': 7.3.11(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-internals': 8.16.0(@types/react@19.2.14)(react@19.2.9)
+      '@base-ui/utils': 0.5.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/x-internals': 9.18.0(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
       react: 19.2.9
       react-dom: 19.2.9(react@19.2.9)
     transitivePeerDependencies:
@@ -20824,22 +20765,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@turbo/darwin-64@2.10.2':
+  '@turbo/darwin-64@2.11.14':
     optional: true
 
-  '@turbo/darwin-arm64@2.10.2':
+  '@turbo/darwin-arm64@2.11.14':
     optional: true
 
-  '@turbo/linux-64@2.10.2':
+  '@turbo/linux-64@2.11.14':
     optional: true
 
-  '@turbo/linux-arm64@2.10.2':
+  '@turbo/linux-arm64@2.11.14':
     optional: true
 
-  '@turbo/windows-64@2.10.2':
+  '@turbo/windows-64@2.11.14':
     optional: true
 
-  '@turbo/windows-arm64@2.10.2':
+  '@turbo/windows-arm64@2.11.14':
     optional: true
 
   '@tybys/wasm-util@0.10.2':
@@ -21838,24 +21779,26 @@ snapshots:
       '@webassemblyjs/ast': 1.14.1
       '@xtuc/long': 4.2.2
 
-  '@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9)':
+  '@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9)':
     dependencies:
-      lucide-react: 1.16.0(react@19.2.9)
+      lucide-react: 1.75.0(@types/react@19.2.14)(react@19.2.9)
       react: 19.2.9
+    transitivePeerDependencies:
+      - '@types/react'
 
-  '@wso2/oxygen-ui@0.27.2(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@0.27.2(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
+  '@wso2/oxygen-ui@1.0.0(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(@wso2/oxygen-ui-icons-react@1.0.0(@types/react@19.2.14)(react@19.2.9))(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)(supports-color@10.2.2)':
     dependencies:
       '@emotion/cache': 11.14.0
       '@emotion/react': 11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@emotion/styled': 11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2)
       '@fontsource-variable/inter': 5.2.8
       '@fontsource-variable/sora': 5.3.0
-      '@mui/material': 7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/utils': 9.0.0(@types/react@19.2.14)(react@19.2.9)
-      '@mui/x-data-grid': 8.16.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/x-date-pickers': 8.16.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(date-fns@4.1.0)(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@mui/x-tree-view': 8.14.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@7.3.4(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@7.3.11(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
-      '@wso2/oxygen-ui-icons-react': 0.27.2(react@19.2.9)
+      '@mui/material': 9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/utils': 9.5.0(@types/react@19.2.14)(react@19.2.9)
+      '@mui/x-data-grid': 9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/x-date-pickers': 9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(date-fns@4.1.0)(dayjs@1.11.18)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@mui/x-tree-view': 9.18.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@mui/material@9.5.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9))(@mui/system@9.6.0(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@emotion/styled@11.14.1(@emotion/react@11.14.0(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9)(supports-color@10.2.2))(@types/react@19.2.14)(react@19.2.9))(@types/react@19.2.14)(react-dom@19.2.9(react@19.2.9))(react@19.2.9)
+      '@wso2/oxygen-ui-icons-react': 1.0.0(@types/react@19.2.14)(react@19.2.9)
       date-fns: 4.1.0
       prismjs: 1.30.0
       react: 19.2.9
@@ -25249,9 +25192,11 @@ snapshots:
     dependencies:
       react: 19.2.9
 
-  lucide-react@1.16.0(react@19.2.9):
+  lucide-react@1.75.0(@types/react@19.2.14)(react@19.2.9):
     dependencies:
       react: 19.2.9
+    optionalDependencies:
+      '@types/react': 19.2.14
 
   lz-string@1.5.0: {}
 
@@ -26997,7 +26942,7 @@ snapshots:
 
   react-is@17.0.2: {}
 
-  react-is@19.2.6: {}
+  react-is@19.3.1: {}
 
   react-json-view-lite@2.5.0(react@19.2.9):
     dependencies:
@@ -27065,7 +27010,7 @@ snapshots:
 
   react-transition-group@4.4.5(react-dom@19.2.9(react@19.2.9))(react@19.2.9):
     dependencies:
-      '@babel/runtime': 7.29.2
+      '@babel/runtime': 7.29.13
       dom-helpers: 5.2.1
       loose-envify: 1.4.0
       prop-types: 15.8.1
@@ -27324,7 +27269,7 @@ snapshots:
 
   requires-port@1.0.0: {}
 
-  reselect@5.2.0: {}
+  reselect@5.3.0: {}
 
   reserved-identifiers@1.2.0: {}
 
@@ -28204,14 +28149,14 @@ snapshots:
 
   tunnel@0.0.6: {}
 
-  turbo@2.10.2:
+  turbo@2.11.14:
     optionalDependencies:
-      '@turbo/darwin-64': 2.10.2
-      '@turbo/darwin-arm64': 2.10.2
-      '@turbo/linux-64': 2.10.2
-      '@turbo/linux-arm64': 2.10.2
-      '@turbo/windows-64': 2.10.2
-      '@turbo/windows-arm64': 2.10.2
+      '@turbo/darwin-64': 2.11.14
+      '@turbo/darwin-arm64': 2.11.14
+      '@turbo/linux-64': 2.11.14
+      '@turbo/linux-arm64': 2.11.14
+      '@turbo/windows-64': 2.11.14
+      '@turbo/windows-arm64': 2.11.14
 
   type-check@0.4.0:
     dependencies:
@@ -28447,6 +28392,10 @@ snapshots:
       file-loader: 6.2.0(webpack@5.105.0(@swc/core@1.16.21(@swc/helpers@0.5.23))(clean-css@5.3.3)(cssnano@6.1.2(postcss@8.5.23))(csso@5.0.5)(esbuild@0.28.1)(html-minifier-terser@7.2.0)(lightningcss@1.32.0)(postcss@8.5.23)(uglify-js@3.19.3))
 
   use-sync-external-store@1.6.0(react@19.2.9):
+    dependencies:
+      react: 19.2.9
+
+  use-sync-external-store@1.7.0(react@19.2.9):
     dependencies:
       react: 19.2.9
 

@@ -31,38 +31,35 @@ export default function QuickCopySection({group, copiedField, onCopyToClipboard}
           fullWidth
           id="group-id-input"
           value={group.id}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip
-                  title={
-                    copiedField === 'group_id'
-                      ? t('common:actions.copied')
-                      : t('groups:edit.general.sections.quickCopy.copyGroupId')
-                  }
-                >
-                  <IconButton
-                    aria-label={
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip
+                    title={
                       copiedField === 'group_id'
                         ? t('common:actions.copied')
                         : t('groups:edit.general.sections.quickCopy.copyGroupId')
                     }
-                    onClick={() => {
-                      onCopyToClipboard(group.id, 'group_id').catch(() => null);
-                    }}
-                    edge="end"
                   >
-                    {copiedField === 'group_id' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+                    <IconButton
+                      aria-label={
+                        copiedField === 'group_id'
+                          ? t('common:actions.copied')
+                          : t('groups:edit.general.sections.quickCopy.copyGroupId')
+                      }
+                      onClick={() => {
+                        onCopyToClipboard(group.id, 'group_id').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'group_id' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />

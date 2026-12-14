@@ -22,8 +22,8 @@ export default function SectionHeader({
 }: SectionHeaderProps): JSX.Element {
   const {t} = useTranslation('design');
   return (
-    <Stack direction="row" alignItems="center" mb={2}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{flex: 1}}>
+    <Stack direction="row" sx={{alignItems: 'center', mb: 2}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', flex: 1}}>
         {icon}
         <Typography variant="h6" sx={{fontWeight: 600, fontSize: '1rem'}}>
           {title}

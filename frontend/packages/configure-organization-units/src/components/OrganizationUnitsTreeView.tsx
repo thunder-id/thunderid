@@ -136,7 +136,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
             {isLoadingMore ? (
               <>
                 <CircularProgress size={14} />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t('common:status.loading')}
                 </Typography>
               </>
@@ -248,7 +248,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
             {isLoadingPlaceholder ? (
               <>
                 <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary" sx={{fontStyle: 'italic'}}>
+                <Typography variant="caption" sx={{color: 'text.secondary', fontStyle: 'italic'}}>
                   Loading...
                 </Typography>
               </>
@@ -290,7 +290,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
               {labelStr}
             </Typography>
             {itemData?.handle && (
-              <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.2, display: 'block'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2, display: 'block'}}>
                 {itemData.handle}
               </Typography>
             )}
@@ -828,7 +828,7 @@ export default function OrganizationUnitsTreeView({
     if (data?.organizationUnits.length === 0) {
       return (
         <Box sx={{textAlign: 'center', py: 8}}>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
             {t('organizationUnits:listing.treeView.empty')}
           </Typography>
           {canCreate && (

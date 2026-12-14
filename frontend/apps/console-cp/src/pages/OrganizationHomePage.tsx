@@ -91,13 +91,13 @@ function Section({
 }): JSX.Element {
   return (
     <Card variant="outlined" sx={{p: 3}} component="section" data-testid={testId}>
-      <Stack direction="row" spacing={2} alignItems="flex-start" sx={{mb: children ? 2 : 0, flexWrap: 'wrap'}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', mb: children ? 2 : 0, flexWrap: 'wrap'}}>
         <Box sx={{flex: 1, minWidth: 240}}>
           <Typography variant="h6" component="h2">
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {subtitle}
             </Typography>
           )}
@@ -130,10 +130,10 @@ function ProjectRow({project, onOpen}: {project: Project; onOpen: () => void}): 
       }}
       data-testid={`organization-project-${project.id}`}
     >
-      <Typography variant="body1" fontWeight={500} sx={{flex: 1, minWidth: 0}} noWrap>
+      <Typography variant="body1" noWrap sx={{fontWeight: 500, flex: 1, minWidth: 0}}>
         {project.displayName}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {counts}
       </Typography>
       <ArrowRight size={16} />
@@ -173,10 +173,10 @@ function PickerOption({
     >
       <Radio checked={checked} size="small" tabIndex={-1} />
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography variant="body2" fontWeight={500} noWrap>
+        <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
           {project.displayName}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {counts}
         </Typography>
       </Box>
@@ -293,7 +293,7 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
         <Typography component="span" sx={{fontSize: 28, fontWeight: 500, lineHeight: 1}}>
           {count ?? '·'}
         </Typography>
-        <Typography component="span" color="text.secondary" sx={{fontSize: 13}}>
+        <Typography component="span" sx={{color: 'text.secondary', fontSize: 13}}>
           {label}
         </Typography>
       </Stack>
@@ -312,7 +312,7 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
                   name: firstNameOf(user) ?? t('home:organization.there', 'there'),
                 })}
               </Typography>
-              <Typography variant="body1" color="text.secondary">
+              <Typography variant="body1" sx={{color: 'text.secondary'}}>
                 {t(
                   'home:organization.lead',
                   'Shared settings here apply to every project. Each project manages its resources in isolation and propagates them to production through a dedicated pipeline.',
@@ -399,12 +399,12 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
           <>
             <DialogTitle>
               {pickerText[picking].title}
-              <Typography variant="body2" color="text.secondary" component="div">
+              <Typography variant="body2" component="div" sx={{color: 'text.secondary'}}>
                 {pickerText[picking].subtitle}
               </Typography>
             </DialogTitle>
             <DialogContent>
-              <Typography variant="overline" color="text.secondary">
+              <Typography variant="overline" sx={{color: 'text.secondary'}}>
                 {t('home:organization.pickProject', 'Project')}
               </Typography>
               <Stack spacing={1} role="radiogroup" data-testid="project-picker">
@@ -417,7 +417,7 @@ export default function OrganizationHomePage({canCreateProject = true}: Organiza
                   />
                 ))}
               </Stack>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{mt: 1.5}}>
+              <Typography variant="caption" component="div" sx={{color: 'text.secondary', mt: 1.5}}>
                 {pickerText[picking].note}{' '}
                 {mayCreateProject && (
                   <Box

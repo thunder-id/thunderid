@@ -247,7 +247,7 @@ export default function AgentAddFormPage(): JSX.Element {
         })),
       ]}
       footer={
-        <Stack direction="row" justifyContent={stepIndex > 0 ? 'space-between' : 'flex-end'} spacing={2}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: stepIndex > 0 ? 'space-between' : 'flex-end'}}>
           {stepIndex > 0 && (
             <Button
               variant="outlined"
@@ -291,7 +291,7 @@ export default function AgentAddFormPage(): JSX.Element {
           <Typography variant="h1" gutterBottom>
             {stepText[step].title}
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {stepText[step].subtitle}
           </Typography>
         </Box>
@@ -433,14 +433,14 @@ export default function AgentAddFormPage(): JSX.Element {
                     </Select>
                   )}
                   {usersTruncated && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{color: 'text.secondary'}}>
                       {t('agents:addForm.ownerTruncated', 'Showing the first {{shown}} of {{total}} users.', {
                         shown: users.length,
                         total: userList?.totalResults,
                       })}
                     </Typography>
                   )}
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {ownerHint}
                   </Typography>
                 </>
@@ -481,12 +481,12 @@ export default function AgentAddFormPage(): JSX.Element {
                   <Switch
                     checked={issueCredentials}
                     onChange={(event) => setIssueCredentials(event.target.checked)}
-                    inputProps={{'aria-label': t('agents:addForm.issueCredentials')}}
+                    slotProps={{input: {'aria-label': t('agents:addForm.issueCredentials')}}}
                   />
                 }
                 label={t('agents:addForm.issueCredentials')}
               />
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {t('agents:addForm.issueCredentialsHint')}
               </Typography>
             </FormControl>

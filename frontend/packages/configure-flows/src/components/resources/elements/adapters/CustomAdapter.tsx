@@ -16,11 +16,11 @@ function CustomAdapter({resource}: CustomAdapterPropsInterface): ReactElement {
 
   return (
     <Box
-      display="flex"
-      flexDirection="column"
-      alignItems="center"
-      justifyContent="center"
       sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
         width: '100%',
         minHeight: 64,
         backgroundColor: 'rgba(0, 0, 0, 0.04)',

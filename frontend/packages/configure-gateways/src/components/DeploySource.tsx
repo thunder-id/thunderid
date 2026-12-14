@@ -65,44 +65,43 @@ export default function DeploySource({
           <Server size={20} />
         </Box>
         <Stack spacing={0.25} sx={{flex: '1 1 280px', minWidth: 0}}>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{flexWrap: 'wrap', rowGap: 0.5}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5}}>
             <Typography
               variant="caption"
-              color="text.secondary"
-              sx={{textTransform: 'uppercase', letterSpacing: '0.05em'}}
+              sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: '0.05em'}}
             >
               {t('source.label', 'Source')}
             </Typography>
-            <Typography variant="body1" fontWeight={600}>
+            <Typography variant="body1" sx={{fontWeight: 600}}>
               {source?.name ?? t('source.none', 'No default runtime')}
             </Typography>
             {source && (
               <Chip size="small" variant="outlined" color="primary" label={t('source.default', 'Default runtime')} />
             )}
             {source && (
-              <Typography variant="body2" color="text.secondary" sx={{fontFamily: 'monospace'}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
                 {hostOf(source.baseUrl)}
               </Typography>
             )}
           </Stack>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'source.description',
               'Configuration is authored here and versions are captured from here. It is never a deploy target.',
             )}
           </Typography>
         </Stack>
-        <Stack spacing={0.25} alignItems="flex-end" data-testid="deploy-source-latest">
-          <Typography variant="caption" color="text.secondary">
+        <Stack spacing={0.25} data-testid="deploy-source-latest" sx={{alignItems: 'flex-end'}}>
+          <Typography variant="caption" sx={{color: 'text.secondary'}}>
             {t('source.latest', 'Latest version')}
           </Typography>
           {latest ? (
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
               <VersionName number={latest.number ?? count} hash={latest.hash ?? latest.version} />
               <Timestamp value={latest.createdAt} />
             </Stack>
           ) : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t('source.noVersion', 'None captured yet')}
             </Typography>
           )}

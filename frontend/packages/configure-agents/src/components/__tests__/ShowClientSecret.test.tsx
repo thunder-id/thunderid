@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {render, screen, waitFor} from '@thunderid/test-utils';
+import {render, screen, waitFor, within} from '@thunderid/test-utils';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import ShowClientSecret, {type ShowClientSecretProps} from '../ShowClientSecret';
 
@@ -123,6 +123,33 @@ describe('ShowClientSecret', () => {
       await waitFor(() => {
         expect(mockCopy).toHaveBeenCalledWith('test_secret_12345');
       });
+    });
+
+    it('should call copy function when the copy icon in the secret field is clicked', async () => {
+      const user = userEvent.setup();
+      renderComponent();
+
+      // The field's adornment holds the visibility toggle, then the copy button.
+      const [, fieldCopyButton] = within(screen.getByTestId('agent-client-secret-value')).getAllByRole('button');
+      await user.click(fieldCopyButton);
+
+      await waitFor(() => {
+        expect(mockCopy).toHaveBeenCalledWith('test_secret_12345');
+      });
+    });
+
+    it('should swallow a failed copy from the copy icon in the secret field', async () => {
+      const user = userEvent.setup();
+      mockCopy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+      renderComponent();
+
+      const [, fieldCopyButton] = within(screen.getByTestId('agent-client-secret-value')).getAllByRole('button');
+      await user.click(fieldCopyButton);
+
+      await waitFor(() => {
+        expect(mockCopy).toHaveBeenCalledWith('test_secret_12345');
+      });
+      expect(screen.getByDisplayValue('test_secret_12345')).toBeInTheDocument();
     });
 
     it('should show copied state when copied is true', () => {

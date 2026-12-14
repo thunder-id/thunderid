@@ -121,7 +121,7 @@ export default function ConfigureTemplateIdentity({
           value={displayName}
           onChange={(e) => handleNameChange(e.target.value)}
           placeholder={t('create.displayName.placeholder', 'e.g. OTP verification')}
-          inputProps={{maxLength: 255}}
+          slotProps={{htmlInput: {maxLength: 255}}}
         />
         <NameSuggestion onSelect={handleSuggestionSelect} />
       </Stack>
@@ -139,7 +139,7 @@ export default function ConfigureTemplateIdentity({
         helperText={
           handleError ?? t('create.handle.helperText', 'A unique, URL-friendly identifier. Cannot be changed later.')
         }
-        inputProps={{maxLength: 255, sx: {fontFamily: 'monospace'}}}
+        slotProps={{htmlInput: {maxLength: 255, sx: {fontFamily: 'monospace'}}}}
       />
     </Stack>
   );

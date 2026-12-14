@@ -20,7 +20,7 @@ export default function GeneralBuilderContent({draft, onUpdate}: GeneralBuilderC
   const {t} = useTranslation('design');
   return (
     <ConfigCard title={t('themes.forms.general_builder.internationalization.title', 'Internationalization')}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{py: 0.75}}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', py: 0.75}}>
         <Typography variant="body2" sx={{fontWeight: 500, fontSize: '0.875rem'}}>
           {t('themes.forms.general_builder.fields.text_direction.label', 'Text direction')}
         </Typography>

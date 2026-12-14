@@ -91,14 +91,18 @@ export default function DeviceGrantFlowSection({
                   'This flow verifies the device code and calls this {{entity}}’s Authentication flow.',
                   {entity: entityLabel},
                 )}
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                    ...params.slotProps.input,
+                    endAdornment: (
+                      <>
+                        {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
+                        {params.slotProps.input.endAdornment}
+                      </>
+                    ),
+                  },
                 }}
               />
             )}
@@ -106,7 +110,7 @@ export default function DeviceGrantFlowSection({
               <li {...props} key={option.id}>
                 <Box>
                   <Typography variant="body1">{option.name}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {option.handle}
                   </Typography>
                 </Box>

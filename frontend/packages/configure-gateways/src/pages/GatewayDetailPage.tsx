@@ -140,7 +140,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
           {t('gateways:detail.back', 'Back to runtimes')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" spacing={1.5} alignItems="center" component="span">
+          <Stack direction="row" spacing={1.5} component="span" sx={{alignItems: 'center'}}>
             <span>{gateway.name}</span>
             {gateway.isDefault && (
               <Chip size="small" color="primary" variant="outlined" label={t('gateways:default', 'Default')} />
@@ -148,7 +148,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Typography component="span" variant="body2" color="text.secondary" sx={{fontFamily: 'monospace'}}>
+          <Typography component="span" variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
             {gateway.baseUrl}
           </Typography>
         </PageTitle.SubHeader>
@@ -214,7 +214,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
             )
           }
         >
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'gateways:detail.key.hint',
               'After rotating, configure the runtime with the new key so it keeps accepting configuration from here.',
@@ -235,7 +235,7 @@ function GatewayDetail({gatewayId}: {gatewayId: string}): JSX.Element {
               </Button>
             }
           >
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t(
                 'gateways:delete.disclaimer',
                 'The runtime itself is not changed. It keeps running with the configuration it already holds.',

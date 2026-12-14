@@ -18,7 +18,7 @@ export default function ConnectionCard({card, onAction}: ConnectionCardProps): J
   const body: JSX.Element = (
     <CardContent sx={{flex: 1, p: 2.5, '&:last-child': {pb: 2.5}}}>
       <Stack direction="column" spacing={2}>
-        <Stack direction="row" alignItems="flex-start" justifyContent="space-between">
+        <Stack direction="row" sx={{alignItems: 'flex-start', justifyContent: 'space-between'}}>
           {card.logo}
           {card.comingSoon && <Chip size="small" label={t('card.comingSoon', 'Coming soon')} />}
           {card.isDefault && (
@@ -33,10 +33,10 @@ export default function ConnectionCard({card, onAction}: ConnectionCardProps): J
         </Stack>
 
         <Stack direction="column" spacing={0.75}>
-          <Typography variant="subtitle1" fontWeight={600} noWrap>
+          <Typography variant="subtitle1" noWrap sx={{fontWeight: 600}}>
             {card.displayName}
           </Typography>
-          <Stack direction="row" spacing={0.75} alignItems="center">
+          <Stack direction="row" spacing={0.75} sx={{alignItems: 'center'}}>
             <Box
               sx={{
                 width: 8,
@@ -45,22 +45,21 @@ export default function ConnectionCard({card, onAction}: ConnectionCardProps): J
                 bgcolor: isConfigured ? 'success.main' : 'text.disabled',
               }}
             />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {isConfigured ? t('card.configured', 'Configured') : t('card.notConfigured', 'Not configured')}
             </Typography>
           </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
             {t(card.descriptionKey, 'Connection description')}
           </Typography>
         </Stack>
 
-        <Stack direction="row" spacing={0.75} flexWrap="wrap">
+        <Stack direction="row" spacing={0.75} sx={{flexWrap: 'wrap'}}>
           {card.categories.map((category) => (
             <Typography
               key={category}
               variant="caption"
-              color="text.disabled"
-              sx={{fontWeight: 500, letterSpacing: 0.2}}
+              sx={{color: 'text.disabled', fontWeight: 500, letterSpacing: 0.2}}
             >
               {`#${t(`categories.${category}`, 'Other').toLocaleLowerCase()}`}
             </Typography>

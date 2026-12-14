@@ -12,8 +12,8 @@ function SessionSignOutProperties({resource, onChange}: CommonResourceProperties
   const {t} = useTranslation();
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.sessionSignOut.description')}
       </Typography>
 

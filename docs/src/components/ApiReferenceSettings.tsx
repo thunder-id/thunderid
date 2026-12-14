@@ -28,7 +28,7 @@ import type {DocusaurusProductConfig} from '@site/docusaurus.product.config';
 function Section({icon, title, children}: {icon: ReactNode; title: string; children: ReactNode}): JSX.Element {
   return (
     <Box sx={{px: 2.5, py: 2}}>
-      <Stack alignItems="center" direction="row" spacing={1} sx={{mb: 1.5, color: 'text.secondary'}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1.5, color: 'text.secondary'}}>
         {icon}
         <Typography sx={{fontWeight: 600, letterSpacing: '0.06em'}} variant="overline">
           {title}
@@ -41,7 +41,7 @@ function Section({icon, title, children}: {icon: ReactNode; title: string; child
 
 function ResolvedLabel({children}: {children: ReactNode}): JSX.Element {
   return (
-    <Typography color="text.secondary" variant="caption">
+    <Typography variant="caption" sx={{color: 'text.secondary'}}>
       {children}
     </Typography>
   );
@@ -147,7 +147,7 @@ export default function ApiReferenceSettingsMenu(): JSX.Element {
             close();
           }}
         >
-          <Stack alignItems="center" direction="row" spacing={1.5} sx={{px: 2.5, pt: 2.5, pb: 2}}>
+          <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', px: 2.5, pt: 2.5, pb: 2}}>
             <Box
               sx={{
                 display: 'grid',
@@ -166,7 +166,7 @@ export default function ApiReferenceSettingsMenu(): JSX.Element {
               <Typography sx={{fontWeight: 600, lineHeight: 1.3}} variant="subtitle1">
                 Environment
               </Typography>
-              <Typography color="text.secondary" variant="body2">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 Where Test Request sends calls. Saved in this browser only.
               </Typography>
             </Box>
@@ -209,7 +209,7 @@ export default function ApiReferenceSettingsMenu(): JSX.Element {
                 <ResolvedValue title={parsed.port}>
                   {parsed.port}
                   {parsed.defaultPort && (
-                    <Typography color="text.secondary" component="span" sx={{ml: 1}} variant="caption">
+                    <Typography component="span" variant="caption" sx={{color: 'text.secondary', ml: 1}}>
                       default
                     </Typography>
                   )}
@@ -262,7 +262,7 @@ export default function ApiReferenceSettingsMenu(): JSX.Element {
 
           <SectionDivider />
 
-          <Stack direction="row" justifyContent="space-between" sx={{px: 2.5, py: 1.5, bgcolor: 'action.hover'}}>
+          <Stack direction="row" sx={{justifyContent: 'space-between', px: 2.5, py: 1.5, bgcolor: 'action.hover'}}>
             <Button onClick={() => setDraft(EMPTY_API_REFERENCE_SETTINGS)} size="small">
               Reset
             </Button>

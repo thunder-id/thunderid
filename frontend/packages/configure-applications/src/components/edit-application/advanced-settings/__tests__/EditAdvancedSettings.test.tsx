@@ -19,7 +19,12 @@ const render = (ui: ReactElement, options?: RenderOptions): RenderResult =>
   rtlRender(ui, {wrapper: AllowAll, ...options});
 
 const {mockUseThunderID} = vi.hoisted(() => ({
-  mockUseThunderID: vi.fn(() => ({discovery: null}) as unknown),
+  mockUseThunderID: vi.fn(
+    () =>
+      ({
+        discovery: null,
+      }) as unknown,
+  ),
 }));
 
 vi.mock('@thunderid/react', async (importOriginal) => ({

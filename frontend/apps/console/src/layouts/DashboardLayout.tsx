@@ -458,8 +458,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
                 alt={{light: 'Logo (Light)', dark: 'Logo (Dark)'}}
                 height={27}
                 width="auto"
-                alignItems="center"
-                marginBottom="3px"
+                sx={{alignItems: 'center', marginBottom: '3px'}}
               />
             </Header.BrandLogo>
             <Header.BrandTitle>Console</Header.BrandTitle>

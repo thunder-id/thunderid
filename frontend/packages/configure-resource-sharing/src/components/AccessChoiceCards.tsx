@@ -72,10 +72,10 @@ export default function AccessChoiceCards<T extends string>({
             }
             label={
               <Box>
-                <Typography variant="body1" fontWeight={600}>
+                <Typography variant="body1" sx={{fontWeight: 600}}>
                   {choice.titleContent ?? choice.title}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {choice.description}
                 </Typography>
               </Box>

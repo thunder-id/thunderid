@@ -152,13 +152,20 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
         ]}
       >
         <Box
-          display="flex"
-          justifyContent="space-between"
-          alignItems="center"
-          sx={{backgroundColor: '#151515', borderRadius: '8px 8px 0 0', height: 44, px: 2, py: 1.25, gap: 1.5}}
+          sx={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            backgroundColor: '#151515',
+            borderRadius: '8px 8px 0 0',
+            height: 44,
+            px: 2,
+            py: 1.25,
+            gap: 1.5,
+          }}
         >
           <StepTitle label={displayLabel} />
-          <Box display="flex" alignItems="center" gap={0.5}>
+          <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
             <Tooltip title={t('flows:core.call.tooltip.configure', 'Configure')}>
               <IconButton size="small" onClick={handleConfigClick} sx={{color: 'common.white'}}>
                 <CogIcon size={18} />
@@ -177,7 +184,7 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
           sx={[callSurfaceMixin, {border: 'none', borderRadius: '0 0 8px 8px', cursor: 'pointer', p: 2}]}
           data-testid="call-node-content"
         >
-          <Box display="flex" alignItems="center" justifyContent="space-between" gap={1}>
+          <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1}}>
             <Box
               sx={{
                 alignItems: 'center',

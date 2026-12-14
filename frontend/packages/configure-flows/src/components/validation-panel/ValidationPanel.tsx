@@ -181,7 +181,7 @@ function ValidationPanel({open = false}: ValidationPanelProps): ReactElement {
       anchor="right"
       header={
         <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%'}}>
-          <Stack direction="row" gap={1} alignItems="center">
+          <Stack direction="row" sx={{gap: 1, alignItems: 'center'}}>
             <BellIcon size={16} />
             <Typography variant="h6">{t('flows:core.notificationPanel.header')}</Typography>
           </Stack>
@@ -216,7 +216,7 @@ function ValidationPanel({open = false}: ValidationPanelProps): ReactElement {
         >
           <Tab
             label={
-              <Box display="flex" alignItems="center" gap={0.5}>
+              <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
                 {getNotificationIcon(NotificationType.ERROR)}
                 <Typography variant="h6" sx={{fontSize: '0.8rem'}}>
                   {t('flows:core.notificationPanel.tabs.errors')}
@@ -227,7 +227,7 @@ function ValidationPanel({open = false}: ValidationPanelProps): ReactElement {
           />
           <Tab
             label={
-              <Box display="flex" alignItems="center" gap={0.5}>
+              <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
                 {getNotificationIcon(NotificationType.WARNING)}
                 <Typography variant="h6" sx={{fontSize: '0.8rem'}}>
                   {t('flows:core.notificationPanel.tabs.warnings')}
@@ -238,7 +238,7 @@ function ValidationPanel({open = false}: ValidationPanelProps): ReactElement {
           />
           <Tab
             label={
-              <Box display="flex" alignItems="center" gap={0.5}>
+              <Box sx={{display: 'flex', alignItems: 'center', gap: 0.5}}>
                 {getNotificationIcon(NotificationType.INFO)}
                 <Typography variant="h6" sx={{fontSize: '0.8rem'}}>
                   {t('flows:core.notificationPanel.tabs.info')}

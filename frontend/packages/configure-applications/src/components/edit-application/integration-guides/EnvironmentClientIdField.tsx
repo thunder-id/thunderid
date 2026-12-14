@@ -72,8 +72,8 @@ export default function EnvironmentClientIdField({
     content = (
       <Stack
         direction="row"
-        alignItems="center"
         sx={{
+          alignItems: 'center',
           border: 1,
           borderColor: 'divider',
           borderStyle: 'dashed',
@@ -82,7 +82,7 @@ export default function EnvironmentClientIdField({
           minHeight: ROW_HEIGHT,
         }}
       >
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t('applications:edit.overview.environments.clientIdUnset', 'No client ID is set in {{environment}} yet.', {
             environment: environment.name,
           })}
@@ -93,7 +93,7 @@ export default function EnvironmentClientIdField({
 
   return (
     <Box sx={{mb: 1.5, '&:last-child': {mb: 0}}}>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
         {label}
       </Typography>
       {content}

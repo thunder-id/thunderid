@@ -61,11 +61,11 @@ export default function AudienceSection({
         value={audience}
         disabled={disabled}
         onChange={(e) => onAudienceChange(e.target.value.trim())}
-        inputProps={{maxLength: 2048}}
         placeholder={t('applications:edit.advanced.audience.placeholder', 'e.g. https://api.example.com')}
         helperText={t('applications:edit.advanced.audience.hint', 'Leave empty to use the {{entity}} client ID.', {
           entity: entityLabel,
         })}
+        slotProps={{htmlInput: {maxLength: 2048}}}
       />
     </SettingsCard>
   );

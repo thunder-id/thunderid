@@ -107,13 +107,13 @@ const CustomCSSEditor = forwardRef<CustomCSSEditorHandle, CustomCSSEditorProps>(
     };
 
     return (
-      <Stack gap={1}>
+      <Stack sx={{gap: 1}}>
         {stylesheets.length === 0 && (
           <Box sx={{py: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1}}>
-            <Typography variant="body2" color="text.disabled" sx={{fontSize: '0.8rem', textAlign: 'center'}}>
+            <Typography variant="body2" sx={{color: 'text.disabled', fontSize: '0.8rem', textAlign: 'center'}}>
               {t('layouts.config.custom_css.empty_state.message', 'No custom stylesheets yet.')}
             </Typography>
-            <Typography variant="caption" color="text.disabled" sx={{fontSize: '0.7rem', textAlign: 'center'}}>
+            <Typography variant="caption" sx={{color: 'text.disabled', fontSize: '0.7rem', textAlign: 'center'}}>
               {t(
                 'layouts.config.custom_css.empty_state.description',
                 'Add an inline stylesheet or link an external CSS file to customize the appearance.',

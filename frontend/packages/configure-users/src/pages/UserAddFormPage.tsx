@@ -142,7 +142,7 @@ export default function UserAddFormPage(): JSX.Element {
           <Typography variant="h1" gutterBottom>
             {t('users:addUser', 'Add user')}
           </Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {t('users:addForm.subtitle')}
           </Typography>
         </Box>

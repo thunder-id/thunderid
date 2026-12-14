@@ -47,7 +47,7 @@ describe('ResourceDeployStatus', () => {
 
     const notice = screen.getByTestId('resource-deploy-status');
     expect(notice).toHaveTextContent('Refused by Dev: AGT-1039: Owner not found. Fix it, then deploy it to Dev again.');
-    expect(notice).toHaveClass('MuiAlert-standardError');
+    expect(notice).toHaveClass('MuiAlert-standard', 'MuiAlert-colorError');
   });
 
   it('opens the next step for the resource alone when the source can', async () => {

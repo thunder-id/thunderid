@@ -113,7 +113,7 @@ function IconPickerField({resource, propertyKey, propertyValue, onChange}: IconP
         disableListWrap
         noOptionsText={loaded ? 'No icons found' : 'Loading icons…'}
         renderInput={(params: AutocompleteRenderInputParams) => {
-          const {InputProps: acInputProps, inputProps: acHtmlInputProps, InputLabelProps, ...restParams} = params;
+          const {slotProps: acSlotProps, ...restParams} = params;
           return (
             <TextField
               {...restParams}
@@ -121,27 +121,26 @@ function IconPickerField({resource, propertyKey, propertyValue, onChange}: IconP
               size="small"
               placeholder={loaded ? `Search ${totalCount} icons…` : 'Loading icons…'}
               slotProps={{
+                ...acSlotProps,
                 input: {
-                  ...acInputProps,
+                  ...acSlotProps.input,
                   startAdornment: previewIcon ? (
                     <Box sx={{display: 'flex', alignItems: 'center', pl: 0.5, pr: 0.5}}>
                       <OxygenIcon icon={previewIcon} size={16} />
                     </Box>
                   ) : (
-                    acInputProps?.startAdornment
+                    acSlotProps.input.startAdornment
                   ),
                 },
-                htmlInput: acHtmlInputProps,
-                inputLabel: InputLabelProps,
               }}
             />
           );
         }}
-        renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: string}, option: string) => {
+        renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: React.Key}, option: string) => {
           const icon = loaded?.get(option);
           return (
             <li key={key} {...props}>
-              <Box display="flex" alignItems="center" gap={1}>
+              <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
                 {icon && <OxygenIcon icon={icon} size={16} />}
                 {option}
               </Box>

@@ -48,13 +48,13 @@ export default function ConnectionUsagesSection({
     );
   } else if (!usagesKnown) {
     content = (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('detail.usages.unavailable', 'The resources that use this connection could not be determined.')}
       </Typography>
     );
   } else if (usages.length === 0) {
     content = (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('detail.usages.empty', 'No resources use this connection.')}
       </Typography>
     );

@@ -40,15 +40,18 @@ const createMockStep = (overrides: Partial<Step> = {}): Step =>
     deprecated: false,
     deletable: true,
     resourceType: 'STEP',
+
     display: {
       label: 'Step Label',
       image: '',
       showOnResourcePanel: true,
     },
+
     config: {
       field: {name: '', type: 'TEXT_INPUT'},
       styles: {},
     },
+
     size: {width: 200, height: 100},
     position: {x: 0, y: 0},
     __generationMeta__: null,

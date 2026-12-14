@@ -47,8 +47,8 @@ export default function GatewaysList(): JSX.Element {
         flex: 1,
         minWidth: 180,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Stack direction="row" spacing={1} alignItems="center" sx={{height: '100%'}}>
-            <Typography variant="body2" fontWeight={500}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', height: '100%'}}>
+            <Typography variant="body2" sx={{fontWeight: 500}}>
               {params.row.name}
             </Typography>
             {params.row.isDefault && (
@@ -63,7 +63,7 @@ export default function GatewaysList(): JSX.Element {
         flex: 1.5,
         minWidth: 240,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Typography variant="body2" color="text.secondary" sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}>
             {params.row.baseUrl}
           </Typography>
         ),
@@ -73,7 +73,7 @@ export default function GatewaysList(): JSX.Element {
         headerName: t('gateways:list.columns.createdAt', 'Created'),
         width: 200,
         renderCell: (params: DataGrid.GridRenderCellParams<Gateway>) => (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {formatTimestamp(params.row.createdAt)}
           </Typography>
         ),

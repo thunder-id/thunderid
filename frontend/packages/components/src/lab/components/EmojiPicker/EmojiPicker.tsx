@@ -303,8 +303,14 @@ export default function EmojiPicker({value = '', onChange}: EmojiPickerProps): J
                   ref={(el) => setSectionRef(section.label, el as HTMLDivElement | null)}
                   data-category-label={section.label}
                   variant="caption"
-                  color="text.secondary"
-                  sx={{fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', mb: 0.5, display: 'block'}}
+                  sx={{
+                    color: 'text.secondary',
+                    fontWeight: 600,
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase',
+                    mb: 0.5,
+                    display: 'block',
+                  }}
                 >
                   {t(CATEGORY_I18N_KEYS[section.label] ?? section.label, section.label)}
                 </Typography>
@@ -337,7 +343,7 @@ export default function EmojiPicker({value = '', onChange}: EmojiPickerProps): J
               </Box>
             ))
           ) : (
-            <Typography variant="body2" color="text.secondary" sx={{textAlign: 'center', py: 3}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', textAlign: 'center', py: 3}}>
               {t('emoji_picker.empty_state.message', 'No emojis found for "{{search}}"', {search})}
             </Typography>
           )}

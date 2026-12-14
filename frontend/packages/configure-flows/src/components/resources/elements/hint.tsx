@@ -28,7 +28,7 @@ export function Hint({hint}: HintPropsInterface): ReactElement {
   const {resolve} = useTemplateLiteralResolver();
 
   return (
-    <Stack direction="row" gap={0.5} alignItems="center" justifyContent="flex-start">
+    <Stack direction="row" sx={{gap: 0.5, alignItems: 'center', justifyContent: 'flex-start'}}>
       <InfoIcon size={12} />
       <span>{resolve(hint, {t}) ?? hint}</span>
     </Stack>

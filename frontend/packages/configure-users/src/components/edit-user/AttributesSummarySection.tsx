@@ -57,7 +57,7 @@ export default function AttributesSummarySection({user}: AttributesSummarySectio
 
   // The label stays the value's sibling unless a status sits beside it.
   const labelOf = (key: string): JSX.Element => (
-    <Typography variant="caption" color="text.secondary">
+    <Typography variant="caption" sx={{color: 'text.secondary'}}>
       {labelFor(key)}
     </Typography>
   );
@@ -79,7 +79,7 @@ export default function AttributesSummarySection({user}: AttributesSummarySectio
           {orderedAttributes.map(([key, value]) => (
             <Box key={key}>
               {verifiable.has(key) ? (
-                <Stack direction="row" alignItems="center" spacing={1} sx={{mb: 0.5}}>
+                <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 0.5}}>
                   {labelOf(key)}
                   <VerificationStatus verifiedAt={verifiable.get(key)} />
                 </Stack>
@@ -102,7 +102,7 @@ export default function AttributesSummarySection({user}: AttributesSummarySectio
           ))}
         </Stack>
       ) : (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('users:manageUser.sections.attributes.empty', 'No attributes available')}
         </Typography>
       )}

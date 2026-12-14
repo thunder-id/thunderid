@@ -481,7 +481,7 @@ export default function CreateUserTypePage(): JSX.Element {
       <Box sx={{flex: 1, display: 'flex', flexDirection: 'column'}}>
         {/* Header with close button and breadcrumb */}
         <Box sx={{p: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
-          <Stack direction="row" alignItems="center" spacing={2}>
+          <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
             <IconButton
               aria-label={t('common:actions.close')}
               onClick={handleClose}
@@ -542,10 +542,12 @@ export default function CreateUserTypePage(): JSX.Element {
               {/* Navigation buttons */}
               <Stack
                 direction="row"
-                justifyContent={activeSteps.indexOf(currentStep) > 0 ? 'space-between' : 'flex-end'}
-                alignItems="center"
                 spacing={2}
-                sx={{mt: 4}}
+                sx={{
+                  justifyContent: activeSteps.indexOf(currentStep) > 0 ? 'space-between' : 'flex-end',
+                  alignItems: 'center',
+                  mt: 4,
+                }}
               >
                 {activeSteps.indexOf(currentStep) > 0 && (
                   <Button

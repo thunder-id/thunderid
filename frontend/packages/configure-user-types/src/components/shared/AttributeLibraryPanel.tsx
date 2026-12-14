@@ -75,11 +75,11 @@ export default function AttributeLibraryPanel({
         />
 
         {availableAttributes.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('userTypes:attributes.allAdded', 'All available properties have been added.')}
           </Typography>
         ) : filteredAttributes.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('userTypes:attributes.noResults', 'No properties match your search.')}
           </Typography>
         ) : (
@@ -108,9 +108,9 @@ export default function AttributeLibraryPanel({
               >
                 <Typography
                   variant="body2"
-                  fontWeight={500}
                   title={attr.displayName || attr.name}
                   sx={{
+                    fontWeight: 500,
                     flex: 1,
                     minWidth: 0,
                     overflow: 'hidden',

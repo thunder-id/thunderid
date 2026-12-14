@@ -177,7 +177,7 @@ export default function ConnectionForm({
                 label={<Typography variant="subtitle2">{label}</Typography>}
               />
               {field.hintKey && (
-                <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+                <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
                   {t(field.hintKey, {productName})}
                 </Typography>
               )}

@@ -55,11 +55,11 @@ export function ValueName({row, withResource = false}: {row: ValueRow; withResou
   return (
     <Box>
       {resourceLabel && (
-        <Typography variant="caption" color="text.secondary" component="div">
+        <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
           {resourceLabel}
         </Typography>
       )}
-      <Stack direction="row" spacing={1} alignItems="center">
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
         <Typography variant="body2" sx={{fontWeight: 500}}>
           {title}
         </Typography>
@@ -68,14 +68,14 @@ export function ValueName({row, withResource = false}: {row: ValueRow; withResou
         )}
         {others.length > 0 && (
           <Tooltip title={others.join(', ')}>
-            <Typography component="span" variant="body2" color="text.secondary">
+            <Typography component="span" variant="body2" sx={{color: 'text.secondary'}}>
               {t('values.more', '+{{count}} more', {count: others.length})}
             </Typography>
           </Tooltip>
         )}
       </Stack>
       {(places.length > 0 || derived) && (
-        <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
           {row.name}
         </Typography>
       )}

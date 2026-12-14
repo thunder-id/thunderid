@@ -385,7 +385,7 @@ export default function SchemaPropertyEditor({
                         />
                       }
                       label={
-                        <Stack direction="row" alignItems="center" spacing={0.5}>
+                        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                           <span>{t('common:form.required', 'Required')}</span>
                           <Info size={14} color="inherit" />
                         </Stack>
@@ -410,7 +410,7 @@ export default function SchemaPropertyEditor({
                           />
                         }
                         label={
-                          <Stack direction="row" alignItems="center" spacing={0.5} sx={{whiteSpace: 'nowrap'}}>
+                          <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', whiteSpace: 'nowrap'}}>
                             <span>{t('userTypes:promptOnCreate', 'Ask when created')}</span>
                             <Info size={14} color="inherit" />
                           </Stack>
@@ -433,7 +433,7 @@ export default function SchemaPropertyEditor({
                           />
                         }
                         label={
-                          <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                             <span>{t('userTypes:unique', 'Unique')}</span>
                             <Info size={14} color="inherit" />
                           </Stack>
@@ -467,7 +467,7 @@ export default function SchemaPropertyEditor({
                           />
                         }
                         label={
-                          <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                             <span>{t('userTypes:primary', 'Primary')}</span>
                             <Info size={14} color="inherit" />
                           </Stack>
@@ -499,7 +499,7 @@ export default function SchemaPropertyEditor({
                           />
                         }
                         label={
-                          <Stack direction="row" alignItems="center" spacing={0.5}>
+                          <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
                             <span>{t('userTypes:credential', 'Credential')}</span>
                             <Info size={14} color="inherit" />
                           </Stack>
@@ -581,7 +581,7 @@ export default function SchemaPropertyEditor({
                       </Button>
                     </Box>
                     {property.enum.length > 0 && (
-                      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                      <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap'}}>
                         {property.enum.map((val) => (
                           <Chip
                             key={val}

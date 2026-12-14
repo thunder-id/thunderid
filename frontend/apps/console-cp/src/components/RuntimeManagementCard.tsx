@@ -66,14 +66,19 @@ export default function RuntimeManagementCard(): JSX.Element | null {
 
   return (
     <Card variant="outlined" sx={{p: '20px 24px 24px', borderRadius: '14px'}} data-testid="organization-runtimes">
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{mb: 2}} gap={1}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', gap: 1, mb: 2}}>
         <Typography
-          color="text.secondary"
-          sx={{fontSize: 12, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+          sx={{
+            color: 'text.secondary',
+            fontSize: 12,
+            fontWeight: 600,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
         >
           {t('home:organization.runtimeManagement', 'Runtime management')}
         </Typography>
-        <Stack direction="row" gap={1}>
+        <Stack direction="row" sx={{gap: 1}}>
           {register}
           {management.hasDeployTarget && (
             <Button
@@ -98,7 +103,7 @@ export default function RuntimeManagementCard(): JSX.Element | null {
         </Stack>
       </Stack>
       {management.mode === 'add' && (
-        <Typography variant="body2" color="text.secondary" sx={{mb: 2}} data-testid="organization-runtime-add">
+        <Typography variant="body2" data-testid="organization-runtime-add" sx={{color: 'text.secondary', mb: 2}}>
           {t(
             'home:organization.addRuntimeLead',
             'Everything runs on the default runtime. Add a runtime to deploy your configuration to it.',
@@ -123,7 +128,7 @@ export default function RuntimeManagementCard(): JSX.Element | null {
               {runtime.name}
             </Typography>
             {runtime.isDefault && <Chip size="small" variant="outlined" label={t('gateways:default', 'Default')} />}
-            <Typography variant="caption" color="text.secondary" noWrap sx={{ml: 'auto', fontFamily: 'monospace'}}>
+            <Typography variant="caption" noWrap sx={{color: 'text.secondary', ml: 'auto', fontFamily: 'monospace'}}>
               {hostOf(runtime.baseUrl)}
             </Typography>
           </Box>
@@ -132,9 +137,8 @@ export default function RuntimeManagementCard(): JSX.Element | null {
       {!management.canRegister && (
         <Typography
           variant="caption"
-          color="text.secondary"
-          sx={{display: 'block', mt: 2}}
           data-testid="organization-runtimes-full"
+          sx={{color: 'text.secondary', display: 'block', mt: 2}}
         >
           {t(
             'home:organization.runtimesFull',

@@ -95,8 +95,8 @@ export default function ContactsSection({
           if (inputError) setInputError('');
         }}
         disabled={readOnly}
-        renderTags={(value, getTagProps) =>
-          value.map((option, index) => <Chip label={option} {...getTagProps({index})} key={option} />)
+        renderValue={(value, getItemProps) =>
+          value.map((option, index) => <Chip label={option} {...getItemProps({index})} key={option} />)
         }
         renderInput={(params) => (
           <TextField

@@ -71,7 +71,8 @@ describe('CreateAuthorizationDetailTypePage', () => {
     expect(screen.queryByText('Enter a name.'), 'nothing missing is reported while the user fills it in').toBeNull();
     expect(screen.queryByRole('button', {name: 'Back'})).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/), 'the wizard opens on the name').toHaveFocus();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '33');
+    // The first of three steps; MUI reports the exact fraction.
+    expect(Number(screen.getByRole('progressbar').getAttribute('aria-valuenow'))).toBeCloseTo(100 / 3);
 
     await user.type(screen.getByLabelText(/^Name/), 'Flight booking');
     expect(screen.getByLabelText(/^Type identifier/)).toHaveValue('flight_booking');

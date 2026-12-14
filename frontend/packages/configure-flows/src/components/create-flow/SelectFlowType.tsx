@@ -145,13 +145,13 @@ export default function SelectFlowType({selectedType, onTypeChange, onReadyChang
               }}
             >
               <CardContent sx={{py: 2, px: 2}}>
-                <Stack direction="column" spacing={1.5} alignItems="flex-start">
+                <Stack direction="column" spacing={1.5} sx={{alignItems: 'flex-start'}}>
                   <Box sx={{color: isSelected ? 'primary.main' : 'text.secondary'}}>{option.icon}</Box>
                   <Stack direction="column" spacing={0.5}>
                     <Typography variant="subtitle1" sx={{fontWeight: 500}}>
                       {t(option.labelKey, option.labelDefault)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t(option.descriptionKey, option.descriptionDefault)}
                     </Typography>
                   </Stack>

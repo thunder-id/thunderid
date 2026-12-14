@@ -191,13 +191,12 @@ export default function CaptureVersionDialog({
   const usersNote = (
     <Stack
       direction="row"
-      alignItems="center"
       spacing={1.5}
-      sx={{px: 2, py: 1, color: 'text.secondary'}}
       data-testid="capture-users-note"
+      sx={{alignItems: 'center', px: 2, py: 1, color: 'text.secondary'}}
     >
       <Lock size={14} />
-      <Typography variant="body2" color="inherit">
+      <Typography variant="body2" sx={{color: 'inherit'}}>
         {usersHeld
           ? t('capture.usersNote', "{{source}}'s own administrator is never captured.", {source})
           : t('capture.usersNone', "Users: none to include. {{source}}'s own administrator is never captured.", {
@@ -219,10 +218,16 @@ export default function CaptureVersionDialog({
       <Fragment key={type}>
         <Stack
           direction="row"
-          alignItems="center"
           spacing={1}
-          sx={{px: 1, py: 0.25, borderBottom: 1, borderColor: 'divider', bgcolor: isOpen ? 'action.hover' : undefined}}
           data-testid={`capture-type-${type}`}
+          sx={{
+            alignItems: 'center',
+            px: 1,
+            py: 0.25,
+            borderBottom: 1,
+            borderColor: 'divider',
+            bgcolor: isOpen ? 'action.hover' : undefined,
+          }}
         >
           <IconButton
             size="small"
@@ -241,17 +246,17 @@ export default function CaptureVersionDialog({
             }
             disabled={resources.length === 0}
             onChange={() => toggle(resources)}
-            inputProps={{'aria-label': typeLabel(type)}}
+            slotProps={{input: {'aria-label': typeLabel(type)}}}
           />
           <ButtonBase
             onClick={() => toggleOpen(type)}
             sx={{flex: 1, justifyContent: 'space-between', gap: 1, py: 0.75, textAlign: 'left'}}
             data-testid={`capture-open-${type}`}
           >
-            <Typography variant="body2" fontWeight={isOpen ? 600 : 400}>
+            <Typography variant="body2" sx={{fontWeight: isOpen ? 600 : 400}}>
               {typeLabel(type)}
             </Typography>
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
               {neededHere.length > 0 && (
                 <Typography
                   variant="caption"
@@ -265,7 +270,7 @@ export default function CaptureVersionDialog({
                   {t('capture.neededCount', '{{count}} needed', {count: neededHere.length})}
                 </Typography>
               )}
-              <Typography variant="caption" color="text.secondary" sx={{fontVariantNumeric: 'tabular-nums'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', fontVariantNumeric: 'tabular-nums'}}>
                 {t('capture.countOf', '{{count}} of {{total}}', {count, total: all.length})}
               </Typography>
             </Stack>
@@ -276,22 +281,21 @@ export default function CaptureVersionDialog({
             <Stack
               key={resource.key}
               direction="row"
-              alignItems="center"
               spacing={1}
-              sx={{pl: 6, pr: 2, borderBottom: 1, borderColor: 'divider', minWidth: 0}}
               data-testid={`capture-resource-${resource.key}`}
+              sx={{alignItems: 'center', pl: 6, pr: 2, borderBottom: 1, borderColor: 'divider', minWidth: 0}}
             >
               <Checkbox
                 size="small"
                 checked={picked.has(resource.key)}
                 onChange={() => toggle([resource])}
-                inputProps={{'aria-label': resource.label}}
+                slotProps={{input: {'aria-label': resource.label}}}
               />
               <Typography variant="body2" noWrap sx={{flex: 1, minWidth: 0}}>
                 {resource.label}
               </Typography>
               {resource.projectId && (
-                <Typography variant="caption" color="text.secondary" noWrap>
+                <Typography variant="caption" noWrap sx={{color: 'text.secondary'}}>
                   {projectName(resource.projectId)}
                 </Typography>
               )}
@@ -302,18 +306,25 @@ export default function CaptureVersionDialog({
             <Stack
               key={resource.key}
               direction="row"
-              alignItems="center"
               spacing={1.5}
-              sx={{pl: 7, pr: 2, py: 1, borderBottom: 1, borderColor: 'divider', color: 'text.secondary'}}
               data-testid={`capture-needed-${resource.key}`}
+              sx={{
+                alignItems: 'center',
+                pl: 7,
+                pr: 2,
+                py: 1,
+                borderBottom: 1,
+                borderColor: 'divider',
+                color: 'text.secondary',
+              }}
             >
               <Box sx={{display: 'flex', color: 'primary.main'}}>
                 <Lock size={14} />
               </Box>
-              <Typography variant="body2" color="text.primary" noWrap sx={{flex: 1, minWidth: 0}}>
+              <Typography variant="body2" noWrap sx={{color: 'text.primary', flex: 1, minWidth: 0}}>
                 {resource.label}
               </Typography>
-              <Typography variant="caption" color="inherit">
+              <Typography variant="caption" sx={{color: 'inherit'}}>
                 {t('capture.neededRow', 'Needed by what you chose')}
               </Typography>
             </Stack>
@@ -329,10 +340,10 @@ export default function CaptureVersionDialog({
       data-testid={`capture-scope-${value}`}
       label={
         <Stack spacing={0.25}>
-          <Typography variant="body2" fontWeight={600}>
+          <Typography variant="body2" sx={{fontWeight: 600}}>
             {title}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{color: 'text.secondary'}}>
             {description}
           </Typography>
         </Stack>
@@ -361,7 +372,7 @@ export default function CaptureVersionDialog({
       </IconButton>
       <DialogContent>
         <Stack spacing={2.5} sx={{pt: 1}}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('capture.subtitle', 'A snapshot of what {{source}} holds now. Deploy it to any runtime afterwards.', {
               source,
             })}
@@ -436,11 +447,11 @@ export default function CaptureVersionDialog({
                     <TextField
                       id="capture-search"
                       placeholder={t('capture.search', 'Search every resource')}
-                      inputProps={{'aria-label': t('capture.search', 'Search every resource')}}
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       size="small"
                       fullWidth
+                      slotProps={{htmlInput: {'aria-label': t('capture.search', 'Search every resource')}}}
                     />
                     <TextField
                       id="capture-project"
@@ -448,11 +459,9 @@ export default function CaptureVersionDialog({
                       label={t('capture.project', 'Project')}
                       value={project}
                       onChange={(event) => setProject(event.target.value)}
-                      // "All projects" shows as the value while nothing is filtered.
-                      SelectProps={{displayEmpty: true}}
-                      InputLabelProps={{shrink: true}}
                       size="small"
                       sx={{minWidth: 180}}
+                      slotProps={{select: {displayEmpty: true}, inputLabel: {shrink: true}}}
                     >
                       <MenuItem value={ALL_PROJECTS}>{t('capture.allProjects', 'All projects')}</MenuItem>
                       {(projects.data ?? []).map((candidate: Project) => (
@@ -469,7 +478,7 @@ export default function CaptureVersionDialog({
                 </Box>
               ) : (
                 <Box sx={{border: 1, borderColor: 'divider', borderRadius: 1, p: 2}} data-testid="capture-holds">
-                  <Typography variant="body2" fontWeight={600} sx={{mb: 1.5}}>
+                  <Typography variant="body2" sx={{fontWeight: 600, mb: 1.5}}>
                     {t('capture.holds', 'This version holds')}
                   </Typography>
                   <Box
@@ -484,7 +493,7 @@ export default function CaptureVersionDialog({
                         <Typography variant="h6" component="p" data-testid={`capture-holds-${type}`}>
                           {catalog.filter((resource) => resource.type === type).length}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{color: 'text.secondary'}}>
                           {typeLabel(type)}
                         </Typography>
                       </Box>
@@ -496,11 +505,18 @@ export default function CaptureVersionDialog({
 
               <Stack
                 direction="row"
-                alignItems="center"
                 spacing={2}
-                sx={{flexWrap: 'wrap', rowGap: 1, px: 2, py: 1.25, borderRadius: 1, bgcolor: 'action.hover'}}
+                sx={{
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  rowGap: 1,
+                  px: 2,
+                  py: 1.25,
+                  borderRadius: 1,
+                  bgcolor: 'action.hover',
+                }}
               >
-                <Typography variant="body2" fontWeight={600} data-testid="capture-summary">
+                <Typography variant="body2" data-testid="capture-summary" sx={{fontWeight: 600}}>
                   {choosing && needed.length > 0
                     ? t('capture.summaryNeeded', '{{chosen}} chosen + {{needed}} needed = {{total}} in this version', {
                         chosen: picked.size,
@@ -515,9 +531,9 @@ export default function CaptureVersionDialog({
                     aria-label={t('capture.previewing', 'Working out what this choice needs')}
                   />
                 )}
-                <Stack direction="row" alignItems="center" spacing={1} sx={{ml: 'auto', color: 'text.secondary'}}>
+                <Stack direction="row" spacing={1} sx={{alignItems: 'center', ml: 'auto', color: 'text.secondary'}}>
                   <Lock size={14} />
-                  <Typography variant="caption" color="inherit">
+                  <Typography variant="caption" sx={{color: 'inherit'}}>
                     {t(
                       'capture.neverCaptured',
                       "Never included: each runtime's own administrator, group, role and console, and the Control Plane sign-in.",

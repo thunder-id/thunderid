@@ -109,7 +109,7 @@ export default function AllowedOriginRow({
   );
 
   return (
-    <Stack direction="row" spacing={1} alignItems="flex-start" data-componentid={testId}>
+    <Stack direction="row" spacing={1} data-componentid={testId} sx={{alignItems: 'flex-start'}}>
       <Select
         size="small"
         value={type}

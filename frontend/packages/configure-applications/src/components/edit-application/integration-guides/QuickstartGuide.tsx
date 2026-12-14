@@ -413,7 +413,7 @@ function GuideSample({
               {t('applications:edit.overview.sample.title', '{{label}} sample app', {label: guide.label})}
             </Typography>
             {release.version && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {release.sizeLabel
                   ? t('applications:edit.overview.sample.versionWithSize', 'Version {{version}}, {{size}}', {
                       version: release.version,
@@ -491,7 +491,7 @@ export default function QuickstartGuide({
       )}
 
       {steps === null && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('applications:edit.overview.guide.unavailable', 'Follow the step-by-step guide on the docs site.')}
         </Typography>
       )}

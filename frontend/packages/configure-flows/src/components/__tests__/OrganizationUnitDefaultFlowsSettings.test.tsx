@@ -192,4 +192,20 @@ describe('OrganizationUnitDefaultFlowsSettings', () => {
 
     expect(mockOnFieldChange).toHaveBeenCalledWith('authFlowId', 'auth-flow-2');
   });
+
+  it('should show a loading indicator in each flow selector while flows load', () => {
+    vi.mocked(useGetFlows).mockReturnValue({data: undefined, isLoading: true} as MockedUseGetFlows);
+
+    render(
+      <MemoryRouter>
+        <OrganizationUnitDefaultFlowsSettings
+          organizationUnit={mockOrganizationUnit}
+          editedOU={{}}
+          onFieldChange={mockOnFieldChange}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByRole('progressbar').length).toBeGreaterThan(0);
+  });
 });

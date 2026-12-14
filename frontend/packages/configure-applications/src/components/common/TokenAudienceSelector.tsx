@@ -75,7 +75,10 @@ export default function TokenAudienceSelector({
     <Grid container spacing={3}>
       <Grid size={{xs: 12, md: 4, lg: 3}}>
         <Paper variant="outlined" sx={{p: 2}}>
-          <Typography variant="overline" color="text.secondary" sx={{display: 'block', mb: 1, letterSpacing: '0.08em'}}>
+          <Typography
+            variant="overline"
+            sx={{color: 'text.secondary', display: 'block', mb: 1, letterSpacing: '0.08em'}}
+          >
             {title}
           </Typography>
           <Tabs
@@ -110,8 +113,7 @@ export default function TokenAudienceSelector({
                       id={`${DESCRIPTION_ID_PREFIX}${option.value}`}
                       component="span"
                       variant="caption"
-                      color="text.secondary"
-                      sx={{display: 'block', mt: 0.25}}
+                      sx={{color: 'text.secondary', display: 'block', mt: 0.25}}
                     >
                       {option.description}
                     </Typography>
@@ -137,7 +139,7 @@ export default function TokenAudienceSelector({
           </Tabs>
         </Paper>
         {footnote !== undefined && (
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 1.5, px: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mt: 1.5, px: 0.5}}>
             {footnote}
           </Typography>
         )}

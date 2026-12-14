@@ -101,6 +101,7 @@ describe('SignInSlogan', () => {
 
     expect(logo).toBeInTheDocument();
     expect(logo).toHaveAttribute('src', expect.stringContaining('/assets/images/logo.svg'));
-    expect(logo).toHaveStyle({height: '50px'});
+    // Oxygen's ColorSchemeImage sets its size as the image's own attributes.
+    expect(logo).toHaveAttribute('height', '50');
   });
 });

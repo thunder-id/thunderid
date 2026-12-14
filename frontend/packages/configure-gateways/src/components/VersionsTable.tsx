@@ -102,15 +102,13 @@ export default function VersionsTable({
     <Box component="section" aria-labelledby="deploy-versions-title" data-testid="deploy-versions">
       <Stack
         direction="row"
-        alignItems="baseline"
-        justifyContent="space-between"
         spacing={2}
-        sx={{px: 2.5, pt: 2, pb: 1, flexWrap: 'wrap'}}
+        sx={{alignItems: 'baseline', justifyContent: 'space-between', px: 2.5, pt: 2, pb: 1, flexWrap: 'wrap'}}
       >
-        <Typography id="deploy-versions-title" variant="subtitle1" component="h2" fontWeight={600}>
+        <Typography id="deploy-versions-title" variant="subtitle1" component="h2" sx={{fontWeight: 600}}>
           {t('versions.title', 'Versions')}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('versions.description', 'Captured from the default runtime, newest first')}
         </Typography>
       </Stack>
@@ -121,7 +119,7 @@ export default function VersionsTable({
           </Box>
         )}
         {!isLoading && versions.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{px: 3, py: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', px: 3, py: 3}}>
             {t('versions.empty', 'No version has been captured yet.')}
           </Typography>
         )}
@@ -149,7 +147,7 @@ export default function VersionsTable({
                     data-latest={index === 0 ? 'true' : undefined}
                   >
                     <TableCell>
-                      <Stack direction="row" alignItems="center" spacing={1}>
+                      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                         <VersionName number={number} hash={version.hash ?? version.version} />
                         {index === 0 && (
                           <Chip
@@ -162,7 +160,7 @@ export default function VersionsTable({
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Stack direction="row" alignItems="center" spacing={1}>
+                      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                         <Timestamp value={version.createdAt} />
                         {version.createdBy && <ActorName actor={version.createdBy} avatarOnly />}
                       </Stack>
@@ -172,14 +170,14 @@ export default function VersionsTable({
                         {version.name ?? t('versions.noName', 'Unnamed')}
                       </Typography>
                       {version.note && (
-                        <Typography variant="caption" color="text.secondary" data-testid="version-note">
+                        <Typography variant="caption" data-testid="version-note" sx={{color: 'text.secondary'}}>
                           {version.note}
                         </Typography>
                       )}
                     </TableCell>
                     <TableCell>
                       {runs.length === 0 ? (
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{color: 'text.secondary'}}>
                           {t('versions.notDeployed', 'Not deployed')}
                         </Typography>
                       ) : (

@@ -117,7 +117,7 @@ function VariableSharingRules({
           displayEmpty
           renderValue={(value: string) =>
             value === '' ? (
-              <Typography component="span" color="text.disabled">
+              <Typography component="span" sx={{color: 'text.disabled'}}>
                 {t('flows:core.sharing.variables.useFlowDefault', "Use the flow's default")}
               </Typography>
             ) : (
@@ -279,20 +279,19 @@ function VariableSharingRules({
               sx={{bgcolor: isOpen ? 'action.selected' : 'transparent', px: 2}}
               slotProps={{content: {sx: {alignItems: 'center', gap: 1.5, minWidth: 0}}}}
             >
-              <Box flex={1} minWidth={0}>
-                <Typography variant="subtitle2" component="span" noWrap display="block">
+              <Box sx={{flex: 1, minWidth: 0}}>
+                <Typography variant="subtitle2" component="span" noWrap sx={{display: 'block'}}>
                   {definition.label?.trim() ? definition.label : definition.identifier}
                 </Typography>
-                <Typography variant="caption" component="span" color="text.secondary" noWrap display="block">
+                <Typography variant="caption" component="span" noWrap sx={{color: 'text.secondary', display: 'block'}}>
                   {definition.identifier}
                 </Typography>
               </Box>
               <Typography
                 variant="body2"
                 component="span"
-                color="text.secondary"
-                sx={{display: {xs: 'none', sm: 'block'}, maxWidth: '55%', textAlign: 'right'}}
                 data-testid={`share-summary-${definition.identifier}`}
+                sx={{color: 'text.secondary', display: {xs: 'none', sm: 'block'}, maxWidth: '55%', textAlign: 'right'}}
               >
                 {summaryOf(form, options)}
               </Typography>

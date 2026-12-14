@@ -168,7 +168,7 @@ export default function ConfigureName({
 
       <FormControl fullWidth required>
         <FormLabel htmlFor="app-name-input">{t('applications:onboarding.configure.name.fieldLabel')}</FormLabel>
-        <Stack direction="row" spacing={1.5} alignItems="flex-start">
+        <Stack direction="row" spacing={1.5} sx={{alignItems: 'flex-start'}}>
           <ResourceAvatar
             editable
             variant="rounded"
@@ -188,9 +188,7 @@ export default function ConfigureName({
               placeholder={t('applications:onboarding.configure.name.placeholder')}
               error={Boolean(nameError)}
               helperText={nameError ?? undefined}
-              inputProps={{
-                'data-testid': 'app-name-input',
-              }}
+              slotProps={{htmlInput: {'data-testid': 'app-name-input'}}}
             />
 
             <NameSuggestion onSelect={onAppNameChange} />

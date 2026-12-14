@@ -58,27 +58,20 @@ function ResourcePanelItem({
           },
         }}
       >
-        <CardContent
-          sx={{
-            p: 1.5,
-            '&:last-child': {
-              pb: 1.5,
-            },
-          }}
-        >
-          <Box display="flex" justifyContent="space-between" alignItems="center" gap={1}>
-            <Stack direction="row" spacing={1.5} alignItems="center" flex={1}>
+        <CardContent sx={{p: 1.5, '&:last-child': {pb: 1.5}}}>
+          <Box sx={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1}}>
+            <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', flex: 1}}>
               <ResourceDisplayImage
                 image={resource?.display?.image}
                 label={resource?.display?.label}
                 preserveColor={resource?.display?.preserveImageColor}
               />
-              <Stack direction="column" spacing={0.25} flex={1}>
-                <Typography variant="body2" fontWeight={500} color="text.primary">
+              <Stack direction="column" spacing={0.25} sx={{flex: 1}}>
+                <Typography variant="body2" sx={{fontWeight: 500, color: 'text.primary'}}>
                   {resource?.display?.label}
                 </Typography>
                 {resource?.display?.description && (
-                  <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.3}}>
+                  <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.3}}>
                     {resource?.display?.description}
                   </Typography>
                 )}

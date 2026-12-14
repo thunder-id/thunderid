@@ -71,15 +71,15 @@ export default function GatewaysStrip({
 
   return (
     <Stack spacing={1.25} sx={{flex: '999 1 640px', minWidth: 0}}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
-        <Typography variant="overline" color="text.secondary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
+      <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+        <Typography variant="overline" sx={{color: 'text.secondary', fontWeight: 600, letterSpacing: '0.08em'}}>
           {t('pipeline.gatewaysLabel', '{{productName}} Runtimes · Identity gateways', {
             productName: config.brand.product_name,
           })}
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={0.5}>
+        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
           {actions}
-          <Typography variant="caption" color="text.secondary" sx={{mr: 0.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', mr: 0.5}}>
             {t('pipeline.gatewayCount', {
               count,
               defaultValue_one: '{{count}} runtime',

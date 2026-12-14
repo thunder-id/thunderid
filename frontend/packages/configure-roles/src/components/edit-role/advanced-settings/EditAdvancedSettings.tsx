@@ -27,7 +27,7 @@ export default function EditAdvancedSettings({onDeleteClick = undefined}: EditAd
           <Typography variant="h6" gutterBottom color="error">
             {t('roles:edit.general.sections.dangerZone.deleteRole')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
             {t('roles:edit.general.sections.dangerZone.deleteRoleDescription')}
           </Typography>
           <Button variant="contained" color="error" onClick={onDeleteClick}>

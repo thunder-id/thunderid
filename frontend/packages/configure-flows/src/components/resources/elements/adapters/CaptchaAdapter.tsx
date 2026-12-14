@@ -8,10 +8,7 @@ import type {Element as FlowElement} from '../../../../models/elements';
 /**
  * Captcha element type with properties at top level.
  */
-export type CaptchaElement = FlowElement & {
-  alt?: string;
-  version?: number;
-};
+export type CaptchaElement = FlowElement & {alt?: string; version?: number};
 
 /**
  * Props interface of {@link CaptchaAdapter}
@@ -33,7 +30,7 @@ function CaptchaAdapter({resource}: CaptchaAdapterPropsInterface): ReactElement 
   const captchaElement = resource as CaptchaElement;
 
   return (
-    <Box display="flex" alignItems="center" justifyContent="center">
+    <Box sx={{display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
       <svg width="276" height="80" viewBox="0 0 276 80" fill="none" xmlns="http://www.w3.org/2000/svg">
         <title>{captchaElement?.alt}</title>
         <g filter="url(#filter0_d_72_124)">

@@ -24,7 +24,7 @@ export default function DangerZoneSection({onDeleteClick}: DangerZoneSectionProp
       <Typography variant="h6" gutterBottom color="error">
         {t('agents:edit.general.dangerZone.deleteAgent.title', 'Delete agent')}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
         {t(
           'agents:edit.general.dangerZone.deleteAgent.description',
           'Permanently deletes this agent and immediately invalidates any tokens it has issued. This action cannot be undone.',

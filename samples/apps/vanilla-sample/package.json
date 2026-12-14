@@ -12,9 +12,9 @@
   "dependencies": {
     "@emotion/react": "11.11.0",
     "@emotion/styled": "11.11.0",
-    "@mui/icons-material": "7.1.0",
-    "@mui/material": "7.1.0",
-    "@mui/system": "7.1.0",
+    "@mui/icons-material": "9.6.0",
+    "@mui/material": "9.6.0",
+    "@mui/system": "9.6.0",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

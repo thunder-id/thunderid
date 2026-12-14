@@ -115,7 +115,7 @@ function HomePage() {
           </Box>
 
           <Divider sx={{ my: 3 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
               OR
             </Typography>
           </Divider>

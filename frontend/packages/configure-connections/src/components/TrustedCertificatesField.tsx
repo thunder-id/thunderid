@@ -66,8 +66,8 @@ export default function TrustedCertificatesField({
               key={index}
               direction="row"
               spacing={1}
-              alignItems="flex-start"
               data-testid={`certificate-row-${index}`}
+              sx={{alignItems: 'flex-start'}}
             >
               <Stack spacing={1} sx={{flex: 1}}>
                 <TextField
@@ -80,7 +80,7 @@ export default function TrustedCertificatesField({
                   onChange={(e) => edit(index, {name: e.target.value})}
                 />
                 {isStored ? (
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{color: 'text.secondary'}}>
                     {t('form.fields.certificate.stored', 'Stored. The certificate cannot be shown again.')}
                   </Typography>
                 ) : (

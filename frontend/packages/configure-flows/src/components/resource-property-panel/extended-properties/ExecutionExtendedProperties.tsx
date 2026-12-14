@@ -182,7 +182,7 @@ function ExecutionExtendedProperties({resource, onChange}: ExecutionExtendedProp
   }
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       {executorSpecificProperties}
       {showInputsEditor && (
         <ExecutorInputsEditor inputs={currentInputs} onChange={handleInputsChange} errorMessage={inputsError} />

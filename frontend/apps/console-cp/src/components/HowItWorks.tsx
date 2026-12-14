@@ -24,8 +24,8 @@ import RouteConfig from '../configs/RouteConfig';
 /** The label and arrow of a joint between steps, set close together. */
 function Joint({label}: {label: string}): JSX.Element {
   return (
-    <Stack alignItems="center" sx={{lineHeight: 1}}>
-      <Typography color="inherit" sx={{fontSize: 11, fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap'}}>
+    <Stack sx={{alignItems: 'center', lineHeight: 1}}>
+      <Typography sx={{color: 'inherit', fontSize: 11, fontWeight: 600, lineHeight: 1.3, whiteSpace: 'nowrap'}}>
         {label}
       </Typography>
       <MoveRight size={28} />
@@ -36,7 +36,7 @@ function Joint({label}: {label: string}): JSX.Element {
 /** Where configuration enters the first gateway: deployed when asked. */
 function DeployArrow({label}: {label: string}): JSX.Element {
   return (
-    <Stack alignItems="center" sx={{flex: '0 0 auto', pt: 1.25, px: 1, color: 'primary.main'}}>
+    <Stack sx={{alignItems: 'center', flex: '0 0 auto', pt: 1.25, px: 1, color: 'primary.main'}}>
       <Joint label={label} />
     </Stack>
   );
@@ -46,7 +46,7 @@ function DeployArrow({label}: {label: string}): JSX.Element {
 function PromoteArrow({label}: {label: string}): JSX.Element {
   const dash = {borderLeft: '1px dashed', borderColor: 'divider'};
   return (
-    <Stack alignItems="center" sx={{flex: '0 0 auto', alignSelf: 'stretch', width: 96, color: 'text.secondary'}}>
+    <Stack sx={{alignItems: 'center', flex: '0 0 auto', alignSelf: 'stretch', width: 96, color: 'text.secondary'}}>
       <Box aria-hidden sx={{...dash, height: 6}} />
       <Box sx={{py: 0.75}}>
         <Joint label={label} />
@@ -105,10 +105,9 @@ function PathStep({
 }): JSX.Element {
   return (
     <Stack
-      alignItems="center"
       spacing={0.75}
-      sx={{flex: '0 0 auto', width: 180, textAlign: 'center'}}
       data-testid={testId}
+      sx={{alignItems: 'center', flex: '0 0 auto', width: 180, textAlign: 'center'}}
     >
       <Box
         sx={(theme) => ({
@@ -141,9 +140,8 @@ function PathStep({
           {name}
         </Typography>
         <Typography
-          color="text.secondary"
-          sx={{fontSize: 12, lineHeight: 1.3, minHeight: '1.3em'}}
           data-testid={testId ? 'organization-gateway-role' : undefined}
+          sx={{color: 'text.secondary', fontSize: 12, lineHeight: 1.3, minHeight: '1.3em'}}
         >
           {role}
         </Typography>
@@ -156,7 +154,7 @@ function PathStep({
 /** What a step holds or serves, hanging below it. */
 function PathLeaf({icon, label, accent = false}: {icon: ReactNode; label: string; accent?: boolean}): JSX.Element {
   return (
-    <Stack alignItems="center" spacing={1} sx={{width: 80}}>
+    <Stack spacing={1} sx={{alignItems: 'center', width: 80}}>
       <Box
         sx={{
           width: 34,
@@ -172,9 +170,7 @@ function PathLeaf({icon, label, accent = false}: {icon: ReactNode; label: string
       >
         {icon}
       </Box>
-      <Typography color="text.secondary" sx={{fontSize: 12, lineHeight: 1.3, minHeight: '2.6em'}}>
-        {label}
-      </Typography>
+      <Typography sx={{color: 'text.secondary', fontSize: 12, lineHeight: 1.3, minHeight: '2.6em'}}>{label}</Typography>
     </Stack>
   );
 }
@@ -234,12 +230,17 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
       <Stack spacing={0.75}>
         <Typography
           id="organization-how-it-works-title"
-          color="text.secondary"
-          sx={{fontSize: 12, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+          sx={{
+            color: 'text.secondary',
+            fontSize: 12,
+            fontWeight: 600,
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+          }}
         >
           {t('home:organization.howItWorks', 'How it works')}
         </Typography>
-        <Typography color="text.secondary" sx={{maxWidth: 680}}>
+        <Typography sx={{color: 'text.secondary', maxWidth: 680}}>
           {stages.length === 1
             ? t(
                 'home:organization.howItWorksLeadSingle',
@@ -412,14 +413,20 @@ export default function HowItWorks({gatewaysSource = undefined}: HowItWorksProps
       </Box>
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{gap: 1.5, flexWrap: 'wrap', pt: 1.75, borderTop: 1, borderColor: 'divider'}}
+        sx={{
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 1.5,
+          flexWrap: 'wrap',
+          pt: 1.75,
+          borderTop: 1,
+          borderColor: 'divider',
+        }}
       >
-        <Typography color="text.secondary" sx={{fontSize: 13}}>
+        <Typography sx={{color: 'text.secondary', fontSize: 13}}>
           {gatewaysSource ?? t('home:organization.gatewaysSource', 'Runtimes come from the deployment configuration.')}
         </Typography>
-        <Stack direction="row" alignItems="center" sx={{gap: 2, flexWrap: 'wrap'}}>
+        <Stack direction="row" sx={{alignItems: 'center', gap: 2, flexWrap: 'wrap'}}>
           {manageGatewaysUrl && (
             <TextLink
               href={manageGatewaysUrl}

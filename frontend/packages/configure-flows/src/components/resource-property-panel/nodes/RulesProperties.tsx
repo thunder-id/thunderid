@@ -15,7 +15,7 @@ function RulesProperties(): ReactElement {
   const {t} = useTranslation();
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{gap: 2}}>
       <Typography variant="body2">{t('flows:core.rulesProperties.description')}</Typography>
     </Stack>
   );

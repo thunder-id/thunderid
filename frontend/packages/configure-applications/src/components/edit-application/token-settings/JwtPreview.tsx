@@ -213,13 +213,13 @@ export default function JwtPreview({payload, defaultClaims = [], header = undefi
         </style>
       )}
       <Stack spacing={2}>
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           {isJson ? <JsonLogo /> : <JwtLogo />}
         </Stack>
 
         {headerJson && (
           <>
-            <Typography variant="caption" color="text.secondary" sx={{textTransform: 'uppercase', letterSpacing: 1}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 1}}>
               Decoded Header
             </Typography>
             <Box sx={{overflow: 'hidden', borderRadius: 1}}>
@@ -235,7 +235,7 @@ export default function JwtPreview({payload, defaultClaims = [], header = undefi
         )}
 
         {headerJson && (
-          <Typography variant="caption" color="text.secondary" sx={{textTransform: 'uppercase', letterSpacing: 1}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 1}}>
             Decoded Payload
           </Typography>
         )}

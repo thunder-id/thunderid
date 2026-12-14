@@ -37,7 +37,7 @@ export default function EditAdvancedSettings({onDeleteClick = undefined}: EditAd
           <Typography variant="h6" gutterBottom color="error">
             {t('agentTypes:edit.general.dangerZone.deleteAgentType', 'Delete agent type')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
             {t(
               'agentTypes:edit.general.dangerZone.deleteAgentTypeDescription',
               'Permanently delete this agent type and all associated schema definitions. You can delete it only when no agent is of this type and no application, agent, or flow lists it in its allowed agent types. This action cannot be undone.',

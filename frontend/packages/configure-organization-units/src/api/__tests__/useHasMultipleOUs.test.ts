@@ -11,10 +11,18 @@ vi.mock('../useGetOrganizationUnits');
 vi.mock('../useGetChildOrganizationUnits');
 
 const rootQuery = (organizationUnits: {id: string}[], totalResults: number, isError = false) =>
-  ({data: isError ? undefined : {organizationUnits, totalResults}, isLoading: false, isError}) as never;
+  ({
+    data: isError ? undefined : {organizationUnits, totalResults},
+    isLoading: false,
+    isError,
+  }) as never;
 
 const childQuery = (totalResults: number, isError = false) =>
-  ({data: isError ? undefined : {totalResults}, isLoading: false, isError}) as never;
+  ({
+    data: isError ? undefined : {totalResults},
+    isLoading: false,
+    isError,
+  }) as never;
 
 describe('useHasMultipleOUs', () => {
   beforeEach(() => {

@@ -24,7 +24,11 @@ const METADATA = {
 };
 
 const okResponse = (body: unknown): Response =>
-  ({ok: true, status: 200, json: () => Promise.resolve(body)}) as Response;
+  ({
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve(body),
+  }) as Response;
 
 describe('useAuthorizationServerMetadata', () => {
   beforeEach(() => {

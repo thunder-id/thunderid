@@ -26,9 +26,9 @@ function UserSelectAdapter({resource}: UserSelectAdapterPropsInterface): ReactEl
   return (
     <Stack>
       <SelectAdapter resource={resource} />
-      <Stack direction="row" alignItems="center" spacing={0.5} sx={{mt: 0.5}}>
+      <Stack direction="row" spacing={0.5} sx={{alignItems: 'center', mt: 0.5}}>
         <Users size={12} />
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t('flows:core.elements.userSelect.caption', 'Loads the system users, page by page')}
         </Typography>
       </Stack>

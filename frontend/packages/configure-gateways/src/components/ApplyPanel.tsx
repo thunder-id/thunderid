@@ -414,18 +414,18 @@ export default function ApplyPanel({
   };
 
   const header = drawer ? (
-    <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'flex-start'}}>
       <Box sx={{display: 'flex', color: 'primary.main', pt: 0.5}}>
         {promote ? <Send size={18} /> : <Rocket size={18} />}
       </Box>
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography variant="h6" component="h2" fontWeight={500}>
+        <Typography variant="h6" component="h2" sx={{fontWeight: 500}}>
           {promote
             ? t('applyPanel.promoteTo', 'Promote to {{target}}', {target: envName})
             : t('applyPanel.deployThroughPipeline', 'Deploy through pipeline')}
         </Typography>
         {subtitle && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {subtitle}
           </Typography>
         )}
@@ -585,7 +585,7 @@ export default function ApplyPanel({
       {check.isLoading && (
         <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5}}>
           <CircularProgress size={18} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('applyPanel.checking', 'Working out what {{gateway}} would write...', {gateway: envName})}
           </Typography>
         </Box>
@@ -657,7 +657,7 @@ export default function ApplyPanel({
               <Typography variant="h6" component="p" data-testid={`deploy-change-summary-${kind}`}>
                 {shown.filter((change: Change) => change.change === kind).length}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {name}
               </Typography>
             </Box>
@@ -764,7 +764,7 @@ export default function ApplyPanel({
           <X size={18} />
         </IconButton>
         <DialogContent dividers>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
             {t(
               'applyPanel.dialogSubtitle',
               'Pick a version and the runtime to run it. Other runtimes are not touched.',

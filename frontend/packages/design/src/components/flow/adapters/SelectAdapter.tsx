@@ -99,7 +99,7 @@ export default function SelectAdapter({
         <FormLabel htmlFor={ref} className={cn('Label--root')}>
           {t(resolve(component.label)!)}
         </FormLabel>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t('common:messages.noOptions', 'No options available')}
         </Typography>
       </FormControl>
@@ -179,12 +179,12 @@ export default function SelectAdapter({
         {isEmpty && <MenuItem disabled>{t('common:messages.noResults', 'No results found')}</MenuItem>}
       </Select>
       {hasError && (
-        <Typography variant="caption" color="error.main" sx={{mt: 0.5}}>
+        <Typography variant="caption" sx={{color: 'error.main', mt: 0.5}}>
           {fieldErrors?.[ref]}
         </Typography>
       )}
       {hint && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {hint}
         </Typography>
       )}

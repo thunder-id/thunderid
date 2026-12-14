@@ -31,11 +31,7 @@ import resolveAgentOnboardingFlow, {AgentOnboardingFlowProblem} from '../utils/r
 const ownerInputRef = 'owner';
 
 /** A flow component with the optional fields the page itself reads. The adapters read the rest. */
-type FlowSubComponent = EmbeddedFlowComponent & {
-  variant?: string;
-  required?: boolean;
-  components?: FlowSubComponent[];
-};
+type FlowSubComponent = EmbeddedFlowComponent & {variant?: string; required?: boolean; components?: FlowSubComponent[]};
 
 /**
  * Refs of the inputs a step insists on. A boolean is left out: unchecked is an answer, so a
@@ -264,7 +260,7 @@ function AgentOnboardStep({
       {/* A step with nothing to submit is the end of the run, so the way out is offered here
           rather than leaving the close control in the header as the only exit. */}
       {steps.length > 0 && !hasActionsOrInputs(steps) && (
-        <Stack direction="row" spacing={2} justifyContent="flex-start" sx={{mt: 4}}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: 'flex-start', mt: 4}}>
           <Button variant="outlined" onClick={onClose}>
             {t('common:actions.close', 'Close')}
           </Button>

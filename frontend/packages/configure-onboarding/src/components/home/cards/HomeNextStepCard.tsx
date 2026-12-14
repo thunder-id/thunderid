@@ -97,18 +97,18 @@ export default function HomeNextStepCard({
         {icon}
       </Box>
 
-      <Typography variant="subtitle1" fontWeight={600}>
+      <Typography variant="subtitle1" sx={{fontWeight: 600}}>
         {title}
       </Typography>
 
-      <Typography variant="body2" color="text.secondary" sx={{flex: 1}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', flex: 1}}>
         {description}
       </Typography>
 
       {preview && <Box>{preview}</Box>}
 
       {(primaryLabel ?? secondaryLabel) && (
-        <Stack direction="row" spacing={1} alignItems="center">
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           {primaryLabel && primaryRoute && (
             <Button
               variant="text"

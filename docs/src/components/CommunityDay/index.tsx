@@ -635,9 +635,9 @@ function SpeakerPhoto({speaker, size}: {speaker: CommunityDaySpeaker; size: numb
       src={speaker.photo ? photoUrl : `https://github.com/${speaker.github}.png?size=160`}
       alt=""
       loading="lazy"
-      width={size}
-      height={size}
       sx={{
+        width: size,
+        height: size,
         width: size,
         height: size,
         borderRadius: '50%',

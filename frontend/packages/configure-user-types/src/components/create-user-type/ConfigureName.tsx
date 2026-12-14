@@ -176,9 +176,7 @@ export default function ConfigureName({
           placeholder={t('userTypes:createWizard.name.placeholder')}
           error={Boolean(nameError)}
           helperText={nameError ?? undefined}
-          inputProps={{
-            'data-testid': 'user-type-name-input',
-          }}
+          slotProps={{htmlInput: {'data-testid': 'user-type-name-input'}}}
         />
 
         <NameSuggestion onSelect={handleSuggestionSelect} />
@@ -201,9 +199,7 @@ export default function ConfigureName({
             "A unique identifier for this user type. You can't change it once created.",
           )
         }
-        inputProps={{
-          'data-testid': 'user-type-handle-input',
-        }}
+        slotProps={{htmlInput: {'data-testid': 'user-type-handle-input'}}}
       />
 
       <ToggleCard

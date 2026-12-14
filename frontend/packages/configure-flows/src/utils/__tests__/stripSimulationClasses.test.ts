@@ -6,9 +6,20 @@ import {describe, expect, it} from 'vitest';
 import {stripSimulationEdgeClasses, stripSimulationNodeClasses, withSimulationClasses} from '../stripSimulationClasses';
 
 const makeNode = (overrides: Partial<Node>): Node =>
-  ({id: 'node-1', position: {x: 0, y: 0}, data: {}, ...overrides}) as Node;
+  ({
+    id: 'node-1',
+    position: {x: 0, y: 0},
+    data: {},
+    ...overrides,
+  }) as Node;
 
-const makeEdge = (overrides: Partial<Edge>): Edge => ({id: 'edge-1', source: 'a', target: 'b', ...overrides}) as Edge;
+const makeEdge = (overrides: Partial<Edge>): Edge =>
+  ({
+    id: 'edge-1',
+    source: 'a',
+    target: 'b',
+    ...overrides,
+  }) as Edge;
 
 describe('stripSimulationNodeClasses', () => {
   it('should return the same array when no node carries simulation classes', () => {

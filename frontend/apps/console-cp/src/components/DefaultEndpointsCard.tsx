@@ -30,15 +30,12 @@ function EndpointRow({endpoint}: {endpoint: Endpoint}): JSX.Element {
   return (
     <Stack
       direction="row"
-      alignItems="center"
       spacing={1}
-      sx={{py: 1.25, borderTop: 1, borderColor: 'divider'}}
       data-testid={`organization-endpoint-${endpoint.id}`}
+      sx={{alignItems: 'center', py: 1.25, borderTop: 1, borderColor: 'divider'}}
     >
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography color="text.secondary" sx={{fontSize: 12}}>
-          {endpoint.label}
-        </Typography>
+        <Typography sx={{color: 'text.secondary', fontSize: 12}}>{endpoint.label}</Typography>
         <Typography noWrap title={endpoint.url} sx={{fontFamily: 'monospace', fontSize: 13}}>
           {endpoint.url}
         </Typography>
@@ -135,25 +132,28 @@ export default function DefaultEndpointsCard(): JSX.Element | null {
     >
       <Stack
         direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{mb: 1.5, flexWrap: 'wrap', gap: 1}}
+        sx={{alignItems: 'center', justifyContent: 'space-between', mb: 1.5, flexWrap: 'wrap', gap: 1}}
       >
         <Box>
           <Typography
-            color="text.secondary"
-            sx={{fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase'}}
+            sx={{
+              color: 'text.secondary',
+              fontSize: 11,
+              fontWeight: 600,
+              letterSpacing: '0.08em',
+              textTransform: 'uppercase',
+            }}
           >
             {t('home:organization.endpoints', 'Endpoints')}
           </Typography>
-          <Stack direction="row" alignItems="center" spacing={1.25} sx={{mt: 0.5}}>
+          <Stack direction="row" spacing={1.25} sx={{alignItems: 'center', mt: 0.5}}>
             <Typography component="h2" sx={{fontSize: 18, fontWeight: 600}}>
               {t('home:organization.defaultRuntime', 'Default runtime')}
             </Typography>
             <Chip size="small" variant="outlined" color="primary" label={runtime.name} />
           </Stack>
         </Box>
-        <Typography color="text.secondary" sx={{fontSize: 13}}>
+        <Typography sx={{color: 'text.secondary', fontSize: 13}}>
           {t('home:organization.endpointsLead', 'Where applications and the API reach this deployment')}
         </Typography>
       </Stack>

@@ -142,7 +142,7 @@ export default function ScopeMapper({
           }}
         >
           {scopes.length === 0 && (
-            <Typography variant="body2" color="text.disabled" sx={{p: 1.5, fontStyle: 'italic'}}>
+            <Typography variant="body2" sx={{color: 'text.disabled', p: 1.5, fontStyle: 'italic'}}>
               {t('applications:edit.token.scope_mapper.no_scopes', 'Add a scope to start mapping attributes.')}
             </Typography>
           )}
@@ -178,7 +178,7 @@ export default function ScopeMapper({
                   '&:last-child': {borderBottom: 0},
                 }}
               >
-                <Typography variant="body2" fontWeight={isSelected ? 600 : 400} noWrap sx={{flex: 1, mr: 1}}>
+                <Typography variant="body2" noWrap sx={{fontWeight: isSelected ? 600 : 400, flex: 1, mr: 1}}>
                   {scope}
                 </Typography>
                 <Chip
@@ -230,8 +230,8 @@ export default function ScopeMapper({
               <Box>
                 <Typography
                   variant="caption"
-                  color="text.secondary"
                   sx={{
+                    color: 'text.secondary',
                     display: 'block',
                     mb: 1,
                     fontWeight: 600,
@@ -243,14 +243,14 @@ export default function ScopeMapper({
                 </Typography>
 
                 {mappedAttributes.length === 0 ? (
-                  <Typography variant="body2" color="text.disabled" sx={{fontStyle: 'italic'}}>
+                  <Typography variant="body2" sx={{color: 'text.disabled', fontStyle: 'italic'}}>
                     {t(
                       'applications:edit.token.scope_mapper.no_mapped',
                       'No attributes mapped yet, click an attribute below to add it',
                     )}
                   </Typography>
                 ) : (
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap'}}>
                     {mappedAttributes.map((attr) => (
                       <Chip
                         key={attr}
@@ -270,8 +270,8 @@ export default function ScopeMapper({
               <Box>
                 <Typography
                   variant="caption"
-                  color="text.secondary"
                   sx={{
+                    color: 'text.secondary',
                     display: 'block',
                     mb: 1,
                     fontWeight: 600,
@@ -283,13 +283,13 @@ export default function ScopeMapper({
                 </Typography>
 
                 {isLoadingUserAttributes && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t('applications:edit.token.scope_mapper.loading', 'Loading available attributes...')}
                   </Typography>
                 )}
 
                 {!isLoadingUserAttributes && unmappedAttributes.length === 0 && (
-                  <Typography variant="body2" color="text.disabled" sx={{fontStyle: 'italic'}}>
+                  <Typography variant="body2" sx={{color: 'text.disabled', fontStyle: 'italic'}}>
                     {t(
                       'applications:edit.token.scope_mapper.all_mapped',
                       'All available attributes are already mapped to this scope',
@@ -298,7 +298,7 @@ export default function ScopeMapper({
                 )}
 
                 {!isLoadingUserAttributes && unmappedAttributes.length > 0 && (
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap'}}>
                     {unmappedAttributes.map((attr) => (
                       <Chip
                         key={attr}
@@ -329,12 +329,18 @@ export default function ScopeMapper({
       <Box>
         <Typography
           variant="caption"
-          color="text.secondary"
-          sx={{display: 'block', mb: 0.75, fontWeight: 600, textTransform: 'uppercase', letterSpacing: 0.5}}
+          sx={{
+            color: 'text.secondary',
+            display: 'block',
+            mb: 0.75,
+            fontWeight: 600,
+            textTransform: 'uppercase',
+            letterSpacing: 0.5,
+          }}
         >
           {t('applications:edit.token.scopes.add_label', 'Add scope')}
         </Typography>
-        <Stack direction="row" spacing={1} alignItems="flex-start">
+        <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
           <TextField
             size="small"
             placeholder={t('applications:edit.token.scopes.add_custom.placeholder', 'e.g. custom:read')}

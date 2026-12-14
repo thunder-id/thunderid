@@ -57,7 +57,7 @@ export default function EnvironmentNotDeployedNotice({
         <TriangleAlert size={18} aria-hidden />
       </Box>
       <Box sx={{minWidth: 0}}>
-        <Typography variant="body2" color="inherit">
+        <Typography variant="body2" sx={{color: 'inherit'}}>
           <Box component="strong" sx={{fontWeight: 600, mr: 1}}>
             {previousEnvironmentName
               ? t('applications:edit.overview.environments.notPromotedTitle', 'Not promoted to {{environment}} yet', {

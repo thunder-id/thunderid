@@ -114,8 +114,8 @@ function RichTextActionFields({resource, onChange}: RichTextActionFieldsPropsInt
   };
 
   return (
-    <Stack gap={2} data-testid="rich-text-action-fields">
-      <Typography variant="body2" color="text.secondary">
+    <Stack data-testid="rich-text-action-fields" sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t(
           'flows:core.elements.richText.action.description',
           'Turn this rich text into an interactive link. When on, the link inside triggers the connected step instead of navigating.',

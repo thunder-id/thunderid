@@ -128,8 +128,8 @@ export default function FileContentViewer({
   return (
     <Paper variant="outlined" sx={{p: 3, borderRadius: 2}}>
       <Stack>
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Stack direction="row" alignItems="center" spacing={1.5}>
+        <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
             <Box
               sx={{
                 width: 32,
@@ -145,11 +145,11 @@ export default function FileContentViewer({
               {icon}
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={600}>
+              <Typography variant="h6" sx={{fontWeight: 600}}>
                 {title}
               </Typography>
               {subtitle && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {subtitle}
                 </Typography>
               )}

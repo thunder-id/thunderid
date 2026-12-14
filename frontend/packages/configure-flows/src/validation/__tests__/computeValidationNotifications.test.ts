@@ -813,7 +813,12 @@ describe('computeValidationNotifications', () => {
       });
 
     const edge = (source: string, sourceHandle: string, target: string) =>
-      ({id: `${source}-${target}`, source, sourceHandle, target}) as Edge;
+      ({
+        id: `${source}-${target}`,
+        source,
+        sourceHandle,
+        target,
+      }) as Edge;
 
     it('should accept a sign-out button wired to a session sign-out step', () => {
       const nodes = [signOutButtonNode('prompt_1', 'action_confirm'), signOutExecutorNode('session_signout')];
@@ -882,7 +887,12 @@ describe('computeValidationNotifications', () => {
       });
 
     const edge = (source: string, target: string, sourceHandle: string | null = null) =>
-      ({id: `${source}-${target}`, source, sourceHandle, target}) as Edge;
+      ({
+        id: `${source}-${target}`,
+        source,
+        sourceHandle,
+        target,
+      }) as Edge;
 
     // START -> [resolve before] -> sso_check -> (failure) login -> credentials -> [resolve between] -> session
     // -> [resolve after] -> assert, with the Resolve OU step wired in at one place.
@@ -1081,7 +1091,12 @@ describe('computeValidationNotifications', () => {
       });
 
     const edge = (source: string, sourceHandle: string, target: string) =>
-      ({id: `${source}-${target}`, source, sourceHandle, target}) as Edge;
+      ({
+        id: `${source}-${target}`,
+        source,
+        sourceHandle,
+        target,
+      }) as Edge;
 
     it('should accept a reject button wired back to the linking step', () => {
       const nodes = [rejectButtonNode('prompt_1', 'action_reject'), linkingExecutorNode('linking')];
@@ -1163,7 +1178,12 @@ describe('computeValidationNotifications', () => {
       });
 
     const edge = (source: string, sourceHandle: string | null, target: string) =>
-      ({id: `${source}-${sourceHandle}-${target}`, source, sourceHandle, target}) as Edge;
+      ({
+        id: `${source}-${sourceHandle}-${target}`,
+        source,
+        sourceHandle,
+        target,
+      }) as Edge;
 
     const run = (nodes: Node[], edges: Edge[]) =>
       computeValidationNotifications(nodes, VALIDATION_RULES, t, GRAPH_VALIDATION_RULES, edges);
@@ -1340,7 +1360,12 @@ describe('computeValidationNotifications', () => {
 
   describe('Resolve Variables failure target rule', () => {
     const edge = (target: string): Edge =>
-      ({id: `vars-failure-${target}`, source: 'vars', sourceHandle: 'failure', target}) as Edge;
+      ({
+        id: `vars-failure-${target}`,
+        source: 'vars',
+        sourceHandle: 'failure',
+        target,
+      }) as Edge;
     const variablesNode = (): Node => createNode({id: 'vars', type: 'VARIABLES'});
     const run = (nodes: Node[], edges: Edge[]) =>
       computeValidationNotifications(nodes, VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, edges);
@@ -1370,7 +1395,12 @@ describe('computeValidationNotifications', () => {
   describe('Resolve Variables declaration rule', () => {
     const NOTIFICATION_ID = 'vars_1_VARIABLES_NONE_DECLARED';
     const variablesNode = (id: string, inputs?: unknown[]): Node =>
-      ({id, type: 'VARIABLES', position: {x: 0, y: 0}, data: inputs ? {inputs} : {}}) as Node;
+      ({
+        id,
+        type: 'VARIABLES',
+        position: {x: 0, y: 0},
+        data: inputs ? {inputs} : {},
+      }) as Node;
     const compute = (nodes: Node[]) =>
       computeValidationNotifications(nodes, VALIDATION_RULES, t, COMMON_GRAPH_VALIDATION_RULES, []);
 

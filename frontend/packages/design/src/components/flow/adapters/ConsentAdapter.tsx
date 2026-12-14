@@ -167,8 +167,7 @@ function ClientHosts({clientIdHost, redirectUriHost, redirectUriLoopback}: Clien
       <Typography
         className={cn('Text--body2')}
         variant="body2"
-        color="text.secondary"
-        sx={{minWidth: 0, overflowWrap: 'anywhere'}}
+        sx={{color: 'text.secondary', minWidth: 0, overflowWrap: 'anywhere'}}
       >
         {t('consent:client.hosts', 'Published by {{clientIdHost}}. Returns to {{redirectUriHost}}.', {
           clientIdHost,
@@ -244,9 +243,9 @@ function PermissionRow({
           <Switch
             className={cn('Switch--root')}
             checked={displayChecked}
-            inputProps={{'aria-checked': indeterminate ? 'mixed' : displayChecked}}
             onChange={(e): void => handleToggle((e.target as HTMLInputElement).checked)}
             size="small"
+            slotProps={{input: {'aria-checked': indeterminate ? 'mixed' : displayChecked}}}
           />
         }
         label={
@@ -707,8 +706,7 @@ function AuthorizationDetailCard({
                       <Typography
                         className={cn('Text--body2')}
                         variant="body2"
-                        color="text.secondary"
-                        sx={{lineHeight: 'inherit'}}
+                        sx={{color: 'text.secondary', lineHeight: 'inherit'}}
                       >
                         {row.label || row.path}
                       </Typography>
@@ -717,8 +715,7 @@ function AuthorizationDetailCard({
                           id={getConsentDetailDescriptionId(purposeId, detailId, row.path)}
                           className={cn('Text--caption', 'Flow--consent-detail-description')}
                           variant="caption"
-                          color="text.secondary"
-                          sx={{lineHeight: 1.4}}
+                          sx={{color: 'text.secondary', lineHeight: 1.4}}
                         >
                           {row.description}
                         </Typography>
@@ -981,8 +978,8 @@ function ValidityPeriodInput({
                 getOptionLabel={(option: ConsentValidityOption | string) =>
                   typeof option === 'string' ? option : textOf(option).label
                 }
-                isOptionEqualToValue={(option: ConsentValidityOption, current: ConsentValidityOption) =>
-                  option.id === current.id
+                isOptionEqualToValue={(option: ConsentValidityOption, current: ConsentValidityOption | string) =>
+                  typeof current === 'string' ? textOf(option).label === current : option.id === current.id
                 }
                 onInputChange={(event, next: string, reason) => {
                   if (reason !== 'input') return;
@@ -1000,8 +997,10 @@ function ValidityPeriodInput({
                     {...params}
                     size="small"
                     slotProps={{
+                      ...params.slotProps,
+
                       htmlInput: {
-                        ...params.inputProps,
+                        ...params.slotProps.htmlInput,
                         'aria-label': periodLabel,
                         'aria-describedby': 'consent-validity-period-hint',
                         inputMode: 'numeric',
@@ -1084,7 +1083,7 @@ export default function ConsentAdapter({
                 ))}
               {isPermissionPurpose(purpose) && purpose.optional && purpose.optional.length > 0 && (
                 <Box sx={{mt: 1}}>
-                  <Typography className={cn('Text--subtitle2')} variant="subtitle2" fontWeight="bold" sx={{mb: 0.5}}>
+                  <Typography className={cn('Text--subtitle2')} variant="subtitle2" sx={{fontWeight: 'bold', mb: 0.5}}>
                     {t('consent:permissions.title', 'Permissions')}
                   </Typography>
                   {(() => {
@@ -1092,11 +1091,8 @@ export default function ConsentAdapter({
                     const grouped = groupPermissionsByParent(purpose.optional);
                     if (delimiter) {
                       const displayElements =
-                        (
-                          purpose as ConsentPurpose & {
-                            displayElements?: ConsentPurpose['optional'];
-                          }
-                        ).displayElements ?? purpose.optional;
+                        (purpose as ConsentPurpose & {displayElements?: ConsentPurpose['optional']}).displayElements ??
+                        purpose.optional;
                       const displayTree = groupPermissionsByParent(displayElements);
                       return (
                         <>
@@ -1161,7 +1157,11 @@ export default function ConsentAdapter({
                 purpose.essential &&
                 purpose.essential.length > 0 && (
                   <Box sx={{mt: 1}}>
-                    <Typography className={cn('Text--subtitle2')} variant="subtitle2" fontWeight="bold" sx={{mb: 0.5}}>
+                    <Typography
+                      className={cn('Text--subtitle2')}
+                      variant="subtitle2"
+                      sx={{fontWeight: 'bold', mb: 0.5}}
+                    >
                       Essential Attributes
                     </Typography>
                     <ConsentCheckboxList
@@ -1221,7 +1221,11 @@ export default function ConsentAdapter({
                 purpose.optional &&
                 purpose.optional.length > 0 && (
                   <Box sx={{mt: 1}}>
-                    <Typography className={cn('Text--subtitle2')} variant="subtitle2" fontWeight="bold" sx={{mb: 0.5}}>
+                    <Typography
+                      className={cn('Text--subtitle2')}
+                      variant="subtitle2"
+                      sx={{fontWeight: 'bold', mb: 0.5}}
+                    >
                       Optional Attributes
                     </Typography>
                     <ConsentCheckboxList

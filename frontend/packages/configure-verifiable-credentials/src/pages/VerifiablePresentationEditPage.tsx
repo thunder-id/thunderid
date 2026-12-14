@@ -140,7 +140,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
           {t('verifiable-presentations:edit.back')}
         </PageTitle.BackButton>
         <PageTitle.Header component="div">
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 aria-label={t('verifiable-presentations:edit.name.ariaLabel')}
@@ -190,7 +190,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader component="div">
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 aria-label={t('verifiable-presentations:edit.description.ariaLabel')}
@@ -229,7 +229,7 @@ export default function VerifiablePresentationEditPage(): JSX.Element {
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {description || t('verifiable-presentations:edit.description.empty')}
                 </Typography>
                 {can('vc', 'update') && (

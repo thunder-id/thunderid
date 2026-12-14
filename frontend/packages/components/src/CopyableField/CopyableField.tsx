@@ -59,14 +59,14 @@ export default function CopyableField({label, value, copyLabel = undefined}: Cop
 
   return (
     <Box sx={{mb: 1.5, '&:last-child': {mb: 0}}}>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
         {label}
       </Typography>
       <Stack
         direction="row"
-        alignItems="center"
         spacing={1}
         sx={{
+          alignItems: 'center',
           border: '1px solid',
           borderColor: 'divider',
           borderRadius: '7px',

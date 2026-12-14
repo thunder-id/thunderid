@@ -31,7 +31,13 @@ const pollInterval = (): unknown =>
 
 const emailOwner = {id: 'jane@example.com', idType: 'email', isLocal: false, verified: false} as const;
 
-const agentWith = (owner: Agent['owner']): Agent => ({id: 'agent-1', ouId: 'ou-1', type: 'default', owner}) as Agent;
+const agentWith = (owner: Agent['owner']): Agent =>
+  ({
+    id: 'agent-1',
+    ouId: 'ou-1',
+    type: 'default',
+    owner,
+  }) as Agent;
 
 /** Makes the mocked send succeed; the flow answers with a masked destination, which the panel does not show. */
 const sendSucceeds = (): void => {

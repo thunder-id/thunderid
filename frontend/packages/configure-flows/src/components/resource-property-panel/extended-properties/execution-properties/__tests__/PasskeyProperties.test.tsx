@@ -87,4 +87,20 @@ describe('PasskeyProperties', () => {
       resource,
     );
   });
+
+  it('should create the executor when the node has an action without one', async () => {
+    const user = userEvent.setup();
+    const resource = {data: {action: {}}} as unknown as Resource;
+
+    render(<PasskeyProperties resource={resource} onChange={mockOnChange} />);
+
+    await user.click(screen.getByRole('combobox'));
+    await user.click(screen.getByText('Verify Passkey'));
+
+    expect(mockOnChange).toHaveBeenCalledWith(
+      'data',
+      expect.objectContaining({action: {executor: {mode: 'verify'}}, display: {label: 'Verify Passkey'}}),
+      resource,
+    );
+  });
 });

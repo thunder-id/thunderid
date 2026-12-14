@@ -39,7 +39,7 @@ const HomePage = () => {
                             </Box>
                         </Box>
                         <Divider sx={{ my: 4 }} />
-                        <Typography variant="body2" color="text.secondary">
+                        <Typography variant="body2" sx={{ color: "text.secondary" }}>
                             The signed assertion itself stays server-side in an httpOnly cookie.
                             Only these decoded claims are sent to the browser.
                         </Typography>

@@ -99,6 +99,16 @@ describe('AppearanceSection', () => {
       expect(screen.getByRole('progressbar')).toBeInTheDocument();
     });
 
+    it('should show loading indicator when layouts are loading', () => {
+      vi.mocked(useGetLayouts).mockReturnValueOnce({data: undefined, isLoading: true} as ReturnType<
+        typeof useGetLayouts
+      >);
+
+      render(<AppearanceSection application={mockApplication} editedApp={{}} onFieldChange={mockOnFieldChange} />);
+
+      expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    });
+
     it('should not show loading indicator when themes are loaded', () => {
       render(<AppearanceSection application={mockApplication} editedApp={{}} onFieldChange={mockOnFieldChange} />);
 

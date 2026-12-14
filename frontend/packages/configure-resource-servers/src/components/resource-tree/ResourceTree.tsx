@@ -103,8 +103,7 @@ function GenericResourceTree({resourceServer, onRefresh}: ResourceTreeProps): JS
         >
           <Typography
             variant="caption"
-            color="text.secondary"
-            sx={{textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
+            sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
           >
             {t('resourceServers:tree.title', 'Resource hierarchy')}
           </Typography>
@@ -193,7 +192,7 @@ function GenericResourceTree({resourceServer, onRefresh}: ResourceTreeProps): JS
                     textAlign: 'center',
                   }}
                 >
-                  <Typography variant="body2" color="text.disabled">
+                  <Typography variant="body2" sx={{color: 'text.disabled'}}>
                     {readOnly
                       ? t('resourceServers:tree.emptyReadOnly', 'No resources are defined for this resource server.')
                       : t('resourceServers:tree.empty', 'No resources yet. Add a resource or action to get started.')}

@@ -147,11 +147,11 @@ export default function CorsSection(): JSX.Element {
         {hasReadOnlyOrigins && (
           <>
             <Divider sx={{mt: 2, mb: 1.5}} />
-            <Stack direction="row" spacing={1} alignItems="flex-start">
+            <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
               <Box aria-hidden sx={{flex: 'none', display: 'inline-flex', mt: '2px', color: 'text.secondary'}}>
                 <InfoIcon size={16} />
               </Box>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {t('settings:cors.readOnlyHint')}
               </Typography>
             </Stack>

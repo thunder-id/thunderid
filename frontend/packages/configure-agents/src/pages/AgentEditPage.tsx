@@ -658,7 +658,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             <Typography variant="h3">{agent.display ?? agent.id}</Typography>
             {agent.kind === PERSONAL_AGENT_KIND && (
               <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
@@ -666,7 +666,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -691,7 +691,7 @@ export default function AgentEditPage({renderSessions = undefined}: AgentEditPag
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedAgent.description ??
                     agent.description ??
                     t('agents:edit.page.description.empty', 'No description')}

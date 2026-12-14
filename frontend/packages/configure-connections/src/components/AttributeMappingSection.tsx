@@ -126,7 +126,7 @@ function MappingGroupEditor({
       data-testid={`attribute-mapping-group-${group.key}`}
     >
       {(!singleUserType || canRemove) && (
-        <Stack direction="row" spacing={2} alignItems="flex-end" sx={{mb: 2}}>
+        <Stack direction="row" spacing={2} sx={{alignItems: 'flex-end', mb: 2}}>
           {!singleUserType && (
             <FormControl sx={{minWidth: 220}} error={showUserTypeError}>
               <FormLabel sx={{mb: 0.75}} htmlFor={`attribute-mapping-group-user-type-${group.key}`}>
@@ -170,10 +170,10 @@ function MappingGroupEditor({
       <Stack direction="column" spacing={1.5}>
         {group.rows.length > 0 && (
           <Stack direction="row" spacing={1.5}>
-            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
               {t('attributeMapping.externalAttribute.label')}
             </Typography>
-            <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
               {t('attributeMapping.localAttribute.label')}
             </Typography>
             <Box sx={{width: 40}} />
@@ -184,14 +184,14 @@ function MappingGroupEditor({
           const hasContent = row.externalAttribute.trim() !== '' || row.localAttribute.trim() !== '';
           const canDeleteRow = hasContent || group.rows.length > 1;
           return (
-            <Stack key={row.key} direction="row" spacing={1.5} alignItems="center">
+            <Stack key={row.key} direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
               <TextField
                 fullWidth
                 error={incomplete && row.externalAttribute.trim() === ''}
                 placeholder={t('attributeMapping.externalAttribute.placeholder')}
                 value={row.externalAttribute}
                 onChange={(e) => onUpdateRow(row.key, {externalAttribute: e.target.value})}
-                inputProps={{'aria-label': t('attributeMapping.externalAttribute.label')}}
+                slotProps={{htmlInput: {'aria-label': t('attributeMapping.externalAttribute.label')}}}
               />
               <Autocomplete
                 fullWidth
@@ -204,7 +204,13 @@ function MappingGroupEditor({
                     {...params}
                     error={incomplete && row.localAttribute.trim() === ''}
                     placeholder={t('attributeMapping.localAttribute.placeholder')}
-                    inputProps={{...params.inputProps, 'aria-label': t('attributeMapping.localAttribute.label')}}
+                    slotProps={{
+                      ...params.slotProps,
+                      htmlInput: {
+                        ...params.slotProps.htmlInput,
+                        'aria-label': t('attributeMapping.localAttribute.label'),
+                      },
+                    }}
                   />
                 )}
               />
@@ -450,12 +456,12 @@ export default function AttributeMappingSection({
         >
           <Stack direction="column" spacing={3.5}>
             {canResolveDynamic && (
-              <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
+              <Stack direction="row" spacing={2} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
                 <Typography variant="subtitle2">{t('attributeMapping.resolution.dynamic.label')}</Typography>
                 <Switch
                   checked={resolveDynamic}
                   onChange={(e) => setResolveDynamic(e.target.checked)}
-                  inputProps={{'aria-label': t('attributeMapping.resolution.dynamic.label')}}
+                  slotProps={{input: {'aria-label': t('attributeMapping.resolution.dynamic.label')}}}
                 />
               </Stack>
             )}
@@ -474,8 +480,8 @@ export default function AttributeMappingSection({
                 />
 
                 <Box>
-                  <Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
-                    <Typography variant="body2" color="text.secondary" fontWeight={600}>
+                  <Stack direction="row" spacing={2} sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+                    <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 600}}>
                       {t('attributeMapping.resolution.valueMapping.title')}
                     </Typography>
                     <Switch
@@ -486,17 +492,17 @@ export default function AttributeMappingSection({
                       }}
                     />
                   </Stack>
-                  <Typography variant="body2" color="text.secondary" sx={{mt: 0.25, mb: valueMappingEnabled ? 2 : 0}}>
+                  <Typography variant="body2" sx={{color: 'text.secondary', mt: 0.25, mb: valueMappingEnabled ? 2 : 0}}>
                     {t('attributeMapping.resolution.valueMapping.hint')}
                   </Typography>
                   {valueMappingEnabled && (
                     <Stack direction="column" spacing={1.5}>
                       {valueMapping.length > 0 && (
                         <Stack direction="row" spacing={1.5}>
-                          <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+                          <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
                             {t('attributeMapping.resolution.valueMapping.externalValue')}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary" fontWeight={600} sx={{flex: 1}}>
+                          <Typography variant="caption" sx={{color: 'text.secondary', fontWeight: 600, flex: 1}}>
                             {t('attributeMapping.resolution.valueMapping.localUserType')}
                           </Typography>
                           <Box sx={{width: 40}} />
@@ -507,14 +513,16 @@ export default function AttributeMappingSection({
                         const hasContent = entry.value.trim() !== '' || entry.userType.trim() !== '';
                         const canDeleteEntry = hasContent || valueMapping.length > 1;
                         return (
-                          <Stack key={entry.key} direction="row" spacing={1.5} alignItems="center">
+                          <Stack key={entry.key} direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
                             <TextField
                               fullWidth
                               error={incomplete && entry.value.trim() === ''}
                               placeholder={t('attributeMapping.resolution.valueMapping.valuePlaceholder')}
                               value={entry.value}
                               onChange={(e) => updateValue(entry.key, {value: e.target.value})}
-                              inputProps={{'aria-label': t('attributeMapping.resolution.valueMapping.externalValue')}}
+                              slotProps={{
+                                htmlInput: {'aria-label': t('attributeMapping.resolution.valueMapping.externalValue')},
+                              }}
                             />
                             <Select
                               fullWidth

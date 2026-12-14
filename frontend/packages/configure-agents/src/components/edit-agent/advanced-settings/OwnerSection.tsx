@@ -111,9 +111,8 @@ export default function OwnerSection({
         {canSend && handleRead && !verificationHandle && (
           <Typography
             variant="body2"
-            color="text.secondary"
-            sx={{mt: 1}}
             data-testid="agent-owner-verification-no-flow"
+            sx={{color: 'text.secondary', mt: 1}}
           >
             {t(
               'agents:owner.verification.noFlow',
@@ -175,7 +174,7 @@ export default function OwnerSection({
             }
             renderValue={(selected) =>
               !selected ? (
-                <Typography color="text.secondary" variant="body2">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('agents:edit.general.owner.empty', 'No owner assigned')}
                 </Typography>
               ) : (
@@ -195,9 +194,8 @@ export default function OwnerSection({
       {verifiable && !ownerUnsaved && tokenLacksVerification && (
         <Typography
           variant="body2"
-          color="text.secondary"
-          sx={{mt: 2}}
           data-testid="agent-owner-verification-token-hint"
+          sx={{color: 'text.secondary', mt: 2}}
         >
           {t(
             'agents:owner.verification.tokenClaimHint',

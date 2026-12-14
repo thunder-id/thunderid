@@ -29,19 +29,19 @@ export default function ExplorerToolbar({
 }: ExplorerToolbarProps): JSX.Element {
   const {t} = useTranslation('deploy');
   return (
-    <Stack direction="row" alignItems="center" spacing={1.5} sx={{px: 4, pb: 2, flexShrink: 0}}>
-      <Typography variant="subtitle1" fontWeight={600} noWrap>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'center', px: 4, pb: 2, flexShrink: 0}}>
+      <Typography variant="subtitle1" noWrap sx={{fontWeight: 600}}>
         {gateway.name}
       </Typography>
       {gateway.baseUrl && (
-        <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}} noWrap>
+        <Typography variant="caption" noWrap sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
           {gateway.baseUrl}
         </Typography>
       )}
       {version && <Chip size="small" label={version} sx={{fontFamily: 'monospace', height: 20, fontSize: 11}} />}
       <Box sx={{flex: 1}} />
       {counts && (
-        <Typography variant="caption" color="text.secondary" noWrap>
+        <Typography variant="caption" noWrap sx={{color: 'text.secondary'}}>
           {counts}
         </Typography>
       )}

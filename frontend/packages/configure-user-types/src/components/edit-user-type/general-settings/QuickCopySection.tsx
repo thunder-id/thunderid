@@ -31,38 +31,35 @@ export default function QuickCopySection({userType, copiedField, onCopyToClipboa
           fullWidth
           id="user-type-handle-input"
           value={userType.handle}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip
-                  title={
-                    copiedField === 'user_type_handle'
-                      ? t('common:actions.copied', 'Copied')
-                      : t('userTypes:edit.copyHandle', 'Copy user type handle')
-                  }
-                >
-                  <IconButton
-                    aria-label={
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip
+                    title={
                       copiedField === 'user_type_handle'
                         ? t('common:actions.copied', 'Copied')
                         : t('userTypes:edit.copyHandle', 'Copy user type handle')
                     }
-                    onClick={() => {
-                      onCopyToClipboard(userType.handle, 'user_type_handle').catch(() => null);
-                    }}
-                    edge="end"
                   >
-                    {copiedField === 'user_type_handle' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+                    <IconButton
+                      aria-label={
+                        copiedField === 'user_type_handle'
+                          ? t('common:actions.copied', 'Copied')
+                          : t('userTypes:edit.copyHandle', 'Copy user type handle')
+                      }
+                      onClick={() => {
+                        onCopyToClipboard(userType.handle, 'user_type_handle').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'user_type_handle' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />
@@ -73,38 +70,35 @@ export default function QuickCopySection({userType, copiedField, onCopyToClipboa
           fullWidth
           id="user-type-id-input"
           value={userType.id}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip
-                  title={
-                    copiedField === 'user_type_id'
-                      ? t('common:actions.copied', 'Copied')
-                      : t('userTypes:edit.copyId', 'Copy user type ID')
-                  }
-                >
-                  <IconButton
-                    aria-label={
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip
+                    title={
                       copiedField === 'user_type_id'
                         ? t('common:actions.copied', 'Copied')
                         : t('userTypes:edit.copyId', 'Copy user type ID')
                     }
-                    onClick={() => {
-                      onCopyToClipboard(userType.id, 'user_type_id').catch(() => null);
-                    }}
-                    edge="end"
                   >
-                    {copiedField === 'user_type_id' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+                    <IconButton
+                      aria-label={
+                        copiedField === 'user_type_id'
+                          ? t('common:actions.copied', 'Copied')
+                          : t('userTypes:edit.copyId', 'Copy user type ID')
+                      }
+                      onClick={() => {
+                        onCopyToClipboard(userType.id, 'user_type_id').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'user_type_id' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />
