@@ -13,6 +13,7 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
@@ -151,6 +152,46 @@ func (suite *RestAuthnProviderTestSuite) TestAuthenticate_PropagatesConfiguredCo
 	suite.Nil(err)
 	suite.Equal("trace-xyz", customHeader)
 	suite.Empty(defaultHeader)
+}
+
+func (suite *RestAuthnProviderTestSuite) TestAuthenticate_SendsCredentialType() {
+	testCases := []struct {
+		name             string
+		credentialType   string
+		expectedMetadata map[string]any
+	}{
+		{
+			name:             "credential type set",
+			credentialType:   "otp",
+			expectedMetadata: map[string]any{"credentialType": "otp"},
+		},
+		{
+			name:             "credential type omitted when empty",
+			credentialType:   "",
+			expectedMetadata: map[string]any{},
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			var gotMetadata map[string]any
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				gotMetadata, _ = body["metadata"].(map[string]any)
+				w.WriteHeader(http.StatusOK)
+				_ = json.NewEncoder(w).Encode(providers.AuthnResult{})
+			}))
+			defer ts.Close()
+
+			provider := newRestAuthnProvider(ts.URL, "", "X-Correlation-ID", suite.setupMockClient())
+			_, err := provider.Authenticate(context.Background(), map[string]any{"username": "user"},
+				map[string]any{"otp": "123456"}, &providers.AuthnMetadata{CredentialType: tc.credentialType})
+
+			assert.Nil(t, err)
+			assert.Equal(t, tc.expectedMetadata, gotMetadata)
+		})
+	}
 }
 
 func (suite *RestAuthnProviderTestSuite) TestAuthenticate_Failure() {

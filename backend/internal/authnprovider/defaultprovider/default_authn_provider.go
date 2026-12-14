@@ -77,6 +77,12 @@ func (p *defaultAuthnProvider) Authenticate(
 		return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
 			"Credentials are required", "Credentials are required for authentication")
 	}
+	if metadata != nil && metadata.CredentialType != "" {
+		if _, ok := credentials[metadata.CredentialType]; !ok {
+			return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
+				"Credential type mismatch", "The "+metadata.CredentialType+" credential is required")
+		}
+	}
 	res, svcErr := p.authenticateWithCredential(ctx, identifiers, credentials)
 	if svcErr != nil {
 		return nil, svcErr
