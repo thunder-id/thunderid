@@ -28,7 +28,9 @@ export default function ConnectionUsagesSection({
   const resourceTypeLabel = (resourceType: string): string =>
     resourceType === ConnectionUsageResourceTypes.FLOW
       ? t('detail.usages.resourceType.flow', 'Flow')
-      : t('detail.usages.resourceType.other', 'Resource');
+      : resourceType === ConnectionUsageResourceTypes.PRESENTATION_DEFINITION
+        ? t('detail.usages.resourceType.presentationDefinition', 'Presentation definition')
+        : t('detail.usages.resourceType.other', 'Resource');
 
   let content: JSX.Element;
   if (usagesQuery.isLoading) {

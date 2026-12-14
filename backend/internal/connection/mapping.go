@@ -134,6 +134,9 @@ func credentialTargetValues(props []cmodels.Property, credentialTargetKeys []str
 // connectionTypeName returns the lowercase connection-type identifier (e.g. "google") that
 // matches the /connections/{type} path, derived from the underlying IdP type.
 func connectionTypeName(idpType providers.IDPType) string {
+	if name, ok := idpVendorName(idpType); ok {
+		return name
+	}
 	return strings.ToLower(string(idpType))
 }
 

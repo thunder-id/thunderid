@@ -517,8 +517,24 @@ func newReservedLinkingAttributeError(attr string) *tidcommon.ServiceError {
 	})
 }
 
-// validateIDP validates the identity provider details.
+// validateIDP validates the identity provider details, and a credential issuer's trusted certificates.
 func validateIDP(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger) *tidcommon.ServiceError {
+	if svcErr := validateIDPDetails(ctx, idp, logger); svcErr != nil {
+		return svcErr
+	}
+	if idp.Type != providers.IDPTypeVCIssuer {
+		return nil
+	}
+	certificates, svcErr := decodeTrustedCertificates(idp)
+	if svcErr != nil {
+		return svcErr
+	}
+	return validateTrustedCertificates(ctx, certificates, nil, logger)
+}
+
+// validateIDPDetails validates the identity provider details except a credential issuer's trusted
+// certificates, which an update checks once reconcileVCIssuerUpdate has carried the stored ones over.
+func validateIDPDetails(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger) *tidcommon.ServiceError {
 	if idp == nil {
 		return &ErrorIDPNil
 	}
@@ -541,6 +557,12 @@ func validateIDP(ctx context.Context, idp *providers.IDPDTO, logger *log.Logger)
 		return svcErr
 	}
 	idp.Properties = updatedProperties
+
+	if idp.Type == providers.IDPTypeVCIssuer {
+		if svcErr := validateVCIssuerProperties(idp.Properties); svcErr != nil {
+			return svcErr
+		}
+	}
 
 	return validateSyncConfiguration(idp.AttributeConfiguration)
 }
@@ -613,11 +635,26 @@ func ResolveAuthorizationMapping(
 // declarative connection loader, which otherwise writes straight to the file store without
 // running this validation.
 func ValidateIDP(dto *providers.IDPDTO) error {
-	if svcErr := validateIDP(context.Background(), dto, log.GetLogger()); svcErr != nil {
+	ctx := WithExpiredCertificatesAllowed(context.Background())
+	if svcErr := validateIDP(ctx, dto, log.GetLogger()); svcErr != nil {
 		if svcErr.ErrorDescription.IsEmpty() {
 			return errors.New(svcErr.Error.String())
 		}
 		return fmt.Errorf("%s: %s", svcErr.Error.String(), svcErr.ErrorDescription.String())
+	}
+	return nil
+}
+
+// ValidateImmutableFields refuses an update that changes what a connection keeps for life: its type and, for a
+// credential issuer connection, its credential issuer.
+func ValidateImmutableFields(requested, stored *providers.IDPDTO) *tidcommon.ServiceError {
+	if requested.Type != stored.Type {
+		return &ErrorIDPTypeImmutable
+	}
+	if requested.Type == providers.IDPTypeVCIssuer &&
+		strings.TrimSpace(GetPropertyValue(requested.Properties, PropCredentialIssuer)) !=
+			GetPropertyValue(stored.Properties, PropCredentialIssuer) {
+		return &ErrorIDPCredentialIssuerImmutable
 	}
 	return nil
 }

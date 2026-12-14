@@ -1942,6 +1942,23 @@ claims:
     displayName: Tier
 
 ---
+resource_type: connection
+# The credential issuer connection that trusts the Sky Pass this server issues. credentialIssuer is the
+# iss the Sky Pass carries, which is this server's URL. The double quotes turn the \n escapes of the
+# one-line certificate value in thunderid.env back into PEM line breaks. The subject claim identifies
+# the member in each Sky Pass.
+id: 0193b0a1-1003-7000-8000-000000000001
+name: Wayfinder Sky Pass Issuer
+ouHandle: default
+description: Trusts the Wayfinder Sky Pass, for the Skyline Lounge presentation
+type: vc-issuer
+credentialIssuer: "{{.SKYPASS_CREDENTIAL_ISSUER}}"
+trustedCertificates:
+  - name: wayfinder-sky-pass-issuer
+    certificate: "{{.SKYPASS_ISSUER_CERTIFICATE}}"
+subjectClaim: member_id
+
+---
 resource_type: presentation_definition
 # The Skyline Lounge kiosk's OpenID4VP request. Selective disclosure: it asks only
 # for `tier` (to prove status) and optionally `full_name` (to greet the guest) —
@@ -1957,12 +1974,10 @@ mandatoryClaims:
   - tier
 optionalClaims:
   - full_name
-# Only a pass signed by a trusted issuer verifies. This server issues the Sky Pass, so the
-# definition trusts the server's credential signing certificate. The double quotes turn the
-# \n escapes of the one-line value in thunderid.env back into PEM line breaks.
-trustedAuthorities:
-  - name: wayfinder-sky-pass-issuer
-    certificate: "{{.SKYPASS_ISSUER_CERTIFICATE}}"
+# Only a pass that a trusted credential issuer connection verifies is accepted. This server issues the
+# Sky Pass, so the definition trusts the Wayfinder Sky Pass Issuer connection above.
+trustedIssuers:
+  - 0193b0a1-1003-7000-8000-000000000001
 
 ---
 resource_type: application

@@ -984,6 +984,7 @@ func authZENPDPImportServiceError(
 func (s *importService) importConnectionIDP(
 	ctx context.Context, req *providers.IDPDTO, options *ImportOptions, dryRun bool,
 ) ImportItemOutcome {
+	ctx = idp.WithExpiredCertificatesAllowed(ctx)
 	if s.idpService == nil {
 		return ImportItemOutcome{
 			ResourceType: resourceTypeConnection,
@@ -1006,6 +1007,12 @@ func (s *importService) importConnectionIDP(
 				if existing != nil && existing.OUID != req.OUID {
 					return serviceErrorOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate,
 						&idp.ErrorIDPOUUpdateNotAllowed)
+				}
+				if existing != nil {
+					if immutableErr := idp.ValidateImmutableFields(req, existing); immutableErr != nil {
+						return serviceErrorOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate,
+							immutableErr)
+					}
 				}
 				return successOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate)
 			}

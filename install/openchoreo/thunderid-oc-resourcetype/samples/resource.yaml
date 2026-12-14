@@ -24,7 +24,8 @@
 #          -keyout signing.key -out signing.cert -subj "/CN=localhost"
 #        openssl ecparam -name prime256v1 -genkey -noout -out ecdsa-signing.key
 #        openssl req -new -x509 -nodes -days 3650 -key ecdsa-signing.key \
-#          -out ecdsa-signing.cert -subj "/CN=localhost"
+#          -out ecdsa-signing.cert -subj "/CN=localhost" \
+#          -addext "subjectAltName=DNS:localhost,URI:<SERVER_PUBLIC_URL>"
 #        bao kv put secret/thunderid/dev \
 #          ADMIN_PASSWORD=<PASSWORD> crypto.key=@crypto.key \
 #          signing.cert=@signing.cert signing.key=@signing.key \
