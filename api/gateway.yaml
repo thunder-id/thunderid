@@ -1226,7 +1226,7 @@ components:
           description: The resource's id, or its name for a resource exported without one.
         sourceVersion:
           type: string
-          description: The hash of the version the apply that wrote the resource sent it from.
+          description: The hash of the newest version applied to the gateway that holds the resource as the gateway runs it, or, when no applied version holds it that way, of the version it was last applied from. Omitted for a resource whose last apply the gateway refused.
         resource:
           type: object
           additionalProperties: true
@@ -1832,10 +1832,16 @@ components:
           description: The SHA-256 of the document as the master holds it; none for a removed resource or one the gateway never accepted.
         sourceVersion:
           type: string
-          description: The hash of the version the last apply of this resource sent it from.
+          description: |
+            The hash of the version the entry is held from, by `state`:
+            - `deployed`: the newest version applied forward that holds the resource as the master does, or the version it was last applied from when none does. This version is kept from pruning.
+            - `failed`: the version whose apply the gateway refused.
+            - `removed`: the version that removed the resource, or a later one applied forward that does not hold it either.
+
+            A `failed` or `removed` entry's version is not kept for it, so it may name one that is no longer stored. A revert gives a resource it deploys the source the master it returns to records for it, where that master records it `deployed`.
         origin:
           type: string
-          description: The `origin` that apply gave, as given.
+          description: The `origin` the apply that last wrote the entry gave, as given. It goes with `at` and `by`, and an apply that only names its version for the entry leaves it as it was.
         state:
           type: string
           enum: [deployed, failed, removed]

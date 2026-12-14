@@ -58,10 +58,13 @@ type MasterEntry struct {
 	// ContentHash is the SHA-256 of the document as the master holds it; none for a removed resource
 	// or one the gateway never accepted.
 	ContentHash string `json:"contentHash,omitempty"`
-	// SourceVersion is the hash of the version the last apply of this resource sent it from.
+	// SourceVersion is the hash of the version the entry is held from. For a deployed resource it is the
+	// newest version applied forward that holds it as the master does, and that version is kept from
+	// pruning. For a refused or removed one it is the version that tried or removed it, or a later one
+	// that does not hold it either, and may name a version no longer kept.
 	SourceVersion string `json:"sourceVersion,omitempty"`
-	// Origin is the label the apply gave for where the version came from, such as another
-	// environment, and is recorded as given.
+	// Origin is the label the apply that last wrote the entry gave for where its version came from,
+	// such as another environment, and is recorded as given. It stays with At and By.
 	Origin  string        `json:"origin,omitempty"`
 	State   EntryState    `json:"state"`
 	Failure *EntryFailure `json:"failure,omitempty"`

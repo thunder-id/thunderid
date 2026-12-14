@@ -197,3 +197,25 @@ func TestTheAppliedConfigurationRouteServesIt(t *testing.T) {
 
 	assert.Equal(t, http.StatusNotFound, serve("/gateways/gw-missing/applied-configuration").Code)
 }
+
+// A resource whose last apply the gateway refused is shown as the gateway still runs it, without a
+// source: the master names the refused version for it, which is not kept from pruning.
+func TestTheAppliedConfigurationNamesNoSourceForARefusedResource(t *testing.T) {
+	f := newAppliedConfigurationFixture(t, unit("ou-a"), unit("ou-b"))
+	version := &Version{Hash: f.hash(1), Resources: joinBundle(unitsOf("ou-a", "ou-b"))}
+	master := masterOfVersion("gw-1", version, nil, masterAt, nil)
+	for i := range master.Entries {
+		if master.Entries[i].ID == "ou-b" {
+			master.Entries[i].State, master.Entries[i].SourceVersion = EntryFailed, "refused"
+		}
+	}
+	f.versions.masters = map[string][]Master{"gw-1": {*master}}
+
+	configuration, svcErr := f.svc.GetAppliedConfiguration(context.Background(), "gw-1")
+
+	require.Nil(t, svcErr)
+	require.Len(t, configuration.Resources, 2)
+	assert.Equal(t, f.hash(1), configuration.Resources[0].SourceVersion)
+	assert.Equal(t, "ou-b", configuration.Resources[1].ID)
+	assert.Empty(t, configuration.Resources[1].SourceVersion, "a refused resource named the version refused")
+}

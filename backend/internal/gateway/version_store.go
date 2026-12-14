@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 
@@ -74,17 +76,24 @@ var (
 		ID:    "GTV_MGT-04",
 		Query: `SELECT COALESCE(MAX(SEQ), 0) AS latest FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $1`,
 	}
-	// queryPruneVersions removes versions older than the retention bound, except one a gateway holds
-	// or could be reverted to, and one a resource a gateway holds, or held in a master kept for a
-	// rollback, was deployed from.
-	queryPruneVersions = dbmodel.DBQuery{
+	// queryPrunableVersions lists the versions up to the retention bound that no gateway holds or could be
+	// reverted to. Those a kept master pins are left out in code (see Prune).
+	queryPrunableVersions = dbmodel.DBQuery{
 		ID: "GTV_MGT-05",
-		Query: `DELETE FROM "CONFIGURATION_VERSION" WHERE SEQ <= $1 ` +
+		Query: `SELECT SEQ, HASH FROM "CONFIGURATION_VERSION" WHERE SEQ <= $1 ` +
 			`AND SEQ NOT IN (SELECT APPLIED_SEQ FROM "GATEWAY_APPLIED_VERSION" WHERE DEPLOYMENT_ID = $2) ` +
 			`AND SEQ NOT IN (SELECT PREVIOUS_SEQ FROM "GATEWAY_APPLIED_VERSION" ` +
 			`WHERE PREVIOUS_SEQ IS NOT NULL AND DEPLOYMENT_ID = $3) ` +
-			`AND NOT EXISTS (SELECT 1 FROM "GATEWAY_MASTER" WHERE "GATEWAY_MASTER".DEPLOYMENT_ID = $4 ` +
-			`AND "GATEWAY_MASTER".MANIFEST LIKE '%"sourceVersion":"' || "CONFIGURATION_VERSION".HASH || '"%') ` +
+			`AND DEPLOYMENT_ID = $4`,
+	}
+	// queryPruneVersion removes one version, unless a gateway came to hold it, or could come to revert
+	// to it, since it was listed.
+	queryPruneVersion = dbmodel.DBQuery{
+		ID: "GTV_MGT-18",
+		Query: `DELETE FROM "CONFIGURATION_VERSION" WHERE SEQ = $1 AND HASH = $2 ` +
+			`AND SEQ NOT IN (SELECT APPLIED_SEQ FROM "GATEWAY_APPLIED_VERSION" WHERE DEPLOYMENT_ID = $3) ` +
+			`AND SEQ NOT IN (SELECT PREVIOUS_SEQ FROM "GATEWAY_APPLIED_VERSION" ` +
+			`WHERE PREVIOUS_SEQ IS NOT NULL AND DEPLOYMENT_ID = $4) ` +
 			`AND DEPLOYMENT_ID = $5`,
 	}
 	// queryUnsettleVersion gives a version back its place as the current one after an apply settled
@@ -219,7 +228,7 @@ type versionStoreInterface interface {
 	// newest of each hash alone.
 	Find(ctx context.Context, prefix string) ([]int, error)
 	// Prune removes versions numbered up to and including through, except those a gateway holds or
-	// could be reverted to.
+	// could be reverted to, and those a kept master records a deployed resource as coming from.
 	Prune(ctx context.Context, through int) error
 	// GetApplied reads what a gateway holds, or nil when nothing has been applied to it.
 	GetApplied(ctx context.Context, gatewayID string) (*AppliedVersion, error)
@@ -273,6 +282,8 @@ type versionStoreInterface interface {
 // mode is: a gateway declared in a file is held in memory, but what is applied to it is not.
 type versionStore struct {
 	dbProvider dbprovider.DBProviderInterface
+	// pruned spares Prune a read of the masters when nothing changed since it last kept every version.
+	pruned pruneMemo
 }
 
 func newVersionStore() versionStoreInterface {
@@ -446,16 +457,76 @@ func (s *versionStore) Find(ctx context.Context, prefix string) ([]int, error) {
 	return found, nil
 }
 
+// Prune removes the versions numbered up to through that no gateway holds or could be reverted to, and
+// that no kept master pins (see pinnedSources). The masters are read only while there is something to
+// decide: not when no version is listed, and not when the listed versions and the masters are as the
+// last call on this node left them, since it would keep the same versions again.
 func (s *versionStore) Prune(ctx context.Context, through int) error {
 	if through <= 0 {
 		return nil
 	}
-	if err := s.execute(ctx, queryPruneVersions,
-		through, deployment.Resolve(ctx), deployment.Resolve(ctx), deployment.Resolve(ctx),
-		deployment.Resolve(ctx)); err != nil {
-		return fmt.Errorf("failed to remove old versions: %w", err)
+	id := deployment.Resolve(ctx)
+	rows, err := s.query(ctx, queryPrunableVersions, through, id, id, id)
+	if err != nil {
+		return fmt.Errorf("failed to list old versions: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil
+	}
+	listed := make([]string, 0, len(rows))
+	for _, row := range rows {
+		listed = append(listed, asString(row["hash"]))
+	}
+	mark, err := s.mastersMark(ctx)
+	if err != nil {
+		return err
+	}
+	settled := strings.Join(listed, ",") + "|" + mark
+	if s.pruned.settledAs(id, settled) {
+		return nil
+	}
+	pinned, err := s.pinnedVersions(ctx)
+	if err != nil {
+		return err
+	}
+	kept := 0
+	for _, row := range rows {
+		hash := asString(row["hash"])
+		if _, pin := pinned[hash]; pin {
+			kept++
+			continue
+		}
+		if err := s.execute(ctx, queryPruneVersion, asInt(row["seq"]), hash, id, id, id); err != nil {
+			return fmt.Errorf("failed to remove an old version: %w", err)
+		}
+	}
+	// Only a pass that removed nothing leaves the listing as it was read, so only that one is remembered.
+	if kept == len(rows) {
+		s.pruned.settle(id, settled)
 	}
 	return nil
+}
+
+// pruneMemo remembers, per deployment, the listed versions and masters the last pruning kept whole. It
+// only spares a read: a node that remembers nothing, or something stale, reads the masters again.
+type pruneMemo struct {
+	mu      sync.Mutex
+	settled map[string]string
+}
+
+func (m *pruneMemo) settledAs(deploymentID, state string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.settled[deploymentID] == state
+}
+
+func (m *pruneMemo) settle(deploymentID, state string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.settled == nil {
+		m.settled = map[string]string{}
+	}
+	m.settled[deploymentID] = state
 }
 
 func (s *versionStore) GetApplied(ctx context.Context, gatewayID string) (*AppliedVersion, error) {
