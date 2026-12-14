@@ -997,6 +997,16 @@ type Config struct {
 	AccountAccess              AccountAccessConfig               `yaml:"account_access"        json:"account_access"`
 	IdentityGovernanceProvider IdentityGovernanceProviderConfig  `yaml:"identity_governance_provider" json:"identity_governance_provider"` //nolint:lll
 	Session                    SessionConfig                     `yaml:"session"               json:"session"`
+	Project                    ProjectConfig                     `yaml:"project"               json:"project"`
+}
+
+// ProjectConfig holds how the deployment uses projects. It is set when the deployment is set up and is not
+// meant to change after resources exist.
+type ProjectConfig struct {
+	// Required makes every project manage every resource type, and refuses to create a resource of a
+	// project-scoped type, such as an application or a flow, outside a project. Left false, resources live
+	// at the organization level and each project manages only the types it chooses.
+	Required bool `yaml:"required" json:"required"`
 }
 
 // SessionConfig holds the SSO session limits the operator sets. The session timeouts themselves are in

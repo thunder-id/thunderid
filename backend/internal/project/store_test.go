@@ -47,14 +47,15 @@ func (suite *ProjectStoreTestSuite) TearDownTest() {
 func (suite *ProjectStoreTestSuite) projectRow() map[string]interface{} {
 	return map[string]interface{}{
 		"id": testProjectID, "handle": []byte("shop"), "display_name": "Shop", "description": testDescription,
-		"created_at": "2026-10-23 10:15:00",
+		"managed_types": `["app","flow"]`, "created_at": "2026-10-23 10:15:00",
 	}
 }
 
 // expectedProject is the project projectRow describes.
 func (suite *ProjectStoreTestSuite) expectedProject() Project {
 	return Project{
-		ID: testProjectID, Handle: "shop", DisplayName: "Shop", Description: testDescription, CreatedAt: testCreatedAt,
+		ID: testProjectID, Handle: "shop", DisplayName: "Shop", Description: testDescription,
+		ManagedTypes: []string{"app", "flow"}, CreatedAt: testCreatedAt,
 	}
 }
 
@@ -65,7 +66,7 @@ func (suite *ProjectStoreTestSuite) withClient() {
 func (suite *ProjectStoreTestSuite) TestCreateProject() {
 	suite.withClient()
 	suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateProject, testProjectID, "shop", "Shop",
-		testDescription, testCreatedAt, testDeploymentID).Return(int64(1), nil)
+		testDescription, `["app","flow"]`, testCreatedAt, testDeploymentID).Return(int64(1), nil)
 
 	suite.NoError(suite.store.CreateProject(context.Background(), suite.expectedProject()))
 }
@@ -87,7 +88,7 @@ func (suite *ProjectStoreTestSuite) TestCreateProject_UniqueViolations() {
 			suite.SetupTest()
 			suite.withClient()
 			suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateProject, mock.Anything, mock.Anything,
-				mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(int64(0), tc.dbErr)
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(int64(0), tc.dbErr)
 
 			suite.ErrorIs(suite.store.CreateProject(context.Background(), suite.expectedProject()), tc.wantErr)
 		})
@@ -96,7 +97,8 @@ func (suite *ProjectStoreTestSuite) TestCreateProject_UniqueViolations() {
 		suite.SetupTest()
 		suite.withClient()
 		suite.mockDBClient.On("ExecuteContext", mock.Anything, queryCreateProject, mock.Anything, mock.Anything,
-			mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(int64(0), errors.New("db"))
+			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(int64(0), errors.New("db"))
 
 		err := suite.store.CreateProject(context.Background(), suite.expectedProject())
 
@@ -153,11 +155,11 @@ func (suite *ProjectStoreTestSuite) TestGetProjectByHandle() {
 }
 
 func (suite *ProjectStoreTestSuite) TestUpdateProject() {
-	suite.Run("updates the display name and description", func() {
+	suite.Run("updates the display name, description and managed types", func() {
 		suite.SetupTest()
 		suite.withClient()
 		suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateProject, testProjectID, "Shop",
-			testDescription, testDeploymentID).Return(int64(1), nil)
+			testDescription, `["app","flow"]`, testDeploymentID).Return(int64(1), nil)
 
 		suite.NoError(suite.store.UpdateProject(context.Background(), suite.expectedProject()))
 	})
@@ -165,7 +167,7 @@ func (suite *ProjectStoreTestSuite) TestUpdateProject() {
 		suite.SetupTest()
 		suite.withClient()
 		suite.mockDBClient.On("ExecuteContext", mock.Anything, queryUpdateProject, testProjectID, "Shop",
-			testDescription, testDeploymentID).Return(int64(0), errors.New("db"))
+			testDescription, `["app","flow"]`, testDeploymentID).Return(int64(0), errors.New("db"))
 
 		suite.Error(suite.store.UpdateProject(context.Background(), suite.expectedProject()))
 	})
@@ -263,4 +265,18 @@ func (suite *ProjectStoreTestSuite) TestDBClientUnavailable() {
 	_, err = suite.store.GetProjectListCount(ctx)
 	suite.Error(err)
 	suite.Error(suite.store.DeleteProject(ctx, testProjectID))
+}
+
+// The managed types are read from a JSON array, which a database returns as text or bytes, and an
+// unreadable list is an error.
+func (suite *ProjectStoreTestSuite) TestBuildProject_ManagedTypes() {
+	row := suite.projectRow()
+	row["managed_types"] = []byte(`["app"]`)
+	project, err := buildProject(row)
+	suite.Require().NoError(err)
+	suite.Equal([]string{"app"}, project.ManagedTypes)
+
+	row["managed_types"] = "not json"
+	_, err = buildProject(row)
+	suite.Error(err)
 }

@@ -279,6 +279,16 @@ paths:
                     description:
                       key: "error.roleservice.ou_not_in_project_description"
                       defaultValue: "A role in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage roles
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-permissions:
                   summary: Invalid permissions
                   value:
@@ -592,6 +602,16 @@ paths:
                     description:
                       key: "error.roleservice.ou_not_in_project_description"
                       defaultValue: "A role in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage roles
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-permissions:
                   summary: Invalid permissions
                   value:
@@ -2338,7 +2358,8 @@ components:
           type: string
           description: |
             ID of the project this role belongs to. A role in a project must be in the system
-            organization unit. Without `projectId`, the role belongs to no project.
+            organization unit. Without `projectId`, the role belongs to no project. On a Control Plane,
+            the project must manage roles (`PRJ-1017`).
         permissions:
           type: array
           items:
@@ -2368,7 +2389,8 @@ components:
           type: string
           description: |
             ID of the project this role belongs to. Leaving it out keeps the role in its current
-            project, and a different project moves it, unless the role is shared.
+            project, and a different project moves it, unless the role is shared. On a Control Plane,
+            the project must manage roles (`PRJ-1017`).
         permissions:
           type: array
           items:

@@ -44,8 +44,8 @@ func (h *definitionHandler) HandleCreate(w http.ResponseWriter, r *http.Request)
 	sysutils.WriteSuccessResponse(r.Context(), w, http.StatusCreated, toResponse(*created))
 }
 
-// HandleList returns a minimal summary of all presentation definitions, or of a project's when the projectId
-// query parameter names one.
+// HandleList returns a minimal summary of the presentation definitions for the organization view, or of a
+// project's when the projectId query parameter names one.
 func (h *definitionHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 	var summaries []PresentationDefinitionList
 	var svcErr *tidcommon.ServiceError
@@ -53,7 +53,12 @@ func (h *definitionHandler) HandleList(w http.ResponseWriter, r *http.Request) {
 		summaries, svcErr = h.service.ListPresentationDefinitionSummariesByProject(r.Context(),
 			sysutils.SanitizeString(query.Get(projectIDQueryParam)))
 	} else {
-		summaries, svcErr = h.service.ListPresentationDefinitionSummaries(r.Context())
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			writeDefinitionError(r.Context(), w, &ErrorInvalidIncludeAll)
+			return
+		}
+		summaries, svcErr = h.service.ListOrganizationPresentationDefinitionSummaries(r.Context(), includeAll)
 	}
 	if svcErr != nil {
 		writeDefinitionError(r.Context(), w, svcErr)

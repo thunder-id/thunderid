@@ -103,6 +103,52 @@ func (s *HandlerTestSuite) TestList_ByProject() {
 	}
 }
 
+// The includeAll query parameter reaches the service, and the paging links keep it when set.
+func (s *HandlerTestSuite) TestList_IncludeAll() {
+	cases := []struct {
+		query      string
+		includeAll bool
+	}{
+		{"limit=1&includeAll=true", true},
+		{"limit=1&includeAll=false", false},
+		{"limit=1&includeAll=TRUE", true},
+		{"limit=1&includeAll=1", true},
+		{"limit=1", false},
+	}
+	for _, tc := range cases {
+		s.SetupTest()
+		s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, 1, 0, tc.includeAll).
+			Return(&AuthorizationDetailTypePage{TotalResults: 2,
+				Types: []providers.AuthorizationDetailType{flightType()}}, nil).
+			Once()
+		w := httptest.NewRecorder()
+		req := request(http.MethodGet, "", "")
+		req.URL.RawQuery = tc.query
+		s.handler.HandleTypeListRequest(w, req)
+		s.Equal(http.StatusOK, w.Code, tc.query)
+
+		var resp AuthorizationDetailTypeListResponse
+		s.Require().NoError(json.Unmarshal(w.Body.Bytes(), &resp))
+		s.Require().NotEmpty(resp.Links)
+		for _, link := range resp.Links {
+			if tc.includeAll {
+				s.Contains(link.Href, "&includeAll=true", tc.query)
+			} else {
+				s.NotContains(link.Href, "includeAll", tc.query)
+			}
+		}
+	}
+}
+
+func (s *HandlerTestSuite) TestList_InvalidIncludeAll() {
+	w := httptest.NewRecorder()
+	req := request(http.MethodGet, "", "")
+	req.URL.RawQuery = "includeAll=yes"
+	s.handler.HandleTypeListRequest(w, req)
+	s.Equal(http.StatusBadRequest, w.Code)
+	s.Contains(w.Body.String(), ErrorInvalidIncludeAll.Code)
+}
+
 func (s *HandlerTestSuite) TestPost_InvalidBody() {
 	w := httptest.NewRecorder()
 	s.handler.HandleTypePostRequest(w, request(http.MethodPost, `{`, ""))
@@ -116,7 +162,7 @@ func (s *HandlerTestSuite) TestTypeFromRequest_ReuseDefaultsToFalse() {
 }
 
 func (s *HandlerTestSuite) TestList() {
-	s.service.EXPECT().ListAuthorizationDetailTypes(mock.Anything, 1, 1).
+	s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, 1, 1, false).
 		Return(&AuthorizationDetailTypePage{TotalResults: 3, Types: []providers.AuthorizationDetailType{flightType()}},
 			nil).
 		Once()
@@ -206,7 +252,7 @@ func (s *HandlerTestSuite) TestErrorStatusMapping() {
 		s.Equal(status, w.Code, svcErr.Code)
 	}
 
-	s.service.EXPECT().ListAuthorizationDetailTypes(mock.Anything, 30, 0).
+	s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, 30, 0, false).
 		Return(nil, &tidcommon.InternalServerError).Once()
 	w := httptest.NewRecorder()
 	s.handler.HandleTypeListRequest(w, request(http.MethodGet, "", ""))

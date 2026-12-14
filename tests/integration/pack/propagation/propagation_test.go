@@ -110,12 +110,11 @@ func (ts *PropagationTestSuite) TestRecoveryOnTheDataPlaneRefusesAUserTheControl
 		ID string `json:"id"`
 	}
 	status, raw := ts.Call(ts.CP, http.MethodPost, "/flows", map[string]any{
-		"name":      clientID,
-		"handle":    clientID,
-		"flowType":  "RECOVERY",
-		"ouId":      packtest.DefaultOUID,
-		"projectId": packtest.DefaultProjectID,
-		"nodes":     recoveryFlowNodes(),
+		"name":     clientID,
+		"handle":   clientID,
+		"flowType": "RECOVERY",
+		"ouId":     packtest.DefaultOUID,
+		"nodes":    recoveryFlowNodes(),
 	}, &flow)
 	ts.Require().Equal(http.StatusCreated, status, string(raw))
 	ts.RemoveOnCleanup("/flows/" + flow.ID)
@@ -123,7 +122,6 @@ func (ts *PropagationTestSuite) TestRecoveryOnTheDataPlaneRefusesAUserTheControl
 	// The default login flow names the default recovery flow, so the application signs in with its own.
 	authFlow := testutils.IsolatedAuthFlow(clientID + "-auth")
 	authFlow.OUID = packtest.DefaultOUID
-	authFlow.ProjectID = packtest.DefaultProjectID
 	var createdAuthFlow struct {
 		ID string `json:"id"`
 	}
@@ -138,7 +136,6 @@ func (ts *PropagationTestSuite) TestRecoveryOnTheDataPlaneRefusesAUserTheControl
 		"name":                      clientID,
 		"type":                      "browser",
 		"ouId":                      packtest.DefaultOUID,
-		"projectId":                 packtest.DefaultProjectID,
 		"authFlowId":                createdAuthFlow.ID,
 		"isRegistrationFlowEnabled": false,
 		"isRecoveryFlowEnabled":     true,

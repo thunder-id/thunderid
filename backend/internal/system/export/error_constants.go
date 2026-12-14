@@ -57,4 +57,48 @@ var (
 			DefaultValue: "Two resources derive the same template variable, so both would import one value",
 		},
 	}
+
+	// ErrorProjectsNotServed is the error returned when an export is limited to a project on a deployment
+	// that serves no projects.
+	ErrorProjectsNotServed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1004",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.projects_not_served",
+			DefaultValue: "Projects are not served",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.projects_not_served_description",
+			DefaultValue: "Only a control plane can limit an export to a project",
+		},
+	}
+
+	// ErrorProjectNotFound is the error returned when an export is limited to a project that does not exist.
+	ErrorProjectNotFound = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1005",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.project_not_found",
+			DefaultValue: "Project not found",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.project_not_found_description",
+			DefaultValue: "No project exists with the ID the export is limited to",
+		},
+	}
+
+	// ErrorResourceNotInProject is the error returned when an export limited to a project names a resource
+	// the project does not hold.
+	ErrorResourceNotInProject = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "EXP-1006",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.exportservice.resource_not_in_project",
+			DefaultValue: "Resource not in the project",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.exportservice.resource_not_in_project_description",
+			DefaultValue: "The {{param(type)}} {{param(id)}} does not belong to the project the export is limited to",
+		},
+	}
 )

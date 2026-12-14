@@ -132,6 +132,44 @@ func (s *AgentExporterTestSuite) TestGetAllResourceIDs_EmptyList() {
 	assert.Len(s.T(), ids, 0)
 }
 
+func (s *AgentExporterTestSuite) TestGetProjectResourceIDs_SkipsDeclarative() {
+	s.mockService.EXPECT().GetAgentListByProject(mock.Anything, "project-1", mock.Anything, 0, mock.Anything, false).
+		Return(&model.AgentListResponse{
+			Agents: []model.BasicAgentResponse{
+				{ID: "agent-db", IsReadOnly: false},
+				{ID: "agent-decl", IsReadOnly: true},
+			},
+		}, nil).Once()
+	s.mockService.EXPECT().GetAgentListByProject(mock.Anything, "project-1", mock.Anything, 2, mock.Anything, false).
+		Return(&model.AgentListResponse{Agents: []model.BasicAgentResponse{}}, nil).Once()
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"agent-db"}, ids)
+}
+
+func (s *AgentExporterTestSuite) TestGetProjectResourceIDs_Error() {
+	svcErr := &tidcommon.ServiceError{Code: "ERR_CODE"}
+	s.mockService.EXPECT().GetAgentListByProject(mock.Anything, "project-1", mock.Anything, 0, mock.Anything, false).
+		Return(nil, svcErr)
+
+	ids, err := s.exporter.(declarativeresource.ProjectScopedExporter).
+		GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), svcErr, err)
+}
+
+func (s *AgentExporterTestSuite) TestGetResourceProjectID() {
+	exporter := s.exporter.(declarativeresource.ProjectScopedExporter)
+
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&model.AgentGetResponse{ProjectID: "project-1"}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&model.AgentGetResponse{}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID("not an agent"))
+}
+
 func (s *AgentExporterTestSuite) TestGetResourceByID_Success() {
 	expected := &model.AgentGetResponse{ID: "agent1", Display: "My Agent"}
 	s.mockService.EXPECT().GetAgent(mock.Anything, "agent1", true).Return(expected, nil)

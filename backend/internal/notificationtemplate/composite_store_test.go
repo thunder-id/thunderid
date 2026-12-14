@@ -368,3 +368,52 @@ func (s *CompositeStoreTestSuite) TestListTemplatesByProject_DBError() {
 	_, err = composite.CountTemplatesByProject(s.ctx, ChannelTypeEmail, "proj-1")
 	s.Require().ErrorIs(err, storeErr)
 }
+
+func (s *CompositeStoreTestSuite) TestListTemplatesOutsideProjects_MergesDeclaredThenDB() {
+	fileStore := newTestFileStore()
+	loadDeclared(s.T(), fileStore, declaredInProjectYAML)
+	loadDeclared(s.T(), fileStore, declaredAlphaYAML)
+
+	dbItems := []templateDAO{emailDAO("mango", "mango"), emailDAO("alpha", "alpha")}
+	db := newNotificationTemplateStoreInterfaceMock(s.T())
+	db.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(len(dbItems), nil)
+	db.On("ListTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail, mock.Anything, 0).Return(
+		func(_ context.Context, _ ChannelType, limit, _ int) []templateDAO {
+			return dbItems[:min(limit, len(dbItems))]
+		}, nil)
+	composite := newCompositeStore(fileStore, db)
+
+	list, err := composite.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 100, 0)
+	s.Require().NoError(err)
+	s.Require().Equal([]string{"alpha", "mango"}, handlesOf(list))
+
+	count, err := composite.CountTemplatesOutsideProjects(s.ctx, ChannelTypeEmail)
+	s.Require().NoError(err)
+	s.Require().Equal(2, count)
+}
+
+func (s *CompositeStoreTestSuite) TestListTemplatesOutsideProjects_LimitExceeded() {
+	db := newNotificationTemplateStoreInterfaceMock(s.T())
+	db.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).
+		Return(serverconst.MaxCompositeStoreRecords+1, nil)
+	composite := newCompositeStore(newTestFileStore(), db)
+
+	_, err := composite.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 10, 0)
+	s.Require().ErrorIs(err, errResultLimitExceededInCompositeMode)
+
+	_, err = composite.CountTemplatesOutsideProjects(s.ctx, ChannelTypeEmail)
+	s.Require().ErrorIs(err, errResultLimitExceededInCompositeMode)
+}
+
+func (s *CompositeStoreTestSuite) TestListTemplatesOutsideProjects_DBError() {
+	storeErr := errors.New("db down")
+	db := newNotificationTemplateStoreInterfaceMock(s.T())
+	db.On("CountTemplatesOutsideProjects", mock.Anything, ChannelTypeEmail).Return(0, storeErr)
+	composite := newCompositeStore(newTestFileStore(), db)
+
+	_, err := composite.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 10, 0)
+	s.Require().ErrorIs(err, storeErr)
+
+	_, err = composite.CountTemplatesOutsideProjects(s.ctx, ChannelTypeEmail)
+	s.Require().ErrorIs(err, storeErr)
+}

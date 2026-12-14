@@ -293,6 +293,91 @@ func (s *FlowMgtServiceTestSuite) TestListFlows_PaginationLinksLastPage() {
 	s.Len(result.Links, 2)
 }
 
+// ListOrganizationFlows tests
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ExcludesProjectFlowsByDefault() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10, 0, string(providers.FlowTypeAuthentication)).
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 20, nil)
+
+	result, err := s.service.ListOrganizationFlows(
+		context.Background(), 10, 0, providers.FlowTypeAuthentication, false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Equal(20, result.TotalResults)
+	s.Len(result.Flows, 1)
+	for _, link := range result.Links {
+		s.Contains(link.Href, "flowType=AUTHENTICATION")
+		s.NotContains(link.Href, "includeAll")
+	}
+	s.mockStore.AssertNotCalled(s.T(), "ListFlows", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_IncludeAllListsEveryFlow() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}, {ID: "flow2", ProjectID: "project-1"}}, 20, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", true)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 2)
+	s.Require().NotEmpty(result.Links)
+	for _, link := range result.Links {
+		s.Contains(link.Href, "includeAll=true")
+	}
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+// Where projects are required, every flow is in one, so the organization list holds them all.
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ProjectsRequiredListsEveryFlow() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.service.(*flowMgtService).projectRequired = true
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1", ProjectID: "project-1"}}, 1, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 1)
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsListsEveryFlow() {
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 1)
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_StoreError() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 30, 0, "").Return(nil, 0, errors.New("db error"))
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 30, 0, "", false)
+
+	s.Nil(result)
+	s.Equal(&tidcommon.InternalServerError, err)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_InvalidFlowType() {
+	result, err := s.service.ListOrganizationFlows(context.Background(), 30, 0, "invalid", false)
+
+	s.Nil(result)
+	s.Equal(&ErrorInvalidFlowType, err)
+}
+
 // CreateFlow tests
 
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_Success() {
@@ -5119,7 +5204,8 @@ func (s *FlowMgtServiceTestSuite) serviceWithProjects(validator projectOUValidat
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectWithoutOU_PlacesInSystemOU() {
 	s.mockOU.EXPECT().GetSystemOUID(mock.Anything).Return(testSystemOUID, nil)
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testSystemOUID).Return(nil)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testSystemOUID,
+		security.ResourceTypeFlow).Return(nil)
 	svc := s.serviceWithProjects(projects)
 	flowDef := &FlowDefinition{
 		ProjectID: testProjectID,
@@ -5162,7 +5248,7 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectSystemOUFailure() {
 
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_RefusedWhenRequired() {
 	svc := s.serviceWithProjects(newProjectOUValidatorMock(s.T()))
-	s.True(svc.projectRequired)
+	svc.projectRequired = true
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 
 	result, err := svc.CreateFlow(context.Background(), &FlowDefinition{
@@ -5178,9 +5264,32 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_RefusedWhenRequi
 	s.Equal(ErrorProjectRequired.Code, err.Code)
 }
 
+// Where projects are optional, a flow can still be created at the organization level, in no project.
+func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_AllowedWhereProjectsAreOptional() {
+	svc := s.serviceWithProjects(newProjectOUValidatorMock(s.T()))
+	flowDef := &FlowDefinition{
+		OUID:     "ou-1",
+		Handle:   "test-handle",
+		Name:     "Test Flow",
+		FlowType: providers.FlowTypeAuthentication,
+		Nodes:    validFlowNodes(),
+	}
+	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
+	s.mockStore.EXPECT().IsFlowExistsByHandle(mock.Anything, "test-handle",
+		providers.FlowTypeAuthentication).Return(false, nil)
+	s.mockStore.EXPECT().CreateFlow(mock.Anything, mock.Anything, flowDef).
+		Return(&providers.CompleteFlowDefinition{OUID: "ou-1"}, nil)
+
+	result, err := svc.CreateFlow(context.Background(), flowDef)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Empty(result.ProjectID)
+}
+
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectWithOU_ChecksOUInProject() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(nil)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1", security.ResourceTypeFlow).Return(nil)
 	svc := s.serviceWithProjects(projects)
 	flowDef := &FlowDefinition{
 		OUID:      "ou-1",
@@ -5214,6 +5323,9 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectResolutionErrors() {
 		{"ou not in project",
 			&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode},
 			ErrorOUNotInProject.Code},
+		{"flows not managed",
+			&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode},
+			projectscope.TypeNotManagedErrorCode},
 		{"server error", &tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
 	}
 	for _, tc := range cases {
@@ -5221,7 +5333,8 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectResolutionErrors() {
 			validator := NewFlowValidatorInterfaceMock(s.T())
 			validator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 			projects := newProjectOUValidatorMock(s.T())
-			projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(tc.resolved)
+			projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+				security.ResourceTypeFlow).Return(tc.resolved)
 			svc := s.serviceWithProjects(projects)
 			svc.flowValidator = validator
 
@@ -5292,7 +5405,7 @@ func (s *FlowMgtServiceTestSuite) TestUpdateFlow_KeepsExistingProject() {
 
 func (s *FlowMgtServiceTestSuite) TestUpdateFlow_OUNotInProject() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "ou-1").
+	projects.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "ou-1", security.ResourceTypeFlow).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode})
 	svc := s.serviceWithProjects(projects)
 	existingFlow := &providers.CompleteFlowDefinition{
@@ -5321,7 +5434,8 @@ func (s *FlowMgtServiceTestSuite) TestUpdateFlow_OUNotInProject() {
 
 func (s *FlowMgtServiceTestSuite) TestUpdateFlow_ProjectResolverServerError() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(&tidcommon.InternalServerError)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+		security.ResourceTypeFlow).Return(&tidcommon.InternalServerError)
 	svc := s.serviceWithProjects(projects)
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).Return(&providers.CompleteFlowDefinition{

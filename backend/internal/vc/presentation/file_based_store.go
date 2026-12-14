@@ -98,6 +98,14 @@ func (f *definitionFileBasedStore) ListPresentationDefinitionSummaries(
 	return summaries, nil
 }
 
+// ListPresentationDefinitionSummariesOutsideProjects retrieves minimal listing data for the presentation
+// definitions that belong to no project from the file-based store.
+func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesOutsideProjects(
+	ctx context.Context,
+) ([]PresentationDefinitionList, error) {
+	return f.ListPresentationDefinitionSummariesByProject(ctx, "")
+}
+
 // ListPresentationDefinitionSummariesByOUID retrieves minimal listing data for the presentation definitions an
 // organization unit owns from the file-based store.
 func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesByOUID(

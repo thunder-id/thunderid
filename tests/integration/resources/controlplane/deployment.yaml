@@ -1,8 +1,10 @@
 # Control Plane configuration for the tests in tests/integration/controlplane.
 #
 # It starts from backend/cmd/cpserver/deployment.yaml. The differences are what the suite needs:
-# management tokens come from the suite's own trusted issuer, since a Control Plane issues none, and
-# the management API key is the one tests/integration/resources/deployment.yaml configures.
+# management tokens come from the suite's own trusted issuer, since a Control Plane issues none, the
+# management API key is the one tests/integration/resources/deployment.yaml configures, and projects are
+# required, so the bootstrap adds the default project. A suite that tests optional projects turns
+# project.required off for itself.
 server:
   # The suite's mock identity providers, SMS and SMTP servers, HTTP request step targets, back-channel
   # logout receivers and other admin-configured endpoints listen on localhost.
@@ -75,3 +77,6 @@ crypto:
 
 jwt:
   preferred_key_id: "default-key"
+
+project:
+  required: true

@@ -231,6 +231,9 @@
   "direct_api": {
     "enabled": true
   },
+  "project": {
+    "required": false
+  },
   "notification": {
     "otp": {
       "length": 6,

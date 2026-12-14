@@ -17,6 +17,7 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
@@ -83,6 +84,16 @@ func newStatefulCredentialStore(t *testing.T) *credentialStoreInterfaceMock {
 			out := make([]CredentialConfigurationList, 0, len(byID))
 			for _, dto := range byID {
 				out = append(out, toConfigSummary(dto))
+			}
+			return out, nil
+		}).Maybe()
+	m.EXPECT().ListCredentialConfigurationSummariesOutsideProjects(mock.Anything).RunAndReturn(
+		func(_ context.Context) ([]CredentialConfigurationList, error) {
+			out := make([]CredentialConfigurationList, 0, len(byID))
+			for _, dto := range byID {
+				if dto.ProjectID == "" {
+					out = append(out, toConfigSummary(dto))
+				}
 			}
 			return out, nil
 		}).Maybe()
@@ -282,7 +293,7 @@ func (s *ConfigurationServiceTestSuite) TestListAndListSummaries() {
 	s.Require().Len(configs, 1)
 	s.Equal("default", configs[0].OUHandle)
 
-	summaries, err := svc.ListCredentialConfigurationSummaries(context.Background())
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().Nil(err)
 	s.Require().Len(summaries, 1)
 	s.Equal("default", summaries[0].OUHandle)
@@ -394,6 +405,7 @@ func (s *ConfigurationServiceTestSuite) newErrorStore(err error) *credentialStor
 	m.EXPECT().GetCredentialConfigurationByHandle(mock.Anything, mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().ListCredentialConfigurations(mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().ListCredentialConfigurationSummaries(mock.Anything).Return(nil, err).Maybe()
+	m.EXPECT().ListCredentialConfigurationSummariesOutsideProjects(mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().ListCredentialConfigurationSummariesByOUID(mock.Anything, mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().ListCredentialConfigurationSummariesByProject(mock.Anything, mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().CountCredentialConfigurationsByProject(mock.Anything, mock.Anything).Return(0, err).Maybe()
@@ -493,7 +505,7 @@ func (s *ConfigurationServiceTestSuite) TestListResultLimitExceeded() {
 
 func (s *ConfigurationServiceTestSuite) TestListSummariesStoreError() {
 	svc := newCredentialConfigurationService(s.newErrorStore(errors.New("boom")), nil, allowAllAuthz(s.T()), nil, false)
-	_, err := svc.ListCredentialConfigurationSummaries(context.Background())
+	_, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().NotNil(err)
 	s.Equal(tidcommon.InternalServerError.Code, err.Code)
 }
@@ -501,7 +513,7 @@ func (s *ConfigurationServiceTestSuite) TestListSummariesStoreError() {
 func (s *ConfigurationServiceTestSuite) TestListSummariesResultLimitExceeded() {
 	svc := newCredentialConfigurationService(
 		s.newErrorStore(ErrResultLimitExceededInCompositeMode), nil, allowAllAuthz(s.T()), nil, false)
-	_, err := svc.ListCredentialConfigurationSummaries(context.Background())
+	_, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().NotNil(err)
 	s.Equal(ErrorConfigurationResultLimitExceeded.Code, err.Code)
 }
@@ -622,7 +634,7 @@ func (s *ConfigurationServiceTestSuite) TestPopulateOUHandleResolveError() {
 	s.Require().Nil(err)
 	s.Equal(testOUID, got.OUID)
 
-	summaries, err := svc.ListCredentialConfigurationSummaries(context.Background())
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
 	s.Require().Nil(err)
 	s.Require().Len(summaries, 1)
 }
@@ -840,6 +852,77 @@ func (s *ConfigurationServiceTestSuite) newProjectService(validator *projectOUVa
 		newStatefulCredentialStore(s.T()), ouMock, allowAllAuthz(s.T()), validator, true)
 }
 
+// newSeededOrganizationListService returns a service over a store holding one configuration outside projects
+// and one in a project. The validator is set when the deployment serves projects.
+func (s *ConfigurationServiceTestSuite) newSeededOrganizationListService(
+	validator projectOUValidator,
+) *configurationService {
+	store := newStatefulCredentialStore(s.T())
+	s.Require().NoError(store.CreateCredentialConfiguration(context.Background(), CredentialConfigurationDTO{
+		ID: "org-cfg", Handle: "org", VCT: "v", OUID: testOUID, Format: DefaultCredentialFormat,
+	}))
+	s.Require().NoError(store.CreateCredentialConfiguration(context.Background(), CredentialConfigurationDTO{
+		ID: "proj-cfg", Handle: "proj", VCT: "v", OUID: testOUID, ProjectID: testProjectID,
+		Format: DefaultCredentialFormat,
+	}))
+	return newCredentialConfigurationService(store, nil, allowAllAuthz(s.T()), validator, false)
+}
+
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesExcludesProjectConfigurations() {
+	svc := s.newSeededOrganizationListService(newProjectOUValidatorMock(s.T()))
+
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+
+	s.Require().Nil(err)
+	s.Require().Len(summaries, 1)
+	s.Equal("org-cfg", summaries[0].ID)
+}
+
+// Where projects are required, every configuration is in one, so the organization list holds them all.
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesProjectsRequiredListsEveryConfiguration() {
+	svc := s.newSeededOrganizationListService(newProjectOUValidatorMock(s.T()))
+	svc.projectRequired = true
+
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+
+	s.Require().Nil(err)
+	s.Len(summaries, 2)
+}
+
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesIncludeAllListsEveryConfiguration() {
+	svc := s.newSeededOrganizationListService(newProjectOUValidatorMock(s.T()))
+
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), true)
+
+	s.Require().Nil(err)
+	s.Len(summaries, 2)
+}
+
+// A deployment that serves no projects lists every configuration.
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesWithoutProjectsListsEveryConfiguration() {
+	svc := s.newSeededOrganizationListService(nil)
+
+	summaries, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+
+	s.Require().Nil(err)
+	s.Len(summaries, 2)
+}
+
+func (s *ConfigurationServiceTestSuite) TestListOrganizationSummariesStoreErrors() {
+	for storeErr, expected := range map[error]string{
+		errors.New("boom"):                    tidcommon.InternalServerError.Code,
+		ErrResultLimitExceededInCompositeMode: ErrorConfigurationResultLimitExceeded.Code,
+	} {
+		svc := newCredentialConfigurationService(s.newErrorStore(storeErr), nil, allowAllAuthz(s.T()),
+			newProjectOUValidatorMock(s.T()), true)
+
+		_, err := svc.ListOrganizationCredentialConfigurationSummaries(context.Background(), false)
+
+		s.Require().NotNil(err)
+		s.Equal(expected, err.Code)
+	}
+}
+
 // inProject returns a valid configuration in the test project.
 func (s *ConfigurationServiceTestSuite) inProject(projectID string) *CredentialConfigurationDTO {
 	dto := s.validDTO()
@@ -849,7 +932,8 @@ func (s *ConfigurationServiceTestSuite) inProject(projectID string) *CredentialC
 
 func (s *ConfigurationServiceTestSuite) TestCreateInProjectPlacesTheConfigurationInTheSystemOU() {
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil)
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil)
 	svc := s.newProjectService(validator)
 
 	created, err := svc.CreateCredentialConfiguration(context.Background(), s.inProject(testProjectID))
@@ -877,7 +961,8 @@ func (s *ConfigurationServiceTestSuite) TestCreateRefusesTheProjectsTheValidator
 		"PRJ-9999": tidcommon.InternalServerError.Code,
 	} {
 		validator := newProjectOUValidatorMock(s.T())
-		validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID).
+		validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID,
+			security.ResourceTypeVerifiableCredential).
 			Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: code})
 		svc := s.newProjectService(validator)
 
@@ -928,11 +1013,26 @@ func (s *ConfigurationServiceTestSuite) TestCreateWithoutProjectsKeepsTheProject
 	s.Equal(ErrorConfigurationInvalidProject.Code, err.Code)
 }
 
+// A project that does not manage verifiable credentials refuses a configuration.
+func (s *ConfigurationServiceTestSuite) TestCreateInAProjectThatDoesNotManageCredentials() {
+	validator := newProjectOUValidatorMock(s.T())
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).
+		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode})
+
+	_, err := s.newProjectService(validator).CreateCredentialConfiguration(context.Background(),
+		s.inProject(testProjectID))
+	s.Require().NotNil(err)
+	s.Equal(projectscope.TypeNotManagedErrorCode, err.Code)
+}
+
 // An update that moves a configuration to another organization unit of the same project checks the project again.
 func (s *ConfigurationServiceTestSuite) TestUpdateToAnotherOUInTheProjectIsChecked() {
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID,
+		security.ResourceTypeVerifiableCredential).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode}).
 		Once()
 	svc := s.newProjectService(validator)
@@ -953,9 +1053,12 @@ func (s *ConfigurationServiceTestSuite) TestUpdateToAnotherOUInTheProjectIsCheck
 
 func (s *ConfigurationServiceTestSuite) TestUpdateKeepsOrMovesTheProject() {
 	validator := newProjectOUValidatorMock(s.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-gone", "sys-ou").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-gone", "sys-ou",
+		security.ResourceTypeVerifiableCredential).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "PRJ-1002"}).Once()
 	svc := s.newProjectService(validator)
 	ctx := context.Background()

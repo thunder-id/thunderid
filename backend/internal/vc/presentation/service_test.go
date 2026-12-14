@@ -18,6 +18,7 @@ import (
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
 	"github.com/thunder-id/thunderid/tests/mocks/oumock"
@@ -82,6 +83,16 @@ func newStatefulDefinitionStore(t *testing.T) *definitionStoreInterfaceMock {
 			out := make([]PresentationDefinitionList, 0, len(byID))
 			for _, dto := range byID {
 				out = append(out, toSummary(dto))
+			}
+			return out, nil
+		}).Maybe()
+	m.EXPECT().ListPresentationDefinitionSummariesOutsideProjects(mock.Anything).RunAndReturn(
+		func(_ context.Context) ([]PresentationDefinitionList, error) {
+			out := make([]PresentationDefinitionList, 0, len(byID))
+			for _, dto := range byID {
+				if dto.ProjectID == "" {
+					out = append(out, toSummary(dto))
+				}
 			}
 			return out, nil
 		}).Maybe()
@@ -182,6 +193,7 @@ func newErroringDefinitionStore(t *testing.T, err error) *definitionStoreInterfa
 	m.EXPECT().ListPresentationDefinitionSummariesByProject(mock.Anything, mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().CountPresentationDefinitionsByProject(mock.Anything, mock.Anything).Return(0, err).Maybe()
 	m.EXPECT().ListPresentationDefinitionSummaries(mock.Anything).Return(nil, err).Maybe()
+	m.EXPECT().ListPresentationDefinitionSummariesOutsideProjects(mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().ListPresentationDefinitionSummariesByOUID(mock.Anything, mock.Anything).Return(nil, err).Maybe()
 	m.EXPECT().UpdatePresentationDefinition(mock.Anything, mock.Anything).Return(err).Maybe()
 	m.EXPECT().DeletePresentationDefinition(mock.Anything, mock.Anything).Return(err).Maybe()
@@ -424,7 +436,7 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummaries() {
 	})
 	suite.Require().Nil(svcErr)
 
-	summaries, svcErr := svc.ListPresentationDefinitionSummaries(ctx)
+	summaries, svcErr := svc.ListOrganizationPresentationDefinitionSummaries(ctx, true)
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(summaries, 1)
 	suite.Equal("eudi-pid", summaries[0].Handle)
@@ -441,7 +453,7 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesNoOUS
 	})
 	suite.Require().Nil(svcErr)
 
-	summaries, svcErr := svc.ListPresentationDefinitionSummaries(ctx)
+	summaries, svcErr := svc.ListOrganizationPresentationDefinitionSummaries(ctx, true)
 	suite.Require().Nil(svcErr)
 	suite.Len(summaries, 1)
 	suite.Empty(summaries[0].OUHandle)
@@ -631,7 +643,7 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListResultLimitExc
 func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesStoreError() {
 	svc := newPresentationDefinitionService(
 		newErroringDefinitionStore(suite.T(), errors.New("db boom")), nil, allowAllAuthz(suite.T()), nil, false)
-	_, svcErr := svc.ListPresentationDefinitionSummaries(context.Background())
+	_, svcErr := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }
@@ -640,7 +652,7 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesResul
 	svc := newPresentationDefinitionService(
 		newErroringDefinitionStore(suite.T(), ErrResultLimitExceededInCompositeMode), nil,
 		allowAllAuthz(suite.T()), nil, false)
-	_, svcErr := svc.ListPresentationDefinitionSummaries(context.Background())
+	_, svcErr := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
 	suite.Require().NotNil(svcErr)
 	suite.Equal(ErrorDefinitionResultLimitExceeded.Code, svcErr.Code)
 }
@@ -676,7 +688,7 @@ func (suite *DefinitionServiceTestSuite) TestDefinitionServiceListSummariesPopul
 	ctx := context.Background()
 
 	// Handle resolution fails, but the summaries still return with unresolved handles.
-	summaries, svcErr := svc.ListPresentationDefinitionSummaries(ctx)
+	summaries, svcErr := svc.ListOrganizationPresentationDefinitionSummaries(ctx, true)
 	suite.Require().Nil(svcErr)
 	suite.Require().Len(summaries, 1)
 	suite.Empty(summaries[0].OUHandle)
@@ -1194,7 +1206,8 @@ func (suite *DefinitionServiceTestSuite) newProjectDefinitionService(
 
 func (suite *DefinitionServiceTestSuite) TestCreateInProjectPlacesTheDefinitionInTheSystemOU() {
 	validator := newProjectOUValidatorMock(suite.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil)
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil)
 	svc := suite.newProjectDefinitionService(validator)
 
 	created, err := svc.CreatePresentationDefinition(context.Background(), &PresentationDefinitionDTO{
@@ -1218,6 +1231,77 @@ func (suite *DefinitionServiceTestSuite) TestCreateInProjectPlacesTheDefinitionI
 	suite.False(has)
 }
 
+// newSeededOrganizationListService returns a service over a store holding one definition outside projects and
+// one in a project. The validator is set when the deployment serves projects.
+func (suite *DefinitionServiceTestSuite) newSeededOrganizationListService(
+	validator projectOUValidator,
+) *definitionService {
+	store := newStatefulDefinitionStore(suite.T())
+	suite.Require().NoError(store.CreatePresentationDefinition(context.Background(), PresentationDefinitionDTO{
+		ID: "org-def", Handle: "org", VCT: "v", OUID: "ou-1", Format: DefaultCredentialFormat,
+	}))
+	suite.Require().NoError(store.CreatePresentationDefinition(context.Background(), PresentationDefinitionDTO{
+		ID: "proj-def", Handle: "proj", VCT: "v", OUID: "ou-1", ProjectID: testProjectID,
+		Format: DefaultCredentialFormat,
+	}))
+	return newPresentationDefinitionService(store, nil, allowAllAuthz(suite.T()), validator, false)
+}
+
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesExcludesProjectDefinitions() {
+	svc := suite.newSeededOrganizationListService(newProjectOUValidatorMock(suite.T()))
+
+	summaries, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+
+	suite.Require().Nil(err)
+	suite.Require().Len(summaries, 1)
+	suite.Equal("org-def", summaries[0].ID)
+}
+
+// Where projects are required, every definition is in one, so the organization list holds them all.
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesProjectsRequiredListsEveryDefinition() {
+	svc := suite.newSeededOrganizationListService(newProjectOUValidatorMock(suite.T()))
+	svc.projectRequired = true
+
+	summaries, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+
+	suite.Require().Nil(err)
+	suite.Len(summaries, 2)
+}
+
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesIncludeAllListsEveryDefinition() {
+	svc := suite.newSeededOrganizationListService(newProjectOUValidatorMock(suite.T()))
+
+	summaries, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), true)
+
+	suite.Require().Nil(err)
+	suite.Len(summaries, 2)
+}
+
+// A deployment that serves no projects lists every definition.
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesWithoutProjectsListsEveryDefinition() {
+	svc := suite.newSeededOrganizationListService(nil)
+
+	summaries, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+
+	suite.Require().Nil(err)
+	suite.Len(summaries, 2)
+}
+
+func (suite *DefinitionServiceTestSuite) TestListOrganizationSummariesStoreErrors() {
+	for storeErr, expected := range map[error]string{
+		errors.New("db boom"):                 tidcommon.InternalServerError.Code,
+		ErrResultLimitExceededInCompositeMode: ErrorDefinitionResultLimitExceeded.Code,
+	} {
+		svc := newPresentationDefinitionService(newErroringDefinitionStore(suite.T(), storeErr), nil,
+			allowAllAuthz(suite.T()), newProjectOUValidatorMock(suite.T()), true)
+
+		_, err := svc.ListOrganizationPresentationDefinitionSummaries(context.Background(), false)
+
+		suite.Require().NotNil(err)
+		suite.Equal(expected, err.Code)
+	}
+}
+
 func (suite *DefinitionServiceTestSuite) TestCreateRefusesTheProjectsTheValidatorRefuses() {
 	for code, expected := range map[string]string{
 		"PRJ-1002": ErrorDefinitionInvalidProject.Code,
@@ -1225,7 +1309,8 @@ func (suite *DefinitionServiceTestSuite) TestCreateRefusesTheProjectsTheValidato
 		"PRJ-9999": tidcommon.InternalServerError.Code,
 	} {
 		validator := newProjectOUValidatorMock(suite.T())
-		validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").
+		validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+			security.ResourceTypeVerifiableCredential).
 			Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: code})
 		svc := suite.newProjectDefinitionService(validator)
 
@@ -1285,11 +1370,27 @@ func (suite *DefinitionServiceTestSuite) TestCreateWithoutProjectsKeepsTheProjec
 	suite.Equal(ErrorDefinitionInvalidProject.Code, err.Code)
 }
 
+// A project that does not manage verifiable credentials refuses a definition.
+func (suite *DefinitionServiceTestSuite) TestCreateInAProjectThatDoesNotManageCredentials() {
+	validator := newProjectOUValidatorMock(suite.T())
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).
+		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode})
+
+	_, err := suite.newProjectDefinitionService(validator).CreatePresentationDefinition(context.Background(),
+		&PresentationDefinitionDTO{Handle: "pid", VCT: "urn:pid", ProjectID: testProjectID,
+			TrustedAuthorities: testCA(suite.T())})
+	suite.Require().NotNil(err)
+	suite.Equal(projectscope.TypeNotManagedErrorCode, err.Code)
+}
+
 // An update that moves a definition to another organization unit of the same project checks the project again.
 func (suite *DefinitionServiceTestSuite) TestUpdateToAnotherOUInTheProjectIsChecked() {
 	validator := newProjectOUValidatorMock(suite.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+		security.ResourceTypeVerifiableCredential).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode}).
 		Once()
 	svc := suite.newProjectDefinitionService(validator)
@@ -1315,9 +1416,12 @@ func (suite *DefinitionServiceTestSuite) TestUpdateToAnotherOUInTheProjectIsChec
 
 func (suite *DefinitionServiceTestSuite) TestUpdateKeepsOrMovesTheProject() {
 	validator := newProjectOUValidatorMock(suite.T())
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou").Return(nil).Once()
-	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-gone", "sys-ou").
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-2", "sys-ou",
+		security.ResourceTypeVerifiableCredential).Return(nil).Once()
+	validator.EXPECT().ValidateProjectOU(mock.Anything, "proj-gone", "sys-ou",
+		security.ResourceTypeVerifiableCredential).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "PRJ-1002"}).Once()
 	svc := suite.newProjectDefinitionService(validator)
 	ctx := context.Background()

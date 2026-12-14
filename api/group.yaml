@@ -257,6 +257,16 @@ paths:
                     description:
                       key: "error.groupservice.ou_not_in_project_description"
                       defaultValue: "A group in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage groups
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
         "409":
           description: Conflict
           content:
@@ -434,6 +444,16 @@ paths:
                     description:
                       key: "error.groupservice.ou_not_in_project_description"
                       defaultValue: "A group in a project must be in the system organization unit or in an organization unit of the project"
+                type-not-managed:
+                  summary: The project does not manage groups
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 group-ou-change-not-allowed:
                   summary: Group has members, belongs to other groups, or is assigned roles
                   value:
@@ -1344,7 +1364,7 @@ components:
           description: "Required unless projectId is given, which places the group in the system organization unit when ouId is left out."
         projectId:
           type: string
-          description: "ID of the project the group belongs to. Leave it out for a group of the organization. A group in a project must be in the system organization unit or in an organization unit of the project."
+          description: "ID of the project the group belongs to. Leave it out for a group of the organization. A group in a project must be in the system organization unit or in an organization unit of the project. On a Control Plane, the project must manage groups (`PRJ-1017`)."
         members:
           type: array
           description: "Members of the group. Every member must be owned by the organization unit given in `ouId` or shared with it."
@@ -1364,7 +1384,7 @@ components:
           format: uuid
         projectId:
           type: string
-          description: "ID of the project the group belongs to. An update that leaves it out keeps the group's project."
+          description: "ID of the project the group belongs to. An update that leaves it out keeps the group's project. On a Control Plane, the project must manage groups (`PRJ-1017`)."
 
     GroupListResponse:
       type: object

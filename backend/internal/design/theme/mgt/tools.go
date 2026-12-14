@@ -36,7 +36,8 @@ type themeSummary struct {
 
 // themeListMCPInput is the MCP list tool input.
 type themeListMCPInput struct {
-	ProjectID string `json:"projectId,omitempty" jsonschema:"Project ID. Lists only its themes."`
+	ProjectID  string `json:"projectId,omitempty" jsonschema:"Project ID. Lists only its themes."`
+	IncludeAll bool   `json:"includeAll,omitempty" jsonschema:"Without projectId, also list the themes of projects."`
 }
 
 // themeListMCPResponse is the MCP list tool output.
@@ -69,6 +70,8 @@ func registerMCPTools(server *mcp.Server, themeMgtService ThemeMgtServiceInterfa
 		Name: "list_themes",
 		Description: `List all themes with summary information (ID, handle, display name). ` +
 			`Pass projectId to list only the themes of a project. ` +
+			`Without it, a Control Plane where projects are optional lists only the themes outside projects, ` +
+			`unless includeAll is set. ` +
 			`Use get_theme_by_id to retrieve full color and typography configuration for a specific theme.`,
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Themes",
@@ -103,7 +106,8 @@ func (t *themeTools) listThemes(
 			resp, svcErr = t.themeMgtService.GetThemeListByProject(ctx, input.ProjectID, serverconst.MaxPageSize,
 				offset)
 		} else {
-			resp, svcErr = t.themeMgtService.GetThemeList(ctx, serverconst.MaxPageSize, offset)
+			resp, svcErr = t.themeMgtService.GetOrganizationThemeList(ctx, serverconst.MaxPageSize, offset,
+				input.IncludeAll)
 		}
 		if svcErr != nil {
 			return nil, nil, fmt.Errorf("failed to list themes: %s", svcErr.ErrorDescription)

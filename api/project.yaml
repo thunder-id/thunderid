@@ -56,10 +56,12 @@ paths:
                     handle: "shop"
                     displayName: "Shop"
                     description: "Online shop"
+                    managedTypes: ["app", "flow", "role"]
                     createdAt: "2026-10-23T10:15:00Z"
                   - id: "019a0000-0000-7000-8000-000000000002"
                     handle: "support"
                     displayName: "Support"
+                    managedTypes: []
                     createdAt: "2026-10-23T10:15:00Z"
                 links:
                   - href: "/projects?offset=2&limit=2"
@@ -90,7 +92,8 @@ paths:
       summary: Create a project
       description: |
         Creates a project. Supply `id` to keep an ID that another system already uses for the project;
-        otherwise one is generated.
+        otherwise one is generated. A request that leaves out `managedTypes` creates a project that
+        manages no type, or every type on a deployment where `project.required` is set.
       requestBody:
         required: true
         content:
@@ -101,6 +104,7 @@ paths:
               handle: "shop"
               displayName: "Shop"
               description: "Online shop"
+              managedTypes: ["app", "flow", "role"]
       responses:
         "201":
           description: Project created.
@@ -113,6 +117,7 @@ paths:
                 handle: "shop"
                 displayName: "Shop"
                 description: "Online shop"
+                managedTypes: ["app", "flow", "role"]
                 createdAt: "2026-10-23T10:15:00Z"
         "400":
           description: The request is malformed or a field is invalid.
@@ -139,6 +144,15 @@ paths:
                     description:
                       key: "error.projectservice.invalid_handle_description"
                       defaultValue: "The handle is required, must not exceed 100 characters, and may contain only lowercase letters, numbers, hyphens and underscores"
+                invalid-managed-types:
+                  value:
+                    code: "PRJ-1015"
+                    message:
+                      key: "error.projectservice.invalid_managed_types"
+                      defaultValue: "Invalid managed resource types"
+                    description:
+                      key: "error.projectservice.invalid_managed_types_description"
+                      defaultValue: "A project can manage only resource types that can belong to a project"
                 invalid-project-id:
                   value:
                     code: "PRJ-1005"
@@ -197,6 +211,7 @@ paths:
                 handle: "shop"
                 displayName: "Shop"
                 description: "Online shop"
+                managedTypes: ["app", "flow", "role"]
                 createdAt: "2026-10-23T10:15:00Z"
         "404":
           $ref: '#/components/responses/ProjectNotFound'
@@ -207,8 +222,9 @@ paths:
         - Projects
       summary: Update a project
       description: |
-        Updates the display name and description of a project. The handle cannot change; send the current
-        handle or omit it.
+        Updates the display name, description and managed types of a project. The handle cannot change;
+        send the current handle or omit it. A managed type cannot be removed while the project still has
+        resources of that type.
       requestBody:
         required: true
         content:
@@ -218,6 +234,7 @@ paths:
             example:
               displayName: "Storefront"
               description: "Online storefront"
+              managedTypes: ["app", "agent", "flow", "role"]
       responses:
         "200":
           description: Project updated.
@@ -230,9 +247,10 @@ paths:
                 handle: "shop"
                 displayName: "Storefront"
                 description: "Online storefront"
+                managedTypes: ["app", "agent", "flow", "role"]
                 createdAt: "2026-10-23T10:15:00Z"
         "400":
-          description: The request is malformed, a field is invalid, or the handle was changed.
+          description: The request is malformed, a field is invalid, such as a managed type that cannot belong to a project, or the handle was changed.
           content:
             application/json:
               schema:
@@ -247,10 +265,35 @@ paths:
                     description:
                       key: "error.projectservice.handle_change_not_allowed_description"
                       defaultValue: "Send the current handle, or omit it, when updating a project"
+                invalid-managed-types:
+                  value:
+                    code: "PRJ-1015"
+                    message:
+                      key: "error.projectservice.invalid_managed_types"
+                      defaultValue: "Invalid managed resource types"
+                    description:
+                      key: "error.projectservice.invalid_managed_types_description"
+                      defaultValue: "A project can manage only resource types that can belong to a project"
         "403":
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/ProjectNotFound'
+        "409":
+          description: A managed type to remove still has resources in the project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: "PRJ-1016"
+                message:
+                  key: "error.projectservice.managed_type_not_empty"
+                  defaultValue: "The project still has resources of a type to remove"
+                description:
+                  key: "error.projectservice.managed_type_not_empty_description"
+                  defaultValue: "Delete the project's resources of type role, then try again"
+                  params:
+                    type: "role"
         "500":
           $ref: '#/components/responses/InternalServerError'
     delete:
@@ -408,7 +451,7 @@ components:
   schemas:
     Project:
       type: object
-      required: [id, handle, displayName, createdAt]
+      required: [id, handle, displayName, managedTypes, createdAt]
       properties:
         id:
           type: string
@@ -423,6 +466,8 @@ components:
         description:
           type: string
           description: Description of the project.
+        managedTypes:
+          $ref: '#/components/schemas/ManagedTypes'
         createdAt:
           type: string
           format: date-time
@@ -449,6 +494,13 @@ components:
           type: string
           maxLength: 255
           description: Description of the project.
+        managedTypes:
+          allOf:
+            - $ref: '#/components/schemas/ManagedTypes'
+          description: |
+            The resource types the project manages. Left out, a new project manages none, or every type on
+            a deployment where `project.required` is set. A type a project cannot manage is refused with
+            `PRJ-1015`.
 
     UpdateProjectRequest:
       type: object
@@ -466,6 +518,8 @@ components:
           type: string
           maxLength: 255
           description: Description of the project.
+        managedTypes:
+          $ref: '#/components/schemas/ManagedTypes'
 
     ProjectListResponse:
       type: object
@@ -488,6 +542,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Link'
+
+    ManagedTypes:
+      type: array
+      description: |
+        The resource types the project manages. Only resources of these types can be created in, or moved
+        into, the project: any other type is refused with `PRJ-1017`, and is inherited from the
+        organization, where every resource can also live. Each type is kept once, in a fixed order. Left
+        out on update, the types stay as they are. A type a project cannot manage is refused with
+        `PRJ-1015`, and removing a type the project still has resources of is refused with `PRJ-1016`. On a
+        deployment where `project.required` is set, every project manages, and reports, every type,
+        whichever types a request names or the project stored.
+      items:
+        type: string
+        enum: [app, agent, rs, authzdetail, role, flow, vc, user, group, ou, design, notificationtemplate]
+      example: [app, flow, role]
 
     Link:
       type: object

@@ -450,82 +450,6 @@ func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAllAuthorizationDetailT
 	return _c
 }
 
-// ListAuthorizationDetailTypes provides a mock function for the type AuthorizationDetailMgtServiceInterfaceMock
-func (_mock *AuthorizationDetailMgtServiceInterfaceMock) ListAuthorizationDetailTypes(ctx context.Context, limit int, offset int) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError) {
-	ret := _mock.Called(ctx, limit, offset)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ListAuthorizationDetailTypes")
-	}
-
-	var r0 *authzdetailmgt.AuthorizationDetailTypePage
-	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError)); ok {
-		return returnFunc(ctx, limit, offset)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int) *authzdetailmgt.AuthorizationDetailTypePage); ok {
-		r0 = returnFunc(ctx, limit, offset)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*authzdetailmgt.AuthorizationDetailTypePage)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, limit, offset)
-	} else {
-		if ret.Get(1) != nil {
-			r1 = ret.Get(1).(*common.ServiceError)
-		}
-	}
-	return r0, r1
-}
-
-// AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAuthorizationDetailTypes'
-type AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call struct {
-	*mock.Call
-}
-
-// ListAuthorizationDetailTypes is a helper method to define mock.On call
-//   - ctx context.Context
-//   - limit int
-//   - offset int
-func (_e *AuthorizationDetailMgtServiceInterfaceMock_Expecter) ListAuthorizationDetailTypes(ctx any, limit any, offset any) *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call {
-	return &AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call{Call: _e.mock.On("ListAuthorizationDetailTypes", ctx, limit, offset)}
-}
-
-func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call) Run(run func(ctx context.Context, limit int, offset int)) *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 int
-		if args[1] != nil {
-			arg1 = args[1].(int)
-		}
-		var arg2 int
-		if args[2] != nil {
-			arg2 = args[2].(int)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-		)
-	})
-	return _c
-}
-
-func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call) Return(authorizationDetailTypePage *authzdetailmgt.AuthorizationDetailTypePage, serviceError *common.ServiceError) *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call {
-	_c.Call.Return(authorizationDetailTypePage, serviceError)
-	return _c
-}
-
-func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError)) *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypes_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // ListAuthorizationDetailTypesByProject provides a mock function for the type AuthorizationDetailMgtServiceInterfaceMock
 func (_mock *AuthorizationDetailMgtServiceInterfaceMock) ListAuthorizationDetailTypesByProject(ctx context.Context, projectID string, limit int, offset int) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError) {
 	ret := _mock.Called(ctx, projectID, limit, offset)
@@ -604,6 +528,88 @@ func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailType
 }
 
 func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypesByProject_Call) RunAndReturn(run func(ctx context.Context, projectID string, limit int, offset int) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError)) *AuthorizationDetailMgtServiceInterfaceMock_ListAuthorizationDetailTypesByProject_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListOrganizationAuthorizationDetailTypes provides a mock function for the type AuthorizationDetailMgtServiceInterfaceMock
+func (_mock *AuthorizationDetailMgtServiceInterfaceMock) ListOrganizationAuthorizationDetailTypes(ctx context.Context, limit int, offset int, includeAll bool) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError) {
+	ret := _mock.Called(ctx, limit, offset, includeAll)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListOrganizationAuthorizationDetailTypes")
+	}
+
+	var r0 *authzdetailmgt.AuthorizationDetailTypePage
+	var r1 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError)); ok {
+		return returnFunc(ctx, limit, offset, includeAll)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, int, int, bool) *authzdetailmgt.AuthorizationDetailTypePage); ok {
+		r0 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*authzdetailmgt.AuthorizationDetailTypePage)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, int, int, bool) *common.ServiceError); ok {
+		r1 = returnFunc(ctx, limit, offset, includeAll)
+	} else {
+		if ret.Get(1) != nil {
+			r1 = ret.Get(1).(*common.ServiceError)
+		}
+	}
+	return r0, r1
+}
+
+// AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListOrganizationAuthorizationDetailTypes'
+type AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call struct {
+	*mock.Call
+}
+
+// ListOrganizationAuthorizationDetailTypes is a helper method to define mock.On call
+//   - ctx context.Context
+//   - limit int
+//   - offset int
+//   - includeAll bool
+func (_e *AuthorizationDetailMgtServiceInterfaceMock_Expecter) ListOrganizationAuthorizationDetailTypes(ctx any, limit any, offset any, includeAll any) *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call {
+	return &AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call{Call: _e.mock.On("ListOrganizationAuthorizationDetailTypes", ctx, limit, offset, includeAll)}
+}
+
+func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call) Run(run func(ctx context.Context, limit int, offset int, includeAll bool)) *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 int
+		if args[1] != nil {
+			arg1 = args[1].(int)
+		}
+		var arg2 int
+		if args[2] != nil {
+			arg2 = args[2].(int)
+		}
+		var arg3 bool
+		if args[3] != nil {
+			arg3 = args[3].(bool)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call) Return(authorizationDetailTypePage *authzdetailmgt.AuthorizationDetailTypePage, serviceError *common.ServiceError) *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call {
+	_c.Call.Return(authorizationDetailTypePage, serviceError)
+	return _c
+}
+
+func (_c *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call) RunAndReturn(run func(ctx context.Context, limit int, offset int, includeAll bool) (*authzdetailmgt.AuthorizationDetailTypePage, *common.ServiceError)) *AuthorizationDetailMgtServiceInterfaceMock_ListOrganizationAuthorizationDetailTypes_Call {
 	_c.Call.Return(run)
 	return _c
 }

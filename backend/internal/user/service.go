@@ -114,7 +114,8 @@ type ConfigurableUserService interface {
 
 // projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // userService is the default implementation of the UserServiceInterface.
@@ -1927,6 +1928,7 @@ func (us *userService) validateOrganizationUnitForUserType(
 // validateProjectOU checks that a user's organization unit belongs to its project. It returns
 // ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
 // outside the project.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -1934,7 +1936,7 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 	if us.projectValidator == nil {
 		return nil
 	}
-	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeUser)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -1942,6 +1944,8 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}

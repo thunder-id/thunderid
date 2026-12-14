@@ -33,6 +33,7 @@ type definitionStoreInterface interface {
 	GetPresentationDefinitionByHandle(ctx context.Context, handle string) (*PresentationDefinitionDTO, error)
 	ListPresentationDefinitions(ctx context.Context) ([]PresentationDefinitionDTO, error)
 	ListPresentationDefinitionSummaries(ctx context.Context) ([]PresentationDefinitionList, error)
+	ListPresentationDefinitionSummariesOutsideProjects(ctx context.Context) ([]PresentationDefinitionList, error)
 	ListPresentationDefinitionSummariesByOUID(ctx context.Context, ouID string) ([]PresentationDefinitionList, error)
 	ListPresentationDefinitionSummariesByProject(
 		ctx context.Context, projectID string) ([]PresentationDefinitionList, error)
@@ -140,6 +141,14 @@ func (s *definitionStore) ListPresentationDefinitionSummaries(
 	ctx context.Context,
 ) ([]PresentationDefinitionList, error) {
 	return s.listSummaries(ctx, queryListDefinitionSummaries, s.scope(ctx))
+}
+
+// ListPresentationDefinitionSummariesOutsideProjects returns summary rows for the presentation definitions that
+// belong to no project in the config database.
+func (s *definitionStore) ListPresentationDefinitionSummariesOutsideProjects(
+	ctx context.Context,
+) ([]PresentationDefinitionList, error) {
+	return s.listSummaries(ctx, queryListDefinitionSummariesOutsideProjects, s.scope(ctx))
 }
 
 // ListPresentationDefinitionSummariesByOUID returns summary rows for the presentation definitions an

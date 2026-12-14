@@ -40,8 +40,10 @@ debug the SDK itself, or to test against unreleased SDK changes.
 under the project's path, where `ProjectScopeProvider` holds the selected project, and at the root, where no project is
 selected. A `configure-*` package for a resource that can belong to a project reads the project with `useProjectScope()`
 from `@thunderid/contexts`, puts `projectId` in its query keys, and sends it on list requests and in create requests.
-Where no project is selected, as at the root or in the main console, `projectId` is undefined: lists show every
-resource, in a project or not, and a create sends no project. For a type that needs a project, pass
+Where no project is selected, as at the root or in the main console, `projectId` is undefined, and a create sends no
+project. Lists then show what the server lists without a project: every resource on the main console. On a control
+plane, users, groups, roles, and resource servers list only the resources outside every project, and the other types do
+so only where projects are optional, unless the request sets `includeAll`. For a type that needs a project, pass
 `createInProjectsOnly` to its list and create pages, as the organization unit, notification template, and verifiable
 credential pages do. To add a page, mount it in one of those two functions and add its domain to
 `PROJECT_SCOPED_DOMAINS` in `apps/console-cp/src/configs/RouteConfig.ts`, which keeps its links under the project's

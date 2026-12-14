@@ -726,6 +726,39 @@ func (s *CompositeStoreTestSuite) TestListFlowsByIDs_ReportsEitherStoreFailing()
 	assert.Error(s.T(), err)
 }
 
+func (s *CompositeStoreTestSuite) TestListFlowsOutsideProjects_MergesBothStoresAndPages() {
+	dbFlows := []BasicFlowDefinition{s.createBasicTestFlow("flow-1", "auth", "Auth", false)}
+	fileFlows := []BasicFlowDefinition{
+		s.createBasicTestFlow("flow-1", "auth", "Auth Override", true),
+		s.createBasicTestFlow("flow-2", "signup", "Signup", true),
+	}
+	s.mockDBStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10000, 0, "AUTHENTICATION").
+		Return(dbFlows, 1, nil).Once()
+	s.mockFileStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10000, 0, "AUTHENTICATION").
+		Return(fileFlows, 2, nil).Once()
+
+	page, total, err := s.compositeStore.ListFlowsOutsideProjects(context.Background(), 1, 1, "AUTHENTICATION")
+
+	require.NoError(s.T(), err)
+	assert.Equal(s.T(), 2, total, "a flow in both stores is counted once")
+	require.Len(s.T(), page, 1)
+	assert.Equal(s.T(), "flow-2", page[0].ID)
+}
+
+func (s *CompositeStoreTestSuite) TestListFlowsOutsideProjects_ReportsEitherStoreFailing() {
+	s.mockDBStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10000, 0, "").
+		Return(nil, 0, errors.New("db error")).Once()
+	_, _, err := s.compositeStore.ListFlowsOutsideProjects(context.Background(), 10, 0, "")
+	assert.Error(s.T(), err)
+
+	s.mockDBStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10000, 0, "").
+		Return(nil, 0, nil).Once()
+	s.mockFileStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10000, 0, "").
+		Return(nil, 0, errors.New("file error")).Once()
+	_, _, err = s.compositeStore.ListFlowsOutsideProjects(context.Background(), 10, 0, "")
+	assert.Error(s.T(), err)
+}
+
 func (s *CompositeStoreTestSuite) TestListFlowsByProject_MergesBothStoresAndPages() {
 	dbFlows := []BasicFlowDefinition{s.createBasicTestFlow("flow-1", "auth", "Auth", false)}
 	fileFlows := []BasicFlowDefinition{
