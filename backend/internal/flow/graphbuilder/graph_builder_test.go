@@ -2096,7 +2096,11 @@ func (s *GraphBuilderTestSuite) TestSSOFlowDefinitionBuilds() {
 			executor.ExecutorNameCredentialsAuth,
 			executor.ExecutorNameAuthorization,
 			executor.ExecutorNameAuthAssert,
+<<<<<<< HEAD
 		}}})
+=======
+		}}, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	s.Require().NoError(err)
 
 	interceptorRegistry, err := interceptor.Initialize(

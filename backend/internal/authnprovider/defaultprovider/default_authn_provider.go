@@ -92,6 +92,7 @@ func (p *defaultAuthnProvider) Authenticate(
 		return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
 			"Credentials are required", "Credentials are required for authentication")
 	}
+<<<<<<< HEAD
 	res, method, failure, svcErr := p.authenticateWithCredential(ctx, identifiers, credentials)
 	if svcErr != nil {
 		return nil, p.handleAuthenticationFailure(ctx, method, failure, svcErr)
@@ -99,6 +100,15 @@ func (p *defaultAuthnProvider) Authenticate(
 	federated := authnprovidercm.IsFederatedCredential(credentials)
 	_, provisioned := credentials[authnprovidercm.CredentialTypeProvisionedEntityID]
 	result, svcErr := p.buildAuthnResult(ctx, res, !federated && !provisioned)
+=======
+	if metadata != nil && metadata.CredentialType != "" {
+		if _, ok := credentials[metadata.CredentialType]; !ok {
+			return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
+				"Credential type mismatch", "The "+metadata.CredentialType+" credential is required")
+		}
+	}
+	res, svcErr := p.authenticateWithCredential(ctx, identifiers, credentials)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	if svcErr != nil {
 		return nil, svcErr
 	}

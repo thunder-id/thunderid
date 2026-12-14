@@ -879,7 +879,11 @@ func initializeFlowCoreAndExecutor(
 	interceptorDeps.FlowFactory = flowFactory
 
 	// Initialize flow executor registry
+<<<<<<< HEAD
 	execRegistry, err := executor.Initialize(execDeps, flowConfig)
+=======
+	execRegistry, err := executor.Initialize(execDeps, flowConfig.Flow, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	fatalOnError(ctx, logger, err, "Failed to register flow executors")
 	interceptorRegistry, err := interceptor.Initialize(interceptorDeps, flowConfig.Flow)
 	fatalOnError(ctx, logger, err, "Failed to initialize Interceptor registry")

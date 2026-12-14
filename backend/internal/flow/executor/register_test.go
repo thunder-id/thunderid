@@ -209,7 +209,11 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestResolveBuiltInExecutorNam
 func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_EmptyStringExecutorRejected() {
 	reg, err := Initialize(suite.depsForBuiltInRegistration(), flowconfig.Config{Flow: engineconfig.FlowConfig{
 		Executors: []string{""},
+<<<<<<< HEAD
 	}})
+=======
+	}, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.Error(suite.T(), err)
 	assert.Nil(suite.T(), reg)
 	assert.Contains(suite.T(), err.Error(), "unknown built-in executor")
@@ -259,7 +263,11 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterBuiltInExecutors_
 }
 
 func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_EmptyConfigRegistersAllBuiltIns() {
+<<<<<<< HEAD
 	reg, err := Initialize(suite.depsForBuiltInRegistration(), flowconfig.Config{})
+=======
+	reg, err := Initialize(suite.depsForBuiltInRegistration(), engineconfig.FlowConfig{}, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.NoError(suite.T(), err)
 	require.NotNil(suite.T(), reg)
 
@@ -271,7 +279,11 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_EmptyConfigReg
 func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_SubsetConfig() {
 	reg, err := Initialize(suite.depsForBuiltInRegistration(), flowconfig.Config{Flow: engineconfig.FlowConfig{
 		Executors: []string{ExecutorNameInviteExecutor},
+<<<<<<< HEAD
 	}})
+=======
+	}, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.NoError(suite.T(), err)
 
 	assert.True(suite.T(), reg.IsRegistered(ExecutorNameInviteExecutor))
@@ -281,7 +293,11 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_SubsetConfig()
 func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_UnknownExecutorReturnsError() {
 	reg, err := Initialize(ExecutorDependencies{}, flowconfig.Config{Flow: engineconfig.FlowConfig{
 		Executors: []string{"NotARealExecutor"},
+<<<<<<< HEAD
 	}})
+=======
+	}, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.Error(suite.T(), err)
 	assert.Nil(suite.T(), reg)
 	assert.Contains(suite.T(), err.Error(), "unknown built-in executor")
@@ -420,7 +436,11 @@ flow:
 	require.NoError(suite.T(), err)
 	assert.Equal(suite.T(), []string{ExecutorNameCredentialsAuth, ExecutorNameInviteExecutor}, cfg.Flow.Executors)
 
+<<<<<<< HEAD
 	reg, err := Initialize(suite.depsForBuiltInRegistration(), flowconfig.Config{Flow: cfg.Flow})
+=======
+	reg, err := Initialize(suite.depsForBuiltInRegistration(), cfg.Flow, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.NoError(suite.T(), err)
 	assert.True(suite.T(), reg.IsRegistered(ExecutorNameCredentialsAuth))
 	assert.True(suite.T(), reg.IsRegistered(ExecutorNameInviteExecutor))
@@ -438,9 +458,179 @@ func (suite *BuiltInExecutorRegistrationTestSuite) TestDeploymentResource_FlowEx
 	require.NoError(suite.T(), yaml.Unmarshal(data, &cfg))
 	assert.Empty(suite.T(), cfg.Flow.Executors)
 
+<<<<<<< HEAD
 	reg, err := Initialize(suite.depsForBuiltInRegistration(), flowconfig.Config{Flow: cfg.Flow})
+=======
+	reg, err := Initialize(suite.depsForBuiltInRegistration(), cfg.Flow, nil)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	require.NoError(suite.T(), err)
 	for _, name := range defaultBuiltInExecutorNames() {
 		assert.True(suite.T(), reg.IsRegistered(name), "executor %q should be registered", name)
 	}
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_RegistersExtendedExecutor() {
+	reg, err := Initialize(suite.depsForBuiltInRegistration(), engineconfig.FlowConfig{
+		Executors: []string{ExecutorNameInviteExecutor},
+	}, []providers.ExtendedExecutor{
+		{
+			Name:    "OTPCredentialsAuthExecutor",
+			Extends: ExecutorNameCredentialsAuth,
+			Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+		},
+	})
+	require.NoError(suite.T(), err)
+	assert.False(suite.T(), reg.IsRegistered(ExecutorNameCredentialsAuth))
+
+	ex, err := reg.GetExecutor("OTPCredentialsAuthExecutor")
+	require.NoError(suite.T(), err)
+	credentialsExec, ok := ex.(*credentialsAuthExecutor)
+	require.True(suite.T(), ok)
+	assert.Equal(suite.T(), "otp", credentialsExec.config.CredentialType)
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterExtendedExecutors_ReportsInstanceName() {
+	mockFactory := coremock.NewFlowFactoryInterfaceMock(suite.T())
+	mockIdentifyBase := coremock.NewExecutorInterfaceMock(suite.T())
+	mockInstanceBase := coremock.NewExecutorInterfaceMock(suite.T())
+	mockInstanceBase.On("GetName").Return("OTPCredentialsAuthExecutor")
+	mockFactory.On("CreateExecutor", ExecutorNameIdentifying, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything).Return(mockIdentifyBase)
+	mockFactory.On("CreateExecutor", "OTPCredentialsAuthExecutor", providers.ExecutorTypeAuthentication,
+		mock.Anything, mock.Anything, mock.Anything).Return(mockInstanceBase).Once()
+	deps := suite.depsForBuiltInRegistration()
+	deps.FlowFactory = mockFactory
+
+	err := registerExtendedExecutors(suite.registry, deps, []providers.ExtendedExecutor{
+		{
+			Name:    "OTPCredentialsAuthExecutor",
+			Extends: ExecutorNameCredentialsAuth,
+			Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+		},
+	})
+	require.NoError(suite.T(), err)
+
+	ex, err := suite.registry.GetExecutor("OTPCredentialsAuthExecutor")
+	require.NoError(suite.T(), err)
+	assert.Equal(suite.T(), "OTPCredentialsAuthExecutor", ex.GetName())
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestInitialize_InvalidExtendedExecutorReturnsError() {
+	_, err := Initialize(suite.depsForBuiltInRegistration(), engineconfig.FlowConfig{
+		Executors: []string{ExecutorNameInviteExecutor},
+	}, []providers.ExtendedExecutor{{Name: "OTPCredentialsAuthExecutor", Extends: "UnknownExecutor"}})
+	require.Error(suite.T(), err)
+	assert.Contains(suite.T(), err.Error(), "not an extensible executor")
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterExtendedExecutors_Empty() {
+	require.NoError(suite.T(), registerExtendedExecutors(suite.registry, suite.depsForBuiltInRegistration(), nil))
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterExtendedExecutors_ValidationFailures() {
+	validConfig := providers.ExecutorInstanceConfig{CredentialType: "otp"}
+	testCases := []struct {
+		name              string
+		extendedExecutors []providers.ExtendedExecutor
+		expectedError     string
+	}{
+		{
+			name: "empty name",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "", Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+			},
+			expectedError: "extended executor name is empty",
+		},
+		{
+			name: "whitespace name",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "  ", Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+			},
+			expectedError: "extended executor name is empty",
+		},
+		{
+			name: "built-in executor name",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: ExecutorNameOAuth, Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+			},
+			expectedError: `extended executor "OAuthExecutor" uses a built-in executor name`,
+		},
+		{
+			name: "already registered name",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "ExistingExecutor", Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+			},
+			expectedError: `extended executor "ExistingExecutor" is already registered`,
+		},
+		{
+			name: "duplicate name",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "FooExecutor", Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+				{Name: "FooExecutor", Extends: ExecutorNameCredentialsAuth, Config: validConfig},
+			},
+			expectedError: `extended executor "FooExecutor" is already registered`,
+		},
+		{
+			name: "unknown base executor",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "FooExecutor", Extends: "UnknownExecutor", Config: validConfig},
+			},
+			expectedError: `extended executor "FooExecutor" extends "UnknownExecutor", ` +
+				"which is not an extensible executor",
+		},
+		{
+			name: "built-in base executor that is not extensible",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "FooExecutor", Extends: ExecutorNameHTTPRequest},
+			},
+			expectedError: `extended executor "FooExecutor" extends "HTTPRequestExecutor", ` +
+				"which is not an extensible executor",
+		},
+		{
+			name: "missing credential type",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{Name: "FooExecutor", Extends: ExecutorNameCredentialsAuth},
+			},
+			expectedError: `extended executor "FooExecutor" has an invalid configuration: credential type is required`,
+		},
+		{
+			name: "blank credential type",
+			extendedExecutors: []providers.ExtendedExecutor{
+				{
+					Name:    "FooExecutor",
+					Extends: ExecutorNameCredentialsAuth,
+					Config:  providers.ExecutorInstanceConfig{CredentialType: " "},
+				},
+			},
+			expectedError: `extended executor "FooExecutor" has an invalid configuration: credential type is required`,
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.T().Run(tc.name, func(t *testing.T) {
+			reg := newExecutorRegistry()
+			reg.RegisterExecutor("ExistingExecutor",
+				createMockExecutorForRegistry(t, "ExistingExecutor", providers.ExecutorTypeUtility))
+
+			err := registerExtendedExecutors(reg, suite.depsForBuiltInRegistration(), tc.extendedExecutors)
+
+			require.Error(t, err)
+			assert.Equal(t, tc.expectedError, err.Error())
+			assert.False(t, reg.IsRegistered("FooExecutor"))
+		})
+	}
+}
+
+func (suite *BuiltInExecutorRegistrationTestSuite) TestRegisterExtendedExecutors_InvalidListRegistersNothing() {
+	err := registerExtendedExecutors(suite.registry, suite.depsForBuiltInRegistration(),
+		[]providers.ExtendedExecutor{
+			{
+				Name:    "OTPCredentialsAuthExecutor",
+				Extends: ExecutorNameCredentialsAuth,
+				Config:  providers.ExecutorInstanceConfig{CredentialType: "otp"},
+			},
+			{Name: "FooExecutor", Extends: "UnknownExecutor"},
+		})
+	require.Error(suite.T(), err)
+	assert.False(suite.T(), suite.registry.IsRegistered("OTPCredentialsAuthExecutor"))
 }

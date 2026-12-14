@@ -229,7 +229,11 @@ func New(mux *http.ServeMux, opts ...Option) *Engine {
 		CaptchaService: engineCtx.captchaValidationProvider,
 	}
 
+<<<<<<< HEAD
 	engineCtx.execRegistry, err = executor.Initialize(execDeps, flowConfig)
+=======
+	engineCtx.execRegistry, err = executor.Initialize(execDeps, flowConfig.Flow, engineCtx.extendedExecutors)
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 	if err != nil {
 		logger.Fatal(ctx, "Failed to register flow executors", log.Error(err))
 	}
@@ -366,6 +370,11 @@ func (e *engineContext) applyCustomExecutors() error {
 	if e.execRegistry == nil {
 		return errors.New("thunderidengine: executor registry is nil")
 	}
+	for _, extended := range e.extendedExecutors {
+		if _, ok := e.customExecutors[extended.Name]; ok {
+			return fmt.Errorf("thunderidengine: custom executor %q uses an extended executor name", extended.Name)
+		}
+	}
 	for name, ex := range e.customExecutors {
 		e.execRegistry.RegisterExecutor(name, ex)
 	}
@@ -439,6 +448,7 @@ type engineContext struct {
 	attributeCacheConfig   engineconfig.AttributeCacheConfig
 	originConfig           engineconfig.OriginConfig
 
+<<<<<<< HEAD
 	actorProvider             providers.ActorProvider
 	userMgtProvider           providers.UserMgtProvider
 	agentMgtProvider          providers.AgentMgtProvider
@@ -461,6 +471,26 @@ type engineContext struct {
 	identityGovernance        providers.IdentityGovernanceProvider
 	attributeVerification     providers.AttributeVerificationProvider
 	permissionProvider        providers.PermissionProvider
+=======
+	actorProvider                providers.ActorProvider
+	defaultAuthnProvider         providers.AuthnProviderInterface
+	customAuthnProviders         map[string]providers.CustomAuthnProvider
+	resourceProvider             providers.ResourceServerProvider
+	ouProvider                   providers.OrganizationUnitProvider
+	designResolveProvider        providers.DesignProvider
+	flowProvider                 providers.FlowProvider
+	i18nProvider                 providers.I18nProvider
+	idpProvider                  providers.IDPProvider
+	consentProvider              providers.ConsentProvider
+	customExecutors              map[string]providers.Executor
+	extendedExecutors            []providers.ExtendedExecutor
+	observabilitySvc             providers.ObservabilityProvider
+	authzProvider                providers.AuthorizationProvider
+	attestationProvider          providers.AttestationProvider
+	captchaValidationProvider    providers.CaptchaValidationProvider
+	verifierClientConfigProvider providers.VCVerifierClientConfigProvider
+	vcVerifiers                  map[string]providers.VCVerifierProvider
+>>>>>>> d989d0d56 (added credential type metadata to CredentialAuthExecutor)
 
 	transactioner        providers.Transactioner
 	runtimeStoreProvider providers.RuntimeStoreProvider
@@ -642,6 +672,14 @@ func WithCustomExecutors(executors map[string]providers.Executor) Option {
 		for name, ex := range executors {
 			c.customExecutors[name] = ex
 		}
+	}
+}
+
+// WithExtendedExecutors supplies executor instances, each built from an extensible base executor with
+// a fixed configuration and registered under its own name. Flow definitions cannot override that configuration.
+func WithExtendedExecutors(executors []providers.ExtendedExecutor) Option {
+	return func(c *engineContext) {
+		c.extendedExecutors = append(c.extendedExecutors, executors...)
 	}
 }
 
