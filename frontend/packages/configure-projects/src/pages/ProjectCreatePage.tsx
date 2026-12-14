@@ -3,6 +3,7 @@
 
 import {zodResolver} from '@hookform/resolvers/zod';
 import {DocumentTitle, FullScreenCreationWizardLayout, NameSuggestion} from '@thunderid/components';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {generateHandle} from '@thunderid/utils';
 import {Alert, Box, Button, FormControl, FormLabel, Stack, TextField, Typography} from '@wso2/oxygen-ui';
@@ -12,8 +13,10 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import {z} from 'zod';
 import useCreateProject from '../api/useCreateProject';
+import ManagedTypesPicker from '../components/ManagedTypesPicker';
 import useProjectRoutes from '../hooks/useProjectRoutes';
 import useProjectSelection from '../hooks/useProjectSelection';
+import type {ManagedType} from '../models/managed-types';
 import type {CreateProjectRequest} from '../models/requests';
 import getProjectErrorMessage from '../utils/getProjectErrorMessage';
 
@@ -68,7 +71,7 @@ const createFormSchema = (t: (key: string, options?: Record<string, unknown>) =>
 type FormData = z.infer<ReturnType<typeof createFormSchema>>;
 
 /**
- * Creates a project. The new project is selected and its applications page opens.
+ * Creates a project and the resource types it manages. The new project is selected and its overview opens.
  */
 export default function ProjectCreatePage(): ReactNode {
   const navigate = useNavigate();
@@ -79,6 +82,8 @@ export default function ProjectCreatePage(): ReactNode {
   const {selectProject} = useProjectSelection();
 
   const [error, setError] = useState<string | null>(null);
+  const [managedTypes, setManagedTypes] = useState<ManagedType[]>([]);
+  const {projectsRequired} = useCapabilitiesContext();
   const isHandleManuallyEditedRef = useRef<boolean>(false);
 
   const formSchema = useMemo(() => createFormSchema(t), [t]);
@@ -124,11 +129,12 @@ export default function ProjectCreatePage(): ReactNode {
       handle: data.handle,
       displayName: data.displayName,
       ...(data.description ? {description: data.description} : {}),
+      managedTypes,
     };
 
     createProject.mutate(request, {
       onSuccess: (project) => {
-        selectProject(project.handle, routes.applications.list());
+        selectProject(project.handle);
       },
       onError: (err: Error) => {
         setError(
@@ -247,6 +253,29 @@ export default function ProjectCreatePage(): ReactNode {
               )}
             />
           </FormControl>
+
+          {/* Every project manages every type on a deployment that requires projects, so there is nothing to choose. */}
+          {!projectsRequired && (
+            <FormControl component="fieldset" fullWidth>
+              <FormLabel component="legend">
+                {t('projects:create.managedTypes.label', 'What does this project manage?')}
+              </FormLabel>
+              <Typography variant="body2" color="text.secondary" sx={{mb: 1}}>
+                {t(
+                  'projects:create.managedTypes.hint',
+                  'The project shows only these. Everything else stays with the organization, and you can add more later.',
+                )}
+              </Typography>
+              <ManagedTypesPicker
+                value={managedTypes}
+                onChange={(value) => {
+                  setError(null);
+                  setManagedTypes(value);
+                }}
+                disabled={createProject.isPending}
+              />
+            </FormControl>
+          )}
         </Stack>
       </form>
     </FullScreenCreationWizardLayout>

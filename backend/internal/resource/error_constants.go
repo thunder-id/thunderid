@@ -321,11 +321,11 @@ var (
 		Code: "RES-1026",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.resourceservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.resourceservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorInvalidFilter is returned when a resource server listing carries a filter it cannot apply.

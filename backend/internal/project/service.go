@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package project manages projects. A project groups identity configuration, and its resources carry the
-// project ID. They are placed in the system organization unit or in an organization unit of the project.
+// project ID. They may be placed in any organization unit.
 package project
 
 import (
@@ -166,10 +166,10 @@ func (s *projectService) ValidateProjectType(ctx context.Context, projectID stri
 }
 
 // ValidateProjectOU checks that the project manages the resource type, as ValidateProjectType does, and that
-// the resource is in an organization unit the project includes: the system organization unit, or an
-// organization unit that belongs to the project. It returns ErrorOUNotInProject when the organization unit
-// is outside the project, and a server error when the system organization unit is not configured or does
-// not exist.
+// the resource's organization unit exists. A resource in a project may be placed in any organization unit: the
+// system organization unit, one of the project's own, one at the organization level, or another project's. It
+// returns ErrorOUNotInProject when the organization unit does not exist, and a server error when the system
+// organization unit is not configured or does not exist.
 func (s *projectService) ValidateProjectOU(ctx context.Context, projectID, ouID string,
 	resourceType security.ResourceType) *tidcommon.ServiceError {
 	if svcErr := s.ValidateProjectType(ctx, projectID, resourceType); svcErr != nil {
@@ -185,15 +185,11 @@ func (s *projectService) ValidateProjectOU(ctx context.Context, projectID, ouID 
 	if ouID == "" {
 		return &ErrorOUNotInProject
 	}
-	ouProjectID, svcErr := s.ouService.GetOrganizationUnitProjectID(ctx, ouID)
-	if svcErr != nil {
+	if _, svcErr := s.ouService.GetOrganizationUnitProjectID(ctx, ouID); svcErr != nil {
 		if svcErr.Code == ou.ErrorOrganizationUnitNotFound.Code {
 			return &ErrorOUNotInProject
 		}
 		return svcErr
-	}
-	if ouProjectID != projectID {
-		return &ErrorOUNotInProject
 	}
 	return nil
 }

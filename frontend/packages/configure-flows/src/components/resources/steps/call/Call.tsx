@@ -26,6 +26,7 @@ import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import useGetFlows from '../../../../api/useGetFlows';
 import VisualFlowConstants from '../../../../constants/VisualFlowConstants';
+import useFlowOpensHere from '../../../../hooks/useFlowOpensHere';
 import useFlowRoutes from '../../../../hooks/useFlowRoutes';
 import useInteractionState from '../../../../hooks/useInteractionState';
 import useUIPanelState from '../../../../hooks/useUIPanelState';
@@ -59,7 +60,7 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
   const {setLastInteractedResource, setLastInteractedStepId} = useInteractionState();
   const {setIsOpenResourcePropertiesPanel} = useUIPanelState();
   const {deleteElements} = useReactFlow();
-  const {data: flowsData} = useGetFlows({limit: 100});
+  const {data: flowsData} = useGetFlows({limit: 100, fetchAllPages: true, includeAll: true});
   const [isOpenConfirmDialog, setIsOpenConfirmDialog] = useState<boolean>(false);
 
   const callData: CallStepData = (data as CallStepData) ?? {};
@@ -72,7 +73,9 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
     [flowsData, flowRef],
   );
 
-  const canOpen = Boolean(referencedFlow);
+  // A flow of another project has no page here to open.
+  const opensHere = useFlowOpensHere(referencedFlow);
+  const canOpen = Boolean(referencedFlow) && opensHere;
 
   const resource: Step = {
     ...(paletteEntry ?? ({} as Step)),
@@ -221,7 +224,9 @@ function Call({resources, data}: CallPropsInterface): ReactElement {
               title={
                 canOpen
                   ? t('flows:core.call.tooltip.openFlow', 'Open referenced flow')
-                  : t('flows:core.call.tooltip.openFlowDisabled', 'Configure a referenced flow to enable')
+                  : referencedFlow
+                    ? t('flows:core.call.tooltip.openFlowElsewhere', 'The referenced flow cannot be opened from here')
+                    : t('flows:core.call.tooltip.openFlowDisabled', 'Configure a referenced flow to enable')
               }
             >
               <span>

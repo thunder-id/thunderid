@@ -65,7 +65,7 @@ export default function LayoutBuilderPage(): JSX.Element {
   }, []);
 
   // Theme selector for preview
-  const {data: themesData} = useGetThemes();
+  const {data: themesData} = useGetThemes({limit: 100, includeAll: true, fetchAllPages: true});
   const themeOptions = themesData?.themes ?? [];
   const [selectedThemeId, setSelectedThemeId] = useState<string | null>(null);
   const resolvedThemeId = selectedThemeId ?? themeOptions[0]?.id ?? null;

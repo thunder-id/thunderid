@@ -252,11 +252,11 @@ var (
 		Code: "VP-2019",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.vp.definition_ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.vp.definition_ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 

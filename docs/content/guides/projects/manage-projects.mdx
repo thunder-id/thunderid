@@ -24,7 +24,10 @@ Inside a project, the header shows **Home**, then the project's name.
 - **Switch projects**: inside a project, open the **Switch project** menu beside the project name and select another project. The Console stays on the same page, such as **Applications**, in the project you select.
 - **Leave the project**: click **Home** in the header to return to the organization's **Overview**.
 
-Inside a project, the sidebar shows the project's **Overview** and **Deployment pipeline**, followed by its resources under **Build**, **Identities**, and **Customize**. Outside a project, the sidebar shows **Projects**, **Administrators**, and **Deployment**, and lists the resources that are not in any project under **Shared by all projects**.
+What the sidebar shows depends on the `project.required` setting. See [Project Configuration](../../deployment/configuration.mdx#project-configuration).
+
+- **Projects optional** (the default): inside a project, the sidebar shows the project's **Overview** and **Deployment pipeline**, followed by the resource types the project manages under **Managed in this project**. Outside a project, it shows **Projects** and **Deployment**, followed by the organization's resources and settings, starting with **Build**, **Identities**, and **Customize**.
+- **Projects required**: inside a project, the sidebar shows the project's **Overview** and **Deployment pipeline**, followed by its resources under **Build**, **Identities**, and **Customize**. Outside a project, it shows **Projects** and **Deployment**, and lists the resources that every project shares under **Shared by all projects**.
 
 ## Create a Project
 
@@ -33,7 +36,8 @@ Inside a project, the sidebar shows the project's **Overview** and **Deployment 
 3. Enter a **Name** for the project.
 4. Check the **Handle**. The Console fills it in from the name until you edit it. The handle cannot change after you create the project.
 5. Optionally, enter a **Description**.
-6. Click **Create**.
+6. Under **What does this project manage?**, select the resource types the project manages. The Console shows this choice only when projects are optional. When projects are required, the project manages every type.
+7. Click **Create**.
 
 The Console opens the **Applications** page of the new project.
 
@@ -46,7 +50,8 @@ curl -kL -X POST "https://localhost:8095/projects" \
   -d '{
     "handle": "shop",
     "displayName": "Shop",
-    "description": "Online shop"
+    "description": "Online shop",
+    "managedTypes": ["app", "flow", "role"]
   }'
 ```
 
@@ -56,6 +61,7 @@ curl -kL -X POST "https://localhost:8095/projects" \
 | `displayName` | Yes | Name shown for the project. Up to 100 characters. |
 | `description` | No | Up to 255 characters. |
 | `id` | No | A UUID to use as the project's ID, so a project managed across several systems keeps one ID. Without it, <ProductName /> generates one. |
+| `managedTypes` | No | The resource types the project manages, from `app`, `agent`, `rs`, `authzdetail`, `role`, `flow`, `vc`, `user`, `group`, `ou`, `design`, and `notificationtemplate`. Without it, the project manages none. A type a project cannot manage fails the request with `PRJ-1015`. When projects are required, the project manages every type, whatever the request sets. |
 
 The response is `201 Created` with the project, including its `id` and `createdAt`. Use the `id` as the `projectId` of the resources you create in the project.
 
@@ -74,7 +80,7 @@ curl -kL "https://localhost:8095/projects?limit=10&offset=0" \
 
 ## Update a Project
 
-The Console does not edit projects. Send a `PUT` request to `/projects/{id}` with the display name and description. The request replaces both, so a request without `description` clears it.
+The Console does not edit a project's name or description. Send a `PUT` request to `/projects/{id}` with the display name and description. The request replaces both, so a request without `description` clears it. To change the resource types the project manages, see [Change the Resources a Project Manages](#change-the-resources-a-project-manages).
 
 ```bash
 curl -kL -X PUT "https://localhost:8095/projects/<project-id>" \
@@ -88,6 +94,19 @@ curl -kL -X PUT "https://localhost:8095/projects/<project-id>" \
 ```
 
 The handle cannot change. Leave `handle` out or send the current one. A different handle fails the request with `PRJ-1007`.
+
+## Change the Resources a Project Manages
+
+When projects are optional, you can change the resource types a project manages at any time.
+
+1. In the control plane Console, open the project.
+2. In the sidebar, under **Managed in this project**, click **Add or remove resources**.
+3. Select the resource types the project manages, and clear the ones it no longer manages.
+4. Click **Save**.
+
+Through the REST API, send `managedTypes` in the `PUT /projects/{id}` request. The list replaces the types the project manages. A request without `managedTypes` keeps them as they are.
+
+You can remove a type only while the project has no resources of that type. Otherwise, the request fails with `409` (`PRJ-1016`). Delete the project's resources of that type first. When projects are required, every project manages every type, so a change to `managedTypes` has no effect.
 
 ## Delete a Project
 

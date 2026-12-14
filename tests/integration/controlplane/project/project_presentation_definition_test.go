@@ -49,15 +49,21 @@ func (ts *ProjectAPITestSuite) TestCreatePresentationDefinitionInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A definition in a project is in the system organization unit, and no other.
+// A definition in a project is placed in any existing organization unit, here one of another project below the
+// system one, and stays in its project. A unit that does not exist is refused before the project is checked.
 func (ts *ProjectAPITestSuite) TestPresentationDefinitionInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("vp-ou-shop")))
 	childOUID := ts.createChildOU("vp-ou-child", defaultOUID)
 
-	status, body := ts.do(http.MethodPost, definitionsPath,
-		ts.definitionBodyIn(childOUID, "ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	inChild := ts.createDefinition(ts.definitionBodyIn(childOUID, "ou-child", `"projectId":%q,"ouId":%q`, shop.ID,
+		childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+
+	status, body := ts.do(http.MethodPost, definitionsPath, ts.definitionBody("ou-unknown",
+		`"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("VP-2019", codeOf(ts.T(), body))
+	ts.Equal("VP-2007", codeOf(ts.T(), body))
 }
 
 // An update keeps a definition in its project unless it names another one, moves it between projects, and

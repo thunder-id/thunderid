@@ -51,7 +51,7 @@ To delete an intent, open the **Advanced** tab. Click **Delete intent**, then co
 
 ## Create an Intent with the API
 
-Send a `POST` request to `/authorization-detail-types`. On the control plane, also set `projectId` to the project the intent belongs to. A request without it fails with `RAR-1031`. Get the project's `id` from `GET /projects`. The examples on this page target the control plane, on port `8095` by default.
+Send a `POST` request to `/authorization-detail-types`. On the control plane, also set `projectId` to put the intent in a project. When `project.required` is `true`, a request without it fails with `RAR-1031`. Get the project's `id` from `GET /projects`. The examples on this page target the control plane, on port `8095` by default.
 
 ```bash
 curl -kL -X POST https://localhost:8095/authorization-detail-types \

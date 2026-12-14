@@ -109,6 +109,19 @@ describe('useGetFlows', () => {
     );
   });
 
+  it('should also list the flows of every project when asked', async () => {
+    mockHttpRequest.mockResolvedValueOnce({data: mockFlowListResponse});
+
+    const {result} = renderHook(() => useGetFlows({includeAll: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://localhost:8090/flows?limit=30&offset=0&includeAll=true'}),
+    );
+  });
+
   it('should fetch flows with custom pagination parameters', async () => {
     mockHttpRequest.mockResolvedValueOnce({
       data: mockFlowListResponse,

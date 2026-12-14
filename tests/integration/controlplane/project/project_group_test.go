@@ -46,16 +46,20 @@ func (ts *ProjectAPITestSuite) TestCreateGroupInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A group in a project is in the system organization unit; one below it is refused.
+// A group in a project is placed in any existing organization unit, here one of another project below the
+// system one, and stays in its project. A unit that does not exist is refused before the project is checked.
 func (ts *ProjectAPITestSuite) TestGroupInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("grp-ou-shop")))
 	childOUID := ts.createChildOU("grp-ou-child", defaultOUID)
 
-	status, body := ts.do(http.MethodPost, "/groups", ts.groupBody("ou-child", `"projectId":%q,"ouId":%q`,
-		shop.ID, childOUID))
+	inChild := ts.createGroup(ts.groupBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
 
+	status, body := ts.do(http.MethodPost, "/groups", ts.groupBody("ou-unknown", `"projectId":%q,"ouId":%q`,
+		shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("GRP-1022", codeOf(ts.T(), body))
+	ts.Equal("GRP-1005", codeOf(ts.T(), body))
 }
 
 // An update keeps a group in its project unless it names another, and moves it between projects.

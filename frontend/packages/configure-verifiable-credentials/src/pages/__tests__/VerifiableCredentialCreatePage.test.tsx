@@ -149,7 +149,7 @@ describe('VerifiableCredentialCreatePage', () => {
     expect(request).not.toHaveProperty('ouId');
   });
 
-  it("asks for one of the project's organization units when the project has any", () => {
+  it('asks for an organization unit when there is more than one', () => {
     renderInProject();
 
     expect(screen.getByTestId('ou-step')).toHaveAttribute('data-project-id', 'project-1');

@@ -328,6 +328,21 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU() {
 		suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, "project-ou",
 			security.ResourceTypeApplication))
 	})
+	// A resource in a project may be placed in any organization unit that exists.
+	for name, ouProjectID := range map[string]string{
+		"an organization unit of another project": "another-project",
+		"an organization unit of no project":      "",
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			suite.mockStore.On("GetProject", mock.Anything, testProjectID).Return(suite.project(), nil)
+			suite.mockOUService.On("GetOrganizationUnitProjectID", mock.Anything, "other-ou").
+				Return(ouProjectID, nil).Once()
+
+			suite.Nil(suite.service.ValidateProjectOU(context.Background(), testProjectID, "other-ou",
+				security.ResourceTypeApplication))
+		})
+	}
 }
 
 func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
@@ -335,7 +350,6 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
 		storeErr    error
 		ouErr       *tidcommon.ServiceError
 		ouID        string
-		ouProjectID string
 		ouLookupErr *tidcommon.ServiceError
 		expected    tidcommon.ServiceError
 	}{
@@ -343,10 +357,6 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
 		"a store error": {
 			storeErr: errors.New("db"), expected: tidcommon.InternalServerError,
 		},
-		"an organization unit of another project": {
-			ouID: "other-ou", ouProjectID: "another-project", expected: ErrorOUNotInProject,
-		},
-		"an organization unit of no project": {ouID: "other-ou", expected: ErrorOUNotInProject},
 		"an organization unit that does not exist": {
 			ouID: "other-ou", ouLookupErr: &ou.ErrorOrganizationUnitNotFound, expected: ErrorOUNotInProject,
 		},
@@ -371,7 +381,7 @@ func (suite *ProjectServiceTestSuite) TestValidateProjectOU_Fails() {
 			}
 			if tc.ouID != "" && tc.ouID != testSystemOUID {
 				suite.mockOUService.On("GetOrganizationUnitProjectID", mock.Anything, tc.ouID).
-					Return(tc.ouProjectID, tc.ouLookupErr).Once()
+					Return("", tc.ouLookupErr).Once()
 			}
 
 			svcErr := suite.service.ValidateProjectOU(context.Background(), testProjectID, tc.ouID,

@@ -2453,7 +2453,7 @@ func (s *agentService) validateProjectOU(ctx context.Context, projectID, ouID st
 }
 
 // resolveUpdateOUID picks the organization unit and project for an update: the requested ones, or the
-// existing ones the request leaves out. The organization unit must belong to the project.
+// existing ones the request leaves out.
 func (s *agentService) resolveUpdateOUID(
 	ctx context.Context, req *model.UpdateAgentRequest, existingOUID, existingProjectID string,
 ) (string, string, *tidcommon.ServiceError) {

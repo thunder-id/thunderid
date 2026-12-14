@@ -66,7 +66,9 @@ func (ts *ProjectAPITestSuite) TestCreateAgentRequiresProject() {
 		"attributes:\n  name: %s\n", defaultOUID, ts.handle("agent-import-unscoped")), false))
 }
 
-// An agent in a project is in the system organization unit, and no other.
+// An agent in a project is placed in any existing organization unit within its agent type's tree, here one of
+// another project below the system one, and stays in its project. A root unit of another project is outside the
+// default agent type's tree, and a unit that does not exist is refused.
 func (ts *ProjectAPITestSuite) TestAgentInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("agent-ou-shop")))
 	otherRoot := ts.createRootOU("agent-ou-other")
@@ -74,22 +76,30 @@ func (ts *ProjectAPITestSuite) TestAgentInProjectOrganizationUnit() {
 
 	inDefault := ts.createAgent(ts.agentBody("ou-default", `"projectId":%q,"ouId":%q`, shop.ID, defaultOUID))
 	ts.Equal(defaultOUID, inDefault.OUID)
+	inChild := ts.createAgent(ts.agentBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
 
-	for name, ouID := range map[string]string{"ou-child": childOUID, "ou-outside": otherRoot} {
+	for name, tc := range map[string]struct{ ouID, code string }{
+		"ou-outside": {otherRoot, "AGT-1053"},
+		"ou-unknown": {"019a0000-0000-7000-8000-00000000beef", "AGT-1048"},
+	} {
 		status, body := ts.do(http.MethodPost, "/agents",
-			ts.agentBody(name, `"projectId":%q,"ouId":%q`, shop.ID, ouID))
+			ts.agentBody(name, `"projectId":%q,"ouId":%q`, shop.ID, tc.ouID))
 		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("AGT-1048", codeOf(ts.T(), body), name)
+		ts.Equal(tc.code, codeOf(ts.T(), body), name)
 	}
 
-	ts.Equal([]string{inDefault.ID}, ts.agentIDs(ts.listAgents("?limit=100&projectId="+url.QueryEscape(shop.ID))))
+	ts.ElementsMatch([]string{inDefault.ID, inChild.ID},
+		ts.agentIDs(ts.listAgents("?limit=100&projectId="+url.QueryEscape(shop.ID))))
 
 	list := ts.listAgents("?projectId=" + url.QueryEscape(shop.ID) + "&filter=" +
-		url.QueryEscape(fmt.Sprintf("ouId eq %q", otherRoot)))
-	ts.Empty(list.Agents)
+		url.QueryEscape(fmt.Sprintf("ouId eq %q", childOUID)))
+	ts.Equal([]string{inChild.ID}, ts.agentIDs(list))
 }
 
-// An update keeps an agent in its project unless it names another, and moves it between projects.
+// An update keeps an agent in its project unless it names another, moves it between projects, and moves it to
+// another organization unit within its agent type's tree without changing its project.
 func (ts *ProjectAPITestSuite) TestUpdateAgentWithProject() {
 	first := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"First"}`, ts.handle("agent-upd-first")))
 	second := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Second"}`, ts.handle("agent-upd-second")))
@@ -106,10 +116,17 @@ func (ts *ProjectAPITestSuite) TestUpdateAgentWithProject() {
 	ts.Empty(ts.agentIDs(ts.listAgents("?limit=100&projectId=" + url.QueryEscape(first.ID))))
 	ts.Equal([]string{agent.ID}, ts.agentIDs(ts.listAgents("?limit=100&projectId="+url.QueryEscape(second.ID))))
 
-	for _, ouID := range []string{childOUID, otherRoot} {
+	updated = ts.updateAgent(agent.ID, ts.agentBody("updated", `"ouId":%q`, childOUID))
+	ts.Equal(childOUID, updated.OUID)
+	ts.Equal(second.ID, updated.ProjectID, "a move to another organization unit keeps the project")
+
+	for ouID, code := range map[string]string{
+		otherRoot:                              "AGT-1053",
+		"019a0000-0000-7000-8000-00000000beef": "AGT-1005",
+	} {
 		status, body := ts.do(http.MethodPut, "/agents/"+agent.ID, ts.agentBody("updated", `"ouId":%q`, ouID))
 		ts.Equal(http.StatusBadRequest, status, body)
-		ts.Equal("AGT-1048", codeOf(ts.T(), body))
+		ts.Equal(code, codeOf(ts.T(), body))
 	}
 }
 

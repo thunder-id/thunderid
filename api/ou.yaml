@@ -43,7 +43,7 @@ paths:
         holding `org` or `org:ou` reaches only the organization unit it names, and lists that unit's children
         with `GET /organization-units/{id}/ous` instead.
 
-        With `projectId` and `placement=true`, lists where a resource of the project can be placed: the
+        With `projectId` and `placement=true`, lists the suggested places for a resource of the project: the
         system organization unit first, marked `isSystem`, then the project's top organization units. The
         system organization unit counts towards `totalResults` and is listed without its children, which
         belong to other projects too. A caller who may not list it gets the project's organization units

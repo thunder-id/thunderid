@@ -99,4 +99,9 @@ export interface OrganizationUnitListParams {
    * With `placement`, keep only the placements in this organization unit's subtree
    */
   within?: string;
+
+  /**
+   * Without a project, also list the root organization units of a project
+   */
+  includeAll?: boolean;
 }

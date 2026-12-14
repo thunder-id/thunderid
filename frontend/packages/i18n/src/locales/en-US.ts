@@ -612,6 +612,9 @@ const translations = {
     'categories.sharedHint': 'Deployed with every project',
     'categories.signInExperience': 'Sign-in experience',
     'categories.apisAndCredentials': 'APIs and credentials',
+    'categories.managedInProject': 'Managed in this project',
+    'actions.manageProjectTypes': 'Add or remove resources',
+    'hints.inheritedFromOrganization': 'Everything else is inherited from the organization.',
     'categories.project': 'Project: {{name}}',
     'categories.gateway': 'Runtime: {{name}}',
     'categories.test': 'Test',
@@ -792,9 +795,6 @@ const translations = {
     'addForm.selectUserType': 'Select a user type',
     'addForm.submit': 'Create user',
     'addForm.subtitle': 'Choose a user type, then fill in what it requires.',
-    'addForm.typeOutsideProject':
-      "Users of this type cannot be created in this project. Choose a type whose organization unit is the system organization unit or one of this project's.",
-    'addForm.placementsError': 'The organization units this user can be placed in could not be loaded.',
     'addForm.userType': 'User type',
 
     'create.success': 'User created successfully.',
@@ -1336,7 +1336,6 @@ const translations = {
     'addForm.selectAgentType': 'Select an agent type',
     'addForm.steps.setup.breadcrumb': 'Type and owner',
     'addForm.steps.setup.title': 'Choose an agent type and owner',
-    'addForm.steps.setup.subtitle': 'Pick the type whose schema describes this agent and who is responsible for it.',
     'addForm.steps.setup.subtitleWithOrganizationUnit':
       'Pick the type whose schema describes this agent, the organization unit it belongs to and who is responsible for it.',
     'addForm.steps.details.breadcrumb': 'Details',
@@ -1344,9 +1343,6 @@ const translations = {
     'addForm.steps.details.subtitle':
       'Fill in the attributes the {{type}} agent type defines, and choose how the agent authenticates.',
     'addForm.submit': 'Create agent',
-    'addForm.typeOutsideProject':
-      "Agents of this type cannot be created in this project. Choose a type whose organization unit is the system organization unit or one of this project's.",
-    'addForm.placementsError': 'The organization units this agent can be placed in could not be loaded.',
     'create.error': 'Failed to create agent. Please try again.',
     'create.success': 'Agent created successfully.',
 
@@ -3209,6 +3205,7 @@ const translations = {
   // Applications - Applications feature translations
   // ============================================================================
   applications: {
+    'create.flowOrganizationUnitFailed': 'Could not read the organization unit for the sign-in flow.',
     'listing.title': 'Applications',
     'listing.subtitle': 'Manage your applications and services',
     'listing.addApplication': 'Add application',
@@ -3357,6 +3354,9 @@ const translations = {
       'No social sign-in integrations available. Please configure an integration first.',
     'onboarding.configure.SignInOptions.hint':
       'You can always change these settings later in the application settings.',
+    'onboarding.configure.SignInOptions.organizationFlowNote':
+      "This project doesn't manage flows, so the sign-in flow is created in the organization, where other projects can use it too.",
+    'onboarding.configure.SignInOptions.manageFlowsInProject': 'Manage flows in this project instead',
     'onboarding.configure.SignInOptions.preConfiguredFlows.searchFlows': 'Search flows...',
     'onboarding.configure.SignInOptions.preConfiguredFlows.toggleLabel': 'Use a pre-configured flow instead',
     'onboarding.configure.SignInOptions.smsOtp': 'SMS OTP',
@@ -3592,6 +3592,7 @@ const translations = {
     'quickTest.openSampleApp': 'Open sample app',
     'quickTest.copied': 'Copied!',
     'export.title': 'Organization export summary',
+    'export.projectTitle': 'Project export summary',
     'export.subtitle': 'Review the items to be exported and verify the pre-flight checks before proceeding.',
     'export.table.item': 'Item',
     'export.table.status': 'Status',
@@ -4373,6 +4374,8 @@ const translations = {
 
     'export.page.title': 'Export configuration',
     'export.page.loading': 'Loading export configuration...',
+    'export.page.projectOnly':
+      "Only this project's resources are exported. Resources at the organization level are left out.",
     'export.page.loadError': 'Failed to load export configuration',
 
     'upload.breadcrumb.openProject': 'Import configuration',
@@ -4454,6 +4457,7 @@ const translations = {
     'configureExport.labels.groups': 'Groups',
     'configureExport.labels.credentialConfigurations': 'Credential configurations',
     'configureExport.labels.presentationDefinitions': 'Presentation definitions',
+    'configureExport.labels.notificationTemplates': 'Notification templates',
     'configureExport.fallback.unnamedApplication': 'Unnamed application',
     'configureExport.fallback.unnamedProvider': 'Unnamed provider',
     'configureExport.fallback.unnamedFlow': 'Unnamed flow',
@@ -4469,6 +4473,7 @@ const translations = {
     'configureExport.fallback.unnamedGroup': 'Unnamed group',
     'configureExport.fallback.unnamedPresentationDefinition': 'Unnamed presentation definition',
     'configureExport.fallback.unnamedCredentialConfiguration': 'Unnamed credential configuration',
+    'configureExport.fallback.unnamedNotificationTemplate': 'Unnamed template',
     'configureExport.labels.agents': 'Agents',
     'configureExport.fallback.unnamedAgent': 'Unnamed agent',
     'configureExport.fallback.unnamedAgentType': 'Unnamed agent type',
@@ -5389,6 +5394,7 @@ const translations = {
     'core.call.tooltip.delete': 'Delete',
     'core.call.tooltip.openFlow': 'Open referenced flow',
     'core.call.tooltip.openFlowDisabled': 'Configure a referenced flow to enable',
+    'core.call.tooltip.openFlowElsewhere': 'The referenced flow cannot be opened from here',
     'core.call.handles.success': 'On success',
     'core.call.handles.failure': 'On failure',
     'core.call.openFlow.dialog.title': 'Open referenced flow?',
@@ -7496,15 +7502,44 @@ const translations = {
   // ============================================================================
   projects: {
     'listing.title': 'All projects',
-    'listing.subtitle': 'Choose a project to work in.',
+    'listing.subtitle': 'Projects group the resources of a product or team, each with its own deployment pipeline.',
     'listing.search': 'Search projects',
     'listing.noMatches': 'No matching projects',
-    'listing.empty': 'There are no projects yet.',
     'listing.created': 'Created',
     'listing.add': 'Add project',
+    'empty.title': 'Group resources by product or team',
+    'empty.body':
+      'Put the applications, agents and flows of one product in a project so it is managed and released on its own. Everything else stays with the organization and is shared by every project.',
+    'empty.bodyRequired':
+      'Applications, agents, flows and the other resources of a product or team are created in a project, and each project is released on its own. Create a project to start.',
+    'empty.create': 'Create a project',
     'create.title': 'Create a project',
     'create.heading': "Let's set up your project",
     'create.success': 'Project created',
+    'create.managedTypes.label': 'What does this project manage?',
+    'create.managedTypes.hint':
+      'The project shows only these. Everything else stays with the organization, and you can add more later.',
+    'update.success': 'Project updated',
+    'manageTypes.title': 'Add or remove resources',
+    'manageTypes.message': 'Choose the resources this project manages on its own. The rest stay with the organization.',
+    'manageTypes.removedWarning':
+      'You can remove a type only when the project has none of its resources. Delete them first.',
+    'manageTypes.error': 'Failed to update the project. Please try again.',
+    'manageTypes.loadError': 'The project could not be loaded.',
+    'manageTypes.loading': 'Loading the project',
+    'manageTypes.typeNotEmpty': 'The project still has {{type}}. Delete them first, then remove the type.',
+    'managedTypes.app': 'Applications',
+    'managedTypes.agent': 'Agents',
+    'managedTypes.rs': 'Resource servers',
+    'managedTypes.authzdetail': 'Intents',
+    'managedTypes.role': 'Roles',
+    'managedTypes.flow': 'Flows',
+    'managedTypes.vc': 'Verifiable credentials',
+    'managedTypes.user': 'Users',
+    'managedTypes.group': 'Groups',
+    'managedTypes.ou': 'Organization units',
+    'managedTypes.design': 'Design',
+    'managedTypes.notificationtemplate': 'Notification templates',
     'create.error': 'Failed to create the project. Please try again.',
     'create.name.label': 'Name',
     'create.name.placeholder': 'e.g., Customer support platform',

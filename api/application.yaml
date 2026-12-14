@@ -320,15 +320,15 @@ paths:
                       key: "error.applicationservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "APP-1064"
                     message:
                       key: "error.applicationservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.applicationservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage applications
                   value:
@@ -729,15 +729,15 @@ paths:
                       key: "error.applicationservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "APP-1064"
                     message:
                       key: "error.applicationservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.applicationservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage applications
                   value:
@@ -1806,7 +1806,7 @@ components:
             The ID of the project this application belongs to. On a Control Plane where
             `project.required` is set, creating an application without one is refused (`APP-1067`).
             On a Control Plane, the project must manage applications (`PRJ-1017`). The application's
-            organization unit, the given `ouId` or the default one, must belong to the project. On
+            organization unit can be any that exists. On
             update, leaving it out keeps the application in its project, and a different project moves
             it unless the application is shared. An application can't be taken out of a project.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"

@@ -326,7 +326,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlowDefinitionResponse'
         '400':
-          description: Invalid flow definition, a missing project (FLM-1047), a project that does not exist (FLM-1045), a project that does not manage flows (PRJ-1017), or an organization unit outside the project (FLM-1046)
+          description: Invalid flow definition, a missing project (FLM-1047), a project that does not exist (FLM-1045), a project that does not manage flows (PRJ-1017), or an organization unit that does not exist (FLM-1046)
           content:
             application/json:
               schema:
@@ -1810,7 +1810,7 @@ components:
             ID of the project the flow belongs to. On a Control Plane where `project.required` is set, creating a
             flow without one is refused (`FLM-1047`). On a Control Plane, the project must manage flows
             (`PRJ-1017`). Without `ouId`, the flow is created in the system organization unit.
-            With `ouId`, that organization unit must belong to the project. An update that leaves it out keeps the
+            With `ouId`, it can be any organization unit. An update that leaves it out keeps the
             flow in its current project.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
       example:

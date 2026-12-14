@@ -199,6 +199,16 @@ describe('Call', () => {
       expect(screen.getByTestId('call-open-referenced-flow')).toBeDisabled();
     });
 
+    it('is disabled when the referenced flow has no page here', () => {
+      mockUseGetFlows.mockReturnValue({
+        data: {flows: [{id: 'flow-b', name: 'Flow B', flowType: 'AUTHENTICATION', projectId: 'project-b'}]},
+        isLoading: false,
+        error: null,
+      });
+      renderCall({flow: {ref: 'flow-b'}});
+      expect(screen.getByTestId('call-open-referenced-flow')).toBeDisabled();
+    });
+
     it('navigates to the referenced AUTHENTICATION flow after confirmation', () => {
       mockUseGetFlows.mockReturnValue({
         data: {flows: [{id: 'flow-a', name: 'Flow A', flowType: 'AUTHENTICATION'}]},

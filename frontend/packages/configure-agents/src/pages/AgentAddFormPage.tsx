@@ -3,7 +3,7 @@
 
 import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {useGetAgentType, useGetAllAgentTypes, type AgentTypeListItem} from '@thunderid/configure-agent-types';
-import {OrganizationUnitTreePicker, useGetOrganizationUnits} from '@thunderid/configure-organization-units';
+import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
 import {renderSchemaField, useGetUser, useGetUsers} from '@thunderid/configure-users';
 import {useProjectScope} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
@@ -84,17 +84,7 @@ export default function AgentAddFormPage(): JSX.Element {
   const {resolveDisplayName} = useResolveDisplayName({handlers: {t}});
   const createAgent = useCreateAgent();
   const {projectId} = useProjectScope();
-  // Inside a project the agent goes to the system organization unit or one of the project's own. The
-  // organization unit is offered only when the project has organization units; without any, the API places
-  // the agent in the system organization unit.
   const isInProject = Boolean(projectId);
-  const {
-    data: projectOus,
-    isLoading: projectOusLoading,
-    error: projectOusError,
-    refetch: refetchProjectOus,
-  } = useGetOrganizationUnits({limit: 1, offset: 0, projectId}, isInProject);
-  const hasProjectOus = (projectOus?.totalResults ?? 0) > 0;
 
   const [step, setStep] = useState<AgentAddStep>('setup');
   const [description, setDescription] = useState<string>('');
@@ -138,31 +128,6 @@ export default function AgentAddFormPage(): JSX.Element {
     reset,
   } = useForm<AttributeFormData>({mode: 'onBlur', shouldUnregister: true});
 
-  // An agent of a type belongs to the type's organization unit or one beneath it, so inside a project only
-  // the placements in that subtree are offered. None means the type cannot be used in this project.
-  const {
-    data: typePlacements,
-    isLoading: typePlacementsLoading,
-    error: typePlacementsError,
-    refetch: refetchTypePlacements,
-  } = useGetOrganizationUnits(
-    {limit: 1, offset: 0, projectId, placement: true, within: selectedType?.ouId},
-    isInProject && Boolean(selectedType),
-  );
-  const isTypeOutsideProject = isInProject && typePlacements?.totalResults === 0;
-  // Until both reads succeed it is not known where the agent can go, so the setup step stays incomplete.
-  const projectOusReadError = projectOus ? null : projectOusError;
-  const typePlacementsReadError = typePlacements ? null : typePlacementsError;
-  const placementsReadError = projectOusReadError ?? typePlacementsReadError;
-  // The picker selects the first placement once its own listing loads, so the agent waits for it rather than being
-  // sent without an organization unit, which would place it in the system organization unit.
-  const isPlacementKnown =
-    !isInProject ||
-    (!projectOusLoading &&
-      !typePlacementsLoading &&
-      !placementsReadError &&
-      !isTypeOutsideProject &&
-      (!hasProjectOus || Boolean(ouId)));
   const users = userList?.users ?? [];
   // Two users can share a display name, so the option shows the user's ID as well when they do.
   const duplicateDisplays = new Set(
@@ -196,14 +161,11 @@ export default function AgentAddFormPage(): JSX.Element {
   };
 
   const stepIndex = STEPS.indexOf(step);
-  // A project without organization units has none to choose, so the first step asks for the type alone.
-  const asksForOu = !isInProject || hasProjectOus;
   // The attributes come from the chosen type's schema, so the first step is done only once it has loaded.
   const isSetupComplete =
     Boolean(selectedType) &&
     Boolean(agentType) &&
-    isPlacementKnown &&
-    (isInProject || Boolean(ouId)) &&
+    Boolean(ouId) &&
     (Boolean(externalOwner) || callerCanOwn || Boolean(ownerId)) &&
     !isInvalidExternalOwner(externalOwner);
   const isDetailsStep = step === 'details';
@@ -214,15 +176,10 @@ export default function AgentAddFormPage(): JSX.Element {
     setup: {
       breadcrumb: t('agents:addForm.steps.setup.breadcrumb', 'Type and owner'),
       title: t('agents:addForm.steps.setup.title', 'Choose an agent type and owner'),
-      subtitle: asksForOu
-        ? t(
-            'agents:addForm.steps.setup.subtitleWithOrganizationUnit',
-            'Pick the type whose schema describes this agent, the organization unit it belongs to and who is responsible for it.',
-          )
-        : t(
-            'agents:addForm.steps.setup.subtitle',
-            'Pick the type whose schema describes this agent and who is responsible for it.',
-          ),
+      subtitle: t(
+        'agents:addForm.steps.setup.subtitleWithOrganizationUnit',
+        'Pick the type whose schema describes this agent, the organization unit it belongs to and who is responsible for it.',
+      ),
     },
     details: {
       breadcrumb: t('agents:addForm.steps.details.breadcrumb', 'Details'),
@@ -400,7 +357,7 @@ export default function AgentAddFormPage(): JSX.Element {
               </FormControl>
             )}
 
-            {selectedType && !isInProject && (
+            {selectedType && (
               <FormControl fullWidth required>
                 <FormLabel htmlFor="agent-ou">{t('agents:addForm.organizationUnit')}</FormLabel>
                 {/* An agent of a type belongs to the type's organization unit or one beneath it. */}
@@ -410,47 +367,11 @@ export default function AgentAddFormPage(): JSX.Element {
                   value={ouId}
                   onChange={setOuId}
                   rootOuId={selectedType.ouId || undefined}
+                  projectId={projectId}
                   helperText={t(
                     'agents:addForm.organizationUnitHint',
                     'Agents of this agent type can be created in its organization unit, shown at the top, or in any unit below it.',
                   )}
-                />
-              </FormControl>
-            )}
-
-            {selectedType && placementsReadError && (
-              <QueryErrorNotice
-                variant="inline"
-                error={placementsReadError}
-                t={tForErrors}
-                fallbackKey="agents:addForm.placementsError"
-                fallbackDefaultValue="The organization units this agent can be placed in could not be loaded."
-                onRetry={() => {
-                  if (projectOusReadError) void refetchProjectOus();
-                  if (typePlacementsReadError) void refetchTypePlacements();
-                }}
-              />
-            )}
-
-            {selectedType && isTypeOutsideProject && (
-              <Alert severity="warning">
-                {t(
-                  'agents:addForm.typeOutsideProject',
-                  "Agents of this type cannot be created in this project. Choose a type whose organization unit is the system organization unit or one of this project's.",
-                )}
-              </Alert>
-            )}
-
-            {selectedType && isInProject && hasProjectOus && !isTypeOutsideProject && !placementsReadError && (
-              <FormControl fullWidth>
-                <FormLabel htmlFor="agent-ou">{t('agents:addForm.organizationUnit')}</FormLabel>
-                <OrganizationUnitTreePicker
-                  key={selectedType.id}
-                  id="agent-ou"
-                  value={ouId}
-                  onChange={setOuId}
-                  projectId={projectId}
-                  withinOuId={selectedType.ouId || undefined}
                 />
               </FormControl>
             )}

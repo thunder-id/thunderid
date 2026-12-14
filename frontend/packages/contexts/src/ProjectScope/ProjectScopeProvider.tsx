@@ -16,7 +16,14 @@ export interface ProjectScopeProviderProps extends PropsWithChildren {
   project?: {
     /** ID of the project. */
     id: string;
+    /** The resource types the project manages. */
+    managedTypes?: string[];
   };
+  /**
+   * Opens the way to change the resource types the project manages. Leave it unset when the user may not change
+   * them.
+   */
+  onManageTypes?: () => void;
 }
 
 /**
@@ -34,10 +41,18 @@ export interface ProjectScopeProviderProps extends PropsWithChildren {
  *
  * @public
  */
-export default function ProjectScopeProvider({project = undefined, children}: ProjectScopeProviderProps): JSX.Element {
+export default function ProjectScopeProvider({
+  project = undefined,
+  onManageTypes = undefined,
+  children,
+}: ProjectScopeProviderProps): JSX.Element {
   const projectId = project?.id;
+  const managedTypes = project?.managedTypes;
   // An empty ID means no project, so requests are not scoped to a blank project.
-  const value: ProjectScopeContextType = useMemo(() => (projectId ? {projectId} : {}), [projectId]);
+  const value: ProjectScopeContextType = useMemo(
+    () => (projectId ? {projectId, managedTypes, onManageTypes} : {}),
+    [projectId, managedTypes, onManageTypes],
+  );
 
   return <ProjectScopeContext.Provider value={value}>{children}</ProjectScopeContext.Provider>;
 }

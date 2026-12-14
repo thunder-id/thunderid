@@ -270,15 +270,15 @@ paths:
                       key: "error.roleservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "ROL-1041"
                     message:
                       key: "error.roleservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.roleservice.ou_not_in_project_description"
-                      defaultValue: "A role in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage roles
                   value:
@@ -593,15 +593,15 @@ paths:
                       key: "error.roleservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "ROL-1041"
                     message:
                       key: "error.roleservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.roleservice.ou_not_in_project_description"
-                      defaultValue: "A role in a project must be in the system organization unit or in an organization unit of the project"
+                      defaultValue: "The organization unit does not exist"
                 type-not-managed:
                   summary: The project does not manage roles
                   value:

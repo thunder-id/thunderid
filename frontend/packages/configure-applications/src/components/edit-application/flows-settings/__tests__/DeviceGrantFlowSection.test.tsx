@@ -76,7 +76,12 @@ describe('DeviceGrantFlowSection', () => {
     renderSection(application({inboundAuthConfig: []}));
 
     expect(screen.queryByText('Device authorization flow')).not.toBeInTheDocument();
-    expect(useGetFlows).toHaveBeenCalledWith({flowType: 'DEVICE_GRANT', limit: 100, fetchAllPages: true});
+    expect(useGetFlows).toHaveBeenCalledWith({
+      flowType: 'DEVICE_GRANT',
+      limit: 100,
+      fetchAllPages: true,
+      includeAll: true,
+    });
   });
 
   it('shows the query error and retries loading the flow list', async () => {

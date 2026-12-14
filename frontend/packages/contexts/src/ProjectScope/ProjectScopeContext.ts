@@ -13,6 +13,14 @@ export interface ProjectScopeContextType {
    * ID of the selected project, or undefined when the console is not working in a project.
    */
   projectId?: string;
+  /**
+   * The resource types the selected project manages, or undefined when they are not known.
+   */
+  managedTypes?: string[];
+  /**
+   * Opens the way to change the resource types the selected project manages, when the user may change them.
+   */
+  onManageTypes?: () => void;
 }
 
 /**

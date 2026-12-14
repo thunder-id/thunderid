@@ -250,6 +250,51 @@ describe('useGetApplications', () => {
     expect(callArgs.url).not.toContain('projectId');
   });
 
+  it('should ask for the applications of a project as well with includeAll', async () => {
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).toContain('includeAll=true');
+  });
+
+  it('should list every application with includeAll, even in a selected project', async () => {
+    vi.mocked(useProjectScope).mockReturnValue({projectId: 'project-1'});
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications({includeAll: true}));
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    const {url} = mockHttpRequest.mock.calls[0][0] as {url: string};
+    expect(url).toContain('includeAll=true');
+    expect(url).not.toContain('projectId');
+  });
+
+  it('should not send includeAll by default', async () => {
+    mockHttpRequest.mockResolvedValueOnce({
+      data: mockApplicationListResponse,
+    });
+
+    renderHook(() => useGetApplications());
+
+    await waitFor(() => {
+      expect(mockHttpRequest).toHaveBeenCalledTimes(1);
+    });
+
+    expect((mockHttpRequest.mock.calls[0][0] as {url: string}).url).not.toContain('includeAll');
+  });
+
   it('should use correct query key with pagination params', async () => {
     mockHttpRequest.mockResolvedValueOnce({
       data: mockApplicationListResponse,
