@@ -81,7 +81,7 @@ const (
 	// errCodeAccountSuspended is the refusal that states a suspension.
 	errCodeAccountSuspended = "FET-1114"
 	// errCodeVerificationUnavailable is the refusal of a flow that has no user to verify.
-	errCodeVerificationUnavailable = "FET-1132"
+	errCodeVerificationUnavailable = "FET-1153"
 	// errCodeFlowHandleRequired is the refusal of a self flow start that names no flow.
 	errCodeFlowHandleRequired = "FES-1023"
 	// errCodeAuthenticationRequired is the refusal of a start whose caller is not the one the flow
