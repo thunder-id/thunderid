@@ -517,6 +517,13 @@ func (c *compositeRoleStore) GetRolesByPermission(
 	return mergeRoles(dbRoles, fileRoles), nil
 }
 
+// DeleteResourceServerPermissionsInOU removes the permissions from the database store only.
+func (c *compositeRoleStore) DeleteResourceServerPermissionsInOU(
+	ctx context.Context, resourceServerID, ouID string,
+) (int64, error) {
+	return c.dbStore.DeleteResourceServerPermissionsInOU(ctx, resourceServerID, ouID)
+}
+
 // DeleteRolePermission removes the permission from the database store only.
 func (c *compositeRoleStore) DeleteRolePermission(
 	ctx context.Context, resourceServerID, permission string) (int64, error) {

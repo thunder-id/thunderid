@@ -90,13 +90,13 @@ func (d *resourceServerSharingDeclaration) OnPolicyWritten(
 }
 
 // DeleteOverlayValues is called for an organization unit a sharing change takes the resource server from. A resource
-// server keeps no values per unit, so there is nothing to delete. The change is refused while roles the unit owns
-// still hold the server's permissions. Shared roles assigned in the unit, and tokens issued there, lose the server's
-// permissions without a refusal.
+// server keeps no values per unit, but the roles the unit owns lose the server's permissions, in the same transaction.
+// The change is never refused for them: a control plane cannot see the roles of a data plane's units, and each plane
+// releases its own roles when it applies the change. The unshare revocation already covers the tokens issued there.
 func (d *resourceServerSharingDeclaration) DeleteOverlayValues(
 	ctx context.Context, resourceID, ouID string,
 ) ([]string, error) {
-	return nil, d.service.requireResourceServerUnusedInOU(ctx, resourceID, ouID)
+	return nil, d.service.releaseInOU(ctx, resourceID, ouID)
 }
 
 // OnPolicyRemoved has nothing to undo: a resource server keeps no state per organization unit.

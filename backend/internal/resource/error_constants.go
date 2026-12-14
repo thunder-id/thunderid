@@ -516,8 +516,8 @@ var (
 				"name a value or excludedValues",
 		},
 	}
-	// errorResourceServerUsedInOU is returned when a sharing change takes a resource server from an organization
-	// unit whose roles still hold its permissions.
+	// errorResourceServerUsedInOU is returned when a move takes a resource server from an organization unit whose
+	// roles still hold its permissions.
 	errorResourceServerUsedInOU = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "RES-1039",
@@ -598,7 +598,7 @@ var (
 )
 
 // sharingHookRefusals are the refusals this package's sharing hooks raise, which keep their own codes.
-var sharingHookRefusals = []string{ErrorPermissionsRuleNotSupported.Code, errorResourceServerUsedInOU.Code}
+var sharingHookRefusals = []string{ErrorPermissionsRuleNotSupported.Code}
 
 // sharingErrors answers the sharing framework's client errors in this service's own codes.
 var sharingErrors = sharing.ErrorTranslation{

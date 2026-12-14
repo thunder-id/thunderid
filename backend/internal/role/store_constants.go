@@ -339,6 +339,14 @@ var (
 			`WHERE P.RESOURCE_SERVER_ID = $1 AND R.OU_ID = $2 AND P.DEPLOYMENT_ID = $3`,
 	}
 
+	// queryDeleteOUPermissionsOfResourceServer deletes the permissions of a resource server from the roles an
+	// organization unit owns.
+	queryDeleteOUPermissionsOfResourceServer = dbmodel.DBQuery{
+		ID: "RLQ-ROLE_MGT-55",
+		Query: `DELETE FROM "ROLE_PERMISSION" WHERE RESOURCE_SERVER_ID = $1 AND DEPLOYMENT_ID = $3 ` +
+			`AND ROLE_ID IN (SELECT ID FROM "ROLE" WHERE OU_ID = $2 AND DEPLOYMENT_ID = $3)`,
+	}
+
 	// queryGetRolesByPermission retrieves the roles that grant a permission on a resource server.
 	queryGetRolesByPermission = dbmodel.DBQuery{
 		ID: "RLQ-ROLE_MGT-44",

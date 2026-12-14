@@ -1007,64 +1007,44 @@ func (s *SharingTestSuite) TestIsResourceServerAvailableInOU_DoesNotRememberAFai
 	s.True(available)
 }
 
-func (s *SharingTestSuite) TestTakingTheServerFromAUnitThatUsesIt() {
-	usage := func(used bool, err error) *resourcedependencymock.RegistryMock {
+// Taking the resource server from a unit releases what the unit's resources hold of it, its roles' permissions, and
+// is refused only when that fails.
+func (s *SharingTestSuite) TestTakingTheServerFromAUnitReleasesItsRoles() {
+	releasing := func(err error) *resourcedependencymock.RegistryMock {
 		registry := resourcedependencymock.NewRegistryMock(s.T())
-		registry.On("HasDependenciesInOU", mock.Anything, resourcedependency.ResourceTypeResourceServer,
-			testSharingServerID, testSharingChildOU).Return(used, err)
+		registry.On("ReleaseDependenciesInOU", mock.Anything, resourcedependency.ResourceTypeResourceServer,
+			testSharingServerID, testSharingChildOU).Return(1, err).Once()
 		return registry
 	}
-	s.Run("a unit whose roles use it refuses the change", func() {
-		s.serverExists()
-		s.svc.dependencyRegistry = usage(true, nil)
+	s.Run("the unit's roles are released", func() {
+		s.svc.dependencyRegistry = releasing(nil)
 
-		_, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
+		holders, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
 			testSharingServerID, testSharingChildOU)
 
-		var refusal *sharing.ResourceTypeError
-		s.Require().ErrorAs(err, &refusal)
-		s.Contains(err.Error(), errorResourceServerUsedInOU.Code)
-	})
-	s.Run("a unit whose roles do not use it", func() {
-		s.serverExists()
-		s.svc.dependencyRegistry = usage(false, nil)
-
-		_, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
-			testSharingServerID, testSharingChildOU)
 		s.NoError(err)
+		s.Empty(holders)
 	})
-	s.Run("the usage check fails", func() {
-		s.serverExists()
-		s.svc.dependencyRegistry = usage(false, errors.New("db down"))
+	s.Run("the release fails", func() {
+		s.svc.dependencyRegistry = releasing(errors.New("db down"))
 
 		_, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
 			testSharingServerID, testSharingChildOU)
 
 		s.ErrorContains(err, "db down")
 	})
-	s.Run("a resource server being deleted lets the change through", func() {
-		s.serverMissing()
+	s.Run("no registry releases nothing", func() {
+		s.svc.dependencyRegistry = nil
 
 		_, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
 			testSharingServerID, testSharingChildOU)
+
 		s.NoError(err)
 	})
-	s.Run("the resource server cannot be read", func() {
-		s.store.On("GetResourceServer", mock.Anything, testSharingServerID).
-			Return(providers.ResourceServer{}, errors.New("db down"))
+}
 
-		_, err := newResourceServerSharingDeclaration(s.svc).DeleteOverlayValues(context.Background(),
-			testSharingServerID, testSharingChildOU)
-
-		s.ErrorContains(err, "db down")
-	})
-	s.Run("the refusal keeps its own code", func() {
-		s.Equal(errorResourceServerUsedInOU.Code, translateSharingError(&errorResourceServerUsedInOU).Code)
-	})
-	s.Run("too many revocation entries keeps its own code", func() {
-		s.Equal(revocation.ErrorEntryLimitExceeded.Code,
-			translateSharingError(&revocation.ErrorEntryLimitExceeded).Code)
-	})
+func (s *SharingTestSuite) TestTooManyRevocationEntriesKeepsItsOwnCode() {
+	s.Equal(revocation.ErrorEntryLimitExceeded.Code, translateSharingError(&revocation.ErrorEntryLimitExceeded).Code)
 }
 
 func (s *SharingTestSuite) TestSharedResourceServerCannotMove() {
