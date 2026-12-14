@@ -166,7 +166,7 @@ export default function RevertPanel({
             {preview && (
               <Typography variant="body2" color="text.secondary">
                 {shown.length === 0
-                  ? t('revertPanel.noChanges', 'Rolling back changes nothing the gateway runs.')
+                  ? t('revertPanel.noChanges', 'Rolling back changes nothing the runtime runs.')
                   : t(
                       'revertPanel.changes',
                       'Rolling back writes {{count}} resources as the earlier version has them.',
@@ -190,8 +190,8 @@ export default function RevertPanel({
             {error && (
               <Alert severity="error">
                 {isForbidden(error)
-                  ? t('revertPanel.forbidden', 'Your account may not roll this gateway back.')
-                  : failureText(error, tForErrors, t('revertPanel.failed', 'The gateway could not be rolled back.'))}
+                  ? t('revertPanel.forbidden', 'Your account may not roll this runtime back.')
+                  : failureText(error, tForErrors, t('revertPanel.failed', 'The runtime could not be rolled back.'))}
               </Alert>
             )}
           </Stack>

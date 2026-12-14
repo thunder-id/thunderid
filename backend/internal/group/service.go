@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -1584,7 +1583,7 @@ func (gs *groupService) validateMembersInGroupOU(
 // project ID and organization unit as given so that imported configuration retains them.
 func (gs *groupService) validateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
 	// The column holds 36 characters, so a longer ID is refused on every deployment, checked or not.
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if gs.projectValidator == nil {

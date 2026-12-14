@@ -143,7 +143,7 @@ the import wrote, and the import reports that its credentials were not updated.
 A declarative agent file takes the same `credentials` block, so a data-plane export of an agent
 loads as a file as it is. The file is loaded as written, without checking its credentials against
 the agent type, but it cannot set a credential the system manages, such as `clientSecret`,
-`flowSecret`, or `passkey`. A control-plane export does not load as a file: its credentials are
+`flowSecret`, or `passkey`. A reference form export does not load as a file: its credentials are
 `sec:` references, which only an import resolves.
 
 ## Agent Owners
@@ -165,15 +165,14 @@ an entity of that gateway, such as one of its users, and is identified by `uuid`
 owner is stored as given. No owner value may be a secret reference (`sec:`). See
 [Value References](./declarative-configurations/value-references.mdx) for how a gateway resolves them.
 
-The control plane gives its own owner for the agent to its first gateway when the agent is created
-and whenever the owner is changed there. Set an agent's owner for a gateway, the first included, as
-any other value: in the deploy dialog when the gateway lacks it, or on the gateway's variables page.
+Set an agent's owner for each gateway a version is applied to as any other value: in the deploy
+dialog when the gateway lacks it, or on the gateway's variables page.
 
 The owner is written as it is in these cases:
 
 - An agent without an owner exports no `owner`.
 - A personal agent's owner is the user the agent acts for, so it stays the same everywhere.
-- A data plane's export writes the owner's values themselves rather than template placeholders. A
+- The default form of an export writes the owner's values themselves rather than template placeholders. A
   template is filled in as text before it is read as YAML, which a free-text ID such as `#team: ops`
   would break.
 
@@ -220,23 +219,29 @@ reuse: false
 
 `environment_variables` carries the value of each processor credential, so treat the export response as a secret. The summary placeholders in `consentTemplate`, such as `{{creditorName}}`, are not template variables and import as they are.
 
-## Exports From a Control Plane
+## Exports as Value References
 
-What an export contains depends on the plane you export from. A data plane holds its own values, so
-each parameterized field carries a template placeholder, and `environment_variables` lists the
-placeholders for you to fill in. A control plane authors configuration but does not hold the values
-it refers to. Each parameterized field carries a reference instead, naming where a data plane holds
-the value, and there is nothing to fill in.
+What an export contains depends on the form you ask for. By default, a data plane writes each
+parameterized field as a template placeholder, and `environment_variables` lists the placeholders for
+you to fill in. With `options.valueReferences`, the export writes a reference instead, naming where a
+gateway holds the value, and there is nothing to fill in. A control plane asks for this form from its
+default gateway to capture a version.
 
-The same application exported from each plane:
+Only the management API key may set `valueReferences` on `POST /export`, and the key may ask for
+nothing else (`EXP-1007` for a token, `EXP-1008` for the key without it). The key reads all of the
+gateway's configuration, users and their attributes included, and never a value, since only
+credentials become references. The answer carries each resource's document in `files`, and the
+`resources` field is empty. See [Management API Key](./declarative-configurations/import-resources.mdx#management-api-key).
+
+The same application in each form:
 
 ```yaml
-# From a data plane
+# Default form
 oauth:
   clientId: {{.APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_ID}}
   clientSecret: {{.APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_SECRET}}
 
-# From a control plane
+# With valueReferences
 oauth:
   clientId: var:APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_ID
   clientSecret: sec:APPLICATION__0198F3A17C2E7B109A445D3E8F21C6B7__CLIENT_SECRET
@@ -268,12 +273,12 @@ Each entry in a list gets the same treatment on its own. In an application with 
 configurations, a reference already placed in one is kept, and a value in the other is replaced
 with a new reference.
 
-### What a Control Plane Does Not Parameterize
+### What the Reference Form Does Not Parameterize
 
-A control-plane export writes no template placeholders, the credentials of users and agents
+A reference form export writes no template placeholders, the credentials of users and agents
 included. Those are written as `sec:` references named as their template variables are, such as
 `sec:USER__0198F3A17C2E7B109A445D3E8F21C6B7__PASSWORD`. See [User Credentials](#user-credentials) and
-[Agent Credentials](#agent-credentials). Every control-plane export therefore leaves
+[Agent Credentials](#agent-credentials). Every reference form export therefore leaves
 `environment_variables` empty.
 
 ### A Credential That Refers to a Variable

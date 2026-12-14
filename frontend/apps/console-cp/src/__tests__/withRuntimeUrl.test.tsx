@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('withRuntimeUrl', () => {
-  it('builds runtime endpoints from the registered gateway rather than the console server', async () => {
+  it('builds runtime endpoints from the registered runtime rather than the console server', async () => {
     request.mockResolvedValue({
       data: [{id: 'gw-1', name: 'production', baseUrl: 'https://gateway.example.com:8090', isDefault: true}],
     });
@@ -69,7 +69,7 @@ describe('withRuntimeUrl', () => {
   });
 
   // Only the default gateway is where a developer's application points, wherever it sits in the list.
-  it('uses the default gateway rather than the first one registered', async () => {
+  it('uses the default runtime rather than the first one registered', async () => {
     request.mockResolvedValue({
       data: [
         {id: 'gw-1', name: 'staging', baseUrl: 'https://staging.example.com:8090'},
@@ -85,7 +85,7 @@ describe('withRuntimeUrl', () => {
   });
 
   // Gateways that only receive applied configuration are not a guess at the runtime.
-  it('falls back to the server URL when no gateway is the default', async () => {
+  it('falls back to the server URL when no runtime is the default', async () => {
     request.mockResolvedValue({
       data: [{id: 'gw-1', name: 'staging', baseUrl: 'https://staging.example.com:8090'}],
     });
@@ -121,7 +121,7 @@ describe('withRuntimeUrl', () => {
     });
   });
 
-  it('does not ask for gateways before the user is signed in', async () => {
+  it('does not ask for runtimes before the user is signed in', async () => {
     isSignedIn = false;
 
     renderProvider();
@@ -157,7 +157,7 @@ describe('withRuntimeUrl', () => {
 
   // The query client outlives a session, so what the previous session listed must not be shown
   // once it has signed out.
-  it('drops the previous session gateways on sign-out', async () => {
+  it('drops the previous session runtimes on sign-out', async () => {
     request.mockResolvedValue({
       data: [{id: 'gw-1', name: 'production', baseUrl: 'https://gateway.example.com:8090', isDefault: true}],
     });

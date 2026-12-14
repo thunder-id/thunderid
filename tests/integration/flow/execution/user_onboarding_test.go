@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -411,6 +412,14 @@ func (ts *UserOnboardingTestSuite) setOnboardingDefaultHandle(handle string) {
 // public, so the admin token is attached here rather than by the test client.
 func (ts *UserOnboardingTestSuite) initiateOnboarding(inputs map[string]string) *common.FlowStep {
 	ts.T().Helper()
+	return ts.initiateOnboardingInProject("", inputs)
+}
+
+// initiateOnboardingInProject starts a user onboarding flow that names the project the user is created in,
+// or none when projectID is empty.
+func (ts *UserOnboardingTestSuite) initiateOnboardingInProject(projectID string,
+	inputs map[string]string) *common.FlowStep {
+	ts.T().Helper()
 
 	token, err := testutils.GetAccessToken()
 	ts.Require().NoError(err, "Failed to obtain admin access token")
@@ -418,6 +427,9 @@ func (ts *UserOnboardingTestSuite) initiateOnboarding(inputs map[string]string) 
 	reqBody := map[string]interface{}{"flowType": "USER_ONBOARDING"}
 	if len(inputs) > 0 {
 		reqBody["inputs"] = inputs
+	}
+	if projectID != "" {
+		reqBody["projectId"] = projectID
 	}
 
 	payload, err := json.Marshal(reqBody)
@@ -932,5 +944,53 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_DynamicInputsOrderedByAttribut
 			identifiers = append(identifiers, input.Identifier)
 		}
 		ts.Require().Equal(expected, identifiers, "Dynamic inputs should be ordered by attribute name")
+	}
+}
+
+// A start of the user onboarding flow can name the project the user is created in, and the provisioning
+// executor stores it on the user.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ProjectIsStoredOnTheUser() {
+	const projectID = "01900000-0000-7000-8000-000000000002"
+
+	step := ts.initiateOnboardingInProject(projectID, nil)
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "Onboarding should pause to select an OU")
+	step, err := common.CompleteFlow(step.ExecutionID,
+		map[string]string{"ouId": ts.rootOUID}, "action_ou", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the OU selection")
+
+	username := common.GenerateUniqueUsername("onboard_project")
+	completed, err := common.CompleteFlow(step.ExecutionID, map[string]string{
+		"username": username,
+		"email":    username + "@onboarding.test",
+	}, "action_details", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit user details")
+	ts.Require().Equal("COMPLETE", completed.FlowStatus, "Onboarding should provision the user")
+
+	user := ts.findOnboardedUser(username)
+	ts.Equal(projectID, user.ProjectID, "The user must belong to the project the flow start named")
+}
+
+// A project is named only to start a user onboarding flow or a flow chosen by its ID, and is at most as long as
+// the column that holds it. Any other request that names one is refused.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ProjectIsRefusedWhereItIsNotAllowed() {
+	token, err := testutils.GetAccessToken()
+	ts.Require().NoError(err, "Failed to obtain admin access token")
+	started := ts.initiateOnboarding(nil)
+
+	for name, request := range map[string]map[string]interface{}{
+		"a project longer than the column": {
+			"flowType": "USER_ONBOARDING", "projectId": strings.Repeat("p", 37)},
+		"a request that continues a flow": {
+			"executionId": started.ExecutionID, "challengeToken": started.ChallengeToken, "projectId": "project-1"},
+		"a start of another flow type": {
+			"flowType": "REGISTRATION", "projectId": "project-1"},
+	} {
+		ts.Run(name, func() {
+			result, err := common.ExecuteFlowWithToken(token, request)
+			ts.Require().NoError(err)
+			ts.Equal(http.StatusBadRequest, result.StatusCode, string(result.Body))
+			ts.Require().NotNil(result.Error, string(result.Body))
+			ts.Equal("FES-1034", result.Error.Code)
+		})
 	}
 }

@@ -6,6 +6,7 @@ package flowexec
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	flowconfig "github.com/thunder-id/thunderid/internal/flow/config"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -151,6 +153,34 @@ func (s *FlowToolsTestSuite) TestAgentOnboarding_Completes() {
 	s.Equal("agent-1", out.Data[common.DataAgentID])
 	s.Equal("s3cret", out.Data[common.DataAgentClientSecret])
 	s.Contains(out.Notice, "only this once")
+}
+
+// A project named to start an onboarding run is carried on the context the flow starts with, for the agent
+// tool, which runs the flow by ID, and the user tool, which runs it by type.
+func (s *FlowToolsTestSuite) TestOnboarding_CarriesTheProject() {
+	inProject := mock.MatchedBy(func(ctx context.Context) bool { return requestedProjectID(ctx) == "project-1" })
+	complete := &FlowStep{Status: providers.FlowStatusComplete}
+	s.service.On("ExecuteByID", inProject, toolAgentFlowID, "", true, "", map[string]string(nil), "",
+		[]SessionData(nil)).Return(complete, (*tidcommon.ServiceError)(nil)).Once()
+	s.service.On("Execute", inProject, "", "", string(providers.FlowTypeUserOnboarding), "", true, "",
+		map[string]string(nil), "", "", "", []SessionData(nil)).
+		Return(complete, (*tidcommon.ServiceError)(nil)).Once()
+
+	s.Equal(flowStatusComplete, s.structured(s.call(toolOnboardAgents,
+		map[string]any{"projectId": "project-1"})).Status)
+	s.Equal(flowStatusComplete, s.structured(s.call(toolOnboardUsers,
+		map[string]any{"projectId": "project-1"})).Status)
+}
+
+// A project ID longer than the column holds is refused before a flow starts, and a project is not named
+// when going on with a paused run, which keeps the one it started with.
+func (s *FlowToolsTestSuite) TestOnboarding_RefusesAnInvalidProject() {
+	s.Contains(s.errorText(s.call(toolOnboardAgents, map[string]any{
+		"projectId": strings.Repeat("p", projectscope.MaxProjectIDLength+1)})), "projectId is longer than 36")
+	s.Contains(s.errorText(s.call(toolOnboardUsers, map[string]any{
+		"projectId": strings.Repeat("é", projectscope.MaxProjectIDLength+1)})), "projectId is longer than 36")
+	s.Contains(s.errorText(s.call(toolOnboardUsers, map[string]any{
+		"executionId": "exec-1", "projectId": "project-1"})), "only to start a run")
 }
 
 // A step that needs more returns the execution ID, what it asks for, the actions it offers, and the

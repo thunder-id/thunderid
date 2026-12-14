@@ -94,8 +94,13 @@ func (s *versionService) SetProjectAutoSync(ctx context.Context, projectID strin
 	}
 	update.remove = update.setAutoSync && update.autoSync == nil && req.FirstGateway == nil
 	if req.FirstGateway != nil && *req.FirstGateway != "" {
-		if _, svcErr := s.gateway(ctx, *req.FirstGateway); svcErr != nil {
+		gw, svcErr := s.gateway(ctx, *req.FirstGateway)
+		if svcErr != nil {
 			return nil, svcErr
+		}
+		// The default gateway is where versions are captured from, so no sync could ever deploy to it.
+		if s.pipeline.defaultIsSource && gw.IsDefault {
+			return nil, &ErrorDeployToSource
 		}
 	}
 	if svcErr := s.updateSyncSettings(ctx, update); svcErr != nil {

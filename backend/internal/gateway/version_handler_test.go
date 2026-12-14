@@ -188,6 +188,18 @@ func TestVersionRoutesRefuseABrokenBody(t *testing.T) {
 	}
 }
 
+// A capture refuses a field it does not have, such as the current flag that is no longer accepted, answering
+// 400 GTW-1007, so a body sending one does not add a version; the other bodies still ignore extra fields.
+func TestACaptureRefusesAnUnknownField(t *testing.T) {
+	stub := &stubVersionService{}
+
+	refused := serveVersions(stub, http.MethodPost, "/configuration-versions", `{"name":"n","current":true}`)
+
+	assert.Equal(t, http.StatusBadRequest, refused.Code)
+	assert.Contains(t, refused.Body.String(), ErrorInvalidRegistrationBody.Code)
+	assert.Equal(t, http.StatusOK, serveVersions(stub, http.MethodPost, "/gateways/gw-1/revert", `{"extra":1}`).Code)
+}
+
 // Removing a gateway forgets what was applied to it.
 func TestRemovingAGatewayForgetsWhatItHeld(t *testing.T) {
 	stub := &stubVersionService{}
@@ -216,7 +228,7 @@ func TestApplyAndRevertAnswerWithinTheApplyTimeout(t *testing.T) {
 
 	mux := http.NewServeMux()
 	registerVersionRoutes(mux, newVersionHandler(&stubVersionService{delay: 300 * time.Millisecond}))
-	server := httptest.NewUnstartedServer(NewChangeCapture().Middleware(mux))
+	server := httptest.NewUnstartedServer(mux)
 	server.Config.WriteTimeout = 100 * time.Millisecond
 	server.Start()
 	t.Cleanup(server.Close)

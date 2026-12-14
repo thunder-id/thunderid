@@ -631,12 +631,8 @@ func runSetupPhase(version, installPath string, verbose bool, port int) *setup.A
 	}
 	fmt.Printf("  %s Setup complete\n", ui.Green("✓"))
 	// Prefer the interactively collected credentials; fall back to whatever setup.sh
-	// generated and printed (non-interactive path). The quickstart's second account is
-	// only ever settled by setup, so it is carried over either way.
+	// generated and printed (non-interactive path).
 	if promptCreds != nil {
-		if setupCreds != nil {
-			promptCreds.ServiceDesk = setupCreds.ServiceDesk
-		}
 		return promptCreds
 	}
 	return setupCreds

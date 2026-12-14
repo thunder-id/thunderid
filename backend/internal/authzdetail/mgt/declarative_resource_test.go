@@ -496,7 +496,7 @@ func (s *DeclarativeResourceTestSuite) TestTypeExport_PutsProcessorCredentialsIn
 	s.Equal(testProcessorToken, exported.Processor.Authentication.Properties[outboundauth.FieldBearerToken],
 		"the export reads the credential to put it in a template variable")
 
-	rules := exporter.GetResourceRulesForResource(resource)
+	rules := exporter.GetResourceRulesForResource(context.Background(), resource)
 	s.Require().NotNil(rules)
 	s.Equal([]string{"Processor.Authentication.Properties." + outboundauth.FieldBearerToken},
 		rules.SecretVariables)
@@ -512,7 +512,8 @@ func (s *DeclarativeResourceTestSuite) TestTypeExport_PutsProcessorCredentialsIn
 	s.Require().Nil(svcErr)
 	s.Equal(&outboundauth.Authentication{Type: string(outboundauth.TypeNone)},
 		resource.(*typeDeclarativeResource).Processor.Authentication, "a processor without credentials exports none")
-	s.Nil(exporter.GetResourceRulesForResource(resource), "a processor without credentials has none")
+	s.Nil(exporter.GetResourceRulesForResource(context.Background(), resource),
+		"a processor without credentials has none")
 }
 
 // A processor that authenticates nothing exports type none, so an import clears a credential the target stores,
@@ -531,7 +532,8 @@ func (s *DeclarativeResourceTestSuite) TestExportedNoneAuthenticationClearsTheSt
 
 	resource, _, getErr := exporter.GetResourceByID(context.Background(), typ.ID)
 	s.Require().Nil(getErr)
-	s.Nil(exporter.GetResourceRulesForResource(resource), "none has no credential to put in a variable")
+	s.Nil(exporter.GetResourceRulesForResource(context.Background(), resource),
+		"none has no credential to put in a variable")
 	content, err := yaml.Marshal(resource)
 	s.Require().NoError(err)
 	var written struct {
@@ -629,7 +631,7 @@ func (s *DeclarativeResourceTestSuite) TestExportedAPIKeyCredentialImportsBack()
 
 	resource, _, getErr := exporter.GetResourceByID(context.Background(), typ.ID)
 	s.Require().Nil(getErr)
-	rules := exporter.GetResourceRulesForResource(resource)
+	rules := exporter.GetResourceRulesForResource(context.Background(), resource)
 	s.Require().NotNil(rules)
 	s.Require().Len(rules.SecretVariables, 1)
 	s.True(secretAllowedAt(exporter.SecretFields(), "processor.authentication.properties.X-Api-Key"))

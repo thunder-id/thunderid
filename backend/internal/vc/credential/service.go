@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/log"
@@ -19,9 +18,6 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
-
-// maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
-const maxProjectIDLength = 36
 
 // CredentialConfigurationServiceInterface manages OpenID4VCI credential configurations in the configdb
 // store, which the issuer engine reads on demand.
@@ -492,7 +488,7 @@ func (s *configurationService) placeInSystemOU(
 func (s *configurationService) validateProjectOU(
 	ctx context.Context, projectID, ouID string,
 ) *tidcommon.ServiceError {
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorConfigurationInvalidProject
 	}
 	if s.projectValidator == nil {

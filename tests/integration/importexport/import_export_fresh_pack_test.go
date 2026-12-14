@@ -254,8 +254,7 @@ func (suite *ImportExportFreshPackSuite) getMergedServerConfig(section string) j
 	return layers.Merged
 }
 
-// putServerConfigCORS sets the cors writable layer through an import with the management API key, the
-// only way a data plane takes server configuration.
+// putServerConfigCORS sets the cors writable layer through an import with the management API key.
 func (suite *ImportExportFreshPackSuite) putServerConfigCORS(allowedOrigins string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("cors",
 		[]byte(`{"allowedOrigins":`+allowedOrigins+`}`)))
@@ -309,7 +308,7 @@ func (suite *ImportExportFreshPackSuite) TestDefaultResourceServerExportImportRo
 }
 
 // putServerConfigDefaultResourceServer sets the defaultResourceServer writable layer through an import
-// with the management API key, the only way a data plane takes server configuration.
+// with the management API key.
 func (suite *ImportExportFreshPackSuite) putServerConfigDefaultResourceServer(resourceServerID string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("defaultResourceServer",
 		[]byte(`{"resourceServerId":"`+resourceServerID+`"}`)))
@@ -873,14 +872,12 @@ func postImport(reqBody testutils.ImportRequest) (*testutils.ImportResponse, err
 	return &parsed, nil
 }
 
-// createTheme imports a theme with the management API key, the only way a data plane takes one, and
-// returns its id.
+// createTheme imports a theme with the management API key and returns its id.
 func (suite *ImportExportFreshPackSuite) createTheme(request createThemeRequest) (string, error) {
 	return testutils.ImportResource("theme", request, false)
 }
 
-// createLayout imports a layout with the management API key, the only way a data plane takes one, and
-// returns its id.
+// createLayout imports a layout with the management API key and returns its id.
 func (suite *ImportExportFreshPackSuite) createLayout(request createLayoutRequest) (string, error) {
 	return testutils.ImportResource("layout", request, false)
 }

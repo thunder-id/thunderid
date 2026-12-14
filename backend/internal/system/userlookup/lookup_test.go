@@ -6,8 +6,10 @@ package userlookup
 import (
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -219,4 +221,43 @@ func TestATokenWithoutAnExpiryIsKeptForADefaultLifetime(t *testing.T) {
 	now = now.Add(defaultTokenLifetime)
 	n.Name(context.Background(), "u-3")
 	assert.Equal(t, int32(2), i.tokens.Load(), "a token was kept past its default lifetime")
+}
+
+// The issuer is called with a client that trusts only the configured CA file: a readable one is
+// accepted, an unreadable one is an error, and none leaves the default client.
+func TestTheIssuerClientFollowsTheCAFile(t *testing.T) {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	dir := t.TempDir()
+	valid := dir + "/ca.pem"
+	require.NoError(t, os.WriteFile(valid,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
+	clientFor := func(caFile string) (syshttp.HTTPClientInterface, error) {
+		cfg := &config.Config{}
+		cfg.Server.SecurityConfig.TrustedIssuer.CACertFile = caFile
+		config.ResetServerRuntime()
+		require.NoError(t, config.InitializeServerRuntime(dir, cfg))
+		t.Cleanup(config.ResetServerRuntime)
+		return trustedIssuerClient(syshttp.Initialize(false))
+	}
+
+	client, err := clientFor(valid)
+	require.NoError(t, err)
+	resp, err := client.Get(server.URL)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+
+	client, err = clientFor("ca.pem")
+	require.NoError(t, err, "a relative file is read from the server home")
+	assert.NotNil(t, client)
+
+	_, err = clientFor(dir + "/missing.pem")
+	assert.ErrorContains(t, err, "trusted_issuer.ca_cert_file")
+
+	client, err = clientFor("")
+	require.NoError(t, err)
+	_, err = client.Get(server.URL)
+	assert.Error(t, err, "without a CA file the test server's certificate is not trusted")
 }

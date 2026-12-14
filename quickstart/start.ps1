@@ -2,8 +2,8 @@
 # Copyright 2025-2026 The ThunderID Authors
 # SPDX-License-Identifier: Apache-2.0
 
-# Quickstart start: starts the three deployments that setup.ps1 prepared: auth-dp (the Control
-# Plane's own sign-in), the managed Data Plane, and the Control Plane. Run setup.ps1 once first.
+# Quickstart start: starts the two deployments that setup.ps1 prepared: the Data Plane and the
+# Control Plane. Run setup.ps1 once first.
 #
 # The PowerShell counterpart of start.sh.
 
@@ -27,16 +27,14 @@ if (-not (Test-Path -LiteralPath ".quickstart-setup-done")) {
 
 function Stop-Quickstart {
     Write-Host ""
-    Write-Host "Stopping Control Plane, Data Plane and auth-dp..."
+    Write-Host "Stopping the Control Plane and the Data Plane..."
     Stop-PortListener -Port $CP_PORT
     Stop-PortListener -Port $DP_PORT
-    Stop-PortListener -Port $AUTH_DP_PORT
     Write-Host "[OK] Stopped."
 }
 
 Stop-PortListener -Port $CP_PORT
 Stop-PortListener -Port $DP_PORT
-Stop-PortListener -Port $AUTH_DP_PORT
 
 Write-Host "========================================="
 Write-Host "   ThunderID Quickstart"
@@ -45,9 +43,6 @@ Write-Host ""
 
 $processes = @()
 try {
-    Write-Host "Starting auth-dp..."
-    $processes += Start-Plane -Directory "auth-dp" -Script "start.ps1"
-
     Write-Host "Starting the Data Plane..."
     $processes += Start-Plane -Directory "dp" -Script "start.ps1"
 
@@ -58,23 +53,16 @@ try {
 
     Write-Host ""
     Write-Host "Quickstart running:"
-    Write-Host "  auth-dp (Control Plane sign-in):"
-    Write-Host "      Gate (Login/Register): https://localhost:$AUTH_DP_PORT/gate"
-    Write-Host "  Data Plane (managed):"
+    Write-Host "  Control Plane Console: https://localhost:$CP_PORT/console"
+    Write-Host "  Data Plane (the default gateway):"
     Write-Host "      Gate (Login/Register): https://localhost:$DP_PORT/gate"
     Write-Host "      Admin Console (Users, Agents, Groups, Roles): https://localhost:$DP_PORT/console"
-    Write-Host "  Control Plane Console: https://localhost:$CP_PORT/console"
     Write-Host ""
-    Write-Host "  The Data Plane is already registered as a gateway on the Control Plane: an application,"
-    Write-Host "  connection, role, or flow created on the Control Plane is captured and applied to the"
-    Write-Host "  Data Plane automatically (gateway.auto_apply, on for this pack alone). Signing into the"
-    Write-Host "  Control Plane's console authenticates against auth-dp, a separate deployment, not the"
-    Write-Host "  Data Plane it manages. Neither plane's own console shows applications/connections/"
-    Write-Host "  roles/flows (those are authored on the Control Plane). Check the Data Plane's own API,"
-    Write-Host "  or GET /configuration-versions and GET /gateways/{id}/applied-version on the Control"
-    Write-Host "  Plane, to see what was synced."
+    Write-Host "  Sign into the Control Plane's console as the admin: you sign in at the Data Plane, and the"
+    Write-Host "  console authors on it. Capture a version of what you built there on the Control Plane, and"
+    Write-Host "  populate any other gateway you register from that version."
     Write-Host ""
-    Write-Host "Press Ctrl+C to stop all three."
+    Write-Host "Press Ctrl+C to stop both."
 
     Wait-Process -Id ($processes | ForEach-Object { $_.Id })
 }

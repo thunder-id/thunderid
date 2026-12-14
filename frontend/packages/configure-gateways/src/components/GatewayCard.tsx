@@ -480,7 +480,7 @@ export default function GatewayCard({
           sx={{alignSelf: 'flex-start', whiteSpace: 'nowrap', borderColor: 'divider'}}
           data-testid="stage-open"
         >
-          {t('stage.open', 'Open gateway')}
+          {t('stage.open', 'Open runtime')}
         </Button>
       )}
       {/* Rollback and promote keep to one row, promote at the end: a long rollback label gives way first. */}

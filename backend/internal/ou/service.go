@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -40,8 +39,6 @@ const (
 	placementQueryParam = "placement"
 	// withinQueryParam is the placement listing query parameter that keeps only an organization unit's subtree.
 	withinQueryParam = "within"
-	// maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
-	maxProjectIDLength = 36
 )
 
 // OrganizationUnitServiceInterface defines the interface for organization unit service operations.
@@ -2275,7 +2272,7 @@ func (ous *organizationUnitService) validateOUProject(
 	ctx context.Context, projectID string, parent *string,
 ) *tidcommon.ServiceError {
 	// The column holds 36 characters, so a longer ID is refused on every deployment, checked or not.
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if ous.projectChecker == nil {

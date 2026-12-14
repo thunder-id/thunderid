@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {QueryErrorNotice} from '@thunderid/components';
 import {Alert, Box, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {MoveRight} from '@wso2/oxygen-ui-icons-react';
 import {Fragment, useMemo, type JSX, type ReactNode} from 'react';
@@ -325,11 +326,11 @@ export default function GatewaysOverview({
   ) : null;
 
   return (
-    <Stack spacing={5} component="section" aria-label={t('gateways.title', 'Gateways')}>
+    <Stack spacing={5} component="section" aria-label={t('gateways.title', 'Runtimes')}>
       {showIntro && (
         <Stack spacing={1.25} sx={{maxWidth: 900}}>
           <Typography variant="overline" color="primary" sx={{fontWeight: 600, letterSpacing: '0.08em'}}>
-            {(eyebrow ?? t('pipeline.eyebrow', 'Gateways')).toUpperCase()}
+            {(eyebrow ?? t('pipeline.eyebrow', 'Runtimes')).toUpperCase()}
           </Typography>
           <Typography variant="h1" sx={{fontSize: {xs: '2rem', md: '2.5rem'}, fontWeight: 400, lineHeight: 1.15}}>
             {headline ?? t('pipeline.headline', 'Identity and access, deployed like code')}
@@ -339,21 +340,21 @@ export default function GatewaysOverview({
               (single
                 ? t(
                     'pipeline.leadProjectSingle',
-                    'This project runs in one gateway. Your configuration deploys straight to it.',
+                    'This project runs in one runtime. Your configuration deploys straight to it.',
                   )
                 : stages.length > 1
                   ? lastIsProduction
                     ? t(
                         'pipeline.leadProduction',
-                        'Set up your applications, sign-in flows and access rules once. Deploy them to your first gateway, then promote them through each gateway to production, just like a CI/CD pipeline. Changes go live in a gateway only when you deploy them there.',
+                        'Set up your applications, sign-in flows and access rules once. Deploy them to your first runtime, then promote them through each runtime to production, just like a CI/CD pipeline. Changes go live in a runtime only when you deploy them there.',
                       )
                     : t(
                         'pipeline.lead',
-                        'Set up your applications, sign-in flows and access rules once. Deploy them to your first gateway, then promote them through each gateway to the last, just like a CI/CD pipeline. Changes go live in a gateway only when you deploy them there.',
+                        'Set up your applications, sign-in flows and access rules once. Deploy them to your first runtime, then promote them through each runtime to the last, just like a CI/CD pipeline. Changes go live in a runtime only when you deploy them there.',
                       )
                   : t(
                       'pipeline.leadSingle',
-                      'Set up your applications, sign-in flows and access rules once, then deploy them to your gateway. Changes go live there only when you deploy them.',
+                      'Set up your applications, sign-in flows and access rules once, then deploy them to your runtime. Changes go live there only when you deploy them.',
                     ))}
           </Typography>
         </Stack>
@@ -367,10 +368,24 @@ export default function GatewaysOverview({
             </Typography>
           )}
           {pipeline.isError && (
-            <Alert severity="error">{t('gateways.failed', 'The gateways could not be read.')}</Alert>
+            <QueryErrorNotice
+              error={pipeline.error}
+              t={t}
+              variant="inline"
+              fallbackKey="gateways.failed"
+              fallbackDefaultValue="The runtimes could not be read."
+              onRetry={() => void pipeline.refetch()}
+            />
           )}
           {versions.isError && (
-            <Alert severity="error">{t('page.versionsFailed', 'The configuration versions could not be read.')}</Alert>
+            <QueryErrorNotice
+              error={versions.error}
+              t={t}
+              variant="inline"
+              fallbackKey="page.versionsFailed"
+              fallbackDefaultValue="The configuration versions could not be read."
+              onRetry={() => void versions.refetch()}
+            />
           )}
           {pipeline.isLoading && (
             <Box sx={{display: 'flex', justifyContent: 'center', py: 6}}>
@@ -378,7 +393,7 @@ export default function GatewaysOverview({
             </Box>
           )}
           {pipeline.isSuccess && stages.length === 0 && (
-            <Alert severity="info">{t('gateways.none', 'Register a gateway to have a gateway to deploy to.')}</Alert>
+            <Alert severity="info">{t('gateways.none', 'Register a runtime to have a runtime to deploy to.')}</Alert>
           )}
           {first && (
             <Box

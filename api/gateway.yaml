@@ -129,8 +129,8 @@ paths:
 
         The order, names and console addresses come from `gateway.pipeline` in the deployment
         configuration. A stage naming a gateway that is not registered is left out. Without
-        `gateway.pipeline`, the default gateway is the one stage, named after it. A
-        stage without an `admin_console_url` is given the console its gateway serves, at
+        `gateway.pipeline`, a control plane has no stages: the default gateway is the source of
+        versions and is never a stage. A stage without an `admin_console_url` is given the console its gateway serves, at
         `/console` under its base URL.
       responses:
         "200":
@@ -489,6 +489,11 @@ paths:
         is never removed. Likewise, an assignee or member a role or group document the master
         records lists, and the version's no longer does, is taken off it; one the gateway added
         itself stays. A refused removal leaves the role or group failed, and the next apply retries it.
+
+        On a control plane, versions are captured from the default gateway, so an apply, dry run,
+        revert or promotion that names the default gateway, as the target or as the source of a
+        promotion, is refused with `400` (`GTW-1044`), and the default gateway is never a stage of the
+        pipeline.
 
         The gateway then holds the version, and the one it held before becomes what a revert returns
         it to. A dry run sends the import as a dry run and records nothing. The gateway's own account
@@ -1029,15 +1034,15 @@ components:
           params:
             missing: "variable APP_CLIENT_ID; secret APP_SECRET"
     VersionRemoved:
-      summary: The version was removed or replaced while it was applied
+      summary: The version was removed while it was applied
       value:
         code: "GTW-1018"
         message:
           key: "error.gatewayservice.version_removed"
-          defaultValue: "The version was removed or replaced while it was applied"
+          defaultValue: "The version was removed while it was applied"
         description:
           key: "error.gatewayservice.version_removed.description"
-          defaultValue: "Only the newest versions are kept, and a capture removed this one or replaced it as the current version. Apply a version that is still kept."
+          defaultValue: "Only the newest versions are kept, and a capture removed this one. Apply a version that is still kept."
     AppliedChanged:
       summary: Another apply to the gateway finished first
       value:
@@ -1099,7 +1104,8 @@ components:
             application's runtime endpoints.
 
             At most one gateway is the default. If another already is, it gives that up to this
-            one. The first gateway registered is the default whether or not this is set.
+            one. The first gateway registered is the default whether or not this is set. A gateway
+            declared in a file and an update through the import set it the same way.
     UpdateRequest:
       type: object
       minProperties: 1

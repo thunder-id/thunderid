@@ -310,8 +310,8 @@ func (suite *ThemeAPITestSuite) TearDownSuite() {
 	}
 }
 
-// createTheme creates a theme through an import with the management API key, the only way a data plane
-// takes one, and returns it as the API reads it.
+// createTheme creates a theme through an import with the management API key, and returns it as the API
+// reads it.
 func (suite *ThemeAPITestSuite) createTheme(request CreateThemeRequest) (*ThemeResponse, error) {
 	id, err := testutils.ImportResource("theme", request, false)
 	if err != nil {
@@ -423,8 +423,8 @@ func (suite *ThemeAPITestSuite) importOutcome(document string) testutils.ImportI
 	return item
 }
 
-// sendWithToken sends a request with the suite's token and returns the status and the error code.
-func (suite *ThemeAPITestSuite) sendWithToken(method, target, body string) (int, string) {
+// sendWithToken sends a request with the suite's token and returns the status and the response body.
+func (suite *ThemeAPITestSuite) sendWithToken(method, target, body string) (int, []byte) {
 	var reader io.Reader
 	if body != "" {
 		reader = strings.NewReader(body)
@@ -439,9 +439,14 @@ func (suite *ThemeAPITestSuite) sendWithToken(method, target, body string) (int,
 
 	bodyBytes, err := io.ReadAll(resp.Body)
 	suite.Require().NoError(err)
+	return resp.StatusCode, bodyBytes
+}
+
+// errorCode decodes the error code from an API error response body.
+func (suite *ThemeAPITestSuite) errorCode(body []byte) string {
 	var errResp ErrorResponse
-	suite.Require().NoError(json.Unmarshal(bodyBytes, &errResp), "body: %s", bodyBytes)
-	return resp.StatusCode, errResp.Code
+	suite.Require().NoError(json.Unmarshal(body, &errResp), "body: %s", body)
+	return errResp.Code
 }
 
 // Create Theme - Success
@@ -501,11 +506,11 @@ func (suite *ThemeAPITestSuite) TestCreateTheme_ValidationErrors() {
 // TestCreateTheme_MalformedBody checks that the handler refuses a body that is not JSON before
 // authorization, so a token is answered as on any server.
 func (suite *ThemeAPITestSuite) TestCreateTheme_MalformedBody() {
-	status, code := suite.sendWithToken(http.MethodPost, testServerURL+themeBasePath,
+	status, body := suite.sendWithToken(http.MethodPost, testServerURL+themeBasePath,
 		`{"displayName": "Test", "handle": "test-handle", "theme": invalid json}`)
 
 	suite.Equal(http.StatusBadRequest, status)
-	suite.Equal("THM-1001", code)
+	suite.Equal("THM-1001", suite.errorCode(body))
 }
 
 // Get Theme - Success
@@ -696,37 +701,29 @@ func (suite *ThemeAPITestSuite) TestUpdateTheme_Success() {
 	suite.Equal(theme.ID, retrievedTheme.ID)
 }
 
-// TestWritesWithTokenAreForbidden checks that a data plane takes no theme write from a token, whatever
-// its scopes, and that a refused write changes nothing.
-func (suite *ThemeAPITestSuite) TestWritesWithTokenAreForbidden() {
-	before, err := suite.getTheme(sharedThemeID)
-	suite.Require().NoError(err)
+// TestWritesWithSystemTokenSucceed checks that a token holding "system" creates, updates and deletes a
+// theme through the API.
+func (suite *ThemeAPITestSuite) TestWritesWithSystemTokenSucceed() {
+	status, body := suite.sendWithToken(http.MethodPost, testServerURL+themeBasePath,
+		`{"handle": "token-theme", "displayName": "Token Theme", "theme": {}}`)
+	suite.Require().Equal(http.StatusCreated, status, "body: %s", body)
+	var created ThemeResponse
+	suite.Require().NoError(json.Unmarshal(body, &created))
+	suite.Require().NotEmpty(created.ID)
+	defer func() { _ = suite.deleteTheme(created.ID) }()
 
-	writes := []struct {
-		method string
-		target string
-		body   string
-	}{
-		{http.MethodPost, testServerURL + themeBasePath,
-			`{"handle": "token-theme", "displayName": "Token Theme", "theme": {}}`},
-		{http.MethodPut, testServerURL + themeBasePath + "/" + sharedThemeID,
-			`{"handle": "shared-test-theme", "displayName": "Renamed", "theme": {}}`},
-		{http.MethodDelete, testServerURL + themeBasePath + "/" + sharedThemeID, ""},
-	}
-	for _, write := range writes {
-		status, code := suite.sendWithToken(write.method, write.target, write.body)
-		suite.Equal(http.StatusForbidden, status, "%s %s", write.method, write.target)
-		suite.Equal("SSE-4030", code)
-	}
+	themeURL := testServerURL + themeBasePath + "/" + created.ID
+	status, body = suite.sendWithToken(http.MethodPut, themeURL,
+		`{"handle": "token-theme", "displayName": "Renamed", "theme": {}}`)
+	suite.Require().Equal(http.StatusOK, status, "body: %s", body)
+	updated, err := suite.getTheme(created.ID)
+	suite.Require().NoError(err)
+	suite.Equal("Renamed", updated.DisplayName)
 
-	after, err := suite.getTheme(sharedThemeID)
-	suite.Require().NoError(err)
-	suite.Equal(before.DisplayName, after.DisplayName)
-	list, err := suite.listThemes(100, 0)
-	suite.Require().NoError(err)
-	for _, item := range list.Themes {
-		suite.NotEqual("token-theme", item.Handle)
-	}
+	status, body = suite.sendWithToken(http.MethodDelete, themeURL, "")
+	suite.Require().Equal(http.StatusNoContent, status, "body: %s", body)
+	_, err = suite.getTheme(created.ID)
+	suite.Error(err, "the deleted theme was still there")
 }
 
 // Update Theme - Validation Errors
@@ -771,10 +768,10 @@ func (suite *ThemeAPITestSuite) TestUpdateTheme_ValidationErrors() {
 		})
 	}
 
-	status, code := suite.sendWithToken(http.MethodPut, testServerURL+themeBasePath+"/"+theme.ID,
+	status, body := suite.sendWithToken(http.MethodPut, testServerURL+themeBasePath+"/"+theme.ID,
 		`{"displayName": "Test", "handle": "test-theme-validation", "theme": invalid json}`)
 	suite.Equal(http.StatusBadRequest, status)
-	suite.Equal("THM-1001", code)
+	suite.Equal("THM-1001", suite.errorCode(body))
 }
 
 // Delete Theme - Success

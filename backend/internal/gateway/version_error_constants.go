@@ -60,21 +60,21 @@ var (
 			DefaultValue: "This gateway holds no earlier version to revert to",
 		},
 	}
-	// ErrorVersionRemoved is returned when the version being applied was removed, or replaced as the
-	// current version, by a capture. Found before the import, when the version cannot be kept as it
-	// is, nothing was sent to the gateway. Found after it, when the apply records it, the gateway
-	// received it, so applying a kept version records the gateway's state again.
+	// ErrorVersionRemoved is returned when the version being applied was removed by a capture. Found before
+	// the import, when the version cannot be kept as it is, nothing was sent to the gateway. Found after it,
+	// when the apply records it, the gateway received it, so applying a kept version records the gateway's
+	// state again.
 	ErrorVersionRemoved = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "GTW-1018",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.version_removed",
-			DefaultValue: "The version was removed or replaced while it was applied",
+			DefaultValue: "The version was removed while it was applied",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key: "error.gatewayservice.version_removed.description",
-			DefaultValue: "Only the newest versions are kept, and a capture removed this one or replaced it " +
-				"as the current version. Apply a version that is still kept.",
+			DefaultValue: "Only the newest versions are kept, and a capture removed this one. Apply a version " +
+				"that is still kept.",
 		},
 	}
 	// ErrorAppliedChanged is returned when another apply to the same gateway finished between this one
@@ -381,6 +381,107 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.gatewayservice.origin_too_long.description",
 			DefaultValue: "Name where the version came from in at most 255 characters.",
+		},
+	}
+	// ErrorDeployToSource is returned when a deploy names the default gateway while versions are captured
+	// from it. A deploy would make what is authored there read only.
+	ErrorDeployToSource = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1044",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.deploy_to_source",
+			DefaultValue: "The default gateway is not deployed to",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.deploy_to_source.description",
+			DefaultValue: "Versions are captured from the default gateway, where the configuration is authored. " +
+				"Deploy them to another gateway.",
+		},
+	}
+	// ErrorCaptureNamesSignIn is returned when a capture would carry a resource that names a resource
+	// the default gateway signs operators in to the control plane with, which no other gateway has.
+	ErrorCaptureNamesSignIn = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1045",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.capture_names_sign_in",
+			DefaultValue: "The selection names a control plane sign-in resource",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.capture_names_sign_in.description",
+			DefaultValue: "No other gateway has the resources operators sign in with, so leave out what names " +
+				"them: {{param(places)}}",
+		},
+	}
+	// ErrorNoSourceGateway is returned when a version is to be captured from the default gateway and none
+	// is registered.
+	ErrorNoSourceGateway = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1046",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.no_source_gateway",
+			DefaultValue: "There is no default gateway to capture from",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.no_source_gateway.description",
+			DefaultValue: "Register the gateway the configuration is authored on as the default gateway.",
+		},
+	}
+	// ErrorSourceRefusedExport is returned when the default gateway refuses the export a version is
+	// captured from.
+	ErrorSourceRefusedExport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1047",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.source_refused_export",
+			DefaultValue: "The default gateway refused the export",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.source_refused_export.description",
+			DefaultValue: "The default gateway answered {{param(reason)}}. Check that the gateway's key is " +
+				"current and that it exports value references to the key.",
+		},
+	}
+	// ErrorSourceRejectedSelection is returned when the default gateway answers a capture's export with a
+	// client error other than a refusal of the key, such as a selection it cannot export.
+	ErrorSourceRejectedSelection = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1050",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.source_rejected_selection",
+			DefaultValue: "The default gateway did not accept the selection",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.source_rejected_selection.description",
+			DefaultValue: "The default gateway answered {{param(reason)}}. Check the types and ids selected.",
+		},
+	}
+	// ErrorNothingToCapture is returned when a capture holds no resource: the selection names nothing the
+	// default gateway holds, or what it names is all left out of versions.
+	ErrorNothingToCapture = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1049",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.nothing_to_capture",
+			DefaultValue: "The capture holds no resources",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.nothing_to_capture.description",
+			DefaultValue: "The selection names nothing the default gateway holds that a version may carry. " +
+				"Check the types and ids selected.",
+		},
+	}
+	// ErrorExportTooLarge is returned when the default gateway's export is larger than a version may hold.
+	ErrorExportTooLarge = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1048",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.export_too_large",
+			DefaultValue: "The configuration is larger than a version may hold",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.export_too_large.description",
+			DefaultValue: "Select fewer resources to capture, such as leaving out users, then try again.",
 		},
 	}
 )

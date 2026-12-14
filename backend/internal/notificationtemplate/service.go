@@ -37,8 +37,6 @@ import (
 const (
 	// projectQueryParam is the list query parameter that names a project.
 	projectQueryParam = "projectId"
-	// maxProjectIDLength is the length of the PROJECT_ID column. A longer project ID names no project.
-	maxProjectIDLength = 36
 )
 
 // NotificationTemplateServiceInterface defines the notification template management operations.
@@ -911,7 +909,7 @@ func (ts *notificationTemplateService) resolveTemplateOU(ctx context.Context, pr
 func (ts *notificationTemplateService) validateProjectOU(ctx context.Context, projectID,
 	ouID string) *tidcommon.ServiceError {
 	// The column holds 36 characters, so a longer ID is refused on every deployment, checked or not.
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if ts.projectValidator == nil {

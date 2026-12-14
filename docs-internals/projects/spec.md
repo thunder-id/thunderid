@@ -1,7 +1,7 @@
 # Projects Specification
 
 - **Status:** Draft
-- **Version:** 0.5
+- **Version:** 0.6
 - **Related documents:** [Discussion #5862: Projects in ThunderID](https://github.com/thunder-id/thunderid/discussions/5862), [Issue #5861: Projects in ThunderID](https://github.com/thunder-id/thunderid/issues/5861), [#3310: Resource modeling first principles](https://github.com/thunder-id/thunderid/issues/3310), [#3346: Common resource architecture](https://github.com/thunder-id/thunderid/issues/3346), [#5511: Resource sharing](https://github.com/thunder-id/thunderid/issues/5511), [Issue #7313: Make projects optional with per-project managed resource types](https://github.com/thunder-id/thunderid/issues/7313), [Discussion #7278: Making project scoping optional](https://github.com/thunder-id/thunderid/discussions/7278)
 
 ## Summary
@@ -22,7 +22,7 @@ Whether a project is required is a Control Plane deployment setting, `project.re
 Projects are a Control Plane concept:
 
 - The Control Plane serves the project management API and MCP tools, checks every `projectId` a resource names, and scopes the Console and gateway deploys to a project.
-- The Data Plane has no project API and does not link the project package. It stores a `projectId` it receives without checking that the project exists, and uses it only in management APIs, such as to filter lists. Sign-in, flow execution, and tokens never read it.
+- The Data Plane has no project API and does not link the project package. It stores a `projectId` it receives without checking that the project exists, and uses it only in management APIs, such as to filter lists. Sign-in and tokens never read it. Flow execution accepts a `projectId` on the start of a user or agent onboarding flow and hands it to the provisioning executor, which stores it on the user or agent it creates (see the Control Plane and Data Plane separation specification, R10).
 - The project boundary is a configuration-time grouping, not runtime isolation. Hard isolation remains a deployment (environment) concern, separated by `DEPLOYMENT_ID`.
 
 The feature was delivered in steps:
@@ -540,3 +540,4 @@ The questions below come from optional projects ([Issue #7313](https://github.co
 | 0.3 | 2026-11-30 | Records the implemented design: every project includes the system organization unit and resources store their `projectId` (#6348, #6374), replacing the root organization unit per project and the planned restriction on root organization units. Adds the resource levels, `projectId` on every project-scoped type, the project-required rule (#6676), project delete checks and the deletion check endpoint (#6751, #6901), audit events (#6560), gateway deploys scoped to a project, and the project-scoped Console URLs and pages. A project that holds resources directly is no longer out of scope. |
 | 0.4 | 2026-12-11 | In a project, a flow's Provisioning step pickers also list the groups and roles that belong to no project (#7329). |
 | 0.5 | 2026-12-14 | Adds the `project.required` deployment setting, the resource types a project manages (`managedTypes`, `PRJ-1015`, `PRJ-1016`, `PRJ-1017`), the Default project only when projects are required, organization lists that leave out project resources unless `includeAll` is set when projects are optional, `projects.required` in the capabilities, `managedTypes` on import and in the project MCP tools, dry runs that check flows and authorization details types against the managed types of a project the same import creates or upserts, the upgrade path and switching between modes, and export limited to a project. The project Import / Export and managed types in the Console, the Console opening the Default project at the root, and export from a project in the Console are not built yet; they ship with the separate Console change. |
+| 0.6 | 2026-12-14 | Flow execution accepts and stores `projectId` on the start of a user or agent onboarding flow, so a user or agent onboarded in the Console belongs to the project being worked in. |

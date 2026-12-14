@@ -30,7 +30,7 @@ Each layout includes the following configurable properties. For detailed propert
 
 The Console does not create layouts. Send a `POST` request to `/design/layouts` with the layout's handle, display name, and configuration. On the control plane, also set `projectId` to the project the layout belongs to. The server returns `201` with the created layout.
 
-The layout requests on this page target the control plane, on port `8095` by default. A data plane, including the all-in-one server on port `8090`, refuses layout writes from an access token, so import layouts there with the management API key. See [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key).
+A token with the matching permission writes layouts on any plane, including the all-in-one server on port `8090`. Layouts a control plane deployed to a data plane are read only there. See [Resources That Apply to the Whole Deployment](../declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment).
 
 **Request:**
 ```bash

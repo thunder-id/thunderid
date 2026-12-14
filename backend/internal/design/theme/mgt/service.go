@@ -30,9 +30,6 @@ const loggerComponentName = "ThemeMgtService"
 // projectIDQueryParam is the query parameter that lists the themes of one project.
 const projectIDQueryParam = "projectId"
 
-// maxProjectIDLength is the length of the PROJECT_ID column of THEME.
-const maxProjectIDLength = 36
-
 // ThemeMgtServiceInterface defines the interface for the theme management service.
 type ThemeMgtServiceInterface interface {
 	GetThemeList(ctx context.Context, limit, offset int) (*ThemeList, *tidcommon.ServiceError)
@@ -564,7 +561,7 @@ func (ts *themeMgtService) GetThemeUsages(
 // A deployment that serves no projects, such as a Data Plane, cannot check that the project exists. It keeps a
 // project ID that fits the column as given, so that imported configuration retains it.
 func (ts *themeMgtService) validateProject(ctx context.Context, projectID string) *tidcommon.ServiceError {
-	if len(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if ts.projectChecker == nil {

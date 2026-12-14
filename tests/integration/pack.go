@@ -16,9 +16,8 @@ import (
 // plane's suites, as the Control Plane run does.
 const packPackages = "./pack/..."
 
-// runPack runs the pack suite: it unzips the quickstart pack, sets it up once, starts auth-dp, the
-// Data Plane and the Control Plane, and runs the tests that author on the Control Plane and prove
-// the result on the Data Plane. It returns the process exit code.
+// runPack runs the pack suite: it unzips the quickstart pack, sets it up once, starts the Data Plane
+// and the Control Plane, and runs the tests against them. It returns the process exit code.
 func runPack() int {
 	fmt.Println("Plane: pack")
 	// A group's runner leaves the cache to the runner that started the groups.
@@ -43,7 +42,12 @@ func runPack() int {
 		return 1
 	}
 
-	fmt.Println("Starting auth-dp, the data plane and the control plane...")
+	if err := testutils.PreparePackStaging(); err != nil {
+		fmt.Printf("Failed to prepare the second data plane: %v\n", err)
+		return 1
+	}
+
+	fmt.Println("Starting the data planes and the control plane...")
 	if err := testutils.StartPack(); err != nil {
 		fmt.Printf("Failed to start the pack: %v\n", err)
 		return 1
@@ -59,6 +63,11 @@ func runPack() int {
 	}
 	if _, err := testutils.PackDPToken(); err != nil {
 		fmt.Printf("%v\n", err)
+		return 1
+	}
+
+	if err := testutils.RegisterPackStaging(); err != nil {
+		fmt.Printf("Failed to register the second data plane: %v\n", err)
 		return 1
 	}
 

@@ -13,6 +13,7 @@ export {default as kebabCase} from './string/kebabCase';
 // Path Operations
 export {default as isAbsoluteUrl} from './path/isAbsoluteUrl';
 export {default as isRelativeUrl} from './path/isRelativeUrl';
+export {default as hostOf} from './path/hostOf';
 
 // Object Operations
 export {default as isEmpty} from './object/isEmpty';

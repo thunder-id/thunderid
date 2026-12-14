@@ -5,8 +5,7 @@
 # run-e2e.sh - Local E2E test runner for ThunderID.
 #
 # Extracts the built quickstart pack (make build_quickstart) to tests/e2e/distribution/, runs its
-# setup.sh once, then starts its three deployments (auth-dp, the managed Data Plane and the Control
-# Plane). The suite exercises the Data Plane (https://localhost:8090): its Admin Console and the
+# setup.sh once, then starts its two deployments (the Data Plane and the Control Plane). The suite exercises the Data Plane (https://localhost:8090): its Admin Console and the
 # applications it authenticates. The Data Plane's resources are imported directly through its
 # import API, authenticated with the management API key this script hands setup.sh (a Data Plane
 # takes deployment-wide resources such as server configuration only from that key), and the
@@ -103,7 +102,7 @@ DIST_FOLDER="thunderid-${VERSION}-${PKG_OS}-${GO_ARCH}"
 DIST_HOME="$SCRIPT_DIR/distribution"
 DIST_ZIP="$PROJECT_ROOT/target/dist/${DIST_FOLDER}.zip"
 
-# The Service Desk Admin: the account that signs into the Data Plane's Admin Console.
+# The pack's admin: the account that signs into the Data Plane's Admin Console.
 ADMIN_USER="${ADMIN_USERNAME:-admin}"
 ADMIN_PASS="${ADMIN_PASSWORD:-admin}"
 
@@ -130,10 +129,9 @@ wait_for_url() {
     return 1
 }
 
-# The pack's three deployments: the managed Data Plane under test, auth-dp and the Control Plane.
+# The pack's two deployments: the Data Plane under test and the Control Plane.
 kill_pack_ports() {
     kill_port "$SERVER_PORT"
-    kill_port 8091
     kill_port 8095
 }
 
@@ -182,12 +180,9 @@ EOF
         fi
     fi
 
-    # Run setup.sh to bootstrap the three deployments. The Service Desk Admin is the account the
-    # suite signs in with; the auth-dp admin only signs into the Control Plane, which the suite does
-    # not drive.
+    # Run setup.sh to bootstrap both deployments, with the admin the suite signs in with.
     echo "Running setup..."
-    (cd "$DIST_HOME" && ADMIN_USERNAME=admin ADMIN_PASSWORD=admin \
-        SERVICE_DESK_USERNAME="$ADMIN_USER" SERVICE_DESK_PASSWORD="$ADMIN_PASS" \
+    (cd "$DIST_HOME" && ADMIN_USERNAME="$ADMIN_USER" ADMIN_PASSWORD="$ADMIN_PASS" \
         QUICKSTART_GATEWAY_KEY="$MANAGEMENT_API_KEY" ./setup.sh)
 
     echo "Starting the quickstart pack..."

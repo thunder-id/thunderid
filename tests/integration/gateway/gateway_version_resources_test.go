@@ -721,8 +721,8 @@ func (ts *GatewayVersionsTestSuite) create(path string, body any) string {
 	return created.ID
 }
 
-// importResource imports a resource a data plane takes only from an import with the management API key,
-// requires it imported and returns its id. It is removed the same way when the test ends.
+// importResource imports a resource with the management API key, requires it imported and returns its id.
+// It is removed the same way when the test ends.
 func (ts *GatewayVersionsTestSuite) importResource(resourceType string, document map[string]any) string {
 	ts.T().Helper()
 	id, err := testutils.ImportResource(resourceType, document, true)

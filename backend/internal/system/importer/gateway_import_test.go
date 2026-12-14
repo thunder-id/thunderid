@@ -199,3 +199,53 @@ func TestImportGatewayWithoutAServiceIsReported(t *testing.T) {
 		t.Fatalf("expected the missing adapter to be reported, got %+v", outcome)
 	}
 }
+
+// A bootstrap file can name the gateway it registers as the default one.
+func TestImportGatewayRegistersTheDefaultOneItNames(t *testing.T) {
+	svc := &fakeGatewayService{}
+	importer, ok := newGatewayImportService(svc).(*importService)
+	if !ok {
+		t.Fatal("unexpected service type")
+	}
+
+	outcome := importer.importGateway(context.Background(),
+		gatewayDoc(t, gatewayYAML+"isDefault: true\n"), nil, false)
+
+	if outcome.Status != statusSuccess {
+		t.Fatalf("expected success, got %+v", outcome)
+	}
+	if len(svc.registered) != 1 || !svc.registered[0].IsDefault {
+		t.Fatalf("expected one default registration, got %+v", svc.registered)
+	}
+}
+
+// An import that updates a gateway honors the default flag it names, and one that names none leaves it as it is.
+func TestImportGatewayUpdateHonoursTheDefaultFlag(t *testing.T) {
+	upsert := true
+	for name, tc := range map[string]struct {
+		document string
+		expected *bool
+	}{
+		"default":    {"isDefault: true\n", boolPointer(true)},
+		"notDefault": {"isDefault: false\n", boolPointer(false)},
+		"unset":      {"", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc := &fakeGatewayService{existing: []gateway.Gateway{{ID: "gw-1", Name: "production"}}}
+			importer, _ := newGatewayImportService(svc).(*importService)
+
+			outcome := importer.importGateway(context.Background(), gatewayDoc(t, gatewayYAML+tc.document),
+				&ImportOptions{Upsert: &upsert}, false)
+
+			if outcome.Status != statusSuccess || svc.updated == nil {
+				t.Fatalf("expected an update, got %+v", outcome)
+			}
+			if (svc.updated.IsDefault == nil) != (tc.expected == nil) ||
+				(tc.expected != nil && *svc.updated.IsDefault != *tc.expected) {
+				t.Errorf("isDefault was %v, expected %v", svc.updated.IsDefault, tc.expected)
+			}
+		})
+	}
+}
+
+func boolPointer(value bool) *bool { return &value }

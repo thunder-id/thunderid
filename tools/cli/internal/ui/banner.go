@@ -480,25 +480,18 @@ type credentialAccount struct {
 	creds *setup.AdminCredentials
 }
 
-// credentialAccounts lists the generated accounts in creds. The quickstart has two, and either
-// can be left out when its password was supplied rather than generated.
+// credentialAccounts lists the generated accounts in creds, none when the password was supplied
+// rather than generated.
 func credentialAccounts(creds *setup.AdminCredentials) []credentialAccount {
 	if creds == nil {
 		return nil
 	}
 	var accounts []credentialAccount
 	if creds.Password != "" {
-		hint := "Sign in to the Console with these credentials"
-		if creds.ServiceDesk != nil {
-			hint = "Sign in to the Control Plane console with these credentials"
-		}
-		accounts = append(accounts, credentialAccount{title: "Admin credentials", hint: hint, creds: creds})
-	}
-	if creds.ServiceDesk != nil {
 		accounts = append(accounts, credentialAccount{
-			title: "Service Desk Admin credentials",
-			hint:  "Sign in to the Data Plane Admin Console with these credentials",
-			creds: creds.ServiceDesk,
+			title: "Admin credentials",
+			hint:  "Sign in to the Console with these credentials",
+			creds: creds,
 		})
 	}
 	return accounts

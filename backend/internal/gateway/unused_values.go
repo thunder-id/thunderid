@@ -639,7 +639,7 @@ func (s *unusedValueSweeper) versionReferences(ctx context.Context, seq int, has
 	}
 	set := namesIn(version.Resources)
 	// A version's hash is the hash of its content, so the hash it is read with names what it holds,
-	// even when the current version was replaced in place since it was listed.
+	// whatever else was captured since it was listed.
 	s.references.put("version/"+version.Hash, set)
 	maps.Copy(names, set)
 	return true, nil

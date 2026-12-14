@@ -831,8 +831,7 @@ func (suite *CompositeModeSuite) TestOrganizationUnitCreate() {
 	timestamp := time.Now().Unix()
 	ouHandle := fmt.Sprintf("runtime-ou-%d", timestamp)
 
-	// A root organization unit reaches the server only through import, so the runtime unit is created
-	// through the API under the declarative one.
+	// The runtime unit is created through the API under the declarative one.
 	ou := map[string]interface{}{
 		"handle": ouHandle,
 		"name":   "Test Runtime OU",
@@ -1120,7 +1119,6 @@ func (suite *CompositeModeSuite) TestThemeCreate() {
 		},
 	}
 
-	// A data plane takes a theme only from an import with the management API key.
 	themeID, err := testutils.ImportResource("theme", theme, false)
 	suite.Require().NoError(err, "theme should be created")
 	suite.Require().NotEmpty(themeID, "theme ID should not be empty")
@@ -1143,7 +1141,6 @@ func (suite *CompositeModeSuite) TestLayoutCreate() {
 		},
 	}
 
-	// A data plane takes a layout only from an import with the management API key.
 	layoutID, err := testutils.ImportResource("layout", layout, false)
 	suite.Require().NoError(err, "layout should be created")
 	suite.Require().NotEmpty(layoutID, "layout ID should not be empty")
@@ -1473,8 +1470,7 @@ func (suite *CompositeModeSuite) TestEntityTypeDeclarativeDeleteReject() {
 	suite.Equal("USRS-1008", errCode, "error code should be USRS-1008 for immutable user type")
 }
 
-// The declarative design rejects run through an import with the management API key, since a data plane
-// takes no theme or layout write from a token.
+// The declarative design rejects run through an import with the management API key.
 
 func (suite *CompositeModeSuite) TestThemeDeclarativeUpdateReject() {
 	item, err := testutils.ImportResourceOutcome("theme",

@@ -35,6 +35,7 @@ type User struct {
 	Display     string          `json:"display,omitempty"`
 	Attributes  json.RawMessage `json:"attributes"`
 	IsOwnedByOU *bool           `json:"isOwnedByOU,omitempty"`
+	ProjectID   string          `json:"projectId,omitempty"`
 }
 
 // VerifiedAttribute is one entry of a user response's verifiedAttributes.

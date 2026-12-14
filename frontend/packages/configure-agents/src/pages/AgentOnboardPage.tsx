@@ -5,7 +5,7 @@ import {useQuery} from '@tanstack/react-query';
 import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
 import {OrganizationUnitTreePicker} from '@thunderid/configure-organization-units';
 import {useFlowTextResolver} from '@thunderid/configure-users';
-import {useConfig, useToast} from '@thunderid/contexts';
+import {useConfig, useProjectScope, useToast} from '@thunderid/contexts';
 import {FlowComponentRenderer, getResourceSelectAdapter, type RenderFlowField} from '@thunderid/design';
 import {useLogger} from '@thunderid/logger/react';
 import {
@@ -302,6 +302,7 @@ export default function AgentOnboardPage({embedded = false, onClose}: AgentOnboa
   const navigate = useNavigate();
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
+  const {projectId} = useProjectScope();
   const logger = useLogger('AgentOnboardPage');
 
   // The flow decides how many screens there are, so there is no total to divide by. The bar
@@ -374,8 +375,14 @@ export default function AgentOnboardPage({embedded = false, onClose}: AgentOnboa
   // InviteUser wrapper instead hardcodes a flow type, which is why this page drives BaseInviteUser.
   const handleInitialize = useCallback(
     (payload: Record<string, unknown>): Promise<InviteUserFlowResponse> =>
-      executeFlow({...payload, flowId: resolution?.flowId, verbose: true}),
-    [executeFlow, resolution?.flowId],
+      executeFlow({
+        ...payload,
+        flowId: resolution?.flowId,
+        verbose: true,
+        // The agent the flow creates belongs to the project being worked in.
+        ...(projectId ? {projectId} : {}),
+      }),
+    [executeFlow, resolution?.flowId, projectId],
   );
 
   const renderProblem = (title: string, description: string): JSX.Element => (

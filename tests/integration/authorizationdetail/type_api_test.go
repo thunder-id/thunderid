@@ -49,8 +49,6 @@ const (
 	codeInvalidConsentTemplate = "RAR-1011"
 	// codeInvalidPagination is returned for a limit or offset out of range.
 	codeInvalidPagination = "RAR-1012"
-	// codeUnauthorized is returned to a caller that may not perform the operation.
-	codeUnauthorized = "SSE-4030"
 	// codeImportTemplateFailed is returned by an import whose content is not a valid template.
 	codeImportTemplateFailed = "IMP-1003"
 
@@ -112,30 +110,29 @@ func (s *TypeAPITestSuite) TestCreateGetUpdateDelete() {
 		"deleting a type that does not exist succeeds")
 }
 
-// A data plane takes no type from a token, whatever its scopes: the type is written only through an import
-// with the management API key.
-func (s *TypeAPITestSuite) TestTokenWritesAreForbidden() {
-	created := createType(s.T(), typeRequest{Type: uniqueTypeValue("token"), Name: "Token", Schema: flightSchema})
-	defer deleteType(s.T(), created.ID)
-
+// A token holding "system" creates, updates and deletes a type through the API.
+func (s *TypeAPITestSuite) TestTokenWritesSucceed() {
 	status, body := doJSON(s.T(), http.MethodPost, typesPath,
 		typeRequest{Type: uniqueTypeValue("token"), Name: "Token", Schema: flightSchema})
-	deleteIfCreated(s.T(), status, body)
-	s.Equal(http.StatusForbidden, status, string(body))
-	s.Equal(codeUnauthorized, errorCode(s.T(), body))
+	s.Require().Equal(http.StatusCreated, status, string(body))
+	var created typeResponse
+	s.Require().NoError(json.Unmarshal(body, &created))
+	s.Require().NotEmpty(created.ID)
+	defer deleteType(s.T(), created.ID)
 
-	// A type is sent back as it was fetched.
-	fetched, err := json.Marshal(created)
+	// A type is sent back as it was fetched, with a new name.
+	fetched := getType(s.T(), created.ID)
+	fetched.Name = "Token renamed"
+	encoded, err := json.Marshal(fetched)
 	s.Require().NoError(err)
-	status, body = doRaw(s.T(), http.MethodPut, typesPath+"/"+created.ID, fetched)
-	s.Equal(http.StatusForbidden, status, string(body))
-	s.Equal(codeUnauthorized, errorCode(s.T(), body))
+	status, body = doRaw(s.T(), http.MethodPut, typesPath+"/"+created.ID, encoded)
+	s.Require().Equal(http.StatusOK, status, string(body))
+	s.Equal("Token renamed", getType(s.T(), created.ID).Name)
 
 	status, body = doJSON(s.T(), http.MethodDelete, typesPath+"/"+created.ID, nil)
-	s.Equal(http.StatusForbidden, status, string(body))
-	s.Equal(codeUnauthorized, errorCode(s.T(), body))
-
-	s.Equal(created, getType(s.T(), created.ID), "the refused writes changed nothing")
+	s.Require().Equal(http.StatusNoContent, status, string(body))
+	status, _ = doJSON(s.T(), http.MethodGet, typesPath+"/"+created.ID, nil)
+	s.Equal(http.StatusNotFound, status)
 }
 
 func (s *TypeAPITestSuite) TestListPagesTheTypes() {
@@ -598,9 +595,9 @@ type typeImportDocument struct {
 	typeRequest
 }
 
-// importType writes a type through an import with the management API key, the only way a data plane takes
-// one, and returns the outcome. A type with an id is updated, or created with that id when none has it. A
-// request the import refuses as a whole is reported as a failed outcome carrying the refusal's code.
+// importType writes a type through an import with the management API key, and returns the outcome. A type
+// with an id is updated, or created with that id when none has it. A request the import refuses as a whole
+// is reported as a failed outcome carrying the refusal's code.
 func importType(t *testing.T, id string, req typeRequest) testutils.ImportItem {
 	t.Helper()
 	document, err := json.Marshal(typeImportDocument{ResourceType: typeResourceType, ID: id, typeRequest: req})

@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"strconv"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/thunder-id/thunderid/internal/system/export"
 	"github.com/thunder-id/thunderid/internal/variablestore"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
@@ -45,7 +47,9 @@ type captureInput struct {
 	Name string `json:"name,omitempty" jsonschema:"A name for the version"`
 	Note string `json:"note,omitempty" jsonschema:"What the version is for"`
 	//nolint:lll
-	Current bool `json:"current,omitempty" jsonschema:"Keep the configuration as the current version, replacing the newest version when it was captured as current and no gateway holds it, rather than adding a version"`
+	Selection *export.ExportRequest `json:"selection,omitempty" jsonschema:"The resources to capture, by type, each a list of IDs or [\"*\"], with what they name. Defaults to every resource"`
+	//nolint:lll
+	DryRun bool `json:"dryRun,omitempty" jsonschema:"Answer with what the capture would hold, its documents and hash, and keep nothing"`
 }
 
 type diffInput struct {
@@ -109,6 +113,18 @@ type valueNameInput struct {
 	Name      string `json:"name" jsonschema:"The value's name"`
 }
 
+// captureSchema describes a capture's input without the export options of its selection, which a
+// capture replaces with its own.
+func captureSchema() *jsonschema.Schema {
+	schema, err := jsonschema.For[captureInput](nil)
+	if err != nil {
+		// As mcp.AddTool does for an input it cannot describe: a programming error found at start-up.
+		panic(fmt.Sprintf("capture_configuration_version: cannot describe the input: %v", err))
+	}
+	export.WithoutOptions(schema.Properties["selection"])
+	return schema
+}
+
 // registerMCPTools registers the gateway tools on the server.
 func registerMCPTools(server *mcp.Server, tools *gatewayTools) {
 	readOnly := &mcp.ToolAnnotations{ReadOnlyHint: true}
@@ -117,7 +133,9 @@ func registerMCPTools(server *mcp.Server, tools *gatewayTools) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_gateways",
 		Description: `List the gateways (data planes) this deployment deploys configuration to, as GET /gateways ` +
-			`does. Each gateway's baseUrl is where applications sign their users in.`,
+			`does. Each gateway's baseUrl is where applications sign their users in. Where versions are ` +
+			`captured from the default gateway, as on a control plane, it is where the configuration is ` +
+			`authored and is never deployed to.`,
 		Annotations: readOnly,
 	}, tools.listGateways)
 
@@ -153,6 +171,7 @@ func registerMCPTools(server *mcp.Server, tools *gatewayTools) {
 		Name: "capture_configuration_version",
 		Description: `Capture the configuration as it is now as a new version, to deploy to a gateway, as ` +
 			`POST /configuration-versions does. A configuration already captured is answered with its version.`,
+		InputSchema: captureSchema(),
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive, IdempotentHint: true},
 	}, tools.capture)
 
@@ -165,7 +184,9 @@ func registerMCPTools(server *mcp.Server, tools *gatewayTools) {
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "deploy_version",
-		Description: `Deploy a configuration version to a gateway, as POST /gateways/{id}/apply does.
+		Description: `Deploy a configuration version to a gateway, as POST /gateways/{id}/apply does. Where ` +
+			`versions are captured from the default gateway, as on a control plane, that gateway is the ` +
+			`capture source and is never deployed to: deploy to another gateway.
 
 Run it with dryRun first and show the user what it would add, update and remove, and any values the
 gateway is missing. A deploy is refused while the gateway lacks a value the version refers to; set it
@@ -186,7 +207,9 @@ how values changed on the gateway take effect.`,
 			`removed from the target. Changes the target holds back stay out. The target's master records the ` +
 			`source gateway's ID as the origin of each resource the promotion writes. A promotion that would leave ` +
 			`the target with a resource naming one it does not hold, because the source does not run it as the ` +
-			`version has it, is refused (GTW-1042): deploy the version to the source first.
+			`version has it, is refused (GTW-1042): deploy the version to the source first. Where versions are ` +
+			`captured from the default gateway, as on a control plane, that gateway is the capture source: it is ` +
+			`never deployed to and runs no version to promote.
 
 Run it with dryRun first and show the user what it would change on the target.`,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive},
@@ -195,8 +218,9 @@ Run it with dryRun first and show the user what it would change on the target.`,
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "rollback_gateway",
 		Description: `Return a gateway to the version it ran before its last deploy, as POST /gateways/{id}/revert ` +
-			`does. A gateway rolled back has no earlier version to return to until it is deployed again. Run it ` +
-			`with dryRun first.`,
+			`does. A gateway rolled back has no earlier version to return to until it is deployed again. Where ` +
+			`versions are captured from the default gateway, as on a control plane, that gateway is the capture ` +
+			`source and is never deployed to, so it is never rolled back. Run it with dryRun first.`,
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: &destructive},
 	}, tools.rollback)
 
@@ -304,7 +328,13 @@ func (t *gatewayTools) getVersion(ctx context.Context, _ *mcp.CallToolRequest, i
 
 func (t *gatewayTools) capture(ctx context.Context, _ *mcp.CallToolRequest, in captureInput,
 ) (*mcp.CallToolResult, restBody, error) {
-	version, svcErr := t.versions.Capture(ctx, CaptureRequest(in))
+	req := CaptureRequest(in)
+	if req.Selection != nil {
+		selection := *req.Selection
+		selection.Options = nil
+		req.Selection = &selection
+	}
+	version, svcErr := t.versions.Capture(ctx, req)
 	return answer("capture a version", version, svcErr)
 }
 

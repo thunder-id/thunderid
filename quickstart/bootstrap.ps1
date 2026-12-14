@@ -6,13 +6,12 @@
 # Package-Quickstart) need from the environment, and the helpers both scripts share, so neither
 # carries them. The PowerShell counterpart of bootstrap.sh.
 
-$AUTH_DP_PORT = 8091
 $DP_PORT = 8090
 $CP_PORT = 8095
 
-# New-GatewayKey generates the management key the managed Data Plane trusts and the Control Plane's
-# gateway resource (quickstart/bootstrap/cp/00-quickstart-gateway.yaml) registers it with, so no key
-# is committed to the repository. A key already in $env:QUICKSTART_GATEWAY_KEY is kept, which is how
+# New-GatewayKey generates the management key the Data Plane trusts and the Control Plane's gateway
+# resource (quickstart/bootstrap/cp/00-quickstart-gateway.yaml) registers it with, so no key is
+# committed to the repository. A key already in $env:QUICKSTART_GATEWAY_KEY is kept, which is how
 # a test pipeline learns the key it later imports deployment-wide resources with. It sets
 # $QUICKSTART_GATEWAY_KEY and its SHA-256 hex digest $QUICKSTART_GATEWAY_KEY_HASH, and exports the
 # key for the bootstrap template.
@@ -31,7 +30,7 @@ function New-GatewayKey {
     $env:QUICKSTART_GATEWAY_KEY = $script:QUICKSTART_GATEWAY_KEY
 }
 
-# Set-GatewayKeyTrust makes the managed Data Plane trust the generated key, by writing its digest
+# Set-GatewayKeyTrust makes the Data Plane trust the generated key, by writing its digest
 # into dp/deployment.yaml as server.security.management_api_key_hash right after the "  security:"
 # line. A digest from an earlier setup is replaced, so running setup again re-keys the link.
 function Set-GatewayKeyTrust {
@@ -48,61 +47,32 @@ function Set-GatewayKeyTrust {
     }
 }
 
-# Set-ConsoleUrls exports the console redirect URIs the bootstrap resources are templated with:
-# CP_CONSOLE_URL for the CP_CONSOLE application on auth-dp, and ADMIN_CONSOLE_URL for the
-# ADMIN_CONSOLE application on the Data Plane and the Control Plane. Call it before the first
-# plane's setup runs, since auth-dp's bootstrap already needs CP_CONSOLE_URL.
+# Set-ConsoleUrls exports the console redirect URIs the quickstart's resources are templated with:
+# CP_CONSOLE_URL for the CP_CONSOLE application, and ADMIN_CONSOLE_URL for the ADMIN_CONSOLE
+# application, both on the Data Plane.
 function Set-ConsoleUrls {
     $env:CP_CONSOLE_URL = "https://localhost:$CP_PORT/console"
     $env:ADMIN_CONSOLE_URL = "https://localhost:$DP_PORT/console"
 }
 
-# Set-DpCaCertificate exports DP_CA_CERTIFICATE, the managed Data Plane's certificate, which the
-# Control Plane's gateway resource trusts it by. Real newlines are escaped to a literal
-# two-character "\n" so the multi-line PEM survives as one line of bootstrap-template text; the
-# YAML parser turns them back into real newlines once the file is templated and decoded (a plain
-# double-quoted YAML scalar interprets \n as a line break). Needs dp/config/certs/server.cert, so
-# call it once the key material has been shared.
+# Set-DpCaCertificate exports DP_CA_CERTIFICATE, the Data Plane's certificate, which the Control
+# Plane's gateway resource trusts it by. Real newlines are escaped to a literal two-character "\n"
+# so the multi-line PEM survives as one line of bootstrap-template text; the YAML parser turns them
+# back into real newlines once the file is templated and decoded (a plain double-quoted YAML scalar
+# interprets \n as a line break). Needs dp/config/certs/server.cert, so call it once the Data
+# Plane's setup made it.
 function Set-DpCaCertificate {
     $dpCert = (Get-Content -Raw -LiteralPath (Join-Path "dp" "config/certs/server.cert")).TrimEnd()
     $env:DP_CA_CERTIFICATE = $dpCert -replace "`r?`n", '\n'
 }
 
-# Invoke-DpPut writes one value on the managed Data Plane's own stores with its management key.
-# A failure throws, since a value that was not seeded makes every later auto-apply refuse.
-function Invoke-DpPut {
-    param([string]$Path, [string]$Value)
-
-    $body = @{ value = $Value } | ConvertTo-Json -Compress
-    try {
-        Invoke-WebRequest -Method Put -Uri "https://localhost:$DP_PORT$Path" -SkipCertificateCheck `
-            -Headers @{ "API-Key" = $QUICKSTART_GATEWAY_KEY } -ContentType "application/json" -Body $body `
-            -ErrorAction Stop | Out-Null
-    }
-    catch {
-        throw "Failed to seed $Path on the Data Plane: $($_.Exception.Message)"
-    }
-}
-
-# Set-DpValues sets the values auto-apply needs on the managed Data Plane before any write has
-# captured them.
-#
-# Auto-apply (and a manual Capture/Apply, for that matter) refuses every sweep with "the gateway
-# does not hold every value this version refers to" until each value a version names exists on the
-# gateway. Two come from the Control Plane's own bootstrap, which runs while the Data Plane is not
-# up to capture them to:
-#
-#   - the ClientID and redirect URIs of the ADMIN_CONSOLE application
-#     (quickstart/bootstrap/dp-cp/04-quickstart-admin-console.yaml). The redirect URIs are a list,
-#     so the variable holds a JSON array;
-#   - the identifier of the System resource server, which a gateway holds for itself and is
-#     the Data Plane's own MCP URL;
-#   - the Service Desk Admin's password. A version carries that user to the Data Plane like any
-#     other, and the Data Plane fills its password in from this secret.
-#
-# All are set directly on the gateway's own stores. Needs SERVICE_DESK_USERNAME and
-# SERVICE_DESK_PASSWORD to be set.
-function Set-DpValues {
+# Import-CpSignIn writes the resources operators sign into the Control Plane's console with
+# (dp/cp-sign-in/*.yaml: the Control Plane resource server, the console's CP_CONSOLE application and
+# the Control Plane Administrator role) to the Data Plane through its managed import, presenting the
+# generated key. What the managed import writes is read only on the Data Plane, so an operator
+# cannot delete what they sign in with, and a version never carries it. Needs the Data Plane
+# running, $QUICKSTART_GATEWAY_KEY and CP_CONSOLE_URL.
+function Import-CpSignIn {
     $ready = $false
     for ($i = 0; $i -lt 60; $i++) {
         try {
@@ -113,13 +83,20 @@ function Set-DpValues {
         }
         catch { Start-Sleep -Milliseconds 500 }
     }
-    if (-not $ready) { throw "The Data Plane did not become ready, so its bootstrap values were not seeded." }
-    Invoke-DpPut -Path "/variables/APPLICATION__019000000000700080000000000000F1__CLIENT_ID" -Value "ADMIN_CONSOLE"
-    Invoke-DpPut -Path "/variables/APPLICATION__019000000000700080000000000000F1__REDIRECT_URIS" `
-        -Value (ConvertTo-Json -Compress -InputObject @($env:ADMIN_CONSOLE_URL))
-    Invoke-DpPut -Path "/variables/RESOURCE_SERVER__01900000000070008000000000000020__IDENTIFIER" -Value "https://localhost:$DP_PORT/mcp"
-    Invoke-DpPut -Path "/secrets/USER__019000000000700080000000000000F3__PASSWORD" `
-        -Value $env:SERVICE_DESK_PASSWORD
+    if (-not $ready) { throw "The Data Plane did not become ready, so the Control Plane's sign-in was not set up." }
+    $documents = Get-ChildItem -LiteralPath (Join-Path "dp" "cp-sign-in") -Filter "*.yaml" | Sort-Object Name |
+        ForEach-Object { ((Get-Content -Raw -LiteralPath $_.FullName) -replace "`r`n", "`n").TrimEnd("`n") }
+    $body = @{
+        content   = ($documents -join "`n---`n")
+        variables = @{ CP_CONSOLE_URL = $env:CP_CONSOLE_URL }
+        options   = @{ target = "runtime" }
+    } | ConvertTo-Json -Compress -Depth 5
+    $answer = (Invoke-WebRequest -Method Post -Uri "https://localhost:$DP_PORT/import/managed" -SkipCertificateCheck `
+        -SkipHttpErrorCheck -Headers @{ "API-Key" = $QUICKSTART_GATEWAY_KEY } -ContentType "application/json" `
+        -Body $body -ErrorAction Stop).Content
+    if (-not ([string]$answer).Contains('"failed":0')) {
+        throw "The Data Plane did not take the Control Plane's sign-in resources: $answer"
+    }
 }
 
 # Stop-PortListener kills whatever is bound to the port, not the PowerShell process that launched

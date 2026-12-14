@@ -367,8 +367,8 @@ paths:
                       defaultValue: "Add the resource type to the project's managed types first"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:
@@ -656,8 +656,8 @@ paths:
                       defaultValue: "Add the resource type to the project's managed types first"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:
@@ -749,8 +749,8 @@ paths:
                       defaultValue: "The authorization details type is defined in declarative configuration and cannot be modified"
         "403":
           description: |
-            The caller may not write authorization details types. On a data plane, no token writes them,
-            whatever its permissions: only an import with the management API key does.
+            The caller may not write authorization details types, because its token lacks the permission.
+            A token with the matching permission writes them on any plane, a data plane included.
           content:
             application/json:
               schema:

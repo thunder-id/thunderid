@@ -605,6 +605,9 @@ func (s *flowExecService) loadNewContext(ctx context.Context, flowID, appID, flo
 		// The same key the authorize endpoint sets for max_age, so a session older than this is not reused.
 		engineCtx.mergeRuntimeData(map[string]string{common.RuntimeKeyMaxAge: strconv.FormatInt(maxAge, 10)})
 	}
+	if projectID := requestedProjectID(ctx); projectID != "" {
+		engineCtx.mergeRuntimeData(map[string]string{common.RuntimeKeyProjectID: projectID})
+	}
 	if flowType == providers.FlowTypeInvitation {
 		// The flow acts for the caller's own unit and remembers who started it; an input cannot change either.
 		engineCtx.RuntimeData[common.RuntimeKeyOUID] = security.GetOUID(ctx)

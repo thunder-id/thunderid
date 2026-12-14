@@ -428,7 +428,6 @@ func (suite *OUAPITestSuite) TestCreateOrganizationUnitWithInvalidParent() {
 }
 
 func (suite *OUAPITestSuite) TestCreateOrganizationUnitWithDuplicateName() {
-	// A root OU reaches the server only through import, so the conflict is between siblings.
 	duplicateOU := CreateOURequest{
 		Name:        childOUToCreate.Name,
 		Handle:      "duplicate-name-test",
@@ -464,7 +463,6 @@ func (suite *OUAPITestSuite) TestCreateOrganizationUnitWithDuplicateName() {
 }
 
 func (suite *OUAPITestSuite) TestCreateOrganizationUnitWithDuplicateHandle() {
-	// A root OU reaches the server only through import, so the conflict is between siblings.
 	duplicateHandleOU := CreateOURequest{
 		Name:        "OU with Duplicate Handle",
 		Handle:      childOUToCreate.Handle,

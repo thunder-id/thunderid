@@ -75,12 +75,48 @@ func (s *PipelineTestSuite) TestPipelineFollowsTheConfiguredOrder() {
 	s.Equal("gw-prod", first.ID)
 }
 
+// sourcePipelineOf is a pipeline configured with the given stages, where versions are captured from the
+// default gateway.
+func sourcePipelineOf(stages ...config.GatewayPipelineStage) pipeline {
+	p := pipelineOf(stages...)
+	p.defaultIsSource = true
+	return p
+}
+
+// Where versions are captured from the default gateway, no configured pipeline is no stage.
+func (s *PipelineTestSuite) TestTheSourceIsNoStageWhenNoPipelineIsConfigured() {
+	p := sourcePipelineOf().of(context.Background(), pipelineGateways)
+
+	s.NotNil(p.Stages)
+	s.Empty(p.Stages)
+	_, ok := sourcePipelineOf().first(context.Background(), pipelineGateways)
+	s.False(ok)
+}
+
+// A configured stage naming the default gateway is left out where versions are captured from it, and a
+// deploy does not enter at the next stage in its place.
+func (s *PipelineTestSuite) TestAStageNamingTheSourceIsLeftOut() {
+	configured := sourcePipelineOf(config.GatewayPipelineStage{Gateway: "dev"},
+		config.GatewayPipelineStage{Gateway: "prod"})
+
+	p := configured.of(context.Background(), pipelineGateways)
+	s.Require().Len(p.Stages, 1)
+	s.Equal("gw-prod", p.Stages[0].Gateway.ID)
+	_, ok := configured.first(context.Background(), pipelineGateways)
+	s.False(ok)
+
+	first, ok := sourcePipelineOf(config.GatewayPipelineStage{Gateway: "prod"}).first(context.Background(),
+		pipelineGateways)
+	s.True(ok)
+	s.Equal("gw-prod", first.ID)
+}
+
 // The service reads the pipeline over the registered gateways, without their keys, and reports a store
 // it cannot read.
 func (s *PipelineTestSuite) TestGetPipelineReadsTheRegisteredGateways() {
 	store := &fakeStore{gateways: []Gateway{{ID: "gw-1", Name: "dev", BaseURL: "https://dev.test", Key: "sealed",
 		IsDefault: true}}}
-	svc := newService(store, newPipeline(), discardingBus{})
+	svc := newService(store, newPipeline(false), discardingBus{})
 
 	p, svcErr := svc.GetPipeline(context.Background())
 

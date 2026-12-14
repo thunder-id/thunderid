@@ -34,7 +34,7 @@ describe('ChangedValuesNotice', () => {
     expect(within(notice).queryByText(/used by/)).not.toBeInTheDocument();
   });
 
-  it('reads a derived name back to the resource the gateway map names, or to its kind', () => {
+  it('reads a derived name back to the resource the runtime map names, or to its kind', () => {
     const names = new Map([['application/01a1b036-a68c-7cd2-bdaa-ade42462071c', 'Billing']]);
     render(
       <ResourceNamesContext.Provider value={names}>

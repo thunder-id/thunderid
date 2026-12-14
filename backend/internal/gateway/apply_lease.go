@@ -116,7 +116,9 @@ func (s *versionService) releaser(ctx context.Context, gatewayID, token string) 
 	}
 }
 
-// applyLatestAgain applies the latest version to a gateway, as asked for while another apply ran.
+// applyLatestAgain applies the latest version of the whole configuration to a gateway, as asked for
+// while another apply ran. A version captured from a selection is never the latest, so it is not what a
+// queued run applies; with no version of the whole configuration left, the queued run is dropped.
 //
 // The queued apply was recorded when it was asked for. This run publishes no audit event of its own:
 // ctx carries the caller of the apply that held the lease, who would be recorded as its actor.
@@ -125,6 +127,10 @@ func (s *versionService) applyLatestAgain(ctx context.Context, gatewayID string)
 	defer cancel()
 	result, svcErr := s.apply(ctx, gatewayID, ApplyRequest{})
 	switch {
+	case svcErr != nil && svcErr.Code == ErrorNoVersions.Code:
+		// Only versions captured from a selection remain, and none of those is ever applied as the latest.
+		s.logger.Info(ctx, "No version of the whole configuration is left to apply to the gateway",
+			log.String("gatewayID", gatewayID))
 	case svcErr != nil:
 		s.logger.Warn(ctx, "The latest version queued behind an apply could not be applied",
 			log.String("gatewayID", gatewayID), log.String("code", svcErr.Code))

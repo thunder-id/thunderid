@@ -45,3 +45,71 @@ func TestResolve(t *testing.T) {
 		assert.Equal(t, PolicyConfig{}, Resolve(context.Background()))
 	})
 }
+
+func dpSources(context.Context) []string { return []string{"https://dp.example.com"} }
+
+func TestResolve_ConnectSources(t *testing.T) {
+	t.Cleanup(func() {
+		InitializeConfigReader(nil)
+		InitializeConnectSources("", nil)
+	})
+
+	t.Run("adds the sources to the configured connect-src", func(t *testing.T) {
+		InitializeConfigReader(stubReader{value: PolicyConfig{
+			Directives: map[string][]string{"connect-src": {"'self'", "https://dp.example.com"}},
+		}})
+		InitializeConnectSources("/console/", func(context.Context) []string {
+			return []string{"https://dp.example.com", "https://staging.example.com"}
+		})
+
+		assert.Contains(t, Resolve(context.Background()).HeaderValue("/console/", ""),
+			"connect-src 'self' https://dp.example.com https://staging.example.com;")
+	})
+
+	t.Run("adds them to the baseline when no policy is configured", func(t *testing.T) {
+		InitializeConfigReader(nil)
+		InitializeConnectSources("/console/", dpSources)
+
+		assert.Contains(t, Resolve(context.Background()).HeaderValue("/console/", ""),
+			"connect-src 'self' https://dp.example.com;")
+	})
+
+	t.Run("replaces 'none'", func(t *testing.T) {
+		InitializeConfigReader(stubReader{value: PolicyConfig{
+			Directives: map[string][]string{"connect-src": {"'none'"}},
+		}})
+		InitializeConnectSources("/console/", dpSources)
+
+		assert.Contains(t, Resolve(context.Background()).HeaderValue("/console/", ""),
+			"connect-src https://dp.example.com;")
+	})
+
+	t.Run("leaves the sign-in pages' connect-src alone", func(t *testing.T) {
+		InitializeConfigReader(nil)
+		InitializeConnectSources("/console/", dpSources)
+
+		header := Resolve(context.Background()).HeaderValue("/gate/", "")
+		assert.Contains(t, header, "connect-src 'self';")
+		assert.NotContains(t, header, "dp.example.com")
+	})
+
+	t.Run("adds them only under the path prefix installed", func(t *testing.T) {
+		InitializeConfigReader(nil)
+		InitializeConnectSources("/admin/", dpSources)
+
+		assert.Contains(t, Resolve(context.Background()).HeaderValue("/admin/", ""),
+			"connect-src 'self' https://dp.example.com;")
+		assert.NotContains(t, Resolve(context.Background()).HeaderValue("/console/", ""), "dp.example.com")
+	})
+
+	t.Run("leaves out a source that would add a directive of its own", func(t *testing.T) {
+		InitializeConfigReader(nil)
+		InitializeConnectSources("/console/", func(context.Context) []string {
+			return []string{"https://dp.example.com; script-src *", ""}
+		})
+
+		header := Resolve(context.Background()).HeaderValue("/console/", "")
+		assert.Contains(t, header, "connect-src 'self';")
+		assert.NotContains(t, header, "script-src *")
+	})
+}

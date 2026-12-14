@@ -49,7 +49,7 @@ describe('useProjectStatus', () => {
 });
 
 describe('useProjectChanges', () => {
-  it("counts the project's own changes the first gateway does not run, by resource type", async () => {
+  it("counts the project's own changes the first runtime does not run, by resource type", async () => {
     scope.projectId = 'p-shop';
     http = fakeHttp({
       'GET /gateways/pipeline': {stages: [{name: 'Development', gateway: {id: 'gw-dev', name: 'dev'}}]},
@@ -76,7 +76,7 @@ describe('useProjectChanges', () => {
 });
 
 describe('useProjectsPending', () => {
-  it("counts each project's own changes and what they need on a gateway, and the shared ones once", async () => {
+  it("counts each project's own changes and what they need on a runtime, and the shared ones once", async () => {
     http = fakeHttp({
       'GET /gateways/gw-dev/project-status': (call: Call) => ({
         ...status,
@@ -109,7 +109,7 @@ describe('useProjectsPending', () => {
     expect(result.current.byProject).toEqual({'p-shop': 0});
   });
 
-  it('asks nothing before the gateway is known', () => {
+  it('asks nothing before the runtime is known', () => {
     http = fakeHttp({});
     const projects = ['p-shop'];
     renderHook(() => useProjectsPending('', projects));

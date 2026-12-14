@@ -6,7 +6,11 @@ package http
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -40,6 +44,12 @@ type OutboundClientFactoryInterface interface {
 	// deployment configuration sets, such as the trusted issuer's JWKS URL, never for one an
 	// administrator or a client configures.
 	NewUnguardedHTTPClient(timeout time.Duration) HTTPClientInterface
+	// NewTrustedIssuerHTTPClient returns the client for the trusted issuer, which the deployment
+	// configuration sets: NewUnguardedHTTPClient, or, when caFile is set, one that trusts only the PEM
+	// authorities in that file, resolved against the server home when relative. It fails when the file
+	// cannot be read or holds no certificate. A client with a CA file has its own transport, so release
+	// it with CloseIdleConnections once done.
+	NewTrustedIssuerHTTPClient(timeout time.Duration, caFile string) (HTTPClientInterface, error)
 	// NewDialer returns a dialer whose connection attempts are bounded by the given timeout. Zero
 	// leaves the bound to the context a dial is given.
 	NewDialer(timeout time.Duration) DialerInterface
@@ -88,6 +98,36 @@ func (f *outboundClientFactory) NewHTTPClientWithRootCAs(timeout time.Duration,
 func (f *outboundClientFactory) NewUnguardedHTTPClient(timeout time.Duration) HTTPClientInterface {
 	f.buildTransports()
 	return newClient(timeout, f.unguarded, nil)
+}
+
+// NewTrustedIssuerHTTPClient returns an unguarded client for the trusted issuer that follows
+// redirects and, when caFile is set, trusts only the authorities in that file.
+func (f *outboundClientFactory) NewTrustedIssuerHTTPClient(timeout time.Duration,
+	caFile string) (HTTPClientInterface, error) {
+	if caFile == "" {
+		return f.NewUnguardedHTTPClient(timeout), nil
+	}
+	if !filepath.IsAbs(caFile) {
+		caFile = filepath.Join(config.GetServerRuntime().ServerHome, caFile)
+	}
+	rootCAs, err := loadRootCAs(caFile)
+	if err != nil {
+		return nil, fmt.Errorf("trusted_issuer.ca_cert_file: %w", err)
+	}
+	return newClient(timeout, newTransport(newDialer(dialTimeout, false), rootCAs), nil), nil
+}
+
+// loadRootCAs reads the PEM certificate authorities in the file at path.
+func loadRootCAs(path string) (*x509.CertPool, error) {
+	pem, err := os.ReadFile(path) //nolint:gosec // the path is the operator's configured CA file
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the CA certificate file: %w", err)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, errors.New("the CA certificate file contains no valid PEM certificates")
+	}
+	return pool, nil
 }
 
 // NewDialer returns a dialer whose connection attempts are bounded by the given timeout.

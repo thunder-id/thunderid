@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {renderHook} from '@testing-library/react';
+import {act, renderHook} from '@testing-library/react';
 import {useTranslation} from 'react-i18next';
 import {describe, it, expect, vi, beforeAll, beforeEach} from 'vitest';
 import useFlowTextResolver from '../useFlowTextResolver';
@@ -82,5 +82,18 @@ describe('useFlowTextResolver', () => {
     const {result} = renderHook(() => useFlowTextResolver());
 
     expect(result.current('{{ meta(application.name) }}')).toBe('{{ meta(application.name) }}');
+  });
+
+  it('resolves a literal again when its bundle is added after the first render', () => {
+    const {result} = renderHook(() => useFlowTextResolver());
+    const literal = '{{ t(late:forms.title) }}';
+    expect(result.current(literal)).toBe('forms.title');
+
+    const {result: i18nResult} = renderHook(() => useTranslation());
+    act(() => {
+      i18nResult.current.i18n.addResourceBundle('en-US', 'late', {'forms.title': 'Added Later'}, true, true);
+    });
+
+    expect(result.current(literal)).toBe('Added Later');
   });
 });

@@ -163,16 +163,20 @@ export default function PipelineVersions({
             {firstName && project
               ? t(
                   'pipeline.projectVersionsHint',
-                  'Every save creates a version. Deploys always enter the pipeline at {{first}}.',
+                  'Create a version from the default runtime. Deploys always enter the pipeline at {{first}}.',
                   {
                     first: firstName,
                   },
                 )
               : firstName
-                ? t('pipeline.versionsHint', 'Every change is captured as a version. A deploy enters at {{first}}.', {
-                    first: firstName,
-                  })
-                : t('pipeline.versionsHintNone', 'Every change is captured as a version.')}
+                ? t(
+                    'pipeline.versionsHint',
+                    'Create a version from the default runtime. A deploy enters at {{first}}.',
+                    {
+                      first: firstName,
+                    },
+                  )
+                : t('pipeline.versionsHintNone', 'Create a version from the default runtime.')}
           </Typography>
         </Box>
         {isLoading && (
@@ -182,7 +186,10 @@ export default function PipelineVersions({
         )}
         {!isLoading && versions.length === 0 && (
           <Typography variant="body2" color="text.secondary">
-            {t('pipeline.noVersions', 'Nothing is captured yet. Make a change to capture the first version.')}
+            {t(
+              'pipeline.noVersions',
+              'No version has been created yet. Create one from the default runtime to deploy it.',
+            )}
           </Typography>
         )}
         {shown.map(rowOf)}

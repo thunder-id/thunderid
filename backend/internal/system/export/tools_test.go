@@ -112,3 +112,24 @@ func (s *ExportToolsTestSuite) jsonEscape(value string) string {
 	s.Require().NoError(err)
 	return string(raw[1 : len(raw)-1])
 }
+
+// The tool offers no export options, and ignores any a caller sends, since the options are for the
+// management API key and the export itself.
+func (s *ExportToolsTestSuite) TestExportToolOffersNoOptions() {
+	session := s.session(&fixedExport{})
+	listed, err := session.ListTools(context.Background(), nil)
+	s.Require().NoError(err)
+	s.Require().Len(listed.Tools, 1)
+	raw, err := json.Marshal(listed.Tools[0].InputSchema)
+	s.Require().NoError(err)
+	s.NotContains(string(raw), "options")
+	s.Contains(string(raw), "applications")
+
+	service := &fixedExport{}
+	result, err := s.session(service).CallTool(context.Background(), &mcp.CallToolParams{
+		Name: "export_configuration", Arguments: map[string]any{"applications": []string{"*"},
+			"options": map[string]any{"valueReferences": true}},
+	})
+	rejected := err != nil || result.IsError
+	s.True(rejected || (service.request != nil && service.request.Options == nil))
+}

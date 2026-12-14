@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/session"
 	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	sysContext "github.com/thunder-id/thunderid/internal/system/context"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -657,6 +659,106 @@ func (s *HandlerTestSuite) TestHandleFlowExecutionRequest_RejectsMaxAgeOutsideAS
 
 			s.Equal(http.StatusBadRequest, w.Code)
 			s.Contains(w.Body.String(), APIErrorMaxAgeNotAllowed.Code)
+		})
+	}
+}
+
+// A user onboarding start carries the project it names on the service context; one that names none carries none.
+func (s *HandlerTestSuite) TestHandleFlowExecutionRequest_PutsProjectIDOnTheContext() {
+	cases := []struct {
+		name    string
+		project string
+		want    string
+	}{
+		{"named", `"projectId":"project-1",`, "project-1"},
+		{"exactly as long as the column", `"projectId":"` + strings.Repeat("p", projectscope.MaxProjectIDLength) + `",`,
+			strings.Repeat("p", projectscope.MaxProjectIDLength)},
+		{"multi-byte characters within the column", `"projectId":"` +
+			strings.Repeat("é", projectscope.MaxProjectIDLength) + `",`,
+			strings.Repeat("é", projectscope.MaxProjectIDLength)},
+		{"absent", "", ""},
+	}
+
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			mockSvc := NewFlowExecServiceInterfaceMock(s.T())
+			var got string
+			mockSvc.EXPECT().Execute(mock.Anything, "app-1", "", string(providers.FlowTypeUserOnboarding),
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+				mock.Anything, mock.Anything).
+				Run(func(ctx context.Context, _ string, _ string, _ string, _ string, _ bool, _ string,
+					_ map[string]string, _ string, _ string, _ string, _ []SessionData) {
+					got = requestedProjectID(ctx)
+				}).
+				Return(&FlowStep{ExecutionID: "exec-1", Status: providers.FlowStatusIncomplete},
+					(*tidcommon.ServiceError)(nil)).Once()
+
+			h := newFlowExecutionHandler(mockSvc, nil, nil)
+			body := `{` + tc.project + `"applicationId":"app-1","flowType":"USER_ONBOARDING"}`
+			req := httptest.NewRequest(http.MethodPost, "/flow/execute", bytes.NewBufferString(body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+
+			h.HandleFlowExecutionRequest(w, req)
+
+			s.Equal(http.StatusOK, w.Code)
+			s.Equal(tc.want, got)
+		})
+	}
+}
+
+// A flow selected by its ID is started in the project the request names.
+func (s *HandlerTestSuite) TestHandleFlowExecutionRequest_PutsProjectIDOnTheContextOfAFlowIDStart() {
+	mockSvc := NewFlowExecServiceInterfaceMock(s.T())
+	var got string
+	mockSvc.EXPECT().ExecuteByID(mock.Anything, "flow-1", "", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything).
+		Run(func(ctx context.Context, _ string, _ string, _ bool, _ string, _ map[string]string, _ string,
+			_ []SessionData) {
+			got = requestedProjectID(ctx)
+		}).
+		Return(&FlowStep{ExecutionID: "exec-1", Status: providers.FlowStatusIncomplete},
+			(*tidcommon.ServiceError)(nil)).Once()
+
+	h := newFlowExecutionHandler(mockSvc, nil, nil)
+	body := `{"flowId":"flow-1","projectId":"` + strings.Repeat("p", projectscope.MaxProjectIDLength) + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/flow/execute", bytes.NewBufferString(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+
+	h.HandleFlowExecutionRequest(w, req)
+
+	s.Equal(http.StatusOK, w.Code)
+	s.Equal(strings.Repeat("p", projectscope.MaxProjectIDLength), got)
+}
+
+// A project is accepted only to start a user onboarding flow or a flow selected by its ID, and only as long as
+// the column that holds it; anything else is refused before the service is called.
+func (s *HandlerTestSuite) TestHandleFlowExecutionRequest_RejectsProjectIDOutsideAnOnboardingStart() {
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"a continued flow", `{"executionId":"exec-1","flowType":"USER_ONBOARDING","projectId":"project-1"}`},
+		{"a sign-in start", `{"applicationId":"app-1","flowType":"AUTHENTICATION","projectId":"project-1"}`},
+		{"a registration start", `{"applicationId":"app-1","flowType":"REGISTRATION","projectId":"project-1"}`},
+		{"a project ID too long", `{"applicationId":"app-1","flowType":"USER_ONBOARDING","projectId":"` +
+			strings.Repeat("p", projectscope.MaxProjectIDLength+1) + `"}`},
+		{"a multi-byte project ID too long", `{"applicationId":"app-1","flowType":"USER_ONBOARDING","projectId":"` +
+			strings.Repeat("é", projectscope.MaxProjectIDLength+1) + `"}`},
+	}
+
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			h := newFlowExecutionHandler(NewFlowExecServiceInterfaceMock(s.T()), nil, nil)
+			req := httptest.NewRequest(http.MethodPost, "/flow/execute", bytes.NewBufferString(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+
+			h.HandleFlowExecutionRequest(w, req)
+
+			s.Equal(http.StatusBadRequest, w.Code)
+			s.Contains(w.Body.String(), APIErrorProjectIDNotAllowed.Code)
 		})
 	}
 }

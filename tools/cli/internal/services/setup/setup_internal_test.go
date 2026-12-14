@@ -224,33 +224,21 @@ func TestListenerPIDs_NoListener(t *testing.T) {
 	assert.Empty(t, pids)
 }
 
-// The quickstart prints its accounts in a block the CLI does not parse, so the CLI settles both
-// passwords itself and hands them to setup.
-func TestQuickstartAccounts_GeneratesWhatWasNotSupplied(t *testing.T) {
-	t.Setenv("THUNDERID_SERVICE_DESK_USERNAME", "")
-	t.Setenv("THUNDERID_SERVICE_DESK_PASSWORD", "")
-
-	adminPass, env, creds := quickstartAccounts("admin", "")
+// The quickstart prints its account in a block the CLI does not parse, so the CLI settles the
+// password itself and hands it to setup.
+func TestQuickstartAccount_GeneratesWhatWasNotSupplied(t *testing.T) {
+	adminPass, creds := quickstartAccount("admin", "")
 
 	require.NotNil(t, creds)
 	assert.NotEmpty(t, adminPass)
 	assert.Equal(t, "admin", creds.Username)
 	assert.Equal(t, adminPass, creds.Password)
-	require.NotNil(t, creds.ServiceDesk)
-	assert.Equal(t, "servicedeskadmin", creds.ServiceDesk.Username)
-	assert.Contains(t, env, "SERVICE_DESK_USERNAME=servicedeskadmin")
-	assert.Contains(t, env, "SERVICE_DESK_PASSWORD="+creds.ServiceDesk.Password)
 }
 
-// Supplied passwords are already known to the operator, so they are passed on but not repeated.
-func TestQuickstartAccounts_KeepsSuppliedPasswords(t *testing.T) {
-	t.Setenv("THUNDERID_SERVICE_DESK_USERNAME", "desk")
-	t.Setenv("THUNDERID_SERVICE_DESK_PASSWORD", "desk-pass1!")
-
-	adminPass, env, creds := quickstartAccounts("admin", "admin-pass1!")
+// A supplied password is already known to the operator, so it is passed on but not repeated.
+func TestQuickstartAccount_KeepsASuppliedPassword(t *testing.T) {
+	adminPass, creds := quickstartAccount("admin", "admin-pass1!")
 
 	assert.Equal(t, "admin-pass1!", adminPass)
 	assert.Nil(t, creds)
-	assert.Contains(t, env, "SERVICE_DESK_USERNAME=desk")
-	assert.Contains(t, env, "SERVICE_DESK_PASSWORD=desk-pass1!")
 }

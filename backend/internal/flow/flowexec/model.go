@@ -415,6 +415,8 @@ type FlowRequest struct {
 	Inputs         map[string]string `json:"inputs"`
 	SessionData    []SessionData     `json:"sessionData,omitempty"`
 	OUID           string            `json:"ouId,omitempty"`
+	// ProjectID is the project a user onboarding flow, or a flow selected by its ID, creates its entities in.
+	ProjectID string `json:"projectId,omitempty"`
 	// MaxAge is the maximum age in seconds of a sign-in the flow may reuse, as OIDC max_age.
 	MaxAge *int64 `json:"maxAge,omitempty"`
 }

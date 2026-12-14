@@ -19,10 +19,10 @@ func (ts *ControlPlaneTestSuite) TestAProjectsStatusFromAGatewayThatRunsNothingH
 		ts.T().Cleanup(server.Close)
 		return server
 	}
+	ts.registerSource()
 	source := ts.registerGateway(stub())
 	target := ts.registerGateway(stub())
-	code, raw := ts.call(http.MethodPost, "/configuration-versions", map[string]any{"note": "a version to compare"}, nil)
-	ts.Require().Contains([]int{http.StatusCreated, http.StatusOK}, code, string(raw))
+	ts.captureVersion("a version to compare", nil)
 
 	var status struct {
 		Project struct {
@@ -33,7 +33,7 @@ func (ts *ControlPlaneTestSuite) TestAProjectsStatusFromAGatewayThatRunsNothingH
 			Pending int `json:"pending"`
 		} `json:"shared"`
 	}
-	code, raw = ts.call(http.MethodGet,
+	code, raw := ts.call(http.MethodGet,
 		"/gateways/"+target+"/project-status?project="+defaultProjectID+"&from="+source, nil, &status)
 
 	ts.Require().Equal(http.StatusOK, code, string(raw))

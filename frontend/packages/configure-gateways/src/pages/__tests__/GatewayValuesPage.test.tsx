@@ -75,7 +75,7 @@ beforeEach(() => {
 });
 
 describe('GatewayValuesPage', () => {
-  it('shows the missing values first and open, and lists what the gateway holds a page at a time', async () => {
+  it('shows the missing values first and open, and lists what the runtime holds a page at a time', async () => {
     render(<GatewayValuesPage />);
 
     expect(await screen.findByText('Configure Dev')).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe('GatewayValuesPage', () => {
     expect(screen.queryByText(/Admin Console/)).not.toBeInTheDocument();
   });
 
-  it('pages through what the gateway holds on the server, asking for each page by limit and offset', async () => {
+  it('pages through what the runtime holds on the server, asking for each page by limit and offset', async () => {
     routes['GET /gateways/gw-dev/variables'] = page(
       'variables',
       Array.from({length: 30}, (_, index) => ({name: `VALUE_${String(index).padStart(2, '0')}`, value: `v${index}`})),

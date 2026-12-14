@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
+	"github.com/thunder-id/thunderid/internal/system/utils"
 )
 
 // configSectionCSP duplicates the serverconfig.ConfigNameCSP literal so this package need not import
@@ -61,6 +62,11 @@ type PolicyConfig struct {
 	ReportURI  string              `json:"reportUri,omitempty"  yaml:"reportUri,omitempty"`
 	Directives map[string][]string `json:"directives,omitempty" yaml:"directives,omitempty"`
 	Paths      []PathPolicy        `json:"paths,omitempty"      yaml:"paths,omitempty"`
+
+	// extraConnectSources are added to connect-src of the pages under extraConnectPrefix whatever it is
+	// configured to, as Resolve finds them from the installed ConnectSources. Other pages never call them.
+	extraConnectSources []string
+	extraConnectPrefix  string
 }
 
 // EffectiveReportOnly defaults to true when unset, so a policy is never enforced until explicitly
@@ -125,6 +131,22 @@ func sourcesWithNonce(name string, sources []string, nonce string) []string {
 	return withNonce
 }
 
+// withConnectSources adds each extra source to sources that is not already there, without mutating
+// the caller's slice. 'none' gives way to them, since a source list holding 'none' must hold nothing
+// else.
+func withConnectSources(sources, extra []string) []string {
+	if len(extra) == 0 {
+		return sources
+	}
+	combined := make([]string, 0, len(sources)+len(extra))
+	for _, source := range append(append([]string{}, sources...), extra...) {
+		if source != "'none'" {
+			combined = append(combined, source)
+		}
+	}
+	return utils.UniqueStrings(combined)
+}
+
 // HeaderValue renders the effective policy for a request path, followed by a report-uri directive when
 // a report endpoint is set. nonce, generated fresh per request by the middleware, is appended to each
 // directive in nonceDirectives.
@@ -138,6 +160,9 @@ func (c PolicyConfig) HeaderValue(path string, nonce string) string {
 		sources := d.sources
 		if override, ok := overrides[d.name]; ok {
 			sources = override
+		}
+		if d.name == "connect-src" && c.extraConnectPrefix != "" && strings.HasPrefix(path, c.extraConnectPrefix) {
+			sources = withConnectSources(sources, c.extraConnectSources)
 		}
 		sources = sourcesWithNonce(d.name, sources, nonce)
 		directives = append(directives, d.name+" "+strings.Join(sources, " "))

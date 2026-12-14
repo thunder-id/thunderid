@@ -24,16 +24,15 @@ import (
 	"time"
 )
 
-// The pack suite runs the quickstart pack as shipped: auth-dp, the Data Plane it manages and the
-// Control Plane, already wired together. Tests author on the Control Plane and prove the result on
-// the Data Plane, so the harness starts all three planes and gives each test a client per plane.
+// The pack suite runs the quickstart pack as shipped: the Data Plane and the Control Plane, already
+// wired together. The Data Plane is the Control Plane's default gateway and signs its operators in,
+// so the harness starts both planes and gives each test a client per plane.
 const (
-	// PackAuthDPPort, PackDPPort and PackCPPort are the ports the pack's planes answer on in the
-	// default test group. The pack's scripts and bootstrap resources hardcode them, so another group's
-	// unzipped copy has them rewritten by PackPortOffsetEnv's offset.
-	PackAuthDPPort = 8091
-	PackDPPort     = 8090
-	PackCPPort     = 8095
+	// PackDPPort and PackCPPort are the ports the pack's planes answer on in the default test group.
+	// The pack's scripts and bootstrap resources hardcode them, so another group's unzipped copy has
+	// them rewritten by PackPortOffsetEnv's offset.
+	PackDPPort = 8090
+	PackCPPort = 8095
 
 	// PackPortOffsetEnv carries the number added to each of the pack's ports, so test groups running at
 	// the same time each have a pack of their own. The runner sets it on the process of each group.
@@ -44,20 +43,25 @@ const (
 	PackExtractedDir = "../../target/out/.test-pack"
 	PackLogDir       = "../../target/out/.test-pack-logs"
 
-	// PackAdminUsername signs into the Control Plane through auth-dp, and PackServiceDeskUsername into
-	// the Data Plane's Admin Console. Both use PackPassword.
-	PackAdminUsername       = "admin"
-	PackServiceDeskUsername = "servicedeskadmin"
-	PackPassword            = AdminPassword
+	// PackAdminUsername is the Data Plane's admin, who signs into the Data Plane's Admin Console and,
+	// through the Data Plane, into the Control Plane's console, with PackPassword.
+	PackAdminUsername = "admin"
+	PackPassword      = AdminPassword
 
-	// PackCPConsoleClientID is the client auth-dp signs the Control Plane's operators in with, and
-	// PackAdminConsoleClientID the Data Plane's own Admin Console client, which the Control Plane
-	// registers and syncs to the Data Plane.
+	// PackCPConsoleClientID is the client the Data Plane signs the Control Plane's operators in with,
+	// and PackAdminConsoleClientID the Data Plane's own Admin Console client.
 	PackCPConsoleClientID    = "CP_CONSOLE"
 	PackAdminConsoleClientID = "ADMIN_CONSOLE"
 
 	// PackGatewayName is the name the pack registers the Data Plane under on the Control Plane.
 	PackGatewayName = "dp"
+
+	// PackStagingPort is where the pack's second Data Plane answers, and PackStagingGatewayName the
+	// name it is registered under on the Control Plane. It is a copy of the Data Plane made after setup, so
+	// a version captured on the default gateway has somewhere to be deployed to.
+	PackStagingPort        = 8096
+	PackStagingGatewayName = "staging"
+	packStagingDir         = "dp2"
 
 	// PackHomeEnv carries the unzipped pack's path to the test packages.
 	PackHomeEnv = "PACK_HOME"
@@ -77,8 +81,8 @@ const (
 var (
 	packHome  string
 	packPlane = []*packProcess{
-		{name: "auth-dp", dir: "auth-dp", script: "start.sh", port: PackAuthDPPort},
 		{name: "dp", dir: "dp", script: "start.sh", port: PackDPPort},
+		{name: "staging", dir: packStagingDir, script: "start.sh", port: PackStagingPort, generated: true, portFlag: true},
 		{name: "cp", dir: "cp", script: "start-cp.sh", port: PackCPPort},
 	}
 
@@ -93,8 +97,14 @@ type packProcess struct {
 	dir    string
 	script string
 	port   int
-	cmd    *exec.Cmd
-	log    *os.File
+	// args are passed to the script, and generated marks a plane the pack does not ship, which the
+	// harness makes after setup.
+	args      []string
+	generated bool
+	// portFlag passes the plane's port, moved by the group's offset, to its script as --port.
+	portFlag bool
+	cmd      *exec.Cmd
+	log      *os.File
 }
 
 type packToken struct {
@@ -113,10 +123,10 @@ func packPortOffset() int {
 	return offset
 }
 
-// PackAuthDPURL, PackDPURL and PackCPURL are the base URLs of the pack's planes in this test group.
-func PackAuthDPURL() string { return packURL(PackAuthDPPort) }
-func PackDPURL() string     { return packURL(PackDPPort) }
-func PackCPURL() string     { return packURL(PackCPPort) }
+// PackDPURL and PackCPURL are the base URLs of the pack's planes in this test group.
+func PackDPURL() string      { return packURL(PackDPPort) }
+func PackCPURL() string      { return packURL(PackCPPort) }
+func PackStagingURL() string { return packURL(PackStagingPort) }
 
 func packURL(port int) string {
 	return fmt.Sprintf("https://localhost:%d", port+packPortOffset())
@@ -182,9 +192,8 @@ func PreparePack() error {
 	return os.Setenv(PackHomeEnv, packHome)
 }
 
-// packPortPattern matches the pack's three ports as whole numbers.
-var packPortPattern = regexp.MustCompile(`\b(` + strconv.Itoa(PackDPPort) + `|` + strconv.Itoa(PackAuthDPPort) + `|` +
-	strconv.Itoa(PackCPPort) + `)\b`)
+// packPortPattern matches the pack's two ports as whole numbers.
+var packPortPattern = regexp.MustCompile(`\b(` + strconv.Itoa(PackDPPort) + `|` + strconv.Itoa(PackCPPort) + `)\b`)
 
 // packTextFileExtensions are the files of the pack that name its ports: scripts, deployment and
 // bootstrap resources, and the consoles' runtime configuration (config.js). Binaries, keys and
@@ -253,7 +262,7 @@ func findPackZip() (string, error) {
 	return newest, nil
 }
 
-// findPackHome finds the directory holding the three planes. A zip built on a Unix host has a root
+// findPackHome finds the directory holding the two planes. A zip built on a Unix host has a root
 // folder; one built elsewhere may not.
 func findPackHome(root string) (string, error) {
 	candidates := []string{root}
@@ -272,6 +281,9 @@ func findPackHome(root string) (string, error) {
 		}
 		missing := ""
 		for _, plane := range packPlane {
+			if plane.generated {
+				continue
+			}
 			if _, err := os.Stat(filepath.Join(dir, plane.dir)); err != nil {
 				missing = plane.dir
 			}
@@ -280,7 +292,7 @@ func findPackHome(root string) (string, error) {
 			return dir, nil
 		}
 	}
-	return "", fmt.Errorf("the zip is not a quickstart pack: no folder with setup.sh and auth-dp, dp and cp")
+	return "", fmt.Errorf("the zip is not a quickstart pack: no folder with setup.sh, dp and cp")
 }
 
 // RunPackSetup runs the pack's setup.sh once, with the accounts and keys the test packages sign in
@@ -293,11 +305,9 @@ func RunPackSetup() error {
 	cmd.Env = append(os.Environ(),
 		"ADMIN_USERNAME="+PackAdminUsername,
 		"ADMIN_PASSWORD="+PackPassword,
-		"SERVICE_DESK_USERNAME="+PackServiceDeskUsername,
-		"SERVICE_DESK_PASSWORD="+PackPassword,
 		"QUICKSTART_GATEWAY_KEY="+ManagementAPIKey,
 	)
-	log.Println("Running the pack's setup.sh, which bootstraps all three planes...")
+	log.Println("Running the pack's setup.sh, which bootstraps both planes...")
 	return cmd.Run()
 }
 
@@ -323,6 +333,65 @@ func ApplyPackOverlays() error {
 	overlay := fmt.Sprintf("\nidentity_provider:\n  google_base_url: %q\n  github_base_url: %q\n",
 		"http://localhost:8093", "http://localhost:8092")
 	return os.WriteFile(dpYaml, append(current, []byte(overlay)...), 0o600)
+}
+
+// PreparePackStaging makes the pack's second Data Plane: a copy of the Data Plane, taken after setup,
+// that answers on PackStagingPort, trusts the same management key and trusts the Data Plane as the
+// issuer of the operator's tokens, as a gateway registered on the Control Plane does. It shares the
+// Data Plane's certificate, so the Control Plane, which trusts that one, reaches it. Call it after
+// ApplyPackOverlays and before StartPack.
+func PreparePackStaging() error {
+	source := filepath.Join(packHome, "dp")
+	target := filepath.Join(packHome, packStagingDir)
+	if err := os.RemoveAll(target); err != nil {
+		return err
+	}
+	if out, err := exec.Command("cp", "-R", source, target).CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to copy the data plane: %w: %s", err, out)
+	}
+
+	yamlPath := filepath.Join(target, "deployment.yaml")
+	content, err := os.ReadFile(yamlPath)
+	if err != nil {
+		return err
+	}
+	port := regexp.MustCompile(`(?m)^  port: \d+$`)
+	if !port.Match(content) {
+		return fmt.Errorf("%s has no server port to move", yamlPath)
+	}
+	moved := port.ReplaceAllLiteral(content, []byte(fmt.Sprintf("  port: %d", PackStagingPort+packPortOffset())))
+	if err := os.WriteFile(yamlPath, moved, 0o600); err != nil {
+		return err
+	}
+	return insertAfterLine(yamlPath, "  security:", fmt.Sprintf(
+		"    trusted_issuer:\n      issuer: %q\n      jwks_url: %q\n      audience: %q\n      ca_cert_file: %q",
+		PackDPURL(), PackDPURL()+"/oauth2/jwks", PackCPURL(), "config/certs/server.cert"))
+}
+
+// RegisterPackStaging registers the second Data Plane on the Control Plane as a gateway that is not the
+// default, so versions can be deployed to it.
+func RegisterPackStaging() error {
+	certificate, err := os.ReadFile(filepath.Join(packHome, "dp", "config", "certs", "server.cert"))
+	if err != nil {
+		return err
+	}
+	var registered struct {
+		ID string `json:"id"`
+	}
+	status, raw, err := PackCP().Do(http.MethodPost, "/gateways", map[string]any{
+		"name":          PackStagingGatewayName,
+		"baseUrl":       PackStagingURL(),
+		"key":           ManagementAPIKey,
+		"caCertificate": string(certificate),
+		"isDefault":     false,
+	}, &registered)
+	if err != nil {
+		return err
+	}
+	if status != http.StatusCreated {
+		return fmt.Errorf("registering the staging gateway answered %d: %s", status, raw)
+	}
+	return nil
 }
 
 // hasTopLevelKey reports whether a YAML document has the key at its top level.
@@ -354,8 +423,8 @@ func insertAfterLine(path, anchor, line string) error {
 	return fmt.Errorf("%s has no %q line to add %q after", path, anchor, strings.TrimSpace(line))
 }
 
-// StartPack starts auth-dp, the Data Plane and the Control Plane, each from its own script with its
-// own log, and waits until all three answer.
+// StartPack starts the Data Plane and the Control Plane, each from its own script with its
+// own log, and waits until both answer.
 func StartPack() error {
 	logDirPath := packGroupDir(PackLogDir)
 	if err := os.MkdirAll(logDirPath, os.ModePerm); err != nil {
@@ -370,7 +439,11 @@ func StartPack() error {
 		if err != nil {
 			return err
 		}
-		cmd := exec.Command("bash", plane.script)
+		args := append([]string{plane.script}, plane.args...)
+		if plane.portFlag {
+			args = append(args, "--port", strconv.Itoa(plane.port+packPortOffset()))
+		}
+		cmd := exec.Command("bash", args...)
 		cmd.Dir = filepath.Join(packHome, plane.dir)
 		cmd.Stdout = logFile
 		cmd.Stderr = logFile
@@ -413,7 +486,7 @@ func waitForHealth(baseURL string, timeout time.Duration) error {
 	return last
 }
 
-// StopPack stops the three planes: a stop signal to each script, which stops the server it started,
+// StopPack stops the two planes: a stop signal to each script, which stops the server it started,
 // and then whatever still holds a port.
 func StopPack() {
 	for _, plane := range packPlane {
@@ -511,21 +584,21 @@ func forgetPackToken(plane string) {
 	delete(packTokens, plane)
 }
 
-// PackCPToken returns a Control Plane token. The Control Plane issues none of its own: auth-dp signs
-// the pack's admin in through CP_CONSOLE, for the Control Plane's own URL as the resource.
+// PackCPToken returns a Control Plane token. The Control Plane issues none of its own: the Data Plane
+// signs the pack's admin in through CP_CONSOLE, for the Control Plane's own URL as the resource.
 func PackCPToken() (string, error) {
 	return cachedPackToken(packControlPlane, func() (*TokenResponse, error) {
-		return packLogin(PackAuthDPURL(), PackCPConsoleClientID, PackCPURL()+"/console", "system", PackCPURL(),
+		return packLogin(PackDPURL(), PackCPConsoleClientID, PackCPURL()+"/console", "system", PackCPURL(),
 			PackAdminUsername, PackPassword)
 	})
 }
 
-// PackDPToken returns a Data Plane token for the Service Desk Admin, through the Data Plane's own
-// Admin Console client.
+// PackDPToken returns a Data Plane token for the pack's admin, through the Data Plane's own Admin
+// Console client.
 func PackDPToken() (string, error) {
 	return cachedPackToken(packDataPlane, func() (*TokenResponse, error) {
 		return packLogin(PackDPURL(), PackAdminConsoleClientID, PackDPURL()+"/console", "system",
-			PackDPURL()+"/mcp", PackServiceDeskUsername, PackPassword)
+			PackDPURL()+"/mcp", PackAdminUsername, PackPassword)
 	})
 }
 
@@ -533,6 +606,11 @@ func PackDPToken() (string, error) {
 // PKCE, as a person signing in to an application does. The error says why the sign-in was refused.
 func PackLoginAs(clientID, redirectURI, scope, username, password string) (*TokenResponse, error) {
 	return packLogin(PackDPURL(), clientID, redirectURI, scope, "", username, password)
+}
+
+// PackStagingLoginAs is PackLoginAs on the second Data Plane.
+func PackStagingLoginAs(clientID, redirectURI, scope, username, password string) (*TokenResponse, error) {
+	return packLogin(PackStagingURL(), clientID, redirectURI, scope, "", username, password)
 }
 
 // packPlainClient is an HTTP client that trusts the pack's self-signed certificate and sends no
@@ -557,9 +635,39 @@ func PackCP() *PackPlane {
 	return &PackPlane{BaseURL: PackCPURL(), client: NewHTTPClientWithTokenProvider(PackCPToken), name: packControlPlane}
 }
 
-// PackDP is a client for the Data Plane that sends the Service Desk Admin's token.
+// PackDP is a client for the Data Plane that sends the pack admin's token.
 func PackDP() *PackPlane {
 	return &PackPlane{BaseURL: PackDPURL(), client: NewHTTPClientWithTokenProvider(PackDPToken), name: packDataPlane}
+}
+
+// PackDPWithCPToken is a client for the Data Plane that sends the Control Plane token, as the Control
+// Plane's console does when it authors on the Data Plane.
+func PackDPWithCPToken() *PackPlane {
+	return &PackPlane{BaseURL: PackDPURL(), client: NewHTTPClientWithTokenProvider(PackCPToken), name: packControlPlane}
+}
+
+// PackCPWithDPToken is a client for the Control Plane that sends the Data Plane's own Admin Console
+// token, which the Control Plane does not accept.
+func PackCPWithDPToken() *PackPlane {
+	return &PackPlane{BaseURL: PackCPURL(), client: NewHTTPClientWithTokenProvider(PackDPToken)}
+}
+
+// PackPortOffset is the number added to each of the pack's ports in this test group.
+func PackPortOffset() int { return packPortOffset() }
+
+// PackStaging is a client for the second Data Plane that sends the Control Plane token, which the
+// second Data Plane accepts because it trusts the Data Plane as issuer, as the Control Plane's console
+// does when it works on a gateway other than the default one.
+func PackStaging() *PackPlane {
+	return &PackPlane{BaseURL: PackStagingURL(), client: NewHTTPClientWithTokenProvider(PackCPToken),
+		name: packControlPlane}
+}
+
+// PackStagingManagement is a client for the second Data Plane that presents the management API key,
+// for the values a deploy needs there.
+func PackStagingManagement() *PackPlane {
+	return &PackPlane{BaseURL: PackStagingURL(), client: packPlainClient(),
+		headers: map[string]string{ManagementAPIKeyHeader: ManagementAPIKey}}
 }
 
 // PackDPManagement is a client for the Data Plane that presents the management API key, as a

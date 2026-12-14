@@ -526,7 +526,7 @@ func (s *UnusedValueSweeperTestSuite) TestARecordedApplyStartsASweep() {
 	f := newVersionFixture(s.T())
 	f.capture(s.T(), "ou-a")
 	sweeper := newUnusedValueSweeperInterfaceMock(s.T())
-	sweeper.EXPECT().afterApply(mock.Anything, mock.MatchedBy(func(gw *Gateway) bool { return gw.ID == "gw-1" }),
+	sweeper.EXPECT().afterApply(mock.Anything, mock.MatchedBy(func(gw *Gateway) bool { return gw.ID == testGatewayID }),
 		mock.Anything).Once()
 	f.svc.(*versionService).unusedValues = sweeper
 

@@ -13,11 +13,15 @@ import (
 // Initialize initializes the JWT service. A JWKS an administrator configures is fetched through a
 // client from outbound, a client's JWKS URI through one from strictOutbound, which always refuses
 // private addresses, and a JWKS the deployment configuration sets, such as the trusted issuer's,
-// through outbound's unguarded client.
+// through outbound's unguarded client, trusting only the trusted issuer's CA file when one is set.
 func Initialize(
 	runtimeProvider providers.RuntimeCryptoProvider, cfg joseconfig.Config,
 	outbound, strictOutbound httpservice.OutboundClientFactoryInterface,
 ) (JWTServiceInterface, error) {
+	trustedClient, err := outbound.NewTrustedIssuerHTTPClient(jwksFetchTimeout, cfg.TrustedIssuerCACertFile)
+	if err != nil {
+		return nil, err
+	}
 	return newJWTService(outbound.NewHTTPClient(jwksFetchTimeout), strictOutbound.NewHTTPClient(jwksFetchTimeout),
-		outbound.NewUnguardedHTTPClient(jwksFetchTimeout), runtimeProvider, cfg)
+		trustedClient, runtimeProvider, cfg)
 }

@@ -277,10 +277,7 @@ func accessLogExcludePaths(configured []string) []string {
 // createHTTPServer creates and configures an HTTP server with common settings.
 func createHTTPServer(ctx context.Context, logger *log.Logger, cfg *config.Config, mux *http.ServeMux,
 	jwtService jwt.JWTServiceInterface, revocationEnforcer revocationcache.EnforcerInterface) *http.Server {
-	// A successful change to the configuration is captured as the current version once it is answered,
-	// for the user the security middleware authenticated.
-	securityMiddleware := createSecurityMiddleware(ctx, logger, cfg, changeCapture.Middleware(mux), jwtService,
-		revocationEnforcer)
+	securityMiddleware := createSecurityMiddleware(ctx, logger, cfg, mux, jwtService, revocationEnforcer)
 
 	// Build the middleware chain with proper execution order.
 	// Request flow: CorrelationID (outermost) -> RequestMetadata -> Client -> SecurityHeaders -> AccessLog ->
@@ -375,10 +372,6 @@ func gracefulShutdown(
 	} else {
 		logger.Debug(ctx, "HTTP server shutdown completed")
 	}
-
-	// A change made just before the stop is still waiting for its capture; capture it while the
-	// stores are still open.
-	changeCapture.Flush(ctx)
 
 	// Stop the token-revocation cache syncer.
 	revocationSyncer.Stop()

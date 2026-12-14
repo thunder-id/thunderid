@@ -174,7 +174,7 @@ export default function AgentAddFormPage(): JSX.Element {
   const usersTruncated = (userList?.totalResults ?? 0) > users.length;
   let ownerHint: string = t(
     'agents:addForm.ownerHint',
-    'Defaults to you. Choose a user created here if the agent is applied to a gateway, which needs an owner it can find.',
+    'Defaults to you. Choose a user created here if the agent is applied to a runtime, which needs an owner it can find.',
   );
   if (callerElsewhere) {
     ownerHint =
@@ -182,7 +182,7 @@ export default function AgentAddFormPage(): JSX.Element {
         ? t('agents:addForm.ownerNoUsers', 'There are no users here to own the agent. Add a user, then add the agent.')
         : t(
             'agents:addForm.ownerRequiredHint',
-            'Choose a user created here. A gateway the agent is applied to needs an owner it can find, and the account you signed in with is not a user here.',
+            'Choose a user created here. A runtime the agent is applied to needs an owner it can find, and the account you signed in with is not a user here.',
           );
   }
 
