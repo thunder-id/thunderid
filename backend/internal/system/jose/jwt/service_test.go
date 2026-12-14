@@ -1643,6 +1643,51 @@ func (suite *JWTServiceTestSuite) TestGenerateJWTSelectsKeyForAlg() {
 		[]byte(parts[0]+"."+parts[1]), sig, cryptolib.ECDSASHA256, &ecKey.PublicKey))
 }
 
+// TestGenerateJWTSelectsLowestKeyIDForAlg verifies that when several keys share the requested
+// algorithm, the key with the lowest key ID signs, whatever order the provider returns them in.
+func (suite *JWTServiceTestSuite) TestGenerateJWTSelectsLowestKeyIDForAlg() {
+	keyA, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(suite.T(), err)
+	keyB, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	require.NoError(suite.T(), err)
+
+	cryptoMock := cryptomock.NewRuntimeCryptoProviderMock(suite.T())
+	cryptoMock.EXPECT().
+		GetPublicKeys(mock.Anything, providers.PublicKeyFilter{Algorithm: string(jws.ES256)}).
+		Return([]providers.PublicKeyInfo{
+			{KeyID: "ec-key-b", Algorithm: string(jws.ES256), PublicKey: &keyB.PublicKey, Thumbprint: "thumb-b"},
+			{KeyID: "ec-key-a", Algorithm: string(jws.ES256), PublicKey: &keyA.PublicKey, Thumbprint: "thumb-a"},
+		}, nil).Once()
+	cryptoMock.EXPECT().
+		Sign(mock.Anything, providers.KeyRef{KeyID: "ec-key-a"}, string(jws.ES256), mock.Anything).
+		RunAndReturn(func(
+			_ context.Context, _ providers.KeyRef, _ string, content []byte,
+		) ([]byte, error) {
+			return cryptolib.Generate(content, cryptolib.ECDSASHA256, keyA)
+		}).Once()
+
+	jwtSvc := &jwtService{
+		cryptoProvider: cryptoMock,
+		cfg:            joseconfig.Config{Issuer: testIssuer, ValidityPeriod: 3600},
+		keyRef:         providers.KeyRef{KeyID: "test-kid"},
+		jwsAlg:         string(jws.RS256),
+		kid:            "test-kid",
+		logger:         log.GetLogger(),
+	}
+
+	token, _, svcErr := jwtSvc.GenerateJWT(context.Background(), "test-subject", testIssuer, 3600,
+		map[string]interface{}{"aud": testAudience}, TokenTypeJWT, string(jws.ES256))
+	require.Nil(suite.T(), svcErr)
+
+	parts := strings.Split(token, ".")
+	require.Len(suite.T(), parts, 3)
+	headerJSON, err := base64.RawURLEncoding.DecodeString(parts[0])
+	require.NoError(suite.T(), err)
+	var header map[string]string
+	require.NoError(suite.T(), json.Unmarshal(headerJSON, &header))
+	assert.Equal(suite.T(), "thumb-a", header["kid"])
+}
+
 // TestGenerateJWTUnsupportedAlgOverride covers algorithms with no configured signing key. The
 // suite has only an RS256 key, so both values are unusable and must be rejected.
 func (suite *JWTServiceTestSuite) TestGenerateJWTUnsupportedAlgOverride() {

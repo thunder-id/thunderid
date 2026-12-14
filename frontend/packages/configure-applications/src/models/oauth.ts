@@ -201,6 +201,10 @@ export interface IDTokenConfig extends TokenConfig {
    */
   responseType?: IDTokenResponseType;
   /**
+   * JWS algorithm for signed ID tokens. When unset, the deployment's preferred signing key signs.
+   */
+  signingAlg?: string;
+  /**
    * JWE key-management algorithm for encrypted ID token responses
    */
   encryptionAlg?: string;

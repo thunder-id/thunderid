@@ -219,8 +219,8 @@ export default function EditTokenSettings({
   const runtimeUrl = useRuntimeUrl();
 
   const [userTypes, setUserTypes] = useState<ApiUserType[]>([]);
-  // The algorithm tokens are signed with is determined by the deployment's signing key, not a
-  // per-application choice. It is surfaced read-only from the OIDC discovery document.
+  // The algorithm the deployment signs with by default, read from the OIDC discovery document. An
+  // application can select its own ID token and UserInfo algorithm, which takes precedence.
   const [signingAlg, setSigningAlg] = useState<string | undefined>(undefined);
 
   const listsAllUserTypes = userAttributeSource === 'allUserTypes';
@@ -754,8 +754,8 @@ export default function EditTokenSettings({
       delete nextUserInfo.encryptionAlg;
       delete nextUserInfo.encryptionEnc;
     }
-    // Signing always uses the server key, so a stale per-app signing algorithm is never sent.
-    if (field === 'responseType') {
+    // A signing algorithm applies only to signed formats, so drop it when switching to one that is not.
+    if (field === 'responseType' && value !== 'JWS' && value !== 'NESTED_JWT') {
       delete nextUserInfo.signingAlg;
     }
     const updatedConfig = {
@@ -1008,6 +1008,8 @@ export default function EditTokenSettings({
             actorSub={actorSub}
             disabled={readOnly}
             signingAlg={signingAlg}
+            idTokenSigningAlg={oauth2Config?.token?.idToken?.signingAlg}
+            userInfoSigningAlg={oauth2Config?.userInfo?.signingAlg}
             hasCertificate={Boolean(oauth2Config?.certificate?.type)}
             certificateLocation={certificateLocation}
             accessTokenOnly={isAccessTokenOnly}

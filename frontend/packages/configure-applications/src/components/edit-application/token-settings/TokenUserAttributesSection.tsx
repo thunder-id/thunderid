@@ -107,10 +107,20 @@ interface TokenUserAttributesSectionProps {
    */
   disabled?: boolean;
   /**
-   * The algorithm the deployment signs tokens with, from the OIDC discovery document. Shown
-   * read-only because signing always uses the server key and is not a per-application choice.
+   * The algorithm the deployment signs tokens with by default, from the OIDC discovery document.
+   * Used for the ID token and UserInfo when the application does not select its own algorithm.
    */
   signingAlg?: string;
+  /**
+   * The algorithm the application selects for its ID tokens, if any. Set through the application
+   * API or Dynamic Client Registration, and shown read-only.
+   */
+  idTokenSigningAlg?: string;
+  /**
+   * The algorithm the application selects for signed UserInfo responses, if any. Set through the
+   * application API or Dynamic Client Registration, and shown read-only.
+   */
+  userInfoSigningAlg?: string;
   /**
    * Whether an OAuth client certificate is configured on the application. Encrypted response
    * formats (JWE, NESTED_JWT) require one, so they are disabled in the format dropdowns when false.
@@ -248,6 +258,8 @@ export default function TokenUserAttributesSection({
   entityLabel = 'application',
   disabled = false,
   signingAlg = undefined,
+  idTokenSigningAlg = undefined,
+  userInfoSigningAlg = undefined,
   hasCertificate = false,
   certificateLocation = 'Advanced',
   idTokenResponseType = undefined,
@@ -300,8 +312,9 @@ export default function TokenUserAttributesSection({
 
   const isEncryptedFormat = (value?: string): boolean => value === 'JWE' || value === 'NESTED_JWT';
 
-  // Placeholder shown in previews and the read-only signing line until discovery resolves.
-  const signingAlgDisplay = signingAlg ?? '<server_key_alg>';
+  // An algorithm the application selects wins over the deployment default from discovery.
+  const idTokenAlg = idTokenSigningAlg ?? signingAlg;
+  const userInfoAlg = userInfoSigningAlg ?? signingAlg;
 
   // Encrypted formats need a client certificate, so disable them when none is configured.
   const isFormatOptionDisabled = (value: string): boolean => isEncryptedFormat(value) && !hasCertificate;
@@ -350,7 +363,7 @@ export default function TokenUserAttributesSection({
   const buildIdTokenHeader = (): Record<string, string> | undefined => {
     const responseType = idTokenResponseType ?? 'JWT';
     if (responseType === 'JWT') {
-      return {alg: signingAlgDisplay, kid: '<key_id>', typ: 'JWT'};
+      return {alg: idTokenAlg ?? '<server_key_alg>', kid: '<key_id>', typ: 'JWT'};
     }
     if (responseType === 'JWE') {
       return {
@@ -377,7 +390,7 @@ export default function TokenUserAttributesSection({
     const responseType = userInfoResponseType ?? 'JSON';
     if (responseType === 'JSON') return undefined;
     if (responseType === 'JWS') {
-      return {alg: signingAlgDisplay, kid: '<key_id>', typ: 'JWT'};
+      return {alg: userInfoAlg ?? '<server_key_alg>', kid: '<key_id>', typ: 'JWT'};
     }
     if (responseType === 'JWE') {
       return {
@@ -771,12 +784,12 @@ export default function TokenUserAttributesSection({
                               </Select>
                             </FormControl>
 
-                            {/* Read-only signing algorithm (determined by the server key). Only
-                                shown for signed formats, and only once resolved from discovery. */}
-                            {signingAlg && (idTokenResponseType ?? 'JWT') !== 'JWE' && (
+                            {/* Read-only signing algorithm: the application's own choice, or the
+                                deployment default from discovery. Only shown for signed formats. */}
+                            {idTokenAlg && (idTokenResponseType ?? 'JWT') !== 'JWE' && (
                               <Typography variant="caption" color="text.secondary">
                                 {t('applications:edit.token.signed_with', 'Signed with {{alg}}.', {
-                                  alg: signingAlg,
+                                  alg: idTokenAlg,
                                 })}
                               </Typography>
                             )}
@@ -948,13 +961,13 @@ export default function TokenUserAttributesSection({
                               </Select>
                             </FormControl>
 
-                            {/* Read-only signing algorithm for signed formats (determined by the
-                                server key). Only shown once resolved from discovery. */}
-                            {signingAlg &&
+                            {/* Read-only signing algorithm for signed formats: the application's
+                                own choice, or the deployment default from discovery. */}
+                            {userInfoAlg &&
                               (userInfoResponseType === 'JWS' || userInfoResponseType === 'NESTED_JWT') && (
                                 <Typography variant="caption" color="text.secondary">
                                   {t('applications:edit.token.signed_with', 'Signed with {{alg}}.', {
-                                    alg: signingAlg,
+                                    alg: userInfoAlg,
                                   })}
                                 </Typography>
                               )}
