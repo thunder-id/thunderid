@@ -11,6 +11,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 )
 
 // cacheBackedOUStore wraps an organizationUnitStoreInterface with in-memory caching
@@ -41,6 +42,13 @@ func (s *cacheBackedOUStore) CreateOrganizationUnit(ctx context.Context, ou Orga
 	}
 	s.cacheOUByID(ctx, &ou)
 	s.cacheOUByHandleParent(ctx, &ou)
+	// A write after this one in the same transaction, such as the entity of an organization unit with a type,
+	// can roll the row back, so the cached copies are dropped once the transaction ends.
+	transaction.OnTransactionEnd(ctx, func() {
+		dropCtx := context.WithoutCancel(ctx)
+		s.invalidateOUByID(dropCtx, ou.ID)
+		s.deleteHandleParentCacheKey(dropCtx, handleParentCacheKey(ou.Handle, ou.Parent))
+	})
 	return nil
 }
 

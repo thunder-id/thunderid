@@ -79,8 +79,9 @@ func (discardingBus) Publish(context.Context, *eventbus.Event) error {
 // OUServiceAuditTestSuite checks the audit event each organization unit change publishes.
 type OUServiceAuditTestSuite struct {
 	suite.Suite
-	store *organizationUnitStoreInterfaceMock
-	authz *sysauthzmock.SystemAuthorizationServiceInterfaceMock
+	store       *organizationUnitStoreInterfaceMock
+	authz       *sysauthzmock.SystemAuthorizationServiceInterfaceMock
+	entityStore *OUEntityStoreMock
 }
 
 func TestOUServiceAuditTestSuite(t *testing.T) {
@@ -98,6 +99,7 @@ func (s *OUServiceAuditTestSuite) TearDownTest() {
 
 func (s *OUServiceAuditTestSuite) SetupSubTest() {
 	s.store = newOrganizationUnitStoreInterfaceMock(s.T())
+	s.entityStore = NewOUEntityStoreMock(s.T())
 	s.authz = sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(s.T())
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment}).Maybe()
 }
@@ -109,6 +111,7 @@ func (s *OUServiceAuditTestSuite) service(bus eventbus.EventBusInterface) *organ
 	mtx.On("Transact", mock.Anything, mock.Anything).Return(nil)
 	service := newOrganizationUnitService(s.authz, s.store, mtx, false, bus).(*organizationUnitService)
 	service.dependencyRegistry = &stubDependencyRegistry{resp: emptyDeps()}
+	service.entityStore = s.entityStore
 	return service
 }
 
@@ -189,6 +192,7 @@ func (s *OUServiceAuditTestSuite) expectDelete() {
 		Return(existingUnit(), nil).Maybe()
 	s.store.On("IsOrganizationUnitDeclarative", mock.Anything, testAuditOUID).Return(false)
 	s.store.On("DeleteOrganizationUnit", mock.Anything, testAuditOUID).Return(nil)
+	s.entityStore.On("DeleteOUEntity", mock.Anything, testAuditOUID).Return(nil).Once()
 }
 
 func (s *OUServiceAuditTestSuite) TestCreateOrganizationUnit_PublishesOneEventPerAttempt() {

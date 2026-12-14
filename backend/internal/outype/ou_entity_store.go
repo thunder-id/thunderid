@@ -51,6 +51,15 @@ func (s *ouEntityStore) ValidateOUEntity(ctx context.Context, ouType string,
 	return nil
 }
 
+// GetOUTypeOwner returns the ID of the organization unit that owns an organization unit type.
+func (s *ouEntityStore) GetOUTypeOwner(ctx context.Context, ouType string) (string, *tidcommon.ServiceError) {
+	ouTypeDef, svcErr := s.entityTypeService.GetEntityTypeSchema(ctx, entitytype.TypeCategoryOU, ouType)
+	if svcErr != nil {
+		return "", toOUEntityError(svcErr)
+	}
+	return ouTypeDef.OUID, nil
+}
+
 // CreateOUEntity creates the entity of an organization unit that gets a type. The entity has the organization
 // unit's ID and belongs to the organization unit itself.
 func (s *ouEntityStore) CreateOUEntity(ctx context.Context, ouID, projectID, ouType string,

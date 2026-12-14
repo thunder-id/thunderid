@@ -11,12 +11,14 @@ import (
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 
+	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 
 	"github.com/thunder-id/thunderid/internal/system/cache"
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/transaction"
 	"github.com/thunder-id/thunderid/tests/mocks/cachemock"
 )
 
@@ -238,6 +240,33 @@ func (s *CacheBackedOUStoreTestSuite) TestCreateOrganizationUnit_StoreError_Does
 
 	_, ok := s.ouByIDCache.Get(context.Background(), cache.CacheKey{Key: ou.ID})
 	s.False(ok)
+}
+
+// A create inside a transaction that a later write rolls back leaves no cached copy of the unit.
+func (s *CacheBackedOUStoreTestSuite) TestCreateOrganizationUnit_RolledBack_DropsTheCache() {
+	db, sqlMock, err := sqlmock.New()
+	s.Require().NoError(err)
+	defer func() { _ = db.Close() }()
+	sqlMock.ExpectBegin()
+	sqlMock.ExpectRollback()
+	ou := s.makeOU("marketing", nil)
+	s.mockStore.On("CreateOrganizationUnit", mock.Anything, ou).Return(nil).Once()
+
+	err = transaction.NewTransactioner(db, "config").Transact(context.Background(),
+		func(txCtx context.Context) error {
+			if err := s.cachedStore.CreateOrganizationUnit(txCtx, ou); err != nil {
+				return err
+			}
+			return errors.New("entity error")
+		})
+
+	s.Require().Error(err)
+	_, ok := s.ouByIDCache.Get(context.Background(), cache.CacheKey{Key: ou.ID})
+	s.False(ok)
+	_, ok = s.ouByHandleParentCache.Get(context.Background(),
+		cache.CacheKey{Key: handleParentCacheKey("marketing", nil)})
+	s.False(ok)
+	s.NoError(sqlMock.ExpectationsWereMet())
 }
 
 // --- UpdateOrganizationUnit tests ---
