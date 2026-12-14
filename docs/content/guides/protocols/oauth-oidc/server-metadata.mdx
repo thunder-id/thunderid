@@ -52,7 +52,7 @@ curl https://{{productSlug}}.example.com/.well-known/openid-configuration
     "none"
   ],
   "token_endpoint_auth_signing_alg_values_supported": [
-    "RS256", "RS512", "PS256", "ES256", "ES384", "ES512", "EdDSA"
+    "RS256", "RS512", "PS256", "PS384", "ES256", "ES384", "ES512", "EdDSA"
   ],
   "dpop_signing_alg_values_supported": [
     "ES256", "PS256", "ES384", "ES512", "EdDSA", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"
@@ -107,6 +107,7 @@ The OAuth-only document at `/.well-known/oauth-authorization-server` omits the O
 | `request_parameter_supported`, `request_uri_parameter_supported` | Both always `false`. Request objects (JAR) are not supported, by value or by reference. An authorization request carrying a `request` parameter is rejected with `request_not_supported`, and a client-supplied `request_uri` that is not shaped like a pushed authorization request handle is rejected with `request_uri_not_supported`. A `request_uri` that is shaped like a PAR handle but whose stored request is unknown, expired, or already used is rejected with `invalid_request`. This does not affect the `request_uri` values that [PAR](../par) itself issues |
 | `authorization_details_types_supported` | The registered RFC 9396 authorization details types, omitted when none are registered (see [Rich Authorization Requests](../rich-authorization-requests#discover-supported-types)) |
 | `authorization_details_types_endpoint` | A <ProductName /> metadata parameter: the public endpoint that describes each registered type. Omitted when `oauth.authorization_details.type_metadata_enabled` is `false` |
+| `protected_resources` | Lists the resource identifiers in `oauth.protected_resources` ([RFC 9728 Section 4](https://datatracker.ietf.org/doc/html/rfc9728#section-4)), omitted when none are configured. Identical in both discovery documents |
 | `dpop_signing_alg_values_supported` | Lists the algorithms configured in `oauth.dpop.allowed_algs`, omitted when none are configured. Identical in both the OpenID configuration and OAuth authorization server discovery documents (see [DPoP](../dpop)) |
 
 </details>

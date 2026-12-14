@@ -571,6 +571,10 @@ configuration:
       - "urn:ietf:params:oauth:grant-type:token-exchange"
       - "urn:openid:params:grant-type:ciba"
       - "urn:ietf:params:oauth:grant-type:jwt-bearer"
+    # Resource identifiers of the protected resources that use this server, advertised as
+    # protected_resources in the authorization server metadata (RFC 9728). Each is an https URL
+    # without a fragment. Leave empty to omit the field.
+    protectedResources: []
 
   # Import API configuration.
   # timeoutSeconds bounds an import request, in place of server.timeouts.writeSeconds. A control plane

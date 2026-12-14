@@ -380,6 +380,12 @@ oauth:
   {{- range .Values.configuration.oauth.allowedGrantTypes }}
     - {{ . | quote }}
   {{- end }}
+{{- if .Values.configuration.oauth.protectedResources }}
+  protected_resources:
+  {{- range .Values.configuration.oauth.protectedResources }}
+    - {{ . | quote }}
+  {{- end }}
+{{- end }}
 
 flow:
   max_version_history: {{ .Values.configuration.flow.maxVersionHistory }}
