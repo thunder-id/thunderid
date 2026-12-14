@@ -28,6 +28,11 @@ server:
     # import API without first obtaining OAuth client credentials. This is the SHA-256 digest of
     # "integration-management-api-key"; the key itself is never configured here.
     management_api_key_hash: "4955d93012fc5e2ee07b527f13ffe55de32900c410cc198f4d7a9971bb3a9a2d"
+    mcp:
+      # Set to an identifier other than the System resource server's (<server URL>/mcp), so the
+      # configured-audience path runs: the MCP suite registers its own resource server with this
+      # identifier. Keep in step with mcpResourceIdentifier in tests/integration/mcp/mcp_test.go.
+      audience: "https://localhost:8095/mcp-integration"
 
 
 gateway:

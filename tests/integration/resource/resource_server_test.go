@@ -16,10 +16,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
 )
 
-const (
-	systemResourceServerIdentifier = "https://localhost:8090/mcp"
-	invalidMCPIdentifierCode       = "RES-1024"
-)
+const invalidMCPIdentifierCode = "RES-1024"
 
 var testServerURL = testutils.TestServerURL
 
@@ -487,7 +484,8 @@ func (suite *ResourceServerAPITestSuite) TestDefaultSystemResourceServerHasMCPId
 	}
 
 	suite.Require().NotNil(systemRS, "Default 'System' resource server should exist")
-	suite.Equal(systemResourceServerIdentifier, systemRS.Identifier)
+	suite.Equal(testServerURL+"/mcp", systemRS.Identifier,
+		"the bootstrap derives the System resource server's identifier from the server's public URL")
 }
 
 // MCPResourceServerTestSuite covers MCP-specific behaviour: the action kind discriminator and the

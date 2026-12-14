@@ -48,14 +48,9 @@ var revokeEndpoint = testServerURL + "/oauth2/revoke"
 
 var mcpEndpoint = testServerURL + "/mcp"
 
-// mcpResourceIdentifier matches the MCP resource identifier the running integration server
-// itself computes (baseURL + "/mcp", derived from the server's own configured hostname/port —
-// see tests/integration/resources/deployment.yaml). It intentionally does NOT reuse
-// testutils.SystemResourceIdentifier ("https://localhost:8090/mcp"), which reflects the
-// product's generic bootstrapped default rather than this harness's actual port (8095) — a
-// token audience-bound to that default would fail mcp.DefaultGuard's RFC 8707 audience check
-// against this server.
-var mcpResourceIdentifier = testServerURL + "/mcp"
+// mcpResourceIdentifier is the MCP audience set in deployment.yaml. It differs from
+// testutils.SystemResourceIdentifier so the configured-audience path is tested.
+var mcpResourceIdentifier = testServerURL + "/mcp-integration"
 
 var testServerURL = testutils.TestServerURL
 
@@ -64,15 +59,13 @@ var testServerURL = testutils.TestServerURL
 // mocked unit tests in backend/internal/system/mcp/auth, which don't exercise the real JWT service,
 // database-backed revocation cache, or the actual /mcp route wiring.
 //
-// The product's bootstrapped "System" resource server (testutils.SystemResourceIdentifier) that
-// normally grants admin users "system" scope has a fixed identifier
-// ("https://localhost:8090/mcp") baked into backend/cmd/server/bootstrap/01-default-resources.yaml,
-// which does not match this integration harness's actual server URL (port 8095, see
-// tests/integration/resources/deployment.yaml) — a token bound to it fails mcp.DefaultGuard's
-// audience check here (see TestInitialize_WrongAudienceToken_Rejected, which exercises exactly
-// that mismatch). So this suite provisions its own resource server at the harness's real MCP
-// identifier, plus a role granting the "system" permission on it to the same bootstrapped admin
-// group, to obtain a token that is genuinely valid for this server's own /mcp endpoint.
+// This harness configures an MCP audience (mcpResourceIdentifier) other than the identifier of the
+// product's bootstrapped "System" resource server (testutils.SystemResourceIdentifier), which
+// normally grants admin users "system" scope. A token bound to the System resource server fails
+// mcp.DefaultGuard's audience check here (see TestInitialize_WrongAudienceToken_Rejected, which
+// exercises exactly that mismatch). So this suite provisions its own resource server at the
+// configured MCP identifier, plus a role granting the "system" permission on it to the same
+// bootstrapped admin group, to obtain a token that is genuinely valid for this server's /mcp endpoint.
 type MCPTestSuite struct {
 	suite.Suite
 	client           *http.Client
@@ -99,7 +92,7 @@ func (ts *MCPTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "failed to create test organization unit")
 	ts.ouID = ouID
 
-	// Registers the resource server whose identifier matches this server's real mcpURL, so a token
+	// Registers the resource server whose identifier matches the configured MCP audience, so a token
 	// requested with resource=mcpResourceIdentifier carries a matching "aud" claim. Declares the
 	// "system" and "org" root resources and the "org:user:view" permission, reproducing the
 	// fine-grained scopes used to verify MCP tool permission enforcement.
@@ -447,12 +440,13 @@ func (ts *MCPTestSuite) TestInitialize_SuspendedOperatorToken_Rejected() {
 }
 
 // A token that is valid and carries the required scope, but was minted for a different — still
-// real, registered — resource (testutils.SystemResourceIdentifier, the product's generic
-// bootstrapped default, distinct from this harness's actual mcpResourceIdentifier), is rejected.
+// real, registered — resource (testutils.SystemResourceIdentifier, the bootstrapped System resource
+// server, distinct from this harness's configured mcpResourceIdentifier), is rejected.
 // This is also the exact scenario testutils.ObtainAdminAccessToken's default token is in: without
-// an explicit resource override it is bound to SystemResourceIdentifier, not this server's real
-// mcpURL, so it would fail this same check. Proves the RFC 8707 audience requirement restored in
-// mcp.DefaultGuard is enforced end-to-end, not just unit-tested against a mock JWT service.
+// an explicit resource override it is bound to SystemResourceIdentifier, not this server's
+// configured MCP audience, so it would fail this same check. Proves the RFC 8707 audience
+// requirement restored in mcp.DefaultGuard is enforced end-to-end, not just unit-tested against a
+// mock JWT service.
 func (ts *MCPTestSuite) TestInitialize_WrongAudienceToken_Rejected() {
 	tokenResp, err := testutils.ObtainAccessTokenWithPassword(
 		"CONSOLE",

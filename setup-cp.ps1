@@ -489,6 +489,34 @@ finally {
 }
 Log-Success "Default resources created"
 
+# ============================================================================
+# Bind the Console to the System Resource Server
+# ============================================================================
+
+# The bootstrap registers the System resource server as <public URL>/mcp, and the console's tokens must name it.
+# The console marks the line setup owns, so set that line to this deployment's identifier on every run, whatever it
+# holds. It runs only after the bootstrap succeeds, so a failed run leaves the console as it was.
+$consoleConfigFile = Join-Path $PSScriptRoot 'apps/console/config.js'
+$systemResourceIdentifier = "$PUBLIC_URL/mcp"
+$systemResourceIdentifierMarker = '// Set by setup to <public URL>/mcp'
+
+if (Test-Path $consoleConfigFile) {
+    $consoleConfig = [System.IO.File]::ReadAllText((Resolve-Path $consoleConfigFile))
+    $jsSystemResourceIdentifier = $systemResourceIdentifier.Replace('\', '\\').Replace("'", "\'")
+    $markedLine = "(?m)^(?<indent>[ \t]*)resource_identifier: '(?:[^'\\]|\\.)*'" +
+        "(?<rest>,[ \t]*$([regex]::Escape($systemResourceIdentifierMarker)))"
+    $updatedConsoleConfig = [regex]::Replace(
+        $consoleConfig,
+        $markedLine,
+        {
+            param($match)
+            "$($match.Groups['indent'].Value)resource_identifier: '$jsSystemResourceIdentifier'$($match.Groups['rest'].Value)"
+        })
+    if ($updatedConsoleConfig -cne $consoleConfig) {
+        [System.IO.File]::WriteAllText((Resolve-Path $consoleConfigFile), $updatedConsoleConfig)
+    }
+}
+
 # ========================================================================
 # Setup Completed
 # ========================================================================

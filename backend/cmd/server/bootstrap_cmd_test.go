@@ -7,15 +7,23 @@ import (
 	"context"
 	"flag"
 	"os"
+	"path"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+	"gopkg.in/yaml.v3"
 
 	"github.com/thunder-id/thunderid/internal/system/config"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/observability"
+	"github.com/thunder-id/thunderid/internal/system/utils"
+	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 )
+
+// systemResourceServerID is the ID of the System resource server in the default bootstrap bundle.
+const systemResourceServerID = "01900000-0000-7000-8000-000000000020"
 
 type BootstrapCmdTestSuite struct {
 	suite.Suite
@@ -102,4 +110,67 @@ func (suite *BootstrapCmdTestSuite) TestRunBootstrap_TearsDownAndReturnsErrorWhe
 	err := runBootstrap(context.Background(), log.GetLogger(), suite.T().TempDir(), nil, nil)
 
 	assert.Error(suite.T(), err, "runBootstrap must return an error when no admin password is supplied")
+}
+
+func (suite *BootstrapCmdTestSuite) TestBootstrap_SystemResourceServerIdentifierFollowsServerURL() {
+	testCases := []struct {
+		name     string
+		server   engineconfig.ServerConfig
+		expected string
+	}{
+		{
+			name:     "PublicURL",
+			server:   engineconfig.ServerConfig{PublicURL: "https://id.example.com", Hostname: "localhost", Port: 8090},
+			expected: "https://id.example.com/mcp",
+		},
+		{
+			name:     "HostnameAndPort",
+			server:   engineconfig.ServerConfig{Hostname: "localhost", Port: 8090},
+			expected: "https://localhost:8090/mcp",
+		},
+		{
+			name:     "HTTPOnly",
+			server:   engineconfig.ServerConfig{Hostname: "id.internal", Port: 9090, HTTPOnly: true},
+			expected: "http://id.internal:9090/mcp",
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			suite.Equal(tc.expected, suite.bootstrapSystemResourceServerIdentifier(tc.server))
+		})
+	}
+}
+
+// bootstrapSystemResourceServerIdentifier resolves the default bundle under the given server config
+// and returns the System resource server's identifier.
+func (suite *BootstrapCmdTestSuite) bootstrapSystemResourceServerIdentifier(server engineconfig.ServerConfig) string {
+	suite.T().Setenv("PUBLIC_URL", "")
+	suite.T().Setenv("ADMIN_PASSWORD", "admin")
+	config.ResetServerRuntime()
+	suite.Require().NoError(config.InitializeServerRuntime("/tmp/test", &config.Config{Server: server}))
+
+	opts, err := parseBootstrapOptions(".", []string{})
+	suite.Require().NoError(err)
+
+	content, err := os.ReadFile(path.Join(opts.DefaultsDir, "01-default-resources.yaml"))
+	suite.Require().NoError(err)
+	resolved, err := utils.SubstituteEnvironmentVariables(content)
+	suite.Require().NoError(err)
+
+	for _, document := range strings.Split(string(resolved), "\n---\n") {
+		var resource struct {
+			ResourceType string `yaml:"resource_type"`
+			ID           string `yaml:"id"`
+			Identifier   string `yaml:"identifier"`
+		}
+		if yaml.Unmarshal([]byte(document), &resource) != nil {
+			continue
+		}
+		if resource.ResourceType == "resource_server" && resource.ID == systemResourceServerID {
+			return resource.Identifier
+		}
+	}
+	suite.FailNow("the default bootstrap bundle has no System resource server")
+	return ""
 }
