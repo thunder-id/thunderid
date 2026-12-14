@@ -55,7 +55,8 @@ type FlowTypeConfig struct {
 // never lock, so have no unlock. AdminAttributeVerificationFlow names the administrator-initiated flow
 // the Console starts to send a user a verification link, and AdminUserCredentialResetFlow the one that resets a
 // user's credential. AdminAgentOwnerVerificationFlow names the one the Console starts to send an agent's external owner
-// a verification link. DefaultReturnURL is where a sign-in page sends the user when it has no flow to continue
+// a verification link. SelfAttributeVerificationFlow names the SELF flow applications start to verify one of the
+// signed-in user's attributes. DefaultReturnURL is where a sign-in page sends the user when it has no flow to continue
 // and no application URL to return to.
 type FlowSectionConfig struct {
 	DefaultReturnURL string `json:"defaultReturnUrl,omitempty"`
@@ -72,6 +73,8 @@ type FlowSectionConfig struct {
 	AdminAttributeVerificationFlow  FlowTypeConfig `json:"adminAttributeVerificationFlow"`
 	AdminUserCredentialResetFlow    FlowTypeConfig `json:"adminUserCredentialResetFlow"`
 	AdminAgentOwnerVerificationFlow FlowTypeConfig `json:"adminAgentOwnerVerificationFlow"`
+
+	SelfAttributeVerificationFlow FlowTypeConfig `json:"selfAttributeVerificationFlow"`
 
 	UserUnlockFlow           FlowTypeConfig `json:"userUnlockFlow"`
 	UserSuspendFlow          FlowTypeConfig `json:"userSuspendFlow"`

@@ -5,6 +5,7 @@ package user
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -81,6 +82,17 @@ func Initialize(
 	// Create and return exporter
 	exporter := newUserExporter(userService, entityService, sharingService)
 	return userService, ouUserResolver, exporter, nil
+}
+
+// SetSelfFlowHandleProvider gives the user service the provider that names the self-service flows GET /users/me/meta
+// returns. It is bound after the service, once flow management exists.
+func SetSelfFlowHandleProvider(service UserServiceInterface, provider selfFlowHandleProvider) error {
+	us, ok := service.(*userService)
+	if !ok {
+		return fmt.Errorf("user service does not support self flow handle provider injection")
+	}
+	us.selfFlowHandles = provider
+	return nil
 }
 
 // getUserStoreMode determines the store mode for users from config.

@@ -1990,19 +1990,32 @@ paths:
       tags:
         - Self
       summary: Get self user schema metadata
+      description: |
+        Returns the schema of the caller's user type and the `SELF` flow an application starts for each
+        self-service task. Needs only the signed-in user's access token.
       security:
         - OAuth2: []
       responses:
         "200":
-          description: Schema metadata for the caller's user type
+          description: Schema metadata for the caller's user type and the self-service flows
           content:
             application/json:
               schema:
                 type: object
-                required: [schema]
+                required: [schema, flows]
                 properties:
                   schema:
                     $ref: '#/components/schemas/UserType/properties/schema'
+                  flows:
+                    $ref: '#/components/schemas/SelfFlows'
+              example:
+                schema:
+                  email:
+                    type: email
+                    required: true
+                flows:
+                  attributeVerification:
+                    handle: default-self-attribute-verification-flow
         "400":
           description: User type schema missing or not found
           content:
@@ -4346,6 +4359,29 @@ components:
                       recovery or the unlock flow clears it.
                     example: "2026-09-08T10:15:00Z"
 
+    SelfFlows:
+      type: object
+      description: |
+        The `SELF` flow an application starts for each self-service task, keyed by the task. A task with no
+        configured flow is left out, and the application starts its own default.
+        Each entry is an object so that released iOS SDKs, which read every top-level member of this response
+        as a map of attribute schema objects, can still read the response.
+      properties:
+        attributeVerification:
+          description: |
+            The flow that verifies one of the signed-in user's attributes, from
+            `selfAttributeVerificationFlow.defaultHandle` in the `flow` server configuration section.
+          allOf:
+            - $ref: '#/components/schemas/SelfFlow'
+    SelfFlow:
+      type: object
+      required: [handle]
+      description: "A `SELF` flow. Start it with `POST /flow/execute`, `flowType: SELF` and its `handle`."
+      properties:
+        handle:
+          type: string
+          description: Handle of the flow.
+          example: default-self-attribute-verification-flow
     AccessibleOrganizationUnit:
       type: object
       required: [id, handle, name]

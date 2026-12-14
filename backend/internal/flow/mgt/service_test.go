@@ -2918,6 +2918,30 @@ func (s *FlowMgtServiceTestSuite) TestResolveDefaultFlowHandle_AllFlowTypes() {
 	}
 }
 
+func (s *FlowMgtServiceTestSuite) TestGetSelfAttributeVerificationFlowHandle() {
+	testCases := []struct {
+		name     string
+		merged   any
+		svcErr   *tidcommon.ServiceError
+		expected string
+	}{
+		{"Configured", flowconfig.FlowSectionConfig{SelfAttributeVerificationFlow: flowconfig.FlowTypeConfig{
+			DefaultHandle: "acme-self-attribute-verification"}}, nil, "acme-self-attribute-verification"},
+		{"Unset", flowconfig.FlowSectionConfig{}, nil, ""},
+		{"ReadError", nil, &tidcommon.InternalServerError, ""},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			mockSC := flowconfigmock.NewServerConfigReaderMock(s.T())
+			mockSC.EXPECT().GetMergedConfig(mock.Anything, "flow").Return(tc.merged, tc.svcErr).Once()
+			svc := &flowMgtService{serverConfigSvc: mockSC}
+
+			s.Equal(tc.expected, svc.GetSelfAttributeVerificationFlowHandle(context.Background()))
+		})
+	}
+}
+
 // Flow organization unit tests
 
 const testOUHandle = "default"

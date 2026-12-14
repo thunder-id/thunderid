@@ -29,6 +29,7 @@ func TestRegisterRoutes_SelfUserMetadata(t *testing.T) {
 		Schema: json.RawMessage(`{"email":{"type":"string"}}`),
 	}
 	mockSvc.On("GetUserMetadata", mock.Anything, testUserID123).Return(expectedSchema, nil)
+	mockSvc.On("GetSelfFlows", mock.Anything).Return(SelfFlows{})
 
 	handler := newUserHandler(mockSvc)
 	registerRoutes(mux, handler)
@@ -191,4 +192,13 @@ func TestInitialize_RefusesANilEventBus(t *testing.T) {
 	require.Nil(t, userService)
 	require.Nil(t, resolver)
 	require.Nil(t, exporter)
+}
+
+func TestSetSelfFlowHandleProvider(t *testing.T) {
+	provider := newSelfFlowHandleProviderMock(t)
+	service := &userService{}
+
+	require.NoError(t, SetSelfFlowHandleProvider(service, provider))
+	require.Equal(t, provider, service.selfFlowHandles)
+	require.Error(t, SetSelfFlowHandleProvider(NewUserServiceInterfaceMock(t), provider))
 }

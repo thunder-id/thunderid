@@ -7496,3 +7496,25 @@ func TestUserService_CreateUser_InProjectWithoutOUSystemOUFailure(t *testing.T) 
 	require.NotNil(t, err)
 	require.Equal(t, tidcommon.InternalServerError.Code, err.Code)
 }
+
+func (s *UserServiceTestSuite) TestGetSelfFlows() {
+	testCases := []struct {
+		name     string
+		handle   string
+		expected SelfFlows
+	}{
+		{"Configured", "acme-self-attribute-verification",
+			SelfFlows{AttributeVerification: &SelfFlow{Handle: "acme-self-attribute-verification"}}},
+		{"Unset", "", SelfFlows{}},
+	}
+
+	for _, tc := range testCases {
+		s.Run(tc.name, func() {
+			provider := newSelfFlowHandleProviderMock(s.T())
+			provider.EXPECT().GetSelfAttributeVerificationFlowHandle(mock.Anything).Return(tc.handle).Once()
+			service := &userService{selfFlowHandles: provider}
+
+			s.Equal(tc.expected, service.GetSelfFlows(context.Background()))
+		})
+	}
+}

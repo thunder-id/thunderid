@@ -139,6 +139,27 @@ User API responses that include a user's attributes also include `verifiedAttrib
 
 Applications can receive the verification status in tokens and the UserInfo response as `<attribute>_verified`, for example `email_verified`, beside the attribute it describes. If the user type defines an attribute with that name, its stored value is released instead. See [Verified Contact Claims](../../protocols/oauth-oidc/claims-and-scopes#verified-contact-claims).
 
+### Replace the Self-Service Verification Flow
+
+Applications start the self-service verification flow by its handle, `default-self-attribute-verification-flow` unless they name another. To have applications run your own flow, set it on the server, and let them read its handle from the server instead of fixing it in their code:
+
+1. Create a flow of type **Self**, for example from the **Self Attribute Verification** template, and save it. See [Build a Flow](../../flows/build-a-flow#go-further).
+2. Set `selfAttributeVerificationFlow.defaultHandle` in the `flow` server configuration section to that flow's handle. The server configuration API refuses a handle that names no saved Self flow. See [Flow Defaults](../../../deployment/configuration#flow-defaults).
+3. In the application, read the handle from `GET /users/me/meta` with the signed-in user's access token, and start the flow with it. An application that does this picks up a later change of the setting without a change of its own:
+
+   ```json
+   {
+     "schema": { "...": "..." },
+     "flows": {
+       "attributeVerification": { "handle": "<your-flow-handle>" }
+     }
+   }
+   ```
+
+   The response needs no permission beyond the user's own token, and reflects a change without a restart. When no handle is set, `flows` has no `attributeVerification` entry, so start the shipped flow then.
+
+The SDK's **Verify** action in the profile does not read this setting yet: it starts the shipped flow unless the application passes another handle. Until it does, pass the handle from `GET /users/me/meta` to it.
+
 ## Let Users Change Their Own Account
 
 A signed-in user reads and changes their own account through the self-service APIs, with an access token issued to that user. Reading the account with `GET /users/me` and changing other attributes with `PUT /users/me` need only that token. An attribute counts as an email address or mobile number by its type in the user type, `email` or `mobile`, not by its name. Only top-level attributes are checked. The following changes also need proof that the user is the one at the keyboard:
