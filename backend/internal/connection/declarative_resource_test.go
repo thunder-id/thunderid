@@ -542,6 +542,32 @@ func (s *DeclarativeResourceTestSuite) TestGetResourceRulesForResourceSecretSele
 	}
 }
 
+func (s *DeclarativeResourceTestSuite) TestGetResourceRulesForResourceEnvironmentVariables() {
+	cases := []struct {
+		model connectionExportModel
+		want  []string
+	}{
+		{connectionExportModel{Type: "google", ClientID: "c", RedirectURI: "r",
+			AuthorizationEndpoint: "a", Issuer: "i"}, []string{"ClientID", "RedirectURI"}},
+		{connectionExportModel{Type: "github", ClientID: "c", TokenEndpoint: "t"}, []string{"ClientID"}},
+		{connectionExportModel{Type: "oauth", ClientID: "c", RedirectURI: "r", AuthorizationEndpoint: "a",
+			TokenEndpoint: "t", UserInfoEndpoint: "u"},
+			[]string{"ClientID", "RedirectURI", "AuthorizationEndpoint", "TokenEndpoint", "UserInfoEndpoint"}},
+		{connectionExportModel{Type: "oidc", ClientID: "c", RedirectURI: "r", AuthorizationEndpoint: "a",
+			TokenEndpoint: "t", UserInfoEndpoint: "u", JwksEndpoint: "j", Issuer: "i", TrustedTokenAudience: "aud"},
+			[]string{"ClientID", "RedirectURI", "AuthorizationEndpoint", "TokenEndpoint", "UserInfoEndpoint",
+				"JwksEndpoint", "Issuer", "TrustedTokenAudience"}},
+		{connectionExportModel{Type: "oidc", JwksEndpoint: "j", Issuer: "i"}, []string{"JwksEndpoint", "Issuer"}},
+		{connectionExportModel{Type: "vc-issuer", CredentialIssuer: "ci", SubjectClaim: "sub"}, nil},
+		{connectionExportModel{Type: "twilio", AccountSID: "AC1", SenderID: "s"}, nil},
+	}
+	for _, tc := range cases {
+		rules := s.exporter.GetResourceRulesForResource(context.Background(), &tc.model)
+		s.Require().NotNil(rules)
+		s.Equal(tc.want, rules.Variables, tc.model.Type)
+	}
+}
+
 func (s *DeclarativeResourceTestSuite) TestGetResourceByIDFallsBackToSender() {
 	s.mockIDP.On("GetIdentityProvider", mock.Anything, "tw-1").
 		Return((*providers.IDPDTO)(nil), &idp.ErrorIDPNotFound)

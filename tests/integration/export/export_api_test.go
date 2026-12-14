@@ -267,9 +267,12 @@ func (ts *ExportAPITestSuite) TestIdentityProviderExportYAML() {
 	ts.Assert().Contains(yamlContent, "name: Export Test IDP")
 	ts.Assert().Contains(yamlContent, "description: Test identity provider for export functionality")
 	ts.Assert().Contains(yamlContent, "type: oauth")
-	ts.Assert().Contains(yamlContent, "clientId: export_test_oauth_client")
+	ts.Assert().Contains(yamlContent,
+		"clientId: {{."+testutils.ExportVariableName("CONNECTION", idpID, "CLIENT_ID")+"}}")
 	ts.Assert().Contains(yamlContent,
 		"clientSecret: {{."+testutils.ExportVariableName("CONNECTION", idpID, "CLIENT_SECRET")+"}}")
+	ts.Assert().Contains(yamlContent,
+		"tokenEndpoint: {{."+testutils.ExportVariableName("CONNECTION", idpID, "TOKEN_ENDPOINT")+"}}")
 	ts.Assert().Contains(yamlContent, "# File: Export_Test_IDP.yaml")
 }
 
@@ -575,12 +578,14 @@ func (ts *ExportAPITestSuite) TestIdentityProviderExportWithProperties() {
 	ts.Require().NoError(err)
 	ts.Require().NotEmpty(yamlContent)
 
-	// Verify typed fields: only the secret field (clientSecret) is parameterized.
-	ts.Assert().Contains(yamlContent, "clientId: props_test_client")
-	ts.Assert().Contains(yamlContent,
-		"clientSecret: {{."+testutils.ExportVariableName("CONNECTION", idpID,
-			"CLIENT_SECRET")+"}}")
-	ts.Assert().Contains(yamlContent, "redirectUri: https://localhost:3000/callback")
+	// Verify typed fields: the secret and the fields each environment sets for itself are parameterized.
+	for field, name := range map[string]string{
+		"clientId": "CLIENT_ID", "clientSecret": "CLIENT_SECRET", "redirectUri": "REDIRECT_URI",
+		"authorizationEndpoint": "AUTHORIZATION_ENDPOINT", "tokenEndpoint": "TOKEN_ENDPOINT",
+	} {
+		ts.Assert().Contains(yamlContent,
+			field+": {{."+testutils.ExportVariableName("CONNECTION", idpID, name)+"}}")
+	}
 	ts.Assert().Contains(yamlContent, "- openid")
 	ts.Assert().Contains(yamlContent, "- email")
 	ts.Assert().Contains(yamlContent, "- profile")

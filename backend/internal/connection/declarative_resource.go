@@ -273,7 +273,8 @@ func (e *connectionExporter) GetResourceRules() *declarativeresource.ResourceRul
 }
 
 // GetResourceRulesForResource returns per-vendor parameterization rules: the secret field (if
-// any) for the resource's vendor is externalized to a template variable on export.
+// any) for the resource's vendor, and the identity-provider fields each environment sets for itself,
+// are externalized to template variables on export.
 func (e *connectionExporter) GetResourceRulesForResource(
 	ctx context.Context, resource interface{}) *declarativeresource.ResourceRules {
 	model, ok := resource.(*connectionExportModel)
@@ -281,11 +282,12 @@ func (e *connectionExporter) GetResourceRulesForResource(
 		return e.GetResourceRules()
 	}
 
-	if isIDPBackedVendorName(model.Type) {
-		if model.ClientSecret == "" {
-			return &declarativeresource.ResourceRules{}
+	if vendor, isIDP := idpBackedVendorByName(model.Type); isIDP {
+		rules := &declarativeresource.ResourceRules{Variables: idpEnvironmentVariables(model, vendor)}
+		if model.ClientSecret != "" {
+			rules.SecretVariables = []string{"ClientSecret"}
 		}
-		return &declarativeresource.ResourceRules{SecretVariables: []string{"ClientSecret"}}
+		return rules
 	}
 
 	switch model.Type {
@@ -311,6 +313,29 @@ func (e *connectionExporter) GetResourceRulesForResource(
 func (e *connectionExporter) SecretFields() []string {
 	return append([]string{"clientSecret", "authToken", "apiSecret"},
 		outboundauth.SecretFieldPaths("authentication.properties")...)
+}
+
+// idpEnvironmentVariables names the fields of an identity-provider connection that each environment sets
+// for itself, as its vendor declares them. A field with no value is left out, since a field a rule names is
+// written even when it is empty.
+func idpEnvironmentVariables(model *connectionExportModel, vendor idpBackedVendor) []string {
+	values := map[string]string{
+		"ClientID":              model.ClientID,
+		"RedirectURI":           model.RedirectURI,
+		"AuthorizationEndpoint": model.AuthorizationEndpoint,
+		"TokenEndpoint":         model.TokenEndpoint,
+		"UserInfoEndpoint":      model.UserInfoEndpoint,
+		"JwksEndpoint":          model.JwksEndpoint,
+		"Issuer":                model.Issuer,
+		"TrustedTokenAudience":  model.TrustedTokenAudience,
+	}
+	var variables []string
+	for _, field := range vendor.environmentFields {
+		if values[field] != "" {
+			variables = append(variables, field)
+		}
+	}
+	return variables
 }
 
 // authenticationResourceRules externalizes each secret field of a connection's outbound

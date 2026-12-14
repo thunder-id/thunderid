@@ -52,15 +52,15 @@ func idpCategory(idpType providers.IDPType) connectionCategory {
 	return categoryIdentityProvider
 }
 
-// isIDPBackedVendorName reports whether name is a registered IdP-backed vendor's connection
-// name (e.g. "google").
-func isIDPBackedVendorName(name string) bool {
+// idpBackedVendorByName returns the registered IdP-backed vendor with the given connection name
+// (e.g. "google"), and whether there is one.
+func idpBackedVendorByName(name string) (idpBackedVendor, bool) {
 	for _, vendor := range idpBackedVendors {
 		if vendor.name == name {
-			return true
+			return vendor, true
 		}
 	}
-	return false
+	return idpBackedVendor{}, false
 }
 
 // emptyInstancesPage answers a list the caller may see nothing of.

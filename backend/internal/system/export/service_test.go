@@ -1045,9 +1045,9 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_EmptyN
 	assert.Equal(suite.T(), ErrorNoResourcesFound.Code, err.Code)
 }
 
-// TestExportResources_IdentityProvider_PropertyParameterization verifies that the IDP's
-// secret field (clientSecret) is parameterized with a context-aware variable name, while
-// non-secret typed fields are exported as plain values.
+// TestExportResources_IdentityProvider_PropertyParameterization verifies that the IDP's secret
+// field and the client fields each environment sets for itself are parameterized with
+// context-aware variable names.
 func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_PropertyParameterization() {
 	idpID := "test-parameterization-idp"
 	request := &ExportRequest{
@@ -1083,14 +1083,14 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_Proper
 
 	yamlContent := result.Files[0].Content
 
-	// Only the secret field is parameterized, with a context-aware variable name:
+	// Each field is parameterized with a context-aware variable name:
 	// IDP_NAME + FIELD_NAME in UPPER_SNAKE_CASE.
 	secretVar := variableName("connection", idpID, "client_secret")
+	clientIDVar := variableName("connection", idpID, "client_id")
+	redirectURIVar := variableName("connection", idpID, "redirect_uri")
 	assert.Contains(suite.T(), yamlContent, "clientSecret: {{."+secretVar+"}}")
-
-	// Non-secret typed fields are exported as plain values under their camelCase keys.
-	assert.Contains(suite.T(), yamlContent, "clientId: test-client-123")
-	assert.Contains(suite.T(), yamlContent, "redirectUri: http://localhost:3000")
+	assert.Contains(suite.T(), yamlContent, "clientId: {{."+clientIDVar+"}}")
+	assert.Contains(suite.T(), yamlContent, "redirectUri: {{."+redirectURIVar+"}}")
 
 	// Verify basic connection fields.
 	assert.Contains(suite.T(), yamlContent, "name: Export Test IDP")
@@ -1098,10 +1098,12 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_Proper
 
 	assert.NotNil(suite.T(), result.EnvFile)
 	assert.Contains(suite.T(), result.EnvFile.Content, secretVar+"=super-secret")
+	assert.Contains(suite.T(), result.EnvFile.Content, clientIDVar+"=test-client-123")
+	assert.Contains(suite.T(), result.EnvFile.Content, redirectURIVar+"=http://localhost:3000")
 }
 
-// TestExportResources_IdentityProvider_PropertyStructure verifies that a connection with
-// only non-secret typed fields is exported without any parameterized variables.
+// TestExportResources_IdentityProvider_PropertyStructure verifies that the fields of a connection each
+// environment sets for itself are exported as variables, their values in the env file.
 func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_PropertyStructure() {
 	idpID := "test-property-structure"
 	request := &ExportRequest{
@@ -1113,6 +1115,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_Proper
 
 	clientIDProp, _ := cmodels.NewProperty(idp.PropClientID, "test-client-123", false)
 	redirectURIProp, _ := cmodels.NewProperty(idp.PropRedirectURI, "https://example.com/callback", false)
+	issuerProp, _ := cmodels.NewProperty(idp.PropIssuer, "https://issuer.example.com", false)
 
 	mockIDP := &providers.IDPDTO{
 		ID:          idpID,
@@ -1122,6 +1125,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_Proper
 		Properties: []cmodels.Property{
 			*clientIDProp,
 			*redirectURIProp,
+			*issuerProp,
 		},
 	}
 
@@ -1135,16 +1139,20 @@ func (suite *ExportServiceTestSuite) TestExportResources_IdentityProvider_Proper
 
 	yamlContent := result.Files[0].Content
 
-	// Verify basic connection fields and the typed (non-secret) field values.
 	assert.Contains(suite.T(), yamlContent, "name: Property Structure Test")
 	assert.Contains(suite.T(), yamlContent, "description: Test IDP for property YAML structure validation")
 	assert.Contains(suite.T(), yamlContent, "type: oidc")
-	assert.Contains(suite.T(), yamlContent, "clientId: test-client-123")
-	assert.Contains(suite.T(), yamlContent, "redirectUri: https://example.com/callback")
+	clientIDVar := variableName("connection", idpID, "client_id")
+	redirectURIVar := variableName("connection", idpID, "redirect_uri")
+	issuerVar := variableName("connection", idpID, "issuer")
+	assert.Contains(suite.T(), yamlContent, "clientId: {{."+clientIDVar+"}}")
+	assert.Contains(suite.T(), yamlContent, "redirectUri: {{."+redirectURIVar+"}}")
+	assert.Contains(suite.T(), yamlContent, "issuer: {{."+issuerVar+"}}")
 
-	// No secret field is set, so no variable is parameterized and no env file is produced.
-	assert.Nil(suite.T(), result.EnvFile)
-	assert.Equal(suite.T(), 1, result.Summary.TotalFiles)
+	assert.NotNil(suite.T(), result.EnvFile)
+	assert.Contains(suite.T(), result.EnvFile.Content, clientIDVar+"=test-client-123")
+	assert.Contains(suite.T(), result.EnvFile.Content, redirectURIVar+"=https://example.com/callback")
+	assert.Contains(suite.T(), result.EnvFile.Content, issuerVar+"=https://issuer.example.com")
 }
 
 // TestExportResources_PartialFailure_DetailedErrorValidation enhances the existing partial failure test

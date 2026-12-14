@@ -51,7 +51,7 @@ func authTypesForVendor(vendor string) ([]outboundauth.Type, bool) {
 			return nil, true
 		}
 	}
-	if isIDPBackedVendorName(vendor) {
+	if _, isIDP := idpBackedVendorByName(vendor); isIDP {
 		return nil, true
 	}
 	if vendor == authZENPDPVendorName {
