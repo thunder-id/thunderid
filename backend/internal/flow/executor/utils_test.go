@@ -1151,6 +1151,10 @@ func (suite *UtilsTestSuite) TestStatedHold_FederatedSyncFailed() {
 	suite.Equal(&ErrFederatedUserSyncFailed, statedHold(&authnprovidermgr.ErrorFederatedSyncFailed))
 }
 
+func (suite *UtilsTestSuite) TestStatedHold_TokenRequestRejected() {
+	suite.Equal(&ErrInvalidOAuthCode, statedHold(&authnprovidermgr.ErrorTokenRequestRejected))
+}
+
 func (s *UtilsTestSuite) TestFederatedSignInMetadata_DefersSyncInRegistrationAndOnboarding() {
 	cases := map[providers.FlowType]bool{
 		providers.FlowTypeAuthentication: false,

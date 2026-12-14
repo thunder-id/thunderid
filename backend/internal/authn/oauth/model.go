@@ -31,3 +31,10 @@ type TokenResponse struct {
 	RefreshToken string `json:"refresh_token"`
 	ExpiresIn    int    `json:"expires_in"`
 }
+
+// tokenEndpointResponse is a token endpoint reply, which carries an error instead of tokens when a
+// provider answers a rejected token request with 200.
+type tokenEndpointResponse struct {
+	TokenResponse
+	Error string `json:"error"`
+}

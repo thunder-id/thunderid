@@ -654,6 +654,10 @@ func (p *defaultAuthnProvider) authenticateWithFederated(
 	}
 	result, authErr := svc.Authenticate(ctx, cred.IDPID, cred.AuthorizationData)
 	if authErr != nil {
+		if authErr.Code == authncommon.ErrorTokenRequestRejected.Code {
+			return nil, newClientError(authnprovidercm.ErrorCodeTokenRequestRejected,
+				authErr.Error.DefaultValue, authErr.ErrorDescription.DefaultValue)
+		}
 		if authErr.Type == tidcommon.ClientErrorType {
 			return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
 				authErr.Error.DefaultValue, authErr.ErrorDescription.DefaultValue)
