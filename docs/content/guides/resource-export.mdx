@@ -188,6 +188,20 @@ identifier: {{.RESOURCE_SERVER__0198F3A17C2E7B109A445D3E8F21C6B7__IDENTIFIER}}
 
 Its resources, actions, and delimiter are exported as they are.
 
+## Trusted Token Issuer Connections
+
+Each deployment usually trusts its own token issuer. So an `oidc` connection with token exchange or ID-JAG
+turned on exports `issuer`, `jwksEndpoint`, and `trustedTokenAudience` as template variables, named like
+any other field:
+
+```yaml
+issuer: {{.CONNECTION__0198F3A17C2E7B109A445D3E8F21C6B7__ISSUER}}
+jwksEndpoint: {{.CONNECTION__0198F3A17C2E7B109A445D3E8F21C6B7__JWKS_ENDPOINT}}
+```
+
+A field with no value exports as it is, with no variable. The other fields, such as `clientId` and
+`scopes`, are exported as they are.
+
 ## Processor Credentials
 
 [Intents](./intents.mdx) export as `authorization_detail_type` documents. Select them with `authorizationDetailTypes` in the export request, for example `"authorizationDetailTypes": ["*"]` for all of them. The schema is written as its JSON, so its properties keep the order of the rows on the consent card. `"*"` leaves out intents loaded from declarative files. Naming one by its ID exports it.
