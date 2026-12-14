@@ -1,0 +1,96 @@
+---
+displayed_sidebar: null
+title: PersonalAgentDetails
+docType: reference
+description: SwiftUI view of one of the signed-in user's personal agents, which can let the user edit, delete, and suspend it.
+---
+
+# `PersonalAgentDetails`
+
+The `PersonalAgentDetails` view shows one of the signed-in user's personal agents: its name, description, client ID, status, attributes, grant types, and redirect URIs. When your app turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default.
+
+The view reads and changes the agent through the [personal agent methods of `ThunderIDClient`](../../thunderid-client#personal-agents). These are the signed-in user's own requests: they carry the user's access token through the SDK's own transport, and `http.fetcher` never applies to them.
+
+`PersonalAgentDetails` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy. An agent the user does not own, or one outside the organization unit the access token names, is not found.
+
+## Usage
+
+```swift
+import SwiftUI
+import ThunderIDSwiftUI
+
+struct AgentScreen: View {
+    let agentId: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        PersonalAgentDetails(
+            agentId: agentId,
+            editable: true,
+            deletable: true,
+            suspendable: true,
+            onDeleted: { dismiss() }
+        )
+    }
+}
+```
+
+To list the agents the user can open, use [`PersonalAgentList`](../personal-agent-list).
+
+## Parameters
+
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `agentId` | `String` | ✅ | | Identifier of the agent to show. |
+| `editable` | `Bool` | ❌ | `false` | Lets the user edit the agent's name, description, attributes, grant types, and redirect URIs. |
+| `deletable` | `Bool` | ❌ | `false` | Lets the user delete the agent. The view asks the user to confirm first. |
+| `suspendable` | `Bool` | ❌ | `false` | Lets the user place or lift their own suspension of the agent. Suspending asks the user to confirm first. |
+| `onDeleted` | `(() -> Void)?` | ❌ | | Called after the agent is deleted. Use it to navigate away, since the agent no longer exists. It is not called when `agentId` changed before the delete finished. |
+| `actions` | `AnyView?` | ❌ | | Controls rendered next to the agent's name. |
+| `content` | `(PersonalAgentDetailsState) -> Content` | ❌ | | Renders custom UI in place of the default view. |
+
+## Behavior
+
+- **Editing.** The edit form holds the name, the agent's other text attributes, the description, the redirect URIs, and the grant types. It offers the authorization code, CIBA, and refresh token grants. It requires a name, and a redirect URI while the authorization code grant is selected. The redirect URI field takes URIs separated by whitespace, one per line by default. The form keeps the attributes it does not edit, such as ones that hold a number or an object, and sends them back unchanged, because an update replaces them all. It stays open with the changes until the save succeeds.
+- **Read-only agents.** Edit and delete are hidden for an agent marked read-only (`isReadOnly`). The server refuses to change or delete a declarative agent, with `403`.
+- **Suspension.** The user's suspension is independent of the organization's. The view offers **Unsuspend** only while the user holds the agent suspended, and **Suspend** otherwise. Lifting the user's suspension leaves any other suspension in force. When the server names who holds the agent suspended, the view shows one notice per suspension in force: the user's own, the organization's (only an administrator can lift it), or one carried from the user's own suspended account.
+- **Confirmation.** Deleting and suspending ask the user to confirm first. Unsuspending runs straight away. A pending confirmation and an open edit form belong to the agent they were opened for: the view starts fresh when the agent changes.
+- **Deletion.** After a delete, the view shows the agent as not found instead of the last record it read.
+
+## `BasePersonalAgentDetails`
+
+`BasePersonalAgentDetails` is the presentational view. It holds no data of its own: pass the agent and handle editing, deletion, and the user's suspension. Each action is offered only when its handler is set and it applies to the agent. Pair it with `ThunderIDState.meAgentQuery(id:)` and the personal agent mutations, or any other source.
+
+```swift
+BasePersonalAgentDetails(
+    agent: agent,
+    onUpdate: { request in await save(request) },
+    onSuspend: { suspend() },
+    onUnsuspend: { unsuspend() }
+)
+```
+
+### `BasePersonalAgentDetails` Parameters
+
+| Parameter | Type | Required | Default | Description |
+| :--- | :--- | :---: | :--- | :--- |
+| `agent` | `Agent?` | ✅ | | The agent to show. Pass `nil` while it loads or when it is not found. |
+| `isLoading` | `Bool` | ❌ | `false` | Shows a loading state. |
+| `error` | `String?` | ❌ | `nil` | An error message to show. |
+| `isUpdating` | `Bool` | ❌ | `false` | Shows the save as in progress. |
+| `isDeleting` | `Bool` | ❌ | `false` | Shows the delete as in progress. |
+| `isChangingSuspension` | `Bool` | ❌ | `false` | Shows the suspension change as in progress. |
+| `onUpdate` | `((UpdateMeAgentRequest) async -> Bool)?` | ❌ | | Saves the edited agent and returns whether it was saved. The edit form stays open with the changes until it returns `true`. The edit action is hidden when omitted, and for an agent marked read-only (`isReadOnly`). |
+| `onDelete` | `(() -> Void)?` | ❌ | | Deletes the agent. The delete action is hidden when omitted, and for an agent marked read-only (`isReadOnly`). |
+| `onSuspend` | `(() -> Void)?` | ❌ | | Places the user's suspension on the agent. Hidden when omitted, and while the user holds the agent suspended. |
+| `onUnsuspend` | `(() -> Void)?` | ❌ | | Lifts the user's suspension of the agent. Hidden when omitted, and shown only while the user holds the agent suspended. |
+| `actions` | `AnyView?` | ❌ | | Controls rendered next to the agent's name. |
+| `content` | `(PersonalAgentDetailsState) -> Content` | ❌ | | Renders custom UI in place of the default view. |
+
+The `content` closure receives a `PersonalAgentDetailsState` with the `agent`, its `oauth` settings, the `isLoading`, `isUpdating`, `isDeleting`, `isChangingSuspension`, and `error` state, and `onUpdate`, `onDelete`, `onSuspend`, and `onUnsuspend`. An action is `nil` when the app has not turned it on or it does not apply to the agent. The built-in view asks the user to confirm before it deletes or suspends, so a custom `content` must ask too.
+
+To build your own edit form, `PersonalAgentFormValues(agent:)` starts the values from the agent as read, `isValid` checks them, and `updateRequest(for:)` builds the `UpdateMeAgentRequest`, sending back the attributes the form does not edit. `redirectUris` holds the text of the redirect URI field, and `redirectUriList` splits it into URIs. `PersonalAgentGrantTypes.all` lists the grant types the edit form offers, and `PersonalAgentGrantTypes.labelKeys` maps each to its translation key.
+
+## Internationalization
+
+The labels, actions, confirmations, and messages come from the `user.agents` keys in the SDK's translations. The status labels, the confirm and cancel buttons, and the forbidden and not-found messages come from the shared `admin.common` keys. Both are available in all nine locales.

@@ -117,6 +117,9 @@ fun ContentView() {
 | `getAccessibleOrganizationUnits(options)` | List the organization units the signed-in user can access |
 | `getCurrentOrganizationUnit()` | Read the session's organization unit from its claims |
 | `switchOrganizationUnit(ouId, options)` | Switch the session to another organization unit |
+| `getMeAgents(kind, limit, offset)`, `getMeAgent(id)` | List or read the agents the signed-in user owns, from `/users/me/agents` |
+| `updateMeAgent(id, request)`, `deleteMeAgent(id)` | Edit or delete one of the user's personal agents |
+| `suspendMeAgent(id)`, `unsuspendMeAgent(id)`, `suspendAllMeAgents()` | Place or lift the user's own suspension of their personal agents |
 
 ### `dev.thunderid:compose`: Components
 
@@ -142,6 +145,10 @@ fun ContentView() {
 | `BaseUserProfile(onSaved, onError, content)` | Builder variant with full control over the form layout |
 | `OrganizationUnitSwitcher(modifier, scope, limit, switchOptions, onSelect, onSwitched, onSignInRequired, content)` | Dropdown that lists the user's organization units and switches the session to the one picked |
 | `BaseOrganizationUnitSwitcher(organizationUnits, current, onSwitch, ..., content)` | Unstyled dropdown drawn from the data you pass, with no SDK state |
+| `PersonalAgentList(modifier, limit, onSelect, selectedAgentId, suspendable, content)` | Lists the personal agents the user owns, from `/users/me/agents` |
+| `BasePersonalAgentList(agents, ..., onSuspendAll, content)` | Presentational list drawn from the agents you pass, with no SDK state |
+| `PersonalAgentDetails(agentId, modifier, editable, deletable, suspendable, onDeleted, content)` | Shows one of the user's personal agents, and edits, deletes, and suspends it when allowed |
+| `BasePersonalAgentDetails(agent, ..., onUpdate, onDelete, onSuspend, onUnsuspend, content)` | Presentational view drawn from the agent you pass, with no SDK state |
 
 #### Guards
 

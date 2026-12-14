@@ -385,6 +385,75 @@ try {
 }
 ```
 
+## Personal Agents
+
+These methods let the signed-in user manage the agents they own, such as an assistant that acts on their behalf, through the `/users/me/agents` API. They are the user's own requests: they carry the user's access token through the SDK's own transport, and `http.fetcher` never applies to them. Like the other `/users/me` requests, they go to `{baseUrl}/users/me/agents`, or under `endpoints.backend.apiBaseUrl` when sign-in runs on your backend (`endpoints.backend`). The [`PersonalAgentList`](../components/personal-agent-list) and [`PersonalAgentDetails`](../components/personal-agent-details) composables call them for you.
+
+The server works on the agents in the organization unit the access token names, so the application must issue the `ouId` attribute in its access token. The token must be the user's own: the server refuses a delegated token, such as an agent's token for its owner.
+
+```kotlin
+suspend fun getMeAgents(kind: String? = null, limit: Int? = null, offset: Int? = null): AgentListResponse
+suspend fun getMeAgent(id: String): Agent
+suspend fun updateMeAgent(id: String, request: UpdateMeAgentRequest): Agent
+suspend fun deleteMeAgent(id: String)
+suspend fun suspendMeAgent(id: String)
+suspend fun unsuspendMeAgent(id: String)
+suspend fun suspendAllMeAgents(): SuspendAllMeAgentsResponse
+```
+
+| Method | Request | Description |
+| :--- | :--- | :--- |
+| `getMeAgents(kind, limit, offset)` | `GET /users/me/agents?kind=&limit=&offset=` | Returns a page of the agents the user owns, of every kind. Pass `AgentKind.PERSONAL` as `kind` to list only personal agents. A listed agent carries no `display` value, so it is named by its `name` attribute. |
+| `getMeAgent(id)` | `GET /users/me/agents/{id}?include=display` | Returns one of the user's agents, of any kind. An agent the user does not own, or one outside the organization unit the access token names, is not found. |
+| `updateMeAgent(id, request)` | `PUT /users/me/agents/{id}` | Replaces the description, attributes, grant types, and redirect URIs of a personal agent, and returns the updated agent. |
+| `deleteMeAgent(id)` | `DELETE /users/me/agents/{id}` | Deletes a personal agent. |
+| `suspendMeAgent(id)` | `POST /users/me/agents/{id}/suspend` | Places the user's own suspension on a personal agent, after the server revokes the tokens issued to it. Suspending it again changes nothing. |
+| `unsuspendMeAgent(id)` | `POST /users/me/agents/{id}/unsuspend` | Lifts the user's own suspension of a personal agent. A suspension another party placed, such as the organization's, stays in force. |
+| `suspendAllMeAgents()` | `POST /users/me/agents/suspend` | Places the user's own suspension on every personal agent the user has not already suspended, in the organization unit the access token names. Returns a `SuspendAllMeAgentsResponse` whose `suspendedCount` leaves out the agents the user had already suspended. |
+
+`updateMeAgent`, `deleteMeAgent`, `suspendMeAgent`, and `unsuspendMeAgent` act on personal agents only. For an agent of another kind, the server answers that the agent is not found.
+
+The personal agent models live in the `dev.thunderid.android.api.account` package, and `Agent`, `BasicAgent`, and `AgentKind` in `dev.thunderid.android.api.management`. `AgentKind.PERSONAL` is `personal-assistant`, and the `isPersonal` extension on `Agent` and `BasicAgent` tells whether an agent is one.
+
+### Updating a Personal Agent
+
+An update replaces what it names, so `UpdateMeAgentRequest` always carries the `attributes`, the `grantTypes`, and the `redirectUris`, empty lists included. A `description` left `null` clears it. The agent's name goes in `attributes` as `name`. For `grantTypes`:
+
+- It may hold any of the grants a personal agent can have: the authorization code, CIBA, device code, and refresh token grants.
+- `PersonalAgentGrantTypes.ALL` (`AUTHORIZATION_CODE`, `CIBA`, and `REFRESH_TOKEN`) lists the ones the edit form offers. An agent that already holds the device code grant keeps it, because the form sends it back unchanged.
+- The authorization code grant needs at least one redirect URI.
+
+Start the request from the agent as read. `PersonalAgentFormValues.from(agent)` holds the editable values: the name, the description, the agent's other text attributes, the grant types, and the redirect URIs as text separated by whitespace. `isValid` checks them, and `updateRequest(agent)` builds the request, sending back the attributes the form does not edit. `agent.oauthConfig` returns the agent's OAuth settings, or `null` when it has no OAuth client.
+
+```kotlin
+val agent = client.getMeAgent(agentId)
+val values = PersonalAgentFormValues.from(agent).copy(description = "Books my travel")
+if (values.isValid) {
+    client.updateMeAgent(agent.id, values.updateRequest(agent))
+}
+```
+
+### Personal Agent Suspension
+
+The user's suspension is independent of the organization's and of any other party's. `agent.status?.suspendedBy` lists who holds an agent suspended, read from `status.details.appliedBy`, and is empty unless the status is `SUSPENDED`. Its values are the `SuspensionAppliedBy` constants: `OWNER` for the user, `ORGANIZATION`, and `CASCADE` for a suspension carried from the user's own suspended account. `MeAgentSuspensionAction.available(status)` returns `UNSUSPEND` while the user holds the agent suspended, and `SUSPEND` otherwise, so an agent the organization suspended can still take the user's own suspension.
+
+### Personal Agent Errors
+
+A blank or whitespace-only `id` throws `INVALID_INPUT` before any request. HTTP 400 throws `INVALID_INPUT`, HTTP 403 throws `FORBIDDEN`, and HTTP 404 throws `NOT_FOUND`. With neither `baseUrl` nor a backend API base, the methods throw `INVALID_CONFIGURATION` before any request.
+
+### Personal Agent Composables
+
+The `dev.thunderid.compose.management` package wraps these methods. They read the client from `ThunderIDProvider` and take no `fetcher`. A successful mutation refetches every `rememberGetMeAgents` query and the changed agent's `rememberGetMeAgent` query, or every `rememberGetMeAgent` query after `rememberSuspendAllMeAgents`.
+
+| Composable | Returns | Calls |
+| :--- | :--- | :--- |
+| `rememberGetMeAgents(kind, limit, offset, enabled)` | `ResourceQueryState<AgentListResponse>` | `getMeAgents` |
+| `rememberGetMeAgent(id)` | `ResourceQueryState<Agent>` | `getMeAgent`. Nothing loads while `id` is `null`. |
+| `rememberUpdateMeAgent()` | `ResourceMutationState<Pair<String, UpdateMeAgentRequest>, Agent>` | `updateMeAgent`, with `mutate(id to request)` |
+| `rememberDeleteMeAgent()` | `ResourceMutationState<String, Unit>` | `deleteMeAgent`, with `mutate(id)` |
+| `rememberMeAgentSuspension()` | `ResourceMutationState<Pair<String, MeAgentSuspensionAction>, Unit>` | `suspendMeAgent` or `unsuspendMeAgent`, with `mutate(id to action)` |
+| `rememberSuspendAllMeAgents()` | `ResourceMutationState<Unit, SuspendAllMeAgentsResponse>` | `suspendAllMeAgents`, with `mutate(Unit)` |
+
 ## Error Handling
 
 All suspending methods throw `IAMException` on failure. Catch it to handle errors:

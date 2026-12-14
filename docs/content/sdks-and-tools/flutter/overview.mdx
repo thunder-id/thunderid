@@ -91,6 +91,12 @@ class MyApp extends StatelessWidget {
 | `getUser()` | Retrieve the authenticated user from the JWT or `/oauth2/userinfo` |
 | `getUserProfile()` | Fetch the full user profile from `/users/me` |
 | `updateUserProfile(payload)` | Update the user's profile |
+| `getMeAgents(kind, limit, offset)` | List the agents the user owns, from `/users/me/agents` |
+| `getMeAgent(id)` | Fetch one of the user's agents |
+| `updateMeAgent(id, request)` | Update one of the user's personal agents |
+| `deleteMeAgent(id)` | Delete one of the user's personal agents |
+| `suspendMeAgent(id)` / `unsuspendMeAgent(id)` | Place or lift the user's own suspension of a personal agent |
+| `suspendAllMeAgents()` | Place the user's own suspension on all their personal agents |
 | `signOut(options)` | Revoke the refresh token and clear the session |
 | `exchangeToken(config)` | Perform an OAuth 2.0 token exchange (STS) |
 | `decodeJwtToken(token)` | Decode a JWT string into a `Map<String, dynamic>` |
@@ -115,6 +121,10 @@ class MyApp extends StatelessWidget {
 | `BaseSignUp(applicationId, onComplete, onError, builder)` | Builder variant for custom registration UI |
 | `UserProfile(onSaved, onError)` | Editable profile form; loads from `/users/me` and saves via `updateUserProfile` |
 | `BaseUserProfile(onSaved, onError, builder)` | Builder variant with full control over the form layout |
+| `PersonalAgentList(limit, onSelect, suspendable, builder)` | Lists the personal agents the user owns, from `/users/me/agents` |
+| `BasePersonalAgentList(agents, onSelect, onSuspendAll, builder)` | Presentational list; you supply the agents and handle the actions |
+| `PersonalAgentDetails(agentId, editable, deletable, suspendable, onDeleted, builder)` | Shows one of the user's personal agents, and edits, deletes, and suspends it when allowed |
+| `BasePersonalAgentDetails(agent, onUpdate, onDelete, onSuspend, onUnsuspend, builder)` | Presentational details; you supply the agent and handle the actions |
 
 #### Guards
 

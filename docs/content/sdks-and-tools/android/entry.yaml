@@ -343,6 +343,93 @@ sections:
         }
     - group: Components
       kind: component
+      name: PersonalAgentList
+      description: 'The `PersonalAgentList` composable lists the personal agents the signed-in user owns, a page at a time, with each agent''s name, client ID, and status. It reads them from `/users/me/agents` with the user''s own access token. Choosing an agent calls `onSelect`, so your app decides what to open, for example `PersonalAgentDetails`. `BasePersonalAgentList` draws the same list from data you pass. `PersonalAgentList` requires `ThunderIDProvider` in its ancestor composable hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: modifier
+        type: 'Modifier'
+        tag: optional
+        description: 'Compose modifier applied to the list.'
+      - name: limit
+        type: 'Int'
+        tag: optional
+        description: 'Page size. Defaults to `20`.'
+      - name: onSelect
+        type: '((BasicAgent) -> Unit)?'
+        tag: optional
+        description: 'Called when an agent is chosen. Rows are selectable only when set.'
+      - name: selectedAgentId
+        type: 'String?'
+        tag: optional
+        description: 'Identifier of the agent to highlight.'
+      - name: suspendable
+        type: 'Boolean'
+        tag: optional
+        description: 'Lets the user suspend all their personal agents at once, after confirming. Defaults to `false`.'
+      - name: content
+        type: '(@Composable (PersonalAgentListState) -> Unit)?'
+        tag: optional
+        description: 'Renders custom UI in place of the default list. The state includes the `agents`, paging, selection, and `onSuspendAll` when it is allowed.'
+      example: |-
+        import dev.thunderid.compose.components.account.PersonalAgentList
+
+        @Composable
+        fun MyAgents(onOpen: (String) -> Unit) {
+            PersonalAgentList(
+                onSelect = { onOpen(it.id) },
+                suspendable = true
+            )
+        }
+    - group: Components
+      kind: component
+      name: PersonalAgentDetails
+      description: 'The `PersonalAgentDetails` composable shows one of the signed-in user''s personal agents. When the app turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default. `BasePersonalAgentDetails` draws the same view from data you pass. `PersonalAgentDetails` requires `ThunderIDProvider` in its ancestor composable hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: agentId
+        type: 'String'
+        tag: required
+        description: 'Identifier of the agent to show.'
+      - name: modifier
+        type: 'Modifier'
+        tag: optional
+        description: 'Compose modifier applied to the view.'
+      - name: editable
+        type: 'Boolean'
+        tag: optional
+        description: 'Lets the user edit the agent. Defaults to `false`.'
+      - name: deletable
+        type: 'Boolean'
+        tag: optional
+        description: 'Lets the user delete the agent, after confirming. Defaults to `false`.'
+      - name: suspendable
+        type: 'Boolean'
+        tag: optional
+        description: 'Lets the user place or lift their own suspension of the agent. Suspending asks the user to confirm first. Defaults to `false`.'
+      - name: onDeleted
+        type: '(() -> Unit)?'
+        tag: optional
+        description: 'Called after the agent is deleted, for example to navigate away.'
+      - name: content
+        type: '(@Composable (PersonalAgentDetailsState) -> Unit)?'
+        tag: optional
+        description: 'Renders custom UI in place of the default view. The state includes the `agent`, its `oauth` settings, and the actions that apply to it.'
+      example: |-
+        import dev.thunderid.compose.components.account.PersonalAgentDetails
+
+        @Composable
+        fun AgentScreen(agentId: String, onBack: () -> Unit) {
+            PersonalAgentDetails(
+                agentId = agentId,
+                editable = true,
+                deletable = true,
+                suspendable = true,
+                onDeleted = onBack
+            )
+        }
+    - group: Components
+      kind: component
       name: FlowVariablesForm
       description: 'The `FlowVariablesForm` composable lets a delegated admin override the variables a flow declares for their organization unit. It loads the variables the flow shares with the unit, the values the unit has set, and what the unit may change, shows them as a form, and saves the values that differ from their defaults. `FlowVariablesForm` requires `ThunderIDProvider` in its ancestor composable hierarchy.'
       rowsLabel: Parameters

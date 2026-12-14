@@ -581,6 +581,96 @@ sections:
                 }
             }
         }
+    - group: Components
+      kind: component
+      name: PersonalAgentList
+      description: 'The `PersonalAgentList` view lists the personal agents the signed-in user owns, a page at a time, with each agent''s name, client ID, and status, from `GET /users/me/agents?kind=personal-assistant`. Choosing an agent calls `onSelect`, so your app decides what to open, for example `PersonalAgentDetails`. `BasePersonalAgentList` renders the same list from agents and callbacks you pass in. `PersonalAgentList` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: limit
+        type: 'Int'
+        tag: optional
+        description: 'Page size. Defaults to `20`.'
+      - name: selectedAgentId
+        type: 'String?'
+        tag: optional
+        description: 'Identifier of the agent to highlight.'
+      - name: onSelect
+        type: '((BasicAgent) -> Void)?'
+        tag: optional
+        description: 'Called when an agent is chosen. Rows are selectable only when set.'
+      - name: suspendable
+        type: 'Bool'
+        tag: optional
+        description: 'Lets the user suspend all their personal agents at once, after confirming. Defaults to `false`.'
+      - name: content
+        type: '(PersonalAgentListState) -> Content'
+        tag: optional
+        description: 'Renders custom UI in place of the default list. A custom rendering must ask the user to confirm before it calls `onSuspendAll`.'
+      example: |-
+        import SwiftUI
+        import ThunderID
+        import ThunderIDSwiftUI
+
+        struct MyAgents: View {
+            @State private var selected: BasicAgent?
+
+            var body: some View {
+                PersonalAgentList(
+                    selectedAgentId: selected?.id,
+                    onSelect: { selected = $0 },
+                    suspendable: true
+                )
+            }
+        }
+    - group: Components
+      kind: component
+      name: PersonalAgentDetails
+      description: 'The `PersonalAgentDetails` view shows one of the signed-in user''s personal agents. When the app turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default, and deleting and suspending ask the user to confirm first. `BasePersonalAgentDetails` renders the same view from an agent and callbacks you pass in. `PersonalAgentDetails` requires `.thunderIDProvider(config:)` in its ancestor view hierarchy.'
+      rowsLabel: Parameters
+      rows:
+      - name: agentId
+        type: 'String'
+        tag: required
+        description: 'Identifier of the agent to show.'
+      - name: editable
+        type: 'Bool'
+        tag: optional
+        description: 'Lets the user edit the agent. Defaults to `false`.'
+      - name: deletable
+        type: 'Bool'
+        tag: optional
+        description: 'Lets the user delete the agent, after confirming. Defaults to `false`.'
+      - name: suspendable
+        type: 'Bool'
+        tag: optional
+        description: 'Lets the user place or lift their own suspension of the agent. Defaults to `false`.'
+      - name: onDeleted
+        type: '(() -> Void)?'
+        tag: optional
+        description: 'Called after the agent is deleted, for example to navigate away.'
+      - name: content
+        type: '(PersonalAgentDetailsState) -> Content'
+        tag: optional
+        description: 'Renders custom UI in place of the default view. A custom rendering must ask the user to confirm before it deletes or suspends.'
+      example: |-
+        import SwiftUI
+        import ThunderIDSwiftUI
+
+        struct AgentScreen: View {
+            let agentId: String
+            @Environment(\.dismiss) private var dismiss
+
+            var body: some View {
+                PersonalAgentDetails(
+                    agentId: agentId,
+                    editable: true,
+                    deletable: true,
+                    suspendable: true,
+                    onDeleted: { dismiss() }
+                )
+            }
+        }
 
   - type: quickstart
     id: quickstart

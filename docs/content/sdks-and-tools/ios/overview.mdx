@@ -100,6 +100,12 @@ struct ContentView: View {
 | `getAccessibleOrganizationUnits(scope:limit:offset:)` | List the organization units the signed-in user can access |
 | `getCurrentOrganizationUnit()` | Read the organization unit the session was issued for, for display only |
 | `switchOrganizationUnit(_:options:)` | Sign in again, bounded to another organization unit |
+| `getMeAgents(kind:limit:offset:)` | List the agents the signed-in user owns, from `/users/me/agents` |
+| `getMeAgent(id:)` | Read one of the signed-in user's agents |
+| `updateMeAgent(id:_:)` | Replace the part of a personal agent its owner may change |
+| `deleteMeAgent(id:)` | Delete one of the user's personal agents |
+| `suspendMeAgent(id:)`, `unsuspendMeAgent(id:)` | Place or lift the user's own suspension of a personal agent |
+| `suspendAllMeAgents()` | Suspend every personal agent the user has not already suspended |
 
 ### <ProductName />SwiftUI: Components
 
@@ -125,6 +131,10 @@ struct ContentView: View {
 | `BaseUserProfile<Content>(...)` | Builder variant with full control over the form layout |
 | `OrganizationUnitSwitcher(scope:limit:switchOptions:onSelect:onSwitched:onSignInRequired:)` | Shows the current organization unit and a menu that switches the session to another |
 | `BaseOrganizationUnitSwitcher<Content>(...)` | The same field and menu, drawn from units and callbacks you pass in |
+| `PersonalAgentList(limit:selectedAgentId:onSelect:suspendable:)` | Lists the personal agents the user owns, from `/users/me/agents` |
+| `BasePersonalAgentList<Content>(...)` | The same list, drawn from agents and callbacks you pass in |
+| `PersonalAgentDetails(agentId:editable:deletable:suspendable:onDeleted:)` | Shows one of the user's personal agents, and edits, deletes, and suspends it when allowed |
+| `BasePersonalAgentDetails<Content>(...)` | The same view, drawn from an agent and callbacks you pass in |
 
 #### Guards
 

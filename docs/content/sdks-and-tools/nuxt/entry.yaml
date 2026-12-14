@@ -534,6 +534,62 @@ sections:
 
           return { sub: session.sub, scopes: session.scopes }
         })
+    - group: Components
+      kind: component
+      name: <PersonalAgentList />
+      description: 'The `PersonalAgentList` component lists the personal agents the signed-in user owns, a page at a time, with each agent''s name, client ID, and status. Selecting an agent emits `select`, so your application decides what to open. The access token stays on the server.'
+      rowsLabel: Props
+      rows:
+      - name: suspendable
+        type: 'boolean'
+        tag: optional
+        description: 'Lets the user suspend all their personal agents at once, after confirming. Defaults to false'
+      - name: limit
+        type: 'number'
+        tag: optional
+        description: 'Page size. Defaults to 20'
+      - name: onSelect
+        type: '(agent: BasicAgent) => void'
+        tag: optional
+        description: 'Called when an agent is chosen. Rows are selectable only when set'
+      - name: selectedAgentId
+        type: 'string'
+        tag: optional
+        description: 'Identifier of the agent to highlight'
+      example: |-
+        <template>
+          <PersonalAgentList suspendable @select="(agent) => navigateTo(`/account/agents/${agent.id}`)" />
+        </template>
+    - group: Components
+      kind: component
+      name: <PersonalAgentDetails />
+      description: 'The `PersonalAgentDetails` component shows one of the signed-in user''s personal agents. When the application turns them on, the user can also edit the agent, delete it, and place or lift their own suspension of it. Each action is off by default.'
+      rowsLabel: Props
+      rows:
+      - name: agentId
+        type: 'string'
+        tag: required
+        description: 'Identifier of the agent to show'
+      - name: editable
+        type: 'boolean'
+        tag: optional
+        description: 'Lets the user edit the agent. Defaults to false'
+      - name: deletable
+        type: 'boolean'
+        tag: optional
+        description: 'Lets the user delete the agent, after confirming. Defaults to false'
+      - name: suspendable
+        type: 'boolean'
+        tag: optional
+        description: 'Lets the user place or lift their own suspension of the agent. Defaults to false'
+      example: |-
+        <script setup>
+        const route = useRoute()
+        </script>
+
+        <template>
+          <PersonalAgentDetails :agent-id="route.params.agentId" editable deletable suspendable @deleted="navigateTo('/account/agents')" />
+        </template>
 
   - type: quickstart
     id: quickstart

@@ -93,10 +93,12 @@ A `ManagedUser` is a user record on the server, with `id`, `ouId`, `type`, `attr
 
 | Payload | Fields |
 |---------|--------|
-| `CreateAgentRequest` | `ouId`, `type`, and `name` (required), `description`, `logoUrl`, `owner`, `attributes`, `inboundAuthConfig` |
-| `UpdateAgentRequest` | Any `CreateAgentRequest` field, plus `allowedUserTypes`, `allowedAgentTypes`, `authFlowId`, `registrationFlowId`, and `isRegistrationFlowEnabled` |
+| `CreateAgentRequest` | `type` (required), `ouId` (required unless `projectId` is given), `projectId`, `description`, `logoUrl`, `owner`, `attributes` (the name goes in `attributes.name`), `inboundAuthConfig`, `kind` |
+| `UpdateAgentRequest` | Any `CreateAgentRequest` field except `kind` and `projectId`, plus `allowedUserTypes`, `allowedAgentTypes`, `authFlowId`, `registrationFlowId`, and `isRegistrationFlowEnabled` |
 
 The agent `type` is the handle of an agent type, and `allowedUserTypes` and `allowedAgentTypes` list user type and agent type handles. Set `allowedAgentTypes` to `["*"]` to allow an agent of any agent type.
+
+An agent's `kind` is set when it is created and never changes. Leave it out for an ordinary agent. Set it to `PERSONAL_AGENT_KIND` (`'personal-assistant'`) for a personal agent, which acts only for its owner and requires `owner` to name a local user. `Agent` and `BasicAgent` carry the `kind`, and `isPersonalAgent(agent)` checks for it. A personal agent's owner manages it through the [personal agent functions](../user/personal-agents).
 
 `AgentListResponse` contains `agents` (`BasicAgent[]`), `count`, `startIndex`, and `totalResults`.
 
@@ -186,7 +188,7 @@ await deleteUser({
 |----------|------|
 | `ApplicationQueryKeys` | `APPLICATIONS` (`'applications'`), `APPLICATION` (`'application'`) |
 | `UserQueryKeys` | `USERS` (`'users'`), `USER` (`'user'`) |
-| `AgentQueryKeys` | `AGENTS` (`'agents'`), `AGENT` (`'agent'`) |
+| `AgentQueryKeys` | `AGENTS` (`'agents'`), `AGENT` (`'agent'`), `AGENT_TYPES` (`'agent-types'`), and, for the signed-in user's own agents, `ME_AGENTS` (`'me-agents'`) and `ME_AGENT` (`'me-agent'`) |
 
 Flow resources have their own keys, described in [Flow Variables](../flow-variables#cache-keys).
 

@@ -83,7 +83,7 @@ A translation bundle for a single locale.
 type I18nTranslations = Record<string, string>
 ```
 
-Keys follow dot-notation (e.g., `'signin.title'`, `'user.profile.update.generic.error'`). Values are the translated strings, which may include `{{placeholder}}` interpolation tokens.
+Keys follow dot-notation (e.g., `'signin.title'`, `'user.profile.update.generic.error'`). Values are the translated strings, which may include placeholders in single braces that the SDK fills in, such as `{name}` in `'user.agents.delete.confirm'`. Keep each placeholder when you override a value.
 
 ### `TranslationFn`
 
