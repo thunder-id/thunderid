@@ -42,7 +42,7 @@ export default function VerifiablePresentationsListPage({
           {t('verifiable-presentations:listing.title')}{' '}
           {/* The name the specification uses, for readers who know it. */}
           <Box component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
-            ({t('verifiable-presentations:listing.specTerm')})
+            ({t('verifiable-presentations:listing.specTerm', 'Presentation definitions')})
           </Box>
         </PageTitle.Header>
         <PageTitle.SubHeader>

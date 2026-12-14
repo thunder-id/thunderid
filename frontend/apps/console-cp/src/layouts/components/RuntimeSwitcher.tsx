@@ -48,7 +48,7 @@ export default function RuntimeSwitcher(): ReactNode {
   }
   if (management.isError) {
     return (
-      <Box sx={{px: 1, pb: 1}}>
+      <Box sx={{px: 1, pt: 1, pb: 1}}>
         <QueryErrorNotice
           variant="inline"
           error={management.error ?? new Error()}
@@ -139,7 +139,7 @@ export default function RuntimeSwitcher(): ReactNode {
   );
 
   return (
-    <Box sx={{px: 1, pb: 1}}>
+    <Box sx={{px: 1, pt: 1, pb: 1}}>
       {trigger}
       <Menu
         anchorEl={anchor}
