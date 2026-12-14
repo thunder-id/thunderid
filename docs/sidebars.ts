@@ -264,6 +264,19 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'category',
+          label: 'Account Deletion',
+          collapsible: true,
+          collapsed: true,
+          items: [
+            {
+              type: 'doc',
+              id: 'use-cases/account-deletion/self-service-deletion',
+              label: 'Self-Service Deletion',
+            },
+          ],
+        },
+        {
+          type: 'category',
           label: 'Managed Deployments',
           collapsible: true,
           collapsed: true,
