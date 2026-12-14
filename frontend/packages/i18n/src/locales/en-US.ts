@@ -210,6 +210,7 @@ const translations = {
     'status.sending': 'Sending...',
     'status.creating': 'Creating...',
     'status.deleting': 'Deleting...',
+    'status.removing': 'Removing...',
     'status.success': 'Success',
     'status.error': 'Error',
     'status.warning': 'Warning',
@@ -773,6 +774,11 @@ const translations = {
     'manageUser.sections.roles.error': 'Failed to load the roles of this user.',
     'manageUser.sections.roles.assignError': 'Could not assign the roles {{roles}}. Try again.',
     'manageUser.sections.roles.removeError': 'Failed to remove the role. Please try again.',
+    'manageUser.sections.roles.removeDialog.title': 'Remove role',
+    'manageUser.sections.roles.removeDialog.message':
+      'Are you sure you want to remove the {{role}} role from this user?',
+    'manageUser.sections.roles.removeDialog.disclaimer':
+      'The user will lose the permissions this role grants, and tokens already issued with them stop working.',
     'manageUser.sections.roles.dialog.title': 'Add roles',
     'manageUser.sections.roles.dialog.empty': 'There are no more roles to assign.',
 
@@ -2319,6 +2325,10 @@ const translations = {
     'assignments.dialog.fetchError': 'Failed to load data. Please try again.',
     'assignments.add.error': 'Failed to add assignment. Please try again.',
     'assignments.remove.error': 'Failed to remove assignment. Please try again.',
+    'assignments.remove.title': 'Remove assignment',
+    'assignments.remove.message': 'Are you sure you want to remove {{name}} from this role?',
+    'assignments.remove.disclaimer':
+      'The assignee will lose the permissions this role grants, and tokens already issued with them stop working.',
 
     // Delete dialog
     'delete.title': 'Delete role',

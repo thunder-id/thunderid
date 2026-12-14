@@ -26,10 +26,12 @@ export { routes, ConsoleRoutes };
 // Re-export page objects
 export { ConsoleSigninPage } from "../../pages/authentication";
 export { UsersPage, type UserFormData } from "../../pages/user-management";
+export { RolesPage } from "../../pages/roles";
 export { AgentOnboardingPage, AgentDetailsPage } from "../../pages/agents";
 
 // Re-export API helpers so hooks can construct them without reaching into utils/
 export { UsersApi, type ApiUser, type ApiSharingPolicy } from "../../utils/users-api";
+export { RolesApi, type ApiRole, type ApiRoleAssignment } from "../../utils/roles-api";
 export { OrganizationUnitsApi, type ApiOrganizationUnit } from "../../utils/organization-units-api";
 export { type ApiAccessStatus } from "../../utils/api-request";
 export { UserTypesApi, type ApiUserType } from "../../utils/user-types-api";
