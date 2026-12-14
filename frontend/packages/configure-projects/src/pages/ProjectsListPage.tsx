@@ -84,7 +84,7 @@ function NoProjects({canCreate, onCreate}: {canCreate: boolean; onCreate: () => 
   return (
     <Stack alignItems="center" spacing={2} sx={{py: 8, textAlign: 'center'}} data-testid="projects-empty">
       <ProjectsIllustration />
-      <Typography variant="h5">{t('projects:empty.title', 'Group resources by product or team')}</Typography>
+      <Typography variant="h5">{t('projects:empty.title', 'Scope resources to a product or team')}</Typography>
       <Typography variant="body1" color="text.secondary" sx={{maxWidth: 560}}>
         {projectsRequired
           ? t(
@@ -93,7 +93,7 @@ function NoProjects({canCreate, onCreate}: {canCreate: boolean; onCreate: () => 
             )
           : t(
               'projects:empty.body',
-              'Put the applications, agents and flows of one product in a project so it is managed and released on its own. Everything else stays with the organization and is shared by every project.',
+              'A project holds the applications, agents, flows and other resources of one product, so they are managed and deployed on their own. What the organization holds, such as connections and identity types, is shared by every project.',
             )}
       </Typography>
       {canCreate && (
@@ -136,7 +136,7 @@ export default function ProjectsListPage(): ReactNode {
     selectProject(project.handle);
   };
 
-  const title = t('projects:listing.title', 'All projects');
+  const title = t('projects:listing.title', 'Projects');
   const hasNoProjects = !isLoading && !error && projects.length === 0;
 
   const openCreate = (): void => {
@@ -175,10 +175,7 @@ export default function ProjectsListPage(): ReactNode {
       <PageTitle>
         <PageTitle.Header>{title}</PageTitle.Header>
         <PageTitle.SubHeader>
-          {t(
-            'projects:listing.subtitle',
-            'Projects group the resources of a product or team, each with its own deployment pipeline.',
-          )}
+          {t('projects:listing.subtitle', 'Manage your projects and the resources scoped to them')}
         </PageTitle.SubHeader>
         <PageTitle.Actions>
           {can('project', 'create') && (

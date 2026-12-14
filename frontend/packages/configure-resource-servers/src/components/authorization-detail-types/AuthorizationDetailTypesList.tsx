@@ -178,7 +178,7 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('authorizationDetailTypes:listing.error', 'Failed to load intents')}
+          title={t('authorizationDetailTypes:listing.error', 'Failed to load authorization intents')}
           onRetry={() => void refetch()}
         />
       ) : (

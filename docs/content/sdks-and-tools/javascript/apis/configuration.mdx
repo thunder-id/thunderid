@@ -54,7 +54,7 @@ await client.initialize({
 
 ### Authorization Details
 
-`authorizationDetails` requests fine-grained authorizations, such as a single payment of a set amount, as defined by [RFC 9396 Rich Authorization Requests](../../../../guides/protocols/oauth-oidc/rich-authorization-requests). Each entry names a `type` registered on the server and carries the members that type defines. The Console lists these types under **Intents**. See [Manage Intents](../../../../guides/intents).
+`authorizationDetails` requests fine-grained authorizations, such as a single payment of a set amount, as defined by [RFC 9396 Rich Authorization Requests](../../../../guides/protocols/oauth-oidc/rich-authorization-requests). Each entry names a `type` registered on the server and carries the members that type defines. The Console lists these types under **Authorization intents**. See [Manage Intents](../../../../guides/intents).
 
 Authorization details are sent on a redirect sign-in, where the sign-in UI renders the consent step. A browser client also sends them on silent sign-in (`prompt=none`), which succeeds only when an earlier approval covers every detail. An app-native sign-in flow cannot carry them, and a browser client configured with `endpoints.backend` does not send them. A request without a `resource` needs a [default resource server](../../../../guides/protocols/oauth-oidc/resource-indicators). When the user declines every detail, sign-in still completes, and the token carries no `authorization_details`.
 

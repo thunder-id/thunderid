@@ -4,7 +4,7 @@
 import {DocumentTitle, ExternalLink} from '@thunderid/components';
 import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
-import {PageContent, PageTitle, Stack, Button} from '@wso2/oxygen-ui';
+import {Box, PageContent, PageTitle, Stack, Button} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
 import {type JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -36,9 +36,15 @@ export default function VerifiablePresentationsListPage({
 
   return (
     <PageContent>
-      <DocumentTitle title={t('verifiable-presentations:listing.title', 'Presentation definitions')} />
+      <DocumentTitle title={t('verifiable-presentations:listing.title', 'Verification profiles')} />
       <PageTitle>
-        <PageTitle.Header>{t('verifiable-presentations:listing.title')}</PageTitle.Header>
+        <PageTitle.Header>
+          {t('verifiable-presentations:listing.title')}{' '}
+          {/* The name the specification uses, for readers who know it. */}
+          <Box component="span" sx={{color: 'text.secondary', fontWeight: 400}}>
+            ({t('verifiable-presentations:listing.specTerm', 'Presentation definitions')})
+          </Box>
+        </PageTitle.Header>
         <PageTitle.SubHeader>
           {t('verifiable-presentations:listing.subtitle')}{' '}
           <ExternalLink docKey="verifiableCredentials.presentations" confirmBeforeNavigate={false} />

@@ -29,7 +29,7 @@ See [Resource Indicators](../../guides/protocols/oauth-oidc/resource-indicators)
 
 Scopes grant standing permissions such as `payments:read`. Some decisions concern one transaction and the values in it, such as a payment of 120.50 EUR to a named creditor, or read access to two specific accounts. For these, a client sends **authorization details** ([RFC 9396](https://datatracker.ietf.org/doc/html/rfc9396)): a JSON array of objects, each with a `type` and the fields of one authorization.
 
-Each `type` is registered in <ProductName /> as an authorization details type, shown as **Intents** in the Console. The type's schema decides which fields a client may send, and its policy decides which fields the user or the client may later lower or remove. A type can name a processor, the resource owner's own system, which approves or refuses each requested detail and can fill in fields such as a debtor account. In a sign-in, the user then sees each detail on the consent screen and approves or denies it. With the client credentials grant, the processor decides alone.
+Each `type` is registered in <ProductName /> as an authorization details type, shown as **Authorization intents** in the Console. The type's schema decides which fields a client may send, and its policy decides which fields the user or the client may later lower or remove. A type can name a processor, the resource owner's own system, which approves or refuses each requested detail and can fill in fields such as a debtor account. In a sign-in, the user then sees each detail on the consent screen and approves or denies it. With the client credentials grant, the processor decides alone.
 
 Authorization details sit alongside scopes and resource servers rather than replacing them:
 

@@ -7,6 +7,7 @@ import {describe, expect, it, vi} from 'vitest';
 import ProjectPipelinePage from '../ProjectPipelinePage';
 
 vi.mock('../../components/AutoDeploySwitch', () => ({default: () => <span data-testid="auto-deploy" />}));
+vi.mock('../../components/HowItWorks', () => ({default: () => <div data-testid="how-it-works" />}));
 
 vi.mock('@thunderid/configure-projects', () => ({
   useProjectSelection: () => ({selectedProject: {id: 'p-shop', handle: 'shop', displayName: 'Shop'}}),
@@ -36,8 +37,10 @@ describe('ProjectPipelinePage', () => {
     render(<ProjectPipelinePage />);
 
     expect(screen.getByTestId('gateways-overview')).toHaveAttribute('data-intro', 'false');
-    expect(screen.getByRole('heading', {name: 'Project deployment pipeline'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Runtime Deployments'})).toBeInTheDocument();
+    expect(screen.getByText(/promote them through the rest/)).toBeInTheDocument();
     expect(screen.getByTestId('auto-deploy')).toBeInTheDocument();
+    expect(screen.getByTestId('how-it-works')).toBeInTheDocument();
   });
 
   it("links to where the project's pipeline is edited, naming the project by its handle", () => {

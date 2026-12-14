@@ -226,7 +226,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
           {
             id: 'authorization-detail-types',
             resource: 'authzdetail',
-            text: t('navigation:pages.authorizationDetailTypes', 'Intents'),
+            text: t('navigation:pages.authorizationDetailTypes', 'Authorization intents'),
             icon: <ListChecks />,
             path: RouteConfig.authorizationDetailTypes.list(),
           },

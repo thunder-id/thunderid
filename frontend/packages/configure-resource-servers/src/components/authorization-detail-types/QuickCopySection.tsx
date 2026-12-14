@@ -52,7 +52,7 @@ export default function QuickCopySection({id, type, typeError = null}: QuickCopy
       <Stack spacing={3}>
         <TextField
           labelPlacement="top"
-          label={t('authorizationDetailTypes:quickCopy.id', 'Intent ID')}
+          label={t('authorizationDetailTypes:quickCopy.id', 'Authorization intent ID')}
           fullWidth
           id="authz-type-id"
           size="small"
@@ -60,7 +60,11 @@ export default function QuickCopySection({id, type, typeError = null}: QuickCopy
           slotProps={{
             input: {
               readOnly: true,
-              endAdornment: copyAdornment(id, 'id', t('authorizationDetailTypes:quickCopy.copyId', 'Copy intent ID')),
+              endAdornment: copyAdornment(
+                id,
+                'id',
+                t('authorizationDetailTypes:quickCopy.copyId', 'Copy authorization intent ID'),
+              ),
             },
           }}
           sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}

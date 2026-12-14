@@ -1036,7 +1036,7 @@ export default function ConfigureExport({
 
     items.push({
       id: 'authorization-detail-types',
-      label: t('importExport:configureExport.labels.authorizationDetailTypes', 'Intents'),
+      label: t('importExport:configureExport.labels.authorizationDetailTypes', 'Authorization intents'),
       icon: <ListChecks size={16} />,
       value: authorizationDetailTypesCount,
       status: 'ready',
@@ -1052,7 +1052,10 @@ export default function ConfigureExport({
                     <Typography variant="body2" fontWeight={600}>
                       {detailType.name ??
                         detailType.type ??
-                        t('importExport:configureExport.fallback.unnamedAuthorizationDetailType', 'Unnamed intent')}
+                        t(
+                          'importExport:configureExport.fallback.unnamedAuthorizationDetailType',
+                          'Unnamed authorization intent',
+                        )}
                     </Typography>
                   </Stack>
                   {detailType.description && (
