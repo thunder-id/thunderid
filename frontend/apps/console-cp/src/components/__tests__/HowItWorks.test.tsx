@@ -59,6 +59,10 @@ describe('HowItWorks', () => {
       screen.getByText('Configure here, then deploy to your runtime. It has its own users and apps.'),
     ).toBeInTheDocument();
     expect(screen.getByTestId('organization-gateway-more')).toHaveTextContent('Add a runtime');
+    // The one runtime may serve live traffic, so its users are not called test users.
+    const only = screen.getByTestId('organization-gateway-gw-dev');
+    expect(within(only).getByText('Users')).toBeInTheDocument();
+    expect(within(only).queryByText('Test users')).not.toBeInTheDocument();
   });
 
   it('says when the gateways could not be read, and reads them again on retry', async () => {
@@ -92,7 +96,9 @@ describe('HowItWorks', () => {
     render(<HowItWorks />);
     window.__THUNDERID_RUNTIME_CONFIG__ = previous;
 
-    const manage = within(screen.getByTestId('organization-how-it-works')).getByTestId('organization-manage-runtime');
+    const manage = within(screen.getByRole('figure', {name: 'How it works'})).getByRole('link', {
+      name: 'Manage runtimes',
+    });
     expect(manage).toHaveAttribute('href', 'https://platform.test/environments');
     expect(manage).toHaveAttribute('target', '_blank');
   });

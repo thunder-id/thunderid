@@ -37,7 +37,8 @@ describe('ProjectPipelinePage', () => {
     render(<ProjectPipelinePage />);
 
     expect(screen.getByTestId('gateways-overview')).toHaveAttribute('data-intro', 'false');
-    expect(screen.getByRole('heading', {name: 'Project deployment pipeline'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name: 'Runtime Deployments'})).toBeInTheDocument();
+    expect(screen.getByText(/promote them through the rest/)).toBeInTheDocument();
     expect(screen.getByTestId('auto-deploy')).toBeInTheDocument();
     expect(screen.getByTestId('how-it-works')).toBeInTheDocument();
   });

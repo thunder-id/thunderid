@@ -97,13 +97,13 @@ describe('SettingsPage', () => {
   it('renders the title and the subtitle', () => {
     renderAt();
 
-    expect(screen.getByText('Configurations')).toBeInTheDocument();
-    expect(screen.getByText('Configurations that apply across your system.')).toBeInTheDocument();
+    expect(screen.getByText('Platform settings')).toBeInTheDocument();
+    expect(screen.getByText('Settings that apply across your platform.')).toBeInTheDocument();
   });
 
   it('sets the document title with the product name the runtime configuration brands', async () => {
     renderAt();
-    await waitFor(() => expect(document.title).toBe(`Configurations | ${PRODUCT_NAME}`));
+    await waitFor(() => expect(document.title).toBe(`Platform settings | ${PRODUCT_NAME}`));
   });
 
   it('shows a tab for each section the server serves, in order', () => {
