@@ -51,6 +51,10 @@ const ANSI = /\x1b\[[0-9;?]*[\x20-\x2f]*[\x40-\x7e]|\x1b\][^\x07\x1b]*(?:\x07|\x
 
 const WHITESPACE = /\s+/g;
 
+/** The pty's size. A wide window keeps the TUI from wrapping the phrases assertions match on. */
+const COLS = 160;
+const ROWS = 50;
+
 /** How many times, and how long, to try opening the command overlay before giving up. */
 const OVERLAY_ATTEMPTS = 6;
 const OVERLAY_WAIT = 5_000;
@@ -106,9 +110,8 @@ export class CliSession {
     const launch = cliCommand();
     this.proc = pty.spawn(launch.command, [...launch.args, ...args], {
       name: "xterm-256color",
-      // A wide window keeps the TUI from wrapping the phrases assertions match on.
-      cols: 160,
-      rows: 50,
+      cols: COLS,
+      rows: ROWS,
       cwd: workspace.dir,
       env,
     });
@@ -189,10 +192,25 @@ export class CliSession {
 
       this.reset();
       await this.send("/");
+      // Once onboarding is done the REPL already lists every command under an empty prompt, so
+      // "/" changes nothing in that list and the renderer, which only redraws changed lines, does
+      // not print it again. A resize makes it redraw the whole screen.
+      await this.repaint();
       // Every overlay lists the built-in commands, so /status's description proves it is up.
       if (await this.waitFor("Show server status", OVERLAY_WAIT)) return;
     }
     throw new Error(`Command overlay did not open after ${OVERLAY_ATTEMPTS} attempts\n\n${this.tail()}`);
+  }
+
+  /**
+   * Makes the TUI redraw the whole screen, the way resizing a real terminal window does, so text
+   * that is already on screen is printed again and can be matched after reset().
+   */
+  async repaint(): Promise<void> {
+    this.proc.resize(COLS + 1, ROWS);
+    await sleep(150);
+    this.proc.resize(COLS, ROWS);
+    await sleep(150);
   }
 
   /** Runs a slash command in the REPL. */
