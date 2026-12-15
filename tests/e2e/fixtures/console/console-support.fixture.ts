@@ -17,6 +17,7 @@
 
 import { test as base, type Page } from "@playwright/test";
 import { UsersApi } from "../../utils/users-api";
+import { RolesApi } from "../../utils/roles-api";
 import { UserTypesApi } from "../../utils/user-types-api";
 import { ApplicationsApi } from "../../utils/applications-api";
 import { FlowsApi } from "../../utils/flows-api";
@@ -27,6 +28,7 @@ import { SessionsApi } from "../../utils/sessions-api";
 
 type SupportFixtures = {
   usersApi: UsersApi;
+  rolesApi: RolesApi;
   userTypesApi: UserTypesApi;
   applicationsApi: ApplicationsApi;
   flowsApi: FlowsApi;
@@ -40,6 +42,10 @@ type SupportFixtures = {
 export const test = base.extend<SupportFixtures>({
   usersApi: async ({ request }, use) => {
     await use(new UsersApi(request));
+  },
+
+  rolesApi: async ({ request }, use) => {
+    await use(new RolesApi(request));
   },
 
   userTypesApi: async ({ request }, use) => {

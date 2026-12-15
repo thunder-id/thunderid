@@ -114,4 +114,14 @@ export const UIMessages = {
     notVerified: "Not verified",
     noEmailProvider: "The flow has no usable email provider on its Send Email step",
   },
+  /** The confirmation shown before a role assignment is removed, from a role or from a user. */
+  roleAssignmentRemoval: {
+    remove: "Remove",
+    cancel: "Cancel",
+    fromRoleTitle: "Remove assignment",
+    fromRoleBody: (name: string) => `Are you sure you want to remove ${name} from this role?`,
+    fromUserTitle: "Remove role",
+    fromUserBody: (role: string) => `Are you sure you want to remove the ${role} role from this user?`,
+    fromUserRemoveLabel: (role: string) => `Remove ${role}`,
+  },
 } as const;
