@@ -41,7 +41,7 @@ Permissions are compared per resource server. A permission you hold on one resou
 
 For custom servers, administrative checks use the configured delimiter when hierarchy is enabled and `:` otherwise. Runtime permission matching is configured separately in [Resource Servers](../resource-servers.mdx#granting-a-permission-and-what-is-beneath-it).
 
-System management permissions retain colon-based hierarchy. Holding `system:user` permits granting `system:user:view`; holding only `system:user:view` does not permit granting `system:user`.
+System management permissions retain colon-based hierarchy. Holding `system:user` permits granting `system:user:view`; holding only `system:user:view` does not permit granting `system:user`. The same applies to `org` and its children, such as `org:user` and `org:user:view`.
 
 Holders of the root `system` permission are exempt, since that permission already authorizes every system operation.
 
@@ -53,7 +53,12 @@ Because you must hold a permission to grant it, an administrator whose job is to
 
 ## System Permissions
 
-The **System** resource server declares the permissions for managing <ProductName /> itself. Each permission has the form `system:<resource>:<action>`. The root permission `system` covers every system operation, and a resource permission such as `system:user` covers every action on that resource.
+The **System** resource server declares the permissions for managing <ProductName /> itself. The permissions it declares depend on the plane:
+
+- **Control Plane:** each permission has the form `system:<resource>:<action>`. The root permission `system` covers every system operation, and a resource permission such as `system:user` covers every action on that resource. A caller acts on every organization unit in the deployment. The Control Plane declares no `org` permission.
+- **Data Plane:** `system` reaches every organization unit in the deployment, and has no child permissions. The `org` permission and its children reach only the organization unit that the token names in its `ouId` claim. A token that holds `org` or a child of it, but names no organization unit, is refused with `403 Forbidden`. [Organization-Confined Permissions](#organization-confined-permissions) lists them.
+
+The table and permission forms below describe the Control Plane. For the Data Plane, read `system:<resource>:<action>` as `org:<resource>:<action>` for the resources that [declare organization permissions](#organization-confined-permissions), and as `org` for the other organization-owned resources.
 
 | Resource | Display name | Actions |
 |----------|--------------|---------|
@@ -99,7 +104,7 @@ The following exceptions apply:
 - The variables and secrets of a gateway require the root `system` permission, as the server's own variable store does.
 - The variable store, import, and export require the root `system` permission.
 
-The `ou`, `user`, `group`, `agent`, `usertype`, `agenttype`, `notificationtemplate`, `app`, `role`, `rs`, `connection`, `flow`, and `vc` permissions are confined to an organization unit. A caller with one of them acts only on the resources of the organization unit it holds the permission in. Its lists hold that unit's resources, followed by the ones shared into it, and it can read a shared resource but not change or delete it. See [Shared Resources in the Receiving Organization Unit](../../key-concepts/resource-sharing.mdx#shared-resources-in-the-receiving-organization-unit). Other calls are refused with `403`. A caller can also read the notification templates, credential configurations, and presentation definitions of the organization units above its own, because its flows use them. It reads only the resource servers its organization unit owns or that are shared with it, the ones its roles can use.
+On the Data Plane, the `ou`, `user`, `group`, `agent`, `usertype`, `agenttype`, `notificationtemplate`, `app`, `role`, `rs`, `connection`, `flow`, and `vc` resources are confined to an organization unit through the `org` permission. A caller with `org` or a child of it acts only on the resources of the organization unit its token names. Its lists hold that unit's resources, followed by the ones shared into it, and it can read a shared resource but not change or delete it. See [Shared Resources in the Receiving Organization Unit](../../key-concepts/resource-sharing.mdx#shared-resources-in-the-receiving-organization-unit). Other calls are refused with `403`. A caller can also read the notification templates, credential configurations, and presentation definitions of the organization units above its own, because its flows use them. It reads only the resource servers its organization unit owns or that are shared with it, the ones its roles can use.
 
 :::warning
 The `flow`, `role`, `rs`, `authzdetail`, and `app` permissions are high impact. A flow administrator controls how users sign in and register. A role administrator decides who holds which permissions, within the permissions they hold themselves. A resource server administrator defines the permissions that roles grant to applications and APIs. An authorization detail type administrator defines what users consent to. An application administrator controls which scopes an application can request and which flows its users sign in and register through. Grant them only to administrators you trust with the organization unit they hold them in. The `authzdetail` permission reaches every organization unit, so grant it only to administrators you trust with the whole deployment.
@@ -107,15 +112,66 @@ The `flow`, `role`, `rs`, `authzdetail`, and `app` permissions are high impact. 
 
 `system:serverconfig:update` changes deployment-wide security settings such as CORS, the content security policy, and sessions.
 
+### Organization-Confined Permissions
+
+On the Data Plane, the following permissions are bounded to the organization unit the token names. `system` reaches every organization unit and satisfies each of them.
+
+| Permission | Grants |
+|------------|--------|
+| `org` | Every organization-confined action, on every resource below. |
+| `org:<resource>:view` | Read and list the resource. |
+| `org:<resource>:create` | Create the resource. |
+| `org:<resource>:update` | Update the resource. |
+| `org:<resource>:delete` | Delete the resource. |
+| `org:<resource>` | Every action on the resource. |
+
+Only these resources declare child permissions: `ou`, `user`, `group`, `agent`, `usertype`, `agenttype`, and `session`. Sessions declare only `view` and `delete`.
+
+Every other organization-owned resource requires `org` itself: notification templates, applications, roles, resource servers, connections, flows, and verifiable credentials. A resource has no narrower permission, so `org:app:view` does not exist on the Data Plane.
+
+A few resources serve every organization unit and so need `system` to change:
+
+- Reading designs and authorization detail types requires `org`. Translation reads are public and need no permission. Creating, updating, or deleting a design, a translation, or an authorization detail type requires `system`.
+- Gateways, server configuration, and configuration versions require `system` for every action.
+- Listing the root organization units requires `system`, since an organization permission reaches only the unit its token names.
+
 `org:session:view` lists the sessions that have an application signed in under the organization unit the caller holds it in, and shows only those applications. `org:session:delete` revokes those sessions. Revoking ends the whole session, so its applications in other organization units lose their access too. A session's own details, such as its last active time and IP address, come from activity in every organization unit. Only the `system` permission lists and revokes the sessions of every user, agent, and application in the deployment. Only a data plane serves sessions. Users list and revoke their own sessions without any system permission, and see and revoke only the sessions and applications of the organization unit they signed in under. A user's revocation also ends the whole session, so its applications in other organization units lose their access too.
 
 The MCP tools require the same permissions as the matching APIs. The MCP server itself requires a token that carries at least one system permission.
 
 If you set `server.security.system_permission_prefix`, the management APIs expect every system permission to start with that prefix, for example `mgmt:system:user:view`. The permissions declared on the System resource server don't include the prefix. To grant the prefixed permissions, declare them on a resource server of your own, for example with a root resource `mgmt` that holds `system` and its resources, and add them to your roles.
 
+### Checking What a Token Can Do
+
+`GET /capabilities` reports which management actions the caller's access token allows. The Console uses it to decide which pages and actions to show. Any authenticated caller can call it.
+
+```bash
+curl -k https://localhost:8090/capabilities \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+```json
+{
+  "scope": { "type": "ou", "ouId": "0b6f7b4e-5a2d-4c1e-9f3a-2d8e6c4a1b7f" },
+  "resources": {
+    "app": { "view": true, "create": true, "update": true, "delete": true },
+    "serverconfig": { "view": false, "update": false },
+    "export": { "create": false }
+  }
+}
+```
+
+- `scope.type` is `deployment` when the actions apply to every organization unit, and `ou` when they apply only to the organization unit in `scope.ouId`. It reports the plane's boundary. On the Data Plane it is `ou` even for a token with the root `system` permission, which can still act on every organization unit.
+- `resources` maps each System resource, such as `app` or `user`, to its actions, and says whether the token allows each one.
+- An action is `true` only when the token also allows what the Console needs to offer it. For example, `app.create` also needs flows and connections to be readable and a sign-in flow to be creatable, and every action other than `view` also needs the resource's `view`.
+- The `import`, `export`, `variable`, `secret`, `gatewayvariable`, `gatewaysecret`, and `session` resources are answered by the permission the server requires for their routes. A route the server does not serve reports `false`, so `session` is `false` on the Control Plane.
+- On the Data Plane, a token that names no organization unit and lacks the root `system` permission may perform no action, so every action is `false`.
+
+The response is for display only. Every management API still authorizes each request, including the organization unit of the record it acts on. The answer depends only on the token and the server, so a client can keep it until the token changes.
+
 ### Permissions for Administration Flows
 
-Administration, user onboarding and administrator-initiated flows run as the caller who starts them. To start one of these, or an invitation flow, present an access token that carries at least one system permission. An administration or invitation flow started by its ID, and an administrator-initiated flow started by its handle, must be owned by, or shared with, the organization unit your token is issued for. Otherwise it is refused with the code `FES-1029`. The service that owns each action the flow takes authorizes that action as the caller, so you need the permission for every action, confined to your organization unit where the permission is confined to one. For example, deleting a user needs `system:user:delete`.
+Administration, user onboarding and administrator-initiated flows run as the caller who starts them. To start one of these, or an invitation flow, present an access token that carries at least one system permission. An administration or invitation flow started by its ID, and an administrator-initiated flow started by its handle, must be owned by, or shared with, the organization unit your token is issued for. Otherwise it is refused with the code `FES-1029`. The service that owns each action the flow takes authorizes that action as the caller, so you need the permission for every action, confined to your organization unit where the permission is confined to one. For example, deleting a user needs `system:user:delete` on the Control Plane, and `org:user:delete` or `system` on the Data Plane.
 
 The **Validate Permission** step at the start of a flow refuses a caller early with a clear error. The services still check each later action, so a flow can need more than the permission its **Validate Permission** step names. A **Validate Permission** step with no `requiredScopes` requires the root `system` permission.
 
@@ -129,26 +185,22 @@ The default flows and the Console flow templates check the following permissions
 
 | Flow | Type | Permission |
 |------|------|------------|
-| `default-flow` (Default User Onboarding Flow) | User onboarding | `system` |
-| `default-user-suspend-flow`, `default-user-unsuspend-flow`, `default-user-unlock-flow` | Administration | `system:user:update` |
-| `default-agent-suspend-flow`, `default-agent-unsuspend-flow`, `default-agent-unlock-flow` | Administration | `system:agent:update` |
-| `default-agent-onboarding-flow` | Administration | `system:agent:create` |
+| `default-flow` (Default User Onboarding Flow) | User onboarding | `system` or `org` |
+| `default-user-suspend-flow`, `default-user-unsuspend-flow`, `default-user-unlock-flow` | Administration | `system:user:update` or `org:user:update` |
+| `default-agent-suspend-flow`, `default-agent-unsuspend-flow`, `default-agent-unlock-flow` | Administration | `system:agent:update` or `org:agent:update` |
+| `default-agent-onboarding-flow` | Administration | `system:agent:create` or `org:agent:create` |
 | `default-admin-attribute-verification-flow` | Administrator-initiated | `system:user:update` or `org:user:update` |
 | `default-admin-user-credential-reset-flow` | Administrator-initiated | `system:user:update` or `org:user:update` |
 | `default-admin-agent-owner-verification-flow` | Administrator-initiated | `system:agent:update` or `org:agent:update` |
-| `default-application-suspend-flow`, `default-application-unsuspend-flow` | Administration | `system:app:update` |
-| `default-group-deletion-flow` | Administration | `system:group:delete` |
-| `default-group-membership-removal-flow` | Administration | `system:group:update` |
-| `default-role-assignment-removal-flow`, `default-role-permission-removal-flow` | Administration | `system:role:update` |
-| `default-action-deletion-flow` | Administration | `system:rs:update` |
-| **Default Onboarding** template | User onboarding | `system` |
-| **Invite into Organization** template | Invitation | `system` |
-| **Agent Onboarding Flow** templates | Administration | `system:agent:create` |
-| **Blank Administrative Flow** template | Administration | `system` |
+| `default-application-suspend-flow`, `default-application-unsuspend-flow` | Administration | `system:app:update` or `org` |
+| **Default Onboarding** template | User onboarding | `system` or `org` |
+| **Invite into Organization** template | Invitation | `system` or `org` |
+| **Agent Onboarding Flow** templates | Administration | `system:agent:create` or `org:agent:create` |
+| **Blank Administrative Flow** template | Administration | `system` or `org` |
 
-The **Invite into Organization** template keeps the root `system` permission, because the invitee's steps create and share the user with the server's authority. A new invitee is created in the organization unit that owns the user type, which can be the parent of the inviter's organization unit. The inviter is offered roles to assign only when they hold `system:role:update`, and then only the roles they may assign in their organization unit.
+The **Invite into Organization** template accepts the root `system` or `org` permission. The invitee's steps create and share the user with the server's authority. A new invitee is created in the organization unit that owns the user type, which can be the parent of the inviter's organization unit. The inviter is offered roles to assign only when they hold `system:role:update` on the Control Plane, or `org` or `system` on the Data Plane, and then only the roles they may assign in their organization unit.
 
-The default user onboarding flow and the **Default Onboarding** template also keep the root `system` permission. An invitee continues the flow with the authority of the admin who started it, and the admin can pick an organization unit other than their own. A narrower permission would let the invitation go out and then refuse the invitee.
+The default user onboarding flow and the **Default Onboarding** template also accept only `system` or `org`. An invitee continues the flow with the authority of the admin who started it. The admin can pick an organization unit other than their own only with the root `system` permission. A token that holds `org` is confined to its own organization unit, so the invitee cannot be provisioned in another one. A narrower permission would let the invitation go out and then refuse the invitee.
 
 The table lists the permissions a fresh setup ships with. A deployment upgraded from an earlier release keeps its saved default flows, whose **Validate Permission** step still requires `system` or a broader permission such as `system:user`. An administrator holding only a narrower permission is refused by those flows until you edit their `requiredScopes`.
 
