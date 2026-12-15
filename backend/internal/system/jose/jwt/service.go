@@ -433,33 +433,13 @@ func (js *jwtService) verifyJWTClaims(
 		return &ErrorDecodingJWTPayload
 	}
 
-	// Get leeway from config to account for clock skew
-	leeway := js.cfg.Leeway
-
-	// Validate standard claims (exp, nbf, aud, iss)
-	now := time.Now().Unix()
-
-	if exp, ok := payload["exp"].(float64); ok {
-		if now >= int64(exp)+leeway {
-			js.logger.Debug(ctx, "JWT token has expired")
+	// Validate standard claims (exp, nbf, aud, iss), with the configured leeway for clock skew
+	if err := ValidateTimeClaims(payload, time.Now(), time.Duration(js.cfg.Leeway)*time.Second); err != nil {
+		js.logger.Debug(ctx, "JWT time claim validation failed", log.Error(err))
+		if errors.Is(err, errClaimExpired) {
 			return &ErrorTokenExpired
 		}
-	} else {
-		js.logger.Debug(ctx, "JWT token missing 'exp' claim or it is not a number")
 		return &ErrorInvalidJWTFormat
-	}
-
-	// Validate nbf only when present. Many OIDC providers omit this claim.
-	if nbfRaw, ok := payload["nbf"]; ok {
-		nbf, isNumber := nbfRaw.(float64)
-		if !isNumber {
-			js.logger.Debug(ctx, "JWT token 'nbf' claim present but not a number")
-			return &ErrorInvalidJWTFormat
-		}
-		if now < int64(nbf)-leeway {
-			js.logger.Debug(ctx, "JWT token is not valid yet (nbf claim)")
-			return &ErrorInvalidJWTFormat
-		}
 	}
 
 	if expectedAud != "" {

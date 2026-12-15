@@ -35,6 +35,8 @@ type builder struct {
 	audience   string
 	nonce      string
 	kbIssuedAt int64
+	// validity holds plain issuer claims (exp, nbf, iat) merged into the issuer payload.
+	validity map[string]interface{}
 }
 
 func newBuilder(t *testing.T) *builder {
@@ -50,6 +52,7 @@ func newBuilder(t *testing.T) *builder {
 		audience:   testAudience,
 		nonce:      testNonce,
 		kbIssuedAt: time.Now().Unix(),
+		validity:   map[string]interface{}{"exp": time.Now().Add(time.Hour).Unix()},
 	}
 }
 
@@ -120,6 +123,9 @@ func (b *builder) build() string {
 			"jwk": b.jwk(&b.holderKey.PublicKey),
 		},
 	}
+	for k, v := range b.validity {
+		issuerPayload[k] = v
+	}
 	issuerJWT := b.sign(
 		map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"},
 		issuerPayload, b.issuerKey,
@@ -140,6 +146,9 @@ func (b *builder) buildWithoutKeyBinding() string {
 		"_sd_alg": "sha-256",
 		"_sd":     []interface{}{gnDigest},
 		"cnf":     map[string]interface{}{"jwk": b.jwk(&b.holderKey.PublicKey)},
+	}
+	for k, v := range b.validity {
+		issuerPayload[k] = v
 	}
 	issuerJWT := b.sign(
 		map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"},
@@ -289,6 +298,7 @@ func TestVerifyBadKeyBindingSignatureFailsAtHolderBinding(t *testing.T) {
 		"iss":     testIssuerURL,
 		"vct":     testVCT,
 		"_sd_alg": "sha-256",
+		"exp":     time.Now().Add(time.Hour).Unix(),
 		"_sd":     []interface{}{gnDigest},
 		"cnf":     map[string]interface{}{"jwk": b.jwk(&b.holderKey.PublicKey)},
 	}
@@ -338,6 +348,108 @@ func TestVerifyFutureIatFailsAtHolderBinding(t *testing.T) {
 	assert.ErrorIs(t, err, ErrKeyBindingClaims)
 }
 
+func TestVerifyExpiredCredentialFailsAtCredential(t *testing.T) {
+	b := newBuilder(t)
+	now := time.Now()
+	b.validity = map[string]interface{}{
+		"iat": now.Add(-2 * time.Hour).Unix(),
+		"exp": now.Add(-time.Hour).Unix(),
+	}
+	p, err := Parse(b.build())
+	require.NoError(t, err)
+
+	_, err = Verify(p, defaultOpts(b))
+	assert.ErrorIs(t, err, errCredentialValidity)
+}
+
+// An exp the issuer made selectively disclosable must not bypass the expiry
+// check, whether the holder withholds or discloses it (RFC 9901 Section 9.7).
+func TestVerifySelectivelyDisclosedExpFailsAtCredential(t *testing.T) {
+	b := newBuilder(t)
+	expRaw, expDigest := b.disclosure("exp", time.Now().Add(-time.Hour).Unix())
+	gnRaw, gnDigest := b.disclosure("given_name", "Erika")
+	issuerJWT := b.sign(
+		map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"},
+		map[string]interface{}{
+			"iss": testIssuerURL, "vct": testVCT, "_sd_alg": "sha-256",
+			"_sd": []interface{}{expDigest, gnDigest},
+		}, b.issuerKey,
+	)
+
+	for name, presented := range map[string]string{
+		"withheld":  issuerJWT + "~" + gnRaw + "~",
+		"disclosed": issuerJWT + "~" + expRaw + "~" + gnRaw + "~",
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, err := Parse(presented)
+			require.NoError(t, err)
+			_, err = Verify(p, defaultOpts(b))
+			assert.ErrorIs(t, err, errCredentialValidity)
+		})
+	}
+}
+
+func TestVerifyCredentialWithinValidityPasses(t *testing.T) {
+	b := newBuilder(t)
+	now := time.Now()
+	b.validity = map[string]interface{}{
+		"iat": now.Add(-time.Minute).Unix(),
+		"nbf": now.Add(-time.Minute).Unix(),
+		"exp": now.Add(time.Hour).Unix(),
+	}
+	p, err := Parse(b.build())
+	require.NoError(t, err)
+
+	_, err = Verify(p, defaultOpts(b))
+	assert.NoError(t, err)
+}
+
+func TestVerifyValidity(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	at := func(d time.Duration) float64 { return float64(now.Add(d).Unix()) }
+	// unexpired returns claims with a future exp, overridden by extra.
+	unexpired := func(extra map[string]interface{}) map[string]interface{} {
+		claims := map[string]interface{}{"exp": at(time.Hour)}
+		for k, v := range extra {
+			claims[k] = v
+		}
+		return claims
+	}
+
+	tests := []struct {
+		name    string
+		claims  map[string]interface{}
+		leeway  time.Duration
+		wantErr bool
+	}{
+		{name: "missing exp", claims: map[string]interface{}{}, wantErr: true},
+		{name: "exp only", claims: unexpired(nil)},
+		{name: "within window", claims: unexpired(map[string]interface{}{
+			"iat": at(-time.Hour), "nbf": at(-time.Hour),
+		})},
+		{name: "expired", claims: unexpired(map[string]interface{}{"exp": at(-time.Second)}), wantErr: true},
+		{name: "expired within leeway", claims: unexpired(map[string]interface{}{"exp": at(-30 * time.Second)}),
+			leeway: time.Minute},
+		{name: "not yet valid", claims: unexpired(map[string]interface{}{"nbf": at(time.Hour)}), wantErr: true},
+		{name: "iat in future", claims: unexpired(map[string]interface{}{"iat": at(time.Hour)}), wantErr: true},
+		{name: "iat within leeway", claims: unexpired(map[string]interface{}{"iat": at(30 * time.Second)}),
+			leeway: time.Minute},
+		{name: "exp not a number", claims: map[string]interface{}{"exp": "2099-01-01"}, wantErr: true},
+		{name: "iat not a number", claims: unexpired(map[string]interface{}{"iat": "now"}), wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			err := VerifyValidity(&VerifiedCredential{Claims: tc.claims},
+				VerifyOptions{Now: now, Leeway: tc.leeway})
+			if tc.wantErr {
+				assert.ErrorIs(t, err, errCredentialValidity)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
 func TestResolveOmitsUndisclosedClaims(t *testing.T) {
 	b := newBuilder(t)
 
@@ -350,6 +462,7 @@ func TestResolveOmitsUndisclosedClaims(t *testing.T) {
 		"iss":     testIssuerURL,
 		"vct":     testVCT,
 		"_sd_alg": "sha-256",
+		"exp":     time.Now().Add(time.Hour).Unix(),
 		"_sd":     []interface{}{gnDigest, fnDigest, bdDigest},
 		"cnf":     map[string]interface{}{"jwk": b.jwk(&b.holderKey.PublicKey)},
 	}
@@ -388,6 +501,7 @@ func TestResolveNestedAndArrayDisclosures(t *testing.T) {
 		"iss":     testIssuerURL,
 		"vct":     testVCT,
 		"_sd_alg": "sha-256",
+		"exp":     time.Now().Add(time.Hour).Unix(),
 		"nationalities": []interface{}{
 			map[string]interface{}{"...": natDigest},
 		},
@@ -566,6 +680,7 @@ func TestVerifyKeyBindingWrongTypFails(t *testing.T) {
 	issuerPayload := map[string]interface{}{
 		"iss":     testIssuerURL,
 		"_sd_alg": "sha-256",
+		"exp":     time.Now().Add(time.Hour).Unix(),
 		"_sd":     []interface{}{gnDigest},
 		"cnf":     map[string]interface{}{"jwk": b.jwk(&b.holderKey.PublicKey)},
 	}
@@ -595,6 +710,7 @@ func TestVerifyKeyBindingMissingConfirmationKey(t *testing.T) {
 	issuerPayload := map[string]interface{}{
 		"iss":     testIssuerURL,
 		"_sd_alg": "sha-256",
+		"exp":     time.Now().Add(time.Hour).Unix(),
 		"_sd":     []interface{}{gnDigest},
 	}
 	issuerJWT := b.sign(map[string]interface{}{"alg": "ES256", "typ": "dc+sd-jwt"}, issuerPayload, b.issuerKey)
@@ -620,7 +736,7 @@ func TestErrorsAreDistinct(t *testing.T) {
 	// Guard against accidental error aliasing across layers.
 	all := []error{
 		ErrInvalidFormat, ErrInvalidDisclosure, ErrUnsupportedHashAlg,
-		ErrIssuerSignature, ErrUnusedDisclosure, ErrDuplicateDigest,
+		ErrIssuerSignature, errCredentialValidity, ErrUnusedDisclosure, ErrDuplicateDigest,
 		ErrClaimCollision, ErrMissingKeyBinding, ErrMissingConfirmationKey,
 		ErrKeyBindingSignature, ErrKeyBindingClaims,
 	}
