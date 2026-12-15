@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/sharing"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
@@ -822,8 +824,8 @@ func (s *ServiceTestSuite) TestUpdateAttributes_DropsUndeclaredBeforeValidateAnd
 	cleaned := json.RawMessage(`{"username":"new"}`)
 	ets.On("ValidateEntity", mock.Anything, mock.Anything, e.Type, cleaned, true).
 		Return(true, nil)
-	ets.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, e.Type, cleaned, mock.Anything).
-		Return(true, nil)
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil)
+	ets.On("GetUniqueAttributes", mock.Anything, mock.Anything, e.Type).Return([]string{}, nil)
 	// The stale key is dropped before the write reaches the store.
 	s.store.On("UpdateAttributes", mock.Anything, e.ID, cleaned).Return(nil)
 
@@ -846,8 +848,8 @@ func (s *ServiceTestSuite) TestValidateAttributes_ChecksTheStrippedAttributesWit
 			cleaned := json.RawMessage(`{"username":"new"}`)
 			ets.On("ValidateEntity", mock.Anything, mock.Anything, e.Type, cleaned, true).Return(valid, nil).Once()
 			if valid {
-				ets.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, e.Type, cleaned, mock.Anything).
-					Return(true, nil).Once()
+				ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Once()
+				ets.On("GetUniqueAttributes", mock.Anything, mock.Anything, e.Type).Return([]string{}, nil)
 			}
 
 			err := svc.ValidateAttributes(s.ctx, e.ID, json.RawMessage(`{"username":"new","stale":"x"}`))
@@ -887,8 +889,8 @@ func (s *ServiceTestSuite) TestUpdateEntity_DropsUndeclaredBeforeValidateAndStor
 	cleaned := json.RawMessage(`{"username":"new"}`)
 	ets.On("ValidateEntity", mock.Anything, mock.Anything, e.Type, cleaned, true).
 		Return(true, nil)
-	ets.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, e.Type, cleaned, mock.Anything).
-		Return(true, nil)
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil)
+	ets.On("GetUniqueAttributes", mock.Anything, mock.Anything, e.Type).Return([]string{}, nil)
 	// The stale key is dropped before the full-object update reaches the store.
 	s.store.On("LockEntity", mock.Anything, e.ID).Return(*e, nil).Once()
 	s.store.On("UpdateEntity", mock.Anything, mock.MatchedBy(func(ent *providers.Entity) bool {
@@ -2169,57 +2171,44 @@ func (s *ServiceTestSuite) TestEntityOUs_Failures() {
 }
 
 // Uniqueness spans every organization unit, so a sign-in boundary does not hide a conflicting user.
-func (s *ServiceTestSuite) TestValidateEntityType_UniquenessIgnoresTheSignInBoundary() {
+func (s *ServiceTestSuite) TestCheckUniqueness_IgnoresTheSignInBoundary() {
 	svc, ets := s.newSvcWithEntityType()
-	attrs := json.RawMessage(`{"username":"alice"}`)
-	taken := "u-elsewhere"
-	ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, false).
-		Return(true, nil).Once()
-	ets.On("ValidateEntityUniqueness", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, mock.Anything).
-		Return(func(_ context.Context, _ entitytype.TypeCategory, _ string, _ json.RawMessage,
-			exists func(map[string]interface{}) (bool, error)) (bool, *tidcommon.ServiceError) {
-			found, err := exists(aliceFilters)
-			s.NoError(err)
-			return !found, nil
-		}).Once()
-	s.store.On("IdentifyEntity", mock.Anything, aliceFilters).Return(&taken, nil).Once()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{"username"}, true, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "employee").
+		Return([]string{"username"}, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).
+		Return([]providers.Entity{{ID: "u-elsewhere", OUID: "ou-b",
+			Attributes: json.RawMessage(`{"username":"alice"}`)}}, nil).Once()
 
-	err := svc.validateEntityType(s.inBoundary("ou-a"), providers.EntityCategoryUser, "employee",
-		attrs, "", false)
+	_, err := svc.checkUniqueness(s.inBoundary("ou-a"), providers.Entity{ID: "u-new",
+		Category: providers.EntityCategoryUser, Type: "employee", Attributes: json.RawMessage(`{"username":"alice"}`)},
+		noStoredEntity)
 
 	s.ErrorIs(err, ErrAttributeConflict)
-	s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+	s.store.AssertNotCalled(s.T(), "IdentifyEntity", mock.Anything, mock.Anything)
 }
 
 // A server error while validating is not a rejection of the attributes, so it does not report a
-// schema failure or a conflict.
+// schema failure.
 func (s *ServiceTestSuite) TestValidateEntityType_ServerErrorIsNotARejection() {
 	attrs := json.RawMessage(`{"username":"alice"}`)
-	serverErr := &tidcommon.ServiceError{Type: tidcommon.ServerErrorType}
-	clientErr := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType}
 	cases := []struct {
-		name          string
-		schemaErr     *tidcommon.ServiceError
-		uniquenessErr *tidcommon.ServiceError
-		want          error
+		name      string
+		schemaErr *tidcommon.ServiceError
+		want      error
 	}{
-		{name: "schema server error", schemaErr: serverErr},
-		{name: "schema client error", schemaErr: clientErr, want: ErrSchemaValidationFailed},
-		{name: "uniqueness server error", uniquenessErr: serverErr},
-		{name: "uniqueness client error", uniquenessErr: clientErr, want: ErrAttributeConflict},
+		{name: "schema server error", schemaErr: &tidcommon.ServiceError{Type: tidcommon.ServerErrorType}},
+		{name: "schema client error", schemaErr: &tidcommon.ServiceError{Type: tidcommon.ClientErrorType},
+			want: ErrSchemaValidationFailed},
 	}
 	for _, tc := range cases {
 		s.Run(tc.name, func() {
 			s.SetupTest()
 			svc, ets := s.newSvcWithEntityType()
 			ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs, false).
-				Return(tc.schemaErr == nil, tc.schemaErr).Once()
-			if tc.schemaErr == nil {
-				ets.On("ValidateEntityUniqueness", mock.Anything, entitytype.TypeCategoryUser, "employee", attrs,
-					mock.Anything).Return(false, tc.uniquenessErr).Once()
-			}
+				Return(false, tc.schemaErr).Once()
 
-			err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", attrs, "", false)
+			err := svc.validateEntityType(s.ctx, providers.EntityCategoryUser, "employee", attrs, false)
 
 			s.Require().Error(err)
 			if tc.want != nil {
@@ -2227,7 +2216,6 @@ func (s *ServiceTestSuite) TestValidateEntityType_ServerErrorIsNotARejection() {
 				return
 			}
 			s.NotErrorIs(err, ErrSchemaValidationFailed)
-			s.NotErrorIs(err, ErrAttributeConflict)
 		})
 	}
 }
@@ -3819,8 +3807,8 @@ func declareSchema(schema *entitytypemock.EntityTypeServiceInterfaceMock,
 		entitytype.AttributeFilter{AllowCredential: true}).Return([]entitytype.AttributeInfo{}, nil).Maybe()
 	schema.On("ValidateEntity", mock.Anything, mock.Anything, mock.Anything,
 		mock.Anything, true).Return(true, nil).Maybe()
-	schema.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything, mock.Anything).Return(true, nil).Maybe()
+	schema.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Maybe()
+	schema.On("GetUniqueAttributes", mock.Anything, mock.Anything, mock.Anything).Return([]string{}, nil).Maybe()
 	return schema
 }
 
@@ -3930,8 +3918,8 @@ func (s *ServiceTestSuite) TestUpdateEntityInvalidatesFromTheLockedProfile() {
 		entitytype.AttributeFilter{AllowCredential: true}).Return([]entitytype.AttributeInfo{}, nil).Maybe()
 	schema.On("ValidateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything, true).
 		Return(true, nil).Maybe()
-	schema.On("ValidateEntityUniqueness", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything).Return(true, nil).Maybe()
+	schema.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Maybe()
+	schema.On("GetUniqueAttributes", mock.Anything, mock.Anything, mock.Anything).Return([]string{}, nil).Maybe()
 	svc := s.verificationService(store, schema)
 	next := current
 	next.Attributes = json.RawMessage(`{"workEmail":"new@example.com"}`)
@@ -3988,8 +3976,8 @@ func (s *ServiceTestSuite) TestUpdateAttributesValidatesBeforeTheTransaction() {
 		Return([]entitytype.AttributeInfo{{Attribute: "workEmail", Type: "email"}}, nil).Once()
 	schema.On("ValidateEntity", outsideTransaction(), mock.Anything, mock.Anything, mock.Anything, true).
 		Return(true, nil).Once()
-	schema.On("ValidateEntityUniqueness", outsideTransaction(), mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything).Return(true, nil).Once()
+	schema.On("GetUniqueAttributesOfAllTypes", outsideTransaction()).Return([]string{}, true, nil).Once()
+	schema.On("GetUniqueAttributes", outsideTransaction(), mock.Anything, "person").Return([]string{}, nil).Once()
 	svc := s.verificationService(store, schema)
 
 	err := svc.UpdateAttributes(context.Background(), "user-1", json.RawMessage(`{"workEmail":"b@example.com"}`))
@@ -5057,4 +5045,625 @@ func (s *ServiceTestSuite) TestVerificationInvalidatedEventNamesAnAgent() {
 
 	s.Equal(event.PrincipalTypeAgent, evt.Data[event.DataKey.SubjectType])
 	s.Equal("owner", evt.Data[event.DataKey.Attribute])
+}
+
+// uniquenessTypes are the unique attributes of the types the uniqueness tests use.
+var uniquenessTypes = map[string][]string{
+	"user/strict":   {"username"},
+	"user/loose":    {},
+	"user/profiled": {"profile.email"},
+	"agent/default": {"name"},
+	"agent/keyed":   {"clientId"},
+}
+
+// uniquenessService returns a service whose entity types hold uniquenessTypes unique, and whose
+// applications hold name and clientId unique.
+func (s *ServiceTestSuite) uniquenessService() *entityService {
+	svc, ets := s.newSvcWithEntityType()
+	svc.RegisterUniqueSystemAttributes(providers.EntityCategoryApp, []string{"name", "clientId"})
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).
+		Return([]string{"name", "profile.email", "username"}, true, nil).Maybe()
+	for key, unique := range uniquenessTypes {
+		category, entityType, _ := strings.Cut(key, "/")
+		ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategory(category), entityType).
+			Return(unique, nil).Maybe()
+	}
+	ets.On("GetUniqueAttributes", mock.Anything, mock.Anything, "gone").
+		Return(nil, &tidcommon.ServiceError{Type: tidcommon.ClientErrorType}).Maybe()
+	return svc
+}
+
+// uniquenessEntity returns an entity of the given category and type with the given attributes and system
+// attributes.
+func uniquenessEntity(id string, category providers.EntityCategory,
+	entityType, attrs, sysAttrs string) providers.Entity {
+	e := providers.Entity{ID: id, Category: category, Type: entityType}
+	if attrs != "" {
+		e.Attributes = json.RawMessage(attrs)
+	}
+	if sysAttrs != "" {
+		e.SystemAttributes = json.RawMessage(sysAttrs)
+	}
+	return e
+}
+
+// holding returns holder with the values of filter, nested by dotted path, as its attributes or, when system,
+// as its system attributes, so that it holds what a search by filter finds it by.
+func holding(holder providers.Entity, filter map[string]interface{}, system bool) providers.Entity {
+	values := map[string]interface{}{}
+	for path, value := range filter {
+		node := values
+		names := strings.Split(path, ".")
+		for _, name := range names[:len(names)-1] {
+			child, ok := node[name].(map[string]interface{})
+			if !ok {
+				child = map[string]interface{}{}
+				node[name] = child
+			}
+			node = child
+		}
+		node[names[len(names)-1]] = value
+	}
+	raw, _ := json.Marshal(values)
+	if system {
+		holder.SystemAttributes = raw
+	} else {
+		holder.Attributes = raw
+	}
+	return holder
+}
+
+// holdingAll returns holders, each holding the values of filter as holding does.
+func holdingAll(holders []providers.Entity, filter map[string]interface{}, system bool) []providers.Entity {
+	held := make([]providers.Entity, len(holders))
+	for i, holder := range holders {
+		held[i] = holding(holder, filter, system)
+	}
+	return held
+}
+
+func (s *ServiceTestSuite) TestUniquenessConflict() {
+	user := providers.EntityCategoryUser
+	app := providers.EntityCategoryApp
+	agent := providers.EntityCategoryAgent
+	cases := []struct {
+		name    string
+		entity  providers.Entity
+		stored  *providers.Entity
+		search  map[string]interface{}
+		holders []providers.Entity
+		// appHolders are the applications that hold the value as a system attribute.
+		appHolders []providers.Entity
+		conflict   string
+	}{
+		{name: "own unique value held by an entity of another type",
+			entity:   uniquenessEntity("new", user, "strict", `{"username":"alice"}`, ""),
+			search:   map[string]interface{}{"username": "alice"},
+			holders:  []providers.Entity{uniquenessEntity("h", user, "loose", "", "")},
+			conflict: "username"},
+		{name: "value the holder's type holds unique",
+			entity:   uniquenessEntity("new", user, "loose", `{"username":"alice"}`, ""),
+			search:   map[string]interface{}{"username": "alice"},
+			holders:  []providers.Entity{uniquenessEntity("h", user, "strict", "", "")},
+			conflict: "username"},
+		{name: "value neither type holds unique",
+			entity:  uniquenessEntity("new", user, "loose", `{"username":"alice"}`, ""),
+			search:  map[string]interface{}{"username": "alice"},
+			holders: []providers.Entity{uniquenessEntity("h", user, "loose", "", "")}},
+		{name: "holder whose type no longer exists",
+			entity:  uniquenessEntity("new", user, "loose", `{"username":"alice"}`, ""),
+			search:  map[string]interface{}{"username": "alice"},
+			holders: []providers.Entity{uniquenessEntity("h", user, "gone", "", "")}},
+		{name: "the entity itself",
+			entity:  uniquenessEntity("self", user, "strict", `{"username":"alice"}`, ""),
+			search:  map[string]interface{}{"username": "alice"},
+			holders: []providers.Entity{uniquenessEntity("self", user, "strict", "", "")}},
+		{name: "value nobody holds",
+			entity: uniquenessEntity("new", user, "strict", `{"username":"alice"}`, ""),
+			search: map[string]interface{}{"username": "alice"}},
+		{name: "attribute no type holds unique",
+			entity: uniquenessEntity("new", user, "strict", `{"city":"Colombo"}`, "")},
+		{name: "unchanged value",
+			entity:  uniquenessEntity("self", user, "strict", `{"username":"alice","city":"Kandy"}`, ""),
+			stored:  new(uniquenessEntity("self", user, "strict", `{"username":"alice"}`, "")),
+			search:  map[string]interface{}{"username": "alice"},
+			holders: []providers.Entity{uniquenessEntity("h", user, "loose", "", "")}},
+		{name: "holder that holds the value as an item of a list",
+			entity: uniquenessEntity("new", user, "strict", `{"username":"alice"}`, ""),
+			search: map[string]interface{}{"username": "alice"},
+			holders: []providers.Entity{
+				uniquenessEntity("h", user, "loose", `{"username":["alice"]}`, "")}},
+		{name: "value given as an item of a list",
+			entity: uniquenessEntity("new", user, "loose", `{"username":["alice"]}`, "")},
+		{name: "attribute whose own name holds a dot",
+			entity: uniquenessEntity("new", user, "loose", `{"profile.email":"a@example.com"}`, "")},
+		{name: "unchanged value under a new type",
+			entity:   uniquenessEntity("self", user, "strict", `{"username":"alice"}`, ""),
+			stored:   new(uniquenessEntity("self", user, "loose", `{"username":"alice"}`, "")),
+			search:   map[string]interface{}{"username": "alice"},
+			holders:  []providers.Entity{uniquenessEntity("h", user, "loose", "", "")},
+			conflict: "username"},
+		{name: "nested unique value",
+			entity:   uniquenessEntity("new", user, "profiled", `{"profile":{"email":"a@example.com"}}`, ""),
+			search:   map[string]interface{}{"profile.email": "a@example.com"},
+			holders:  []providers.Entity{uniquenessEntity("h", user, "loose", "", "")},
+			conflict: "profile.email"},
+		{name: "application name an agent holds",
+			entity:   uniquenessEntity("new", app, "", "", `{"name":"Helper"}`),
+			search:   map[string]interface{}{"name": "Helper"},
+			holders:  []providers.Entity{uniquenessEntity("h", agent, "default", "", "")},
+			conflict: "name"},
+		{name: "user name an application holds",
+			entity:     uniquenessEntity("new", user, "loose", `{"name":"Helper"}`, ""),
+			search:     map[string]interface{}{"name": "Helper"},
+			appHolders: []providers.Entity{uniquenessEntity("h", app, "", "", "")},
+			conflict:   "name"},
+		{name: "application client ID another application holds",
+			entity:     uniquenessEntity("new", app, "", "", `{"clientId":"c1"}`),
+			search:     map[string]interface{}{"clientId": "c1"},
+			appHolders: []providers.Entity{uniquenessEntity("h", app, "", "", "")},
+			conflict:   "clientId"},
+		{name: "empty unique value",
+			entity:   uniquenessEntity("new", user, "strict", `{"username":""}`, ""),
+			search:   map[string]interface{}{"username": ""},
+			holders:  []providers.Entity{uniquenessEntity("h", user, "loose", "", "")},
+			conflict: "username"},
+		{name: "application without a client ID",
+			entity: uniquenessEntity("new", app, "", "", `{"name":"Helper","clientId":""}`),
+			search: map[string]interface{}{"name": "Helper"}},
+		{name: "unchanged application name",
+			entity:     uniquenessEntity("self", app, "", "", `{"name":"Helper","description":"new"}`),
+			stored:     new(uniquenessEntity("self", app, "", "", `{"name":"Helper"}`)),
+			search:     map[string]interface{}{"name": "Helper"},
+			appHolders: []providers.Entity{uniquenessEntity("h", app, "", "", "")}},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			svc := s.uniquenessService()
+			if tc.search != nil {
+				if tc.holders == nil {
+					s.store.On("SearchEntities", mock.Anything, tc.search).Return(nil, ErrEntityNotFound).Once()
+				} else {
+					holders := make([]providers.Entity, len(tc.holders))
+					for i, holder := range tc.holders {
+						holders[i] = holder
+						if holder.Attributes == nil {
+							holders[i] = holding(holder, tc.search, false)
+						}
+					}
+					s.store.On("SearchEntities", mock.Anything, tc.search).Return(holders, nil).Once()
+				}
+				if _, ok := tc.search["name"]; ok || tc.search["clientId"] != nil {
+					s.store.On("GetEntityListBySystemAttributes", mock.Anything, "app",
+						SystemAttributeQuery{SystemAttributes: tc.search}, serverconst.MaxPageSize, 0).
+						Return(holdingAll(tc.appHolders, tc.search, true), nil).Once()
+				}
+			}
+			stored := noStoredEntity
+			if tc.stored != nil {
+				stored = storedAs(*tc.stored)
+			}
+
+			conflict, _, err := svc.uniquenessConflict(s.ctx, tc.entity, stored)
+
+			s.Require().NoError(err)
+			s.Equal(tc.conflict, conflict)
+			if tc.search == nil {
+				s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
+// Where nothing is unique, the entity as stored is not read.
+func (s *ServiceTestSuite) TestUniquenessConflict_NothingUniqueReadsNothing() {
+	svc, ets := s.newSvcWithEntityType()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "loose").Return([]string{}, nil).Once()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("self", providers.EntityCategoryUser, "loose", `{"username":"alice"}`, ""),
+		func() (*providers.Entity, error) {
+			s.Fail("the stored entity must not be read")
+			return nil, nil
+		})
+
+	s.Require().NoError(err)
+	s.Empty(conflict)
+}
+
+func (s *ServiceTestSuite) TestUniquenessConflict_Failures() {
+	type typeMock = entitytypemock.EntityTypeServiceInterfaceMock
+	entity := uniquenessEntity("new", providers.EntityCategoryUser, "strict", `{"username":"alice"}`, "")
+	serverErr := &tidcommon.ServiceError{Type: tidcommon.ServerErrorType}
+	cases := map[string]func(*entityService, *typeMock) storedLoader{
+		"listing the unique attributes": func(svc *entityService, ets *typeMock) storedLoader {
+			ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return(nil, false, serverErr).Once()
+			return noStoredEntity
+		},
+		"reading the stored entity": func(svc *entityService, ets *typeMock) storedLoader {
+			ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{"username"}, true, nil).Once()
+			ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+				Return([]string{"username"}, nil).Once()
+			return func() (*providers.Entity, error) { return nil, s.testErr }
+		},
+		"reading the entity's type": func(svc *entityService, ets *typeMock) storedLoader {
+			ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{"username"}, true, nil).Once()
+			ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+				Return(nil, serverErr).Once()
+			return noStoredEntity
+		},
+		"searching system attributes for holders": func(svc *entityService, ets *typeMock) storedLoader {
+			ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Once()
+			svc.RegisterUniqueSystemAttributes(providers.EntityCategoryAgent, []string{"username"})
+			ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+				Return([]string{}, nil).Once()
+			s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(nil, ErrEntityNotFound).Once()
+			s.store.On("GetEntityListBySystemAttributes", mock.Anything, "agent", mock.Anything, mock.Anything,
+				mock.Anything).Return(nil, s.testErr).Once()
+			return noStoredEntity
+		},
+		"searching for holders": func(svc *entityService, ets *typeMock) storedLoader {
+			ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{"username"}, true, nil).Once()
+			ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+				Return([]string{"username"}, nil).Once()
+			s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(nil, s.testErr).Once()
+			return noStoredEntity
+		},
+	}
+	for name, arrange := range cases {
+		s.Run(name, func() {
+			s.SetupTest()
+			svc, ets := s.newSvcWithEntityType()
+			stored := arrange(svc, ets)
+
+			conflict, _, err := svc.uniquenessConflict(s.ctx, entity, stored)
+
+			s.Error(err)
+			s.Empty(conflict)
+		})
+	}
+}
+
+func (s *ServiceTestSuite) TestCheckUniqueness_ReadsTheStoredEntity() {
+	entity := uniquenessEntity("self", providers.EntityCategoryUser, "strict", `{"username":"alice"}`, "")
+	s.Run("stored with the same value", func() {
+		s.SetupTest()
+		svc := s.uniquenessService()
+		s.store.On("GetEntity", mock.Anything, "self").Return(entity, nil).Once()
+		s.store.On("SearchEntities", mock.Anything, aliceFilters).
+			Return([]providers.Entity{holding(entity, aliceFilters, false)}, nil).Once()
+
+		conflict, err := svc.CheckUniqueness(s.ctx, entity)
+
+		s.Require().NoError(err)
+		s.Empty(conflict)
+	})
+	s.Run("not stored", func() {
+		s.SetupTest()
+		svc := s.uniquenessService()
+		s.store.On("GetEntity", mock.Anything, "self").Return(providers.Entity{}, ErrEntityNotFound).Once()
+		s.store.On("SearchEntities", mock.Anything, aliceFilters).
+			Return([]providers.Entity{uniquenessEntity("h", providers.EntityCategoryUser, "loose",
+				`{"username":"alice"}`, "")}, nil).Once()
+
+		conflict, err := svc.CheckUniqueness(s.ctx, entity)
+
+		s.Require().NoError(err)
+		s.Equal("username", conflict)
+	})
+	s.Run("read failure", func() {
+		s.SetupTest()
+		svc := s.uniquenessService()
+		s.store.On("GetEntity", mock.Anything, "self").Return(providers.Entity{}, s.testErr).Once()
+
+		_, err := svc.CheckUniqueness(s.ctx, entity)
+
+		s.ErrorIs(err, s.testErr)
+	})
+}
+
+func (s *ServiceTestSuite) TestCreateEntity_RefusesAUniqueValueAnotherEntityHolds() {
+	svc, ets := s.newSvcWithEntityType()
+	attrs := json.RawMessage(`{"username":"alice"}`)
+	ets.On("ValidateEntity", mock.Anything, entitytype.TypeCategoryUser, "loose", attrs, false).Return(true, nil).Once()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{"username"}, true, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "loose").Return([]string{}, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+		Return([]string{"username"}, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).
+		Return([]providers.Entity{uniquenessEntity("h", providers.EntityCategoryUser, "strict",
+			`{"username":"alice"}`, "")}, nil).Once()
+
+	_, err := svc.CreateEntity(s.ctx, &providers.Entity{Category: providers.EntityCategoryUser, Type: "loose",
+		OUID: "ou1", Attributes: attrs}, nil, nil)
+
+	s.ErrorIs(err, ErrAttributeConflict)
+	s.store.AssertNotCalled(s.T(), "CreateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestUpdateSystemAttributes_RefusesAUniqueValueAnotherEntityHolds() {
+	svc := s.uniquenessService()
+	stored := uniquenessEntity("app-1", providers.EntityCategoryApp, "", "", `{"name":"Old"}`)
+	s.store.On("GetEntity", mock.Anything, "app-1").Return(stored, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, map[string]interface{}{"name": "Helper"}).
+		Return(nil, ErrEntityNotFound).Once()
+	s.store.On("GetEntityListBySystemAttributes", mock.Anything, "app",
+		SystemAttributeQuery{SystemAttributes: map[string]interface{}{"name": "Helper"}}, serverconst.MaxPageSize, 0).
+		Return([]providers.Entity{uniquenessEntity("h", providers.EntityCategoryApp, "", "", `{"name":"Helper"}`)},
+			nil).Once()
+
+	err := svc.UpdateSystemAttributes(s.ctx, "app-1", json.RawMessage(`{"name":"Helper"}`))
+
+	s.ErrorIs(err, ErrAttributeConflict)
+	s.store.AssertNotCalled(s.T(), "LockEntity", mock.Anything, mock.Anything)
+}
+
+// A value held by more entities than one search returns is checked against every holder's type when the
+// entity's own type does not hold it unique.
+func (s *ServiceTestSuite) TestUniquenessConflict_ReadsEveryHolderPastTheFirstPage() {
+	user := providers.EntityCategoryUser
+	svc := s.uniquenessService()
+	page := make([]providers.Entity, serverconst.MaxPageSize)
+	for i := range page {
+		page[i] = uniquenessEntity(fmt.Sprintf("loose-%d", i), user, "loose", `{"username":"alice"}`, "")
+	}
+	every := append(slices.Clone(page), uniquenessEntity("strict-holder", user, "strict", `{"username":"alice"}`, ""))
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(page, nil).Once()
+	s.store.On("GetEntityListCount", mock.Anything, "user", aliceFilters).Return(len(every), nil).Once()
+	s.store.On("GetEntityList", mock.Anything, "user", len(every), 0, aliceFilters).Return(every, nil).Once()
+	s.store.On("GetEntityListCount", mock.Anything, "agent", aliceFilters).Return(0, nil).Once()
+	s.store.On("GetEntityListCount", mock.Anything, "app", aliceFilters).Return(0, nil).Once()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", user, "loose", `{"username":"alice"}`, ""), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Equal("username", conflict)
+}
+
+// The entity's own type holds the value unique, so the first holder found is enough and no more are read.
+func (s *ServiceTestSuite) TestUniquenessConflict_OwnUniqueValueReadsOneSearch() {
+	user := providers.EntityCategoryUser
+	svc := s.uniquenessService()
+	page := make([]providers.Entity, serverconst.MaxPageSize)
+	for i := range page {
+		page[i] = uniquenessEntity(fmt.Sprintf("loose-%d", i), user, "loose", `{"username":"alice"}`, "")
+	}
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(page, nil).Once()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", user, "strict", `{"username":"alice"}`, ""), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Equal("username", conflict)
+	s.store.AssertNotCalled(s.T(), "GetEntityList", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (s *ServiceTestSuite) TestUniquenessConflict_EveryHolderFailures() {
+	user := providers.EntityCategoryUser
+	page := make([]providers.Entity, serverconst.MaxPageSize)
+	for i := range page {
+		page[i] = uniquenessEntity(fmt.Sprintf("loose-%d", i), user, "loose", `{"username":"alice"}`, "")
+	}
+	for _, failAt := range []string{"count", "list"} {
+		s.Run(failAt, func() {
+			s.SetupTest()
+			svc := s.uniquenessService()
+			s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(page, nil).Once()
+			if failAt == "count" {
+				s.store.On("GetEntityListCount", mock.Anything, "user", aliceFilters).Return(0, s.testErr).Once()
+			} else {
+				s.store.On("GetEntityListCount", mock.Anything, "user", aliceFilters).Return(1, nil).Once()
+				s.store.On("GetEntityList", mock.Anything, "user", 1, 0, aliceFilters).Return(nil, s.testErr).Once()
+			}
+
+			_, _, err := svc.uniquenessConflict(s.ctx,
+				uniquenessEntity("new", user, "loose", `{"username":"alice"}`, ""), noStoredEntity)
+
+			s.ErrorIs(err, s.testErr)
+		})
+	}
+}
+
+// An agent type can hold an attribute named like a system attribute unique, so both of its values are checked.
+func (s *ServiceTestSuite) TestUniquenessConflict_ChecksAnAttributeAndASystemAttributeOfOneName() {
+	agent := providers.EntityCategoryAgent
+	svc := s.uniquenessService()
+	svc.RegisterUniqueSystemAttributes(agent, []string{"clientId"})
+	ordinary := map[string]interface{}{"clientId": "shared"}
+	system := map[string]interface{}{"clientId": "sys-1"}
+	s.store.On("SearchEntities", mock.Anything, system).Return(nil, ErrEntityNotFound).Maybe()
+	s.store.On("SearchEntities", mock.Anything, ordinary).
+		Return([]providers.Entity{uniquenessEntity("h", agent, "keyed", `{"clientId":"shared"}`, "")}, nil).Once()
+	for _, category := range []string{"agent", "app"} {
+		s.store.On("GetEntityListBySystemAttributes", mock.Anything, category, mock.Anything,
+			serverconst.MaxPageSize, 0).Return(nil, nil)
+	}
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", agent, "keyed", `{"clientId":"shared"}`, `{"clientId":"sys-1"}`), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Equal("clientId", conflict)
+}
+
+// Entity types too many to list leave every attribute possibly unique, so each one is searched.
+func (s *ServiceTestSuite) TestUniquenessConflict_ChecksEveryAttributeWhenTypesCannotBeListed() {
+	user := providers.EntityCategoryUser
+	svc, ets := s.newSvcWithEntityType()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return(nil, false, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "loose").Return([]string{}, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "badged").
+		Return([]string{"badge"}, nil).Once()
+	filter := map[string]interface{}{"badge": float64(7)}
+	s.store.On("SearchEntities", mock.Anything, filter).
+		Return([]providers.Entity{uniquenessEntity("h", user, "badged", `{"badge":7}`, "")}, nil).Once()
+	s.store.On("GetEntityListCount", mock.Anything, mock.Anything, filter).Return(0, nil).Maybe()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", user, "loose", `{"badge":7}`, ""), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Equal("badge", conflict)
+}
+
+// The entity's own type is read directly, so its rule holds even when the listing of every type misses it.
+func (s *ServiceTestSuite) TestUniquenessConflict_OwnTypeMissingFromTheListing() {
+	user := providers.EntityCategoryUser
+	svc, ets := s.newSvcWithEntityType()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return([]string{}, true, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "strict").
+		Return([]string{"username"}, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).
+		Return([]providers.Entity{uniquenessEntity("h", user, "loose", `{"username":"alice"}`, "")}, nil).Once()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", user, "strict", `{"username":"alice"}`, ""), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Equal("username", conflict)
+}
+
+// An unchanged unique value does not clash, and comes back for the write to confirm under its lock only
+// when another entity holds it too.
+func (s *ServiceTestSuite) TestUniquenessConflict_ReturnsTheUnchangedValuesAnotherEntityHolds() {
+	user := providers.EntityCategoryUser
+	entity := uniquenessEntity("self", user, "strict", `{"username":"alice","city":"Kandy"}`, "")
+	cases := map[string]struct {
+		holders []providers.Entity
+		shared  attributeValues
+	}{
+		"held by the entity alone": {holders: []providers.Entity{entity}, shared: attributeValues{}},
+		"held by another entity too": {
+			holders: []providers.Entity{entity, uniquenessEntity("h", user, "loose", `{"username":"alice"}`, "")},
+			shared:  attributeValues{"username": {"alice"}}},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			s.SetupTest()
+			svc := s.uniquenessService()
+			s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(tc.holders, nil).Once()
+
+			conflict, shared, err := svc.uniquenessConflict(s.ctx, entity, storedAs(entity))
+
+			s.Require().NoError(err)
+			s.Empty(conflict)
+			s.Equal(tc.shared, shared)
+		})
+	}
+}
+
+// A failure to search for the holders of an unchanged value fails the check.
+func (s *ServiceTestSuite) TestUniquenessConflict_UnchangedValueSearchFailure() {
+	svc := s.uniquenessService()
+	entity := uniquenessEntity("self", providers.EntityCategoryUser, "strict", `{"username":"alice"}`, "")
+	s.store.On("SearchEntities", mock.Anything, aliceFilters).Return(nil, s.testErr).Once()
+
+	_, _, err := svc.uniquenessConflict(s.ctx, entity, storedAs(entity))
+
+	s.ErrorIs(err, s.testErr)
+}
+
+func (s *ServiceTestSuite) TestCheckStillHeld() {
+	user := providers.EntityCategoryUser
+	svc := s.uniquenessService()
+	written := uniquenessEntity("self", user, "strict", `{"username":"alice","city":"Kandy"}`, "")
+	unchanged := attributeValues{"username": {"alice"}}
+	stillAlice := uniquenessEntity("self", user, "strict", `{"username":"alice"}`, "")
+	nowBob := uniquenessEntity("self", user, "strict", `{"username":"bob"}`, "")
+
+	s.NoError(svc.checkStillHeld(written, stillAlice, unchanged))
+	s.ErrorIs(svc.checkStillHeld(written, nowBob, unchanged), ErrAttributeConflict)
+	s.NoError(svc.checkStillHeld(written, nowBob, nil))
+}
+
+// An unchanged value another entity holds too is refused when the locked entity no longer holds it.
+func (s *ServiceTestSuite) TestUpdateSystemAttributes_RefusesAValueTheLockedEntityNoLongerHolds() {
+	svc := s.uniquenessService()
+	helper := map[string]interface{}{"name": "Helper"}
+	stored := uniquenessEntity("app-1", providers.EntityCategoryApp, "", "", `{"name":"Helper"}`)
+	locked := uniquenessEntity("app-1", providers.EntityCategoryApp, "", "", `{"name":"Renamed"}`)
+	s.store.On("GetEntity", mock.Anything, "app-1").Return(stored, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, helper).Return(nil, ErrEntityNotFound).Once()
+	s.store.On("GetEntityListBySystemAttributes", mock.Anything, "app",
+		SystemAttributeQuery{SystemAttributes: helper}, serverconst.MaxPageSize, 0).
+		Return([]providers.Entity{stored, uniquenessEntity("app-2", providers.EntityCategoryApp, "", "",
+			`{"name":"Helper"}`)}, nil).Once()
+	s.store.On("LockEntity", mock.Anything, "app-1").Return(locked, nil).Once()
+
+	err := svc.UpdateSystemAttributes(s.ctx, "app-1", json.RawMessage(`{"name":"Helper","description":"New"}`))
+
+	s.ErrorIs(err, ErrAttributeConflict)
+	s.store.AssertNotCalled(s.T(), "UpdateSystemAttributes", mock.Anything, mock.Anything, mock.Anything)
+}
+
+// When the locked entity no longer holds an unchanged value that no other entity holds, the update goes ahead,
+// as a fresh request for it would.
+func (s *ServiceTestSuite) TestUpdateSystemAttributes_KeepsAValueNoOtherEntityHolds() {
+	svc := s.uniquenessService()
+	helper := map[string]interface{}{"name": "Helper"}
+	stored := uniquenessEntity("app-1", providers.EntityCategoryApp, "", "", `{"name":"Helper"}`)
+	locked := uniquenessEntity("app-1", providers.EntityCategoryApp, "", "", `{"name":"Renamed"}`)
+	attrs := json.RawMessage(`{"name":"Helper","description":"New"}`)
+	s.store.On("GetEntity", mock.Anything, "app-1").Return(stored, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, helper).Return(nil, ErrEntityNotFound).Once()
+	s.store.On("GetEntityListBySystemAttributes", mock.Anything, "app",
+		SystemAttributeQuery{SystemAttributes: helper}, serverconst.MaxPageSize, 0).
+		Return([]providers.Entity{stored}, nil).Once()
+	s.store.On("LockEntity", mock.Anything, "app-1").Return(locked, nil).Once()
+	s.store.On("UpdateSystemAttributes", mock.Anything, "app-1", mock.Anything).Return(nil).Once()
+
+	s.NoError(svc.UpdateSystemAttributes(s.ctx, "app-1", attrs))
+}
+
+// Replacing system attributes checks only the values that change, against the system attributes the category
+// holds unique, so it reads no entity type.
+func (s *ServiceTestSuite) TestCheckSystemAttributeUniqueness_ReadsNoEntityType() {
+	svc, _ := s.newSvcWithEntityType()
+	svc.RegisterUniqueSystemAttributes(providers.EntityCategoryAgent, []string{"clientId"})
+	stored := uniquenessEntity("agent-1", providers.EntityCategoryAgent, "default", "",
+		`{"clientId":"c1","description":"Old"}`)
+	s.store.On("GetEntity", mock.Anything, "agent-1").Return(stored, nil).Once()
+	s.store.On("SearchEntities", mock.Anything, map[string]interface{}{"clientId": "c1"}).
+		Return(nil, ErrEntityNotFound).Once()
+	s.store.On("GetEntityListBySystemAttributes", mock.Anything, "agent", mock.Anything,
+		serverconst.MaxPageSize, 0).Return([]providers.Entity{stored}, nil).Once()
+
+	shared, err := svc.checkSystemAttributeUniqueness(s.ctx, "agent-1",
+		json.RawMessage(`{"clientId":"c1","description":"New"}`))
+
+	s.Require().NoError(err)
+	s.Empty(shared)
+}
+
+// When the entity types are too many to list, an attribute whose name the holder search cannot express is
+// not searched, since no type the listing missed could be checked for it anyway.
+func (s *ServiceTestSuite) TestUniquenessConflict_SkipsUnsearchableNamesWhenTypesCannotBeListed() {
+	svc, ets := s.newSvcWithEntityType()
+	ets.On("GetUniqueAttributesOfAllTypes", mock.Anything).Return(nil, false, nil).Once()
+	ets.On("GetUniqueAttributes", mock.Anything, entitytype.TypeCategoryUser, "loose").Return([]string{}, nil).Once()
+
+	conflict, _, err := svc.uniquenessConflict(s.ctx,
+		uniquenessEntity("new", providers.EntityCategoryUser, "loose", `{"employee code":"E7"}`, ""), noStoredEntity)
+
+	s.Require().NoError(err)
+	s.Empty(conflict)
+	s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+}
+
+// A category that holds no system attribute unique is not checked, so its entity is not read.
+func (s *ServiceTestSuite) TestCheckSystemAttributeUniqueness_SkipsCategoriesWithoutUniqueAttributes() {
+	svc := s.uniquenessService()
+	stored := uniquenessEntity("u1", providers.EntityCategoryUser, "strict", `{"username":"alice"}`, "")
+	s.store.On("GetEntity", mock.Anything, "u1").Return(stored, nil).Once()
+
+	_, err := svc.checkSystemAttributeUniqueness(s.ctx, "u1", json.RawMessage(`{"name":"Helper"}`))
+
+	s.NoError(err)
+	s.store.AssertNotCalled(s.T(), "SearchEntities", mock.Anything, mock.Anything)
+	_, err = s.impl().checkSystemAttributeUniqueness(s.ctx, "u1", json.RawMessage(`{}`))
+	s.NoError(err)
 }

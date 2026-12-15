@@ -105,6 +105,7 @@ func Initialize(
 	}
 	sharingService.RegisterResourceType(newAgentSharingDeclaration(service))
 	entityService.RegisterSharedCategory(providers.EntityCategoryAgent, agentSharingType)
+	entityService.RegisterUniqueSystemAttributes(providers.EntityCategoryAgent, []string{fieldClientID})
 
 	storeMode := getAgentStoreMode()
 	if storeMode == serverconst.StoreModeComposite || storeMode == serverconst.StoreModeDeclarative {

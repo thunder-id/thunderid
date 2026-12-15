@@ -1495,27 +1495,22 @@ func (as *applicationService) ValidateReferenceUpdate(
 	return nil
 }
 
-// isIdentifierTaken checks if an entity with the given identifier already exists.
-// If excludeID is non-empty, the entity with that ID is excluded from the check
-// (used during declarative loading and updates where the entity already exists).
+// isIdentifierTaken reports whether another entity already holds the given value of an application's unique
+// system attribute. excludeID names the application being changed, whose own value does not count.
 func (as *applicationService) isIdentifierTaken(
 	ctx context.Context, key, value, excludeID string) (bool, *tidcommon.ServiceError) {
-	entityID, entErr := as.entityService.IdentifyEntity(ctx, map[string]interface{}{key: value})
-	if entErr != nil {
-		if errors.Is(entErr, entity.ErrEntityNotFound) {
-			return false, nil
-		}
-		as.logger.Error(ctx, "Failed to check identifier availability",
-			log.String("key", key), log.String("value", value), log.Error(entErr))
+	sysAttrs, err := json.Marshal(map[string]interface{}{key: value})
+	if err != nil {
+		as.logger.Error(ctx, "Failed to build the identifier to check", log.String("key", key), log.Error(err))
 		return false, &tidcommon.InternalServerError
 	}
-	if entityID == nil {
-		return false, nil
+	conflict, err := as.entityService.CheckUniqueness(ctx, providers.Entity{
+		ID: excludeID, Category: providers.EntityCategoryApp, SystemAttributes: sysAttrs})
+	if err != nil {
+		as.logger.Error(ctx, "Failed to check identifier availability", log.String("key", key), log.Error(err))
+		return false, &tidcommon.InternalServerError
 	}
-	if excludeID != "" && *entityID == excludeID {
-		return false, nil
-	}
-	return true, nil
+	return conflict == key, nil
 }
 
 // getApplication loads entity + config + OAuth config and merges into ApplicationProcessedDTO.

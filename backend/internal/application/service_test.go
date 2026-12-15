@@ -60,8 +60,6 @@ const (
 	testSystemOU  = "system-ou"
 )
 
-const testConflictingAppID = "app456"
-
 type ServiceTestSuite struct {
 	suite.Suite
 }
@@ -156,6 +154,7 @@ func (suite *ServiceTestSuite) setupTestService() (
 	epNotFound := entity.ErrEntityNotFound
 	var noEPErr error
 	mockEntityService.On("IdentifyEntity", mock.Anything, mock.Anything).Maybe().Return((*string)(nil), epNotFound)
+	mockEntityService.On("CheckUniqueness", mock.Anything, mock.Anything).Maybe().Return("", nil)
 	mockEntityService.On("GetEntity", mock.Anything, mock.Anything).
 		Maybe().Return((*providers.Entity)(nil), epNotFound)
 	mockEntityService.On("GetEntityProfile", mock.Anything, mock.Anything).
@@ -301,10 +300,19 @@ func (recordingDepRegistry) HasDependenciesInOU(context.Context, string, string,
 	return false, nil
 }
 
-// resetIdentifyEntity removes broad IdentifyEntity expectations from the entity provider mock
+// resetCheckUniqueness removes broad CheckUniqueness expectations from the entity service mock
 // so a test can register a specific expectation without conflict.
-func resetIdentifyEntity(service *applicationService) *entitymock.EntityServiceInterfaceMock {
-	return resetEntityServiceMethod(service, "IdentifyEntity")
+func resetCheckUniqueness(service *applicationService) *entitymock.EntityServiceInterfaceMock {
+	return resetEntityServiceMethod(service, "CheckUniqueness")
+}
+
+// uniqueCandidate matches the application CheckUniqueness is asked about, holding value under key.
+func uniqueCandidate(key, value string) interface{} {
+	return mock.MatchedBy(func(e providers.Entity) bool {
+		var sysAttrs map[string]interface{}
+		return e.Category == providers.EntityCategoryApp &&
+			json.Unmarshal(e.SystemAttributes, &sysAttrs) == nil && sysAttrs[key] == value
+	})
 }
 
 // resetEntityServiceMethod removes any broad expectation for the named method on the
@@ -1003,11 +1011,9 @@ func (suite *ServiceTestSuite) TestValidateApplication_ExistingName() {
 		OUID: testOUID,
 	}
 
-	mockEP := resetIdentifyEntity(service)
-	existingID := "existing-id"
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "Existing App"}).
-		Return(
-			&existingID, nil)
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "Existing App")).
+		Return("name", nil)
 
 	result, inboundAuth, svcErr := service.ValidateApplication(context.Background(), app)
 
@@ -1169,7 +1175,7 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_NameConflict() {
 		Return(&inboundmodel.InboundClient{ID: testServiceAppID}, nil)
 	mockStore.On("GetOAuthProfileByEntityID", mock.Anything, testServiceAppID).
 		Return((*providers.OAuthProfile)(nil), nil)
-	mockEP := resetIdentifyEntity(service)
+	mockEP := resetCheckUniqueness(service)
 	mockEP.On("GetEntity", mock.Anything, testServiceAppID).Unset()
 	mockEP.On("GetEntity", mock.Anything, testServiceAppID).Return(
 		&providers.Entity{
@@ -1177,10 +1183,8 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_NameConflict() {
 			Category:         providers.EntityCategoryApp,
 			SystemAttributes: sysAttrs,
 		}, nil)
-	conflictingID := testConflictingAppID
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
-		Return(
-			&conflictingID, nil)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "New Name")).
+		Return("name", nil)
 
 	result, inboundAuth, svcErr := service.validateApplicationForUpdate(context.Background(), testServiceAppID, app)
 
@@ -1214,10 +1218,9 @@ func (suite *ServiceTestSuite) TestValidateApplicationForUpdate_NameCheckStoreEr
 	}
 
 	mockLoadFullApplication(mockStore, service, existingApp)
-	mockEP := resetIdentifyEntity(service)
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
-		Return((*string)(nil),
-			errors.New("internal error"))
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "New Name")).
+		Return("", errors.New("internal error"))
 
 	result, inboundAuth, svcErr := service.validateApplicationForUpdate(context.Background(), testServiceAppID, app)
 
@@ -1863,10 +1866,9 @@ func (suite *ServiceTestSuite) TestValidateApplication_StoreErrorNonNotFound() {
 	}
 
 	// Return an entity provider error that's not EntityNotFound
-	mockEP := resetIdentifyEntity(service)
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "Test App"}).
-		Return((*string)(nil),
-			errors.New("internal error"))
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "Test App")).
+		Return("", errors.New("internal error"))
 
 	result, inboundAuth, svcErr := service.ValidateApplication(context.Background(), app)
 
@@ -2067,10 +2069,9 @@ func (suite *ServiceTestSuite) TestUpdateApplication_StoreErrorWhenCheckingName(
 
 	mockLoadFullApplication(mockStore, service, existingApp)
 	// Return an entity provider error when checking name uniqueness
-	mockEP := resetIdentifyEntity(service)
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New App"}).
-		Return((*string)(nil),
-			errors.New("internal error"))
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "New App")).
+		Return("", errors.New("internal error"))
 
 	result, svcErr := service.UpdateApplication(context.Background(), testServiceAppID, app)
 
@@ -2123,10 +2124,9 @@ func (suite *ServiceTestSuite) TestUpdateApplication_StoreErrorWhenCheckingClien
 
 	mockLoadFullApplication(mockStore, service, existingApp)
 	// Return an entity provider error when checking client ID uniqueness
-	mockEP := resetIdentifyEntity(service)
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"clientId": "new-client-id"}).
-		Return((*string)(nil),
-			errors.New("internal error"))
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("clientId", "new-client-id")).
+		Return("", errors.New("internal error"))
 
 	result, svcErr := service.UpdateApplication(context.Background(), testServiceAppID, app)
 
@@ -2745,11 +2745,9 @@ func (suite *ServiceTestSuite) TestUpdateApplication_NameConflict() {
 	}
 
 	mockLoadFullApplication(mockStore, service, existingApp)
-	mockEP := resetIdentifyEntity(service)
-	conflictingID := testConflictingAppID
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"name": "New Name"}).
-		Return(
-			&conflictingID, nil)
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("name", "New Name")).
+		Return("name", nil)
 
 	result, svcErr := service.UpdateApplication(context.Background(), testServiceAppID, app)
 
@@ -3374,11 +3372,9 @@ func (suite *ServiceTestSuite) TestUpdateApplication_OAuthClientIDConflict() {
 	mockLoadFullApplication(mockStore, service, existingApp)
 
 	// Mock that another app already has this client ID via entity provider.
-	mockEP := resetIdentifyEntity(service)
-	conflictingEntityID := testConflictingAppID
-	mockEP.On("IdentifyEntity", mock.Anything, map[string]interface{}{"clientId": "existing-client-id"}).
-		Return(
-			&conflictingEntityID, nil)
+	mockEP := resetCheckUniqueness(service)
+	mockEP.On("CheckUniqueness", mock.Anything, uniqueCandidate("clientId", "existing-client-id")).
+		Return("clientId", nil)
 
 	result, svcErr := service.UpdateApplication(context.Background(), testServiceAppID, updatedApp)
 

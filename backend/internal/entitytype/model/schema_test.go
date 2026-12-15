@@ -155,25 +155,21 @@ func (s *SchemaValidateTestSuite) TestValidationLogs_ExcludeAttributeValues() {
 	}
 }
 
-func (s *SchemaValidateTestSuite) TestUniquenessLogs_ExcludeInvalidObjectValue() {
+func (s *SchemaValidateTestSuite) TestGetUniqueAttributes_IncludesNestedPathsInOrder() {
 	schema, err := CompileSchema(json.RawMessage(`{
-		"profile":{"type":"object","properties":{"email":{"type":"email","unique":true}}}
+		"username":{"type":"string","unique":true},
+		"profile":{"type":"object","properties":{
+			"email":{"type":"email","unique":true},
+			"nickname":{"type":"string"}
+		}},
+		"employeeId":{"type":"number","unique":true},
+		"tags":{"type":"array","items":{"type":"string"}},
+		"active":{"type":"boolean"},
+		"given_name":{"type":"string"}
 	}`))
 	s.Require().NoError(err)
-	out := testhelpers.CaptureLogs(s.T(), "DEBUG", func() {
-		valid, err := schema.ValidateUniqueness(context.Background(),
-			map[string]interface{}{"profile": "privacy-canary@example.test credential-canary"},
-			func(map[string]interface{}) (bool, error) {
-				s.Fail("uniqueness lookup must not run for an invalid object")
-				return false, nil
-			}, s.logger)
-		s.Require().NoError(err)
-		s.False(valid)
-	})
-	s.Contains(out, "Expected object but got different type")
-	s.Contains(out, "property=profile")
-	s.NotContains(out, "privacy-canary")
-	s.NotContains(out, "credential-canary")
+
+	s.Equal([]string{"employeeId", "profile.email", "username"}, schema.GetUniqueAttributes())
 }
 
 func (s *SchemaValidateTestSuite) TestValidAttributes_Pass() {
@@ -841,15 +837,7 @@ func (s *SchemaValidateTestSuite) TestContactValues_Uniqueness() {
 	schema, err := CompileSchema(json.RawMessage(`{"work":{"type":"email","unique":true}}`))
 	s.Require().NoError(err)
 
-	for _, value := range []string{"a@example.com", ""} {
-		ok, err := schema.ValidateUniqueness(context.Background(), map[string]interface{}{"work": value},
-			func(attrs map[string]interface{}) (bool, error) {
-				s.Equal(value, attrs["work"])
-				return true, nil
-			}, s.logger)
-		s.Require().NoError(err)
-		s.False(ok)
-	}
+	s.Equal([]string{"work"}, schema.GetUniqueAttributes())
 }
 
 func (s *SchemaValidateTestSuite) TestContactAttributes_RejectCredentialAndEnum() {

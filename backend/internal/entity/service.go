@@ -19,8 +19,10 @@ import (
 	"github.com/thunder-id/thunderid/internal/identitygovernance"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/sharing"
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	syscontext "github.com/thunder-id/thunderid/internal/system/context"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
+	dbutils "github.com/thunder-id/thunderid/internal/system/database/utils"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/observability/event"
@@ -56,6 +58,10 @@ type EntityServiceInterface interface {
 	UpdateAttributes(ctx context.Context, entityID string, attributes json.RawMessage) error
 	// ValidateAttributes checks attribute updates as UpdateAttributes does, writing nothing.
 	ValidateAttributes(ctx context.Context, entityID string, attributes json.RawMessage) error
+	// CheckUniqueness returns the attribute of the entity whose value another entity already holds
+	// when that value must be unique, or an empty string when none does. When an entity with the
+	// entity's ID is stored, the values it already holds are not checked again.
+	CheckUniqueness(ctx context.Context, entity providers.Entity) (string, error)
 	UpdateSystemAttributes(ctx context.Context, entityID string, attrs json.RawMessage) error
 	// UpdateOwnership moves an entity to another organization unit and project. An empty projectID
 	// leaves the entity in no project.
@@ -146,6 +152,10 @@ type EntityServiceInterface interface {
 	// GroupMembershipProvider registration
 	SetGroupMembershipProvider(provider GroupMembershipProvider)
 
+	// RegisterUniqueSystemAttributes names the system attributes that entities of a category hold unique.
+	// It is called while the server starts, before any entity is written.
+	RegisterUniqueSystemAttributes(category providers.EntityCategory, attributes []string)
+
 	// Sharing registration
 	// RegisterSharedCategory makes entities of a category shareable under the given sharing resource
 	// type, so an organization unit's entity pages list the ones shared into it.
@@ -217,6 +227,8 @@ type entityService struct {
 	groupMembershipProvider GroupMembershipProvider
 	// secretHolders decide, by entity category, whether a client secret may be regenerated.
 	secretHolders map[providers.EntityCategory]ClientSecretHolderInterface
+	// uniqueSystemAttributes are, by entity category, the system attributes held unique.
+	uniqueSystemAttributes map[providers.EntityCategory][]string
 	// systemFlows is nil where system flows are off.
 	systemFlows systemFlowProvider
 }
@@ -239,17 +251,18 @@ func newEntityService(
 	observabilitySvc providers.ObservabilityProvider,
 ) EntityServiceInterface {
 	return &entityService{
-		store:             store,
-		runtimeStore:      runtimeStore,
-		hashService:       hashService,
-		entityTypeService: entityTypeService,
-		ouService:         ouService,
-		sharingService:    sharingService,
-		sharedTypes:       map[providers.EntityCategory]sharing.ResourceType{},
-		secretHolders:     map[providers.EntityCategory]ClientSecretHolderInterface{},
-		transactioner:     transactioner,
-		observability:     observabilitySvc,
-		logger:            log.GetLogger().With(log.String(log.LoggerKeyComponentName, "EntityService")),
+		store:                  store,
+		runtimeStore:           runtimeStore,
+		hashService:            hashService,
+		entityTypeService:      entityTypeService,
+		ouService:              ouService,
+		sharingService:         sharingService,
+		sharedTypes:            map[providers.EntityCategory]sharing.ResourceType{},
+		secretHolders:          map[providers.EntityCategory]ClientSecretHolderInterface{},
+		uniqueSystemAttributes: map[providers.EntityCategory][]string{},
+		transactioner:          transactioner,
+		observability:          observabilitySvc,
+		logger:                 log.GetLogger().With(log.String(log.LoggerKeyComponentName, "EntityService")),
 	}
 }
 
@@ -292,8 +305,10 @@ func (s *entityService) CreateEntity(ctx context.Context, entity *providers.Enti
 		return nil, err
 	}
 
-	// Validate entity attributes and uniqueness via schema.
-	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, "", false); err != nil {
+	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, false); err != nil {
+		return nil, err
+	}
+	if _, err := s.checkUniqueness(ctx, *entity, noStoredEntity); err != nil {
 		return nil, err
 	}
 
@@ -496,8 +511,13 @@ func (s *entityService) UpdateEntity(
 		return nil, err
 	}
 
-	// Validate entity attributes and uniqueness via schema (excludes self for uniqueness).
-	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, entityID, true); err != nil {
+	if err := s.validateEntityType(ctx, entity.Category, entity.Type, entity.Attributes, true); err != nil {
+		return nil, err
+	}
+	candidate := *entity
+	candidate.ID = entityID
+	unchanged, err := s.checkUniqueness(ctx, candidate, s.storedEntity(ctx, entityID))
+	if err != nil {
 		return nil, err
 	}
 
@@ -527,6 +547,9 @@ func (s *entityService) UpdateEntity(
 		current, lockErr := s.store.LockEntity(txCtx, entityID)
 		if lockErr != nil {
 			return lockErr
+		}
+		if err := s.checkStillHeld(candidate, current, unchanged); err != nil {
+			return err
 		}
 
 		preserved, prErr := s.mergeReservedAttributes(current.SystemAttributes, entity.SystemAttributes)
@@ -623,7 +646,7 @@ func (s *entityService) UpdateAttributes(ctx context.Context, entityID string, a
 		return err
 	}
 
-	attributes, err = s.checkAttributeUpdate(ctx, entityID, existing, attributes)
+	attributes, unchanged, err := s.checkAttributeUpdate(ctx, entityID, existing, attributes)
 	if err != nil {
 		return err
 	}
@@ -644,6 +667,11 @@ func (s *entityService) UpdateAttributes(ctx context.Context, entityID string, a
 	var cleared []clearedVerification
 	typeUnchanged, err := s.transactOnLockedEntity(ctx, existing, func(txCtx context.Context,
 		current providers.Entity, verifiableAttributes map[string]string) error {
+		written := current
+		written.Attributes = attributes
+		if err := s.checkStillHeld(written, current, unchanged); err != nil {
+			return err
+		}
 		var invalidated json.RawMessage
 		var err error
 		invalidated, cleared, err = s.invalidateVerification(current, current.Type, verifiableAttributes,
@@ -700,10 +728,19 @@ func (s *entityService) UpdateSystemAttributes(ctx context.Context, entityID str
 	if err := s.validateIndexedValueLimit(attrs); err != nil {
 		return err
 	}
+	unchanged, err := s.checkSystemAttributeUniqueness(ctx, entityID, attrs)
+	if err != nil {
+		return err
+	}
 	var cleared []clearedVerification
-	err := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+	err = s.transactioner.Transact(ctx, func(txCtx context.Context) error {
 		current, err := s.store.LockEntity(txCtx, entityID)
 		if err != nil {
+			return err
+		}
+		written := current
+		written.SystemAttributes = attrs
+		if err := s.checkStillHeld(written, current, unchanged); err != nil {
 			return err
 		}
 
@@ -711,7 +748,6 @@ func (s *entityService) UpdateSystemAttributes(ctx context.Context, entityID str
 		if err != nil {
 			return err
 		}
-
 		if current.Category == providers.EntityCategoryAgent {
 			if preserved, cleared, err = s.invalidateOwnerVerification(current, preserved); err != nil {
 				return err
@@ -1640,26 +1676,34 @@ func (s *entityService) ValidateAttributes(ctx context.Context, entityID string,
 	if err != nil {
 		return err
 	}
-	_, err = s.checkAttributeUpdate(ctx, entityID, existing, attributes)
+	_, _, err = s.checkAttributeUpdate(ctx, entityID, existing, attributes)
 	return err
 }
 
 // checkAttributeUpdate drops the attributes the entity's schema no longer declares, so they don't block the
 // update, and checks the rest: indexed value limits, the schema and uniqueness, excluding the entity itself and
-// requiring no credentials. It returns the attributes to write.
+// requiring no credentials. It returns the attributes to write and the unique values the uniqueness check left
+// out because the entity already held them.
 func (s *entityService) checkAttributeUpdate(ctx context.Context, entityID string, existing providers.Entity,
-	attributes json.RawMessage) (json.RawMessage, error) {
+	attributes json.RawMessage) (json.RawMessage, attributeValues, error) {
 	attributes, err := s.stripUndeclaredAttributes(ctx, existing.Category, existing.Type, attributes)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := s.validateIndexedValueLimit(attributes); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := s.validateEntityType(ctx, existing.Category, existing.Type, attributes, entityID, true); err != nil {
-		return nil, err
+	if err := s.validateEntityType(ctx, existing.Category, existing.Type, attributes, true); err != nil {
+		return nil, nil, err
 	}
-	return attributes, nil
+	candidate := existing
+	candidate.ID = entityID
+	candidate.Attributes = attributes
+	unchanged, err := s.checkUniqueness(ctx, candidate, storedAs(existing))
+	if err != nil {
+		return nil, nil, err
+	}
+	return attributes, unchanged, nil
 }
 
 // ValidateCredentials checks schema-defined credential updates the way UpdateCredentials does, without
@@ -1993,16 +2037,13 @@ func (s *entityService) validateIndexedValueLimit(attributes json.RawMessage) er
 	return nil
 }
 
-// validateEntityType validates entity attributes and uniqueness against the entity type.
-// excludeEntityID is used to exclude the entity itself from uniqueness
-// checks during updates (empty string for creates). skipCredentialRequired controls whether
-// credential fields are required (false for creates, true for updates).
+// validateEntityType validates entity attributes against the entity type. skipCredentialRequired
+// controls whether credential fields are required (false for creates, true for updates).
 func (s *entityService) validateEntityType(
 	ctx context.Context,
 	category providers.EntityCategory,
 	entityType string,
 	attributes json.RawMessage,
-	excludeEntityID string,
 	skipCredentialRequired bool,
 ) error {
 	if !usesEntityType(category) || s.entityTypeService == nil {
@@ -2024,36 +2065,422 @@ func (s *entityService) validateEntityType(
 		return ErrSchemaValidationFailed
 	}
 
-	// Validate attribute uniqueness. It reads the store, so a sign-in boundary does not narrow it.
-	isValid, svcErr = s.entityTypeService.ValidateEntityUniqueness(ctx, schemaCategory, entityType, attributes,
-		func(filters map[string]interface{}) (bool, error) {
-			id, err := s.store.IdentifyEntity(ctx, filters)
+	return nil
+}
+
+// RegisterUniqueSystemAttributes names the system attributes that entities of a category hold unique.
+func (s *entityService) RegisterUniqueSystemAttributes(category providers.EntityCategory, attributes []string) {
+	s.uniqueSystemAttributes[category] = attributes
+}
+
+// CheckUniqueness returns the attribute of the entity whose value another entity already holds when that
+// value must be unique, or an empty string when none does. An entity stored under the entity's ID is the
+// one being changed, so the values it already holds are not checked again.
+func (s *entityService) CheckUniqueness(ctx context.Context, entity providers.Entity) (string, error) {
+	attribute, _, err := s.uniquenessConflict(ctx, entity, s.storedEntity(ctx, entity.ID))
+	return attribute, err
+}
+
+// attributeValues holds an entity's string and number values by attribute path. A path holds two values
+// when an attribute and a system attribute share its name.
+type attributeValues map[string][]interface{}
+
+// storedLoader reads the entity as stored before a change, and nil for a new entity.
+type storedLoader func() (*providers.Entity, error)
+
+// noStoredEntity is the storedLoader of a new entity.
+func noStoredEntity() (*providers.Entity, error) {
+	return nil, nil
+}
+
+// storedAs is the storedLoader of an entity already read.
+func storedAs(stored providers.Entity) storedLoader {
+	return func() (*providers.Entity, error) {
+		return &stored, nil
+	}
+}
+
+// storedEntity is the storedLoader that reads the entity stored under entityID, if any.
+func (s *entityService) storedEntity(ctx context.Context, entityID string) storedLoader {
+	return func() (*providers.Entity, error) {
+		if entityID == "" {
+			return nil, nil
+		}
+		stored, err := s.store.GetEntity(ctx, entityID)
+		if errors.Is(err, ErrEntityNotFound) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &stored, nil
+	}
+}
+
+// checkUniqueness refuses an entity with ErrAttributeConflict when another entity holds a value of it that
+// must be unique. stored reads the entity as it was before the change. It returns the values it let through
+// only because the entity already held them, for checkStillHeld to confirm under the write's lock.
+func (s *entityService) checkUniqueness(ctx context.Context, entity providers.Entity, stored storedLoader) (
+	attributeValues, error) {
+	attribute, unchanged, err := s.uniquenessConflict(ctx, entity, stored)
+	if err != nil {
+		return nil, err
+	}
+	if attribute != "" {
+		return nil, fmt.Errorf("%w: %s", ErrAttributeConflict, attribute)
+	}
+	return unchanged, nil
+}
+
+// checkStillHeld refuses a write with ErrAttributeConflict when the entity, as locked for it, no longer
+// holds a value the uniqueness check let through only because the entity held it when read before the
+// lock: another entity holds that value too. written is the entity as the write stores it.
+func (s *entityService) checkStillHeld(written, locked providers.Entity, unchanged attributeValues) error {
+	if len(unchanged) == 0 {
+		return nil
+	}
+	changed, _, err := s.changedValues(written, &locked)
+	if err != nil {
+		return err
+	}
+	for _, path := range slices.Sorted(maps.Keys(unchanged)) {
+		for _, value := range unchanged[path] {
+			if slices.Contains(changed[path], value) {
+				return fmt.Errorf("%w: %s", ErrAttributeConflict, path)
+			}
+		}
+	}
+	return nil
+}
+
+// checkSystemAttributeUniqueness refuses replacing an entity's system attributes with ErrAttributeConflict
+// when another entity holds a value of one its category holds unique. It returns the values let through as
+// unchanged, as checkUniqueness does. Only the system attributes change, and the category holds each of them
+// unique, so the entity types are not read.
+func (s *entityService) checkSystemAttributeUniqueness(ctx context.Context, entityID string,
+	attrs json.RawMessage) (attributeValues, error) {
+	if len(s.uniqueSystemAttributes) == 0 {
+		return nil, nil
+	}
+	stored, err := s.store.GetEntity(ctx, entityID)
+	if err != nil {
+		return nil, err
+	}
+	system := s.uniqueSystemAttributes[stored.Category]
+	if len(system) == 0 {
+		return nil, nil
+	}
+	candidate := stored
+	candidate.SystemAttributes = attrs
+	changed, unchanged, err := s.changedValues(candidate, &stored)
+	if err != nil {
+		return nil, err
+	}
+	isSystem := func(path string) bool { return slices.Contains(system, path) }
+	attribute, shared, err := s.conflictIn(ctx, candidate, changed, unchanged, isSystem, system)
+	if err != nil {
+		return nil, err
+	}
+	if attribute != "" {
+		return nil, fmt.Errorf("%w: %s", ErrAttributeConflict, attribute)
+	}
+	return shared, nil
+}
+
+// uniquenessConflict returns the attribute of entity whose value another entity holds, when the type of
+// either entity holds that attribute unique, or an empty string when none clashes. A value unchanged from the
+// entity as stored before the change does not clash, so an entity that already shares a value can still be
+// edited; it returns those that another entity holds too. The lookup reads the store, so a sign-in boundary
+// does not narrow it.
+func (s *entityService) uniquenessConflict(ctx context.Context, entity providers.Entity,
+	stored storedLoader) (string, attributeValues, error) {
+	unique, listed, err := s.uniqueAttributesOfAll(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	own, err := s.uniqueAttributesOf(ctx, entity.Category, entity.Type)
+	if err != nil {
+		return "", nil, err
+	}
+	unique = append(unique, own...)
+	if listed && len(unique) == 0 {
+		return "", nil, nil
+	}
+	before, err := stored()
+	if err != nil {
+		return "", nil, err
+	}
+	changed, unchanged, err := s.changedValues(entity, before)
+	if err != nil {
+		return "", nil, err
+	}
+	// When the types are too many to list, any attribute may be unique, but only one whose name the holder
+	// search can express can be looked up. One the entity's own type holds unique is looked up regardless.
+	mayBeUnique := func(path string) bool {
+		if listed {
+			return slices.Contains(unique, path)
+		}
+		return slices.Contains(own, path) || dbutils.ValidateKey(path) == nil
+	}
+	return s.conflictIn(ctx, entity, changed, unchanged, mayBeUnique, own)
+}
+
+// conflictIn returns the attribute at which another entity holds a changed value of entity that may be
+// unique and clashes, and the unchanged values that may be unique and that another entity holds too. own
+// lists the attributes entity's own type holds unique.
+func (s *entityService) conflictIn(ctx context.Context, entity providers.Entity,
+	changed, unchanged attributeValues, mayBeUnique func(string) bool, own []string) (
+	string, attributeValues, error) {
+	held := map[string][]string{}
+	for _, path := range slices.Sorted(maps.Keys(changed)) {
+		if !mayBeUnique(path) {
+			continue
+		}
+		for _, value := range changed[path] {
+			clash, err := s.clashesAt(ctx, entity, path, value, slices.Contains(own, path), held)
 			if err != nil {
-				if errors.Is(err, ErrEntityNotFound) {
-					return false, nil // Not found = unique
-				}
-				if errors.Is(err, ErrAmbiguousEntity) {
-					return true, nil // Multiple matches = definite conflict
-				}
+				return "", nil, err
+			}
+			if clash {
+				return path, nil, nil
+			}
+		}
+	}
+	shared := attributeValues{}
+	for _, path := range slices.Sorted(maps.Keys(unchanged)) {
+		if !mayBeUnique(path) {
+			continue
+		}
+		for _, value := range unchanged[path] {
+			clash, err := s.clashesAt(ctx, entity, path, value, slices.Contains(own, path), held)
+			if err != nil {
+				return "", nil, err
+			}
+			if clash {
+				shared.add(path, value)
+			}
+		}
+	}
+	return "", shared, nil
+}
+
+// clashesAt reports whether another entity holds value at path while entity's own type, as ownUnique says,
+// or the holder's type holds path unique. A holder holds the value only as a string or number at that path,
+// as the entity being checked does, not as an item of a list. held keeps the unique attributes of the holder
+// types already read.
+func (s *entityService) clashesAt(ctx context.Context, entity providers.Entity, path string, value interface{},
+	ownUnique bool, held map[string][]string) (bool, error) {
+	holders, err := s.holdersOf(ctx, path, value, !ownUnique)
+	if err != nil {
+		return false, err
+	}
+	for _, holder := range holders {
+		if holder.ID == entity.ID {
+			continue
+		}
+		holderValues, err := scalarValues(holder, s.uniqueSystemAttributes[holder.Category])
+		if err != nil {
+			return false, err
+		}
+		if !slices.Contains(holderValues[path], value) {
+			continue
+		}
+		if ownUnique {
+			return true, nil
+		}
+		key := string(holder.Category) + "/" + holder.Type
+		holderUnique, ok := held[key]
+		if !ok {
+			if holderUnique, err = s.uniqueAttributesOf(ctx, holder.Category, holder.Type); err != nil {
 				return false, err
 			}
-			// Exclude self from uniqueness check during updates.
-			if excludeEntityID != "" && id != nil && *id == excludeEntityID {
-				return false, nil
-			}
+			held[key] = holderUnique
+		}
+		if slices.Contains(holderUnique, path) {
 			return true, nil
-		})
+		}
+	}
+	return false, nil
+}
+
+// holdersOf returns entities that hold value at path, in their attributes or, for the categories that hold
+// path unique as a system attribute, in their system attributes. Any one holder other than the entity being
+// checked is enough when its own type holds path unique; every reads every attribute holder instead, past
+// the first page of the search, for each holder's type to decide.
+func (s *entityService) holdersOf(ctx context.Context, path string, value interface{}, every bool) (
+	[]providers.Entity, error) {
+	filter := map[string]interface{}{path: value}
+	holders, err := s.store.SearchEntities(ctx, filter)
+	if err != nil && !errors.Is(err, ErrEntityNotFound) {
+		return nil, err
+	}
+	if every && len(holders) >= serverconst.MaxPageSize {
+		if holders, err = s.everyHolderOf(ctx, filter); err != nil {
+			return nil, err
+		}
+	}
+	for _, category := range slices.Sorted(maps.Keys(s.uniqueSystemAttributes)) {
+		if !slices.Contains(s.uniqueSystemAttributes[category], path) {
+			continue
+		}
+		systemHolders, err := s.store.GetEntityListBySystemAttributes(ctx, string(category),
+			SystemAttributeQuery{SystemAttributes: filter}, serverconst.MaxPageSize, 0)
+		if err != nil {
+			return nil, err
+		}
+		holders = append(holders, systemHolders...)
+	}
+	return holders, nil
+}
+
+// everyHolderOf returns every entity whose attributes match filter, reading each category in one listing.
+func (s *entityService) everyHolderOf(ctx context.Context, filter map[string]interface{}) (
+	[]providers.Entity, error) {
+	var holders []providers.Entity
+	for _, category := range []providers.EntityCategory{
+		providers.EntityCategoryUser, providers.EntityCategoryAgent, providers.EntityCategoryApp,
+	} {
+		count, err := s.store.GetEntityListCount(ctx, string(category), filter)
+		if err != nil {
+			return nil, err
+		}
+		if count == 0 {
+			continue
+		}
+		listed, err := s.store.GetEntityList(ctx, string(category), count, 0, filter)
+		if err != nil {
+			return nil, err
+		}
+		holders = append(holders, listed...)
+	}
+	return holders, nil
+}
+
+// changedValues splits, by path, the string and number values of entity into those stored does not hold at
+// the same path and those it does: its attributes, nested ones by dot-joined path, and the system attributes
+// its category holds unique. An attribute counts as changed when the entity type changed.
+func (s *entityService) changedValues(entity providers.Entity, stored *providers.Entity) (
+	attributeValues, attributeValues, error) {
+	system := s.uniqueSystemAttributes[entity.Category]
+	values, err := scalarValues(entity, system)
+	if err != nil || stored == nil || stored.Category != entity.Category {
+		return values, attributeValues{}, err
+	}
+	before, err := scalarValues(*stored, system)
+	if err != nil {
+		return nil, nil, err
+	}
+	changed, unchanged := attributeValues{}, attributeValues{}
+	for path, pathValues := range values {
+		kept := stored.Type == entity.Type || slices.Contains(system, path)
+		for _, value := range pathValues {
+			if kept && slices.Contains(before[path], value) {
+				unchanged[path] = append(unchanged[path], value)
+			} else {
+				changed[path] = append(changed[path], value)
+			}
+		}
+	}
+	return changed, unchanged, nil
+}
+
+// uniqueAttributesOf returns the attributes entities of a category and type hold unique: the system
+// attributes the category holds unique and those the type marks unique. A type that does not exist marks
+// none.
+func (s *entityService) uniqueAttributesOf(ctx context.Context, category providers.EntityCategory,
+	entityType string) ([]string, error) {
+	attributes := slices.Clone(s.uniqueSystemAttributes[category])
+	if !usesEntityType(category) || s.entityTypeService == nil || entityType == "" {
+		return attributes, nil
+	}
+	typed, svcErr := s.entityTypeService.GetUniqueAttributes(ctx, entitytype.TypeCategory(category), entityType)
 	if svcErr != nil {
 		if svcErr.Type == tidcommon.ServerErrorType {
-			return fmt.Errorf("failed to validate attribute uniqueness: %s", svcErr.ErrorDescription)
+			return nil, fmt.Errorf("failed to read the unique attributes of an entity type: %s",
+				svcErr.ErrorDescription)
 		}
-		return fmt.Errorf("%w: %s", ErrAttributeConflict, svcErr.ErrorDescription)
+		return attributes, nil
 	}
-	if !isValid {
-		return ErrAttributeConflict
-	}
+	return append(attributes, typed...), nil
+}
 
-	return nil
+// uniqueAttributesOfAll returns every attribute that some category or entity type holds unique. It returns
+// false when the entity types are too many to list, and every attribute must then be treated as possibly
+// unique.
+func (s *entityService) uniqueAttributesOfAll(ctx context.Context) ([]string, bool, error) {
+	var attributes []string
+	for _, system := range s.uniqueSystemAttributes {
+		attributes = append(attributes, system...)
+	}
+	if s.entityTypeService == nil {
+		return attributes, true, nil
+	}
+	typed, listed, svcErr := s.entityTypeService.GetUniqueAttributesOfAllTypes(ctx)
+	if svcErr != nil {
+		return nil, false, fmt.Errorf("failed to read the unique attributes of entity types: %s",
+			svcErr.ErrorDescription)
+	}
+	return append(attributes, typed...), listed, nil
+}
+
+// scalarValues returns, by path, the string and number values of an entity's attributes, nested ones by
+// dot-joined path, and the non-empty ones of the named system attributes. An empty string an attribute holds
+// counts, as a value two entities can share; an empty system attribute stands for one not set. An attribute
+// whose own name holds a dot is left out: the holder search reads every dot as nesting, so it cannot tell
+// that attribute from a nested one.
+func scalarValues(entity providers.Entity, system []string) (attributeValues, error) {
+	values := attributeValues{}
+	if len(entity.Attributes) > 0 {
+		var attrs map[string]interface{}
+		if err := json.Unmarshal(entity.Attributes, &attrs); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal attributes: %w", err)
+		}
+		collectScalars(values, "", attrs, true)
+	}
+	if len(system) == 0 {
+		return values, nil
+	}
+	var sysAttrs map[string]interface{}
+	if len(entity.SystemAttributes) > 0 {
+		if err := json.Unmarshal(entity.SystemAttributes, &sysAttrs); err != nil {
+			return nil, fmt.Errorf("failed to unmarshal system attributes: %w", err)
+		}
+	}
+	for _, name := range system {
+		collectScalars(values, "", map[string]interface{}{name: sysAttrs[name]}, false)
+	}
+	return values, nil
+}
+
+// collectScalars adds the string and the number values of attrs to values, by path under prefix, and
+// leaves out empty strings unless keepEmpty, and attributes whose names hold a dot.
+func collectScalars(values attributeValues, prefix string, attrs map[string]interface{}, keepEmpty bool) {
+	for name, value := range attrs {
+		if strings.Contains(name, ".") {
+			continue
+		}
+		path := name
+		if prefix != "" {
+			path = prefix + "." + name
+		}
+		switch v := value.(type) {
+		case string:
+			if v != "" || keepEmpty {
+				values.add(path, v)
+			}
+		case float64:
+			values.add(path, v)
+		case map[string]interface{}:
+			collectScalars(values, path, v, keepEmpty)
+		}
+	}
+}
+
+// add records value at path once.
+func (v attributeValues) add(path string, value interface{}) {
+	if !slices.Contains(v[path], value) {
+		v[path] = append(v[path], value)
+	}
 }
 
 // checkIDNotDeclarative refuses a caller-supplied id that a declarative account holds. Creating it in

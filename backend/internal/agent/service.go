@@ -2801,7 +2801,7 @@ func (s *agentService) resolveOAuthCredentials(ctx context.Context,
 		}
 		clientID = generated
 	} else if clientID != existingClientID {
-		taken, svcErr := s.isClientIDTaken(ctx, clientID, existingClientID)
+		taken, svcErr := s.isClientIDTaken(ctx, clientID, "")
 		if svcErr != nil {
 			return "", "", svcErr
 		}
@@ -2827,25 +2827,23 @@ func (s *agentService) resolveOAuthCredentials(ctx context.Context,
 	return clientID, clientSecret, nil
 }
 
-// isClientIDTaken reports whether the given clientID is already used by a different entity.
+// isClientIDTaken reports whether another entity already holds the given clientID. agentID names the agent
+// being changed, whose own client ID does not count.
 func (s *agentService) isClientIDTaken(
-	ctx context.Context, clientID, excludeID string) (bool, *tidcommon.ServiceError) {
-	id, err := s.entityService.IdentifyEntity(ctx, map[string]interface{}{fieldClientID: clientID})
+	ctx context.Context, clientID, agentID string) (bool, *tidcommon.ServiceError) {
+	sysAttrs, err := json.Marshal(map[string]interface{}{fieldClientID: clientID})
 	if err != nil {
-		if errors.Is(err, entity.ErrEntityNotFound) {
-			return false, nil
-		}
+		s.logger.Error(ctx, "Failed to build the client ID to check", log.Error(err))
+		return false, &tidcommon.InternalServerError
+	}
+	conflict, err := s.entityService.CheckUniqueness(ctx, providers.Entity{
+		ID: agentID, Category: providers.EntityCategoryAgent, SystemAttributes: sysAttrs})
+	if err != nil {
 		s.logger.Error(ctx, "Failed to check client ID availability", log.MaskedString("clientID", clientID),
 			log.Error(err))
 		return false, &tidcommon.InternalServerError
 	}
-	if id == nil || *id == "" {
-		return false, nil
-	}
-	if excludeID != "" && *id == excludeID {
-		return false, nil
-	}
-	return true, nil
+	return conflict == fieldClientID, nil
 }
 
 // createInboundForAgent creates the inbound client row; applies server defaults via CreateInboundClient.

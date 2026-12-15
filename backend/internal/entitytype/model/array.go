@@ -78,14 +78,9 @@ func (p *array) validateValue(ctx context.Context, value interface{}, path strin
 	return true, nil
 }
 
-func (p *array) validateUniqueness(ctx context.Context,
-	value interface{},
-	path string,
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
-	// Arrays are not supported for uniqueness validation
-	return true, nil
+// uniquePaths returns nothing: an array is never checked for uniqueness.
+func (p *array) uniquePaths(path string) []string {
+	return nil
 }
 
 func compileArrayProperty(propName string, propMap map[string]json.RawMessage) (property, error) {

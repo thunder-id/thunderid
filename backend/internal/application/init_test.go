@@ -145,6 +145,8 @@ func (suite *InitTestSuite) TestInitialize_WithDeclarativeResourcesDisabled() {
 
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 
 	// Execute
@@ -196,6 +198,8 @@ func (suite *InitTestSuite) TestInitialize_WithMCPServer() {
 
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 
 	// Execute
@@ -646,6 +650,8 @@ func TestInitialize_Standalone(t *testing.T) {
 	mux := http.NewServeMux()
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(t)
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 
 	// Execute
@@ -702,6 +708,8 @@ func TestInitialize_WithDeclarativeResources_Standalone(t *testing.T) {
 	mux := http.NewServeMux()
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(t)
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 	mockEntityService.On("LoadDeclarativeResources", mock.Anything).Return(nil)
 	mockInboundClient := inboundclientmock.NewInboundClientServiceInterfaceMock(t)
@@ -953,6 +961,8 @@ func (suite *InitTestSuite) TestInitializeReportsAFailureLoadingApplications() {
 	suite.declarativeConfig()
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 	mockEntityService.On("LoadDeclarativeResources", mock.Anything).Return(assert.AnError)
 
@@ -970,6 +980,8 @@ func (suite *InitTestSuite) TestInitializeReportsAFailureLoadingSharingPolicies(
 	suite.declarativeConfig()
 	mockEntityService := entitymock.NewEntityServiceInterfaceMock(suite.T())
 	mockEntityService.On("RegisterSharedCategory", providers.EntityCategoryApp, ApplicationSharingType).Return().Once()
+	mockEntityService.On("RegisterUniqueSystemAttributes", providers.EntityCategoryApp,
+		[]string{fieldName, fieldClientID}).Return().Once()
 	mockEntityService.On("LoadIndexedAttributes", mock.Anything).Return(nil)
 	mockEntityService.On("LoadDeclarativeResources", mock.Anything).Return(nil)
 	mockInboundClient := inboundclientmock.NewInboundClientServiceInterfaceMock(suite.T())

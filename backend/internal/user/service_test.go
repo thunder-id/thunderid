@@ -2664,10 +2664,6 @@ func TestUserService_MoreErrorCases(t *testing.T) {
 		entityTypeMock.On(
 			"ValidateEntity", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
 		).Return(true, nil).Maybe()
-		entityTypeMock.On(
-			"ValidateEntityUniqueness", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-		).
-			Return(true, nil).Maybe()
 		storeMock.On("IdentifyEntity", mock.Anything, mock.Anything).
 			Return((*string)(nil), entitypkg.ErrEntityNotFound).Maybe()
 

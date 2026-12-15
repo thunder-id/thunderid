@@ -896,6 +896,76 @@ func (_c *EntityTypeServiceInterfaceMock_GetUniqueAttributes_Call) RunAndReturn(
 	return _c
 }
 
+// GetUniqueAttributesOfAllTypes provides a mock function for the type EntityTypeServiceInterfaceMock
+func (_mock *EntityTypeServiceInterfaceMock) GetUniqueAttributesOfAllTypes(ctx context.Context) ([]string, bool, *common.ServiceError) {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetUniqueAttributesOfAllTypes")
+	}
+
+	var r0 []string
+	var r1 bool
+	var r2 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context) ([]string, bool, *common.ServiceError)); ok {
+		return returnFunc(ctx)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context) []string); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]string)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context) bool); ok {
+		r1 = returnFunc(ctx)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context) *common.ServiceError); ok {
+		r2 = returnFunc(ctx)
+	} else {
+		if ret.Get(2) != nil {
+			r2 = ret.Get(2).(*common.ServiceError)
+		}
+	}
+	return r0, r1, r2
+}
+
+// EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetUniqueAttributesOfAllTypes'
+type EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call struct {
+	*mock.Call
+}
+
+// GetUniqueAttributesOfAllTypes is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *EntityTypeServiceInterfaceMock_Expecter) GetUniqueAttributesOfAllTypes(ctx any) *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call {
+	return &EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call{Call: _e.mock.On("GetUniqueAttributesOfAllTypes", ctx)}
+}
+
+func (_c *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call) Run(run func(ctx context.Context)) *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call) Return(strings []string, b bool, serviceError *common.ServiceError) *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call {
+	_c.Call.Return(strings, b, serviceError)
+	return _c
+}
+
+func (_c *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call) RunAndReturn(run func(ctx context.Context) ([]string, bool, *common.ServiceError)) *EntityTypeServiceInterfaceMock_GetUniqueAttributesOfAllTypes_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ResolveEntityTypeHandles provides a mock function for the type EntityTypeServiceInterfaceMock
 func (_mock *EntityTypeServiceInterfaceMock) ResolveEntityTypeHandles(ctx context.Context, entityType *EntityType) *common.ServiceError {
 	ret := _mock.Called(ctx, entityType)
@@ -1159,92 +1229,6 @@ func (_c *EntityTypeServiceInterfaceMock_ValidateEntity_Call) Return(b bool, ser
 }
 
 func (_c *EntityTypeServiceInterfaceMock_ValidateEntity_Call) RunAndReturn(run func(ctx context.Context, category TypeCategory, entityType string, attributes json.RawMessage, skipCredentialRequired bool) (bool, *common.ServiceError)) *EntityTypeServiceInterfaceMock_ValidateEntity_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
-// ValidateEntityUniqueness provides a mock function for the type EntityTypeServiceInterfaceMock
-func (_mock *EntityTypeServiceInterfaceMock) ValidateEntityUniqueness(ctx context.Context, category TypeCategory, entityType string, attributes json.RawMessage, exists func(map[string]interface{}) (bool, error)) (bool, *common.ServiceError) {
-	ret := _mock.Called(ctx, category, entityType, attributes, exists)
-
-	if len(ret) == 0 {
-		panic("no return value specified for ValidateEntityUniqueness")
-	}
-
-	var r0 bool
-	var r1 *common.ServiceError
-	if returnFunc, ok := ret.Get(0).(func(context.Context, TypeCategory, string, json.RawMessage, func(map[string]interface{}) (bool, error)) (bool, *common.ServiceError)); ok {
-		return returnFunc(ctx, category, entityType, attributes, exists)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, TypeCategory, string, json.RawMessage, func(map[string]interface{}) (bool, error)) bool); ok {
-		r0 = returnFunc(ctx, category, entityType, attributes, exists)
-	} else {
-		r0 = ret.Get(0).(bool)
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, TypeCategory, string, json.RawMessage, func(map[string]interface{}) (bool, error)) *common.ServiceError); ok {
-		r1 = returnFunc(ctx, category, entityType, attributes, exists)
-	} else {
-		if ret.Get(1) != nil {
-			r1 = ret.Get(1).(*common.ServiceError)
-		}
-	}
-	return r0, r1
-}
-
-// EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateEntityUniqueness'
-type EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call struct {
-	*mock.Call
-}
-
-// ValidateEntityUniqueness is a helper method to define mock.On call
-//   - ctx context.Context
-//   - category TypeCategory
-//   - entityType string
-//   - attributes json.RawMessage
-//   - exists func(map[string]interface{}) (bool, error)
-func (_e *EntityTypeServiceInterfaceMock_Expecter) ValidateEntityUniqueness(ctx any, category any, entityType any, attributes any, exists any) *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call {
-	return &EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call{Call: _e.mock.On("ValidateEntityUniqueness", ctx, category, entityType, attributes, exists)}
-}
-
-func (_c *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call) Run(run func(ctx context.Context, category TypeCategory, entityType string, attributes json.RawMessage, exists func(map[string]interface{}) (bool, error))) *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 TypeCategory
-		if args[1] != nil {
-			arg1 = args[1].(TypeCategory)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 json.RawMessage
-		if args[3] != nil {
-			arg3 = args[3].(json.RawMessage)
-		}
-		var arg4 func(map[string]interface{}) (bool, error)
-		if args[4] != nil {
-			arg4 = args[4].(func(map[string]interface{}) (bool, error))
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-			arg4,
-		)
-	})
-	return _c
-}
-
-func (_c *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call) Return(b bool, serviceError *common.ServiceError) *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call {
-	_c.Call.Return(b, serviceError)
-	return _c
-}
-
-func (_c *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call) RunAndReturn(run func(ctx context.Context, category TypeCategory, entityType string, attributes json.RawMessage, exists func(map[string]interface{}) (bool, error)) (bool, *common.ServiceError)) *EntityTypeServiceInterfaceMock_ValidateEntityUniqueness_Call {
 	_c.Call.Return(run)
 	return _c
 }

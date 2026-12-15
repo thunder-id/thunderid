@@ -213,6 +213,72 @@ func (_c *EntityServiceInterfaceMock_AuthenticateEntityByID_Call) RunAndReturn(r
 	return _c
 }
 
+// CheckUniqueness provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) CheckUniqueness(ctx context.Context, entity1 providers.Entity) (string, error) {
+	ret := _mock.Called(ctx, entity1)
+
+	if len(ret) == 0 {
+		panic("no return value specified for CheckUniqueness")
+	}
+
+	var r0 string
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.Entity) (string, error)); ok {
+		return returnFunc(ctx, entity1)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, providers.Entity) string); ok {
+		r0 = returnFunc(ctx, entity1)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, providers.Entity) error); ok {
+		r1 = returnFunc(ctx, entity1)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// EntityServiceInterfaceMock_CheckUniqueness_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'CheckUniqueness'
+type EntityServiceInterfaceMock_CheckUniqueness_Call struct {
+	*mock.Call
+}
+
+// CheckUniqueness is a helper method to define mock.On call
+//   - ctx context.Context
+//   - entity1 providers.Entity
+func (_e *EntityServiceInterfaceMock_Expecter) CheckUniqueness(ctx any, entity1 any) *EntityServiceInterfaceMock_CheckUniqueness_Call {
+	return &EntityServiceInterfaceMock_CheckUniqueness_Call{Call: _e.mock.On("CheckUniqueness", ctx, entity1)}
+}
+
+func (_c *EntityServiceInterfaceMock_CheckUniqueness_Call) Run(run func(ctx context.Context, entity1 providers.Entity)) *EntityServiceInterfaceMock_CheckUniqueness_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 providers.Entity
+		if args[1] != nil {
+			arg1 = args[1].(providers.Entity)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_CheckUniqueness_Call) Return(s string, err error) *EntityServiceInterfaceMock_CheckUniqueness_Call {
+	_c.Call.Return(s, err)
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_CheckUniqueness_Call) RunAndReturn(run func(ctx context.Context, entity1 providers.Entity) (string, error)) *EntityServiceInterfaceMock_CheckUniqueness_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ClearAccessState provides a mock function for the type EntityServiceInterfaceMock
 func (_mock *EntityServiceInterfaceMock) ClearAccessState(ctx context.Context, entityID string, methods []providers.AuthenticationMethod) error {
 	ret := _mock.Called(ctx, entityID, methods)
@@ -3703,6 +3769,52 @@ func (_c *EntityServiceInterfaceMock_RegisterSharedCategory_Call) Return() *Enti
 }
 
 func (_c *EntityServiceInterfaceMock_RegisterSharedCategory_Call) RunAndReturn(run func(category providers.EntityCategory, resourceType sharing.ResourceType)) *EntityServiceInterfaceMock_RegisterSharedCategory_Call {
+	_c.Run(run)
+	return _c
+}
+
+// RegisterUniqueSystemAttributes provides a mock function for the type EntityServiceInterfaceMock
+func (_mock *EntityServiceInterfaceMock) RegisterUniqueSystemAttributes(category providers.EntityCategory, attributes []string) {
+	_mock.Called(category, attributes)
+	return
+}
+
+// EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RegisterUniqueSystemAttributes'
+type EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call struct {
+	*mock.Call
+}
+
+// RegisterUniqueSystemAttributes is a helper method to define mock.On call
+//   - category providers.EntityCategory
+//   - attributes []string
+func (_e *EntityServiceInterfaceMock_Expecter) RegisterUniqueSystemAttributes(category any, attributes any) *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call {
+	return &EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call{Call: _e.mock.On("RegisterUniqueSystemAttributes", category, attributes)}
+}
+
+func (_c *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call) Run(run func(category providers.EntityCategory, attributes []string)) *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 providers.EntityCategory
+		if args[0] != nil {
+			arg0 = args[0].(providers.EntityCategory)
+		}
+		var arg1 []string
+		if args[1] != nil {
+			arg1 = args[1].([]string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call) Return() *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call {
+	_c.Call.Return()
+	return _c
+}
+
+func (_c *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call) RunAndReturn(run func(category providers.EntityCategory, attributes []string)) *EntityServiceInterfaceMock_RegisterUniqueSystemAttributes_Call {
 	_c.Run(run)
 	return _c
 }

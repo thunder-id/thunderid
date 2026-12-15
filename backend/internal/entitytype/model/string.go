@@ -83,22 +83,12 @@ func (p *str) validateValue(ctx context.Context, value interface{}, path string,
 	return true, nil
 }
 
-func (p *str) validateUniqueness(ctx context.Context,
-	value interface{},
-	path string,
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
+// uniquePaths returns path when the property is marked unique.
+func (p *str) uniquePaths(path string) []string {
 	if !p.unique {
-		return true, nil
+		return nil
 	}
-
-	found, err := exists(map[string]interface{}{path: value})
-	if err != nil {
-		return false, err
-	}
-
-	return !found, nil
+	return []string{path}
 }
 
 func compileStringProperty(propMap map[string]json.RawMessage, valueType string) (property, error) {

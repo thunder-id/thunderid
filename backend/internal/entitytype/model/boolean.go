@@ -56,13 +56,9 @@ func (p *boolean) validateValue(ctx context.Context, value interface{}, path str
 	return true, nil
 }
 
-func (p *boolean) validateUniqueness(ctx context.Context,
-	value interface{},
-	path string,
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
-	return true, nil
+// uniquePaths returns nothing: a boolean cannot be unique.
+func (p *boolean) uniquePaths(path string) []string {
+	return nil
 }
 
 func compileBooleanProperty(propMap map[string]json.RawMessage) (property, error) {

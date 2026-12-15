@@ -114,6 +114,7 @@ func (suite *AgentServiceTestSuite) setupService() (
 		Maybe().Return(nil)
 	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).
 		Maybe().Return((*string)(nil), entity.ErrEntityNotFound)
+	mockEntity.On("CheckUniqueness", mock.Anything, mock.Anything).Maybe().Return("", nil)
 	mockEntity.On("UpdateEntity", mock.Anything, mock.Anything, mock.Anything).
 		Maybe().Return(&providers.Entity{}, nil)
 	mockEntity.On("UpdateSystemCredentials", mock.Anything, mock.Anything, mock.Anything).
@@ -3667,11 +3668,10 @@ func (suite *AgentServiceTestSuite) TestGetAgentGroups_ListError() {
 
 // --- isClientIDTaken direct tests ---
 
-func (suite *AgentServiceTestSuite) TestIsClientIDTaken_StoreError() {
+func (suite *AgentServiceTestSuite) TestIsClientIDTaken_CheckFailure() {
 	svc, mockEntity, _, _, _ := suite.setupService()
-	clearMockCalls(mockEntity, "IdentifyEntity")
-	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).
-		Return((*string)(nil), errors.New("db error"))
+	clearMockCalls(mockEntity, "CheckUniqueness")
+	mockEntity.On("CheckUniqueness", mock.Anything, mock.Anything).Return("", errors.New("db error"))
 
 	taken, svcErr := svc.isClientIDTaken(context.Background(), "client-x", "")
 	assert.False(suite.T(), taken)
@@ -3679,39 +3679,28 @@ func (suite *AgentServiceTestSuite) TestIsClientIDTaken_StoreError() {
 	assert.Equal(suite.T(), tidcommon.InternalServerError.Code, svcErr.Code)
 }
 
-func (suite *AgentServiceTestSuite) TestIsClientIDTaken_NilID() {
-	svc, mockEntity, _, _, _ := suite.setupService()
-	clearMockCalls(mockEntity, "IdentifyEntity")
-	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).
-		Return((*string)(nil), nil)
+func (suite *AgentServiceTestSuite) TestIsClientIDTaken_AsksAboutTheAgentsClientID() {
+	for name, tc := range map[string]struct {
+		conflict string
+		taken    bool
+	}{
+		"free":                  {conflict: "", taken: false},
+		"held by another":       {conflict: fieldClientID, taken: true},
+		"another value clashes": {conflict: "name", taken: false},
+	} {
+		suite.Run(name, func() {
+			svc, mockEntity, _, _, _ := suite.setupService()
+			clearMockCalls(mockEntity, "CheckUniqueness")
+			mockEntity.On("CheckUniqueness", mock.Anything, mock.MatchedBy(func(e providers.Entity) bool {
+				return e.ID == toolAgentID && e.Category == providers.EntityCategoryAgent &&
+					string(e.SystemAttributes) == `{"clientId":"client-x"}`
+			})).Return(tc.conflict, nil).Once()
 
-	taken, svcErr := svc.isClientIDTaken(context.Background(), "client-x", "")
-	assert.False(suite.T(), taken)
-	assert.Nil(suite.T(), svcErr)
-}
-
-func (suite *AgentServiceTestSuite) TestIsClientIDTaken_ExcludeIDMatch() {
-	svc, mockEntity, _, _, _ := suite.setupService()
-
-	foundID := "exclude-agent"
-	clearMockCalls(mockEntity, "IdentifyEntity")
-	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).Return(&foundID, nil)
-
-	taken, svcErr := svc.isClientIDTaken(context.Background(), "client-x", "exclude-agent")
-	assert.False(suite.T(), taken)
-	assert.Nil(suite.T(), svcErr)
-}
-
-func (suite *AgentServiceTestSuite) TestIsClientIDTaken_Taken() {
-	svc, mockEntity, _, _, _ := suite.setupService()
-
-	foundID := "other-agent"
-	clearMockCalls(mockEntity, "IdentifyEntity")
-	mockEntity.On("IdentifyEntity", mock.Anything, mock.Anything).Return(&foundID, nil)
-
-	taken, svcErr := svc.isClientIDTaken(context.Background(), "client-x", "")
-	assert.True(suite.T(), taken)
-	assert.Nil(suite.T(), svcErr)
+			taken, svcErr := svc.isClientIDTaken(context.Background(), "client-x", toolAgentID)
+			assert.Equal(suite.T(), tc.taken, taken)
+			assert.Nil(suite.T(), svcErr)
+		})
+	}
 }
 
 // --- populateOUHandlesForList direct tests ---

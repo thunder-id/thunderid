@@ -66,22 +66,12 @@ func (p *number) validateValue(ctx context.Context, value interface{}, path stri
 	return true, nil
 }
 
-func (p *number) validateUniqueness(ctx context.Context,
-	value interface{},
-	path string,
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
+// uniquePaths returns path when the property is marked unique.
+func (p *number) uniquePaths(path string) []string {
 	if !p.unique {
-		return true, nil
+		return nil
 	}
-
-	found, err := exists(map[string]interface{}{path: value})
-	if err != nil {
-		return false, err
-	}
-
-	return !found, nil
+	return []string{path}
 }
 
 func compileNumberProperty(propMap map[string]json.RawMessage) (property, error) {

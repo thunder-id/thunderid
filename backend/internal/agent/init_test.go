@@ -321,6 +321,7 @@ func newAgentSharingRegistry(
 		return decl.ResourceType() == agentSharingType
 	})).Once()
 	mockEntity.On("RegisterSharedCategory", providers.EntityCategoryAgent, agentSharingType).Once()
+	mockEntity.On("RegisterUniqueSystemAttributes", providers.EntityCategoryAgent, []string{fieldClientID}).Once()
 	return mockSharing
 }
 

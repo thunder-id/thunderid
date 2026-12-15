@@ -119,11 +119,10 @@ func (s *InlineStubEntityTypeService) ValidateEntityValues(
 	return true, nil
 }
 
-func (s *InlineStubEntityTypeService) ValidateEntityUniqueness(
-	ctx context.Context, cat TypeCategory, name string, schema json.RawMessage,
-	eval func(map[string]interface{}) (bool, error),
-) (bool, *tidcommon.ServiceError) {
-	return true, nil
+func (s *InlineStubEntityTypeService) GetUniqueAttributesOfAllTypes(
+	ctx context.Context,
+) ([]string, bool, *tidcommon.ServiceError) {
+	return []string{}, true, nil
 }
 
 func (s *InlineStubEntityTypeService) GetEntityTypeSchema(

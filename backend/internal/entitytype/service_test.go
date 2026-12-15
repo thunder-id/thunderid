@@ -794,37 +794,6 @@ func TestValidateEntityReturnsInternalErrorWhenSchemaLoadFails(t *testing.T) {
 	require.Equal(t, tidcommon.InternalServerError, *svcErr)
 }
 
-func TestValidateEntityUniquenessReturnsTrueWhenNoConflicts(t *testing.T) {
-	storeMock := newEntityTypeStoreInterfaceMock(t)
-	storeMock.
-		On("GetEntityTypeByHandle", context.Background(), TypeCategoryUser, "employee").
-		Return(EntityType{
-			Handle:      "employee",
-			DisplayName: "employee",
-			Schema:      json.RawMessage(`{"email":{"type":"string","unique":true}}`),
-		}, nil).
-		Once()
-
-	service := &entityTypeService{
-		bus:             discardingBus{},
-		entityTypeStore: storeMock,
-		transactioner:   &mockTransactioner{},
-	}
-
-	ok, svcErr := service.ValidateEntityUniqueness(
-		context.Background(), TypeCategoryUser,
-		"employee",
-		json.RawMessage(`{"email":"unique@example.com"}`),
-		func(filters map[string]interface{}) (bool, error) {
-			require.Equal(t, map[string]interface{}{"email": "unique@example.com"}, filters)
-			return false, nil
-		},
-	)
-
-	require.True(t, ok)
-	require.Nil(t, svcErr)
-}
-
 func TestValidateEntityReturnsSchemaNotFoundWhenSchemaMissing(t *testing.T) {
 	storeMock := newEntityTypeStoreInterfaceMock(t)
 	storeMock.
@@ -848,56 +817,6 @@ func TestValidateEntityReturnsSchemaNotFoundWhenSchemaMissing(t *testing.T) {
 	require.False(t, ok)
 	require.NotNil(t, svcErr)
 	require.Equal(t, ErrorEntityTypeNotFound.Code, svcErr.Code)
-}
-
-func TestValidateEntityUniquenessReturnsSchemaNotFoundWhenSchemaMissing(t *testing.T) {
-	storeMock := newEntityTypeStoreInterfaceMock(t)
-	storeMock.
-		On("GetEntityTypeByHandle", context.Background(), TypeCategoryUser, "employee").
-		Return(EntityType{}, ErrEntityTypeNotFound).
-		Once()
-
-	service := &entityTypeService{
-		bus:             discardingBus{},
-		entityTypeStore: storeMock,
-		transactioner:   &mockTransactioner{},
-	}
-
-	ok, svcErr := service.ValidateEntityUniqueness(
-		context.Background(), TypeCategoryUser,
-		"employee",
-		json.RawMessage(`{}`),
-		func(map[string]interface{}) (bool, error) { return false, nil },
-	)
-
-	require.False(t, ok)
-	require.NotNil(t, svcErr)
-	require.Equal(t, ErrorEntityTypeNotFound.Code, svcErr.Code)
-}
-
-func TestValidateEntityUniquenessReturnsInternalErrorWhenSchemaLoadFails(t *testing.T) {
-	storeMock := newEntityTypeStoreInterfaceMock(t)
-	storeMock.
-		On("GetEntityTypeByHandle", context.Background(), TypeCategoryUser, "employee").
-		Return(EntityType{}, errors.New("db failure")).
-		Once()
-
-	service := &entityTypeService{
-		bus:             discardingBus{},
-		entityTypeStore: storeMock,
-		transactioner:   &mockTransactioner{},
-	}
-
-	ok, svcErr := service.ValidateEntityUniqueness(
-		context.Background(), TypeCategoryUser,
-		"employee",
-		json.RawMessage(`{}`),
-		func(map[string]interface{}) (bool, error) { return false, nil },
-	)
-
-	require.False(t, ok)
-	require.NotNil(t, svcErr)
-	require.Equal(t, tidcommon.InternalServerError, *svcErr)
 }
 
 func TestValidateEntityTypeDefinitionSuccess(t *testing.T) {
@@ -1519,6 +1438,171 @@ func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributes_ReturnsUniqueFieldN
 	s.Require().Nil(svcErr)
 	sort.Strings(fields)
 	s.Require().Equal([]string{"email", "username"}, fields)
+}
+
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_CollectsEveryCategory() {
+	ctx := context.Background()
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(2, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 3, 0).
+		Return([]EntityTypeListItem{{Handle: "person"}, {Handle: "staff"}}, nil).Once()
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryAgent).Return(1, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryAgent, 2, 0).
+		Return([]EntityTypeListItem{{Handle: "default"}}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "person").
+		Return(EntityType{Schema: json.RawMessage(
+			`{"username":{"type":"string","unique":true},"name":{"type":"string"}}`)}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "staff").
+		Return(EntityType{Schema: json.RawMessage(
+			`{"username":{"type":"string","unique":true},"badge":{"type":"number","unique":true}}`)}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryAgent, "default").
+		Return(EntityType{Schema: json.RawMessage(`{"name":{"type":"string","unique":true}}`)}, nil).Once()
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.True(listed)
+	s.Equal([]string{"badge", "name", "username"}, paths)
+}
+
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_ReadsMoreThanAPageInOneListing() {
+	ctx := context.Background()
+	count := serverconst.MaxPageSize + 1
+	types := make([]EntityTypeListItem, count)
+	for i := range types {
+		types[i] = EntityTypeListItem{Handle: "plain"}
+	}
+	types[count-1] = EntityTypeListItem{Handle: "last"}
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(count, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, count+1, 0).Return(types, nil).Once()
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryAgent).Return(0, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryAgent, 1, 0).Return([]EntityTypeListItem{}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "plain").
+		Return(EntityType{Schema: json.RawMessage(`{"name":{"type":"string"}}`)}, nil).
+		Times(count - 1)
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "last").
+		Return(EntityType{Schema: json.RawMessage(`{"code":{"type":"string","unique":true}}`)}, nil).Once()
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.True(listed)
+	s.Equal([]string{"code"}, paths)
+}
+
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_SkipsATypeDeletedAfterListing() {
+	ctx := context.Background()
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(2, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 3, 0).
+		Return([]EntityTypeListItem{{Handle: "gone"}, {Handle: "person"}}, nil).Once()
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryAgent).Return(0, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryAgent, 1, 0).Return([]EntityTypeListItem{}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "gone").
+		Return(EntityType{}, ErrEntityTypeNotFound).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "person").
+		Return(EntityType{Schema: json.RawMessage(`{"username":{"type":"string","unique":true}}`)}, nil).Once()
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.True(listed)
+	s.Equal([]string{"username"}, paths)
+}
+
+// A type added between the count and the listing shows as an extra row, so the types are counted and listed
+// again rather than the listing being taken as complete.
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_RecountsATypeAddedAfterTheCount() {
+	ctx := context.Background()
+	both := []EntityTypeListItem{{Handle: "added"}, {Handle: "person"}}
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(1, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 2, 0).Return(both, nil).Once()
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(2, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 3, 0).Return(both, nil).Once()
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryAgent).Return(0, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryAgent, 1, 0).Return([]EntityTypeListItem{}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "added").
+		Return(EntityType{Schema: json.RawMessage(`{"name":{"type":"string"}}`)}, nil).Once()
+	storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "person").
+		Return(EntityType{Schema: json.RawMessage(`{"alias":{"type":"string","unique":true}}`)}, nil).Once()
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.True(listed)
+	s.Equal([]string{"alias"}, paths)
+}
+
+// Types that keep being added between each count and listing leave the listing incomplete.
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_TypesKeepBeingAdded() {
+	ctx := context.Background()
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	for count := range maxTypeListingAttempts {
+		listing := make([]EntityTypeListItem, count+2)
+		storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(count+1, nil).Once()
+		storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, count+2, 0).Return(listing, nil).Once()
+	}
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.False(listed)
+	s.Nil(paths)
+}
+
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_TooManyTypesToList() {
+	ctx := context.Background()
+	count := serverconst.MaxCompositeStoreRecords + 1
+	storeMock := newEntityTypeStoreInterfaceMock(s.T())
+	storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(count, nil).Once()
+	storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, count+1, 0).
+		Return(nil, errResultLimitExceededInCompositeMode).Once()
+	service := &entityTypeService{entityTypeStore: storeMock}
+
+	paths, listed, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+	s.Require().Nil(svcErr)
+	s.False(listed)
+	s.Nil(paths)
+}
+
+func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributesOfAllTypes_StoreFailures() {
+	ctx := context.Background()
+	for _, failAt := range []string{"count", "list", "type"} {
+		s.Run(failAt, func() {
+			storeMock := newEntityTypeStoreInterfaceMock(s.T())
+			if failAt == "count" {
+				storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).
+					Return(0, errors.New("db failure")).Once()
+			} else {
+				storeMock.On("GetEntityTypeListCount", ctx, TypeCategoryUser).Return(1, nil).Once()
+			}
+			switch failAt {
+			case "list":
+				storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 2, 0).
+					Return(nil, errors.New("db failure")).Once()
+			case "type":
+				storeMock.On("GetEntityTypeList", ctx, TypeCategoryUser, 2, 0).
+					Return([]EntityTypeListItem{{Handle: "person"}}, nil).Once()
+				storeMock.On("GetEntityTypeByHandle", ctx, TypeCategoryUser, "person").
+					Return(EntityType{}, errors.New("db failure")).Once()
+			}
+			service := &entityTypeService{entityTypeStore: storeMock}
+
+			paths, _, svcErr := service.GetUniqueAttributesOfAllTypes(ctx)
+
+			s.Nil(paths)
+			s.Require().NotNil(svcErr)
+			s.Equal(tidcommon.InternalServerError, *svcErr)
+		})
+	}
 }
 
 func (s *EntityTypeServiceTestSuite) TestGetUniqueAttributes_TestNoUniqueAttributes_ReturnsEmpty() {

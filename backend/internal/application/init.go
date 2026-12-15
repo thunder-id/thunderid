@@ -70,6 +70,7 @@ func Initialize(
 	// files declare and the framework refuses a type it does not know.
 	sharingService.RegisterResourceType(newApplicationSharingDeclaration(appService))
 	entityService.RegisterSharedCategory(providers.EntityCategoryApp, ApplicationSharingType)
+	entityService.RegisterUniqueSystemAttributes(providers.EntityCategoryApp, []string{fieldName, fieldClientID})
 
 	if err := entityService.LoadIndexedAttributes(getAppIndexedAttributes()); err != nil {
 		return nil, nil, err

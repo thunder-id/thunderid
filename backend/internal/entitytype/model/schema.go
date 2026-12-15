@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,8 +48,7 @@ type property interface {
 	getDisplayName() string
 	getEnum() []string
 	validateValue(ctx context.Context, value interface{}, path string, logger *log.Logger) (bool, error)
-	validateUniqueness(ctx context.Context, value interface{}, path string,
-		exists func(map[string]interface{}) (bool, error), logger *log.Logger) (bool, error)
+	uniquePaths(path string) []string
 }
 
 // Keys of the display settings a top-level property can set. They are read here rather than by
@@ -337,14 +337,14 @@ func (cs *Schema) GetAttributes(filter AttributeFilter) []AttributeInfo {
 	return result
 }
 
-// GetUniqueAttributes returns the names of top-level properties marked as unique.
+// GetUniqueAttributes returns the paths of the properties marked as unique, in order. A nested
+// property's path joins its parents' names with dots.
 func (cs *Schema) GetUniqueAttributes() []string {
-	var fields []string
+	fields := make([]string, 0, len(cs.properties))
 	for name, prop := range cs.properties {
-		if prop.isUnique() {
-			fields = append(fields, name)
-		}
+		fields = append(fields, prop.uniquePaths(name)...)
 	}
+	slices.Sort(fields)
 
 	return fields
 }
@@ -406,35 +406,6 @@ func (cs *Schema) validateValues(
 			return false, nil
 		}
 		isValid, err := prop.validateValue(ctx, value, name, logger)
-		if err != nil {
-			return false, err
-		}
-		if !isValid {
-			return false, nil
-		}
-	}
-
-	return true, nil
-}
-
-// ValidateUniqueness checks uniqueness constraints for the schema properties.
-func (cs *Schema) ValidateUniqueness(
-	ctx context.Context,
-	attrs map[string]interface{},
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
-	if len(cs.properties) == 0 {
-		return true, nil
-	}
-
-	for propName, prop := range cs.properties {
-		value, ok := attrs[propName]
-		if !ok {
-			continue
-		}
-
-		isValid, err := prop.validateUniqueness(ctx, value, propName, exists, logger)
 		if err != nil {
 			return false, err
 		}

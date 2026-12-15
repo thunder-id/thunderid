@@ -169,6 +169,7 @@ func (s *ApplicationAuthzTestSuite) updateRequest(ouID string) *model.Applicatio
 	s.entities.On("IsEntityDeclarative", mock.Anything, authzAppID).Return(false, nil).Maybe()
 	s.entities.On("IdentifyEntity", mock.Anything, mock.Anything).Return((*string)(nil), entity.ErrEntityNotFound).
 		Maybe()
+	s.entities.On("CheckUniqueness", mock.Anything, mock.Anything).Return("", nil).Maybe()
 	s.inbound.On("ResolveInboundAuthProfileHandles", mock.Anything, mock.Anything).Return(nil).Maybe()
 	s.ous.On("IsOrganizationUnitExists", mock.Anything, mock.Anything).Return(true, nil).Maybe()
 	return &model.ApplicationDTO{Name: "app", OUID: ouID}

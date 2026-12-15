@@ -90,36 +90,13 @@ func (p *object) validateValue(ctx context.Context, value interface{}, path stri
 	return true, nil
 }
 
-func (p *object) validateUniqueness(ctx context.Context,
-	value interface{},
-	path string,
-	exists func(map[string]interface{}) (bool, error),
-	logger *log.Logger,
-) (bool, error) {
-	valueMap, ok := value.(map[string]interface{})
-	if !ok {
-		logger.Debug(ctx, "Expected object but got different type",
-			log.String("property", path))
-		return false, nil
-	}
-
+// uniquePaths returns the dot-joined paths of the nested properties marked unique.
+func (p *object) uniquePaths(path string) []string {
+	paths := make([]string, 0, len(p.properties))
 	for nestedName, nestedProp := range p.properties {
-		nestedValue, ok := valueMap[nestedName]
-		if !ok {
-			continue
-		}
-
-		nestedPath := path + "." + nestedName
-		isValid, err := nestedProp.validateUniqueness(ctx, nestedValue, nestedPath, exists, logger)
-		if err != nil {
-			return false, err
-		}
-		if !isValid {
-			return false, nil
-		}
+		paths = append(paths, nestedProp.uniquePaths(path+"."+nestedName)...)
 	}
-
-	return true, nil
+	return paths
 }
 
 func compileObjectProperty(propMap map[string]json.RawMessage) (property, error) {

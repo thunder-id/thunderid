@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"unicode/utf8"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -29,7 +30,10 @@ import (
 
 const (
 	entityTypeLoggerComponentName = "EntityTypeService"
-	maxDisplayNameLength          = 100
+	// maxTypeListingAttempts bounds how many times the types of a category are counted and listed again
+	// when types keep being added between the count and the listing.
+	maxTypeListingAttempts = 3
+	maxDisplayNameLength   = 100
 )
 
 // AttributeInfo is an alias for model.AttributeInfo, exported at the entitytype package
@@ -64,13 +68,6 @@ type EntityTypeServiceInterface interface {
 	ValidateEntityValues(
 		ctx context.Context, category TypeCategory, entityType string, attributes json.RawMessage,
 	) (bool, *tidcommon.ServiceError)
-	ValidateEntityUniqueness(
-		ctx context.Context,
-		category TypeCategory,
-		entityType string,
-		attributes json.RawMessage,
-		exists func(map[string]interface{}) (bool, error),
-	) (bool, *tidcommon.ServiceError)
 	GetAttributes(
 		ctx context.Context, category TypeCategory, entityType string, filter AttributeFilter,
 	) ([]AttributeInfo, *tidcommon.ServiceError)
@@ -80,6 +77,7 @@ type EntityTypeServiceInterface interface {
 	GetUniqueAttributes(
 		ctx context.Context, category TypeCategory, entityType string,
 	) ([]string, *tidcommon.ServiceError)
+	GetUniqueAttributesOfAllTypes(ctx context.Context) ([]string, bool, *tidcommon.ServiceError)
 	GetDisplayAttributesByHandles(
 		ctx context.Context, category TypeCategory, handles []string,
 	) (map[string]string, *tidcommon.ServiceError)
@@ -762,50 +760,6 @@ func (us *entityTypeService) validateAgainstSchema(
 	return true, nil
 }
 
-// ValidateEntityUniqueness validates the uniqueness constraints of entity attributes.
-func (us *entityTypeService) ValidateEntityUniqueness(
-	ctx context.Context,
-	category TypeCategory,
-	entityType string,
-	attributes json.RawMessage,
-	exists func(map[string]interface{}) (bool, error),
-) (bool, *tidcommon.ServiceError) {
-	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, entityTypeLoggerComponentName))
-
-	if svcErr := validateCategory(category); svcErr != nil {
-		return false, svcErr
-	}
-
-	compiledSchema, err := us.getCompiledSchemaForEntityType(ctx, category, entityType, logger)
-	if err != nil {
-		if errors.Is(err, ErrEntityTypeNotFound) {
-			return false, entityTypeNotFoundErr(category)
-		}
-		return false, logAndReturnServerError(ctx, logger, "Failed to load entity type", err)
-	}
-
-	if len(attributes) == 0 {
-		return true, nil
-	}
-
-	var attrs map[string]interface{}
-	if err := json.Unmarshal(attributes, &attrs); err != nil {
-		return false, logAndReturnServerError(ctx, logger, "Failed to unmarshal entity attributes", err)
-	}
-
-	isValid, err := compiledSchema.ValidateUniqueness(ctx, attrs, exists, logger)
-	if err != nil {
-		return false, logAndReturnServerError(ctx, logger, "Failed during uniqueness validation", err)
-	}
-	if !isValid {
-		logger.Debug(ctx, "Entity attribute failed uniqueness validation",
-			log.String("category", string(category)), log.String("entityType", entityType))
-		return false, nil
-	}
-
-	return true, nil
-}
-
 // GetAttributes returns schema properties matching the given filter for the given entity type.
 func (us *entityTypeService) GetAttributes(
 	ctx context.Context, category TypeCategory, entityType string, filter AttributeFilter,
@@ -867,6 +821,63 @@ func (us *entityTypeService) GetUniqueAttributes(
 	}
 
 	return compiledSchema.GetUniqueAttributes(), nil
+}
+
+// GetUniqueAttributesOfAllTypes returns, in order, the paths every user and agent type marks unique. Each
+// category's types are read in one listing rather than page by page, so a type deleted meanwhile cannot shift
+// another out of the listing, and a type deleted after it is skipped. It returns false when the types are too
+// many to list, in composite mode, and the caller must then treat every attribute as possibly unique.
+func (us *entityTypeService) GetUniqueAttributesOfAllTypes(ctx context.Context) (
+	[]string, bool, *tidcommon.ServiceError) {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, entityTypeLoggerComponentName))
+
+	var paths []string
+	for _, category := range []TypeCategory{TypeCategoryUser, TypeCategoryAgent} {
+		types, listed, err := us.listEveryEntityType(ctx, category)
+		if err != nil {
+			return nil, false, logAndReturnServerError(ctx, logger, "Failed to list entity types", err)
+		}
+		if !listed {
+			return nil, false, nil
+		}
+		for _, item := range types {
+			compiledSchema, err := us.getCompiledSchemaForEntityType(ctx, category, item.Handle, logger)
+			if errors.Is(err, ErrEntityTypeNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, false, logAndReturnServerError(ctx, logger, "Failed to load entity type", err)
+			}
+			paths = append(paths, compiledSchema.GetUniqueAttributes()...)
+		}
+	}
+	slices.Sort(paths)
+
+	return slices.Compact(paths), true, nil
+}
+
+// listEveryEntityType returns every type of a category in one listing. The listing asks for one more type
+// than were counted, so a type added after the count shows as an extra row, and the types are then counted
+// again. It returns false when the types are too many to list, in composite mode, or keep being added.
+func (us *entityTypeService) listEveryEntityType(ctx context.Context, category TypeCategory) (
+	[]EntityTypeListItem, bool, error) {
+	for range maxTypeListingAttempts {
+		count, err := us.entityTypeStore.GetEntityTypeListCount(ctx, category)
+		if err != nil {
+			return nil, false, err
+		}
+		types, err := us.entityTypeStore.GetEntityTypeList(ctx, category, count+1, 0)
+		if errors.Is(err, errResultLimitExceededInCompositeMode) {
+			return nil, false, nil
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		if len(types) <= count {
+			return types, true, nil
+		}
+	}
+	return nil, false, nil
 }
 
 // GetDisplayAttributesByHandles returns display attributes for multiple entity types by handle within a
