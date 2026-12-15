@@ -327,6 +327,37 @@ describe('OrganizationUnitTreePicker', () => {
     });
   });
 
+  it('should show the child load failure on the unit and retry the same lookup', async () => {
+    const childOUResponse: OrganizationUnitListResponse = {
+      totalResults: 1,
+      startIndex: 1,
+      count: 1,
+      organizationUnits: [
+        {id: 'ou-child-1', handle: 'child1', name: 'Fetched Child', description: null, parent: 'ou-1'},
+      ],
+    };
+    mockHttpRequest.mockRejectedValueOnce(new Error('Network failure')).mockResolvedValueOnce({data: childOUResponse});
+
+    renderWithProviders(<OrganizationUnitTreePicker {...defaultProps} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Root Organization')).toBeInTheDocument();
+    });
+
+    fireEvent.click(document.querySelectorAll('.MuiTreeItem-iconContainer')[0]);
+
+    expect(await screen.findByText('Failed to load child organization units')).toBeInTheDocument();
+    expect(screen.queryByText('Network failure')).not.toBeInTheDocument();
+    expect(screen.queryByText('Fetched Child')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Refresh'));
+
+    expect(await screen.findByText('Fetched Child')).toBeInTheDocument();
+    expect(mockHttpRequest).toHaveBeenCalledTimes(2);
+    expect(mockHttpRequest.mock.calls[1]).toEqual(mockHttpRequest.mock.calls[0]);
+    expect(screen.queryByText('Failed to load child organization units')).not.toBeInTheDocument();
+  });
+
   it('should show load more button when there are more root items', async () => {
     const paginatedData: OrganizationUnitListResponse = {
       totalResults: 50,

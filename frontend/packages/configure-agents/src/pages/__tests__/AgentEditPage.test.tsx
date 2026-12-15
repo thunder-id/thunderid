@@ -4,7 +4,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return */
 import userEvent from '@testing-library/user-event';
 import {DeployStatusProvider} from '@thunderid/components';
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
 import type {ComponentProps, ReactNode} from 'react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';

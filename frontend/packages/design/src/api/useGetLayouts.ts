@@ -5,6 +5,7 @@ import {useQuery, type UseQueryResult} from '@tanstack/react-query';
 import {useConfig} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import DesignQueryKeys from '../constants/design-query-keys';
+import {DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE} from '../constants/pagination';
 import type {LayoutListResponse} from '../models/responses';
 
 interface UseGetLayoutsParams {
@@ -22,7 +23,7 @@ interface UseGetLayoutsParams {
  * Custom hook to fetch the list of layout configurations from the server.
  *
  * @param params - Optional query parameters
- * @param params.limit - Maximum number of records to return (default: 30)
+ * @param params.limit - Maximum number of records to return (default: 30, or 100 to read every page)
  * @param params.offset - Number of records to skip for pagination (default: 0)
  * @param params.projectId - List only the layouts of this project
  * @param params.includeAll - Also list the layouts of a project when no project is given
@@ -32,7 +33,9 @@ interface UseGetLayoutsParams {
 export default function useGetLayouts(params?: UseGetLayoutsParams): UseQueryResult<LayoutListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {limit = 30, offset = 0, projectId, includeAll, fetchAllPages = false} = params ?? {};
+  const {offset = 0, projectId, includeAll, fetchAllPages = false} = params ?? {};
+  // Every page is read the largest the server allows, so the fewest requests are made.
+  const limit = params?.limit ?? (fetchAllPages ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE);
 
   return useQuery<LayoutListResponse>({
     queryKey: [

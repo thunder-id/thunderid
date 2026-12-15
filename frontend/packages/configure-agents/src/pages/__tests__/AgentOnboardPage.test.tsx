@@ -114,8 +114,12 @@ vi.mock('@thunderid/configure-organization-units', async (importOriginal) => ({
 
 vi.mock('@thunderid/contexts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@thunderid/contexts')>()),
-  useProjectScope: () => ({projectId: h.projectId.current}),
   useToast: () => ({showToast: h.showToast}),
+}));
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => ({projectId: h.projectId.current}),
 }));
 
 vi.mock('@thunderid/logger/react', async (importOriginal) => ({

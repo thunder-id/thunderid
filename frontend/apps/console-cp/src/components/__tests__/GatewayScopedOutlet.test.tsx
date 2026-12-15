@@ -4,11 +4,11 @@
 import {QueryClient, QueryClientProvider, useQuery, useQueryClient} from '@tanstack/react-query';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {
   AdministrationModes,
   AdministrationProvider,
   ConfigContext,
-  ProjectScopeProvider,
   useAdministrationOperation,
   useConfig,
   useRuntimeUrl,

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {fireEvent} from '@testing-library/react';
-import {ProjectScopeProvider, RoutesProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {RoutesProvider} from '@thunderid/contexts';
 import {render, screen} from '@thunderid/test-utils';
 import type {NavigateFunction} from 'react-router';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
@@ -479,6 +480,46 @@ describe('CreateRolePage', () => {
         ouId: 'ou-1',
       });
     });
+  });
+
+  // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+  // step nor creates the role without one.
+  it('should stay on the organization unit step and offer a retry when the organization units cannot be loaded', () => {
+    const mockRefetch = vi.fn();
+    vi.mocked(useRoleCreate).mockReturnValue({
+      currentStep: RoleCreateFlowStep.ORGANIZATION_UNIT,
+      setCurrentStep: mockSetCurrentStep,
+      name: 'Test Role',
+      setName: mockSetName,
+      ouId: '',
+      setOuId: mockSetOuId,
+      error: null,
+      setError: mockSetError,
+      permissions: [],
+      setPermissions: mockSetPermissions,
+      reset: vi.fn(),
+    } as unknown as ReturnType<typeof useRoleCreate>);
+    vi.mocked(useHasMultipleOUs).mockReturnValue({
+      hasMultipleOUs: false,
+      isLoading: false,
+      isError: true,
+      error: new Error('Boom'),
+      refetch: mockRefetch,
+      ouList: [{id: 'ou-1', handle: 'default-ou', name: 'Default OU'}],
+    });
+
+    render(<CreateRolePage />);
+
+    expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('organization-unit-picker-screen')).not.toBeInTheDocument();
+    expect(mockSetCurrentStep).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+    expect(mockNavigate).toHaveBeenCalledWith('/roles');
   });
 
   describe('submit guards', () => {

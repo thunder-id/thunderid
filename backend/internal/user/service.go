@@ -112,7 +112,7 @@ type ConfigurableUserService interface {
 	SetRoleAssignmentService(ctx context.Context, roleAssignments role.RoleAssignmentServiceInterface) error
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
 	ValidateProjectOU(ctx context.Context, projectID, ouID string,
 		resourceType security.ResourceType) *tidcommon.ServiceError
@@ -520,7 +520,7 @@ func (us *userService) createUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. A user in no project belongs to
+	// A project checks that the user's organization unit exists. A user in no project belongs to
 	// the organization.
 	if user.ProjectID != "" {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -938,7 +938,7 @@ func (us *userService) updateUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. It is checked only when the update
+	// A project checks that the user's organization unit exists. It is checked only when the update
 	// changes the project or the organization unit, so a user whose project is gone can still be edited.
 	if user.ProjectID != "" && (user.ProjectID != existingUser.ProjectID || user.OUID != existingUser.OUID) {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -1925,9 +1925,9 @@ func (us *userService) validateOrganizationUnitForUserType(
 	return nil
 }
 
-// validateProjectOU checks that a user's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a user's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the

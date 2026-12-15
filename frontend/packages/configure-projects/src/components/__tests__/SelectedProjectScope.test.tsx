@@ -1,9 +1,9 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useProjectScope} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor} from '@thunderid/test-utils';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
+import useProjectScope from '../../contexts/ProjectScope/useProjectScope';
 import type {Project} from '../../models/project';
 import SelectedProjectScope from '../SelectedProjectScope';
 

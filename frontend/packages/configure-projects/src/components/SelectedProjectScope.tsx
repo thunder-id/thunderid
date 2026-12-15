@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {PageLoadingAnimation, QueryErrorNotice} from '@thunderid/components';
-import {ProjectScopeProvider, useCapabilitiesContext} from '@thunderid/contexts';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {Button} from '@wso2/oxygen-ui';
 import {useState, type JSX, type PropsWithChildren} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Navigate, useNavigate} from 'react-router';
 import ManagedTypesDialog from './ManagedTypesDialog';
+import ProjectScopeProvider from '../contexts/ProjectScope/ProjectScopeProvider';
 import useProjectRoutes from '../hooks/useProjectRoutes';
 import useProjectSelection from '../hooks/useProjectSelection';
 

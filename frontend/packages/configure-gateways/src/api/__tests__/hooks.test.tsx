@@ -22,9 +22,13 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: () => ({...actual.useConfig(), getServerUrl: () => SERVER}),
-    useProjectScope: () => ({projectId: scope.projectId}),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => ({projectId: scope.projectId}),
+}));
 
 const master = {
   gatewayId: 'gw-dev',

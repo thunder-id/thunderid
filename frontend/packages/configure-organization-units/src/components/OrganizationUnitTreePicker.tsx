@@ -34,6 +34,10 @@ interface PickerTreeItemProps extends TreeView.TreeItemProps {
   loadMoreLoadingItems?: Set<string>;
   onLoadMore?: (parentId: string) => void;
   onItemActivate?: (itemId: string) => void;
+  /** The failed child lookups, by parent organization unit id. */
+  childLoadErrors?: Map<string, Error>;
+  /** Retries the failed child lookup of a parent organization unit. */
+  onRetryChildren?: (parentId: string) => void;
   spacious?: boolean;
 }
 
@@ -44,6 +48,8 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
     loadMoreLoadingItems: loadMoreLoadingItemsProp,
     onLoadMore: onLoadMoreProp,
     onItemActivate: onItemActivateProp,
+    childLoadErrors: childLoadErrorsProp,
+    onRetryChildren: onRetryChildrenProp,
     spacious = false,
     itemId,
     label,
@@ -61,6 +67,7 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
     !isLoadMoreItem &&
     (itemData?.isPlaceholder ?? itemId.endsWith(OrganizationUnitTreeConstants.PLACEHOLDER_SUFFIX));
   const isItemLoading = loadingItemsProp?.has(itemId);
+  const childLoadError = childLoadErrorsProp?.get(itemId);
 
   if (isLoadMoreItem) {
     const parentId = itemId.replace(OrganizationUnitTreeConstants.LOAD_MORE_SUFFIX, '');
@@ -168,40 +175,59 @@ function PickerTreeItem(allProps: PickerTreeItemProps): JSX.Element {
       {...treeItemProps}
       {...(isItemLoading ? {slots: {collapseIcon: PickerLoadingIcon, expandIcon: PickerLoadingIcon}} : {})}
       label={
-        <Box
-          role={onItemActivateProp ? 'button' : undefined}
-          tabIndex={onItemActivateProp ? 0 : undefined}
-          onClick={(event) => {
-            if (onItemActivateProp) {
-              event.stopPropagation();
-              onItemActivateProp(itemId);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (onItemActivateProp && (event.key === 'Enter' || event.key === ' ')) {
-              event.preventDefault();
-              event.stopPropagation();
-              onItemActivateProp(itemId);
-            }
-          }}
-          sx={{display: 'flex', alignItems: 'center', gap: spacious ? 2 : 1.5}}
-        >
-          <ResourceAvatar
-            variant="rounded"
-            value={itemData?.logoUrl}
-            size={spacious ? 40 : 30}
-            fallback={OrganizationUnitTreeConstants.DEFAULT_AVATAR}
-          />
-          <Box sx={{flexGrow: 1, minWidth: 0}}>
-            <Typography variant={spacious ? 'body1' : 'body2'} sx={{fontWeight: 600, lineHeight: 1.3}}>
-              {labelStr}
-            </Typography>
-            {itemData?.handle && (
-              <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2, display: 'block'}}>
-                {itemData.handle}
+        <Box>
+          <Box
+            role={onItemActivateProp ? 'button' : undefined}
+            tabIndex={onItemActivateProp ? 0 : undefined}
+            onClick={(event) => {
+              if (onItemActivateProp) {
+                event.stopPropagation();
+                onItemActivateProp(itemId);
+              }
+            }}
+            onKeyDown={(event) => {
+              if (onItemActivateProp && (event.key === 'Enter' || event.key === ' ')) {
+                event.preventDefault();
+                event.stopPropagation();
+                onItemActivateProp(itemId);
+              }
+            }}
+            sx={{display: 'flex', alignItems: 'center', gap: spacious ? 2 : 1.5}}
+          >
+            <ResourceAvatar
+              variant="rounded"
+              value={itemData?.logoUrl}
+              size={spacious ? 40 : 30}
+              fallback={OrganizationUnitTreeConstants.DEFAULT_AVATAR}
+            />
+            <Box sx={{flexGrow: 1, minWidth: 0}}>
+              <Typography variant={spacious ? 'body1' : 'body2'} sx={{fontWeight: 600, lineHeight: 1.3}}>
+                {labelStr}
               </Typography>
-            )}
+              {itemData?.handle && (
+                <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2, display: 'block'}}>
+                  {itemData.handle}
+                </Typography>
+              )}
+            </Box>
           </Box>
+          {childLoadError && (
+            // Keeps clicks and keys on the notice from selecting or toggling the organization unit's row.
+            <Box
+              sx={{mt: 1}}
+              onClick={(event) => event.stopPropagation()}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <QueryErrorNotice
+                error={childLoadError}
+                t={(key, options) => t(key.includes(':') ? key : `organizationUnits:${key}`, options)}
+                variant="inline"
+                fallbackKey="organizationUnits:listing.treeView.loadError"
+                fallbackDefaultValue="Failed to load child organization units"
+                onRetry={() => onRetryChildrenProp?.(itemId)}
+              />
+            </Box>
+          )}
         </Box>
       }
     />
@@ -290,6 +316,7 @@ export default function OrganizationUnitTreePicker({
   const [expandedItems, setExpandedItems] = useState<string[]>([]);
   const [loadedItems, setLoadedItems] = useState<Set<string>>(new Set());
   const [loadingItems, setLoadingItems] = useState<Set<string>>(new Set());
+  const [childLoadErrors, setChildLoadErrors] = useState<Map<string, Error>>(new Map());
   const [loadMoreLoadingItems, setLoadMoreLoadingItems] = useState<Set<string>>(new Set());
   const [childOffsets, setChildOffsets] = useState<Map<string, number>>(new Map());
   const [rootOffset, setRootOffset] = useState<number>(0);
@@ -307,6 +334,7 @@ export default function OrganizationUnitTreePicker({
     setExpandedItems([]);
     setLoadedItems(new Set());
     setLoadingItems(new Set());
+    setChildLoadErrors(new Map());
     setLoadMoreLoadingItems(new Set());
     setChildOffsets(new Map());
     setRootOffset(0);
@@ -464,8 +492,16 @@ export default function OrganizationUnitTreePicker({
         setTreeItems((prev) => updateTreeItemChildren(prev, parentId, childItems));
         setLoadedItems((prev) => new Set(prev).add(parentId));
         setExpandedItems((prev) => (prev.includes(parentId) ? prev : [...prev, parentId]));
+        setChildLoadErrors((prev) => {
+          if (!prev.has(parentId)) return prev;
+          const next = new Map(prev);
+          next.delete(parentId);
+
+          return next;
+        });
       } catch (_error: unknown) {
         logger.error('Failed to load child organization units', {error: _error, parentId});
+        setChildLoadErrors((prev) => new Map(prev).set(parentId, _error as Error));
       } finally {
         setLoadingItems((prev) => {
           const next = new Set(prev);
@@ -611,6 +647,15 @@ export default function OrganizationUnitTreePicker({
     [expandedItems, loadedItems],
   );
 
+  const handleRetryChildren = useCallback(
+    (parentId: string) => {
+      fetchChildOUs(parentId).catch((_error: unknown) => {
+        logger.error('Failed to load child organization units', {error: _error, parentId});
+      });
+    },
+    [fetchChildOUs, logger],
+  );
+
   const handleLoadMoreWithErrorLogging = useCallback(
     (parentId: string) => {
       handleLoadMore(parentId).catch((_error: unknown) => {
@@ -688,6 +733,8 @@ export default function OrganizationUnitTreePicker({
               loadMoreLoadingItems: combinedLoadMoreLoadingItems,
               onLoadMore: handleLoadMoreWithErrorLogging,
               onItemActivate,
+              childLoadErrors,
+              onRetryChildren: handleRetryChildren,
               spacious,
             } as Record<string, unknown>,
           }}

@@ -22,7 +22,8 @@ import {
 } from '@thunderid/configure-organization-units';
 import {isRowEmpty, useGetCorsConfig, useUpdateCorsConfig} from '@thunderid/configure-settings';
 import {useGetUserTypes} from '@thunderid/configure-user-types';
-import {useCapabilitiesContext, useProjectIdFor, useProjectScope, useToast} from '@thunderid/contexts';
+import {ManagedTypes, useManagedProjectId, useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useToast} from '@thunderid/contexts';
 import {DefaultTheme, useGetTheme, type Theme} from '@thunderid/design';
 import {useTemplateLiteralResolver} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
@@ -183,7 +184,7 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   const {can} = useCapabilitiesContext();
   const {projectId} = useProjectScope();
   // The project the generated sign-in flow goes to: none when the project does not manage flows.
-  const flowProjectId = useProjectIdFor('flow');
+  const flowProjectId = useManagedProjectId(ManagedTypes.FLOW);
   // Inside a project the application can go to any organization unit, picked on the organization
   // unit step. The step is offered only when there is more than one; otherwise the API places the
   // application in the system organization unit.
@@ -442,11 +443,18 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
   // deployments never need it, so once that's known, skip straight past it.
+  // A failed lookup says nothing about how many there are, so the step stays and shows the failure instead.
   useEffect((): void => {
-    if (isOuLoading || hasMultipleOUs || currentStep !== ApplicationCreateFlowStep.ORGANIZATION_UNIT) return;
+    if (
+      isOuLoading ||
+      ouLookup.isError ||
+      hasMultipleOUs ||
+      currentStep !== ApplicationCreateFlowStep.ORGANIZATION_UNIT
+    )
+      return;
     const next = creationFlow.steps[creationFlow.steps.indexOf(ApplicationCreateFlowStep.ORGANIZATION_UNIT) + 1];
     if (next) setCurrentStep(next);
-  }, [isOuLoading, hasMultipleOUs, currentStep, creationFlow, setCurrentStep]);
+  }, [isOuLoading, ouLookup.isError, hasMultipleOUs, currentStep, creationFlow, setCurrentStep]);
 
   // The canonical application type, resolved once from the template, falling back to the OAuth
   // profile for legacy/custom templates without an explicit type.
@@ -1213,6 +1221,21 @@ export default function ApplicationCreatePage({createInProjectsOnly = false}: Ap
   }
 
   if (currentStep === ApplicationCreateFlowStep.ORGANIZATION_UNIT) {
+    if (ouLookup.error) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouLookup.error}
+            t={t}
+            title={t('applications:create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={ouLookup.refetch}
+            action={<Button onClick={handleClose}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>

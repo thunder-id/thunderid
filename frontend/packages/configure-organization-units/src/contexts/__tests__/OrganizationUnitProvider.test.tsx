@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {renderHook, act} from '@testing-library/react';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {useContext} from 'react';
 import type {ReactNode} from 'react';
 import {describe, it, expect} from 'vitest';

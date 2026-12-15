@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DiscardChangesDialog, DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {Alert, Box, Button, CircularProgress, Stack, Typography} from '@wso2/oxygen-ui';
 import {useMemo, useRef, useState, type JSX} from 'react';

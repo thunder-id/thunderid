@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
-import {useCapabilitiesContext, useHiddenResources, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useHiddenResources} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, DataGrid, IconButton, ListingTable, Menu, MenuItem, Tooltip, Typography} from '@wso2/oxygen-ui';

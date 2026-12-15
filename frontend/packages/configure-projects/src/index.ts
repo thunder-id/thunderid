@@ -19,6 +19,16 @@ export {default as ProjectDeleteDialog} from './components/ProjectDeleteDialog';
 export type {ProjectDeleteDialogProps} from './components/ProjectDeleteDialog';
 export {default as SelectedProjectScope} from './components/SelectedProjectScope';
 
+// Contexts
+export type {ProjectScopeContextType} from './contexts/ProjectScope/ProjectScopeContext';
+export {default as ProjectScopeContext} from './contexts/ProjectScope/ProjectScopeContext';
+export {
+  default as ProjectScopeProvider,
+  type ProjectScopeProviderProps,
+} from './contexts/ProjectScope/ProjectScopeProvider';
+export {default as useManagedProjectId} from './contexts/ProjectScope/useManagedProjectId';
+export {default as useProjectScope} from './contexts/ProjectScope/useProjectScope';
+
 // Constants
 export {default as ProjectQueryKeys} from './constants/project-query-keys';
 

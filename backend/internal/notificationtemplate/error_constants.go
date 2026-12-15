@@ -455,7 +455,7 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is returned when a template names an organization unit outside its project.
+	// ErrorOUNotInProject is returned when a template in a project names an organization unit that does not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "NTM-1030",

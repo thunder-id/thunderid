@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import type {Theme} from '@thunderid/design';
 import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
 import type {JSX} from 'react';
@@ -908,6 +908,33 @@ describe('ApplicationCreatePage', () => {
 
       expect(screen.getByTestId('ou-picker-screen')).toBeInTheDocument();
       expect(screen.queryByTestId('application-configure-name')).not.toBeInTheDocument();
+    });
+
+    // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+    // step nor creates the application without one.
+    it('stays on the organization unit step and offers a retry when the organization units cannot be loaded', async () => {
+      const mockRefetch = vi.fn();
+      mockUseHasMultipleOUs.mockReturnValue({
+        hasMultipleOUs: false,
+        isLoading: false,
+        isError: true,
+        error: new Error('Boom'),
+        refetch: mockRefetch,
+        ouList: [{id: 'ou-1', name: 'Default'}],
+      });
+
+      renderWithProviders();
+
+      expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+      expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('ou-picker-screen')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('application-configure-name')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', {name: 'Refresh'}));
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+
+      await user.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(mockNavigate).toHaveBeenCalledWith('/applications');
     });
 
     it('does not show the picker when only one organization unit exists', () => {

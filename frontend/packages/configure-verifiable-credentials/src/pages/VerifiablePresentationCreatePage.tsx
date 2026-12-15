@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
 import {
@@ -63,7 +63,14 @@ export default function VerifiablePresentationCreatePage({
   // organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
 
   const [step, setStep] = useState<Step>('ORGANIZATION_UNIT');
   const [name, setName] = useState<string>('');
@@ -76,7 +83,7 @@ export default function VerifiablePresentationCreatePage({
   const [trustedIssuers, setTrustedIssuers] = useState<string[]>([]);
 
   const effectiveOuId: string =
-    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
+    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && !isOuError && ouList.length === 1 ? ouList[0].id : '';
 
   // The organization unit whose name is shown in the Details step's summary chip.
   const {data: resolvedOrganizationUnit, isLoading: isResolvedOuLoading} = useGetOrganizationUnit(
@@ -85,8 +92,10 @@ export default function VerifiablePresentationCreatePage({
   );
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
-  // deployments never need it, so once that's known, skip straight past it.
-  const effectiveStep: Step = step === 'ORGANIZATION_UNIT' && !isOuLoading && !hasMultipleOUs ? 'NAME' : step;
+  // deployments never need it, so once that's known, skip straight past it. A failed lookup says
+  // nothing about how many there are, so the step stays and shows the failure instead.
+  const effectiveStep: Step =
+    step === 'ORGANIZATION_UNIT' && !isOuLoading && !isOuError && !hasMultipleOUs ? 'NAME' : step;
 
   const stepOrder = useMemo((): Step[] => {
     const base: Step[] = [];
@@ -281,6 +290,21 @@ export default function VerifiablePresentationCreatePage({
   }
 
   if (effectiveStep === 'ORGANIZATION_UNIT') {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={t}
+            title={t('create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={refetchOus}
+            action={<Button onClick={close}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>

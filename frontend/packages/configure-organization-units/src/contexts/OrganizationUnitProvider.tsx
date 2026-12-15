@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useState, useMemo, useCallback} from 'react';
 import type {PropsWithChildren, JSX} from 'react';
 import {Outlet} from 'react-router';

@@ -75,6 +75,23 @@ describe('useHasMultipleOUs', () => {
     expect(result.current.isError).toBe(true);
   });
 
+  it('keeps its answer when a refetch fails after the lookups were read', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue({
+      data: {organizationUnits: [{id: 'a'}], totalResults: 1},
+      isLoading: false,
+      isError: true,
+    } as never);
+    vi.mocked(useGetChildOrganizationUnits).mockReturnValue({
+      data: {totalResults: 1},
+      isLoading: false,
+      isError: true,
+    } as never);
+
+    const {result} = renderHook(() => useHasMultipleOUs());
+
+    expect(result.current).toMatchObject({hasMultipleOUs: true, isError: false, error: null});
+  });
+
   it('hands back the failed lookup and retries only that one', () => {
     const rootError = new Error('Boom');
     const refetchRoots = vi.fn();

@@ -2,23 +2,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The resource types a project can manage, in the order the console lists them (`api/project.yaml`).
+ * The resource types a project can manage, by name, as the project API names them (`api/project.yaml`).
+ *
+ * @public
+ */
+export const ManagedTypes = {
+  APP: 'app',
+  AGENT: 'agent',
+  RESOURCE_SERVER: 'rs',
+  AUTHORIZATION_DETAIL: 'authzdetail',
+  ROLE: 'role',
+  FLOW: 'flow',
+  VERIFIABLE_CREDENTIAL: 'vc',
+  USER: 'user',
+  GROUP: 'group',
+  ORGANIZATION_UNIT: 'ou',
+  DESIGN: 'design',
+  NOTIFICATION_TEMPLATE: 'notificationtemplate',
+} as const;
+
+/**
+ * The resource types a project can manage, in the order the console lists them.
  *
  * @public
  */
 export const MANAGED_TYPES = [
-  'app',
-  'agent',
-  'rs',
-  'authzdetail',
-  'role',
-  'flow',
-  'vc',
-  'user',
-  'group',
-  'ou',
-  'design',
-  'notificationtemplate',
+  ManagedTypes.APP,
+  ManagedTypes.AGENT,
+  ManagedTypes.RESOURCE_SERVER,
+  ManagedTypes.AUTHORIZATION_DETAIL,
+  ManagedTypes.ROLE,
+  ManagedTypes.FLOW,
+  ManagedTypes.VERIFIABLE_CREDENTIAL,
+  ManagedTypes.USER,
+  ManagedTypes.GROUP,
+  ManagedTypes.ORGANIZATION_UNIT,
+  ManagedTypes.DESIGN,
+  ManagedTypes.NOTIFICATION_TEMPLATE,
 ] as const;
 
 /**

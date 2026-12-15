@@ -1,7 +1,7 @@
 // Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle} from '@thunderid/components';
+import {DocumentTitle, QueryErrorNotice} from '@thunderid/components';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
@@ -61,16 +61,24 @@ export default function CreateUserTypePage(): JSX.Element {
     setError,
   } = useUserTypeCreate();
 
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs();
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs();
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
   // deployments never need it, so once that's known, resolve it automatically and skip straight
-  // past it.
+  // past it. A failed lookup says nothing about how many there are, so the step stays and shows the
+  // failure instead.
   useEffect(() => {
-    if (isOuLoading || hasMultipleOUs || currentStep !== UserTypeCreateFlowStep.ORGANIZATION_UNIT) return;
+    if (isOuLoading || isOuError || hasMultipleOUs || currentStep !== UserTypeCreateFlowStep.ORGANIZATION_UNIT) return;
     setOuId(ouList[0]?.id ?? '');
     setCurrentStep(UserTypeCreateFlowStep.NAME);
-  }, [isOuLoading, hasMultipleOUs, ouList, currentStep, setOuId, setCurrentStep]);
+  }, [isOuLoading, isOuError, hasMultipleOUs, ouList, currentStep, setOuId, setCurrentStep]);
 
   // The organization unit whose name is shown in the Details step's summary chip.
   const resolvedOuId = hasMultipleOUs ? ouId : ouList[0]?.id;
@@ -442,6 +450,21 @@ export default function CreateUserTypePage(): JSX.Element {
   const pageTitle = t('userTypes:createUserType', 'Create user type');
 
   if (currentStep === UserTypeCreateFlowStep.ORGANIZATION_UNIT) {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={tForErrors}
+            title={t('userTypes:errors.organizationUnitsFailedTitle', 'Failed to load organization units')}
+            onRetry={refetchOus}
+            action={<Button onClick={handleClose}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>

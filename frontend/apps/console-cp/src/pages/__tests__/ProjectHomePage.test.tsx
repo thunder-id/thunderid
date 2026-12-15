@@ -30,7 +30,8 @@ vi.mock('@thunderid/contexts', async (importOriginal) => ({
   useCapabilitiesContext: () => ({projectsRequired: scope.projectsRequired}),
 }));
 
-vi.mock('@thunderid/configure-projects', () => ({
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
   useProjectSelection: () => ({
     selectedProject: {id: 'p-shop', handle: 'shop', displayName: 'Shop', managedTypes: scope.managedTypes},
   }),

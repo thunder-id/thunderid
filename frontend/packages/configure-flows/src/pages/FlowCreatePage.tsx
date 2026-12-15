@@ -4,7 +4,7 @@
 import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
 import {useEmailProviders, useIdentityProviders, useSMSProviders} from '@thunderid/configure-connections';
 import {useHasMultipleOUs} from '@thunderid/configure-organization-units';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
 import {Alert, Box, Button, CircularProgress} from '@wso2/oxygen-ui';
@@ -78,11 +78,19 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
   // organization unit, and with only one the API places the flow in the system organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
   const ouId: string = hasMultipleOUs ? selectedOuId : isInProject ? '' : (ouList[0]?.id ?? '');
 
+  // A failed lookup says nothing about how many organization units there are, so the step stays and shows the failure.
   const currentStep: FlowCreateStep =
-    requestedStep === FlowCreateStep.ORGANIZATION_UNIT && !isOuLoading && !hasMultipleOUs
+    requestedStep === FlowCreateStep.ORGANIZATION_UNIT && !isOuLoading && !isOuError && !hasMultipleOUs
       ? FlowCreateStep.TYPE
       : requestedStep;
 
@@ -287,6 +295,8 @@ export default function FlowCreatePage({createInProjectsOnly = false}: FlowCreat
     return (
       <FlowOrganizationUnitStep
         isLoading={isOuLoading || !hasMultipleOUs}
+        error={ouError}
+        onRetry={refetchOus}
         value={selectedOuId}
         projectId={projectId}
         onChange={(value) => {

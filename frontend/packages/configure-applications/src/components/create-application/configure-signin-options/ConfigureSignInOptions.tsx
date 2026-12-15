@@ -14,7 +14,7 @@ import {
   FlowType,
   useGetFlows,
 } from '@thunderid/configure-flows';
-import {useProjectIdFor, useProjectScope} from '@thunderid/contexts';
+import {ManagedTypes, useManagedProjectId, useProjectScope} from '@thunderid/configure-projects';
 import {Typography, Stack, CircularProgress, Alert, Box, Button, Divider, useTheme} from '@wso2/oxygen-ui';
 import {Lightbulb} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
@@ -138,7 +138,7 @@ export default function ConfigureSignInOptions({
 
   const {projectId, onManageTypes} = useProjectScope();
   // Where the generated flow goes: the project when it manages flows, otherwise the organization.
-  const flowProjectId = useProjectIdFor('flow');
+  const flowProjectId = useManagedProjectId(ManagedTypes.FLOW);
   const {data, isLoading, error, refetch} = useIdentityProviders();
   const {
     data: flowsData,
@@ -342,10 +342,7 @@ export default function ConfigureSignInOptions({
           action={
             onManageTypes && (
               <Button color="inherit" size="small" onClick={onManageTypes}>
-                {t(
-                  'applications:onboarding.configure.SignInOptions.manageFlowsInProject',
-                  'Manage flows in this project instead',
-                )}
+                {t('applications:onboarding.configure.SignInOptions.manageFlowsInProject', 'Manage')}
               </Button>
             )
           }

@@ -220,8 +220,8 @@ var (
 		},
 	}
 
-	// ErrorConfigurationOUNotInProject is returned when a credential configuration names an organization unit
-	// outside its project.
+	// ErrorConfigurationOUNotInProject is returned when a credential configuration in a project names an
+	// organization unit that does not exist.
 	ErrorConfigurationOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "VCI-2014",

@@ -899,9 +899,9 @@ func (ts *notificationTemplateService) resolveTemplateOU(ctx context.Context, pr
 	return ouID, ts.validateProjectOU(ctx, projectID, ouID)
 }
 
-// validateProjectOU checks that a template's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a template's project and that its organization unit exists, which may be any
+// organization unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the
+// organization unit does not exist.
 // A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project

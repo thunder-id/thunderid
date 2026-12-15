@@ -52,17 +52,20 @@ export default function useHasMultipleOUs(projectId?: string): UseHasMultipleOUs
 
   const hasMultipleRoots = rootCount > 1;
   const singleRootHasChildren = rootCount === 1 && (childData?.totalResults ?? 0) > 0;
-  const isChildLookupFailed = Boolean(singleRootId) && isChildError;
+  // A refetch that fails keeps what was read, so only a lookup with nothing read counts as failed; an open wizard is
+  // not sent back to its error for it.
+  const isRootLookupFailed = isOuError && !ouData;
+  const isChildLookupFailed = Boolean(singleRootId) && isChildError && !childData;
   const refetch = useCallback((): void => {
-    if (isOuError) void refetchOus();
+    if (isRootLookupFailed) void refetchOus();
     if (isChildLookupFailed) void refetchChildren();
-  }, [isOuError, isChildLookupFailed, refetchOus, refetchChildren]);
+  }, [isRootLookupFailed, isChildLookupFailed, refetchOus, refetchChildren]);
 
   return {
     hasMultipleOUs: hasMultipleRoots || singleRootHasChildren,
     isLoading: isOuLoading || (Boolean(singleRootId) && isChildLoading),
-    isError: isOuError || isChildLookupFailed,
-    error: (isOuError ? ouError : null) ?? (isChildLookupFailed ? childError : null),
+    isError: isRootLookupFailed || isChildLookupFailed,
+    error: (isRootLookupFailed ? ouError : null) ?? (isChildLookupFailed ? childError : null),
     refetch,
     ouList,
   };

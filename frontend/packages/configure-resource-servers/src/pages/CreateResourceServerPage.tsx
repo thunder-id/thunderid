@@ -1,9 +1,10 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle} from '@thunderid/components';
+import {DocumentTitle, QueryErrorNotice} from '@thunderid/components';
 import {OrganizationUnitPickerScreen, useHasMultipleOUs} from '@thunderid/configure-organization-units';
-import {useCapabilitiesContext, useProjectScope, useToast} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useToast} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
 import {
@@ -56,7 +57,14 @@ export default function CreateResourceServerPage(): JSX.Element {
   // unit step. The step is offered only when there is more than one; otherwise the API places the
   // resource server in the system organization unit.
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
 
   // Only trust the config once it has resolved, so the checkbox does not flicker from unticked to
   // ticked. A declarative (read-only) default is locked: the backend rejects any write to it.
@@ -162,8 +170,9 @@ export default function CreateResourceServerPage(): JSX.Element {
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
   // deployments never need it, so once that's known, skip straight past it. Adjusted during render
-  // (not an effect) so the skip happens before the OU step ever paints.
-  if (!isOuLoading && !hasMultipleOUs && currentStep === ResourceServerCreateStep.ORGANIZATION_UNIT) {
+  // (not an effect) so the skip happens before the OU step ever paints. A failed lookup says nothing
+  // about how many there are, so the step stays and shows the failure instead.
+  if (!isOuLoading && !isOuError && !hasMultipleOUs && currentStep === ResourceServerCreateStep.ORGANIZATION_UNIT) {
     setCurrentStep(ResourceServerCreateStep.TYPE);
   }
 
@@ -358,6 +367,24 @@ export default function CreateResourceServerPage(): JSX.Element {
   const pageTitle = t('resourceServers:listing.addResourceServer', 'Add resource server');
 
   if (currentStep === ResourceServerCreateStep.ORGANIZATION_UNIT) {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={tForErrors}
+            title={t(
+              'resourceServers:create.organizationUnitsLoadError',
+              'The organization units could not be loaded.',
+            )}
+            onRetry={refetchOus}
+            action={<Button onClick={handleClose}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
