@@ -32,7 +32,7 @@ paths:
       tags:
         - Themes
       summary: List themes
-      description: Retrieve a list of theme configurations, or of the themes of one project. Without `projectId`, a Control Plane where projects are optional leaves out the themes of a project unless `includeAll` is `true`.
+      description: Retrieve a list of theme configurations, or of the themes of one project. Without `projectId`, a deployment where projects are optional leaves out the themes of a project unless `includeAll` is `true`.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
@@ -416,7 +416,7 @@ paths:
       tags:
         - Layouts
       summary: List layouts
-      description: Retrieve a list of layout configurations, or of the layouts of one project. Without `projectId`, a Control Plane where projects are optional leaves out the layouts of a project unless `includeAll` is `true`.
+      description: Retrieve a list of layout configurations, or of the layouts of one project. Without `projectId`, a deployment where projects are optional leaves out the layouts of a project unless `includeAll` is `true`.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
@@ -1040,9 +1040,9 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the layouts that belong
+        Without `projectId`, a deployment where projects are optional lists only the layouts that belong
         to no project. Set to `true` to list the layouts of every project as well. A Control Plane where
-        `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter,
+        `project.required` is set always lists every one, so it ignores this parameter,
         though a value that is not a boolean is still refused.
       schema:
         type: boolean
@@ -1060,9 +1060,9 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the themes that belong
+        Without `projectId`, a deployment where projects are optional lists only the themes that belong
         to no project. Set to `true` to list the themes of every project as well. A Control Plane where
-        `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter,
+        `project.required` is set always lists every one, so it ignores this parameter,
         though a value that is not a boolean is still refused.
       schema:
         type: boolean

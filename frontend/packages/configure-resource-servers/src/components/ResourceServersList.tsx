@@ -25,7 +25,7 @@ export default function ResourceServersList(): JSX.Element {
   const {t} = useTranslation();
   const logger = useLogger('ResourceServersList');
   const dataGridLocaleText = useDataGridLocaleText();
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const {can} = useCapabilitiesContext();
 
   // Resolves an error through the `resourceServers` catalog. `t` defaults to the `common`
@@ -47,6 +47,7 @@ export default function ResourceServersList(): JSX.Element {
     limit: paginationModel.pageSize,
     offset: paginationModel.page * paginationModel.pageSize,
     projectId,
+    includeAll,
   });
   const {isHiddenResourceServer} = useHiddenResources();
   const rows = useMemo(

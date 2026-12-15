@@ -819,8 +819,8 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the types that belong to no
-        project. Set to `true` to list the types of every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+        Without `projectId`, a deployment where projects are optional lists only the types that belong to no
+        project. Set to `true` to list the types of every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still refused.
       schema:
         type: boolean
         default: false

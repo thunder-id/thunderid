@@ -35,8 +35,8 @@ export default function VerifiableCredentialsList({showWalletQr = false}: Verifi
   const {can} = useCapabilitiesContext();
   const routes = useVerifiableCredentialRoutes();
 
-  const {projectId} = useProjectScope();
-  const {data, isLoading, error, refetch} = useGetVerifiableCredentials(projectId);
+  const {projectId, includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetVerifiableCredentials(projectId, includeAll);
 
   // Resolves an error through the `verifiable-credentials` catalog. `t` defaults to the `common`
   // namespace, so this forwards explicit `ns:` prefixes unchanged and prefixes bare keys with

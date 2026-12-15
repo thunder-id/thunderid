@@ -464,13 +464,27 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationOULi
 		}
 	})
 
-	suite.Run("lists every organization unit on a deployment that serves no projects", func() {
+	suite.Run("leaves out project organization units on a deployment without a project checker", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything).Return(1, nil).Once()
+		store.On("GetOrganizationUnitListOutsideProjects", mock.Anything, 10, 0, mock.Anything).
+			Return(rootList, nil).Once()
+		service := suite.newService(store, newAllowAllAuthz(suite.T()))
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Require().Nil(err)
+		suite.Equal(rootList, resp.OrganizationUnits)
+		store.AssertNotCalled(suite.T(), "GetOrganizationUnitListCount", mock.Anything, mock.Anything)
+	})
+
+	suite.Run("lists every organization unit with includeAll on a deployment without a project checker", func() {
 		store := newOrganizationUnitStoreInterfaceMock(suite.T())
 		store.On("GetOrganizationUnitListCount", mock.Anything, mock.Anything).Return(1, nil).Once()
 		store.On("GetOrganizationUnitList", mock.Anything, 10, 0, mock.Anything).Return(rootList, nil).Once()
 		service := suite.newService(store, newAllowAllAuthz(suite.T()))
 
-		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, true)
 
 		suite.Require().Nil(err)
 		suite.Equal(rootList, resp.OrganizationUnits)

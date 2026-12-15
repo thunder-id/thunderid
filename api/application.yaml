@@ -33,7 +33,7 @@ paths:
         - Applications
       summary: List applications
       description: |
-        Retrieve a list of applications. Without `projectId`, a Control Plane where projects are optional
+        Retrieve a list of applications. Without `projectId`, a deployment where projects are optional
         leaves out the applications of a project unless `includeAll` is `true`; elsewhere every
         application is listed. An `ouId` filter lists the applications the organization
         unit owns, followed by the applications shared into it, and none for a unit the caller may not
@@ -1370,11 +1370,11 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the applications that
+        Without `projectId`, a deployment where projects are optional lists only the applications that
         belong to no project when the caller can list the applications of every organization unit. An `ouId` filter, or a caller limited to
         an organization unit, lists the applications of that unit, project applications included. Set to
         `true` to list the applications of every project as well. A Control Plane where `project.required` is
-        set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is
+        set always lists every one, so it ignores this parameter, though a value that is
         not a boolean is still refused.
       schema:
         type: boolean

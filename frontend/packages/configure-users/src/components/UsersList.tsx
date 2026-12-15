@@ -31,8 +31,8 @@ export default function UsersList() {
   const routes = useUserRoutes();
   const {can} = useCapabilitiesContext();
 
-  const {projectId} = useProjectScope();
-  const {data: userData, isLoading, error, refetch} = useGetUsers({projectId});
+  const {projectId, includeAll} = useProjectScope();
+  const {data: userData, isLoading, error, refetch} = useGetUsers({projectId, includeAll});
 
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);

@@ -105,7 +105,7 @@ func (ls *layoutMgtService) GetLayoutList(ctx context.Context, limit, offset int
 // leaves out the layouts of a project unless includeAll is set.
 func (ls *layoutMgtService) GetOrganizationLayoutList(ctx context.Context, limit, offset int, includeAll bool) (
 	*LayoutList, *tidcommon.ServiceError) {
-	return ls.listLayouts(ctx, limit, offset, !includeAll && ls.projectChecker != nil && !ls.projectRequired,
+	return ls.listLayouts(ctx, limit, offset, !includeAll && !ls.projectRequired,
 		utils.IncludeAllQueryParam(includeAll))
 }
 

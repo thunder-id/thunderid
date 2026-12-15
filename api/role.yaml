@@ -1754,10 +1754,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the roles that belong to no project when the caller
+        Without `projectId`, a deployment lists only the roles that belong to no project when the caller
         can list the roles of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the roles of those units, project roles included. Set to `true` to list the
-        roles of every project as well. A Data Plane always lists every one, so it ignores this parameter.
+        roles of every project as well.
       schema:
         type: boolean
         default: false

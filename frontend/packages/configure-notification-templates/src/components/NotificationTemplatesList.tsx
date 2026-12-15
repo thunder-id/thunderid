@@ -43,11 +43,12 @@ export default function NotificationTemplatesList({channel}: NotificationTemplat
   const {can} = useCapabilitiesContext();
 
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const {data, isLoading, error, refetch} = useGetNotificationTemplates(channel, {
     limit: paginationModel.pageSize,
     offset: paginationModel.page * paginationModel.pageSize,
     projectId,
+    includeAll,
   });
 
   const rows = useMemo(() => data?.templates ?? [], [data?.templates]);

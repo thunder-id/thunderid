@@ -2482,10 +2482,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the agents that belong to
+        Without `projectId`, a deployment where projects are optional lists only the agents that belong to
         no project when the caller can list the agents of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the agents of those units, project agents included, as does a filter on
-        `kind` or `owner`. Set to `true` to list the agents of every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+        `kind` or `owner`. Set to `true` to list the agents of every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still refused.
       schema:
         type: boolean
         default: false

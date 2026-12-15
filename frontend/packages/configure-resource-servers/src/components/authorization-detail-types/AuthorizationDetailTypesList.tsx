@@ -27,12 +27,13 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
   const logger = useLogger('AuthorizationDetailTypesList');
   const dataGridLocaleText = useDataGridLocaleText();
   const {can} = useCapabilitiesContext();
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
   const {data, isLoading, isPlaceholderData, error, refetch} = useGetAuthorizationDetailTypes({
     limit: paginationModel.pageSize,
     offset: paginationModel.page * paginationModel.pageSize,
     projectId,
+    includeAll,
   });
   // A page left empty, as when its last type is deleted, gives way to the page before it.
   if (!isPlaceholderData && data?.types.length === 0 && paginationModel.page > 0) {

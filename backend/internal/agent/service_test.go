@@ -3155,24 +3155,37 @@ func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_ProjectsRequire
 		mock.Anything)
 }
 
-// A deployment that serves no projects lists every agent, with or without includeAll.
+// A deployment without a project validator also leaves the agents of projects out unless includeAll is set.
 func (suite *AgentServiceTestSuite) TestGetOrganizationAgentList_NoProjects() {
-	for name, includeAll := range map[string]bool{"without includeAll": false, "with includeAll": true} {
-		suite.Run(name, func() {
-			svc, mockEntity, _, _, _ := suite.setupService()
-			clearMockCalls(mockEntity, "GetEntityListCount")
-			clearMockCalls(mockEntity, "GetEntityList")
-			mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
-				Return(1, nil).Once()
-			mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
-				Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+	suite.Run("without includeAll", func() {
+		svc, mockEntity, _, _, _ := suite.setupService()
+		mockEntity.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+			Return(1, nil).Once()
+		mockEntity.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryAgent, 10, 0,
+			mock.Anything).
+			Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
 
-			resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, includeAll)
+		resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, false)
 
-			suite.Require().Nil(svcErr)
-			assert.Equal(suite.T(), 1, resp.TotalResults)
-		})
-	}
+		suite.Require().Nil(svcErr)
+		assert.Equal(suite.T(), 1, resp.TotalResults)
+		mockEntity.AssertNotCalled(suite.T(), "GetEntityList", mock.Anything, mock.Anything,
+			mock.Anything, mock.Anything, mock.Anything)
+	})
+	suite.Run("with includeAll", func() {
+		svc, mockEntity, _, _, _ := suite.setupService()
+		clearMockCalls(mockEntity, "GetEntityListCount")
+		clearMockCalls(mockEntity, "GetEntityList")
+		mockEntity.On("GetEntityListCount", mock.Anything, providers.EntityCategoryAgent, mock.Anything).
+			Return(1, nil).Once()
+		mockEntity.On("GetEntityList", mock.Anything, providers.EntityCategoryAgent, 10, 0, mock.Anything).
+			Return([]providers.Entity{*buildAgentEntityFixture(testAgentName, "", "", "")}, nil).Once()
+
+		resp, svcErr := svc.GetOrganizationAgentList(context.Background(), 10, 0, nil, false, true)
+
+		suite.Require().Nil(svcErr)
+		assert.Equal(suite.T(), 1, resp.TotalResults)
+	})
 }
 
 // An organization unit filter lists what that unit holds, the agents of projects included.

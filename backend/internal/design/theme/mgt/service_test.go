@@ -1004,16 +1004,24 @@ func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_ProjectsRequire
 	suite.mockStore.AssertNotCalled(suite.T(), "GetThemeListCountOutsideProjects", testCtx())
 }
 
-// A deployment that serves no projects lists every theme.
+// A deployment without a project checker also leaves project themes out unless includeAll is set.
 func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_NoProjectChecker() {
 	service := newThemeMgtService(suite.mockStore, discardingBus{}, nil, false, allowAllAuthz(suite.T()))
-	suite.mockStore.On("GetThemeListCount", testCtx()).Return(1, nil)
-	suite.mockStore.On("GetThemeList", testCtx(), 10, 0).Return([]Theme{{ID: "theme-1"}}, nil)
+	suite.mockStore.On("GetThemeListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetThemeListOutsideProjects", testCtx(), 10, 0).Return([]Theme{{ID: "theme-1"}}, nil)
+	suite.mockStore.On("GetThemeListCount", testCtx()).Return(2, nil)
+	suite.mockStore.On("GetThemeList", testCtx(), 10, 0).
+		Return([]Theme{{ID: "theme-1"}, {ID: "theme-2", ProjectID: testProjectID}}, nil)
 
 	result, err := service.GetOrganizationThemeList(testCtx(), 10, 0, false)
 
 	suite.Nil(err)
 	suite.Equal(1, result.TotalResults)
+
+	result, err = service.GetOrganizationThemeList(testCtx(), 10, 0, true)
+
+	suite.Nil(err)
+	suite.Equal(2, result.TotalResults)
 }
 
 func (suite *ThemeServiceTestSuite) TestGetOrganizationThemeList_Errors() {

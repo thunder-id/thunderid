@@ -31,7 +31,7 @@ paths:
         - Organization Units
       summary: List root organization units
       description: |
-        Lists the root organization units. On a Control Plane where projects are optional, the root
+        Lists the root organization units. Where projects are optional, the root
         organization units of a project are left out unless `includeAll=true` is set. With `projectId`, lists the top organization units of the
         project instead: its root organization units, and any organization unit whose parent is not in the
         project. The other organization units of the project are listed under their parent. A project that
@@ -1819,10 +1819,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the root organization units that belong to no project
+        Without `projectId`, a deployment where projects are optional lists only the root organization units that belong to no project
         when the caller can list every organization unit. The system organization unit belongs to no project, so
         it is always listed. A caller limited to some organization units lists those units, project ones
-        included. Set to `true` to list the root organization units of every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+        included. Set to `true` to list the root organization units of every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still refused.
       schema:
         type: boolean
         default: false

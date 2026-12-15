@@ -223,12 +223,12 @@ describe('AuthorizationDetailTypesList', () => {
     const {rerender} = renderWithProviders(<AuthorizationDetailTypesList />);
     await user.click(screen.getByRole('button', {name: /next page/i}));
     await user.click(screen.getByRole('button', {name: /next page/i}));
-    expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 20});
+    expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 20, includeAll: true});
 
     deleted = true;
     rerender(<AuthorizationDetailTypesList />);
 
-    await waitFor(() => expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 10}));
+    await waitFor(() => expect(mockUseGetTypes).toHaveBeenLastCalledWith({limit: 10, offset: 10, includeAll: true}));
   });
 
   it('shows a load failure in place of the list', () => {

@@ -250,7 +250,7 @@ func (s *authorizationDetailMgtService) listEveryType(ctx context.Context,
 // are optional, the listing leaves out the types of a project unless includeAll is set.
 func (s *authorizationDetailMgtService) ListOrganizationAuthorizationDetailTypes(ctx context.Context,
 	limit, offset int, includeAll bool) (*AuthorizationDetailTypePage, *tidcommon.ServiceError) {
-	if includeAll || s.projects == nil || s.projectRequired {
+	if includeAll || s.projectRequired {
 		return s.listEveryType(ctx, limit, offset)
 	}
 	return s.listTypePage(ctx, limit, offset,

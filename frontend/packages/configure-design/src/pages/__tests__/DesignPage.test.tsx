@@ -103,7 +103,7 @@ describe('DesignPage', () => {
     render(<DesignPage />);
 
     expect(screen.getByText('Centered')).toBeInTheDocument();
-    expect(mockUseGetLayouts).toHaveBeenCalledWith({projectId: undefined});
+    expect(mockUseGetLayouts).toHaveBeenCalledWith({projectId: undefined, includeAll: true});
   });
 
   it('sets the document title', async () => {
@@ -304,6 +304,6 @@ describe('DesignPage', () => {
   it('lists every theme outside a project', () => {
     render(<DesignPage />);
 
-    expect(themesParams).toEqual({projectId: undefined});
+    expect(themesParams).toEqual({projectId: undefined, includeAll: true});
   });
 });

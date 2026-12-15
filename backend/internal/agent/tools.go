@@ -257,7 +257,7 @@ func registerMCPTools(server *mcp.Server, tools *agentTools) {
 		Description: `Find agents by exact name, by owner (the user ID of the person accountable for an agent), ` +
 			`by organization unit, or by project. name and owner can be combined; ouId and projectId can't be ` +
 			`combined with either, and ouId with projectId lists the project's agents that unit owns. ` +
-			`Without filters, it lists every agent you can see, though a Control Plane where projects are ` +
+			`Without filters, it lists every agent you can see, though a deployment where projects are ` +
 			`optional leaves out the agents of projects unless includeAll is set. Returns each agent's ID, ` +
 			`name, client ID, ` +
 			`owner, organization unit, project and status (ACTIVE, LOCKED, SUSPENDED or EXPIRED), 30 per page unless ` +

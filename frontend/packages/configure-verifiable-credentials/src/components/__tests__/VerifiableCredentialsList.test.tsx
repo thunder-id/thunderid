@@ -89,7 +89,13 @@ describe('VerifiableCredentialsList', () => {
       </ProjectScopeProvider>,
     );
 
-    expect(useGetVerifiableCredentials).toHaveBeenCalledWith('project-1');
+    expect(useGetVerifiableCredentials).toHaveBeenCalledWith('project-1', undefined);
+  });
+
+  it('lists the credential configurations of every project in a console without projects', () => {
+    render(<VerifiableCredentialsList />);
+
+    expect(useGetVerifiableCredentials).toHaveBeenCalledWith(undefined, true);
   });
 
   it('hides the edit and delete row actions when the admin may only view', () => {

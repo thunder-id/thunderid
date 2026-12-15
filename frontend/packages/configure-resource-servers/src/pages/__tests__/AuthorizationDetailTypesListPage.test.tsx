@@ -79,7 +79,7 @@ describe('AuthorizationDetailTypesListPage', () => {
     expect(screen.queryByRole('button', {name: /Learn more/}), 'no documentation link is configured').toBeNull();
     expect(await screen.findByText('Payment initiation')).toBeInTheDocument();
     expect(mockHttpRequest).toHaveBeenCalledWith({
-      url: 'https://localhost:8090/authorization-detail-types?limit=10&offset=0',
+      url: 'https://localhost:8090/authorization-detail-types?limit=10&offset=0&includeAll=true',
       method: 'GET',
     });
   });

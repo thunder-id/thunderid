@@ -61,7 +61,7 @@ func registerMCPTools(server *mcp.Server, service AuthorizationDetailMgtServiceI
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "list_authorization_detail_types",
 		Description: `List the registered RFC 9396 authorization details types. ` +
-			`Pass projectId to list only the types of a project. Without it, a Control Plane where projects are ` +
+			`Pass projectId to list only the types of a project. Without it, a deployment where projects are ` +
 			`optional leaves out the types of projects, unless includeAll is set.`,
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Authorization Detail Types",

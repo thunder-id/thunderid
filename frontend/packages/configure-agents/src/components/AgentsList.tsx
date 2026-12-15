@@ -42,11 +42,12 @@ export default function AgentsList(): JSX.Element {
   const [view, setView] = useState<AgentsListView>('all');
   // A project's agents list filters only by organization unit, and personal agents are registered on a data
   // plane rather than in a project, so the personal view is offered only outside a project.
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const showsPersonalView = !projectId;
-  const {data, isLoading, error, refetch} = useGetAgents(
-    showsPersonalView && view === 'personal' ? {kind: PERSONAL_AGENT_KIND} : undefined,
-  );
+  const {data, isLoading, error, refetch} = useGetAgents({
+    ...(showsPersonalView && view === 'personal' ? {kind: PERSONAL_AGENT_KIND} : {}),
+    includeAll,
+  });
   const {data: agentTypes} = useGetAllAgentTypes();
   // A stable handlers object keeps resolveDisplayName, and with it the grid's columns, stable.
   const displayNameHandlers = useMemo(() => ({t}), [t]);

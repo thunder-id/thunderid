@@ -282,7 +282,7 @@ describe('FlowsList', () => {
         </MemoryRouter>,
       );
 
-      expect(mockUseGetFlowsParams).toHaveBeenCalledWith({projectId: undefined});
+      expect(mockUseGetFlowsParams).toHaveBeenCalledWith({projectId: undefined, includeAll: true});
     });
   });
 

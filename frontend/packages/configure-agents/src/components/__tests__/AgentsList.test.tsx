@@ -624,13 +624,13 @@ describe('AgentsList', () => {
       const user = userEvent.setup();
       renderComponent();
 
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith(undefined);
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({includeAll: true});
 
       await user.click(screen.getByRole('tab', {name: 'Personal agents'}));
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({kind: 'personal-assistant'});
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({kind: 'personal-assistant', includeAll: true});
 
       await user.click(screen.getByRole('tab', {name: 'All'}));
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith(undefined);
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({includeAll: true});
     });
 
     it('keeps the view tabs when the list fails to load, so another view can be chosen', async () => {
@@ -643,11 +643,11 @@ describe('AgentsList', () => {
       renderComponent();
 
       await user.click(screen.getByRole('tab', {name: 'Personal agents'}));
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({kind: 'personal-assistant'});
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({kind: 'personal-assistant', includeAll: true});
       expect(screen.getByText('Failed to load agents')).toBeInTheDocument();
 
       await user.click(screen.getByRole('tab', {name: 'All'}));
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith(undefined);
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({includeAll: true});
     });
 
     it('offers no personal view inside a project, whose list filters only by organization unit', () => {
@@ -658,7 +658,7 @@ describe('AgentsList', () => {
       );
 
       expect(screen.queryByRole('tab', {name: 'Personal agents'})).not.toBeInTheDocument();
-      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith(undefined);
+      expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith({});
     });
   });
 });

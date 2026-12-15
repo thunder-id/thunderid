@@ -210,9 +210,9 @@ A list with a `projectId` returns the project's top organization units: those wh
 
 A list request with a `projectId` lists the resources of that project. With an `ouId` filter as well, it narrows them to that organization unit. A project that does not exist lists nothing rather than failing, so a list never reveals whether a project exists.
 
-On a Control Plane with optional projects, a list without a `projectId` from a caller that may list every organization unit leaves out the resources that belong to a project, unless `includeAll=true`. An `ouId` filter, or a caller limited to some organization units, lists the resources of those units, project resources included. Each store has its own query for the resources outside every project.
+Where projects are optional, a list without a `projectId` from a caller that may list every organization unit leaves out the resources that belong to a project, unless `includeAll=true`. An `ouId` filter, or a caller limited to some organization units, lists the resources of those units, project resources included. Each store has its own query for the resources outside every project.
 
-On a Control Plane with required projects, the organization lists of applications, agents, flows, themes, layouts, notification templates, organization units, intents, credential configurations, and presentation definitions list every resource, as before this change. Users, groups, roles, and resource servers stay optional, so their organization lists leave out project resources in both modes unless `includeAll=true`. The Data Plane always lists every resource and ignores `includeAll`.
+On a Control Plane with required projects, the organization lists of applications, agents, flows, themes, layouts, notification templates, organization units, intents, credential configurations, and presentation definitions list every resource, as before this change. Users, groups, roles, and resource servers stay optional, so their organization lists leave out project resources in both modes unless `includeAll=true`. The Data Plane serves no projects, so projects are optional there: its organization lists leave out the resources that carry a project ID, such as those a Control Plane deployed from a project, unless `includeAll=true`. A Data Plane's organization lists therefore show the organization's own resources, as a Control Plane's do. Its exports still carry every resource, since they read the resources without this filter.
 
 Wherever `includeAll` is accepted, a value that is not a boolean is refused with `400` and the list's own code, even where the parameter changes nothing:
 
@@ -233,9 +233,11 @@ Wherever `includeAll` is accepted, a value that is not a boolean is refused with
 | Roles | `ROL-1048` |
 | Resource servers | `RES-1040` |
 
-The MCP tools `list_applications`, `list_agents`, `list_themes`, `list_organization_units`, and `list_authorization_detail_types` take an `includeAll` input, and `list_flows` an `include_all` input, with the same meaning. They leave out project resources only on a Control Plane with optional projects.
+The MCP tools `list_applications`, `list_agents`, `list_themes`, `list_organization_units`, and `list_authorization_detail_types` take an `includeAll` input, and `list_flows` an `include_all` input, with the same meaning. They leave out project resources wherever projects are optional, a Data Plane included.
 
 Known gaps: an agent list filtered by `kind` or `owner`, and the list of an organization unit's children, still include project resources. The Console's organization-level Personal view filters by `kind eq "personal-assistant"`, so a personal agent in a project shows there too.
+
+The Data Plane Console has no projects, so its organization lists send `includeAll=true` and still show every resource deployed to the gateway. The Control Plane Console sends it only where a page needs every resource, such as a picker, so its organization lists show the organization's own resources.
 
 ### Control Plane and Data Plane
 

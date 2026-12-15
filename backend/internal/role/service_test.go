@@ -217,11 +217,14 @@ func (suite *RoleServiceTestSuite) TestGetOrganizationRoleList_IncludeAllListsEv
 	suite.mockStore.AssertNotCalled(suite.T(), "GetRoleListCountOutsideProjects", mock.Anything)
 }
 
-// A deployment that serves no projects lists every role.
-func (suite *RoleServiceTestSuite) TestGetOrganizationRoleList_WithoutProjectsListsEveryRole() {
-	suite.mockStore.On("GetRoleListCount", mock.Anything).Return(1, nil)
+// A deployment without a project validator also leaves project roles out unless includeAll is set.
+func (suite *RoleServiceTestSuite) TestGetOrganizationRoleList_WithoutProjectsExcludesProjectRoles() {
+	suite.mockStore.On("GetRoleListCountOutsideProjects", mock.Anything).Return(1, nil)
+	suite.mockStore.On("GetRoleListOutsideProjects", mock.Anything, 10, 0).
+		Return([]Role{{ID: "role1", OUID: "ou1"}}, nil)
+	suite.mockStore.On("GetRoleListCount", mock.Anything).Return(2, nil)
 	suite.mockStore.On("GetRoleList", mock.Anything, 10, 0).
-		Return([]Role{{ID: "role1", OUID: "ou1", ProjectID: testProjectID}}, nil)
+		Return([]Role{{ID: "role1", OUID: "ou1"}, {ID: "role2", OUID: "ou1", ProjectID: testProjectID}}, nil)
 	suite.mockOUService.On("GetOrganizationUnitHandlesByIDs", mock.Anything, []string{"ou1"}).
 		Return(map[string]string{"ou1": "default"}, nil)
 
@@ -229,7 +232,12 @@ func (suite *RoleServiceTestSuite) TestGetOrganizationRoleList_WithoutProjectsLi
 
 	suite.Require().Nil(err)
 	suite.Require().Len(result.Roles, 1)
-	suite.mockStore.AssertNotCalled(suite.T(), "GetRoleListCountOutsideProjects", mock.Anything)
+	suite.Equal("role1", result.Roles[0].ID)
+
+	result, err = suite.service.GetOrganizationRoleList(context.Background(), 10, 0, nil, true)
+
+	suite.Require().Nil(err)
+	suite.Require().Len(result.Roles, 2)
 }
 
 // An organization unit filter still lists what that unit owns and what is shared with it.

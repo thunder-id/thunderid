@@ -325,7 +325,7 @@ func (s *definitionService) ListPresentationDefinitions(
 func (s *definitionService) ListOrganizationPresentationDefinitionSummaries(
 	ctx context.Context, includeAll bool,
 ) ([]PresentationDefinitionList, *tidcommon.ServiceError) {
-	return s.listSummaries(ctx, !includeAll && s.projectValidator != nil && !s.projectRequired)
+	return s.listSummaries(ctx, !includeAll && !s.projectRequired)
 }
 
 // listSummaries lists presentation definition summaries, leaving the definitions of a project out of the

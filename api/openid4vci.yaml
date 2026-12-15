@@ -21,7 +21,7 @@ paths:
     get:
       tags: [Credential Configurations]
       summary: List credential configurations
-      description: Returns credential configuration summaries with resolved organization-unit handles, or the summaries of one project's configurations when projectId is given. Without projectId, a Control Plane where projects are optional leaves out the configurations of projects unless includeAll is true.
+      description: Returns credential configuration summaries with resolved organization-unit handles, or the summaries of one project's configurations when projectId is given. Without projectId, a deployment where projects are optional leaves out the configurations of projects unless includeAll is true. A caller limited to some organization units gets the configurations of those units, project configurations included.
       operationId: listCredentialConfigurations
       parameters:
         - $ref: '#/components/parameters/VCIProjectID'
@@ -150,10 +150,10 @@ components:
       in: query
       required: false
       description: |
-        Without `projectId`, a Control Plane where projects are optional lists only the credential configurations that belong to no project when the caller
+        Without `projectId`, a deployment where projects are optional lists only the credential configurations that belong to no project when the caller
         can list the credential configurations of every organization unit. A caller limited to some organization units lists
         the credential configurations of those units, project credential configurations included. Set to `true` to list the credential configurations of
-        every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+        every project as well. A Control Plane where `project.required` is set always lists every one, so it ignores this parameter, though a value that is not a boolean is still refused.
       schema:
         type: boolean
         default: false

@@ -6251,21 +6251,27 @@ func (suite *ResourceServiceTestSuite) TestGetOrganizationResourceServerList_Inc
 	suite.mockStore.AssertNotCalled(suite.T(), "GetResourceServerListCountOutsideProjects", mock.Anything)
 }
 
-func (suite *ResourceServiceTestSuite) TestGetOrganizationResourceServerList_NoProjectValidatorListsAll() {
-	resourceServers := []providers.ResourceServer{{ID: "rs-2", ProjectID: testProjectID}}
-	suite.mockStore.On("GetResourceServerListCount", mock.Anything).Return(3, nil)
-	suite.mockStore.On("GetResourceServerList", mock.Anything, 1, 0).Return(resourceServers, nil)
+func (suite *ResourceServiceTestSuite) TestGetOrganizationResourceServerList_NoProjectValidatorExcludesProjects() {
+	orgServers := []providers.ResourceServer{{ID: "rs-1"}}
+	allServers := []providers.ResourceServer{{ID: "rs-1"}, {ID: "rs-2", ProjectID: testProjectID}}
+	suite.mockStore.On("GetResourceServerListCountOutsideProjects", mock.Anything).Return(1, nil)
+	suite.mockStore.On("GetResourceServerListOutsideProjects", mock.Anything, 10, 0).Return(orgServers, nil)
+	suite.mockStore.On("GetResourceServerListCount", mock.Anything).Return(2, nil)
+	suite.mockStore.On("GetResourceServerList", mock.Anything, 10, 0).Return(allServers, nil)
 
-	result, err := suite.service.GetOrganizationResourceServerList(context.Background(), 1, 0, false)
+	result, err := suite.service.GetOrganizationResourceServerList(context.Background(), 10, 0, false)
 
 	suite.Nil(err)
 	suite.Require().NotNil(result)
-	suite.Equal(3, result.TotalResults)
-	suite.Equal(resourceServers, result.ResourceServers)
-	for _, link := range result.Links {
-		suite.NotContains(link.Href, "includeAll")
-	}
-	suite.mockStore.AssertNotCalled(suite.T(), "GetResourceServerListCountOutsideProjects", mock.Anything)
+	suite.Equal(1, result.TotalResults)
+	suite.Equal(orgServers, result.ResourceServers)
+
+	result, err = suite.service.GetOrganizationResourceServerList(context.Background(), 10, 0, true)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(2, result.TotalResults)
+	suite.Equal(allServers, result.ResourceServers)
 }
 
 func (suite *ResourceServiceTestSuite) TestGetResourceServerList_ProjectAwareListsAll() {

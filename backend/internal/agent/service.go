@@ -863,7 +863,7 @@ func (s *agentService) GetAgentList(ctx context.Context, limit, offset int,
 func (s *agentService) GetOrganizationAgentList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (
 	*model.AgentListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && s.projectValidator != nil && !s.projectRequired
+	excludeProjects := !includeAll && !s.projectRequired
 	return s.listAgents(ctx, limit, offset, filters, includeDisplay, excludeProjects,
 		sysutils.IncludeAllQueryParam(includeAll))
 }
