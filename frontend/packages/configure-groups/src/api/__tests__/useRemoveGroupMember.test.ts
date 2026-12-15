@@ -5,6 +5,7 @@ import {waitFor} from '@testing-library/react';
 import {AdministrationModes} from '@thunderid/contexts';
 import {renderHook} from '@thunderid/test-utils';
 import {describe, it, expect, beforeEach, afterEach, vi} from 'vitest';
+import GroupQueryKeys from '../../constants/group-query-keys';
 
 const mockHttpRequest = vi.fn();
 vi.mock('@thunderid/react', () => ({
@@ -69,6 +70,20 @@ describe('useRemoveGroupMember', () => {
     await waitFor(() => {
       expect(result.current.error?.message).toBe('Failed to remove');
     });
+  });
+
+  it('should refresh only the member list when the removal fails', async () => {
+    mockHttpRequest.mockRejectedValue(new Error('Failed to remove'));
+    const {result, queryClient} = renderHook(() => useRemoveGroupMember());
+    const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    result.current.mutate({groupId: 'g1', member: {id: 'u1', type: 'user'}});
+
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true);
+    });
+    expect(invalidateQueriesSpy).toHaveBeenCalledWith({queryKey: [GroupQueryKeys.GROUP_MEMBERS, 'g1']});
+    expect(invalidateQueriesSpy).not.toHaveBeenCalledWith({queryKey: [GroupQueryKeys.GROUP, 'g1']});
   });
 
   describe('when the console declares how the removal runs', () => {

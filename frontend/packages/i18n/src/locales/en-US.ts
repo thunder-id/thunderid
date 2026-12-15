@@ -210,6 +210,7 @@ const translations = {
     'status.sending': 'Sending...',
     'status.creating': 'Creating...',
     'status.deleting': 'Deleting...',
+    'status.removing': 'Removing...',
     'status.success': 'Success',
     'status.error': 'Error',
     'status.warning': 'Warning',
@@ -2194,6 +2195,10 @@ const translations = {
     'addMember.fetchAgentsError': 'Failed to load agents. Please try again.',
     'addMember.fetchGroupsError': 'Failed to load groups. Please try again.',
     'removeMember.error': 'Failed to remove member. Please try again.',
+    'removeMember.title': 'Remove member',
+    'removeMember.message': 'Are you sure you want to remove {{name}} from this group?',
+    'removeMember.disclaimer':
+      'The member will lose the roles this group grants, and tokens already issued with them stop working.',
 
     // Delete dialog
     'delete.title': 'Delete group',
