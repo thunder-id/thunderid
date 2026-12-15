@@ -211,6 +211,7 @@ func (suite *DefaultUserMgtProviderTestSuite) TestCredentialInvalidationDelegate
 				Return(test.marker, test.svcErr).Once()
 			suite.mockService.On("IsUserCredentialUnchangedSince", callers, testUserID, "m").
 				Return(test.svcErr == nil, test.svcErr).Once()
+			suite.mockService.On("ValidateUserRevocation", callers, testUserID).Return(test.svcErr).Once()
 
 			suite.Equal(test.svcErr,
 				suite.provider.ValidateRemoveUserCredential(callerCtx, testUserID, "password"))
@@ -220,6 +221,7 @@ func (suite *DefaultUserMgtProviderTestSuite) TestCredentialInvalidationDelegate
 			current, svcErr := suite.provider.IsUserCredentialUnchangedSince(callerCtx, testUserID, "m")
 			suite.Equal(test.svcErr == nil, current)
 			suite.Equal(test.svcErr, svcErr)
+			suite.Equal(test.svcErr, suite.provider.ValidateUserRevocation(callerCtx, testUserID))
 		})
 	}
 }

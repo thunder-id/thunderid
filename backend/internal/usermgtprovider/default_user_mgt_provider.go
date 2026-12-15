@@ -48,6 +48,11 @@ func (p *defaultUserMgtProvider) ValidateRemoveUserCredential(
 	return p.userSvc.ValidateRemoveUserCredential(ctx, userID, credentialType)
 }
 
+// ValidateUserRevocation checks the revocation through the user service, changing nothing.
+func (p *defaultUserMgtProvider) ValidateUserRevocation(ctx context.Context, userID string) *tidcommon.ServiceError {
+	return p.userSvc.ValidateUserRevocation(ctx, userID)
+}
+
 // RemoveUserCredential removes the user's credential through the user service.
 func (p *defaultUserMgtProvider) RemoveUserCredential(
 	ctx context.Context, userID, credentialType string,

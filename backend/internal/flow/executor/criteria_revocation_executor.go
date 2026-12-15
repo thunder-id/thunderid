@@ -17,21 +17,24 @@ import (
 // criteriaRevocationExecutor persists the criteria carried by the trusted revocation plan.
 type criteriaRevocationExecutor struct {
 	providers.Executor
-	revoker revocation.CriteriaRevoker
+	revoker         revocation.CriteriaRevoker
+	userMgtProvider providers.UserMgtProvider
 }
 
 var _ providers.Executor = (*criteriaRevocationExecutor)(nil)
 
 // newCriteriaRevocationExecutor creates an executor that persists a trusted criteria revocation plan.
 func newCriteriaRevocationExecutor(factory core.FlowFactoryInterface,
-	revoker revocation.CriteriaRevoker) *criteriaRevocationExecutor {
+	revoker revocation.CriteriaRevoker, userMgtProvider providers.UserMgtProvider) *criteriaRevocationExecutor {
 	base := factory.CreateExecutor(ExecutorNameCriteriaRevocation, providers.ExecutorTypeUtility,
 		nil, nil, &providers.ExecutorMeta{
-			SupportedFlowTypes: []providers.FlowType{providers.FlowTypeAdministration, providers.FlowTypeSystem},
-			DefaultMode:        ExecutorModeRevoke,
-			SupportedModes:     []string{ExecutorModeAdvanceCutoff, ExecutorModeRevoke},
+			SupportedFlowTypes: []providers.FlowType{
+				providers.FlowTypeAdministration, providers.FlowTypeSystem, providers.FlowTypeSelf,
+				providers.FlowTypeAdminInitiated},
+			DefaultMode:    ExecutorModeRevoke,
+			SupportedModes: []string{ExecutorModeAdvanceCutoff, ExecutorModeRevoke},
 		})
-	return &criteriaRevocationExecutor{Executor: base, revoker: revoker}
+	return &criteriaRevocationExecutor{Executor: base, revoker: revoker, userMgtProvider: userMgtProvider}
 }
 
 // Execute records every criterion from the trusted revocation plan. A plan declaring NothingToRevoke
@@ -45,17 +48,46 @@ func (e *criteriaRevocationExecutor) Execute(ctx *providers.NodeContext) (*provi
 	case "", ExecutorModeRevoke:
 		return e.revoke(ctx)
 	case ExecutorModeAdvanceCutoff:
+		// A flow type without a planning node has no pre and post pair whose window the mode closes.
+		if revokesForFlowSubject(ctx.FlowType) {
+			return nil, fmt.Errorf("mode %q of %s is not supported in a %s flow",
+				ctx.ExecutorMode, ExecutorNameCriteriaRevocation, ctx.FlowType)
+		}
 		return e.advanceCutoff(ctx)
 	default:
 		return nil, fmt.Errorf("unsupported mode for %s: %q", ExecutorNameCriteriaRevocation, ctx.ExecutorMode)
 	}
 }
 
-// revoke writes the plan's criteria with the plan's own cutoff.
+// revoke writes the plan's criteria with the plan's own cutoff. In a flow type without a planning node it revokes
+// for the flow's own user instead.
 func (e *criteriaRevocationExecutor) revoke(ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
+	if revokesForFlowSubject(ctx.FlowType) {
+		return e.revokeFlowSubject(ctx)
+	}
 	plan, err := decodeRevocationPlan(ctx.SharedRuntimeData)
 	if err != nil {
 		return nil, err
+	}
+	return e.write(ctx, plan, plan.Cutoff)
+}
+
+// revokeFlowSubject revokes what was issued to the flow's own user up to now, and fails when the flow has none.
+func (e *criteriaRevocationExecutor) revokeFlowSubject(ctx *providers.NodeContext) (
+	*providers.ExecutorResponse, error) {
+	subject := flowRevocationSubject(ctx)
+	if subject == "" {
+		return &providers.ExecutorResponse{
+			Status: providers.ExecFailure, Error: &errRevocationSubjectNotEstablished}, nil
+	}
+	if refusal, err := flowRevocationRefusal(ctx, e.userMgtProvider, subject); refusal != nil || err != nil {
+		return refusal, err
+	}
+	plan := revocationPlan{
+		Criteria: []revocation.Criterion{{Type: revocation.CriterionTypeSubject, Value: subject}},
+		Mode:     revocation.ModeBeforeAction,
+		Cutoff:   time.Now().UTC(),
+		Reason:   revocation.ReasonFlowRevocation,
 	}
 	return e.write(ctx, plan, plan.Cutoff)
 }

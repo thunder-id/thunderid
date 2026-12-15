@@ -156,6 +156,49 @@ func provesNoFactor(record *providers.NodeExecutionRecord) bool {
 	return record.ExecutorName == ExecutorNameTOTPAuth && record.ExecutorMode == ExecutorModeChallenge
 }
 
+// revokesForFlowSubject reports whether a revocation executor in flowType acts on the flow's own user, whom it
+// finds itself, instead of a plan a planning node published.
+func revokesForFlowSubject(flowType providers.FlowType) bool {
+	return flowType == providers.FlowTypeSelf || flowType == providers.FlowTypeAdminInitiated
+}
+
+// flowRevocationSubject returns the flow's own user for a revocation executor, or "" when the execution established
+// none it may act on: a self flow's user their own token bound, or an administrator-initiated flow's named user.
+func flowRevocationSubject(ctx *providers.NodeContext) string {
+	switch ctx.FlowType {
+	case providers.FlowTypeSelf:
+		if ctx.GetBoundSubjectSource() == providers.BoundSubjectSourceOwnToken {
+			return ctx.GetBoundSubject()
+		}
+	case providers.FlowTypeAdminInitiated:
+		if ctx.GetBoundSubjectSource() == providers.BoundSubjectSourceAdministrator {
+			return ctx.GetBoundSubject()
+		}
+	}
+	return ""
+}
+
+// flowRevocationRefusal returns the failure of a revocation executor whose administrator-initiated flow runs as an
+// administrator who may not revoke for subject, or nil when the executor may act.
+func flowRevocationRefusal(ctx *providers.NodeContext, userMgtProvider providers.UserMgtProvider,
+	subject string) (*providers.ExecutorResponse, error) {
+	if ctx.FlowType != providers.FlowTypeAdminInitiated {
+		return nil, nil
+	}
+	if userMgtProvider == nil {
+		return nil, fmt.Errorf("user management provider is not configured")
+	}
+	svcErr := userMgtProvider.ValidateUserRevocation(ctx.Context, subject)
+	if svcErr == nil {
+		return nil, nil
+	}
+	if svcErr.Type == tidcommon.ServerErrorType {
+		return nil, fmt.Errorf("failed to check the revocation: %s", svcErr.Error.DefaultValue)
+	}
+	return &providers.ExecutorResponse{
+		Status: providers.ExecFailure, Error: &errRevocationSubjectNotEstablished}, nil
+}
+
 // getAuthnServiceName returns the authn service name for an executor.
 // Returns empty string if executor doesn't map to an authn service.
 func getAuthnServiceName(executorName string) string {

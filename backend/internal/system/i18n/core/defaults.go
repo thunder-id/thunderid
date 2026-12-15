@@ -2564,6 +2564,8 @@ var defaultMessages = map[string]string{
 	"flows.executor.errors.required_input_empty_desc": "The {{param(input)}} input is required and must not be empty",
 	"flows.executor.errors.resource_server_unshare_not_allowed": "Resource server unshare not allowed",
 	"flows.executor.errors.resource_server_unshare_not_allowed_description": "The tokens the organization units lose with the resource server could not be found",
+	"flows.executor.errors.revocation_subject_not_established": "Revocation not allowed",
+	"flows.executor.errors.revocation_subject_not_established_description": "The flow has not established a user whose tokens or sessions this step may revoke",
 	"flows.executor.errors.role_assignment_failed": "Role assignment failed",
 	"flows.executor.errors.role_assignment_failed_desc": "The share was applied, but the selected roles could not be assigned",
 	"flows.executor.errors.role_assignment_removal_not_allowed": "Role assignment removal not allowed",

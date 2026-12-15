@@ -251,6 +251,7 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	}
 	nodeCtx.SetInitiatorRequest(ctx.GetInitiatorRequest())
 	nodeCtx.SetBoundSubject(ctx.boundSubject)
+	nodeCtx.SetBoundSubjectSource(ctx.boundSubjectSource)
 	if nodeCtx.NodeInputs == nil {
 		nodeCtx.NodeInputs = make([]providers.Input, 0)
 	}

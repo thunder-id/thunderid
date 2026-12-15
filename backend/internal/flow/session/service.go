@@ -105,6 +105,9 @@ type Service interface {
 	// only the sessions that had not expired, as one bulk call. It is idempotent, returning nil when the
 	// subject holds no sessions.
 	TerminateBySubject(ctx context.Context, subjectID string) error
+	// RevokeBySubject ends the subject's live sessions, SSO and direct, except keepSessionID when it is not empty,
+	// and revokes the token family of every participant in the transaction that deletes its session.
+	RevokeBySubject(ctx context.Context, subjectID, keepSessionID string) error
 
 	// DetachApplication detaches an application from every session it participates in, on its removal or its
 	// suspension, which the reason names: for each organization unit it signed in under, it revokes that
@@ -1400,6 +1403,15 @@ func (s *service) revokeBySubject(ctx context.Context, subjectID string, ouID *s
 	}
 	s.logger.Debug(ctx, "Revoked sessions for subject", log.Int("sessionCount", len(ended)))
 	return ended, nil
+}
+
+// RevokeBySubject ends the subject's live sessions as revokeBySubject does, in every organization unit.
+func (s *service) RevokeBySubject(ctx context.Context, subjectID, keepSessionID string) error {
+	if subjectID == "" {
+		return nil
+	}
+	_, err := s.revokeBySubject(ctx, subjectID, nil, keepSessionID)
+	return err
 }
 
 // revocationResponse builds the body of a revocation from the sessions it ended, with their subjects resolved. A

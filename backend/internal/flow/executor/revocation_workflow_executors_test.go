@@ -69,7 +69,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestEntityDeletionFlow() {
 				batch[0].Criterion.Value == "user-123" && batch[0].Mode == revocation.ModeBeforeAction &&
 				batch[0].Reason == revocation.ReasonIdentityDeleted
 		})).Return(nil)
-	criteriaResp, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(&providers.NodeContext{
+	criteriaResp, err := newCriteriaRevocationExecutor(s.factory, revoker, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: shared,
 	})
 	s.Require().NoError(err)
@@ -77,7 +77,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestEntityDeletionFlow() {
 
 	sessions := sessionmock.NewServiceMock(s.T())
 	sessions.EXPECT().TerminateBySubject(mock.Anything, "user-123").Return(nil)
-	sessionResp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+	sessionResp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: shared,
 	})
 	s.Require().NoError(err)
@@ -98,7 +98,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestInboundClientDeletionFlow() {
 				batch[0].Criterion.Value == "client-1" && batch[0].Reason == revocation.ReasonClientRemoved &&
 				batch[0].TTL == time.Hour
 		})).Return(nil)
-	criteriaResp, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(&providers.NodeContext{
+	criteriaResp, err := newCriteriaRevocationExecutor(s.factory, revoker, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: shared,
 	})
 	s.Require().NoError(err)
@@ -107,7 +107,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestInboundClientDeletionFlow() {
 	sessions := sessionmock.NewServiceMock(s.T())
 	sessions.EXPECT().DetachApplication(mock.Anything, "agent-1",
 		session.TerminationReasonApplicationRemoved).Return(nil)
-	sessionResp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+	sessionResp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: shared,
 	})
 	s.Require().NoError(err)
@@ -135,7 +135,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestSuspensionDetachesItsTarget()
 			sessions.EXPECT().DetachApplication(mock.Anything, tc.subject,
 				session.TerminationReasonApplicationSuspended).Return(nil).Once()
 
-			resp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+			resp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(&providers.NodeContext{
 				Context:           context.Background(),
 				SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
 			})
@@ -155,7 +155,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestSuspensionDetachFailureFailsT
 	sessions.EXPECT().DetachApplication(mock.Anything, "agent-1", session.TerminationReasonApplicationSuspended).
 		Return(errors.New("db down")).Once()
 
-	resp, err := newSessionRevocationExecutor(s.factory, sessions).Execute(&providers.NodeContext{
+	resp, err := newSessionRevocationExecutor(s.factory, sessions, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
 	})
 
@@ -172,7 +172,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestCriteriaRevocationFailure() {
 	revoker := revocationmock.NewCriteriaRevokerInterfaceMock(s.T())
 	revoker.EXPECT().RevokeCriteriaBatch(mock.Anything, mock.Anything).Return(&tidcommon.InternalServerError)
 
-	resp, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(&providers.NodeContext{
+	resp, err := newCriteriaRevocationExecutor(s.factory, revoker, nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
 	})
 	s.Nil(resp)
@@ -181,7 +181,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestCriteriaRevocationFailure() {
 
 func (s *RevocationWorkflowExecutorsTestSuite) TestRejectsMissingTrustedPlan() {
 	resp, err := newCriteriaRevocationExecutor(s.factory,
-		revocationmock.NewCriteriaRevokerInterfaceMock(s.T())).Execute(&providers.NodeContext{
+		revocationmock.NewCriteriaRevokerInterfaceMock(s.T()), nil).Execute(&providers.NodeContext{
 		Context: context.Background(), SharedRuntimeData: map[string]string{},
 	})
 	s.Nil(resp)
@@ -208,7 +208,7 @@ func (s *RevocationWorkflowExecutorsTestSuite) TestCriteriaRevocationUsesPlanMod
 				batch[0].Cutoff.Equal(cutoff) && batch[0].Reason == revocation.ReasonRoleAssignmentRemoved
 		})).Return(nil)
 
-	resp, err := newCriteriaRevocationExecutor(s.factory, revoker).Execute(&providers.NodeContext{
+	resp, err := newCriteriaRevocationExecutor(s.factory, revoker, nil).Execute(&providers.NodeContext{
 		Context:           context.Background(),
 		SharedRuntimeData: map[string]string{common.RuntimeKeyRevocationPlan: encoded},
 	})
