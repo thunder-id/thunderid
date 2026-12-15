@@ -200,17 +200,17 @@ var (
 		},
 	}
 
-	// ErrInvalidFederatedUser is returned when the federated user information is invalid during authentication.
+	// ErrInvalidFederatedUser is returned when the federated account does not match the user the flow already holds.
 	ErrInvalidFederatedUser = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1014",
 		Error: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user",
-			DefaultValue: "Invalid federated user",
+			DefaultValue: "Signed in with a different account",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.invalid_federated_user_desc",
-			DefaultValue: "The federated user information is invalid or inconsistent",
+			DefaultValue: "The account you signed in with is not the one expected here.",
 		},
 	}
 
