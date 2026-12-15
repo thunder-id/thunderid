@@ -147,10 +147,7 @@ function BeforeYouRun({
                 'agents:edit.overview.quickstart.checks.roles.missingDetail',
                 'Its token carries a permission only once a role grants it.',
               ),
-              action: action(
-                t('agents:edit.overview.quickstart.checks.roles.action', 'Assign in Access'),
-                onGoToAccess,
-              ),
+              action: action(t('agents:edit.overview.quickstart.checks.roles.action', 'View in Access'), onGoToAccess),
             },
       );
     }
