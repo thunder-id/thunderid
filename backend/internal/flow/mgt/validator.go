@@ -22,7 +22,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/interceptor"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/role"
+	"github.com/thunder-id/thunderid/internal/system/cmodels"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -176,6 +178,10 @@ func (v *flowValidator) validateFlow(ctx context.Context, flowDef *FlowDefinitio
 	}
 
 	if err := v.validateInterceptors(flowDef.Interceptors, nodeIndex); err != nil {
+		return err
+	}
+
+	if err := v.validateDeviceProfilingInterceptors(ctx, flowDef.Interceptors); err != nil {
 		return err
 	}
 
@@ -2421,6 +2427,107 @@ func (v *flowValidator) validateInterceptorApplyTo(
 		}
 	}
 	return nil
+}
+
+// validateDeviceProfilingInterceptors refuses a flow whose device profiling interceptor does not run on PRE_NODE,
+// has an unusable property value, or names a profiling connection that does not exist or cannot be sent to the
+// client.
+func (v *flowValidator) validateDeviceProfilingInterceptors(
+	ctx context.Context, interceptors []providers.InterceptorDefinition,
+) *tidcommon.ServiceError {
+	for i := range interceptors {
+		if interceptors[i].Name != interceptor.DeviceProfilingInterceptor {
+			continue
+		}
+		if err := v.validateDeviceProfilingInterceptor(ctx, &interceptors[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateDeviceProfilingInterceptor applies the interceptor's own property rule. A server source sends its
+// connection's URL to the client, so the connection may carry no credentials or headers and must use https.
+func (v *flowValidator) validateDeviceProfilingInterceptor(
+	ctx context.Context, ic *providers.InterceptorDefinition,
+) *tidcommon.ServiceError {
+	if ic.Mode != providers.InterceptorModePreNode {
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.device_profiling_interceptor_mode_description",
+			DefaultValue: "Interceptor '{{param(interceptorName)}}' must use mode " +
+				"'{{param(expectedMode)}}', not '{{param(mode)}}'",
+			Params: map[string]string{
+				"interceptorName": ic.Name,
+				"expectedMode":    string(providers.InterceptorModePreNode),
+				"mode":            string(ic.Mode),
+			},
+		})
+	}
+	props, invalidProperty := interceptor.ParseDeviceProfilingProperties(ic.Properties)
+	if invalidProperty != "" {
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.invalid_interceptor_property_value_description",
+			DefaultValue: "Interceptor '{{param(interceptorName)}}' has an invalid value for property " +
+				"'{{param(propertyKey)}}'",
+			Params: map[string]string{"interceptorName": ic.Name, "propertyKey": invalidProperty},
+		})
+	}
+	if props.SessionIDSource != interceptor.DeviceProfilingSessionIDSourceServer {
+		return nil
+	}
+	connection, svcErr := v.httpConnectionProvider.GetHTTPConnection(ctx, props.ConnectionID)
+	if svcErr != nil {
+		if svcErr.Code != httpconnection.ErrorNotFound.Code {
+			return &tidcommon.InternalServerError
+		}
+		return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+			Key: "error.flowmgtservice.interceptor_connection_not_found_description",
+			DefaultValue: "Interceptor '{{param(interceptorName)}}': HTTP connection " +
+				"'{{param(connectionID)}}' does not exist",
+			Params: map[string]string{
+				"interceptorName": ic.Name,
+				"connectionID":    props.ConnectionID,
+				"propertyKey":     interceptor.DeviceProfilingPropertyConnectionID,
+			},
+		})
+	}
+	authType, err := connectionAuthType(connection.AuthProperties)
+	if err != nil {
+		return &tidcommon.InternalServerError
+	}
+	if authType == outboundauth.TypeNone && len(connection.Headers) == 0 &&
+		common.IsDeviceProfilingScriptURLAllowed(connection.URL) {
+		return nil
+	}
+	return tidcommon.CustomServiceError(ErrorInvalidFlowData, tidcommon.I18nMessage{
+		Key: "error.flowmgtservice.device_profiling_connection_not_public_description",
+		DefaultValue: "Interceptor '{{param(interceptorName)}}': HTTP connection '{{param(connectionID)}}' must " +
+			"use https, authentication 'none' and no headers, as its URL is sent to the client",
+		Params: map[string]string{
+			"interceptorName": ic.Name,
+			"connectionID":    props.ConnectionID,
+			"propertyKey":     interceptor.DeviceProfilingPropertyConnectionID,
+		},
+	})
+}
+
+// connectionAuthType reads a connection's authentication type from its stored properties without decrypting its
+// credentials. A type that is not recognized is returned as stored.
+func connectionAuthType(properties []cmodels.Property) (outboundauth.Type, error) {
+	for i := range properties {
+		if properties[i].GetName() != outboundauth.PropertyKeyType {
+			continue
+		}
+		value, err := properties[i].GetValue()
+		if err != nil {
+			return "", err
+		}
+		if authType, ok := outboundauth.ParseType(value); ok {
+			return authType, nil
+		}
+		return outboundauth.Type(value), nil
+	}
+	return outboundauth.TypeNone, nil
 }
 
 // ---------------------------------------------------------------------------

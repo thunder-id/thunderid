@@ -516,7 +516,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 			DeviceCodeVerifier:     deviceCodeVerifier,
 			OutboundClients:        outboundClients,
 		},
-		interceptor.InterceptorDependencies{},
+		interceptor.InterceptorDependencies{HTTPConnectionProvider: httpConnectionService},
 		flowConfig,
 	)
 

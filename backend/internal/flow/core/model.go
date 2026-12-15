@@ -66,6 +66,10 @@ type InterceptorContext struct {
 	// Mode is the lifecycle point at which this interceptor is executing.
 	Mode providers.InterceptorMode
 
+	// Properties are the interceptor's settings from the flow definition. They are a copy, so a change
+	// does not reach the flow.
+	Properties map[string]interface{}
+
 	// Engine state
 	FlowStatus          providers.FlowStatus
 	UserInputs          map[string]string

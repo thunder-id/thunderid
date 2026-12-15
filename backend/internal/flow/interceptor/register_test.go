@@ -105,6 +105,8 @@ func (s *InterceptorRegistryTestSuite) TestregisterInterceptors_EmptyList_Regist
 
 	assert.NoError(s.T(), err)
 	assert.True(s.T(), registry.IsRegistered(ChallengeTokenInterceptor))
+	assert.True(s.T(), registry.IsRegistered(DeviceProfilingInterceptor),
+		"The device profiling interceptor registers without an HTTP connection provider")
 }
 
 func (s *InterceptorRegistryTestSuite) TestregisterInterceptors_SpecificName_RegistersOnlyThat() {
