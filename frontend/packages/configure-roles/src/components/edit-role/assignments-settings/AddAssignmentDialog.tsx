@@ -101,6 +101,7 @@ export default function AddAssignmentDialog({
       limit: userPaginationModel.pageSize,
       offset: userPaginationModel.page * userPaginationModel.pageSize,
       filter: ouFilter,
+      includeAll: true,
     }),
     [userPaginationModel, ouFilter],
   );
@@ -109,6 +110,7 @@ export default function AddAssignmentDialog({
       limit: groupPaginationModel.pageSize,
       offset: groupPaginationModel.page * groupPaginationModel.pageSize,
       filter: ouFilter,
+      includeAll: true,
     }),
     [groupPaginationModel, ouFilter],
   );
@@ -117,6 +119,7 @@ export default function AddAssignmentDialog({
       limit: appPaginationModel.pageSize,
       offset: appPaginationModel.page * appPaginationModel.pageSize,
       filter: ouFilter,
+      includeAll: true,
     }),
     [appPaginationModel, ouFilter],
   );
@@ -125,6 +128,7 @@ export default function AddAssignmentDialog({
       limit: agentPaginationModel.pageSize,
       offset: agentPaginationModel.page * agentPaginationModel.pageSize,
       filter: ouFilter,
+      includeAll: true,
     }),
     [agentPaginationModel, ouFilter],
   );
@@ -248,9 +252,8 @@ export default function AddAssignmentDialog({
               </Typography>
               <Typography
                 variant="caption"
-                color="text.secondary"
                 noWrap
-                sx={{fontFamily: 'monospace', fontSize: '0.7rem'}}
+                sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.7rem'}}
               >
                 {row.id}
               </Typography>

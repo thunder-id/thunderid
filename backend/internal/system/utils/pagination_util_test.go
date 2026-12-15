@@ -5,6 +5,7 @@ package utils
 
 import (
 	"errors"
+	"net/url"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,6 +61,39 @@ func TestBuildPaginationLinks_WithExtraQuery(t *testing.T) {
 	assert.Equal(t, "/items?offset=0&limit=5&include=display", links[1].Href)
 	assert.Equal(t, "/items?offset=10&limit=5&include=display", links[2].Href)
 	assert.Equal(t, "/items?offset=15&limit=5&include=display", links[3].Href)
+}
+
+func TestParseIncludeAllQueryParam(t *testing.T) {
+	tests := []struct {
+		name    string
+		query   url.Values
+		want    bool
+		wantErr bool
+	}{
+		{"absent is false", url.Values{}, false, false},
+		{"true", url.Values{"includeAll": {"true"}}, true, false},
+		{"false", url.Values{"includeAll": {"false"}}, false, false},
+		{"1 is true", url.Values{"includeAll": {"1"}}, true, false},
+		{"upper case is read", url.Values{"includeAll": {"TRUE"}}, true, false},
+		{"empty is an error", url.Values{"includeAll": {""}}, false, true},
+		{"non-boolean is an error", url.Values{"includeAll": {"yes"}}, false, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseIncludeAllQueryParam(tc.query)
+			if tc.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestIncludeAllQueryParam(t *testing.T) {
+	assert.Equal(t, "&includeAll=true", IncludeAllQueryParam(true))
+	assert.Empty(t, IncludeAllQueryParam(false))
 }
 
 func TestFilterQueryParam(t *testing.T) {

@@ -30,6 +30,7 @@ var idpBackedVendors = []idpBackedVendor{
 	{name: "github", idpType: providers.IDPTypeGitHub},
 	{name: "oidc", idpType: providers.IDPTypeOIDC},
 	{name: "oauth", idpType: providers.IDPTypeOAuth},
+	{name: "vc-issuer", idpType: providers.IDPTypeVCIssuer},
 }
 
 // smsGatewayVendorName is the connection vendor name for the generic HTTP SMS gateway. The
@@ -92,6 +93,7 @@ const (
 	categoryAuthorizationPDP connectionCategory = "authorization-pdp"
 	categoryEmailProvider    connectionCategory = "email-provider"
 	categoryHTTP             connectionCategory = "http"
+	categoryCredentialIssuer connectionCategory = "credential-issuer" //nolint:gosec // category name
 )
 
 // parseConnectionCategory validates the raw category query value. Empty means "no filter";
@@ -99,7 +101,7 @@ const (
 func parseConnectionCategory(raw string) (connectionCategory, bool) {
 	switch connectionCategory(raw) {
 	case "", categoryIdentityProvider, categorySMSProvider, categoryAuthorizationPDP, categoryEmailProvider,
-		categoryHTTP:
+		categoryHTTP, categoryCredentialIssuer:
 		return connectionCategory(raw), true
 	default:
 		return "", false

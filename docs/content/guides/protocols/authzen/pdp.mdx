@@ -144,6 +144,8 @@ Use the configured values in an access evaluation request:
 - Optionally set `resource.id` to the reservation instance identifier.
 - Set `action.name` to the generated permission, `reservations:view`.
 
+To trace a request, send an `X-Request-ID` header. <ProductName /> returns the same value in the response.
+
 ## Discover AuthZEN Metadata
 
 Use the metadata endpoint to discover the <ProductName /> PDP base URL and supported AuthZEN API endpoints. This
@@ -273,6 +275,43 @@ Response:
 ```
 
 An empty `evaluations` array returns a request error.
+
+### Share Fields Across Evaluations
+
+The top-level `subject`, `resource`, `action`, and `context` are defaults. An evaluation that leaves one out takes the
+default; one that sets it uses its own value in full.
+
+```bash
+curl -X POST https://{{productSlug}}.example.com/access/v1/evaluations \
+  -H 'Content-Type: application/json' \
+  -H 'Direct-Auth-Secret: <direct-auth-secret>' \
+  -d '{
+    "subject": {
+      "type": "user",
+      "id": "<subject-id>"
+    },
+    "resource": {
+      "type": "https://api.example.com/booking",
+      "id": "<booking-id>"
+    },
+    "evaluations": [
+      { "action": { "name": "reservations:view" } },
+      { "action": { "name": "reservations:delete" } }
+    ]
+  }'
+```
+
+### Stop at the First Deny or Permit
+
+Set `options.evaluations_semantic` to choose how much of the batch is returned:
+
+| Value | Response |
+| --- | --- |
+| `execute_all` (default) | Every decision. |
+| `deny_on_first_deny` | Decisions up to and including the first denied one. |
+| `permit_on_first_permit` | Decisions up to and including the first permitted one. |
+
+Any other value returns a request error.
 
 ## Search Allowed Actions
 

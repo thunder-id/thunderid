@@ -33,9 +33,13 @@ export interface UseGetFlowsParams {
    */
   fetchAllPages?: boolean;
   /**
-   * List only the flows of this project. Without it, every flow is listed.
+   * List only the flows of this project. Without it, the flows outside every project are listed.
    */
   projectId?: string;
+  /**
+   * Without a project, also lists the flows of a project, which the control plane otherwise leaves out.
+   */
+  includeAll?: boolean;
 }
 
 /**
@@ -51,6 +55,7 @@ export interface UseGetFlowsParams {
  * @param params.offset - Number of records to skip for pagination (default: 0)
  * @param params.fetchAllPages - Whether to fetch and combine every matching page
  * @param params.projectId - List only the flows of this project
+ * @param params.includeAll - Also list the flows of a project when no project is given
  * @returns TanStack Query result object containing flows list data, loading state, and error information
  *
  * @example
@@ -105,12 +110,19 @@ export interface UseGetFlowsParams {
 export default function useGetFlows(params?: UseGetFlowsParams): UseQueryResult<FlowListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {flowType, limit = 30, offset = 0, enabled = true, fetchAllPages = false, projectId} = params ?? {};
+  const {flowType, limit = 30, offset = 0, enabled = true, fetchAllPages = false, projectId, includeAll} = params ?? {};
 
   return useQuery<FlowListResponse>({
     queryKey: [
       FlowQueryKeys.FLOWS,
-      {flowType, limit, offset, ...(fetchAllPages ? {fetchAllPages} : {}), ...(projectId ? {projectId} : {})},
+      {
+        flowType,
+        limit,
+        offset,
+        ...(fetchAllPages ? {fetchAllPages} : {}),
+        ...(projectId ? {projectId} : {}),
+        ...(includeAll ? {includeAll} : {}),
+      },
     ],
     enabled,
     queryFn: async (): Promise<FlowListResponse> => {
@@ -126,6 +138,9 @@ export default function useGetFlows(params?: UseGetFlowsParams): UseQueryResult<
         }
         if (projectId) {
           queryParams.append('projectId', projectId);
+        }
+        if (includeAll) {
+          queryParams.append('includeAll', 'true');
         }
 
         const response: {

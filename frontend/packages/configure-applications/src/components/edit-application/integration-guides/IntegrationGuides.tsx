@@ -97,12 +97,12 @@ function OverviewCard({
 }): JSX.Element {
   return (
     <Paper variant="outlined" sx={{borderRadius: '10px', p: 2.25, ...sx}}>
-      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2} sx={{mb: 1.75}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', justifyContent: 'space-between', mb: 1.75}}>
         <Box>
           <Typography variant="subtitle1" sx={{fontWeight: 600, mb: 0.25}}>
             {title}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {description}
           </Typography>
         </Box>
@@ -457,7 +457,7 @@ export default function IntegrationGuides({
                 {t('applications:edit.overview.endpoints.appNativeTitle', 'Useful endpoints')}
               </Typography>
               {endpoints.length > 0 && (
-                <Typography variant="caption" color="text.secondary" component="span">
+                <Typography variant="caption" component="span" sx={{color: 'text.secondary'}}>
                   {t('applications:edit.overview.endpoints.summary', '{{first}} and {{count}} more', {
                     first: endpoints[0].label,
                     count: endpoints.length - 1,
@@ -473,8 +473,8 @@ export default function IntegrationGuides({
   );
 
   const sectionLabel = (label: string, action: ReactNode): JSX.Element => (
-    <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{mb: 1}}>
-      <Typography variant="overline" color="text.secondary">
+    <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between', mb: 1}}>
+      <Typography variant="overline" sx={{color: 'text.secondary'}}>
         {label}
       </Typography>
       {action}
@@ -485,7 +485,7 @@ export default function IntegrationGuides({
       <Typography id="sign-in-experience-title" variant="subtitle1" component="h3" sx={{mb: 0.25}}>
         {t('applications:edit.overview.signInPreview.title', 'Sign-in experience')}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
         {t('applications:edit.overview.signInPreview.description', 'What users see when they sign in to {{name}}.', {
           name: application.name,
         })}
@@ -543,9 +543,8 @@ export default function IntegrationGuides({
       ) : (
         <Stack
           direction="row"
-          alignItems="center"
           spacing={1.25}
-          sx={{border: 1, borderColor: 'divider', borderRadius: 1, px: 1.75, py: 1.25, mb: 2.5}}
+          sx={{alignItems: 'center', border: 1, borderColor: 'divider', borderRadius: 1, px: 1.75, py: 1.25, mb: 2.5}}
         >
           <Box
             sx={{width: 18, height: 18, borderRadius: 0.75, flexShrink: 0, bgcolor: themeSwatchColor ?? 'primary.main'}}
@@ -572,12 +571,18 @@ export default function IntegrationGuides({
           <Stack
             key={flow.label}
             direction="row"
-            alignItems="center"
-            justifyContent="space-between"
             spacing={1.25}
-            sx={{px: 1.75, py: 1, borderTop: index === 0 ? 0 : 1, borderColor: 'divider', minHeight: 44}}
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              px: 1.75,
+              py: 1,
+              borderTop: index === 0 ? 0 : 1,
+              borderColor: 'divider',
+              minHeight: 44,
+            }}
           >
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {flow.label}
             </Typography>
             {/* A flow that is not set up sends the developer to where it is, rather than only saying so. */}
@@ -610,10 +615,12 @@ export default function IntegrationGuides({
       )}
       <Stack
         direction="row"
-        flexWrap="wrap"
-        gap={3.5}
-        alignItems="flex-start"
-        justifyContent={hasMainContent ? undefined : 'center'}
+        sx={{
+          flexWrap: 'wrap',
+          gap: 3.5,
+          alignItems: 'flex-start',
+          justifyContent: hasMainContent ? undefined : 'center',
+        }}
       >
         {/* Left: main content */}
         {hasMainContent && (

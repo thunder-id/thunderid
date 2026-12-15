@@ -288,7 +288,7 @@ func (s *StoreTestSuite) TestReadsCarryTheDefaultFromEitherDatabase() {
 func (s *StoreTestSuite) TestUpdateIsDeploymentScoped() {
 	s.expectDBClient()
 	s.dbClientMock.On("ExecuteContext", mock.Anything, queryUpdateGateway,
-		"gw-1", "production", "https://dp.test", "sealed", "", storeDeploymentID).
+		"gw-1", "production", "https://dp.test", "sealed", "", storeDeploymentID, false).
 		Return(int64(1), nil).Once()
 
 	err := s.store.Update(scoped(), &Gateway{
@@ -297,6 +297,27 @@ func (s *StoreTestSuite) TestUpdateIsDeploymentScoped() {
 	})
 
 	s.Require().NoError(err)
+}
+
+// An edit that makes the gateway the default takes it from whichever gateway held it, in one
+// transaction.
+func (s *StoreTestSuite) TestUpdatingTheGatewayToBeTheDefaultMovesTheDefault() {
+	tx := &recordingTransactioner{}
+	s.providerMock.On("GetConfigDBTransactioner").Return(tx, nil).Once()
+	s.expectDBClient()
+	s.dbClientMock.On("ExecuteContext", mock.Anything, queryClearDefaultGateway, storeDeploymentID).
+		Return(int64(1), nil).Once()
+	s.dbClientMock.On("ExecuteContext", mock.Anything, queryUpdateGateway,
+		"gw-1", "production", "https://dp.test", "sealed", "", storeDeploymentID, true).
+		Return(int64(1), nil).Once()
+
+	err := s.store.Update(scoped(), &Gateway{
+		ID: "gw-1", Name: "production", BaseURL: "https://dp.test", Key: "sealed", IsDefault: true,
+	})
+
+	s.Require().NoError(err)
+	s.True(tx.ran, "moving the default did not run in a transaction")
+	s.False(tx.rolledBack)
 }
 
 func (s *StoreTestSuite) TestDeleteIsDeploymentScoped() {
@@ -409,7 +430,7 @@ func (s *StoreTestSuite) TestWritesReportFailures() {
 		s.expectDBClient()
 		s.dbClientMock.On("ExecuteContext", mock.Anything, queryUpdateGateway,
 			mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything,
-			storeDeploymentID).Return(int64(0), failure).Once()
+			storeDeploymentID, false).Return(int64(0), failure).Once()
 
 		s.Require().Error(s.store.Update(scoped(), &Gateway{ID: "gw-1"}))
 	})

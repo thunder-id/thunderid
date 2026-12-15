@@ -105,10 +105,11 @@ func (h *projectHandler) HandleProjectDeletionCheckRequest(w http.ResponseWriter
 // sanitizeProjectRequest sanitizes the string fields of a project request.
 func sanitizeProjectRequest(request ProjectRequest) ProjectRequest {
 	return ProjectRequest{
-		ID:          sysutils.SanitizeString(request.ID),
-		Handle:      sysutils.SanitizeString(request.Handle),
-		DisplayName: sysutils.SanitizeString(request.DisplayName),
-		Description: sysutils.SanitizeString(request.Description),
+		ID:           sysutils.SanitizeString(request.ID),
+		Handle:       sysutils.SanitizeString(request.Handle),
+		DisplayName:  sysutils.SanitizeString(request.DisplayName),
+		Description:  sysutils.SanitizeString(request.Description),
+		ManagedTypes: request.ManagedTypes,
 	}
 }
 
@@ -142,7 +143,8 @@ func writeProjectError(ctx context.Context, w http.ResponseWriter, svcErr *tidco
 		switch svcErr.Code {
 		case ErrorProjectNotFound.Code:
 			status = http.StatusNotFound
-		case ErrorProjectIDConflict.Code, ErrorHandleConflict.Code, ErrorProjectNotEmpty.Code:
+		case ErrorProjectIDConflict.Code, ErrorHandleConflict.Code, ErrorProjectNotEmpty.Code,
+			ErrorManagedTypeNotEmpty.Code:
 			status = http.StatusConflict
 		case tidcommon.ErrorUnauthorized.Code:
 			status = http.StatusForbidden

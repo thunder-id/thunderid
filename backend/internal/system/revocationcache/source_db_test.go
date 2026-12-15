@@ -84,6 +84,7 @@ func (suite *DBSourceTestSuite) TestSnapshot_Success() {
 		boundedRow(criterionTypeAppKey, "client-2", "user_deleted", revokedAt, expiry),
 		boundedRow(criterionTypeSubjectOU, "subject-in-ou", "resource_unshared", revokedAt, expiry),
 		boundedRow(criterionTypeAppKeyOU, "client-in-ou", "resource_unshared", revokedAt, expiry),
+		boundedRow(criterionTypeAudienceOU, "audience-in-ou", "resource_unshared", revokedAt, expiry),
 	}, nil)
 
 	snapshot, err := suite.source.Snapshot(context.Background())
@@ -113,6 +114,8 @@ func (suite *DBSourceTestSuite) TestSnapshot_Success() {
 	assert.True(suite.T(), snapshot.SubjectOUs[0].Boundary)
 	suite.Require().Len(snapshot.AppKeyOUs, 1)
 	assert.Equal(suite.T(), "client-in-ou", snapshot.AppKeyOUs[0].Value)
+	suite.Require().Len(snapshot.AudienceOUs, 1)
+	assert.Equal(suite.T(), "audience-in-ou", snapshot.AudienceOUs[0].Value)
 	assert.Empty(suite.T(), snapshot.EntityScopes)
 	assert.Empty(suite.T(), snapshot.EntityScopeOUs)
 	assert.Empty(suite.T(), snapshot.EntityScopeSubtreeOUs)

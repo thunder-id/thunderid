@@ -46,7 +46,7 @@ The handler runs every check listed under [Validate the Token](../../../guides/p
 
 - **A client id.** The logout token is addressed to the client id, so the application must use the redirect-based flow with `NEXT_PUBLIC_THUNDERID_CLIENT_ID` set.
 - **Node.js runtime for the middleware.** The default record lives in the memory of the Node.js process. Middleware on the Edge runtime shares no memory with the route handler, so route protection in `thunderIDProxy()` does not see the record there. On Next.js 15, add `runtime: 'nodejs'` to the middleware's `config` export, or pass a shared `store` to both. Server components and server actions run on Node.js and see the record either way.
-- **A shared store for several instances.** <ProductName /> posts the notification to one instance only. Pass the same `LogoutRecordStore` to `backchannelLogout()` and `thunderIDProxy()`:
+- **A shared store for several instances.** <ProductName /> posts the notification to one instance only. With a [`storage`](/sdks-and-tools/nextjs/guides/redis-sessions), logouts are recorded there and nothing more is needed. Without one, pass the same `LogoutRecordStore` to `backchannelLogout()` and `thunderIDProxy()`:
 
 ```ts title="lib/logout-store.ts" showLineNumbers
 import Redis from 'ioredis'

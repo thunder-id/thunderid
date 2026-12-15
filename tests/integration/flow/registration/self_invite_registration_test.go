@@ -194,12 +194,13 @@ var (
 // before the user details are collected.
 type SelfInviteRegistrationTestSuite struct {
 	suite.Suite
-	config     *common.TestSuiteConfig
-	mockSMTP   *testutils.MockSMTPServer
-	ouID       string
-	appID      string
-	userTypeID string
-	senderID   string
+	config         *common.TestSuiteConfig
+	mockSMTP       *testutils.MockSMTPServer
+	ouID           string
+	appID          string
+	exposedLinkApp string
+	userTypeID     string
+	senderID       string
 }
 
 func TestSelfInviteRegistrationTestSuite(t *testing.T) {
@@ -250,11 +251,61 @@ func (ts *SelfInviteRegistrationTestSuite) SetupSuite() {
 	})
 	ts.Require().NoError(err, "Failed to create test application")
 	ts.appID = appID
+
+	exposedFlowID, err := testutils.CreateFlow(exposedInviteLinkFlow())
+	ts.Require().NoError(err, "Failed to create the flow that returns the invite link")
+	ts.config.CreatedFlowIDs = append(ts.config.CreatedFlowIDs, exposedFlowID)
+
+	exposedLinkApp, err := testutils.CreateApplication(testutils.Application{
+		OUID:                      ts.ouID,
+		Name:                      "Self Invite Exposed Link Test Application",
+		Description:               "Application whose registration flow returns the invite link",
+		IsRegistrationFlowEnabled: true,
+		ClientID:                  "self_invite_exposed_link_test_client",
+		ClientSecret:              "self_invite_exposed_link_test_secret",
+		RedirectURIs:              []string{"http://localhost:3000/callback"},
+		AllowedUserTypes:          []string{selfInviteRegTestUserType.Handle},
+		AuthFlowID:                authFlowID,
+		RegistrationFlowID:        exposedFlowID,
+	})
+	ts.Require().NoError(err, "Failed to create the application whose flow returns the invite link")
+	ts.exposedLinkApp = exposedLinkApp
+}
+
+// exposedInviteLinkFlow is the self invite registration flow with a Generate Invite step that sets
+// exposeInviteLink and no email step: the flow response carries the link.
+func exposedInviteLinkFlow() testutils.Flow {
+	flow := testutils.Flow{
+		Name:     "Self Invite Exposed Link Test Flow",
+		FlowType: "REGISTRATION",
+		Handle:   "reg_flow_self_invite_exposed_link_test",
+	}
+	var nodes []map[string]interface{}
+	for _, node := range selfInviteRegistrationFlow.Nodes.([]map[string]interface{}) {
+		switch node["id"] {
+		case "send_registration_email", "invite_sent":
+			continue
+		case "invite_generate":
+			generate := map[string]interface{}{}
+			for key, value := range node {
+				generate[key] = value
+			}
+			generate["properties"] = map[string]interface{}{"exposeInviteLink": true}
+			generate["onSuccess"] = "invite_verify"
+			node = generate
+		}
+		nodes = append(nodes, node)
+	}
+	flow.Nodes = nodes
+	return flow
 }
 
 func (ts *SelfInviteRegistrationTestSuite) TearDownSuite() {
 	if ts.appID != "" {
 		_ = testutils.DeleteApplication(ts.appID)
+	}
+	if ts.exposedLinkApp != "" {
+		_ = testutils.DeleteApplication(ts.exposedLinkApp)
 	}
 	for _, flowID := range ts.config.CreatedFlowIDs {
 		_ = testutils.DeleteFlow(flowID)
@@ -311,6 +362,42 @@ func (ts *SelfInviteRegistrationTestSuite) TestSelfInviteRegistration_PasswordSe
 	ts.requireLinkAsksForDetails(flowStep, emailAddr, username, "SentOnStart789!")
 }
 
+// TestSelfInviteRegistration_ExposedInviteLink tests that a Generate Invite step that sets exposeInviteLink returns
+// the link in the flow response, and that the link it returns continues the registration.
+func (ts *SelfInviteRegistrationTestSuite) TestSelfInviteRegistration_ExposedInviteLink() {
+	ts.mockSMTP.ClearEmails()
+	emailAddr := common.GenerateUniqueUsername("selfinvite_exposed") + "@example.com"
+	username := common.GenerateUniqueUsername("selfinvite_exposed")
+
+	flowStep, err := common.InitiateRegistrationFlow(ts.exposedLinkApp, false,
+		map[string]string{"email": emailAddr}, "action_submit_email")
+	ts.Require().NoError(err)
+	ts.Require().Equal("INCOMPLETE", flowStep.FlowStatus)
+
+	link := flowStep.Data.AdditionalData["inviteLink"]
+	ts.Require().NotEmpty(link, "Expected the invite link in the flow response")
+	ts.Require().Equal(flowStep.ExecutionID, testutils.ExtractQueryParam(link, "executionId"))
+	inviteToken := testutils.ExtractQueryParam(link, "inviteToken")
+	ts.Require().NotEmpty(inviteToken, "Expected inviteToken query param in the invite link")
+	ts.Empty(ts.mockSMTP.GetEmails(), "No invite is emailed")
+
+	flowStep, err = common.CompleteFlow(flowStep.ExecutionID, map[string]string{"inviteToken": inviteToken}, "", "")
+	ts.Require().NoError(err)
+	ts.Require().Equal("INCOMPLETE", flowStep.FlowStatus, "Opening the link stops at the user details prompt")
+	ts.Require().True(common.HasInput(flowStep.Data.Inputs, "username"), "Expected the username to be asked for")
+
+	flowStep, err = common.CompleteFlow(flowStep.ExecutionID,
+		map[string]string{"username": username, "password": "ExposedLink789!"}, "action_submit_details",
+		flowStep.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Equal("COMPLETE", flowStep.FlowStatus)
+
+	user, err := testutils.FindUserByAttribute("email", emailAddr)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(user)
+	ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, user.ID)
+}
+
 // requireLinkAsksForDetails opens the invite link of a registration paused after the email step, and requires
 // it to ask for the user details. The user is created with the password entered then, not earlyPassword.
 func (ts *SelfInviteRegistrationTestSuite) requireLinkAsksForDetails(flowStep *common.FlowStep, emailAddr,
@@ -318,6 +405,7 @@ func (ts *SelfInviteRegistrationTestSuite) requireLinkAsksForDetails(flowStep *c
 	ts.T().Helper()
 	newPassword := "ChosenAfterLink789!"
 	ts.Require().Equal("INCOMPLETE", flowStep.FlowStatus)
+	ts.Empty(flowStep.Data.AdditionalData["inviteLink"], "Without exposeInviteLink the link is only emailed")
 
 	inviteToken := testutils.ExtractQueryParam(
 		common.AwaitEmail(ts.Require(), ts.mockSMTP).ExtractRecoveryLink(), "inviteToken")

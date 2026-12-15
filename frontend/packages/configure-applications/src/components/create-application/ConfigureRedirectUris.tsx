@@ -127,7 +127,7 @@ function UriListEditor({
   return (
     <FormControl fullWidth required={required}>
       <FormLabel>{title}</FormLabel>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
         {description}
       </Typography>
 
@@ -135,7 +135,7 @@ function UriListEditor({
         {displayUris.map((uri, index) => (
           // IMPORTANT: Do not remove the suppression since it affects functionality.
           // eslint-disable-next-line react/no-array-index-key
-          <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+          <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             <FormControl fullWidth required={required} sx={{flex: 1}}>
               <TextField
                 fullWidth
@@ -299,13 +299,13 @@ export default function ConfigureRedirectUris({redirectUriRequired}: ConfigureRe
           data-testid="application-post-logout-same-as-redirect-checkbox"
         />
         <Box>
-          <Typography variant="body2" fontWeight={600}>
+          <Typography variant="body2" sx={{fontWeight: 600}}>
             {t(
               'applications:edit.general.postLogoutRedirectUris.sameAsRedirect.title',
               'Use the same URLs for post-logout redirect',
             )}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'applications:edit.general.postLogoutRedirectUris.sameAsRedirect.description',
               'Reuse the redirect URIs above instead of maintaining a separate list',

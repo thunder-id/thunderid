@@ -90,7 +90,7 @@ func (p *defaultAuthnProvider) Authenticate(
 	if svcErr != nil {
 		return nil, p.handleAuthenticationFailure(ctx, method, failure, svcErr)
 	}
-	_, federated := credentials[authnprovidercm.CredentialTypeFederated]
+	federated := authnprovidercm.IsFederatedCredential(credentials)
 	_, provisioned := credentials[authnprovidercm.CredentialTypeProvisionedEntityID]
 	result, svcErr := p.buildAuthnResult(ctx, res, !federated && !provisioned)
 	if svcErr != nil {
@@ -109,7 +109,7 @@ func withVerifiedSignIn(federated, provisioned bool, res *authncommon.AuthnResul
 	result *providers.AuthnResult) *providers.AuthnResult {
 	if federated && authnprovidercm.IsFederatedToken(res.Token) {
 		idpID, _ := res.Token[authnprovidercm.UserAttributeFederatedIdpID].(string)
-		sub, _ := res.Token[authnprovidercm.UserAttributeSub].(string)
+		sub, _ := res.Token[authnprovidercm.ClaimSub].(string)
 		result.FederatedIdentity = &providers.FederatedIdentity{IdpID: idpID, Sub: sub, Claims: res.ReceivedClaims}
 	}
 	if (federated || provisioned) && result.EntityReference != nil {
@@ -369,7 +369,7 @@ func (p *defaultAuthnProvider) enrollWithPasskey(
 func (p *defaultAuthnProvider) resolveLinkedEntities(ctx context.Context,
 	token map[string]interface{}) ([]string, *tidcommon.ServiceError) {
 	idpID, _ := token[authnprovidercm.UserAttributeFederatedIdpID].(string)
-	sub, _ := token[authnprovidercm.UserAttributeSub].(string)
+	sub, _ := token[authnprovidercm.ClaimSub].(string)
 
 	linkedIDs, err := p.entitySvc.ResolveLinkedAccounts(ctx, idpID, sub)
 	if err != nil {
@@ -654,6 +654,10 @@ func (p *defaultAuthnProvider) authenticateWithFederated(
 	}
 	result, authErr := svc.Authenticate(ctx, cred.IDPID, cred.AuthorizationData)
 	if authErr != nil {
+		if authErr.Code == authncommon.ErrorTokenRequestRejected.Code {
+			return nil, newClientError(authnprovidercm.ErrorCodeTokenRequestRejected,
+				authErr.Error.DefaultValue, authErr.ErrorDescription.DefaultValue)
+		}
 		if authErr.Type == tidcommon.ClientErrorType {
 			return nil, newClientError(authnprovidercm.ErrorCodeAuthenticationFailed,
 				authErr.Error.DefaultValue, authErr.ErrorDescription.DefaultValue)

@@ -159,12 +159,13 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	runtime := config.GetServerRuntime()
 	joseCfg := joseconfig.Config{
-		Issuer:         runtime.Config.JWT.Issuer,
-		ValidityPeriod: runtime.Config.JWT.ValidityPeriod,
-		Audience:       runtime.Config.JWT.Audience,
-		PreferredKeyID: runtime.Config.JWT.PreferredKeyID,
-		Leeway:         runtime.Config.JWT.Leeway,
-		JWKSCacheTTL:   time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		Issuer:                  runtime.Config.JWT.Issuer,
+		ValidityPeriod:          runtime.Config.JWT.ValidityPeriod,
+		Audience:                runtime.Config.JWT.Audience,
+		PreferredKeyID:          runtime.Config.JWT.PreferredKeyID,
+		Leeway:                  runtime.Config.JWT.Leeway,
+		JWKSCacheTTL:            time.Duration(runtime.Config.Server.SecurityConfig.JWKSCacheTTL) * time.Second,
+		TrustedIssuerCACertFile: runtime.Config.Server.SecurityConfig.TrustedIssuer.CACertFile,
 	}
 	// Calls to destinations an administrator configures, such as identity providers and their JWKS,
 	// notification providers and HTTP request steps, go through clients from this factory, which refuse
@@ -199,12 +200,14 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	exporters = append(exporters, i18nExporter)
 
 	// Initialize the variable store. It takes the config crypto provider directly, since that is
-	// what seals a secret before it reaches the database.
-	_, references, err := variablestore.Initialize(mux, configCryptoSvc, cacheManager, auditBus)
+	// what seals a secret before it reaches the database. With a management API key configured, what
+	// holds the key keeps the store, so only the key may call its APIs.
+	_, references, err := variablestore.Initialize(mux, configCryptoSvc, cacheManager, auditBus,
+		runtime.Config.Server.SecurityConfig.HasManagementAPIKey())
 	fatalOnError(ctx, logger, err, "Failed to initialize variable store")
 
 	ouService, ouHierarchyResolver, ouEnumerator, ouExporter, err := ou.Initialize(
-		mux, mcpServer, cacheManager, ouAuthzService, false, auditBus)
+		mux, mcpServer, cacheManager, ouAuthzService, false, false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize OrganizationUnitService")
 	exporters = append(exporters, ouExporter)
 
@@ -249,7 +252,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	notifTemplateSvc, notifTemplateRenderer, notifTemplateExporter, err :=
 		notificationtemplate.Initialize(mux, cacheManager, ouService, ouAuthzService, i18nService, nil,
-			auditBus)
+			false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize NotificationTemplateService")
 	exporters = append(exporters, notifTemplateExporter)
 
@@ -299,7 +302,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	// Initialize authorization details type management and processing.
 	authzDetailMgtService, authzDetailExporter, err := authzdetailmgt.Initialize(
-		mux, mcpServer, nil, ouAuthzService, nil)
+		mux, mcpServer, nil, ouAuthzService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize AuthorizationDetailMgtService")
 	exporters = append(exporters, authzDetailExporter)
 	authzDetailService := authzdetailexec.Initialize(authzDetailMgtService,
@@ -422,7 +425,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	openid4vpSvc, openid4vpDefSvc, openid4vciCredSvc, exporters :=
 		initializeVCServices(ctx, logger, mux, runtimeCryptoSvc, configCryptoSvc, jwtService,
-			ouService, ouAuthzService, runtimeStoreProvider, exporters)
+			ouService, ouAuthzService, idpService, sharingService, runtimeStoreProvider, exporters)
 
 	defaultProvider := defaultprovider.Initialize(entityService, passkeyService,
 		otpCoreService, magicLinkService, openid4vpSvc, federatedAuths, governanceService,
@@ -467,7 +470,12 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// The termination hook is kept for the back-channel logout dispatcher, which OAuth builds and which
 	// is added to the hook once OAuth is initialized.
 	sessionService, terminationHook := initSessionService(ctx, mux, serverConfigService, flowConfig,
-		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, logger)
+		runtime.Config.Server.Identifier, sessionRevoker, ouProvider, entityService, entityTypeService, auditBus,
+		logger)
+	// Two-phase initialization: a revocation that revokes a token family takes its participant out of the session,
+	// through the session service, which is built after the revocation service.
+	fatalOnError(ctx, logger, revocation.SetParticipantRemover(revocationSvc, sessionService),
+		"Failed to inject the session service into the revocation service")
 	flowFactory, execRegistry, interceptorRegistry, graphBuilder := initializeFlowCoreAndExecutor(ctx, logger,
 		cacheManager, executor.ExecutorDependencies{
 			OUService:              ouProvider,
@@ -515,7 +523,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	flowMgtService, flowMgtExporter, err := flowmgt.Initialize(
 		mux, mcpServer, cacheManager, flowFactory, execRegistry, interceptorRegistry, graphBuilder,
 		serverConfigService, ouService, notifTemplateSvc, httpConnectionService, flowConfigHandler, idpService,
-		groupService, roleService, true, sharingService, auditBus, nil, ouAuthzService)
+		groupService, roleService, true, sharingService, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize FlowMgtService")
 
 	exporters = append(exporters, flowMgtExporter)
@@ -523,11 +531,11 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	fatalOnError(ctx, logger, err, "Failed to initialize CertificateService")
 
 	// Initialize theme and layout services
-	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, nil, ouAuthzService)
+	themeMgtService, themeExporter, err := thememgt.Initialize(mux, mcpServer, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize ThemeMgtService")
 	exporters = append(exporters, themeExporter)
 
-	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, ouAuthzService)
+	layoutMgtService, layoutExporter, err := layoutmgt.Initialize(mux, auditBus, nil, false, ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize LayoutMgtService")
 	exporters = append(exporters, layoutExporter)
 
@@ -550,7 +558,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	applicationService, applicationExporter, err := application.Initialize(
 		mux, mcpServer, entityService, inboundClientService, ouService, i18nService,
 		runtimeCryptoSvc, serverConfigService, artifactLifetime, sharingService, ouAuthzService, nil,
-		governanceService, nil, auditBus)
+		governanceService, nil, false, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize ApplicationService")
 	// Two-phase initialization: inject the application service into the executors that act on it.
 	fatalOnError(ctx, logger, executor.SetApplicationProvider(execRegistry, applicationService),
@@ -564,8 +572,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 
 	agentService, agentExporter, err := agent.Initialize(mux, mcpServer, entityService, sharingService,
 		inboundClientService, ouService, roleService, resourceService, flowMgtService, ouAuthzService,
-		governanceService, nil, entityTypeService, dbprovider.GetDBProvider(), observabilitySvc, nil, auditBus,
-		revocationSvc, artifactLifetime)
+		governanceService, nil, entityTypeService, dbprovider.GetDBProvider(), observabilitySvc, nil, false,
+		auditBus, revocationSvc, artifactLifetime)
 	fatalOnError(ctx, logger, err, "Failed to initialize AgentService")
 	exporters = append(exporters, agentExporter)
 	// The application and agent services decide whether an entity's client secret may be regenerated.
@@ -616,20 +624,23 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// OAuth client.
 	fatalOnError(ctx, logger, executor.SetActorProvider(execRegistry, actorProvider),
 		"Failed to inject the actor provider into the flow executors")
+	// The session management API reads the logos of the agents shown with each session through it too.
+	fatalOnError(ctx, logger, flowsession.SetActorProvider(sessionService, actorProvider),
+		"Failed to inject the actor provider into the session service")
 
 	// Initialize flow metadata service
 	_ = flowmeta.Initialize(mux, actorProvider, ouProvider, designResolveService, i18nService, serverConfigService)
 
 	// Capabilities are answered by the authorization service the management APIs use.
-	capability.Initialize(mux, ouAuthzService)
+	capability.Initialize(mux, ouAuthzService, false)
 
 	// Initialize export service with collected exporters
-	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus)
+	exportService, err := export.Initialize(mux, exporters, export.TemplatePlaceholders, auditBus, nil)
 	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
 	// The gateways this control plane administers. Registration is bounded by server.max_gateways,
 	// which is one unless a deployment raises it.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, nil, exporters, nil,
+	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, exportService, false, nil, exporters,
 		serverConfigService, nil, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
@@ -707,10 +718,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		sessionService, ssoTransport, flowMgtService, governanceProvider, authzDetailService, authzDetailMgtService,
 		oauthCfg, auditBus, outboundClients, strictOutboundClients)
 	fatalOnError(ctx, logger, err, "Failed to initialize OAuth services")
-	if dispatcher != nil {
-		err = terminationHook.Add(dispatcher)
-		fatalOnError(ctx, logger, err, "Failed to register the back-channel logout dispatcher")
-	}
+	err = terminationHook.Add(dispatcher)
+	fatalOnError(ctx, logger, err, "Failed to register the back-channel logout dispatcher")
 
 	// Initialized after the OAuth services because credential issuance validates the presented
 	// access token with the OAuth token validator and resolves the wallet application behind it.
@@ -789,15 +798,15 @@ func unregisterServices() {
 }
 
 // initSessionService builds the SSO session service, which reads its timeouts from the "session"
-// server-config section on every use, registers its management routes, and returns it with its
-// termination hook.
+// server-config section on every use and audits on auditBus, registers its management routes, and returns it with
+// its termination hook.
 func initSessionService(ctx context.Context, mux *http.ServeMux, svc serverconfig.ServerConfigService,
 	flowConfig flowconfig.Config, deploymentID string, criteriaRevoker flowsession.CriteriaRevoker,
 	ouEligibility flowsession.OUEligibility, entities entity.EntityServiceInterface,
-	entityTypes entitytype.EntityTypeServiceInterface, logger *log.Logger,
+	entityTypes entitytype.EntityTypeServiceInterface, auditBus eventbus.EventBusInterface, logger *log.Logger,
 ) (flowsession.Service, flowsession.TerminationHook) {
 	sessionService, terminationHook, err := flowsession.Initialize(mux, dbprovider.GetDBProvider(), deploymentID,
-		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes)
+		svc, flowConfig, criteriaRevoker, ouEligibility, entities, entityTypes, auditBus)
 	fatalOnError(ctx, logger, err, "Failed to initialize SSO session service")
 	return sessionService, terminationHook
 }
@@ -869,21 +878,23 @@ func initializeVCServices(
 	jwtService jwt.JWTServiceInterface,
 	ouService ou.OrganizationUnitServiceInterface,
 	authzService sysauthz.SystemAuthorizationServiceInterface,
+	idpService idp.IDPServiceInterface, sharingService sharing.SharingServiceInterface,
 	runtimeStoreProvider providers.RuntimeStoreProvider,
 	exporters []declarativeresource.ResourceExporter,
 ) (openid4vp.OpenID4VPServiceInterface, presentation.PresentationDefinitionServiceInterface,
 	credential.CredentialConfigurationServiceInterface, []declarativeresource.ResourceExporter) {
-	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(mux, ouService, authzService, nil)
+	openid4vpDefSvc, vpDefExp, err := presentation.Initialize(
+		mux, ouService, authzService, idpService, sharingService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize presentation definition service")
 	if vpDefExp != nil {
 		exporters = append(exporters, vpDefExp)
 	}
 
 	openid4vpSvc, err := openid4vp.Initialize(mux, runtimeCrypto, configCrypto, jwtService, openid4vpDefSvc,
-		runtimeStoreProvider)
+		idpService, runtimeStoreProvider)
 	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VP verifier service")
 
-	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, authzService, nil)
+	openid4vciCredSvc, vciCredExp, err := credential.Initialize(mux, ouService, authzService, nil, false)
 	fatalOnError(ctx, logger, err, "Failed to initialize credential configuration service")
 	if vciCredExp != nil {
 		exporters = append(exporters, vciCredExp)

@@ -38,7 +38,7 @@ describe('useGatewayRoutes', () => {
 });
 
 describe('useGatewayErrorTranslator', () => {
-  it('resolves bare keys in the gateways namespace and keeps explicit namespaces', () => {
+  it('resolves bare keys in the runtimes namespace and keeps explicit namespaces', () => {
     const {result} = renderHook(() => useGatewayErrorTranslator());
 
     expect(result.current('errors.GTW-1012', {defaultValue: ''})).toMatch(/declared in a file/);

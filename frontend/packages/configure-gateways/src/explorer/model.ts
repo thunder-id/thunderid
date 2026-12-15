@@ -123,7 +123,7 @@ export const LANES: readonly Lane[] = [
   },
   {
     id: 'presentations',
-    title: ['deploy:explorer.lanes.presentations', 'Presentations'],
+    title: ['deploy:explorer.lanes.presentations', 'Verification profiles'],
     resourceTypes: ['presentation_definition'],
     color: '#A3E635',
     icon: 'shieldCheck',
@@ -261,7 +261,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   flow: 'Flow',
   connection: 'Connection',
   credential_configuration: 'Credential configuration',
-  presentation_definition: 'Presentation definition',
+  presentation_definition: 'Verification profile',
   theme: 'Theme',
   layout: 'Layout',
 };
@@ -463,7 +463,7 @@ export function buildGraph(resources: readonly AppliedResource[], references: re
         link(node, ou, 'credentialConfigurationIn', 'Credential configuration in {{name}}');
         break;
       case 'presentation_definition':
-        link(node, ou, 'presentationDefinitionIn', 'Presentation definition in {{name}}');
+        link(node, ou, 'presentationDefinitionIn', 'Verification profile in {{name}}');
         break;
       case 'role':
         link(node, ou, 'roleIn', 'Role in {{name}}');

@@ -55,11 +55,12 @@ func (ts *SSOLogoutTestSuite) sessionRow(sid string) string {
 }
 
 // TestSessionTracking_OffRecordsNoDirectSessionAndKeepsSSO verifies that with session tracking off, a login
-// through a flow without a Session node records no session and its tokens carry no sid, while sessions recorded
-// earlier keep working and a flow with a Session node still records and reuses its SSO session.
+// through a flow without a Session node records no session and its tokens carry no sid, so its refresh token has no
+// session to check, while sessions recorded earlier keep working and a flow with a Session node still records and
+// reuses its SSO session.
 func (ts *SSOLogoutTestSuite) TestSessionTracking_OffRecordsNoDirectSessionAndKeepsSSO() {
 	userID := ts.createUser(trackingOffUsername)
-	app := ts.createDirectSessionApp("tracking_off", "")
+	app := ts.createDirectSessionApp("tracking_off", "", "refresh_token")
 	before := ts.loginTokensAsClient(ts.newSessionClient(), app.clientID, app.clientSecret, trackingOffUsername,
 		"tracking_off_1")
 	directSid, has := ts.sidClaim(before.IDToken)
@@ -78,6 +79,9 @@ func (ts *SSOLogoutTestSuite) TestSessionTracking_OffRecordsNoDirectSessionAndKe
 		"tracking_off_4")
 	_, has = ts.sidClaim(tokens.IDToken)
 	ts.False(has, "a login without a Session node must carry no sid")
+	ts.Require().NotEmpty(tokens.RefreshToken, "a refresh token should be issued")
+	_, err := testutils.RefreshAccessToken(app.clientID, app.clientSecret, tokens.RefreshToken)
+	ts.Require().NoError(err, "a refresh token without a sid has no session to check and must still refresh")
 	sessions, err := testutils.QueryRuntimeDB(fmt.Sprintf(
 		`SELECT COUNT(*) FROM "SESSION" WHERE SUBJECT_ID = '%s' AND TYPE = 'DIRECT';`, userID))
 	ts.Require().NoError(err, "failed to count the direct sessions")

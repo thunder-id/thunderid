@@ -3694,6 +3694,10 @@ func (noopDepRegistry) ValidateReferenceUpdate(
 	return nil
 }
 
+func (noopDepRegistry) HasDependenciesInOU(context.Context, string, string, string) (bool, error) {
+	return false, nil
+}
+
 func (suite *GroupServiceTestSuite) TestCascadeDeleteDependencies_Group_DeletesMemberships() {
 	storeMock := newGroupStoreInterfaceMock(suite.T())
 	storeMock.On("DeleteMembershipsByMember", mock.Anything, string(MemberTypeGroup), "group-1").
@@ -4147,7 +4151,7 @@ func newProjectGroupService(t *testing.T, storeMock *groupStoreInterfaceMock,
 func (suite *GroupServiceTestSuite) TestCreateGroup_InProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newGroupStoreInterfaceMock(t)
 	storeMock.On("CheckGroupNameConflictForCreate", mock.Anything, "Shoppers", testOUID1).Return(nil).Once()
@@ -4167,7 +4171,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProject() {
 func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectWithoutOUGoesToTheSystemOU() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newGroupStoreInterfaceMock(t)
 	storeMock.On("CheckGroupNameConflictForCreate", mock.Anything, "Shoppers", testOUID2).Return(nil).Once()
@@ -4219,6 +4223,10 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectRefused() {
 			validatorErr: &tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode},
 			expected:     ErrorOUNotInProject.Code,
 		},
+		"type not managed by the project": {
+			validatorErr: &tidcommon.ServiceError{Code: projectscope.TypeNotManagedErrorCode},
+			expected:     projectscope.TypeNotManagedErrorCode,
+		},
 		"validator failure": {
 			validatorErr: &tidcommon.InternalServerError,
 			expected:     tidcommon.InternalServerError.Code,
@@ -4227,7 +4235,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_InProjectRefused() {
 		suite.Run(name, func() {
 			t := suite.T()
 			validator := newProjectOUValidatorMock(t)
-			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+			validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 				Return(tc.validatorErr).Once()
 			service, _ := newProjectGroupService(t, newGroupStoreInterfaceMock(t), validator)
 
@@ -4284,7 +4292,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_KeepsTheProject() {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesToAProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testOtherProjectID, testOUID1, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	storeMock := newProjectUpdateStore(t, testProjectID)
 	storeMock.On("UpdateGroup", mock.Anything, mock.MatchedBy(func(g GroupDAO) bool {
@@ -4302,7 +4310,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesToAProject() {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_RefusesAMissingProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID1, security.ResourceTypeGroup).
 		Return(&tidcommon.ServiceError{Code: projectscope.ProjectNotFoundErrorCode}).Once()
 	service, _ := newProjectGroupService(t, newProjectUpdateStore(t, ""), validator)
 
@@ -4420,7 +4428,7 @@ func (suite *GroupServiceTestSuite) TestCreateGroup_RefusesATooLongProjectID() {
 			service, _ := newProjectGroupService(suite.T(), newGroupStoreInterfaceMock(suite.T()), validator)
 
 			_, err := service.CreateGroup(context.Background(), CreateGroupRequest{
-				Name: "Shoppers", OUID: testOUID1, ProjectID: strings.Repeat("p", maxProjectIDLength+1)})
+				Name: "Shoppers", OUID: testOUID1, ProjectID: strings.Repeat("p", projectscope.MaxProjectIDLength+1)})
 
 			require.NotNil(suite.T(), err)
 			require.Equal(suite.T(), ErrorInvalidProject.Code, err.Code)
@@ -4442,7 +4450,7 @@ func newOUMoveStore(t *testing.T) *groupStoreInterfaceMock {
 func (suite *GroupServiceTestSuite) TestUpdateGroup_ChecksTheProjectWhenOnlyTheOUChanges() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return(&tidcommon.ServiceError{Code: projectscope.OUNotInProjectErrorCode}).Once()
 	resolver := NewRoleAssignmentResolverMock(t)
 	resolver.On("HasGroupRoleAssignments", mock.Anything, "grp-001").
@@ -4460,7 +4468,7 @@ func (suite *GroupServiceTestSuite) TestUpdateGroup_ChecksTheProjectWhenOnlyTheO
 func (suite *GroupServiceTestSuite) TestUpdateGroup_MovesOUWithinTheProject() {
 	t := suite.T()
 	validator := newProjectOUValidatorMock(t)
-	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2).
+	validator.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testOUID2, security.ResourceTypeGroup).
 		Return((*tidcommon.ServiceError)(nil)).Once()
 	resolver := NewRoleAssignmentResolverMock(t)
 	resolver.On("HasGroupRoleAssignments", mock.Anything, "grp-001").
@@ -4620,6 +4628,185 @@ func (suite *GroupServiceTestSuite) TestGroupService_GetMemberGroupIDs() {
 		_, svcErr := service.GetMemberGroupIDs(context.Background(), member)
 
 		suite.Require().NotNil(svcErr)
+		suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	})
+}
+
+func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList() {
+	orgGroups := []GroupBasicDAO{{ID: "g1", Name: "group-1", OUID: testOUID1}}
+	allGroups := []GroupBasicDAO{
+		{ID: "g1", Name: "group-1", OUID: testOUID1},
+		{ID: "g2", Name: "group-2", OUID: testOUID1, ProjectID: "project-1"},
+	}
+	ouFilter := map[string]interface{}{"ouId": testOUID1}
+
+	testCases := []struct {
+		name          string
+		filters       map[string]interface{}
+		includeAll    bool
+		withValidator bool
+		authzSetup    func(*testing.T) sysauthz.SystemAuthorizationServiceInterface
+		setup         func(*groupStoreInterfaceMock)
+		wantResult    *groupListExpectations
+	}{
+		{
+			name:          "project deployment excludes project groups",
+			withValidator: true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(3, nil).Once()
+				storeMock.On("GetGroupListOutsideProjects", mock.Anything, 1, 0).Return(orgGroups, nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 3, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels:  []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1", "/groups?offset=2&limit=1"},
+			},
+		},
+		{
+			name:          "includeAll lists every group and carries the parameter in links",
+			withValidator: true,
+			includeAll:    true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCount", mock.Anything).Return(3, nil).Once()
+				storeMock.On("GetGroupList", mock.Anything, 1, 0).Return(allGroups[:1], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 3, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels: []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1&includeAll=true",
+					"/groups?offset=2&limit=1&includeAll=true"},
+			},
+		},
+		{
+			name: "deployment without projects lists every group",
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCount", mock.Anything).Return(1, nil).Once()
+				storeMock.On("GetGroupList", mock.Anything, 1, 0).Return(allGroups[1:], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 1, count: 1, startIndex: 1, groupNames: []string{"group-2"},
+				linkRels: []string{}, linkHrefs: []string{},
+			},
+		},
+		{
+			name:          "organization unit filter lists every group of the unit",
+			filters:       ouFilter,
+			withValidator: true,
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountByOUIDs", mock.Anything, []string{testOUID1}).Return(2, nil).Once()
+				storeMock.On("GetGroupListByOUIDs", mock.Anything, []string{testOUID1}, 1, 0).
+					Return(allGroups[:1], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 2, count: 1, startIndex: 1, groupNames: []string{"group-1"},
+				linkRels: []string{"next", "last"},
+				linkHrefs: []string{"/groups?offset=1&limit=1&filter=ouId+eq+%22ou-123%22",
+					"/groups?offset=1&limit=1&filter=ouId+eq+%22ou-123%22"},
+			},
+		},
+		{
+			name:          "caller limited to organization units lists every group of those units",
+			withValidator: true,
+			authzSetup: func(t *testing.T) sysauthz.SystemAuthorizationServiceInterface {
+				authzMock := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(t)
+				authzMock.On("GetAccessibleResources", mock.Anything, security.ActionListGroups,
+					security.ResourceTypeOU).Return(&sysauthz.AccessibleResources{IDs: []string{testOUID1}},
+					(*tidcommon.ServiceError)(nil))
+				return authzMock
+			},
+			setup: func(storeMock *groupStoreInterfaceMock) {
+				storeMock.On("GetGroupListCountByOUIDs", mock.Anything, []string{testOUID1}).Return(1, nil).Once()
+				storeMock.On("GetGroupListByOUIDs", mock.Anything, []string{testOUID1}, 1, 0).
+					Return(allGroups[1:], nil).Once()
+			},
+			wantResult: &groupListExpectations{
+				totalResults: 1, count: 1, startIndex: 1, groupNames: []string{"group-2"},
+				linkRels: []string{}, linkHrefs: []string{},
+			},
+		},
+	}
+
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			storeMock := newGroupStoreInterfaceMock(suite.T())
+			tc.setup(storeMock)
+			authzSvc := newAllowAllAuthz(suite.T())
+			if tc.authzSetup != nil {
+				authzSvc = tc.authzSetup(suite.T())
+			}
+			service := &groupService{bus: discardingBus{}, authzService: authzSvc, groupStore: storeMock}
+			if tc.withValidator {
+				service.projectValidator = newProjectOUValidatorMock(suite.T())
+			}
+
+			response, err := service.GetOrganizationGroupList(context.Background(), 1, 0, tc.filters, false,
+				tc.includeAll)
+
+			suite.Require().Nil(err)
+			suite.assertGroupListResponse(response, tc.wantResult)
+		})
+	}
+}
+
+func (suite *GroupServiceTestSuite) TestGroupService_GetOrganizationGroupList_StoreErrors() {
+	suite.Run("count error", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(0, errors.New("count failure")).Once()
+		service := &groupService{bus: discardingBus{}, authzService: newAllowAllAuthz(suite.T()),
+			groupStore: storeMock, projectValidator: newProjectOUValidatorMock(suite.T())}
+
+		response, err := service.GetOrganizationGroupList(context.Background(), 5, 0, nil, false, false)
+
+		suite.Require().Nil(response)
+		suite.Require().Equal(tidcommon.InternalServerError, *err)
+	})
+	suite.Run("list error", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("GetGroupListCountOutsideProjects", mock.Anything).Return(2, nil).Once()
+		storeMock.On("GetGroupListOutsideProjects", mock.Anything, 5, 0).
+			Return(nil, errors.New("list failure")).Once()
+		service := &groupService{bus: discardingBus{}, authzService: newAllowAllAuthz(suite.T()),
+			groupStore: storeMock, projectValidator: newProjectOUValidatorMock(suite.T())}
+
+		response, err := service.GetOrganizationGroupList(context.Background(), 5, 0, nil, false, false)
+
+		suite.Require().Nil(response)
+		suite.Require().Equal(tidcommon.InternalServerError, *err)
+	})
+}
+
+func (suite *GroupServiceTestSuite) TestGroupService_IsGroupDeclarative() {
+	suite.Run("returns true for a declarative group", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "decl-group").Return(true, nil).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "decl-group")
+
+		suite.Require().Nil(svcErr)
+		suite.True(isDeclarative)
+	})
+
+	suite.Run("returns false for a database group", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "db-group").Return(false, nil).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "db-group")
+
+		suite.Require().Nil(svcErr)
+		suite.False(isDeclarative)
+	})
+
+	suite.Run("returns a server error when the store fails", func() {
+		storeMock := newGroupStoreInterfaceMock(suite.T())
+		storeMock.On("IsGroupDeclarative", mock.Anything, "group-1").Return(false, errors.New("store error")).Once()
+		service := &groupService{groupStore: storeMock}
+
+		isDeclarative, svcErr := service.IsGroupDeclarative(context.Background(), "group-1")
+
+		suite.Require().NotNil(svcErr)
+		suite.False(isDeclarative)
 		suite.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 	})
 }

@@ -180,4 +180,8 @@ var (
 
 	// errNilEventBus is returned when the service is initialized without the event bus it audits on.
 	errNilEventBus = errors.New("the gateway service needs an event bus")
+
+	// errMaxRuntimesReadOnly refuses a section value that sets maxRuntimes, which only
+	// gateway.max_gateways sets.
+	errMaxRuntimesReadOnly = errors.New("maxRuntimes is read only: set gateway.max_gateways instead")
 )

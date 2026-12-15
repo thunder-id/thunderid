@@ -161,8 +161,8 @@ export default function AvatarPicker({value, onChange}: AvatarPickerProps): JSX.
         </Button>
       </Box>
 
-      <Stack direction="row" spacing={1} alignItems="center">
-        <Typography variant="caption" color="text.secondary">
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {t('avatar_picker.background.label', 'Background color')}
         </Typography>
         <Box

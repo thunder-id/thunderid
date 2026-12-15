@@ -89,6 +89,9 @@ const (
 	DataInviteLink = "inviteLink"
 	// DataCallbackType is the OAuth grant type surfaced on the terminal flow response's additional data.
 	DataCallbackType = "callbackType"
+	// DataBindingMessage is the binding message of a CIBA request, surfaced on each step's additional data so the
+	// user can match the screen to the request that started it.
+	DataBindingMessage = "bindingMessage"
 	// DataEmailSent is the key used to indicate that an email was sent successfully in the flow response.
 	DataEmailSent = "emailSent"
 	// DataSMSSent is the key used to indicate that an SMS was sent successfully in the flow response.
@@ -199,6 +202,8 @@ const (
 	// RuntimeKeyOUID holds the organization unit a flow has been asked to act for, such as the one a user picked on a
 	// prompt.
 	RuntimeKeyOUID = "ouId"
+	// RuntimeKeyProjectID holds the project a flow was asked to create its entities in.
+	RuntimeKeyProjectID = "projectId"
 	// RuntimeKeyOUFixed marks a sign-in whose organization unit was fixed before the flow ran, by the request or by
 	// the application, so that no step of the flow may choose another.
 	RuntimeKeyOUFixed = "ouFixed"
@@ -322,9 +327,17 @@ const (
 	RuntimeKeyAllowedLoginOptions = "allowed_login_options"
 	// RuntimeKeyAllowRegistrationWithExistingUser indicates whether registration is allowed with an existing user
 	RuntimeKeyAllowRegistrationWithExistingUser = "allowRegistrationWithExistingUser"
+	// RuntimeKeyRequestedSubjectID holds the ID of the user the request names. The engine carries it into each flow
+	// the request calls, so that flow can only sign in that user.
+	RuntimeKeyRequestedSubjectID = "requestedSubjectId"
 	// RuntimeKeyBindingMessage holds the human-readable binding message displayed to the user
 	// on both the consumption device and the authentication device to correlate the CIBA request.
 	RuntimeKeyBindingMessage = "bindingMessage"
+	// RuntimeKeyInitiatorClientIP and RuntimeKeyInitiatorUserAgent hold the client that started a
+	// decoupled sign-in (CIBA or the Device Grant). A session the flow creates records them instead of
+	// the approving device.
+	RuntimeKeyInitiatorClientIP  = "initiatorClientIp"
+	RuntimeKeyInitiatorUserAgent = "initiatorUserAgent"
 	// RuntimeKeyEntityState holds the entity existence state, set by the IdentifyingExecutor in
 	// check_state and resolve modes, or by the federated auth executors and the linking executor
 	// once the identity resolves to an entity. The federated auth executors set it to ambiguous when
@@ -367,6 +380,10 @@ const (
 	// RuntimeKeyAuthTime holds the Unix timestamp (seconds) at which the subject authenticated
 	// for the current session, carried across the SSO path for downstream assurance checks.
 	RuntimeKeyAuthTime = "ssoAuthTime"
+	// RuntimeKeyAuthenticatedInExecution is "true" when RuntimeKeyAuthTime records a sign-in completed in
+	// this execution rather than one loaded from a reused session. Such a sign-in satisfies max_age even
+	// when the clock has moved into the next second since auth_time, which is truncated to the second.
+	RuntimeKeyAuthenticatedInExecution = "authenticatedInExecution"
 	// RuntimeKeySSOSessionHandle is the SSO session handle key. It is used both as the RuntimeData key
 	// that carries the run's session handle across nodes (resolved on reuse, minted on a fresh login)
 	// and as the ExecutorResponse EngineData key the Session node uses to hand the session's handle

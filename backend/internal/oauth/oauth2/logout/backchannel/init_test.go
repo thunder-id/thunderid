@@ -15,6 +15,7 @@ import (
 	syshttp "github.com/thunder-id/thunderid/internal/system/http"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
+	"github.com/thunder-id/thunderid/tests/mocks/eventbusmock"
 	"github.com/thunder-id/thunderid/tests/mocks/httpmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
 	"github.com/thunder-id/thunderid/tests/mocks/observabilityprovidermock"
@@ -41,7 +42,8 @@ func (s *InitTestSuite) TearDownSuite() {
 func (s *InitTestSuite) initialize(cfg oauthconfig.Config) DispatcherInterface {
 	return Initialize(tokenservicemock.NewTokenBuilderInterfaceMock(s.T()),
 		actorprovidermock.NewActorProviderMock(s.T()),
-		observabilityprovidermock.NewObservabilityProviderMock(s.T()), cfg, syshttp.Initialize(false))
+		observabilityprovidermock.NewObservabilityProviderMock(s.T()),
+		eventbusmock.NewEventBusInterfaceMock(s.T()), cfg, syshttp.Initialize(false))
 }
 
 func oauthConfig(enabled bool) oauthconfig.Config {
@@ -59,8 +61,11 @@ func (s *InitTestSuite) TestInitialize_ReturnsDispatcherWhenEnabled() {
 	assert.IsType(s.T(), &dispatcher{}, d)
 }
 
-func (s *InitTestSuite) TestInitialize_ReturnsNilWhenDisabled() {
-	assert.Nil(s.T(), s.initialize(oauthConfig(false)))
+func (s *InitTestSuite) TestInitialize_ReturnsAStandInWhenDisabled() {
+	d := s.initialize(oauthConfig(false))
+
+	s.Require().NotNil(d)
+	assert.IsType(s.T(), &disabledDispatcher{}, d)
 }
 
 // Logout tokens are delivered through a client from the given provider.
@@ -71,7 +76,8 @@ func (s *InitTestSuite) TestInitialize_DeliversThroughTheOutboundProvider() {
 
 	d := Initialize(tokenservicemock.NewTokenBuilderInterfaceMock(s.T()),
 		actorprovidermock.NewActorProviderMock(s.T()),
-		observabilityprovidermock.NewObservabilityProviderMock(s.T()), oauthConfig(true), outbound)
+		observabilityprovidermock.NewObservabilityProviderMock(s.T()), eventbusmock.NewEventBusInterfaceMock(s.T()),
+		oauthConfig(true), outbound)
 
 	s.Require().NotNil(d)
 	s.Same(client, d.(*dispatcher).http)

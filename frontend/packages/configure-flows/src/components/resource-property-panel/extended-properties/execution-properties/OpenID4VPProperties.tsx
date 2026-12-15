@@ -22,8 +22,8 @@ function OpenID4VPProperties({resource, onChange}: CommonResourcePropertiesProps
   const errorMessage: string = useResourceFieldError(resource?.id, 'data.properties.presentation_definition_id');
 
   return (
-    <Stack gap={2}>
-      <Typography variant="body2" color="text.secondary">
+    <Stack sx={{gap: 2}}>
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {t('flows:core.executions.openid4vp.description')}
       </Typography>
       <VariableBinding

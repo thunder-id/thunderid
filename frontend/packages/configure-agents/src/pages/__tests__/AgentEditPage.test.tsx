@@ -4,7 +4,8 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return */
 import userEvent from '@testing-library/user-event';
 import {DeployStatusProvider} from '@thunderid/components';
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {fireEvent, render, screen, waitFor, within} from '@thunderid/test-utils';
 import type {ComponentProps, ReactNode} from 'react';
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
@@ -469,6 +470,26 @@ describe('AgentEditPage', () => {
       expect(screen.getByRole('button', {name: /Back to agents/i})).toBeInTheDocument();
     });
 
+    it('keeps the loaded agent when a later read fails', () => {
+      mockUseGetAgent.mockReturnValue({
+        data: baseAgent,
+        isLoading: false,
+        error: new Error('Boom'),
+        isError: true,
+        refetch: mockRefetch,
+      });
+
+      render(<AgentEditPage />);
+
+      expect(screen.queryByText('Failed to load agent')).not.toBeInTheDocument();
+      expect(screen.getByRole('tab', {name: 'Overview'})).toBeInTheDocument();
+      expect(
+        screen.getByText('The agent could not be read again, so what is shown may be out of date.'),
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+      expect(mockRefetch).toHaveBeenCalled();
+    });
+
     it('renders a not-found alert when agent is null', () => {
       mockUseGetAgent.mockReturnValue({
         data: undefined,
@@ -580,6 +601,25 @@ describe('AgentEditPage', () => {
 
       expect(screen.getByTestId('resource-deploy-status')).toHaveTextContent('Refused by Dev');
       expect(screen.getByTestId('resource-deploy-status')).toHaveTextContent('AGT-1039: Owner not found');
+    });
+
+    it('has a Sessions tab before Advanced only when the host renders the sessions', async () => {
+      const {unmount} = render(<AgentEditPage />);
+      expect(screen.queryByRole('tab', {name: 'Sessions'})).not.toBeInTheDocument();
+      unmount();
+
+      const renderSessions = vi.fn((agentId: string) => <div>Sessions of {agentId}</div>);
+      render(<AgentEditPage renderSessions={renderSessions} />);
+      expect(
+        screen
+          .getAllByRole('tab')
+          .map((tab) => tab.textContent)
+          .slice(-2),
+      ).toEqual(['Sessions', 'Advanced']);
+      await userEvent.click(screen.getByRole('tab', {name: 'Sessions'}));
+
+      expect(screen.getByText('Sessions of agent-1')).toBeInTheDocument();
+      expect(renderSessions).toHaveBeenCalledWith('agent-1');
     });
 
     it('does not render icons on any tab', () => {

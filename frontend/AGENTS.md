@@ -1,9 +1,11 @@
 # Frontend — Agent Guide
 
 Read with the root [AGENTS.md](../AGENTS.md). The frontend is a pnpm monorepo under `frontend/` with three React apps,
-`frontend/apps/console` (admin console), `frontend/apps/console-cp` (the console the control plane serves: the same
-shell plus gateway management, with every administration operation running natively rather than through a flow) and
-`frontend/apps/gate` (login, registration, recovery), plus shared and feature packages under `frontend/packages/`.
+`frontend/apps/console` (the console), `frontend/apps/console-cp` (the console the control plane serves: the same shell
+plus runtime management, deploy and versions; the pages that work on a runtime's resources run against the runtime
+chosen in the switcher, the default one where none is chosen, and run its lifecycle operations through that runtime's
+administration flows) and `frontend/apps/gate` (login, registration, recovery), plus shared and feature packages under
+`frontend/packages/`.
 
 For feature-package layout and app boundaries, see the
 [Frontend Development overview](../docs/community/contributing/contributing-code/frontend-development/overview.mdx).
@@ -14,13 +16,21 @@ Console management features ship as `@thunderid/configure-*` packages (e.g. `@th
 `frontend/packages/`. Shared building blocks live in packages such as `@thunderid/components`, `@thunderid/hooks`,
 `@thunderid/contexts`, and `@thunderid/i18n`.
 
-The Admin Console's (`apps/admin-console`) pages ship as `@thunderid/manage-*` packages (`manage-users`,
-`manage-groups`, `manage-roles`, `manage-agents`), built on the React SDK's admin components. The two families split by
-runtime: `configure-*` call the native management APIs only, while `manage-*` run destructive and lifecycle operations
-through the server's administration flows (`administrationMode: 'flow'` by default), so grants are revoked and sessions
-end first. Don't add flow handling to a `configure-*` package. The exception is an action that has no native endpoint
-and starts an `ADMIN_INITIATED` flow that emails the user a link, such as attribute verification and credential reset;
-start it with `startAdminInitiatedFlow` from `@thunderid/utils`.
+The `@thunderid/manage-*` packages (`manage-users`, `manage-groups`, `manage-roles`, `manage-agents`) are built on the
+React SDK's admin components. The two families split by runtime: `configure-*` call the native management APIs only,
+while `manage-*` run destructive and lifecycle operations through the server's administration flows
+(`administrationMode: 'flow'` by default), so grants are revoked and sessions end first. Don't add flow handling to a
+`configure-*` package. The exception is an action that has no native endpoint and starts an `ADMIN_INITIATED` flow that
+emails the user a link, such as attribute verification and credential reset; start it with `startAdminInitiatedFlow`
+from `@thunderid/utils`.
+
+**SDK first.** A feature that calls the server or adds a view of a server resource is built on the SDK: add the missing
+operation or component to [javascript-sdks](https://github.com/thunder-id/javascript-sdks) first, then use it here. In a
+`configure-*` package that still calls the API directly, an improvement to how it handles a resource lands in the SDK
+too, and when the change is small and an SDK component already renders that view, switch the view to the component
+(`administrationMode: 'native'`) rather than improving the package's own copy. See
+[SDK-first development](../docs-internals/sdk-development/spec.md#sdk-first-development) and the
+[sdk-development skill](../.agent/skills/sdk-development/SKILL.md).
 
 Gate consumes ThunderID's published SDK packages — `@thunderid/react` and `@thunderid/react-router` — from the separate
 [javascript-sdks](https://github.com/thunder-id/javascript-sdks) repository. Clone that repository only to develop or
@@ -31,11 +41,13 @@ debug the SDK itself, or to test against unreleased SDK changes.
 `console-cp` mounts `projectDashboardRoutes()` and `projectFullScreenRoutes()` from `apps/console-cp/src/App.tsx` twice:
 under the project's path, where `ProjectScopeProvider` holds the selected project, and at the root, where no project is
 selected. A `configure-*` package for a resource that can belong to a project reads the project with `useProjectScope()`
-from `@thunderid/contexts`, puts `projectId` in its query keys, and sends it on list requests and in create requests.
-Where no project is selected, as at the root or in the main console, `projectId` is undefined: lists show every
-resource, in a project or not, and a create sends no project. For a type that needs a project, pass
-`createInProjectsOnly` to its list and create pages, as the organization unit, notification template, and verifiable
-credential pages do. To add a page, mount it in one of those two functions and add its domain to
+from `@thunderid/configure-projects`, puts `projectId` in its query keys, and sends it on list requests and in create
+requests. Where no project is selected, as at the root or in the main console, `projectId` is undefined, and a create
+sends no project. Lists then show what the server lists without a project: every resource on the main console. On a
+control plane, users, groups, roles, and resource servers list only the resources outside every project, and the other
+types do so only where projects are optional, unless the request sets `includeAll`. For a type that needs a project,
+pass `createInProjectsOnly` to its list and create pages, as the organization unit, notification template, and
+verifiable credential pages do. To add a page, mount it in one of those two functions and add its domain to
 `PROJECT_SCOPED_DOMAINS` in `apps/console-cp/src/configs/RouteConfig.ts`, which keeps its links under the project's
 path. Backend rules for such a resource are in the `backend` skill's `resource.md`.
 

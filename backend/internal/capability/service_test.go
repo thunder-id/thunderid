@@ -47,7 +47,7 @@ func (s *ServiceTestSuite) TestReportsWhatTheBoundaryAllows() {
 	s.allow(security.ActionReadApplication, security.ActionUpdateApplication, security.ActionReadProject)
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeOU, OUID: "ou-1"})
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(context.Background())
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
 
 	s.Require().Nil(svcErr)
 	s.Equal(capabilityScope{Type: sysauthz.BoundaryTypeOU, OUID: "ou-1"}, resp.Scope)
@@ -58,12 +58,27 @@ func (s *ServiceTestSuite) TestReportsWhatTheBoundaryAllows() {
 	s.Equal(map[string]bool{"create": false, "delete": false}, resp.Resources[resourceImport])
 }
 
+func (s *ServiceTestSuite) TestReportsWhetherProjectsAreRequired() {
+	for name, required := range map[string]bool{"required": true, "optional": false} {
+		s.Run(name, func() {
+			s.SetupTest()
+			s.allow()
+			s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
+
+			resp, svcErr := newCapabilityService(s.authz, required).GetCapabilities(context.Background())
+
+			s.Require().Nil(svcErr)
+			s.Equal(projectCapabilities{Required: required}, resp.Projects)
+		})
+	}
+}
+
 func (s *ServiceTestSuite) TestAnActionNeedsEveryDependency() {
 	s.allow(security.ActionReadApplication, security.ActionCreateApplication, security.ActionReadOU,
 		security.ActionReadFlow, security.ActionCreateFlow, security.ActionReadGroup, security.ActionCreateGroup)
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(context.Background())
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
 
 	s.Require().Nil(svcErr)
 	s.False(resp.Resources[security.ResourceTypeApplication]["create"], "connections can't be listed")
@@ -74,7 +89,7 @@ func (s *ServiceTestSuite) TestAnActionNeedsWhatItsResourceViewNeeds() {
 	s.allow(security.ActionReadUser, security.ActionUpdateUser, security.ActionCreateGroup)
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(context.Background())
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
 
 	s.Require().Nil(svcErr)
 	s.False(resp.Resources[security.ResourceTypeUser]["update"], "user types can't be read")
@@ -85,7 +100,7 @@ func (s *ServiceTestSuite) TestEvaluatesEachActionOnce() {
 	s.allow(security.ActionReadOU)
 	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeDeployment})
 
-	_, svcErr := newCapabilityService(s.authz).GetCapabilities(context.Background())
+	_, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
 
 	s.Require().Nil(svcErr)
 	evaluated := make(map[security.Action]int)
@@ -104,7 +119,7 @@ func (s *ServiceTestSuite) TestRoutesFollowTheAPIPermissionMap() {
 	ctx := security.WithSecurityContextTest(context.Background(),
 		security.NewSecurityContextForTest("admin", "ou-1", "token", []string{"system"}, nil))
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(ctx)
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
 
 	s.Require().Nil(svcErr)
 	for resource, routes := range requiredRoutes {
@@ -124,10 +139,42 @@ func (s *ServiceTestSuite) TestOrgSessionViewOnTheDataPlane() {
 	ctx := security.WithSecurityContextTest(context.Background(),
 		security.NewSecurityContextForTest("admin", "ou-1", "token", []string{"org:session:view"}, nil))
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(ctx)
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
 
 	s.Require().Nil(svcErr)
 	s.True(resp.Resources[security.ResourceTypeSession]["view"])
+	s.False(resp.Resources[security.ResourceTypeSession]["delete"])
+}
+
+// On the Data Plane, org:session:delete with org:session:view lets an administrator revoke sessions, as the
+// API permission map decides for the DELETE /sessions routes.
+func (s *ServiceTestSuite) TestOrgSessionDeleteOnTheDataPlane() {
+	security.InitDataPlanePermissions("")
+	s.allow()
+	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeOU, OUID: "ou-1"})
+	ctx := security.WithSecurityContextTest(context.Background(), security.NewSecurityContextForTest("admin",
+		"ou-1", "token", []string{"org:session:view", "org:session:delete"}, nil))
+
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
+
+	s.Require().Nil(svcErr)
+	s.True(resp.Resources[security.ResourceTypeSession]["delete"])
+}
+
+// org:session:delete without org:session:view doesn't answer session.delete, since every action beyond view
+// includes it.
+func (s *ServiceTestSuite) TestOrgSessionDeleteWithoutViewOnTheDataPlane() {
+	security.InitDataPlanePermissions("")
+	s.allow()
+	s.authz.On("GetBoundary", mock.Anything).Return(sysauthz.Boundary{Type: sysauthz.BoundaryTypeOU, OUID: "ou-1"})
+	ctx := security.WithSecurityContextTest(context.Background(), security.NewSecurityContextForTest("admin",
+		"ou-1", "token", []string{"org:session:delete"}, nil))
+
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
+
+	s.Require().Nil(svcErr)
+	s.False(resp.Resources[security.ResourceTypeSession]["delete"])
+	s.False(resp.Resources[security.ResourceTypeSession]["view"])
 }
 
 // The Control Plane serves no sessions, so not even the root permission may view them there.
@@ -137,10 +184,11 @@ func (s *ServiceTestSuite) TestSessionsAreNotServedOnTheControlPlane() {
 	ctx := security.WithSecurityContextTest(context.Background(),
 		security.NewSecurityContextForTest("admin", "", "token", []string{"system"}, nil))
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(ctx)
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
 
 	s.Require().Nil(svcErr)
 	s.False(resp.Resources[security.ResourceTypeSession]["view"])
+	s.False(resp.Resources[security.ResourceTypeSession]["delete"])
 	s.True(resp.Resources[resourceVariable]["view"], "a route the Control Plane serves is still allowed")
 }
 
@@ -150,7 +198,7 @@ func (s *ServiceTestSuite) TestATokenNamingNoUnitMayDoNothingOnTheDataPlane() {
 	noUnit := security.WithSecurityContextTest(context.Background(),
 		security.NewSecurityContextForTest("admin", "", "token", []string{"org"}, nil))
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(noUnit)
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(noUnit)
 
 	s.Require().Nil(svcErr)
 	for resource, actions := range resp.Resources {
@@ -167,7 +215,7 @@ func (s *ServiceTestSuite) TestRoutesNeedTheirPermission() {
 	ctx := security.WithSecurityContextTest(context.Background(),
 		security.NewSecurityContextForTest("admin", "ou-1", "token", []string{"system:app", "system:gateway"}, nil))
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(ctx)
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(ctx)
 
 	s.Require().Nil(svcErr)
 	s.False(resp.Resources[resourceExport]["create"])
@@ -178,7 +226,7 @@ func (s *ServiceTestSuite) TestReturnsTheAuthorizationError() {
 	s.authz.On("IsActionAllowed", mock.Anything, mock.Anything, mock.Anything).
 		Return(false, &tidcommon.InternalServerError).Once()
 
-	resp, svcErr := newCapabilityService(s.authz).GetCapabilities(context.Background())
+	resp, svcErr := newCapabilityService(s.authz, false).GetCapabilities(context.Background())
 
 	s.Nil(resp)
 	s.Equal(&tidcommon.InternalServerError, svcErr)

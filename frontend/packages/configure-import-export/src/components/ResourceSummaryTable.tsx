@@ -100,7 +100,7 @@ export default function ResourceSummaryTable({
           {items.length === 0 ? (
             <TableRow>
               <TableCell colSpan={showStatus || showDependencies ? 4 : 3} sx={{py: 4, textAlign: 'center'}}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {ti18n('table.noResources')}
                 </Typography>
               </TableCell>
@@ -130,7 +130,7 @@ export default function ResourceSummaryTable({
                     </IconButton>
                   </TableCell>
                   <TableCell>
-                    <Stack direction="row" spacing={1} alignItems="center">
+                    <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                       {item.icon}
                       <Typography variant="body2" sx={{fontWeight: 'medium'}}>
                         {item.label}
@@ -148,7 +148,7 @@ export default function ResourceSummaryTable({
                   )}
                   {showDependencies && (
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{color: 'text.secondary'}}>
                         {item.dependencyCount && item.dependencyCount > 0
                           ? t('export.table.dependencyCount', {count: item.dependencyCount})
                           : t('export.table.noDependencies')}
@@ -157,7 +157,7 @@ export default function ResourceSummaryTable({
                   )}
                   {!showStatus && !showDependencies && (
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {item.value}
                       </Typography>
                     </TableCell>
@@ -168,7 +168,7 @@ export default function ResourceSummaryTable({
                     <Collapse in={Boolean(expanded[item.id])} timeout="auto" unmountOnExit>
                       {item.content ?? (
                         <Box sx={{px: 5, py: 1.5, bgcolor: 'background.default'}}>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                             {ti18n('table.noDetails')}
                           </Typography>
                         </Box>

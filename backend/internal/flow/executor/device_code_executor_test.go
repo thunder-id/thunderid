@@ -37,7 +37,8 @@ func (s *DeviceCodeExecutorTestSuite) TestUsesStoredRequestIdentity() {
 	verifier.EXPECT().VerifyUserCode(mock.Anything, "stored-app", "BCDF-GHJK").Return(
 		&providers.DeviceVerificationResult{ApplicationID: "stored-app", AuthID: "stored-request",
 			RequestedPermissions: "booking:read", ResourceServerIdentifier: "https://api.example.com",
-			RequiredOptionalAttributes: "email", UserAttributesCacheTTLSeconds: 4200}, nil)
+			RequiredOptionalAttributes: "email", UserAttributesCacheTTLSeconds: 4200,
+			ClientIP: "203.0.113.20", ClientUserAgent: "curl/8.7.1"}, nil)
 	executor := &deviceCodeExecutor{
 		verifier: verifier,
 	}
@@ -52,6 +53,8 @@ func (s *DeviceCodeExecutorTestSuite) TestUsesStoredRequestIdentity() {
 	s.Equal("https://api.example.com", response.SharedRuntimeData[flowcommon.RuntimeKeyResourceServerIdentifier])
 	s.Equal("email", response.SharedRuntimeData[flowcommon.RuntimeKeyRequiredOptionalAttributes])
 	s.Equal("4200", response.SharedRuntimeData[flowcommon.RuntimeKeyUserAttributesCacheTTLSeconds])
+	s.Equal("203.0.113.20", response.SharedRuntimeData[flowcommon.RuntimeKeyInitiatorClientIP])
+	s.Equal("curl/8.7.1", response.SharedRuntimeData[flowcommon.RuntimeKeyInitiatorUserAgent])
 }
 
 func (s *DeviceCodeExecutorTestSuite) TestRepeatsPromptForUnavailableCode() {

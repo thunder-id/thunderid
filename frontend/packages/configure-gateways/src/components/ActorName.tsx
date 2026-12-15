@@ -26,9 +26,9 @@ export default function ActorName({actor, avatarOnly = false}: ActorNameProps): 
   );
   if (avatarOnly) return <Tooltip title={name}>{avatar}</Tooltip>;
   return (
-    <Stack direction="row" alignItems="center" spacing={0.75} sx={{minWidth: 0}} data-testid="actor-name">
+    <Stack direction="row" spacing={0.75} data-testid="actor-name" sx={{alignItems: 'center', minWidth: 0}}>
       {avatar}
-      <Typography variant="caption" color="text.secondary" noWrap>
+      <Typography variant="caption" noWrap sx={{color: 'text.secondary'}}>
         {name}
       </Typography>
     </Stack>

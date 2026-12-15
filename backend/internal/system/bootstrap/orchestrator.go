@@ -27,6 +27,10 @@ import (
 type Options struct {
 	// DefaultsDir is the directory holding the resource definition bundle.
 	DefaultsDir string
+	// PlaceInDefaultProject creates the bundle's project-level resources that name no project in the default
+	// project. A control plane that requires projects sets it; a data plane, which serves no projects, never
+	// does.
+	PlaceInDefaultProject bool
 }
 
 // Run creates the default resources in-process and idempotently by applying the
@@ -63,6 +67,13 @@ func Run(ctx context.Context, importSvc importer.ImportServiceInterface, opts Op
 	resolved, err := utils.SubstituteEnvironmentVariables([]byte(content))
 	if err != nil {
 		return fmt.Errorf("failed to resolve bootstrap template variables: %w", err)
+	}
+
+	if opts.PlaceInDefaultProject {
+		resolved, err = placeInDefaultProject(resolved)
+		if err != nil {
+			return err
+		}
 	}
 
 	upsert := true

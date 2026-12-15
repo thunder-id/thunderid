@@ -161,7 +161,7 @@ export default function ComposerOverview({
             {JSON.stringify(exampleDetail(fields, typeValue), null, 2)}
           </Box>
           {rows.some((row) => row.processorSupplied) && (
-            <Typography variant="caption" color="text.secondary" component="p" sx={{mt: 1}}>
+            <Typography variant="caption" component="p" sx={{color: 'text.secondary', mt: 1}}>
               {t(
                 'authorizationDetailTypes:composer.overview.processorNote',
                 'Fields the external processor supplies are filled in after the client sends the request.',

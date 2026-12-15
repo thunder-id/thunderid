@@ -1,22 +1,39 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {PageLoadingAnimation} from '@thunderid/components';
-import {useProjectSelection} from '@thunderid/configure-projects';
+import {CapabilitiesErrorNotice, PageLoadingAnimation, QueryErrorNotice} from '@thunderid/components';
+import {DEFAULT_PROJECT_HANDLE, isDefaultProject, useProjectSelection} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import type {JSX} from 'react';
+import {useTranslation} from 'react-i18next';
 import {Navigate} from 'react-router';
 import RouteConfig from '../configs/RouteConfig';
 
-/** The handle of the project the console opens in. */
-const DEFAULT_PROJECT = 'default';
-
 /**
- * Where opening the console leads: into the default project, so its home is what the administrator sees
- * first; the organization's overview when there is no default project.
+ * Where opening the console leads: the organization's overview, or the default project's home when the
+ * deployment requires projects and has one. Where the capabilities or the projects cannot be read, it says so,
+ * so a deployment that requires projects does not land on the organization's overview instead.
  */
 export default function DefaultProjectRedirect(): JSX.Element {
-  const {projects, isLoading} = useProjectSelection();
-  if (isLoading) return <PageLoadingAnimation />;
-  const hasDefault = projects.some((project) => project.handle === DEFAULT_PROJECT);
-  return <Navigate to={hasDefault ? RouteConfig.projects.home(DEFAULT_PROJECT) : RouteConfig.home.list()} replace />;
+  const {t} = useTranslation();
+  const {projectsRequired, isLoading: capabilitiesLoading, error: capabilitiesError} = useCapabilitiesContext();
+  const {projects, isLoading: projectsLoading, error, refetch} = useProjectSelection();
+  if (capabilitiesLoading || (projectsRequired && projectsLoading)) return <PageLoadingAnimation />;
+  if (capabilitiesError) return <CapabilitiesErrorNotice />;
+  if (projectsRequired && error) {
+    return (
+      <QueryErrorNotice
+        variant="inline"
+        error={error}
+        t={t}
+        fallbackKey="projects:switcher.loadError"
+        fallbackDefaultValue="Could not load the projects."
+        onRetry={refetch}
+      />
+    );
+  }
+  const toDefault = projectsRequired && projects.some(isDefaultProject);
+  return (
+    <Navigate to={toDefault ? RouteConfig.projects.home(DEFAULT_PROJECT_HANDLE) : RouteConfig.home.list()} replace />
+  );
 }

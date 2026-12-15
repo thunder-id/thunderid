@@ -19,6 +19,9 @@ const (
 	flowProvGroupNotFoundCode = "FLM-1049"
 	// flowProvRoleNotFoundCode is the flow save error for a provisioning step that assigns a missing role.
 	flowProvRoleNotFoundCode = "FLM-1050"
+	// flowProvInvalidExecutorConfigCode is the flow save error for a provisioning step that a route reaches without
+	// passing a type resolver.
+	flowProvInvalidExecutorConfigCode = "FLM-1023"
 	// flowProvNeverExistedID is an ID no group or role has.
 	flowProvNeverExistedID = "00000000-0000-0000-0000-00000000c0de"
 )
@@ -248,4 +251,70 @@ func (s *FlowProvisioningValidationTestSuite) TestUpdateIsRefusedOnceTheGroupIsD
 	status, body = s.request(http.MethodPut, flowsEndpoint+"/"+flowID, flow)
 
 	s.assertRefused(status, body, flowProvGroupNotFoundCode, "groupIDs", groupID)
+}
+
+// typeResolverFlow returns a registration flow that runs the given nodes from the start, or none, and ends with a
+// provisioning step whose ID is "provisioning".
+func (s *FlowProvisioningValidationTestSuite) typeResolverFlow(
+	handle string, nodes ...map[string]interface{},
+) testutils.Flow {
+	first := interface{}("provisioning")
+	if len(nodes) > 0 {
+		first = nodes[0]["id"]
+	}
+	flowNodes := []map[string]interface{}{{"id": "start", "type": "START", "onSuccess": first}}
+	flowNodes = append(flowNodes, nodes...)
+	flowNodes = append(flowNodes,
+		map[string]interface{}{
+			"id":        "provisioning",
+			"type":      "TASK_EXECUTION",
+			"executor":  map[string]interface{}{"name": "ProvisioningExecutor"},
+			"onSuccess": "end",
+		},
+		map[string]interface{}{"id": "end", "type": "END"},
+	)
+	return testutils.Flow{
+		Name:     "Flow Provisioning Validation " + handle,
+		FlowType: "REGISTRATION",
+		Handle:   handle,
+		OUID:     s.ouID,
+		Nodes:    flowNodes,
+	}
+}
+
+// A registration flow that registers only agents needs no UserTypeResolver.
+func (s *FlowProvisioningValidationTestSuite) TestAgentTypeResolverAloneIsAccepted() {
+	status, body, _ := s.createFlow(s.typeResolverFlow("flow_prov_agent_only", map[string]interface{}{
+		"id":        "agent_type_resolver",
+		"type":      "TASK_EXECUTION",
+		"executor":  map[string]interface{}{"name": "AgentTypeResolver"},
+		"onSuccess": "provisioning",
+	}))
+
+	s.Equal(http.StatusCreated, status, "The flow should be saved: %s", string(body))
+}
+
+// A type resolver that its condition skips does not run, so a route through its onSkip reaches the provisioning
+// step without one.
+func (s *FlowProvisioningValidationTestSuite) TestProvisioningWithoutATypeResolverIsRefused() {
+	for _, tc := range []struct {
+		name  string
+		nodes []map[string]interface{}
+	}{
+		{"NoResolver", nil},
+		{"SkippedResolver", []map[string]interface{}{{
+			"id":        "user_type_resolver",
+			"type":      "TASK_EXECUTION",
+			"condition": map[string]interface{}{"key": "never", "value": "always", "onSkip": "provisioning"},
+			"executor":  map[string]interface{}{"name": "UserTypeResolver"},
+			"onSuccess": "provisioning",
+		}}},
+	} {
+		s.Run(tc.name, func() {
+			handle := "flow_prov_resolver_" + strings.ToLower(tc.name)
+			status, body, _ := s.createFlow(s.typeResolverFlow(handle, tc.nodes...))
+
+			s.assertRefused(status, body, flowProvInvalidExecutorConfigCode, "nodeID", "provisioning")
+		})
+	}
 }

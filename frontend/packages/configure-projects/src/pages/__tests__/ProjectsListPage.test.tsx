@@ -119,12 +119,51 @@ describe('ProjectsListPage', () => {
     expect(screen.queryByRole('button', {name: 'projects:delete.action'})).not.toBeInTheDocument();
   });
 
-  it('says so when there are no projects', () => {
+  it('explains what projects are for and offers to create one when there are none', async () => {
+    const user = userEvent.setup();
     mockUseGetProjects.mockReturnValue({data: {projects: []}, isLoading: false, error: null, refetch: vi.fn()});
 
     render(<ProjectsListPage />);
 
-    expect(screen.getByText('projects:listing.empty')).toBeInTheDocument();
+    const empty = screen.getByTestId('projects-empty');
+    expect(empty).toHaveTextContent('projects:empty.title');
+    expect(empty).toHaveTextContent('projects:empty.body');
+    expect(screen.queryByRole('textbox', {name: 'projects:listing.search'})).not.toBeInTheDocument();
+
+    await user.click(within(empty).getByRole('button', {name: 'projects:empty.create'}));
+
+    expect(mockNavigate).toHaveBeenCalledWith('/projects/create');
+  });
+
+  it('does not offer to create a project from the empty page when the admin may only view projects', () => {
+    mockUseGetProjects.mockReturnValue({data: {projects: []}, isLoading: false, error: null, refetch: vi.fn()});
+
+    render(
+      <CapabilitiesProvider capabilities={viewOnly}>
+        <ProjectsListPage />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.getByTestId('projects-empty')).toHaveTextContent('projects:empty.title');
+    expect(screen.queryByRole('button', {name: 'projects:empty.create'})).not.toBeInTheDocument();
+  });
+
+  it('says projects hold the resources when projects are required', () => {
+    mockUseGetProjects.mockReturnValue({data: {projects: []}, isLoading: false, error: null, refetch: vi.fn()});
+
+    render(
+      <CapabilitiesProvider capabilities={{can: () => true, isLoading: false, projectsRequired: true}}>
+        <ProjectsListPage />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.getByTestId('projects-empty')).toHaveTextContent('projects:empty.bodyRequired');
+  });
+
+  it('does not show the empty page while projects exist', () => {
+    render(<ProjectsListPage />);
+
+    expect(screen.queryByTestId('projects-empty')).not.toBeInTheDocument();
   });
 
   it('shows the loading state while the projects load', () => {

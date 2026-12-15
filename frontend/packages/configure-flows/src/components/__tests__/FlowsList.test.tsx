@@ -11,7 +11,8 @@ import {
   type RenderOptions,
   type RenderResult,
 } from '@testing-library/react';
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {DataGrid} from '@wso2/oxygen-ui';
 import type {JSX, ReactElement, ReactNode} from 'react';
 import {MemoryRouter} from 'react-router';

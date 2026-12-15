@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import userEvent from '@testing-library/user-event';
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 import ThemeCreatePage from '../ThemeCreatePage';

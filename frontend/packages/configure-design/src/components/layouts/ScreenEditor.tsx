@@ -48,8 +48,12 @@ export default function ScreenEditor({screenDraft, onUpdate}: ScreenEditorProps)
             />
           )}
           {background['value'] !== undefined && (
-            <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={1} sx={{py: 0.5}}>
-              <Typography variant="caption" color="text.secondary" sx={{fontSize: '0.75rem', flexShrink: 0}}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{alignItems: 'flex-start', justifyContent: 'space-between', py: 0.5}}
+            >
+              <Typography variant="caption" sx={{color: 'text.secondary', fontSize: '0.75rem', flexShrink: 0}}>
                 {t('layouts.forms.screen_editor.fields.value.label', 'Value')}
               </Typography>
               <Typography
@@ -107,7 +111,7 @@ export default function ScreenEditor({screenDraft, onUpdate}: ScreenEditorProps)
 
       {!background && !spacing && !slots && (
         <Box sx={{px: 2, py: 2}}>
-          <Typography variant="caption" color="text.disabled" sx={{fontSize: '0.75rem'}}>
+          <Typography variant="caption" sx={{color: 'text.disabled', fontSize: '0.75rem'}}>
             {t('layouts.forms.screen_editor.no_overrides.message', 'No overrides — inherits from base screen')}
           </Typography>
         </Box>

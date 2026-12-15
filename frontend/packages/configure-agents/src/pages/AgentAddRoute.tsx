@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {AdministrationModes, useAdministrationOperation, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {AdministrationModes, useAdministrationOperation} from '@thunderid/contexts';
 import {type JSX} from 'react';
 import {Navigate} from 'react-router';
 import AgentAddFormPage from './AgentAddFormPage';

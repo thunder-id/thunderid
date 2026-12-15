@@ -30,6 +30,9 @@ import (
 type JWTServiceInterface interface {
 	GenerateJWT(ctx context.Context, sub, iss string, validityPeriod int64,
 		claims map[string]interface{}, typ, alg string) (string, int64, *tidcommon.ServiceError)
+	// GenerateJWTAt generates a JWT as GenerateJWT does, issued at iat rather than now.
+	GenerateJWTAt(ctx context.Context, sub, iss string, iat time.Time, validityPeriod int64,
+		claims map[string]interface{}, typ, alg string) (string, int64, *tidcommon.ServiceError)
 	VerifyJWT(ctx context.Context, jwtToken string, expectedAud, expectedIss string) *tidcommon.ServiceError
 	VerifyJWTWithPublicKey(ctx context.Context, jwtToken string, keyRef providers.KeyRef, expectedAud,
 		expectedIss string) *tidcommon.ServiceError
@@ -120,7 +123,14 @@ func newJWTService(
 	}, nil
 }
 
-// GenerateJWT generates a JWT signed with the server's private key.
+// GenerateJWT generates a JWT signed with the server's private key, issued now. See GenerateJWTAt.
+func (js *jwtService) GenerateJWT(
+	ctx context.Context, sub, iss string, validityPeriod int64, claims map[string]interface{}, typ, alg string,
+) (string, int64, *tidcommon.ServiceError) {
+	return js.GenerateJWTAt(ctx, sub, iss, time.Now(), validityPeriod, claims, typ, alg)
+}
+
+// GenerateJWTAt generates a JWT signed with the server's private key, issued at iat.
 // The typ parameter sets the JWT header "typ" field. If empty, defaults to "JWT".
 // The alg parameter selects the signing algorithm (e.g. "RS256"). When empty, the server's
 // preferred key and its algorithm are used. When set, the configured key matching that
@@ -128,9 +138,8 @@ func newJWTService(
 // supports the algorithm, ErrorUnsupportedJWSAlgorithm is returned.
 // claims["aud"] must be set by the caller as either a string or []string; omitting it
 // or providing another type is a programmer error and returns InternalServerError.
-func (js *jwtService) GenerateJWT(
-	ctx context.Context, sub, iss string, validityPeriod int64, claims map[string]interface{}, typ, alg string,
-) (string, int64, *tidcommon.ServiceError) {
+func (js *jwtService) GenerateJWTAt(ctx context.Context, sub, iss string, iat time.Time, validityPeriod int64,
+	claims map[string]interface{}, typ, alg string) (string, int64, *tidcommon.ServiceError) {
 	if js.cryptoProvider == nil {
 		js.logger.Error(ctx, "Crypto provider not initialized for JWT generation")
 		return "", 0, &tidcommon.InternalServerError
@@ -180,7 +189,6 @@ func (js *jwtService) GenerateJWT(
 	if validityPeriod == 0 {
 		validityPeriod = js.cfg.ValidityPeriod
 	}
-	iat := time.Now()
 	expirationTime := iat.Add(time.Duration(validityPeriod) * time.Second).Unix()
 
 	jti, err := utils.GenerateUUIDv7()

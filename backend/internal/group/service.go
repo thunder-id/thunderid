@@ -14,7 +14,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
@@ -49,6 +48,11 @@ type RoleAssignmentResolver interface {
 type GroupServiceInterface interface {
 	GetGroupList(ctx context.Context, limit, offset int, filters map[string]interface{},
 		includeDisplay bool) (*GroupListResponse, *tidcommon.ServiceError)
+	// GetOrganizationGroupList is the organization-view listing. It lists the same groups as GetGroupList,
+	// except that a caller who can list every group sees only the groups outside projects on a deployment that
+	// serves projects, unless includeAll is set.
+	GetOrganizationGroupList(ctx context.Context, limit, offset int, filters map[string]interface{},
+		includeDisplay, includeAll bool) (*GroupListResponse, *tidcommon.ServiceError)
 	GetGroupListByProject(ctx context.Context, projectID string, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*GroupListResponse, *tidcommon.ServiceError)
 	// ProjectHasGroups reports whether any group, runtime or declared, belongs to the project.
@@ -69,6 +73,8 @@ type GroupServiceInterface interface {
 	// GetDirectGroupMember returns the group's direct member with the given ID, or nil when there is none.
 	GetDirectGroupMember(ctx context.Context, groupID, memberID string) (*Member, *tidcommon.ServiceError)
 	ValidateGroupIDs(ctx context.Context, groupIDs []string) *tidcommon.ServiceError
+	// IsGroupDeclarative reports whether the group is defined in a declarative (YAML) file.
+	IsGroupDeclarative(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
 	// GetTransitiveAncestorGroups returns the IDs of every group containing the given group,
 	// directly or through nesting, excluding the group itself. It performs no authorization check
 	// of its own: the authorization layer calls it, so gating it would be circular.
@@ -101,9 +107,10 @@ type GroupServiceInterface interface {
 	SetRoleAssignmentResolver(r RoleAssignmentResolver)
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // groupService is the default implementation of the GroupServiceInterface.
@@ -158,6 +165,21 @@ func newGroupServiceWithStore(
 // integer. An organization unit filter lists the groups that unit owns.
 func (gs *groupService) GetGroupList(ctx context.Context, limit, offset int, filters map[string]interface{},
 	includeDisplay bool) (*GroupListResponse, *tidcommon.ServiceError) {
+	return gs.getGroupList(ctx, limit, offset, filters, includeDisplay, false, "")
+}
+
+// GetOrganizationGroupList retrieves the organization-view list of groups. On a deployment that serves
+// projects, a caller who can list every group sees only the groups outside projects unless includeAll is set.
+func (gs *groupService) GetOrganizationGroupList(ctx context.Context, limit, offset int,
+	filters map[string]interface{}, includeDisplay, includeAll bool) (*GroupListResponse, *tidcommon.ServiceError) {
+	return gs.getGroupList(ctx, limit, offset, filters, includeDisplay,
+		!includeAll && gs.projectValidator != nil, utils.IncludeAllQueryParam(includeAll))
+}
+
+// getGroupList lists groups for GetGroupList and GetOrganizationGroupList. excludeProjects leaves out the
+// groups of projects when the caller can list every group, and linkQuery is appended to the pagination links.
+func (gs *groupService) getGroupList(ctx context.Context, limit, offset int, filters map[string]interface{},
+	includeDisplay, excludeProjects bool, linkQuery string) (*GroupListResponse, *tidcommon.ServiceError) {
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
@@ -166,7 +188,7 @@ func (gs *groupService) GetGroupList(ctx context.Context, limit, offset int, fil
 	if err != nil || len(rest) > 0 {
 		return nil, &ErrorInvalidFilter
 	}
-	listQuery := utils.FilterQueryParam(filters) + utils.DisplayQueryParam(includeDisplay)
+	listQuery := utils.FilterQueryParam(filters) + utils.DisplayQueryParam(includeDisplay) + linkQuery
 
 	accessibleOUs, svcErr := gs.getAccessibleOUs(ctx, security.ActionListGroups)
 	if svcErr != nil {
@@ -182,7 +204,7 @@ func (gs *groupService) GetGroupList(ctx context.Context, limit, offset int, fil
 	}
 
 	if accessibleOUs.AllAllowed {
-		return gs.listAllGroups(ctx, limit, offset, includeDisplay, listQuery)
+		return gs.listAllGroups(ctx, limit, offset, includeDisplay, excludeProjects, listQuery)
 	}
 
 	return gs.listGroupsByOUIDs(ctx, accessibleOUs.IDs, limit, offset, includeDisplay, listQuery)
@@ -269,16 +291,22 @@ func (gs *groupService) ProjectHasGroups(ctx context.Context, projectID string) 
 	return count > 0, nil
 }
 
-func (gs *groupService) listAllGroups(ctx context.Context, limit, offset int, includeDisplay bool,
+// listAllGroups lists every group, or only the groups outside projects when excludeProjects is set.
+func (gs *groupService) listAllGroups(ctx context.Context, limit, offset int, includeDisplay, excludeProjects bool,
 	listQuery string) (*GroupListResponse, *tidcommon.ServiceError) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName))
-	totalCount, err := gs.groupStore.GetGroupListCount(ctx)
+	countGroups, listGroups := gs.groupStore.GetGroupListCount, gs.groupStore.GetGroupList
+	if excludeProjects {
+		countGroups = gs.groupStore.GetGroupListCountOutsideProjects
+		listGroups = gs.groupStore.GetGroupListOutsideProjects
+	}
+	totalCount, err := countGroups(ctx)
 	if err != nil {
 		logger.Error(ctx, "Failed to get group count", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	groups, err := gs.groupStore.GetGroupList(ctx, limit, offset)
+	groups, err := listGroups(ctx, limit, offset)
 	if err != nil {
 		logger.Error(ctx, "Failed to list groups", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -461,7 +489,7 @@ func (gs *groupService) createGroup(ctx context.Context, request CreateGroupRequ
 		return nil, err
 	}
 
-	// A project checks that the group's organization unit belongs to it. A group in no project belongs to
+	// A project checks that the group's organization unit exists. A group in no project belongs to
 	// the organization.
 	if request.ProjectID != "" {
 		if err := gs.validateProjectOU(ctx, request.ProjectID, request.OUID); err != nil {
@@ -769,7 +797,7 @@ func (gs *groupService) updateGroup(
 		}
 
 		// An update that names no project keeps the group in its project. A project checks that the group's
-		// organization unit belongs to it. It is checked only when the update changes the project or the
+		// organization unit exists. It is checked only when the update changes the project or the
 		// organization unit, so a group whose project is gone can still be edited.
 		updateProjectID := request.ProjectID
 		if updateProjectID == "" {
@@ -1546,21 +1574,22 @@ func (gs *groupService) validateMembersInGroupOU(
 	return nil
 }
 
-// validateProjectOU checks that a group's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a group's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
 func (gs *groupService) validateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError {
 	// The column holds 36 characters, so a longer ID is refused on every deployment, checked or not.
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if gs.projectValidator == nil {
 		return nil
 	}
-	svcErr := gs.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := gs.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeGroup)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -1568,6 +1597,8 @@ func (gs *groupService) validateProjectOU(ctx context.Context, projectID, ouID s
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}
@@ -1723,6 +1754,18 @@ func (gs *groupService) ValidateGroupIDs(ctx context.Context, groupIDs []string)
 	}
 
 	return nil
+}
+
+// IsGroupDeclarative returns true if the group is declarative.
+func (gs *groupService) IsGroupDeclarative(ctx context.Context, id string) (bool, *tidcommon.ServiceError) {
+	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName))
+	isDeclarative, err := gs.groupStore.IsGroupDeclarative(ctx, id)
+	if err != nil {
+		logger.Warn(ctx, "Failed to check if group is declarative", log.String("groupID", id), log.Error(err))
+		return false, &tidcommon.InternalServerError
+	}
+
+	return isDeclarative, nil
 }
 
 // GetGroupsByIDs retrieves groups by a list of IDs.

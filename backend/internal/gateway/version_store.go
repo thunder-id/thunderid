@@ -21,58 +21,36 @@ var (
 	// on the unique number instead, and the second is refused.
 	queryInsertVersion = dbmodel.DBQuery{
 		ID: "GTV_MGT-01",
-		Query: `INSERT INTO "CONFIGURATION_VERSION" (ID, SEQ, HASH, NAME, RESOURCES, VARIABLES, NOTE, IS_CURRENT, ` +
-			`CREATED_BY, DEPLOYMENT_ID) ` +
-			`SELECT $1, COALESCE(MAX(SEQ), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9 ` +
-			`FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $10 RETURNING SEQ, CREATED_AT`,
-	}
-	// queryReplaceCurrentVersion puts a configuration in place of the current version: the newest one,
-	// when it was captured as current and no gateway holds it or could be reverted to it. The checks
-	// are part of the statement, so an apply recording the version at the same moment either sees the
-	// old content and is refused for its hash, or the replacement finds the version held and leaves it.
-	// '1' is currentYes: only a version replaced in place is replaced again.
-	queryReplaceCurrentVersion = dbmodel.DBQuery{
-		ID: "GTV_MGT-14",
-		Query: `UPDATE "CONFIGURATION_VERSION" SET HASH = $1, NAME = $2, RESOURCES = $3, VARIABLES = $4, ` +
-			`NOTE = $5, CREATED_BY = $6, CREATED_AT = NOW() ` +
-			`WHERE DEPLOYMENT_ID = $7 AND IS_CURRENT = '1' ` +
-			`AND SEQ = (SELECT MAX(SEQ) FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $8) ` +
-			`AND SEQ NOT IN (SELECT APPLIED_SEQ FROM "GATEWAY_APPLIED_VERSION" WHERE DEPLOYMENT_ID = $9) ` +
-			`AND SEQ NOT IN (SELECT PREVIOUS_SEQ FROM "GATEWAY_APPLIED_VERSION" ` +
-			`WHERE PREVIOUS_SEQ IS NOT NULL AND DEPLOYMENT_ID = $10) RETURNING SEQ, CREATED_AT`,
-		SQLiteQuery: `UPDATE "CONFIGURATION_VERSION" SET HASH = $1, NAME = $2, RESOURCES = $3, VARIABLES = $4, ` +
-			`NOTE = $5, CREATED_BY = $6, CREATED_AT = datetime('now') ` +
-			`WHERE DEPLOYMENT_ID = $7 AND IS_CURRENT = '1' ` +
-			`AND SEQ = (SELECT MAX(SEQ) FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $8) ` +
-			`AND SEQ NOT IN (SELECT APPLIED_SEQ FROM "GATEWAY_APPLIED_VERSION" WHERE DEPLOYMENT_ID = $9) ` +
-			`AND SEQ NOT IN (SELECT PREVIOUS_SEQ FROM "GATEWAY_APPLIED_VERSION" ` +
-			`WHERE PREVIOUS_SEQ IS NOT NULL AND DEPLOYMENT_ID = $10) RETURNING SEQ, CREATED_AT`,
-	}
-	// querySettleVersion keeps a version as it is from now on. A current version stays current, marked
-	// kept, until a later capture, but a capture no longer replaces it in place. It matches the hash an
-	// apply read, so a version replaced or removed since is not settled.
-	// '1' is currentYes and '2' currentKept: a version replaced in place becomes kept as it is.
-	querySettleVersion = dbmodel.DBQuery{
-		ID: "GTV_MGT-15",
-		Query: `UPDATE "CONFIGURATION_VERSION" SET IS_CURRENT = CASE WHEN IS_CURRENT = '1' THEN '2' ` +
-			`ELSE IS_CURRENT END WHERE SEQ = $1 AND HASH = $2 AND DEPLOYMENT_ID = $3`,
+		Query: `INSERT INTO "CONFIGURATION_VERSION" (ID, SEQ, HASH, NAME, RESOURCES, VARIABLES, NOTE, ` +
+			`CREATED_BY, DEPLOYMENT_ID, IS_PARTIAL) ` +
+			`SELECT $1, COALESCE(MAX(SEQ), 0) + 1, $2, $3, $4, $5, $6, $7, $8, CAST($10 AS BOOLEAN) ` +
+			`FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $9 RETURNING SEQ, CREATED_AT`,
 	}
 	// queryListVersions lists the deployment's versions, newest first, without their content.
 	queryListVersions = dbmodel.DBQuery{
 		ID: "GTV_MGT-02",
-		Query: `SELECT SEQ, HASH, NAME, NOTE, IS_CURRENT, CREATED_AT, CREATED_BY FROM "CONFIGURATION_VERSION" ` +
+		Query: `SELECT SEQ, HASH, NAME, NOTE, CREATED_AT, CREATED_BY, IS_PARTIAL FROM "CONFIGURATION_VERSION" ` +
 			`WHERE DEPLOYMENT_ID = $1 ORDER BY SEQ DESC`,
 	}
 	// queryGetVersion reads one version with its content.
 	queryGetVersion = dbmodel.DBQuery{
 		ID: "GTV_MGT-03",
-		Query: `SELECT SEQ, HASH, NAME, RESOURCES, VARIABLES, NOTE, CREATED_AT, CREATED_BY ` +
+		Query: `SELECT SEQ, HASH, NAME, RESOURCES, VARIABLES, NOTE, CREATED_AT, CREATED_BY, IS_PARTIAL ` +
 			`FROM "CONFIGURATION_VERSION" WHERE SEQ = $1 AND DEPLOYMENT_ID = $2`,
 	}
 	// queryLatestVersion reads the deployment's newest version number.
 	queryLatestVersion = dbmodel.DBQuery{
 		ID:    "GTV_MGT-04",
 		Query: `SELECT COALESCE(MAX(SEQ), 0) AS latest FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $1`,
+	}
+	// queryLatestFullVersion reads the newest version number of a capture of the whole configuration,
+	// leaving out the versions captured from a selection, which hold only what they name.
+	queryLatestFullVersion = dbmodel.DBQuery{
+		ID: "GTV_MGT-14",
+		Query: `SELECT COALESCE(MAX(SEQ), 0) AS latest FROM "CONFIGURATION_VERSION" ` +
+			`WHERE DEPLOYMENT_ID = $1 AND IS_PARTIAL = FALSE`,
+		SQLiteQuery: `SELECT COALESCE(MAX(SEQ), 0) AS latest FROM "CONFIGURATION_VERSION" ` +
+			`WHERE DEPLOYMENT_ID = $1 AND IS_PARTIAL = 0`,
 	}
 	// queryPruneVersions removes versions older than the retention bound, except one a gateway holds
 	// or could be reverted to, and one a resource a gateway holds, or held in a master kept for a
@@ -86,19 +64,6 @@ var (
 			`AND NOT EXISTS (SELECT 1 FROM "GATEWAY_MASTER" WHERE "GATEWAY_MASTER".DEPLOYMENT_ID = $4 ` +
 			`AND "GATEWAY_MASTER".MANIFEST LIKE '%"sourceVersion":"' || "CONFIGURATION_VERSION".HASH || '"%') ` +
 			`AND DEPLOYMENT_ID = $5`,
-	}
-	// queryUnsettleVersion gives a version back its place as the current one after an apply settled
-	// it and then wrote nothing to the gateway. Only the version as settled is touched: by number and
-	// hash, still the newest, and run or reverted from by no gateway, so a later capture or apply is
-	// never undone.
-	queryUnsettleVersion = dbmodel.DBQuery{
-		ID: "GTV_MGT-16",
-		Query: `UPDATE "CONFIGURATION_VERSION" SET IS_CURRENT = '1' ` +
-			`WHERE SEQ = $1 AND HASH = $2 AND DEPLOYMENT_ID = $3 AND IS_CURRENT = '2' ` +
-			`AND SEQ = (SELECT MAX(SEQ) FROM "CONFIGURATION_VERSION" WHERE DEPLOYMENT_ID = $4) ` +
-			`AND SEQ NOT IN (SELECT APPLIED_SEQ FROM "GATEWAY_APPLIED_VERSION" WHERE DEPLOYMENT_ID = $5) ` +
-			`AND SEQ NOT IN (SELECT PREVIOUS_SEQ FROM "GATEWAY_APPLIED_VERSION" ` +
-			`WHERE PREVIOUS_SEQ IS NOT NULL AND DEPLOYMENT_ID = $6)`,
 	}
 	// appliedStateUpdate sets how far the apply took the gateway towards the version it records.
 	appliedStateUpdate = `COMPLETE = excluded.COMPLETE, MASTER_SEQ = excluded.MASTER_SEQ, ` +
@@ -202,19 +167,13 @@ type versionStoreInterface interface {
 	// Add captures a version. Its hash is unique within the deployment, so capturing a hash already
 	// kept fails.
 	Add(ctx context.Context, version Version) (*Version, error)
-	// ReplaceCurrent puts a version in place of the current one, and returns nil when there is none to
-	// replace: the newest version was not captured as current, an apply sent it, or a gateway holds it.
-	ReplaceCurrent(ctx context.Context, version Version) (*Version, error)
-	// Settle keeps a version as it is from now on, so it is never replaced in place, and reports false
-	// when the deployment has no version with that number and hash.
-	Settle(ctx context.Context, seq int, hash string) (bool, error)
-	// Unsettle makes a settled version current again, when it is still the newest and no gateway runs
-	// or reverted from it, and reports whether it did.
-	Unsettle(ctx context.Context, seq int, hash string) (bool, error)
 	List(ctx context.Context) ([]Version, error)
 	// Get reads one version with its content, or nil when the deployment has no such version.
 	Get(ctx context.Context, seq int) (*Version, error)
 	Latest(ctx context.Context) (int, error)
+	// LatestFull is the newest version number among those captured from the whole configuration, 0 when
+	// there is none. A version captured from a selection is never the one to deploy on its own.
+	LatestFull(ctx context.Context) (int, error)
 	// Find returns the places of up to two versions whose hash starts with prefix, newest first, the
 	// newest of each hash alone.
 	Find(ctx context.Context, prefix string) ([]int, error)
@@ -301,8 +260,8 @@ func (s *versionStore) execute(ctx context.Context, q dbmodel.DBQuery, args ...i
 
 func (s *versionStore) Add(ctx context.Context, version Version) (*Version, error) {
 	rows, err := s.query(ctx, queryInsertVersion, uuid.New().String(), version.Hash, version.Name,
-		version.Resources, version.variables, version.Note, flag(version.Current), actorColumn(version.CreatedBy),
-		deployment.Resolve(ctx), deployment.Resolve(ctx))
+		version.Resources, version.variables, version.Note, actorColumn(version.CreatedBy),
+		deployment.Resolve(ctx), deployment.Resolve(ctx), version.partial)
 	if err != nil {
 		return nil, fmt.Errorf("failed to capture the version: %w", err)
 	}
@@ -314,73 +273,6 @@ func (s *versionStore) Add(ctx context.Context, version Version) (*Version, erro
 	added.CreatedAt = asTime(rows[0]["created_at"])
 	added.variables = ""
 	return &added, nil
-}
-
-func (s *versionStore) ReplaceCurrent(ctx context.Context, version Version) (*Version, error) {
-	deploymentID := deployment.Resolve(ctx)
-	rows, err := s.query(ctx, queryReplaceCurrentVersion, version.Hash, version.Name, version.Resources,
-		version.variables, version.Note, actorColumn(version.CreatedBy), deploymentID, deploymentID,
-		deploymentID, deploymentID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to replace the current version: %w", err)
-	}
-	if len(rows) == 0 {
-		return nil, nil
-	}
-	replaced := version
-	replaced.Seq = asInt(rows[0]["seq"])
-	replaced.CreatedAt = asTime(rows[0]["created_at"])
-	replaced.Current = true
-	replaced.variables = ""
-	return &replaced, nil
-}
-
-func (s *versionStore) Settle(ctx context.Context, seq int, hash string) (bool, error) {
-	dbClient, err := s.dbProvider.GetConfigDBClient()
-	if err != nil {
-		return false, fmt.Errorf("failed to get database client: %w", err)
-	}
-	settled, err := dbClient.ExecuteContext(ctx, querySettleVersion, seq, hash, deployment.Resolve(ctx))
-	if err != nil {
-		return false, fmt.Errorf("failed to settle the version: %w", err)
-	}
-	return settled > 0, nil
-}
-
-func (s *versionStore) Unsettle(ctx context.Context, seq int, hash string) (bool, error) {
-	dbClient, err := s.dbProvider.GetConfigDBClient()
-	if err != nil {
-		return false, fmt.Errorf("failed to get database client: %w", err)
-	}
-	deploymentID := deployment.Resolve(ctx)
-	restored, err := dbClient.ExecuteContext(ctx, queryUnsettleVersion, seq, hash, deploymentID, deploymentID,
-		deploymentID, deploymentID)
-	if err != nil {
-		return false, fmt.Errorf("failed to make the version current again: %w", err)
-	}
-	return restored > 0, nil
-}
-
-// How IS_CURRENT keeps whether a version was captured as current: not current, current and replaced
-// in place by the next capture, or current and kept as it is because an apply sent it, which
-// querySettleVersion sets.
-const (
-	currentNo   = "0"
-	currentYes  = "1"
-	currentKept = "2"
-)
-
-// isCurrent reads IS_CURRENT: a version replaced in place and one kept as it is are both current.
-func isCurrent(value string) bool {
-	return value == currentYes || value == currentKept
-}
-
-// flag is how a capture keeps whether it is the current version.
-func flag(current bool) string {
-	if current {
-		return currentYes
-	}
-	return currentNo
 }
 
 func (s *versionStore) List(ctx context.Context) ([]Version, error) {
@@ -395,9 +287,9 @@ func (s *versionStore) List(ctx context.Context) ([]Version, error) {
 			Hash:      asString(row["hash"]),
 			Name:      asString(row["name"]),
 			Note:      asString(row["note"]),
-			Current:   isCurrent(asString(row["is_current"])),
 			CreatedAt: asTime(row["created_at"]),
 			CreatedBy: actorFrom(row["created_by"]),
+			partial:   asBool(row["is_partial"]),
 		})
 	}
 	return versions, nil
@@ -420,6 +312,7 @@ func (s *versionStore) Get(ctx context.Context, seq int) (*Version, error) {
 		Note:      asString(rows[0]["note"]),
 		CreatedAt: asTime(rows[0]["created_at"]),
 		CreatedBy: actorFrom(rows[0]["created_by"]),
+		partial:   asBool(rows[0]["is_partial"]),
 	}, nil
 }
 
@@ -427,6 +320,17 @@ func (s *versionStore) Latest(ctx context.Context) (int, error) {
 	rows, err := s.query(ctx, queryLatestVersion, deployment.Resolve(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("failed to read the latest version: %w", err)
+	}
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	return asInt(rows[0]["latest"]), nil
+}
+
+func (s *versionStore) LatestFull(ctx context.Context) (int, error) {
+	rows, err := s.query(ctx, queryLatestFullVersion, deployment.Resolve(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("failed to read the latest full version: %w", err)
 	}
 	if len(rows) == 0 {
 		return 0, nil
@@ -579,8 +483,7 @@ func (s *versionStore) DeleteExcluded(ctx context.Context, gatewayID string) err
 	return nil
 }
 
-// errVersionRemoved reports that the version being recorded was removed, or replaced as the current
-// version, while it was applied.
+// errVersionRemoved reports that the version being recorded was removed while it was applied.
 var errVersionRemoved = errors.New("the version was removed while it was applied")
 
 // errApplyNotRecorded rolls back the transaction an apply records its outcome in, when a write in it

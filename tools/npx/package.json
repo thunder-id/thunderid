@@ -1,8 +1,8 @@
 {
   "private": false,
   "name": "thunderid",
-  "version": "1.1.1-next.0",
-  "description": "ThunderID: Auth for Modern Apps and Agents — instantly via npx",
+  "version": "1.1.1",
+  "description": "ThunderID: Open source identity for humans, AI agents, and machines, instantly via npx",
   "keywords": [
     "thunderid",
     "cli",

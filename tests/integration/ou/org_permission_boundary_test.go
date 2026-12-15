@@ -138,7 +138,7 @@ func (ts *OrgPermissionBoundaryTestSuite) TestOrgCannotReadServerConfig() {
 	ts.Equal(http.StatusForbidden, status, string(raw))
 }
 
-// The admin console shows a page when the capabilities endpoint reports the page's view action. An org
+// The console shows a page when the capabilities endpoint reports the page's view action. An org
 // admin sees the organization's pages but not the deployment-wide server configuration, and a system
 // admin sees everything.
 func (ts *OrgPermissionBoundaryTestSuite) TestCapabilitiesReportEachRootsReach() {

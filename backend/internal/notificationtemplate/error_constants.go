@@ -455,17 +455,17 @@ var (
 		},
 	}
 
-	// ErrorOUNotInProject is returned when a template names an organization unit outside its project.
+	// ErrorOUNotInProject is returned when a template in a project names an organization unit that does not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "NTM-1030",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.notificationtemplateservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.notificationtemplateservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 
@@ -497,6 +497,21 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.notificationtemplateservice.managed_template_description",
 			DefaultValue: "The template was deployed by the control plane and can only be changed there",
+		},
+	}
+
+	// ErrorInvalidIncludeAll is the error returned when a template listing carries an includeAll value that is
+	// not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "NTM-1033",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.notificationtemplateservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.notificationtemplateservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
 )

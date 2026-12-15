@@ -478,7 +478,12 @@ describe('DecoratedVisualFlow', () => {
       data: {inputs: [{identifier: 'region', type: 'TEXT_INPUT'}]},
     } as Node;
     const user = (id: string, properties: Record<string, unknown>): Node =>
-      ({id, type: 'TASK_EXECUTION', position: {x: 0, y: 0}, data: {properties}}) as Node;
+      ({
+        id,
+        type: 'TASK_EXECUTION',
+        position: {x: 0, y: 0},
+        data: {properties},
+      }) as Node;
 
     const askAboutDeleting = (): Promise<boolean> => {
       let answer: Promise<boolean> | undefined;
@@ -543,7 +548,11 @@ describe('DecoratedVisualFlow', () => {
 
   describe('Flow variables for the steps', () => {
     const bound = (id: string, properties: Record<string, unknown>): Node =>
-      ({id, position: {x: 0, y: 0}, data: {properties}}) as Node;
+      ({
+        id,
+        position: {x: 0, y: 0},
+        data: {properties},
+      }) as Node;
 
     it('should tell the steps which organization unit owns the flow, once it can be shared', () => {
       renderComponent(
@@ -565,7 +574,12 @@ describe('DecoratedVisualFlow', () => {
 
     it('should offer a step only the variables every route passes before it', () => {
       const variables = (id: string, identifier: string): Node =>
-        ({id, type: 'VARIABLES', position: {x: 0, y: 0}, data: {inputs: [{identifier, type: 'TEXT_INPUT'}]}}) as Node;
+        ({
+          id,
+          type: 'VARIABLES',
+          position: {x: 0, y: 0},
+          data: {inputs: [{identifier, type: 'TEXT_INPUT'}]},
+        }) as Node;
       const graph = [
         {id: 'start', type: 'START', position: {x: 0, y: 0}, data: {}} as Node,
         variables('vars-1', 'before'),

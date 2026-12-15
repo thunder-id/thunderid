@@ -10,6 +10,7 @@ import (
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	oauth2const "github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwe"
 	"github.com/thunder-id/thunderid/internal/system/jose/jws"
 	"github.com/thunder-id/thunderid/internal/system/jose/sdjwt"
@@ -51,6 +53,9 @@ func (s *openid4vpService) GetRequestObject(ctx context.Context, state string) (
 		return "", &tidcommon.InternalServerError
 	}
 	def, err := s.resolveDefinition(ctx, rs.DefinitionID)
+	if errors.Is(err, errDefinitionWithoutTrustedIssuers) {
+		return "", toServiceError(s.fail(ctx, rs, err))
+	}
 	if err != nil {
 		return "", toServiceError(err)
 	}
@@ -90,6 +95,9 @@ func (s *openid4vpService) SubmitResponse(
 		return nil, "", toServiceError(err)
 	}
 	def, err := s.resolveDefinition(ctx, rs.DefinitionID)
+	if errors.Is(err, errDefinitionWithoutTrustedIssuers) {
+		return nil, "", toServiceError(s.fail(ctx, rs, err))
+	}
 	if err != nil {
 		return nil, "", toServiceError(err)
 	}
@@ -129,8 +137,8 @@ func (s *openid4vpService) SubmitResponse(
 	var lastErr error
 	for _, presentation := range candidates {
 		cred, verr := verifySDJWTPresentation(
-			presentation, def.trust, policy.Audience, rs.Nonce, policy.Leeway, policy.KeyBindingMaxAge,
-			policy.EnforceTrustedIssuer, policy.EnforceKeyBinding)
+			presentation, def.issuers, policy.Audience, rs.Nonce, policy.Leeway, policy.KeyBindingMaxAge,
+			policy.EnforceKeyBinding)
 		if verr != nil {
 			lastErr = verr
 			continue
@@ -146,10 +154,15 @@ func (s *openid4vpService) SubmitResponse(
 	if vp == nil {
 		return nil, "", toServiceError(s.fail(ctx, rs, lastErr))
 	}
-	if def.DeriveSubject != nil {
-		if subject := def.DeriveSubject(vp); subject != "" {
-			vp.Subject = subject
+	vp.DefinitionID = def.id
+	if def.canSignIn {
+		subject, _ := vp.Claims[def.subjectClaim].(string)
+		if subject == "" {
+			return nil, "", toServiceError(s.fail(ctx, rs,
+				fmt.Errorf("%w: %s", ErrInvalidSubjectClaim, def.subjectClaim)))
 		}
+		vp.SubjectClaim = def.subjectClaim
+		vp.Subject = subject
 	}
 
 	rs.Status = StatusCompleted
@@ -440,9 +453,9 @@ func (r *authorizationResponse) presentationsFor(credentialID string) ([]string,
 
 // verifySDJWTPresentation parses, verifies, and resolves disclosures for an SD-JWT VC presentation.
 func verifySDJWTPresentation(
-	presentation string, trust *trustAnchorStore,
+	presentation string, issuers []issuerTrust,
 	expectedAudience, expectedNonce string, leeway, maxIATAge time.Duration,
-	enforceTrustedIssuer, enforceKeyBinding bool,
+	enforceKeyBinding bool,
 ) (*verifiedCredential, error) {
 	p, err := sdjwt.Parse(presentation)
 	if err != nil {
@@ -453,25 +466,21 @@ func verifySDJWTPresentation(
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidPresentation, err)
 	}
-	issuer, _ := issuerClaims["iss"].(string)
-	if issuer == "" {
-		return nil, fmt.Errorf("%w: credential missing iss", ErrInvalidPresentation)
+	var issuer string
+	if raw, present := issuerClaims[oauth2const.ClaimIss]; present {
+		var isString bool
+		if issuer, isString = raw.(string); !isString || issuer == "" {
+			return nil, fmt.Errorf("%w: iss must be a non-empty string", ErrInvalidPresentation)
+		}
 	}
 
 	chain, err := x5cChain(p.IssuerJWT)
 	if err != nil {
 		return nil, err
 	}
-	issuerLeaf := chain[0]
-	if enforceTrustedIssuer {
-		if trust == nil {
-			return nil, fmt.Errorf("%w: presentation definition has no trusted authorities", ErrUntrustedIssuer)
-		}
-		var err error
-		issuerLeaf, err = trust.verifyChain(chain, time.Now())
-		if err != nil {
-			return nil, err
-		}
+	matched, issuerLeaf, err := matchIssuer(issuers, chain, issuer)
+	if err != nil {
+		return nil, err
 	}
 	if err := sdjwt.VerifyIssuerSignature(p, issuerLeaf.PublicKey); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidPresentation, err)
@@ -494,19 +503,71 @@ func verifySDJWTPresentation(
 	}
 
 	vct, _ := cred.Claims["vct"].(string)
-	var keyBindingThumbprint string
-	if cred.ConfirmationKey != nil {
-		if jkt, jktErr := jws.ComputeJKT(cred.ConfirmationKey); jktErr == nil {
-			keyBindingThumbprint = jkt
+	return &verifiedCredential{
+		ConnectionID:   matched.connectionID,
+		Issuer:         matched.issuer,
+		VCT:            vct,
+		Claims:         cred.Claims,
+		DisclosedPaths: cred.DisclosedPaths,
+	}, nil
+}
+
+// matchIssuer returns the one issuer connection that authenticates a credential: its certificates verify the
+// x5c chain and the leaf certificate names its credential issuer. A credential with iss must also carry the
+// connection's credential issuer as iss; SD-JWT VC makes iss optional, so one without it is matched by the
+// certificate alone. Several matching connections are ambiguous and refused, as is a credential none matches.
+func matchIssuer(
+	issuers []issuerTrust, chain []*x509.Certificate, iss string,
+) (*issuerTrust, *x509.Certificate, error) {
+	var matched *issuerTrust
+	var leaf *x509.Certificate
+	now := time.Now()
+	for i := range issuers {
+		candidate := &issuers[i]
+		if iss != "" && iss != candidate.issuer {
+			continue
+		}
+		verified, err := candidate.store.verifyChain(chain, now)
+		if err != nil || !issuerMatchesCertificate(candidate.issuer, verified) {
+			continue
+		}
+		if matched != nil {
+			return nil, nil, fmt.Errorf("%w: more than one trusted issuer matches the credential", ErrUntrustedIssuer)
+		}
+		matched, leaf = candidate, verified
+	}
+	if matched == nil {
+		return nil, nil, fmt.Errorf("%w: no trusted issuer matches the credential", ErrUntrustedIssuer)
+	}
+	return matched, leaf, nil
+}
+
+// issuerMatchesCertificate reports whether iss names the certificate that signed the credential: iss equals
+// a URI SAN, or is the https origin of a DNS SAN. An empty path and a lone "/" are the same path in an https URI
+// (RFC 3986 section 6.2.3), so a URI SAN with or without a trailing slash matches. Without the check, any
+// issuer under a trusted anchor could assert another issuer's iss. A DNS SAN binds only a host, so an iss with
+// a path or port is refused, as two issuers on one host could otherwise assert each other's, and a wildcard SAN
+// names no single issuer.
+func issuerMatchesCertificate(iss string, leaf *x509.Certificate) bool {
+	issURL, issErr := url.Parse(iss)
+	for _, uri := range leaf.URIs {
+		if uri.String() == iss || (issErr == nil && trimRootPath(uri) == trimRootPath(issURL)) {
+			return true
 		}
 	}
-	return &verifiedCredential{
-		Issuer:               issuer,
-		VCT:                  vct,
-		Claims:               cred.Claims,
-		DisclosedPaths:       cred.DisclosedPaths,
-		KeyBindingThumbprint: keyBindingThumbprint,
-	}, nil
+	return slices.ContainsFunc(leaf.DNSNames, func(name string) bool {
+		return !strings.Contains(name, "*") && strings.EqualFold(iss, "https://"+name)
+	})
+}
+
+// trimRootPath returns the URL as a string with a lone "/" path dropped.
+func trimRootPath(u *url.URL) string {
+	trimmed := *u
+	if trimmed.Path == "/" {
+		trimmed.Path = ""
+		trimmed.RawPath = ""
+	}
+	return trimmed.String()
 }
 
 // x5cChain extracts the leaf-first DER certificate chain from the issuer JWT's x5c header (RFC 7515).
@@ -547,11 +608,10 @@ func finalizePresentation(cred *verifiedCredential, policy policy) (*VerifiedPre
 		return nil, err
 	}
 
-	subject, _ := cred.Claims["sub"].(string)
 	return &VerifiedPresentation{
-		Subject:              subject,
-		Claims:               flattenClaims(cred.Claims),
-		KeyBindingThumbprint: cred.KeyBindingThumbprint,
+		ConnectionID: cred.ConnectionID,
+		Issuer:       cred.Issuer,
+		Claims:       flattenClaims(cred.Claims),
 	}, nil
 }
 
@@ -635,21 +695,5 @@ func flattenInto(out map[string]interface{}, prefix string, node map[string]inte
 			continue
 		}
 		out[key] = val
-	}
-}
-
-// defaultSubjectDeriver returns a deriver that falls back to the key-binding thumbprint when sub is absent.
-func defaultSubjectDeriver() subjectDeriver {
-	return func(vp *VerifiedPresentation) string {
-		if vp == nil {
-			return ""
-		}
-		if vp.Subject != "" {
-			return vp.Subject
-		}
-		if vp.KeyBindingThumbprint != "" {
-			return "urn:ietf:params:oauth:jwk-thumbprint:sha-256:" + vp.KeyBindingThumbprint
-		}
-		return ""
 	}
 }

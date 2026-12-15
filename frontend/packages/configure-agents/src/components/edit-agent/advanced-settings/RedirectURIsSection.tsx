@@ -124,7 +124,7 @@ export default function RedirectURIsSection({
   return (
     <Box>
       <FormLabel>{t('agents:edit.advanced.redirectUris.title', 'Authorized redirect URIs')}</FormLabel>
-      <Typography variant="caption" color="text.secondary" sx={{display: 'block', mt: 0.5, mb: 1.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mt: 0.5, mb: 1.5}}>
         {t('agents:edit.advanced.redirectUris.description', 'For use with requests from a web server')}
       </Typography>
       <FormControl fullWidth>
@@ -139,7 +139,7 @@ export default function RedirectURIsSection({
           )}
           {uris.map((uri, index) => (
             // eslint-disable-next-line react/no-array-index-key
-            <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+            <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
               <FormControl fullWidth required sx={{flex: 1}}>
                 <TextField
                   fullWidth

@@ -124,8 +124,6 @@ const renderWithContext = (
     setIsRecoveryFlowEnabled: vi.fn(),
     signOutFlowId: null,
     setSignOutFlowId: vi.fn(),
-    isSignOutFlowEnabled: false,
-    setIsSignOutFlowEnabled: vi.fn(),
     redirectUris: [],
     setRedirectUris: vi.fn(),
     postLogoutRedirectUris: [],
@@ -544,6 +542,37 @@ describe('ConfigureDetails', () => {
     );
 
     expect(screen.getByText('applications:onboarding.configure.details.userTypes.label')).toBeInTheDocument();
+  });
+
+  it('renders each selected user type as a chip with its display name', () => {
+    const template: ApplicationTemplate = {
+      ...createTemplate('Browser app', []),
+      defaults: {
+        ...createTemplate('Browser app', []).defaults,
+        allowedUserTypes: [],
+      },
+    };
+    const userTypes = [
+      {id: 'user-type-1', handle: 'customer', displayName: 'Customer', ouId: 'ou-1', allowSelfRegistration: true},
+      {id: 'user-type-2', handle: 'employee', displayName: 'Employee', ouId: 'ou-2', allowSelfRegistration: false},
+    ];
+
+    renderWithContext(
+      {
+        technology: TechnologyApplicationTemplate.REACT,
+        platform: PlatformApplicationTemplate.BROWSER,
+        onHostingUrlChange: vi.fn(),
+        onCallbackUrlChange: vi.fn(),
+        onReadyChange: vi.fn(),
+        userTypes,
+        selectedUserTypes: ['customer', 'employee'],
+        onUserTypesChange: vi.fn(),
+      },
+      {selectedTemplateConfig: template},
+    );
+
+    expect(screen.getByText('Customer')).toBeInTheDocument();
+    expect(screen.getByText('Employee')).toBeInTheDocument();
   });
 
   it('calls onUserTypesChange when user type selection changes', async () => {

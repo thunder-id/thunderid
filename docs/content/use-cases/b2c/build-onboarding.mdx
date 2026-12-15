@@ -33,7 +33,16 @@ See [Authorization](../../../key-concepts/authorization).
 
 ### Create the user onboarding flow
 
-Save the JSON below as `wayfinder-onboarding-flow.json`, replace each `<email-provider-id>` with the `id` of the email provider you created in [Build the Flows](../build-flows) and `<default-ou-id>` with the ID of your default organization unit (look it up via `GET /organization-units`), and POST it to the flows API. The flow validates admin permission, resolves the user type, prompts for the staff role (Support or DestinationsAdmin), collects the invitee's email, sends the invitation, and on accept provisions the new user with the matching role attached via `properties.assignRole`.
+The flow validates admin permission, resolves the user type, prompts for the staff role (Support or DestinationsAdmin), collects the invitee's email, sends the invitation, and on accept provisions the new user with the matching role attached via `properties.assignRole`.
+
+Save the JSON below as `wayfinder-onboarding-flow.json` and replace its placeholders:
+
+- `<email-provider-id>`: the `id` of the email provider you created in [Build the Flows](../build-flows). It appears more than once.
+- `<default-ou-id>`: the ID of your default organization unit. Look it up with `GET /organization-units`.
+- `<default-project-id>`: on the control plane, the ID of the **Default** project. Look it up with `GET /projects`. A data plane, such as the all-in-one server, has no projects, so remove the `projectId` line there.
+- `<support-role-id>` and `<destinations-admin-role-id>`: the IDs of the `Support` and `DestinationsAdmin` roles you created in the previous step. Look them up with `GET /roles`.
+
+Then POST it to the flows API:
 
 ```bash
 curl -k -X POST https://localhost:8090/flows \
@@ -51,6 +60,7 @@ curl -k -X POST https://localhost:8090/flows \
   "name": "Wayfinder Staff Onboarding Flow",
   "flowType": "USER_ONBOARDING",
   "ouId": "<default-ou-id>",
+  "projectId": "<default-project-id>",
   "nodes": [
     { "id": "start", "type": "START", "onSuccess": "permission_validator" },
     {
@@ -208,7 +218,7 @@ curl -k -X POST https://localhost:8090/flows \
     {
       "id": "provisioning_support",
       "type": "TASK_EXECUTION",
-      "properties": { "includeOptional": true, "includeOptionalCredentials": true, "assignRole": "wayfinder-support-role-id" },
+      "properties": { "includeOptional": true, "includeOptionalCredentials": true, "assignRole": "<support-role-id>" },
       "executor": { "name": "ProvisioningExecutor" },
       "onSuccess": "registration_complete",
       "onIncomplete": "prompt_user_details_support"
@@ -321,7 +331,7 @@ curl -k -X POST https://localhost:8090/flows \
     {
       "id": "provisioning_destinations",
       "type": "TASK_EXECUTION",
-      "properties": { "includeOptional": true, "includeOptionalCredentials": true, "assignRole": "wayfinder-destinations-admin-role-id" },
+      "properties": { "includeOptional": true, "includeOptionalCredentials": true, "assignRole": "<destinations-admin-role-id>" },
       "executor": { "name": "ProvisioningExecutor" },
       "onSuccess": "registration_complete",
       "onIncomplete": "prompt_user_details_destinations"
@@ -365,8 +375,6 @@ curl -k -X POST https://localhost:8090/flows \
 ```
 
 </details>
-
-Replace `wayfinder-support-role-id` and `wayfinder-destinations-admin-role-id` with the IDs of the `Support` and `DestinationsAdmin` roles you created in step 2.
 
 See [Build a Flow](../../../guides/flows/build-a-flow).
 

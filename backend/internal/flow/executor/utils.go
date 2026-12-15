@@ -46,7 +46,7 @@ func setExternalIdentity(execResp *providers.ExecutorResponse, connection *provi
 		delete(claims, key)
 	}
 	if sub != "" {
-		delete(claims, userAttributeSub)
+		delete(claims, claimSub)
 	}
 	identity := core.ExternalIdentity{Sub: sub, Claims: claims}
 	if connection != nil {
@@ -462,7 +462,7 @@ func validateFederatedIdentifierConsistency(ctx *providers.NodeContext, idpDTO *
 		return true
 	}
 
-	sub := systemutils.ConvertInterfaceValueToString(federatedIdentifiers[userAttributeSub])
+	sub := systemutils.ConvertInterfaceValueToString(federatedIdentifiers[claimSub])
 	earlier := core.GetExternalIdentity(ctx.RuntimeData)
 	if earlier != nil && earlier.Sub != "" && (earlier.IdpID != idpDTO.ID || earlier.Sub != sub) {
 		return false
@@ -549,8 +549,8 @@ func refusalResponse(execResp *providers.ExecutorResponse, svcErr *tidcommon.Ser
 	return execResp, nil
 }
 
-// statedHold returns the flow error for a hold, or a failed federated sync, the authentication
-// provider manager states, or nil when svcErr states neither.
+// statedHold returns the flow error for a hold, a failed federated sync, or a rejected federated token
+// request the authentication provider manager states, or nil when svcErr states none of them.
 func statedHold(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
 	if svcErr == nil {
 		return nil
@@ -562,6 +562,8 @@ func statedHold(svcErr *tidcommon.ServiceError) *tidcommon.ServiceError {
 		return &ErrAccountSuspended
 	case authnprovidermgr.ErrorFederatedSyncFailed.Code:
 		return &ErrFederatedUserSyncFailed
+	case authnprovidermgr.ErrorTokenRequestRejected.Code:
+		return &ErrInvalidOAuthCode
 	default:
 		return nil
 	}
@@ -617,7 +619,8 @@ func dispatchPlaneFor(flowType providers.FlowType) providers.AccessPlane {
 
 // requestedAuthorizationDetails returns the requested authorization details, or nil when there are none.
 func requestedAuthorizationDetails(ctx *providers.NodeContext) ([]providers.AuthorizationDetail, error) {
-	encoded := ctx.RuntimeData[common.RuntimeKeyRequestedAuthorizationDetails]
+	encoded := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequestedAuthorizationDetails)
 	if encoded == "" {
 		return nil, nil
 	}
@@ -736,6 +739,18 @@ func entityScopeOUCriterion(entityID string, scope revocation.AudienceScope, ouI
 	}
 	return revocation.Criterion{Type: revocation.CriterionTypeEntityScopeOU,
 		Value: revocation.EntityScopeOUCriterionValue(entityID, scope.Audience, scope.Scope, ouID)}
+}
+
+// decodeOUIDs reads the organization units an input lists as a JSON array, refusing an empty list or unit.
+func decodeOUIDs(encoded string) ([]string, error) {
+	var ouIDs []string
+	if err := json.Unmarshal([]byte(encoded), &ouIDs); err != nil {
+		return nil, fmt.Errorf("failed to decode the organization units: %w", err)
+	}
+	if len(ouIDs) == 0 || slices.Contains(ouIDs, "") {
+		return nil, fmt.Errorf("organization units are required")
+	}
+	return ouIDs, nil
 }
 
 // isClientDeletionPlan reports whether the plan removes a client, the only case that detaches session

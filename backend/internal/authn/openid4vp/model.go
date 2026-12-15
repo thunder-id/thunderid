@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
+	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
 
 // policy is the verification policy applied to a presentation.
@@ -21,8 +22,6 @@ type policy struct {
 	Leeway          time.Duration
 	// KeyBindingMaxAge rejects KB-JWTs older than this (replay protection). 0 = disabled.
 	KeyBindingMaxAge time.Duration
-	// EnforceTrustedIssuer requires the issuer's x5c chain to verify against the definition's trust anchors.
-	EnforceTrustedIssuer bool
 	// EnforceKeyBinding requires a Key Binding JWT proving holder possession.
 	EnforceKeyBinding bool
 	// ClaimValues constrains specific claims to an allowed set of values.
@@ -31,56 +30,97 @@ type policy struct {
 
 // verifiedCredential is the raw output of an SD-JWT VC verification, before policy enforcement.
 type verifiedCredential struct {
-	Issuer               string
-	VCT                  string
-	Claims               map[string]interface{}
-	DisclosedPaths       []string
-	KeyBindingThumbprint string
+	// ConnectionID is the credential issuer connection whose certificates and issuer matched.
+	ConnectionID   string
+	Issuer         string
+	VCT            string
+	Claims         map[string]interface{}
+	DisclosedPaths []string
 }
 
 // VerifiedPresentation is the result of a successful presentation verification.
 type VerifiedPresentation struct {
-	Subject              string
-	Claims               map[string]interface{}
-	KeyBindingThumbprint string
+	// DefinitionID is the stable uuid of the presentation definition that was verified.
+	DefinitionID string
+	// ConnectionID is the credential issuer connection that authenticated the credential.
+	ConnectionID string
+	// Issuer is the credential issuer of that connection.
+	Issuer string
+	// SubjectClaim names the claim whose value is Subject. It is empty when the definition cannot sign users in.
+	SubjectClaim string
+	// Subject is the value of the subject claim, the holder's identifier within Issuer.
+	Subject string
+	Claims  map[string]interface{}
 }
 
-// subjectDeriver produces the authenticated subject for a verified presentation.
-type subjectDeriver func(*VerifiedPresentation) string
+// LinkedSubject returns the subject a link records for a holder. The claim name keeps the values of one
+// subject claim from matching links recorded under another when a connection's subject claim changes.
+func LinkedSubject(claim, value string) string {
+	return claim + ":" + value
+}
+
+// issuerTrust is a credential issuer connection the definition trusts.
+type issuerTrust struct {
+	connectionID string
+	// issuer is the connection's credential issuer identifier, which the leaf certificate must name and a
+	// credential's iss, when present, must equal.
+	issuer string
+	store  *trustAnchorStore
+}
 
 // presentationDefinition describes a single, named presentation request the verifier can serve.
 // Optional fields fall back to the engine defaults supplied by the Service.
 type presentationDefinition struct {
-	ID            string
-	DCQL          dcqlConfig
-	policy        policy
-	DeriveSubject subjectDeriver
-	// trust holds the definition's trusted issuer certificates; nil when it has none.
-	trust *trustAnchorStore
+	handle string
+	id     string
+	// canSignIn reports whether the definition can sign users in, with subjectClaim naming the claim that
+	// identifies the holder.
+	canSignIn    bool
+	subjectClaim string
+	DCQL         dcqlConfig
+	policy       policy
+	// issuers are the resolved issuer connections; complete reports whether every trusted issuer resolved.
+	issuers  []issuerTrust
+	complete bool
 }
 
-// dtoToDefinition converts a managed presentation definition DTO into the verifier engine's representation.
+// dtoToDefinition converts a managed presentation definition DTO and its resolved issuers into the verifier
+// engine's representation, building the trust of each issuer with trustOf.
 func dtoToDefinition(
-	dto presentation.PresentationDefinitionDTO, clientID string, enforceKB bool,
+	dto presentation.PresentationDefinitionDTO, resolved *presentation.ResolvedIssuers,
+	trustOf func(*providers.IDPDTO) (*issuerTrust, error), clientID string, enforceKB bool,
 ) (*presentationDefinition, error) {
-	trust, err := buildTrustStore(dto.TrustedAuthorities)
-	if err != nil {
-		return nil, err
+	issuers := make([]issuerTrust, 0, len(resolved.Issuers))
+	var keyIDs []string
+	keyIDsComplete := true
+	for _, conn := range resolved.Issuers {
+		trust, err := trustOf(conn)
+		if err != nil {
+			return nil, err
+		}
+		issuers = append(issuers, *trust)
+		ids := trust.store.keyIDs()
+		if ids == nil {
+			keyIDsComplete = false
+		}
+		for _, id := range ids {
+			if !slices.Contains(keyIDs, id) {
+				keyIDs = append(keyIDs, id)
+			}
+		}
+	}
+	if !keyIDsComplete {
+		keyIDs = nil
 	}
 	allClaims := dto.RequestedClaims
 	if len(allClaims) == 0 {
 		allClaims = slices.Concat(dto.MandatoryClaims, dto.OptionalClaims)
 	}
-	enforceTrustedIssuer := false
-	if dto.EnforceTrustedIssuer != nil {
-		enforceTrustedIssuer = *dto.EnforceTrustedIssuer
-	}
-	var keyIDs []string
-	if enforceTrustedIssuer && trust != nil {
-		keyIDs = trust.keyIDs()
-	}
 	return &presentationDefinition{
-		ID: dto.Handle,
+		handle:       dto.Handle,
+		id:           dto.ID,
+		canSignIn:    resolved.CanSignIn,
+		subjectClaim: resolved.SubjectClaim,
 		DCQL: dcqlConfig{
 			CredentialID:           dto.Handle,
 			VCT:                    dto.VCT,
@@ -89,16 +129,15 @@ func dtoToDefinition(
 			TrustedAuthorityKeyIDs: keyIDs,
 		},
 		policy: policy{
-			ExpectedVCT:          dto.VCT,
-			Audience:             clientID,
-			RequestedClaims:      allClaims,
-			MandatoryClaims:      dto.MandatoryClaims,
-			EnforceTrustedIssuer: enforceTrustedIssuer,
-			EnforceKeyBinding:    enforceKB,
-			ClaimValues:          dto.ClaimValues,
+			ExpectedVCT:       dto.VCT,
+			Audience:          clientID,
+			RequestedClaims:   allClaims,
+			MandatoryClaims:   dto.MandatoryClaims,
+			EnforceKeyBinding: enforceKB,
+			ClaimValues:       dto.ClaimValues,
 		},
-		DeriveSubject: defaultSubjectDeriver(),
-		trust:         trust,
+		issuers:  issuers,
+		complete: resolved.Complete,
 	}, nil
 }
 

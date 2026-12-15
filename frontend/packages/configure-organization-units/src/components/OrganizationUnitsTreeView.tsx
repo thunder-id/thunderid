@@ -3,7 +3,8 @@
 
 import {useQueryClient} from '@tanstack/react-query';
 import {EditOrViewAction, PageLoadingAnimation, QueryErrorNotice, ResourceAvatar} from '@thunderid/components';
-import {useCapabilitiesContext, useConfig, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {useThunderID} from '@thunderid/react';
 import {Box, IconButton, Typography, CircularProgress, TreeView, useTheme, Avatar, Tooltip} from '@wso2/oxygen-ui';
@@ -52,6 +53,7 @@ interface CustomTreeItemProps extends TreeView.TreeItemProps {
   addChildTooltip?: string;
   addChildButtonText?: string;
   editTooltip?: string;
+  viewTooltip?: string;
   deleteTooltip?: string;
   loadingItems?: Set<string>;
   loadMoreLoadingItems?: Set<string>;
@@ -67,6 +69,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
     addChildTooltip = '',
     addChildButtonText = '',
     editTooltip = '',
+    viewTooltip = '',
     deleteTooltip = '',
     loadingItems: loadingItemsProp,
     loadMoreLoadingItems: loadMoreLoadingItemsProp,
@@ -134,7 +137,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
             {isLoadingMore ? (
               <>
                 <CircularProgress size={14} />
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t('common:status.loading')}
                 </Typography>
               </>
@@ -246,7 +249,7 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
             {isLoadingPlaceholder ? (
               <>
                 <CircularProgress size={16} />
-                <Typography variant="caption" color="text.secondary" sx={{fontStyle: 'italic'}}>
+                <Typography variant="caption" sx={{color: 'text.secondary', fontStyle: 'italic'}}>
                   Loading...
                 </Typography>
               </>
@@ -288,14 +291,21 @@ function CustomTreeItem(allProps: CustomTreeItemProps): JSX.Element {
               {labelStr}
             </Typography>
             {itemData?.handle && (
-              <Typography variant="caption" color="text.secondary" sx={{lineHeight: 1.2, display: 'block'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', lineHeight: 1.2, display: 'block'}}>
                 {itemData.handle}
               </Typography>
             )}
           </Box>
           {itemData?.isReadOnly ? (
-            <Tooltip title={t('common:status.readOnly', 'Read only')}>
-              <IconButton size="small" disableRipple sx={{cursor: 'default'}}>
+            <Tooltip title={viewTooltip}>
+              <IconButton
+                size="small"
+                aria-label={viewTooltip}
+                onClick={(e: MouseEvent<HTMLButtonElement>) => {
+                  e.stopPropagation();
+                  onEdit?.(e as unknown as MouseEvent<HTMLElement>, {id: itemId, name: labelStr});
+                }}
+              >
                 <Eye size={16} />
               </IconButton>
             </Tooltip>
@@ -819,7 +829,7 @@ export default function OrganizationUnitsTreeView({
     if (data?.organizationUnits.length === 0) {
       return (
         <Box sx={{textAlign: 'center', py: 8}}>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 2}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
             {t('organizationUnits:listing.treeView.empty')}
           </Typography>
           {canCreate && (
@@ -965,6 +975,7 @@ export default function OrganizationUnitsTreeView({
               addChildTooltip: t('organizationUnits:listing.treeView.addChild'),
               addChildButtonText: t('organizationUnits:listing.treeView.addChildOrganizationUnit'),
               editTooltip: t('common:actions.edit'),
+              viewTooltip: t('common:actions.view', 'View'),
               deleteTooltip: t('common:actions.delete'),
               loadingItems,
               loadMoreLoadingItems: combinedLoadMoreLoadingItems,

@@ -187,6 +187,34 @@ func (s *StoreTestSuite) TestCountTypesAndListTypePageByProject() {
 	s.Error(err)
 }
 
+func (s *StoreTestSuite) TestCountTypesAndListTypePageOutsideProjects() {
+	s.Contains(queryCountTypesOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.Contains(queryListTypePageOutsideProjects.Query, "PROJECT_ID IS NULL")
+	s.dbProvider.EXPECT().GetConfigDBClient().Return(s.dbClient, nil)
+	s.dbClient.EXPECT().QueryContext(mock.Anything, queryCountTypesOutsideProjects, testDeploymentID).
+		Return([]map[string]interface{}{{"total": int64(2)}}, nil).Once()
+	count, err := s.types.CountTypesOutsideProjects(s.ctx)
+	s.NoError(err)
+	s.Equal(2, count)
+
+	s.dbClient.EXPECT().QueryContext(mock.Anything, queryCountTypesOutsideProjects, testDeploymentID).
+		Return(nil, errors.New("db down")).Once()
+	_, err = s.types.CountTypesOutsideProjects(s.ctx)
+	s.Error(err)
+
+	s.dbClient.EXPECT().QueryContext(mock.Anything, queryListTypePageOutsideProjects, 2, 1, testDeploymentID).
+		Return([]map[string]interface{}{typeRow()}, nil).Once()
+	types, err := s.types.ListTypePageOutsideProjects(s.ctx, 2, 1)
+	s.NoError(err)
+	s.Require().Len(types, 1)
+	s.Empty(types[0].ProjectID)
+
+	s.dbClient.EXPECT().QueryContext(mock.Anything, queryListTypePageOutsideProjects, 2, 1, testDeploymentID).
+		Return(nil, errors.New("db down")).Once()
+	_, err = s.types.ListTypePageOutsideProjects(s.ctx, 2, 1)
+	s.Error(err)
+}
+
 func (s *StoreTestSuite) TestListTypesAndValues() {
 	s.dbProvider.EXPECT().GetConfigDBClient().Return(s.dbClient, nil)
 	s.dbClient.EXPECT().QueryContext(mock.Anything, queryListTypes, testDeploymentID).

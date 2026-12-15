@@ -117,7 +117,7 @@ func (s *ExportServiceAuditTestSuite) service(bus eventbus.EventBusInterface) Ex
 	return newExportService([]declarativeresource.ResourceExporter{
 		application.NewApplicationExporterForTest(s.apps, entitiesWithNoFlowSecrets(s.T()),
 			sharingWithNoPolicies(s.T())),
-	}, newParameterizer(templatingRules{}, TemplatePlaceholders), bus)
+	}, newParameterizer(templatingRules{}, TemplatePlaceholders), bus, nil)
 }
 
 // holds makes the application service hold an application with an OAuth client under appID.
@@ -229,7 +229,7 @@ func (s *ExportServiceAuditTestSuite) TestExportResources_SucceedsWhenTheBusRefu
 }
 
 func (s *ExportServiceAuditTestSuite) TestInitialize_RefusesANilEventBus() {
-	service, err := Initialize(http.NewServeMux(), nil, TemplatePlaceholders, nil)
+	service, err := Initialize(http.NewServeMux(), nil, TemplatePlaceholders, nil, nil)
 
 	s.Require().ErrorIs(err, errNilEventBus)
 	s.Nil(service)

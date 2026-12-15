@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {QueryErrorNotice, SettingsCard} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {Alert, Avatar, Box, Button, DataGrid, IconButton, Stack, Tooltip} from '@wso2/oxygen-ui';
 import {Eye, Plus, ShieldCheck, Trash2} from '@wso2/oxygen-ui-icons-react';

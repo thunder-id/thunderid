@@ -48,6 +48,9 @@ const (
 	// yamlFormatQuoted writes the field's scalar value double-quoted, so a value such as an inline JWKS
 	// is read back as a string rather than as a mapping.
 	yamlFormatQuoted = "quoted"
+	// yamlFormatKeepEmpty writes the field's value as {} when it is a mapping with no keys, for a field
+	// whose presence alone carries meaning: a bare key reads back as null, and a pointer it fills as nil.
+	yamlFormatKeepEmpty = "keepempty"
 )
 
 // PlaceholderStyle decides what an exported document carries where a value was.
@@ -174,7 +177,21 @@ func (p *parameterizer) markAsCredential(name string) {
 // of those names whose value is a credential. The third is what lets a caller put a credential
 // where a read cannot return it: the values map alone cannot be told apart, and the isSecret marker
 // the template carries is only readable by parsing the text back.
+//
+// An export whose context asks for value references writes them, whatever this instance's style.
 func (p *parameterizer) ToParameterizedYAML(ctx context.Context, obj interface{},
+	resourceType, resourceID string,
+	rules *declarativeresource.ResourceRules) (string, map[string]string, map[string]bool, error) {
+	if declarativeresource.WritesValueReferences(ctx) && p.style != ValueReferences {
+		referenced := *p
+		referenced.style = ValueReferences
+		p = &referenced
+	}
+	return p.toParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
+}
+
+// toParameterizedYAML converts an object to parameterized YAML in this instance's style.
+func (p *parameterizer) toParameterizedYAML(ctx context.Context, obj interface{},
 	resourceType, resourceID string,
 	rules *declarativeresource.ResourceRules) (string, map[string]string, map[string]bool, error) {
 	// A name without the resource's ID is not its own, and two resources could share it.
@@ -275,7 +292,7 @@ func (p *parameterizer) PlaceholderValues(ctx context.Context, obj interface{},
 
 	reader := *p
 	reader.style = TemplatePlaceholders
-	_, values, credentials, err := reader.ToParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
+	_, values, credentials, err := reader.toParameterizedYAML(ctx, obj, resourceType, resourceID, rules)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -980,10 +997,18 @@ func (p *parameterizer) handleInterfaceValue(v reflect.Value) *yaml.Node {
 	}
 }
 
-// applyYAMLFormat double-quotes a scalar value node when its field is tagged yamlfmt:"quoted".
+// applyYAMLFormat double-quotes a scalar value node when its field is tagged yamlfmt:"quoted", and
+// marks an empty mapping to be written as {} when its field is tagged yamlfmt:"keepempty".
 func applyYAMLFormat(field reflect.StructField, valueNode *yaml.Node) {
-	if field.Tag.Get(yamlFormatTag) == yamlFormatQuoted && valueNode.Kind == yaml.ScalarNode {
-		valueNode.Style = yaml.DoubleQuotedStyle
+	switch field.Tag.Get(yamlFormatTag) {
+	case yamlFormatQuoted:
+		if valueNode.Kind == yaml.ScalarNode {
+			valueNode.Style = yaml.DoubleQuotedStyle
+		}
+	case yamlFormatKeepEmpty:
+		if valueNode.Kind == yaml.MappingNode && len(valueNode.Content) == 0 {
+			valueNode.Style = yaml.FlowStyle
+		}
 	}
 }
 
@@ -1729,6 +1754,8 @@ func (p *parameterizer) renderMappingValue(buf *bytes.Buffer, valueNode *yaml.No
 		if err := p.renderNode(buf, valueNode, indent+2); err != nil {
 			return err
 		}
+	} else if isKeptEmptyMapping(valueNode) {
+		buf.WriteString(" {}\n")
 	} else if valueNode.Kind == yaml.MappingNode {
 		// Nested mapping
 		buf.WriteString("\n")
@@ -1779,6 +1806,8 @@ func (p *parameterizer) renderSequenceItemMapping(buf *bytes.Buffer, item *yaml.
 			// Template sequence
 			buf.WriteString("\n")
 			p.renderTemplateSequence(buf, valueNode, indent+4)
+		} else if isKeptEmptyMapping(valueNode) {
+			buf.WriteString(" {}\n")
 		} else {
 			// Regular sequence, nested mapping, or other
 			buf.WriteString("\n")
@@ -1788,6 +1817,12 @@ func (p *parameterizer) renderSequenceItemMapping(buf *bytes.Buffer, item *yaml.
 		}
 	}
 	return nil
+}
+
+// isKeptEmptyMapping reports whether a node is a mapping with no keys that its field, tagged
+// yamlfmt:"keepempty", asks to be written as {}. Any other empty mapping is written as a bare key.
+func isKeptEmptyMapping(node *yaml.Node) bool {
+	return node.Kind == yaml.MappingNode && len(node.Content) == 0 && node.Style == yaml.FlowStyle
 }
 
 // renderMappingNode renders a mapping node (key-value pairs)

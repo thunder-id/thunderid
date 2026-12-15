@@ -6,12 +6,12 @@ import type {JSX, ComponentType} from 'react';
 
 /**
  * The resources the platform gives every organization to administer its gateways with, which the
- * organization does not manage: the Admin Console application a gateway's console signs in with, and
- * the Data Plane resource server that carries the gateway's system permission. Lists and detail pages
- * know them by client id and identifier, and a deploy's changes by id.
+ * organization does not manage: the consoles' own applications, and the Data Plane resource server
+ * that carries the gateway's system permission. Lists and detail pages know an application by its
+ * client id and the resource server by identifier, and a deploy's changes by id.
  */
 export const CONTROL_PLANE_HIDDEN_RESOURCES: HiddenResources = {
-  applicationClientIds: ['ADMIN_CONSOLE'],
+  applicationClientIds: ['CONSOLE', 'CP_CONSOLE'],
   resourceServerIdentifiers: ['var:DATA_PLANE_URL'],
   ids: {
     application: ['01a19b04-d7f7-7790-ad53-9139664d0a6a'],

@@ -84,6 +84,14 @@ export interface ExportRequest {
    */
   presentationDefinitions?: string[];
   /**
+   * List of notification template IDs to export. Use `["*"]` to export all.
+   */
+  notificationTemplates?: string[];
+  /**
+   * Limits the export to one project: its own document and the resources in it, without the organization's.
+   */
+  projectId?: string;
+  /**
    * Optional configuration for export behavior
    */
   options?: ExportOptions;

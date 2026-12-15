@@ -67,6 +67,27 @@ func (c *compositeFlowStore) ListFlows(ctx context.Context, limit, offset int, f
 	return paginatedResult, total, nil
 }
 
+// ListFlowsOutsideProjects lists the flows that belong to no project in both stores, merged and deduplicated, then
+// applies pagination to the merged result.
+func (c *compositeFlowStore) ListFlowsOutsideProjects(ctx context.Context, limit, offset int, flowType string) (
+	[]BasicFlowDefinition, int, error) {
+	const unlimitedSentinel = 10000
+
+	dbFlows, _, err := c.dbStore.ListFlowsOutsideProjects(ctx, unlimitedSentinel, 0, flowType)
+	if err != nil {
+		return nil, 0, err
+	}
+	fileFlows, _, err := c.fileStore.ListFlowsOutsideProjects(ctx, unlimitedSentinel, 0, flowType)
+	if err != nil {
+		return nil, 0, err
+	}
+
+	merged := mergeAndDeduplicateFlows(dbFlows, fileFlows)
+	total := len(merged)
+	start := min(offset, total)
+	return merged[start:min(start+limit, total)], total, nil
+}
+
 // ListFlowsByOU lists the flows an organization unit owns in both stores, merged and deduplicated, then applies
 // pagination to the merged result. Only the flows of one organization unit are read from each store.
 func (c *compositeFlowStore) ListFlowsByOU(ctx context.Context, ouID string, limit, offset int, flowType string) (

@@ -402,9 +402,61 @@ func (ts *DeviceGrantTestSuite) TestDeviceGrantLifecycle() {
 	// The application is not shared, so the sign-in is fixed to its own organization unit.
 	ts.Equal(ts.ouID, accessTokenClaims.OUID)
 
+	// The tokens carry the token family of the session's participant, so ending the session ends them.
+	idTokenClaims, err := testutils.DecodeJWTPayloadMap(tokens.idToken)
+	ts.Require().NoError(err)
+	ts.Require().NotEmpty(idTokenClaims["sid"], "the ID token must name the session")
+	tfid, _ := accessTokenClaims.Additional["tfid"].(string)
+	ts.Require().NotEmpty(tfid, "the access token must carry its token family")
+	participant, err := testutils.QueryRuntimeDB(fmt.Sprintf(
+		`SELECT TFID FROM "SESSION_PARTICIPANT" WHERE SESSION_ID = '%s';`, idTokenClaims["sid"]))
+	ts.Require().NoError(err)
+	ts.Equal(tfid, participant, "the tokens must carry the participant's token family")
+
 	reuse := ts.pollToken(authResponse.DeviceCode)
 	ts.Equal(http.StatusBadRequest, reuse.statusCode)
 	ts.Equal("invalid_grant", reuse.errorCode)
+}
+
+// TestDeviceGrantSessionRecordsTheDevice verifies a Device Grant session records the device that requested the code,
+// not the browser that approved it.
+func (ts *DeviceGrantTestSuite) TestDeviceGrantSessionRecordsTheDevice() {
+	const deviceUserAgent = "SmartTV/1.0 (Device Grant integration test)"
+	authStatus, authResponse, _ := ts.deviceAuthorizeFrom("openid", deviceGrantClientID, deviceGrantClientSecret,
+		deviceUserAgent)
+	ts.Require().Equal(http.StatusOK, authStatus, "device authorization error: %s: %s",
+		authResponse.Error, authResponse.ErrorDescription)
+
+	// The approval runs from the test's HTTP client, whose User-Agent is Go's default.
+	codePrompt := ts.startDeviceGrantFlow()
+	authPrompt, err := testutils.ExecuteAuthenticationFlow(codePrompt.ExecutionID,
+		map[string]string{"user_code": authResponse.UserCode}, "device-code-submit", codePrompt.ChallengeToken)
+	ts.Require().NoError(err)
+	completed, err := testutils.ExecuteAuthenticationFlow(authPrompt.ExecutionID, map[string]string{
+		"username": deviceGrantUsername,
+		"password": deviceGrantPassword,
+	}, "action_credentials", authPrompt.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Equal("COMPLETE", completed.FlowStatus)
+	assertionClaims, err := testutils.DecodeJWT(completed.Assertion)
+	ts.Require().NoError(err)
+	authRequestID, _ := assertionClaims.Additional["authorization_request_id"].(string)
+	callbackStatus, callbackError := ts.postCallback(authRequestID, completed.Assertion)
+	ts.Require().Equal(http.StatusOK, callbackStatus, callbackError)
+
+	tokens := ts.pollToken(authResponse.DeviceCode)
+	ts.Require().Equal(http.StatusOK, tokens.statusCode, tokens.errorCode)
+	idTokenClaims, err := testutils.DecodeJWTPayloadMap(tokens.idToken)
+	ts.Require().NoError(err)
+	sid, _ := idTokenClaims["sid"].(string)
+	ts.Require().NotEmpty(sid, "the ID token must name the session")
+
+	listed, err := testutils.ListedSession(testutils.GetHTTPClient(),
+		"/sessions?userId="+url.QueryEscape(ts.userID), sid)
+	ts.Require().NoError(err)
+	ts.Require().NotNil(listed, "the session must be listed for the user")
+	ts.Equal(deviceUserAgent, listed.UserAgent, "the session records the device that requested the code")
+	ts.NotEmpty(listed.CreationIP, "the device's IP is recorded")
 }
 
 // TestDeviceGrantTokensCarryClaimsAndChosenUnit signs a user of a shared application in through the device grant.
@@ -712,11 +764,22 @@ func (ts *DeviceGrantTestSuite) deviceAuthorize(scope string) (int, deviceAuthor
 func (ts *DeviceGrantTestSuite) deviceAuthorizeAs(
 	scope, clientID, clientSecret string,
 ) (int, deviceAuthorizationResponse, http.Header) {
+	return ts.deviceAuthorizeFrom(scope, clientID, clientSecret, "")
+}
+
+// deviceAuthorizeFrom requests a device code as deviceAuthorizeAs does, sending userAgent as the device's
+// User-Agent when it is set.
+func (ts *DeviceGrantTestSuite) deviceAuthorizeFrom(
+	scope, clientID, clientSecret, userAgent string,
+) (int, deviceAuthorizationResponse, http.Header) {
 	form := url.Values{"scope": []string{scope}}
 	req, err := http.NewRequest(http.MethodPost, testutils.TestServerURL+deviceAuthorizeEndpoint,
 		strings.NewReader(form.Encode()))
 	ts.Require().NoError(err)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if userAgent != "" {
+		req.Header.Set("User-Agent", userAgent)
+	}
 	req.SetBasicAuth(clientID, clientSecret)
 
 	resp, err := ts.client.Do(req)

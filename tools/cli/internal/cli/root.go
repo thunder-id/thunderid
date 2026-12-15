@@ -239,7 +239,7 @@ func Run(verbose, forceSetup bool) {
 		ui.Green("✓"), product.Name, port, ui.Dim("logs: "+setup.LogDir(path)))
 	if dpPort := setup.DataPlanePort(path); dpPort > 0 {
 		fmt.Printf("  %s Control Plane console: https://localhost:%d/console\n", ui.Green("✓"), port)
-		fmt.Printf("  %s Data Plane Admin Console: https://localhost:%d/console\n", ui.Green("✓"), dpPort)
+		fmt.Printf("  %s Data Plane console: https://localhost:%d/console\n", ui.Green("✓"), dpPort)
 	}
 
 	replLoop(runVersion, path, proc, verbose, isFirstRun, newVersion, nodeWarning, port, creds)
@@ -631,12 +631,8 @@ func runSetupPhase(version, installPath string, verbose bool, port int) *setup.A
 	}
 	fmt.Printf("  %s Setup complete\n", ui.Green("✓"))
 	// Prefer the interactively collected credentials; fall back to whatever setup.sh
-	// generated and printed (non-interactive path). The quickstart's second account is
-	// only ever settled by setup, so it is carried over either way.
+	// generated and printed (non-interactive path).
 	if promptCreds != nil {
-		if setupCreds != nil {
-			promptCreds.ServiceDesk = setupCreds.ServiceDesk
-		}
 		return promptCreds
 	}
 	return setupCreds

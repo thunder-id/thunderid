@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mock "github.com/stretchr/testify/mock"
+	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 )
 
 // NewServiceMock creates a new instance of ServiceMock. It also registers a testing interface on the mock and a cleanup function to assert the mocks expectations.
@@ -45,6 +46,168 @@ type ServiceMock_Expecter struct {
 
 func (_m *ServiceMock) EXPECT() *ServiceMock_Expecter {
 	return &ServiceMock_Expecter{mock: &_m.Mock}
+}
+
+// AbsoluteDeadline provides a mock function for the type ServiceMock
+func (_mock *ServiceMock) AbsoluteDeadline(ctx context.Context, sessionID string, now time.Time) (time.Time, bool, error) {
+	ret := _mock.Called(ctx, sessionID, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AbsoluteDeadline")
+	}
+
+	var r0 time.Time
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) (time.Time, bool, error)); ok {
+		return returnFunc(ctx, sessionID, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, time.Time) time.Time); ok {
+		r0 = returnFunc(ctx, sessionID, now)
+	} else {
+		r0 = ret.Get(0).(time.Time)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, time.Time) bool); ok {
+		r1 = returnFunc(ctx, sessionID, now)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, time.Time) error); ok {
+		r2 = returnFunc(ctx, sessionID, now)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// ServiceMock_AbsoluteDeadline_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AbsoluteDeadline'
+type ServiceMock_AbsoluteDeadline_Call struct {
+	*mock.Call
+}
+
+// AbsoluteDeadline is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionID string
+//   - now time.Time
+func (_e *ServiceMock_Expecter) AbsoluteDeadline(ctx any, sessionID any, now any) *ServiceMock_AbsoluteDeadline_Call {
+	return &ServiceMock_AbsoluteDeadline_Call{Call: _e.mock.On("AbsoluteDeadline", ctx, sessionID, now)}
+}
+
+func (_c *ServiceMock_AbsoluteDeadline_Call) Run(run func(ctx context.Context, sessionID string, now time.Time)) *ServiceMock_AbsoluteDeadline_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 time.Time
+		if args[2] != nil {
+			arg2 = args[2].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *ServiceMock_AbsoluteDeadline_Call) Return(time1 time.Time, b bool, err error) *ServiceMock_AbsoluteDeadline_Call {
+	_c.Call.Return(time1, b, err)
+	return _c
+}
+
+func (_c *ServiceMock_AbsoluteDeadline_Call) RunAndReturn(run func(ctx context.Context, sessionID string, now time.Time) (time.Time, bool, error)) *ServiceMock_AbsoluteDeadline_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// AbsoluteDeadlineForApp provides a mock function for the type ServiceMock
+func (_mock *ServiceMock) AbsoluteDeadlineForApp(ctx context.Context, sessionID string, appID string, now time.Time) (time.Time, bool, error) {
+	ret := _mock.Called(ctx, sessionID, appID, now)
+
+	if len(ret) == 0 {
+		panic("no return value specified for AbsoluteDeadlineForApp")
+	}
+
+	var r0 time.Time
+	var r1 bool
+	var r2 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time) (time.Time, bool, error)); ok {
+		return returnFunc(ctx, sessionID, appID, now)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time) time.Time); ok {
+		r0 = returnFunc(ctx, sessionID, appID, now)
+	} else {
+		r0 = ret.Get(0).(time.Time)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, time.Time) bool); ok {
+		r1 = returnFunc(ctx, sessionID, appID, now)
+	} else {
+		r1 = ret.Get(1).(bool)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, time.Time) error); ok {
+		r2 = returnFunc(ctx, sessionID, appID, now)
+	} else {
+		r2 = ret.Error(2)
+	}
+	return r0, r1, r2
+}
+
+// ServiceMock_AbsoluteDeadlineForApp_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'AbsoluteDeadlineForApp'
+type ServiceMock_AbsoluteDeadlineForApp_Call struct {
+	*mock.Call
+}
+
+// AbsoluteDeadlineForApp is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sessionID string
+//   - appID string
+//   - now time.Time
+func (_e *ServiceMock_Expecter) AbsoluteDeadlineForApp(ctx any, sessionID any, appID any, now any) *ServiceMock_AbsoluteDeadlineForApp_Call {
+	return &ServiceMock_AbsoluteDeadlineForApp_Call{Call: _e.mock.On("AbsoluteDeadlineForApp", ctx, sessionID, appID, now)}
+}
+
+func (_c *ServiceMock_AbsoluteDeadlineForApp_Call) Run(run func(ctx context.Context, sessionID string, appID string, now time.Time)) *ServiceMock_AbsoluteDeadlineForApp_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ServiceMock_AbsoluteDeadlineForApp_Call) Return(time1 time.Time, b bool, err error) *ServiceMock_AbsoluteDeadlineForApp_Call {
+	_c.Call.Return(time1, b, err)
+	return _c
+}
+
+func (_c *ServiceMock_AbsoluteDeadlineForApp_Call) RunAndReturn(run func(ctx context.Context, sessionID string, appID string, now time.Time) (time.Time, bool, error)) *ServiceMock_AbsoluteDeadlineForApp_Call {
+	_c.Call.Return(run)
+	return _c
 }
 
 // AbsoluteTimeout provides a mock function for the type ServiceMock
@@ -405,6 +568,75 @@ func (_c *ServiceMock_RecordActivity_Call) Return(err error) *ServiceMock_Record
 }
 
 func (_c *ServiceMock_RecordActivity_Call) RunAndReturn(run func(ctx context.Context, sessionID string) error) *ServiceMock_RecordActivity_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// RemoveParticipant provides a mock function for the type ServiceMock
+func (_mock *ServiceMock) RemoveParticipant(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor) error {
+	ret := _mock.Called(ctx, tokenFamilyID, appID, actor)
+
+	if len(ret) == 0 {
+		panic("no return value specified for RemoveParticipant")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, audit.Actor) error); ok {
+		r0 = returnFunc(ctx, tokenFamilyID, appID, actor)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// ServiceMock_RemoveParticipant_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'RemoveParticipant'
+type ServiceMock_RemoveParticipant_Call struct {
+	*mock.Call
+}
+
+// RemoveParticipant is a helper method to define mock.On call
+//   - ctx context.Context
+//   - tokenFamilyID string
+//   - appID string
+//   - actor audit.Actor
+func (_e *ServiceMock_Expecter) RemoveParticipant(ctx any, tokenFamilyID any, appID any, actor any) *ServiceMock_RemoveParticipant_Call {
+	return &ServiceMock_RemoveParticipant_Call{Call: _e.mock.On("RemoveParticipant", ctx, tokenFamilyID, appID, actor)}
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) Run(run func(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor)) *ServiceMock_RemoveParticipant_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 audit.Actor
+		if args[3] != nil {
+			arg3 = args[3].(audit.Actor)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) Return(err error) *ServiceMock_RemoveParticipant_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *ServiceMock_RemoveParticipant_Call) RunAndReturn(run func(ctx context.Context, tokenFamilyID string, appID string, actor audit.Actor) error) *ServiceMock_RemoveParticipant_Call {
 	_c.Call.Return(run)
 	return _c
 }

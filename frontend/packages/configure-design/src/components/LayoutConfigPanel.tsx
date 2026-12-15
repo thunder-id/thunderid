@@ -131,7 +131,7 @@ export default function LayoutConfigPanel({
   if (!layoutId) {
     return (
       <Box sx={{height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3}}>
-        <Typography variant="body2" color="text.secondary" align="center">
+        <Typography variant="body2" align="center" sx={{color: 'text.secondary'}}>
           {t('layouts.config.select_layout.message', 'Select a layout to view constraints')}
         </Typography>
       </Box>
@@ -149,7 +149,7 @@ export default function LayoutConfigPanel({
   if (!layout) {
     return (
       <Box sx={{p: 2}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('layouts.config.errors.load.message', 'Failed to load layout configuration.')}
         </Typography>
       </Box>

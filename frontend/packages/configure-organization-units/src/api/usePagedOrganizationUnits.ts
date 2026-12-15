@@ -38,7 +38,7 @@ export default function usePagedOrganizationUnits(
       const params = {limit: PAGE_SIZE, offset: pageParam};
       return parentId
         ? fetchChildOrganizationUnits(http, getServerUrl(), parentId, params)
-        : fetchOrganizationUnits(http, getServerUrl(), params);
+        : fetchOrganizationUnits(http, getServerUrl(), {...params, includeAll: true});
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage, pages) => {

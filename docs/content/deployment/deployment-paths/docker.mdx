@@ -124,19 +124,17 @@ The mounted files provide the server TLS certificate; the JWT signing and encryp
 
 ## Run the Control Plane and Data Plane together with Docker
 
-The quickstart image, `ghcr.io/thunder-id/thunderid`, runs a Control Plane, the Data Plane it manages, and a second Data Plane that signs operators into the Control Plane, already wired together in one container. Use it to try the Control Plane without configuring a trusted issuer yourself. The Compose file in `install/quick-start-cp` starts it:
+The quickstart image, `ghcr.io/thunder-id/thunderid`, runs a Control Plane and the Data Plane it manages, already wired together in one container. The Data Plane is the default gateway: it signs operators into the Control Plane and is where they author. Use it to try the Control Plane without configuring a trusted issuer yourself. The Compose file in `install/quick-start-cp` starts it:
 
 ```bash
 docker compose -f install/quick-start-cp/docker-compose.yml up
 ```
 
-The first start runs setup, then starts all three. Set `ADMIN_PASSWORD` and `SERVICE_DESK_PASSWORD` in the environment to choose the passwords. Any password you leave unset is generated and printed in the container log.
+The first start runs setup, then starts both. Set `ADMIN_PASSWORD` in the environment to choose the password. If you leave it unset, it is generated and printed in the container log.
 
 | Endpoint | URL |
 |----------|-----|
-| Control Plane console | `https://localhost:8095/console` |
-| Data Plane Admin Console | `https://localhost:8090/console` |
-| Control Plane sign-in (auth-dp) | `https://localhost:8091` |
+| Console | `https://localhost:8095/console` |
 
 State is kept in the `thunderid-quickstart` volume. Remove the volume to start over, and after upgrading the image.
 
@@ -147,7 +145,7 @@ Once the container is running, access <ProductName /> at the following endpoints
 | Endpoint | URL |
 |----------|-----|
 | Server URL | `https://localhost:8090` |
-| <ProductName /> Admin Console | `https://localhost:8090/console` |
+| <ProductName /> Console | `https://localhost:8090/console` |
 
 ## Database Setup
 

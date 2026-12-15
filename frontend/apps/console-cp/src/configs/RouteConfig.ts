@@ -33,8 +33,6 @@ export interface ConsoleRoutePaths {
   settings: {
     list: () => string;
   };
-  /** The Control Plane's own users, its administrators, outside any project. */
-  administrators: UserRoutePaths['users'];
 }
 
 /**
@@ -83,7 +81,6 @@ export type RouteConfig = OrganizationUnitRoutePaths &
 export const ROUTE_SEGMENTS = {
   organizationUnits: 'organization-units',
   users: 'users',
-  administrators: 'administrators',
   userTypes: 'user-types',
   agentTypes: 'agent-types',
   agents: 'agents',
@@ -123,11 +120,6 @@ const RouteConfig: RouteConfig = {
     list: () => `/${ROUTE_SEGMENTS.users}`,
     detail: (userId) => `/${ROUTE_SEGMENTS.users}/${userId}`,
     add: () => `/${ROUTE_SEGMENTS.users}/add`,
-  },
-  administrators: {
-    list: () => `/${ROUTE_SEGMENTS.administrators}`,
-    detail: (userId) => `/${ROUTE_SEGMENTS.administrators}/${userId}`,
-    add: () => `/${ROUTE_SEGMENTS.administrators}/add`,
   },
   userTypes: {
     list: () => `/${ROUTE_SEGMENTS.userTypes}`,
@@ -265,20 +257,44 @@ const PROJECT_SCOPED_DOMAINS = [
   'flows',
   'design',
   'deploy',
+  'importExport',
+  'export',
 ] as const satisfies readonly (keyof RouteConfig)[];
+
+/** The resource type each project-scoped domain's pages work with. Deploy and Import / Export have none. */
+export const PROJECT_DOMAIN_TYPES: Partial<Record<(typeof PROJECT_SCOPED_DOMAINS)[number], string>> = {
+  organizationUnits: 'ou',
+  users: 'user',
+  agents: 'agent',
+  resourceServers: 'rs',
+  authorizationDetailTypes: 'authzdetail',
+  notificationTemplates: 'notificationtemplate',
+  applications: 'app',
+  groups: 'group',
+  roles: 'role',
+  verifiableCredentials: 'vc',
+  verifiablePresentations: 'vc',
+  flows: 'flow',
+  design: 'design',
+};
 
 type PathBuilders = Record<string, (...args: never[]) => string | undefined>;
 
 /**
  * The route configuration inside one project: every project-scoped page is under the project's path,
- * so the pages a package links to stay in the project they were opened in.
+ * so the pages a package links to stay in the project they were opened in. Given the types the project
+ * manages, the pages of any other type stay at the organization level, where their resources are.
  *
  * @public
  */
-export function projectRouteConfig(handle: string): RouteConfig {
+export function projectRouteConfig(handle: string, managedTypes?: readonly string[]): RouteConfig {
   const prefix = RouteConfig.projects.home(handle);
+  const inProject = (domain: (typeof PROJECT_SCOPED_DOMAINS)[number]): boolean => {
+    const type = PROJECT_DOMAIN_TYPES[domain];
+    return !managedTypes || !type || managedTypes.includes(type);
+  };
   const scoped = Object.fromEntries(
-    PROJECT_SCOPED_DOMAINS.map((domain) => [
+    PROJECT_SCOPED_DOMAINS.filter(inProject).map((domain) => [
       domain,
       Object.fromEntries(
         Object.entries(RouteConfig[domain] as PathBuilders).map(([name, build]) => [

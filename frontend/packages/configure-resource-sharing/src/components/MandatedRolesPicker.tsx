@@ -85,19 +85,23 @@ export default function MandatedRolesPicker({
                     },
                   )
             }
-            InputProps={{
-              ...params.InputProps,
-              endAdornment: (
-                <>
-                  {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
-                  {params.InputProps.endAdornment}
-                </>
-              ),
+            slotProps={{
+              ...params.slotProps,
+
+              input: {
+                ...params.slotProps.input,
+                endAdornment: (
+                  <>
+                    {isLoading ? <CircularProgress color="inherit" size={20} /> : null}
+                    {params.slotProps.input.endAdornment}
+                  </>
+                ),
+              },
             }}
           />
         )}
-        renderTags={(roles: MandatableRole[], getTagProps) =>
-          roles.map((role, index) => <Chip label={role.name} {...getTagProps({index})} key={role.id} />)
+        renderValue={(roles: MandatableRole[], getItemProps) =>
+          roles.map((role, index) => <Chip label={role.name} {...getItemProps({index})} key={role.id} />)
         }
       />
     </FormControl>

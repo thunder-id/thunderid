@@ -18,9 +18,9 @@ docs:
 links:
   github: https://github.com/thunder-id/javascript-sdks
   package: https://www.npmjs.com/package/@thunderid/express
-  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/express
+  samples: https://github.com/thunder-id/samples/tree/main/quickstarts/quickstart-express
 # Offers the quickstart's released zip at the top of the page, from the samples repo releases.
-sample: quickstarts/express
+sample: quickstarts/quickstart-express
 apiReference:
   source: typedoc
 
@@ -139,6 +139,28 @@ sections:
         app.get('/protected', protect(), (_req, res) => {
           res.send('Protected content');
         });
+    - group: Middleware
+      kind: middleware
+      name: thunderIDBff()
+      description: The `thunderIDBff()` function returns Express middleware that serves the Backend for Frontend (BFF)
+        endpoints under `/api/auth`, so a React or Vue app in `backend` mode can use the Express server as its BFF.
+      example: |-
+        const express = require('express');
+        const cookieParser = require('cookie-parser');
+        const {thunderID, thunderIDBff} = require('@thunderid/express');
+
+        const app = express();
+
+        app.use(cookieParser());
+        app.use(
+          thunderID({
+            baseUrl: 'https://localhost:8090',
+            clientId: '<your-client-id>',
+            clientSecret: '<your-client-secret>',
+            afterSignInUrl: 'https://app.example.com/api/auth/callback',
+          }),
+        );
+        app.use(thunderIDBff());
     - group: Client
       kind: class
       name: ThunderIDExpressClient
@@ -162,21 +184,20 @@ sections:
             sessionCookie: {
               expiryTime: 28800,
               httpOnly: true,
-              sameSite: 'lax',
-              secure: false,
             },
           }),
         );
     - group: Constants
       kind: export
       name: CookieConfig
-      description: The Express SDK exports `CookieConfig` and `SESSION_COOKIE_NAME` for the session cookie behavior
-        used by the SDK.
+      description: The Express SDK exports `CookieConfig` with the default session cookie values. Read the session
+        cookie name from the client, because it depends on the environment and configuration.
       example: |-
-        const {SESSION_COOKIE_NAME} = require('@thunderid/express');
+        // Reports whether the request is signed in. The cookie's value is a credential, so it is never returned.
+        app.get('/signed-in', async (req, res) => {
+          const sessionId = req.cookies?.[req.thunderIDAuth.getSessionCookieName()];
 
-        app.get('/session-id', (req, res) => {
-          res.json({sessionId: req.cookies?.[SESSION_COOKIE_NAME] ?? null});
+          res.json({isSignedIn: Boolean(sessionId && (await req.thunderIDAuth.isSignedIn(sessionId)))});
         });
 
   - type: quickstart
@@ -348,6 +369,265 @@ guides:
       - title: Related APIs
         description: '- [`thunderID()`](../../apis/middleware/thunderid) - [`handleSignIn()`](../../apis/middleware/handle-sign-in)
           - [`handleSignOut()`](../../apis/middleware/handle-sign-out) - [`protect()`](../../apis/middleware/protect)'
+
+  - id: redis-sessions
+    title: Keeping sessions in Redis
+    icon: server
+    description: Keep sessions in Redis instead of the memory of one process, so they survive restarts and every instance
+      of the app shares them.
+    intro: The Express session cookie carries only a session id. The tokens behind it live in the client's storage, which
+      by default is the memory of the Node.js process, so a restart signs everyone out and each instance sees only its own
+      sessions. Give the SDK a `storage` to keep them in Redis, or any other key-value store, instead.
+    sections:
+    - type: steps
+      id: keep-sessions-in-redis
+      title: Keep sessions in Redis
+      steps:
+      - title: Install a Redis client
+        description: The SDK does not depend on a Redis client, so install the one the application uses. Both `ioredis`
+          and `redis` (node-redis) work.
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install ioredis
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add ioredis
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add ioredis
+        - label: Bun
+          code:
+            lang: bash
+            content: bun add ioredis
+      - title: Pass the storage to the middleware
+        description: '`createRedisStorage()` turns a Redis client into a storage. Pass `{ prefix: ''my-app:'' }` as its
+          second argument when several applications share one Redis database.'
+        code:
+          file: src/server.ts
+          lang: ts
+          content: |-
+            import Redis from 'ioredis'
+            import { createRedisStorage, thunderID } from '@thunderid/express'
+
+            app.use(
+              thunderID({
+                baseUrl: process.env.THUNDERID_BASE_URL,
+                clientId: process.env.THUNDERID_CLIENT_ID,
+                clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                storage: createRedisStorage(new Redis(process.env.REDIS_URL)),
+              }),
+            )
+      - title: Check it works
+        description: Sign in, restart the server, and reload. You stay signed in. Each session is kept under
+          `<vendor>:0:<client id>:session:<session id>`, where `<vendor>` is the configured `vendor`, `thunderid` by
+          default.
+        code:
+          lang: bash
+          content: redis-cli -u "$REDIS_URL" --scan --pattern 'thunderid:*:*:session:*'
+
+    - type: table
+      id: what-is-kept
+      title: What is kept in Redis
+      columns:
+      - style: text
+      - style: muted
+      rows:
+      - cells:
+        - Tokens
+        - Kept in the storage. The cookie is unchanged
+      - cells:
+        - Sign-in in progress
+        - Kept in the storage for 15 minutes, as long as the sign-in cookie, so the callback can land on any instance
+      - cells:
+        - Embedded flow sessions and the back-channel logout index
+        - Kept in the storage, so `handleFlow()` and `handleBackchannelLogout()` work across instances
+      - cells:
+        - Lifetime
+        - A session expires `sessionCookie.expiryTime` seconds after it was last written
+      - cells:
+        - Client configuration
+        - Stays in process memory. The client secret is never written to the storage
+
+    - type: linkGrid
+      id: beyond-this-guide
+      title: Beyond this guide
+      items:
+      - label: Client configuration
+        href: /docs/next/sdks-and-tools/express/apis/configuration/express-client-config
+      - label: Storage reference
+        href: /docs/next/sdks-and-tools/node/apis/utilities/storage
+      - label: Next.js sessions in Redis
+        href: /sdks-and-tools/nextjs/guides/redis-sessions
+  - id: generic-oidc-provider
+    title: Connect to a generic OIDC provider
+    icon: exchange
+    description: Sign users in to an Express application through any standards-compliant OpenID Connect provider.
+    intro: Redirect-based sign-in in the Express SDK is the standard OpenID Connect authorization code flow with PKCE, so
+      it works with any standards-compliant OpenID Connect provider. This guide connects the SDK to one, using [Choreo Identity & Access Management](https://console.cloud.choreolabs.com/iam) as the example provider.
+    sections:
+    - type: diagram
+      id: overview
+      title: How the connection works
+      intro: The SDK talks to the provider through its standard OpenID Connect endpoints only.
+      diagram: generic-oidc-provider
+    - type: table
+      id: support
+      title: What works with a generic provider
+      intro: Choreo Identity & Access Management is built on {{ProductName}}, so it also serves the {{ProductName}} APIs
+        in the second half of this table. Other providers do not.
+      showHeader: true
+      columns:
+      - label: Feature
+        style: text
+      - label: With a generic provider
+        style: muted
+      rows:
+      - cells:
+        - handleSignIn() redirect sign-in with the authorization code flow and PKCE
+        - Works. The endpoints come from the provider's discovery document.
+      - cells:
+        - getUserFromRequest()
+        - Built from the ID token's claims.
+      - cells:
+        - protect()
+        - Works.
+      - cells:
+        - handleSignOut()
+        - Signs the user out at the provider's end_session_endpoint.
+      - cells:
+        - Embedded sign-in with the Flow Execution API
+        - '{{ProductName}} only.'
+    - type: table
+      id: requirements
+      title: What the provider must support
+      intro: Check these against your provider's discovery document before you start.
+      showHeader: true
+      columns:
+      - label: Requirement
+        style: text
+      - label: Details
+        style: muted
+      rows:
+      - cells:
+        - Discovery
+        - The provider must publish an OpenID Connect discovery document. Give the SDK its URL in endpoints.wellKnown.
+      - cells:
+        - Issuer
+        - The issuer in the discovery document must equal the URL the document was read from, without the well-known suffix.
+          A trailing slash is ignored. A mismatch fails sign-in.
+      - cells:
+        - ID token signature
+        - RS256, RS384, RS512, PS256 or an ML-DSA algorithm. ES256 and other elliptic-curve algorithms are not accepted.
+      - cells:
+        - Token response
+        - Must include expires_in. Without it a session that has no refresh token never reads as signed in.
+      - cells:
+        - Sign-out
+        - Without end_session_endpoint, handleSignOut() calls onError and keeps the session cookie.
+    - type: steps
+      id: register
+      title: Register your application with the provider
+      intro: To change the redirect URIs later, open the application's Advanced tab. A saved change takes effect only once you deploy the project to Development again.
+      steps:
+      - title: Create the application
+        description: 'Every provider needs the same three things: a registered client, your redirect URIs on its allow list,
+          and a client ID to give the SDK. In the [Choreo Identity & Access Management console](https://console.cloud.choreolabs.com/iam):'
+        uiPath:
+        - Open Applications and select Add application.
+        - On the Choose a type page, select Express.
+        - Enter a name and select Continue.
+        - Choose how people sign in and select Continue.
+        - Keep Redirect to Choreo Identity & Access Management Gate selected as the sign-in approach and select Continue.
+        - Under Authorized redirect URIs, add http://localhost:3000/login and http://localhost:3000/logout.
+        - Keep Use the same URLs for post-logout redirect selected and select Finish.
+        note: The console shows the client secret once, when the application is created. Copy it before you close the dialog. A secret you regenerate later works only after you deploy again.
+      - title: Deploy the application and copy its values
+        description: An application in Choreo Identity & Access Management has no client ID or endpoints until its project
+          is deployed to an environment.
+        uiPath:
+        - Select Deploy to Development.
+        - Open the application and stay on the Overview tab.
+        - Under Application details, copy the Client ID.
+        - Expand Useful endpoints and copy the OpenID configuration URL.
+        note: The OpenID configuration URL is the discovery URL you give the SDK.
+      - title: Add a user to sign in with
+        description: Open Users and add a test user, or turn on self sign-up from the application's Flows tab.
+    - type: steps
+      id: configure
+      title: Connect the SDK
+      steps:
+      - title: Install the SDK
+        tabs:
+        - label: npm
+          code:
+            lang: bash
+            content: npm install @thunderid/express cookie-parser
+        - label: Yarn
+          code:
+            lang: bash
+            content: yarn add @thunderid/express cookie-parser
+        - label: pnpm
+          code:
+            lang: bash
+            content: pnpm add @thunderid/express cookie-parser
+      - title: Set the client secret
+        description: Keep the secret out of the source. Start the application with `node --env-file=.env index.js` so that
+          Node.js loads it.
+        code:
+          file: .env
+          lang: dotenv
+          content: THUNDERID_CLIENT_SECRET=<your-client-secret>
+      - title: Configure the middleware
+        description: Give the SDK the provider's discovery URL in `endpoints.wellKnown`. From `@thunderid/express` 1.26.0, the discovery URL is all the SDK needs to find the provider, so there is no `baseUrl` to set. `afterSignInUrl` and `afterSignOutUrl` must match the redirect URIs you registered.
+          `onSignIn` and `onSignOut` decide where the user lands, and by default end the response with an empty page.
+        code:
+          file: index.js
+          lang: js
+          content: |-
+            const express = require('express');
+            const cookieParser = require('cookie-parser');
+            const {thunderID, handleSignIn, handleSignOut, protect} = require('@thunderid/express');
+
+            const app = express();
+
+            app.use(cookieParser());
+            app.use(
+              thunderID({
+                clientId: '<your-client-id>',
+                clientSecret: process.env.THUNDERID_CLIENT_SECRET,
+                afterSignInUrl: 'http://localhost:3000/login',
+                afterSignOutUrl: 'http://localhost:3000/logout',
+                scopes: ['openid', 'profile', 'email'],
+                endpoints: {wellKnown: 'https://idp.example.com/.well-known/openid-configuration'},
+                onSignIn: (res) => res.redirect('/me'),
+                onSignOut: (res) => res.redirect('/'),
+              }),
+            );
+
+            app.get('/', (_req, res) => res.send('<a href="/me">View your profile</a>'));
+            app.get('/login', handleSignIn());
+            app.get('/logout', handleSignOut());
+
+            app.get('/me', protect((res) => res.redirect('/login')), async (req, res) => {
+              res.json(await req.thunderIDAuth.getUserFromRequest(req));
+            });
+
+            app.listen(3000);
+        accordion:
+        - title: The discovery document is at the issuer root
+          description: Leave out the discovery URL and set the base URL to the provider's issuer. The SDK then reads `{baseUrl}/.well-known/openid-configuration`.
+            Choreo Identity & Access Management works this way.
+          code:
+            lang: js
+            content: 'thunderID({baseUrl: ''https://idp.example.com'', clientId: ''<your-client-id>'' /* ... */})'
+        - title: The provider has no discovery document
+          description: Set the base URL to the provider's root URL. When the document cannot be read, the SDK uses the {{ProductName}} path under the base URL, such as `{baseUrl}/oauth2/authorize` and `{baseUrl}/oauth2/token`. Sign-in only works when
+            the provider serves its endpoints at those paths. When the document is read but leaves an endpoint out,
+            the SDK does not fall back to the base URL for it. Set that endpoint in `endpoints` yourself.
 
 rail:
   statsTitle: Package

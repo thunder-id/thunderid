@@ -266,8 +266,8 @@ func (suite *SessionConfigAPITestSuite) get(url string) (int, []byte) {
 	return suite.send(req)
 }
 
-// put writes the section the URL names through an import with the management API key, the only way a
-// data plane takes server configuration, and returns the status and body the API would answer with.
+// put writes the section the URL names through an import with the management API key, and returns the
+// status and body the API would answer with.
 func (suite *SessionConfigAPITestSuite) put(url, body string) (int, []byte) {
 	section := strings.TrimPrefix(url, serverConfigURL+"/")
 	status, respBody, err := testutils.PutWritableServerConfigWithStatus(section, []byte(body))

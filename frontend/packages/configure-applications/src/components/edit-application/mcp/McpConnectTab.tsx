@@ -182,7 +182,7 @@ export default function McpConnectTab({
           )}
 
           {isConfidentialClient && onGoToCredentials && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               <Trans
                 i18nKey="applications:edit.mcp.connect.credentialsPointer"
                 defaults="Manage the client secret and keys on the <credentialsLink>Credentials tab</credentialsLink>."

@@ -1,0 +1,371 @@
+---
+title: Protect APIs on Choreo API Management with {{ProductName}}
+docType: guide
+description: Configure the Choreo API Management gateway to trust {{ProductName}} as a key manager, validate JWT access tokens, and enforce scope-based authorization on your APIs.
+sidebar_position: 2
+---
+
+import {STSIntegrationDiagram, ChoreoLogo} from '@site/src/components/GatewayIntegrationDiagram';
+
+# Protect APIs on Choreo API Management with <ProductName />
+
+This guide explains how to secure your APIs at the [Choreo API Management](https://console.cloud.choreolabs.com/) gateway layer using tokens issued by <ProductName />. You register <ProductName /> as a key manager on the gateway. The gateway then retrieves public signing keys from the <ProductName /> [JWKS endpoint](https://www.rfc-editor.org/rfc/rfc7517) and cryptographically verifies every incoming token at the edge before forwarding authorized requests to your backend services.
+
+<STSIntegrationDiagram gatewayName="Choreo API Management" gatewayLogo={<ChoreoLogo color="#fff" />} gatewayBgColor="#050A1C" />
+
+The guide covers two core integration approaches available in Choreo API Management:
+
+- **[Token Validation](#configure-jwt-token-validation-in-choreo-api-management):** Add <ProductName /> as a key manager on the gateway and attach the **JWT Auth** policy to your API, ensuring only requests with a valid <ProductName /> token reach your backend.
+- **[Scope-Based Authorization](#configure-scope-based-authorization-in-choreo-api-management):** Leverage <ProductName />'s [RBAC](../../../../key-concepts/authorization) capabilities to enforce strict, gateway-driven access control policies on your APIs.
+
+## Prerequisites
+
+- <ProductName /> is installed and configured. See [Get <ProductName />](../../../../getting-started/get-thunderid).
+- A [Choreo](https://console.cloud.choreolabs.com/) organization with access to **API Management**.
+- A backend API that the Choreo gateway can reach over HTTPS.
+- `curl` is available in your terminal.
+- [ngrok](https://ngrok.com/) installed to expose <ProductName /> on a public URL.
+
+### Expose <ProductName /> on a Public URL
+
+Choreo API Management is a cloud-hosted service and cannot reach a <ProductName /> instance running on `localhost`. The gateway fetches the <ProductName /> discovery document and JWKS over the internet, so expose <ProductName /> on a publicly accessible HTTPS URL before configuring Choreo.
+
+:::tip
+[ngrok](https://ngrok.com/) provides a quick tunnel for local testing:
+
+1. [Sign up for a free ngrok account](https://dashboard.ngrok.com/signup) and follow the [ngrok setup guide](https://ngrok.com/docs/getting-started/) to install and authenticate the CLI.
+
+2. Start a tunnel on <ProductName />'s default port:
+
+   ```bash
+   ngrok http https://localhost:8090
+   ```
+
+3. ngrok prints a forwarding URL:
+
+   ```text
+   Forwarding   https://abc123.ngrok-free.app -> https://localhost:8090
+   ```
+
+   Use the host from this URL (for example, `abc123.ngrok-free.app`) as `<THUNDERID_PUBLIC_URL>` in the steps below.
+
+The ngrok URL changes on every restart unless you have a reserved domain. If the URL changes, update the configuration below and the key manager's issuer in Choreo.
+:::
+
+Set the public URL in <ProductName />'s `deployment.yaml`:
+
+```yaml
+server:
+  hostname: "localhost"
+  port: 8090
+  public_url: "https://<THUNDERID_PUBLIC_URL>"
+```
+
+Restart <ProductName /> after saving the change. Also update the Console callback URL to `https://<THUNDERID_PUBLIC_URL>/console`.
+
+Unless `jwt.issuer` is set in `deployment.yaml`, <ProductName /> uses the public URL as the `iss` claim of every token it issues. If `jwt.issuer` is set, that value is the `iss` claim, and you use it as the key manager's **Issuer** below. Choreo matches the issuer exactly when it validates a token.
+
+## Configure JWT Token Validation in Choreo API Management
+
+The **JWT Auth** policy validates each token against the key manager that you register for <ProductName />. In this section, you register an application in <ProductName /> to obtain credentials, add <ProductName /> as a key manager on the Choreo gateway, attach the **JWT Auth** policy to your API, and verify that unauthenticated requests are rejected.
+
+### Configure <ProductName />
+
+#### Create an Application
+
+1. Sign in to the <ProductName /> Console at `https://<THUNDERID_PUBLIC_URL>/console`.
+2. Navigate to **Applications** → **Add application**.
+3. Select **Backend service** as the application type.
+4. Enter an **Application name** (for example, `choreo-api-client`).
+5. Click **Create application**.
+6. Note the **Client ID** and **Client secret**.
+
+#### Obtain an Access Token
+
+Use the client credentials grant to request an access token. A Backend service application authenticates with HTTP Basic authentication (`client_secret_basic`):
+
+```bash
+curl --location 'https://<THUNDERID_PUBLIC_URL>/oauth2/token' \
+  --user '<CLIENT_ID>:<CLIENT_SECRET>' \
+  --header 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials'
+```
+
+The response contains an `access_token`:
+
+```json
+{
+  "access_token": "<ACCESS_TOKEN>",
+  "token_type": "Bearer",
+  "expires_in": 3600
+}
+```
+
+The token is a JWT signed with RS256. Its `iss` claim is `https://<THUNDERID_PUBLIC_URL>`. Copy the `access_token` value. You use it in the next **Try It Out** section.
+
+### Configure Choreo API Management
+
+#### Add <ProductName /> as a Key Manager
+
+A key manager is an identity provider that the gateway trusts. The gateway accepts a token only when its `iss` claim matches the issuer of one of its key managers.
+
+1. Sign in to the [Choreo console](https://console.cloud.choreolabs.com/) and open **API Management**.
+2. Navigate to **API Gateways**.
+3. On the gateway you deploy your APIs to (for example, **Default**), click **Configure**.
+4. Under **JWT AUTHENTICATION** → **Key managers**, click **Add key manager**.
+5. Fill in the following fields:
+    - **Name**: `thunderid`. API policies refer to the key manager by this name.
+    - **Issuer**: `https://<THUNDERID_PUBLIC_URL>`. It must exactly match the `iss` claim in tokens issued by <ProductName />.
+6. Click **Continue**. Choreo fetches the <ProductName /> discovery document and fills in the **Well-known URL** and the **JWKS URL** (`https://<THUNDERID_PUBLIC_URL>/oauth2/jwks`).
+7. Click **Add**.
+8. Click **Save and apply**, and wait until the gateway shows **Running**.
+
+:::note
+If Choreo cannot fetch the discovery document, check that `https://<THUNDERID_PUBLIC_URL>/.well-known/openid-configuration` is reachable from the internet. You can also enter the **Well-known URL** or the **JWKS URL** yourself and click **Fetch again**.
+:::
+
+#### Create an API
+
+1. In **API Management**, open your project and click **Create API**.
+2. Under **What kind of API are you exposing?**, select **REST API** and click **Continue**.
+3. Select **Start from scratch**, enter the URL of your upstream bookings API in **Endpoint URL** (for example, `https://<BOOKINGS_API>`), and click **Continue**.
+4. Enter a **Name** (for example, `bookings`), set **Context** to `/bookings`, and click **Create**.
+
+An API created from scratch has `GET`, `POST`, `PATCH`, and `DELETE` resources on `/*`. Keep only `GET /*` and `POST /*`:
+
+1. In the API's side menu, select **Develop** → **Definition**.
+2. Click **View Resources** if the definition opens as code, then click the delete icon on `PATCH /*` and `DELETE /*`.
+3. Click **Save**, then click **Save** in the **Update API** dialog.
+
+:::important
+A new API has no authentication policy. Until you attach one, the deployed API accepts every request.
+:::
+
+#### Add JWT Validation
+
+Attach the **JWT Auth** policy to the API so that the gateway validates every incoming token.
+
+1. In the API's side menu, select **Develop** → **Policies**.
+2. Under **Available policies**, search for `JWT`.
+3. Drag **JWT Auth** onto **Global policies** to apply it to every resource in the API.
+4. In the **Configure JWT Auth** panel, expand **Advanced settings**.
+5. In **Issuers**, type `thunderid` and press Enter.
+6. Click **Attach policy**, then click **Save changes**.
+
+With **Issuers** set to `thunderid`, the gateway accepts only tokens issued by <ProductName />. It verifies each token's signature against the <ProductName /> JWKS, and checks the issuer and expiry.
+
+#### Deploy the API
+
+1. In the API's side menu, select **Deploy**.
+2. Click **Build and deploy**.
+3. In the **Deploy to development** dialog, confirm the endpoint URL and click **Deploy**.
+4. Wait until the gateway shows **Active**.
+
+:::note
+Right after you save a key manager change, the gateway may refuse deployments for a short while it finishes applying the new configuration. If the deployment fails, wait a minute and deploy again.
+:::
+
+#### Get the Invoke URL
+
+1. In the API's side menu, select **Overview**.
+2. In the **Invoke URL** panel, select the gateway and copy the URL. It is the gateway endpoint followed by the API context, for example `https://<CHOREO_GATEWAY_HOST>/bookings`. Use it as `<INVOKE_URL>` in the commands below.
+
+### Try It Out
+
+**Request without a token, expect `401 Unauthorized`:**
+
+```bash
+curl -i "<INVOKE_URL>"
+```
+
+**Request with a valid <ProductName /> token, expect `200 OK`:**
+
+```bash
+export ACCESS_TOKEN="<ACCESS_TOKEN>"
+curl -i "<INVOKE_URL>" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+A successful request returns the response from your backend. If the token is missing, invalid, expired, or issued by an identity provider other than <ProductName />, the gateway returns `401 Unauthorized` with a `WWW-Authenticate: Bearer` header.
+
+The gateway forwards the validated token to the backend in the `x-forwarded-authorization` header and removes the `Authorization` header.
+
+## Configure Scope-Based Authorization in Choreo API Management
+
+JWT validation confirms that a token is valid and was issued by <ProductName />. It does not control what the token holder is allowed to do. With the configuration from the previous section, the gateway accepts any valid <ProductName /> token regardless of the application or its assigned permissions.
+
+<ProductName /> issues the scopes an application requests when its roles grant them, and sets the token's audience to the resource server the token was requested for. The **JWT Auth** policy then checks both on every request and rejects tokens that do not carry the required permissions. `GET` requires `bookings:read`, and `POST` requires `bookings:write`.
+
+The steps below build on the JWT validation configuration from the previous section. You will define a Resource Server, a Resource, and actions in <ProductName /> to model your API permissions. Then bundle them into a role, assign the role to your application, and attach a **JWT Auth** policy to each resource with its scope.
+
+### Configure <ProductName />
+
+#### Create a Resource Server
+
+A Resource Server represents your API in <ProductName />. It groups the resources and actions that model your API, and exposes a permission (scope) for each action. For a full reference, see [Resource Servers](../../../resource-servers).
+
+1. In the Console, navigate to **Resource servers** → **Add resource server**.
+2. For the type, select **API**.
+3. Enter a **Resource server name** (for example, `Bookings API`) and an **Identifier** (for example, `https://bookings.example.com`).
+4. For the **Permission delimiter**, select `:`.
+5. Click **Create resource server**.
+
+#### Add Resources and Actions
+
+A Resource represents an entity within the API (such as the `/bookings` route), and Actions define the operations allowed on it. Each action produces a scope in the format `<resource-handle>:<action-handle>`.
+
+1. Open the resource server you just created and go to the **Resources & actions** tab.
+2. Click **Add resource** and enter a **Name** (for example, `Bookings`) and a **Handle** (`bookings`).
+3. Under that resource, click **Add action** and enter a **Name** (for example, `Read Bookings`) and a **Handle** (`read`).
+4. Add a second action with a **Name** (for example, `Write Bookings`) and a **Handle** (`write`).
+
+This produces the permissions `bookings:read` and `bookings:write`. An application gets them in its token when it requests them and holds a role that grants them.
+
+#### Create a Role and Assign Permissions
+
+Roles bundle one or more permissions together. Assigning a role to an application controls which scopes its tokens can carry.
+
+1. Navigate to **Roles** → **Add role**.
+2. Enter a **Role name** (for example, `Bookings editor`).
+3. Click **Continue**.
+4. Under **Assign permissions**, choose `bookings:read` and `bookings:write`.
+5. Click **Continue**.
+
+#### Assign the Role to the Application
+
+Assign the role to the application you created in the previous section. When the application requests a scope that the role grants, <ProductName /> includes it in the token.
+
+1. Open the role and go to the **Assignments** tab.
+2. Under **Apps**, assign the application you created earlier (`choreo-api-client`).
+
+### Configure Choreo API Management
+
+Replace the global **JWT Auth** policy with one policy per resource:
+
+1. Open the API and select **Develop** → **Policies**.
+2. Under **Global policies**, click **Remove policy** (the trash icon) on the **JWT Auth** policy.
+3. Under **Resource policies**, drag **JWT Auth** onto the `GET /*` resource.
+4. In the **Configure JWT Auth** panel, expand **Advanced settings** and set:
+    - **Issuers**: `thunderid`
+    - **Audiences**: `https://bookings.example.com`
+    - **Scopes** → **All of**: `bookings:read`
+
+    Type each value and press Enter.
+5. Click **Attach policy**.
+6. Drag **JWT Auth** onto the `POST /*` resource and configure it the same way, with `bookings:write` in **Scopes** → **All of**.
+7. Click **Save changes**.
+8. Select **Deploy**, open the deploy action menu next to **Deploy**, and select **Build and Deploy** so that the gateway runs the updated policies.
+
+Each policy reads scopes from the token's `scope` claim. It rejects tokens whose `aud` claim does not include `https://bookings.example.com` with `401 Unauthorized`, and tokens without the operation's scope with `403 Forbidden`, before the request reaches your backend.
+
+### Try It Out
+
+#### Obtain an Access Token with the Required Scope
+
+Request a read-only token for the application that has the role assigned. Pass the resource server identifier in the `resource` parameter, which sets the token's audience and selects the resource server whose scopes are issued:
+
+```bash
+curl --location 'https://<THUNDERID_PUBLIC_URL>/oauth2/token' \
+  --user '<CLIENT_ID>:<CLIENT_SECRET>' \
+  --header 'Content-Type: application/x-www-form-urlencoded' \
+  --data-urlencode 'grant_type=client_credentials' \
+  --data-urlencode 'scope=bookings:read' \
+  --data-urlencode 'resource=https://bookings.example.com'
+```
+
+The response confirms the scope is present:
+
+```json
+{
+  "access_token": "<ACCESS_TOKEN>",
+  "token_type": "Bearer",
+  "expires_in": 3600,
+  "scope": "bookings:read"
+}
+```
+
+To get a token that can also create bookings, run the same request with `scope=bookings:read bookings:write`. Use it as `<READ_WRITE_TOKEN>` below.
+
+:::tip
+Without the `resource` parameter, <ProductName /> issues scopes only for the default resource server, and fails with `invalid_target` when there is none. <ProductName /> also leaves out scopes that the application's roles do not grant, without an error, so check the `scope` field in the response.
+:::
+
+#### Call the Protected API
+
+**Read bookings with the read-only token, expect `200 OK`:**
+
+```bash
+export ACCESS_TOKEN="<ACCESS_TOKEN>"
+curl -i "<INVOKE_URL>" \
+  -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+The gateway verifies the token's audience and the `bookings:read` scope, and forwards the request to your backend.
+
+**Create a booking with the read-only token, expect `403 Forbidden`:**
+
+```bash
+curl -i -X POST "<INVOKE_URL>" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+The gateway returns `403 Forbidden` with `WWW-Authenticate: Bearer error="insufficient_scope"`, because `POST` requires `bookings:write`.
+
+**Create a booking with the read-write token, expect your backend's response:**
+
+```bash
+curl -i -X POST "<INVOKE_URL>" \
+  -H "Authorization: Bearer <READ_WRITE_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+The token carries `bookings:write`, so the gateway forwards the request to your backend.
+
+**With a token missing the required scope, expect `403 Forbidden`:**
+
+```bash
+curl -i "<INVOKE_URL>" \
+  -H "Authorization: Bearer <TOKEN_WITHOUT_REQUIRED_SCOPE>"
+```
+
+The gateway returns `403 Forbidden` with `WWW-Authenticate: Bearer error="insufficient_scope"`. To get such a token, request one with `resource=https://bookings.example.com` and no `scope` parameter.
+
+**With a token for a different audience, expect `401 Unauthorized`:**
+
+Use the token from [Obtain an Access Token](#obtain-an-access-token), which was requested without `scope` or `resource`. It carries the application's client ID as its audience:
+
+```bash
+curl -i "<INVOKE_URL>" \
+  -H "Authorization: Bearer <TOKEN_WITHOUT_RESOURCE>"
+```
+
+The gateway returns `401 Unauthorized` with `WWW-Authenticate: Bearer error="invalid_token"`.
+
+## Configuration Reference
+
+### Key Manager
+
+| Field | Value | Description |
+|-------|-------|-------------|
+| **Name** | `thunderid` | Identifier that API policies use to refer to this key manager. |
+| **Issuer** | `https://<THUNDERID_PUBLIC_URL>` | Must exactly match the `iss` claim in tokens issued by <ProductName />. |
+| **Well-known URL** | `https://<THUNDERID_PUBLIC_URL>/.well-known/openid-configuration` | <ProductName />'s OpenID Connect discovery document. Filled in by **Continue**. |
+| **JWKS URL** | `https://<THUNDERID_PUBLIC_URL>/oauth2/jwks` | Endpoint the gateway fetches <ProductName />'s signing keys from. Filled in from the discovery document. |
+
+### JWT Auth Policy
+
+The **Configure JWT Auth** panel lists these settings under **Advanced settings**.
+
+| Setting | Value | Description |
+|---------|-------|-------------|
+| **Issuers** | `thunderid` | Key managers whose tokens the API accepts. When empty, the gateway accepts tokens from any of its key managers whose issuer matches the token's `iss` claim. |
+| **Audiences** | `https://bookings.example.com` | Accepted audience values. The token's `aud` claim must contain at least one of them. Set it to the identifier of the resource server that protects this API. When empty, any audience is accepted. |
+| **Scopes** → **All of** | `bookings:read` on `GET /*`, `bookings:write` on `POST /*` | Every listed scope must be present in the token's `scope` claim. |
+| **Scopes** → **Any of** | Not set | At least one listed scope must be present. When both lists are set, both conditions apply. |
+| **On authorization failure status code** | `403` (default) | Status code returned when a valid token fails the scope or claim checks. |
+| **Header name** | `Authorization` | Request header the gateway reads the token from. |
+| **Auth header prefix** | `Bearer` | Prefix expected before the token in that header. |
+| **Forwarded token header** | `x-forwarded-authorization` | Header that carries the validated token to the backend. |

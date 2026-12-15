@@ -43,6 +43,15 @@ func idpVendorName(idpType providers.IDPType) (string, bool) {
 	return "", false
 }
 
+// idpCategory returns the category of connections backed by an identity-provider type. A credential issuer
+// is trusted to issue credentials, not to sign users in, so it stays out of the identity-provider category.
+func idpCategory(idpType providers.IDPType) connectionCategory {
+	if idpType == providers.IDPTypeVCIssuer {
+		return categoryCredentialIssuer
+	}
+	return categoryIdentityProvider
+}
+
 // isIDPBackedVendorName reports whether name is a registered IdP-backed vendor's connection
 // name (e.g. "google").
 func isIDPBackedVendorName(name string) bool {

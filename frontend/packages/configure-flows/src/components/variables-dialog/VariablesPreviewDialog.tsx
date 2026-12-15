@@ -59,7 +59,7 @@ function VariablesPreviewDialog({
         <SdkTheme>
           <Box sx={{pt: 1}}>
             {variables.length === 0 ? (
-              <Typography color="text.secondary">
+              <Typography sx={{color: 'text.secondary'}}>
                 {t('flows:core.variables.preview.empty', 'Add a variable to see it here.')}
               </Typography>
             ) : (

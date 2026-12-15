@@ -39,9 +39,9 @@ export default function OrganizationUnitChipList({
   const {t} = useTranslation();
 
   return (
-    <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
+    <Stack direction="row" sx={{flexWrap: 'wrap', gap: 1, alignItems: 'center'}}>
       {ouIds.length === 0 && !onAdd && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {emptyLabel}
         </Typography>
       )}

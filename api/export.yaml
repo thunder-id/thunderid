@@ -31,6 +31,18 @@ paths:
       description: >
         Exports the requested resources and returns a JSON response containing
         the combined YAML export content and the generated `.env` file content.
+
+
+        With `options.valueReferences`, each value is written as a reference naming where it is held
+        (`var:NAME` or `sec:NAME`), no `.env` content is returned, and the answer also carries each
+        resource's file and the export summary. A Control Plane asks for this form to capture a version
+        from its default gateway. Only the management API key may ask for it, and the key may ask for
+        nothing else, so it never reads a value: a token that sets `valueReferences` (`EXP-1007`), and the
+        key without it (`EXP-1008`), are refused with `403`. The answer carries each resource in `files`
+        and leaves `resources` empty.
+      security:
+        - OAuth2: [system]
+        - ExportManagementAPIKey: []
       requestBody:
         required: true
         content:
@@ -88,8 +100,68 @@ paths:
                     description:
                       key: "error.exportservice.no_resources_found_description"
                       defaultValue: "No valid resources found for the provided identifiers"
+                projects-not-served:
+                  summary: An export limited to a project on a Data Plane
+                  value:
+                    code: "EXP-1004"
+                    message:
+                      key: "error.exportservice.projects_not_served"
+                      defaultValue: "Projects are not served"
+                    description:
+                      key: "error.exportservice.projects_not_served_description"
+                      defaultValue: "Only a control plane can limit an export to a project"
+                project-not-found:
+                  summary: The project the export is limited to does not exist
+                  value:
+                    code: "EXP-1005"
+                    message:
+                      key: "error.exportservice.project_not_found"
+                      defaultValue: "Project not found"
+                    description:
+                      key: "error.exportservice.project_not_found_description"
+                      defaultValue: "No project exists with the ID the export is limited to"
+                resource-not-in-project:
+                  summary: A resource named by ID belongs to another project
+                  value:
+                    code: "EXP-1006"
+                    message:
+                      key: "error.exportservice.resource_not_in_project"
+                      defaultValue: "Resource not in the project"
+                    description:
+                      key: "error.exportservice.resource_not_in_project_description"
+                      defaultValue: "The application 550e8400-e29b-41d4-a716-446655440000 does not belong to the project the export is limited to"
+                      params:
+                        type: "application"
+                        id: "550e8400-e29b-41d4-a716-446655440000"
         "401":
           $ref: '#/components/responses/Unauthorized'
+        "403":
+          description: The caller may not ask for this form of export.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                references-need-key:
+                  summary: A token asked for value references
+                  value:
+                    code: "EXP-1007"
+                    message:
+                      key: "error.exportservice.value_references_need_management_key"
+                      defaultValue: "Value references need the management key"
+                    description:
+                      key: "error.exportservice.value_references_need_management_key_description"
+                      defaultValue: "Only a caller presenting the management API key exports value references"
+                key-needs-references:
+                  summary: The management API key asked for an export that carries values
+                  value:
+                    code: "EXP-1008"
+                    message:
+                      key: "error.exportservice.management_key_needs_value_references"
+                      defaultValue: "The management key exports value references only"
+                    description:
+                      key: "error.exportservice.management_key_needs_value_references_description"
+                      defaultValue: "Set options.valueReferences, since the management API key never reads a value"
         "500":
           description: Internal server error
           content:
@@ -107,6 +179,14 @@ paths:
 
 components:
   securitySchemes:
+    ExportManagementAPIKey:
+      type: apiKey
+      in: header
+      name: API-Key
+      description: >
+        The deployment's management API key, whose SHA-256 digest is configured as
+        `server.security.management_api_key_hash`. On this endpoint it exports value references only,
+        of all of the gateway's configuration, users and their attributes included.
     OAuth2:
       type: oauth2
       flows:
@@ -136,8 +216,22 @@ components:
       type: object
       description: >
         Specifies which resources to export. Each field accepts a list of
-        resource IDs, or `["*"]` to export all resources of that type.
+        resource IDs, or `["*"]` to export all resources of that type. The selection keys are
+        `agents`, `applications`, `connections`, `userTypes`, `agentTypes`, `organizationUnits`,
+        `projects`, `users`, `groups`, `resourceServers`, `authorizationDetailTypes`, `roles`, `flows`,
+        `translations`, `layouts`, `themes`, `serverConfigs`, `credentialConfigurations`,
+        `presentationDefinitions` and `notificationTemplates`.
       properties:
+        agents:
+          type: array
+          items:
+            type: string
+          description: IDs of agents to export, or ["*"] for all.
+        serverConfigs:
+          type: array
+          items:
+            type: string
+          description: Names of server configuration sections to export, or ["*"] for all.
         applications:
           type: array
           items:
@@ -229,6 +323,18 @@ components:
           items:
             type: string
           description: IDs of notification templates to export, or ["*"] for all.
+        projectId:
+          type: string
+          description: >
+            Limits the export to one project: the project's own document, which is always included
+            whether or not `projects` is in the request, and the resources whose `projectId` names it.
+            A wildcard lists only the project's resources of that type, and a type that cannot belong
+            to a project exports nothing. A resource named by ID that belongs to no project, such as a
+            sign-in flow of the organization that the project's applications use, is let through. A
+            resource named by ID whose `projectId` names a different project refuses the export with
+            `EXP-1006`, which names the resource.
+            A project that does not exist is refused with `EXP-1005`. Served by the Control Plane only:
+            a Data Plane refuses it with `EXP-1004`.
         options:
           $ref: '#/components/schemas/ExportOptions'
 
@@ -243,6 +349,12 @@ components:
         includeDependencies:
           type: boolean
           description: When true, automatically exports related dependent resources.
+          default: false
+        valueReferences:
+          type: boolean
+          description: >
+            When true, writes each value as a reference naming where it is held and returns no values.
+            Only the management API key may set it, and the key must set it.
           default: false
         format:
           type: string
@@ -346,14 +458,22 @@ components:
       properties:
         resources:
           type: string
-          description: Combined YAML content for all exported resources.
+          description: >
+            Combined YAML content for all exported resources. Empty when `options.valueReferences` is set,
+            which returns the documents in `files` only.
         environment_variables:
           type: string
           description: Generated .env file content. Empty when no template variables are present.
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExportFile'
+          description: Each exported resource's file. Returned only when `options.valueReferences` is set.
+        summary:
+          $ref: '#/components/schemas/ExportSummary'
 
     ExportFile:
       type: object
-      x-internal: true
       description: A single exported resource file.
       required:
         - fileName
@@ -417,9 +537,8 @@ components:
 
     ExportSummary:
       type: object
-      x-internal: true
       description: >
-        Metadata about the export operation. `totalFiles` and `totalSizeBytes`
+        Metadata about the export operation, returned only when `options.valueReferences` is set. `totalFiles` and `totalSizeBytes`
         include the `.env` file when it is generated.
       properties:
         totalFiles:
@@ -521,3 +640,8 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string

@@ -237,3 +237,25 @@ func (s *FileBasedStoreTestSuite) TestListTemplatesByProject() {
 	s.Require().NoError(err)
 	s.Require().Zero(count)
 }
+
+func (s *FileBasedStoreTestSuite) TestListTemplatesOutsideProjects() {
+	loadDeclared(s.T(), s.fileStore, declaredAlphaYAML)
+	loadDeclared(s.T(), s.fileStore, declaredInProjectYAML)
+
+	list, err := s.fileStore.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 10, 0)
+	s.Require().NoError(err)
+	s.Require().Equal([]string{"alpha"}, handlesOf(list))
+	s.Require().Empty(list[0].ProjectID)
+
+	beyond, err := s.fileStore.ListTemplatesOutsideProjects(s.ctx, ChannelTypeEmail, 10, 5)
+	s.Require().NoError(err)
+	s.Require().Empty(beyond)
+
+	count, err := s.fileStore.CountTemplatesOutsideProjects(s.ctx, ChannelTypeEmail)
+	s.Require().NoError(err)
+	s.Require().Equal(1, count)
+
+	count, err = s.fileStore.CountTemplatesOutsideProjects(s.ctx, ChannelTypeSMS)
+	s.Require().NoError(err)
+	s.Require().Zero(count)
+}

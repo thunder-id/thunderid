@@ -70,9 +70,9 @@ function OTPInputAdapter({resource, stepId}: OTPInputAdapterPropsInterface): Rea
       <InputLabel htmlFor="otp-input-adapter" required={otpElement?.required} disableAnimation>
         {labelNode}
       </InputLabel>
-      <Box display="flex" flexDirection="row" gap={1}>
+      <Box sx={{display: 'flex', flexDirection: 'row', gap: 1}}>
         {Array.from({length: otpLength}, (_, index) => (
-          <Box key={index} display="flex" alignItems="center" gap={1}>
+          <Box key={index} sx={{display: 'flex', alignItems: 'center', gap: 1}}>
             <OutlinedInput
               size="small"
               id="otp-input-adapter"

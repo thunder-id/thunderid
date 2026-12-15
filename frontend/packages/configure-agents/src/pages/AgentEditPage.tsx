@@ -21,8 +21,9 @@ import {
   validateBackchannelLogoutUri,
 } from '@thunderid/configure-applications';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {dropNonConformingOptionalAttributes} from '@thunderid/configure-users';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
@@ -89,7 +90,15 @@ function TabPanel({children = null, value, index, ...other}: TabPanelProps) {
   );
 }
 
-export default function AgentEditPage(): JSX.Element {
+export interface AgentEditPageProps {
+  /**
+   * Renders the "Sessions" tab content: the sessions the agent signed in to as itself. Only a host app whose server
+   * keeps SSO sessions supplies it, so the tab is omitted entirely when this is not provided.
+   */
+  renderSessions?: (agentId: string) => ReactNode;
+}
+
+export default function AgentEditPage({renderSessions = undefined}: AgentEditPageProps): JSX.Element {
   const routes = useAgentRoutes();
   const {t} = useTranslation();
   const navigate = useNavigate();
@@ -289,7 +298,8 @@ export default function AgentEditPage(): JSX.Element {
     );
   }
 
-  if (error) {
+  // A failed background read, such as while a verification link is pending, keeps the agent already shown.
+  if (error && !agent) {
     return (
       <PageContent>
         <DocumentTitle title={resourceTypeTitle} />
@@ -531,6 +541,14 @@ export default function AgentEditPage(): JSX.Element {
     });
   }
 
+  if (renderSessions) {
+    tabs.push({
+      key: 'sessions',
+      label: t('agents:edit.page.tabs.sessions', 'Sessions'),
+      render: () => renderSessions(agent.id),
+    });
+  }
+
   // Always present, even for entity-only agents with no OAuth2 inbound config (Owner assignment
   // and the Danger Zone apply regardless of OAuth; the OAuth-specific sections hide themselves).
   tabs.push({
@@ -574,6 +592,19 @@ export default function AgentEditPage(): JSX.Element {
         <Alert severity="info" sx={{mb: 2}}>
           {t('common:messages.readOnlyResource', 'This resource is read-only and cannot be modified.')}
         </Alert>
+      )}
+      {/* A later read that failed, such as while a verification link is pending, keeps the agent shown. */}
+      {error && (
+        <Box sx={{mb: 2}}>
+          <QueryErrorNotice
+            variant="inline"
+            error={error}
+            t={tForErrors}
+            fallbackKey="agents:edit.page.refreshError"
+            fallbackDefaultValue="The agent could not be read again, so what is shown may be out of date."
+            onRetry={() => void refetch()}
+          />
+        </Box>
       )}
       {typeSchemaError && (
         <Box sx={{mb: 2}}>
@@ -628,7 +659,7 @@ export default function AgentEditPage(): JSX.Element {
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             <Typography variant="h3">{agent.display ?? agent.id}</Typography>
             {agent.kind === PERSONAL_AGENT_KIND && (
               <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
@@ -636,7 +667,7 @@ export default function AgentEditPage(): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -661,7 +692,7 @@ export default function AgentEditPage(): JSX.Element {
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedAgent.description ??
                     agent.description ??
                     t('agents:edit.page.description.empty', 'No description')}

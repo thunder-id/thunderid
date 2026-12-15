@@ -26,6 +26,8 @@ type notificationTemplateStoreInterface interface {
 	GetTemplateByHandle(ctx context.Context, channel ChannelType, handle string) (templateDAO, error)
 	ListTemplates(ctx context.Context, channel ChannelType, limit, offset int) ([]templateDAO, error)
 	CountTemplates(ctx context.Context, channel ChannelType) (int, error)
+	ListTemplatesOutsideProjects(ctx context.Context, channel ChannelType, limit, offset int) ([]templateDAO, error)
+	CountTemplatesOutsideProjects(ctx context.Context, channel ChannelType) (int, error)
 	ListTemplatesByOUIDs(ctx context.Context, channel ChannelType, ouIDs []string, limit, offset int) (
 		[]templateDAO, error)
 	CountTemplatesByOUIDs(ctx context.Context, channel ChannelType, ouIDs []string) (int, error)
@@ -164,6 +166,39 @@ func (s *notificationTemplateStore) CountTemplates(ctx context.Context, channel 
 	results, err := dbClient.QueryContext(ctx, queryCountTemplates, string(channel), s.scope(ctx))
 	if err != nil {
 		return 0, fmt.Errorf("failed to execute count query: %w", err)
+	}
+
+	return parseCountResult(results)
+}
+
+// ListTemplatesOutsideProjects retrieves a page of the templates of a channel that belong to no project.
+func (s *notificationTemplateStore) ListTemplatesOutsideProjects(ctx context.Context, channel ChannelType,
+	limit, offset int) ([]templateDAO, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := dbClient.QueryContext(ctx, queryListTemplatesOutsideProjects, string(channel), limit, offset,
+		s.scope(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to execute list outside projects query: %w", err)
+	}
+
+	return buildTemplatesFromRows(results)
+}
+
+// CountTemplatesOutsideProjects returns the number of templates of a channel that belong to no project.
+func (s *notificationTemplateStore) CountTemplatesOutsideProjects(ctx context.Context, channel ChannelType) (
+	int, error) {
+	dbClient, err := s.getConfigDBClient()
+	if err != nil {
+		return 0, err
+	}
+
+	results, err := dbClient.QueryContext(ctx, queryCountTemplatesOutsideProjects, string(channel), s.scope(ctx))
+	if err != nil {
+		return 0, fmt.Errorf("failed to execute count outside projects query: %w", err)
 	}
 
 	return parseCountResult(results)

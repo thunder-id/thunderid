@@ -11,7 +11,7 @@ import {
 } from '@thunderid/configure-applications';
 import {useGetUserTypes} from '@thunderid/configure-user-types';
 import {useGetUsers} from '@thunderid/configure-users';
-import {useConfig, useRuntimeUrl} from '@thunderid/contexts';
+import {AdministrationModes, useAdministrationOperation, useConfig, useRuntimeUrl} from '@thunderid/contexts';
 import {getUserTypeLabel} from '@thunderid/utils';
 import {Box, Button, Chip, Divider, Paper, Stack, Typography} from '@wso2/oxygen-ui';
 import {ArrowRight} from '@wso2/oxygen-ui-icons-react';
@@ -19,7 +19,9 @@ import {useMemo, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import ConnectAgentGuide from './ConnectAgentGuide';
 import {PERSONAL_AGENT_KIND, type Agent, type OAuthAgentConfig} from '../../../models/agent';
+import {isVerifiableOwner} from '../../../utils/externalOwner';
 import {hasDelegationGrant} from '../../../utils/isDelegatedAgent';
+import OwnerVerificationStatus from '../../OwnerVerificationStatus';
 import AttributesSummarySection from '../attributes/AttributesSummarySection';
 
 const formatUserLabel = (user: {id: string; display?: string; attributes?: Record<string, unknown>}): string => {
@@ -70,12 +72,12 @@ function OverviewCard({
 }): JSX.Element {
   return (
     <Paper variant="outlined" sx={{borderRadius: '10px', p: 2.25}}>
-      <Stack direction="row" alignItems="flex-start" justifyContent="space-between" spacing={2} sx={{mb: 1.75}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', justifyContent: 'space-between', mb: 1.75}}>
         <Box>
           <Typography variant="subtitle1" sx={{fontWeight: 600, mb: 0.25}}>
             {title}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {description}
           </Typography>
         </Box>
@@ -105,8 +107,10 @@ export default function AgentOverview({
   const {t} = useTranslation();
   const {getDocumentationLink} = useConfig();
   const externalLinkConfirmation = useExternalLinkConfirmation();
-  const {data: usersData} = useGetUsers({limit: 100, offset: 0});
+  const {data: usersData} = useGetUsers({limit: 100, offset: 0, includeAll: true});
   const {data: userTypesData} = useGetUserTypes();
+  // An owner is verified where agent administration runs through flows; elsewhere no verification is recorded.
+  const ownerVerificationRuns = useAdministrationOperation('agents', 'verifyOwner') === AdministrationModes.FLOW;
 
   // The endpoints below are for someone to copy into their own agent, so they have to name
   // the deployment that answers them rather than the one the console is configured against.
@@ -199,7 +203,7 @@ export default function AgentOverview({
       <Typography variant="subtitle1" component="h3" sx={{fontWeight: 600, mb: 0.25}}>
         {title}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {description}
       </Typography>
     </Box>
@@ -249,6 +253,11 @@ export default function AgentOverview({
             }
             value={ownerLabel}
           />
+        )}
+        {ownerVerificationRuns && isVerifiableOwner(agent.owner) && (
+          <Box sx={{mb: 2}}>
+            <OwnerVerificationStatus owner={agent.owner} />
+          </Box>
         )}
         <CopyableField
           label={t('agents:edit.overview.agentDetails.organizationUnitId', 'Organization unit ID')}
@@ -308,12 +317,10 @@ export default function AgentOverview({
       <Stack sx={{border: '1px solid', borderColor: 'divider', borderRadius: '8px', overflow: 'hidden'}}>
         <Stack
           direction="row"
-          alignItems="center"
-          justifyContent="space-between"
           spacing={1.25}
-          sx={{px: 1.75, py: 1.25}}
+          sx={{alignItems: 'center', justifyContent: 'space-between', px: 1.75, py: 1.25}}
         >
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('agents:edit.overview.accessMode.own', 'On its own behalf')}
           </Typography>
           <Chip
@@ -326,12 +333,17 @@ export default function AgentOverview({
         </Stack>
         <Stack
           direction="row"
-          alignItems="center"
-          justifyContent="space-between"
           spacing={1.25}
-          sx={{px: 1.75, py: 1.25, borderTop: '1px solid', borderColor: 'divider'}}
+          sx={{
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            px: 1.75,
+            py: 1.25,
+            borderTop: '1px solid',
+            borderColor: 'divider',
+          }}
         >
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('agents:edit.overview.accessMode.delegated', 'On behalf of a user')}
           </Typography>
           <Chip
@@ -345,12 +357,17 @@ export default function AgentOverview({
         {isPersonal ? (
           <Stack
             direction="row"
-            alignItems="center"
-            justifyContent="space-between"
             spacing={1.25}
-            sx={{px: 1.75, py: 1.25, borderTop: '1px solid', borderColor: 'divider'}}
+            sx={{
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              px: 1.75,
+              py: 1.25,
+              borderTop: '1px solid',
+              borderColor: 'divider',
+            }}
           >
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t('agents:edit.overview.accessMode.allowedUsers', 'Allowed users')}
             </Typography>
             <Typography variant="body2">{t('agents:edit.overview.accessMode.ownerOnly', 'Owner only')}</Typography>
@@ -359,12 +376,17 @@ export default function AgentOverview({
           hasAuthorizationCodeGrant && (
             <Stack
               direction="row"
-              alignItems="center"
-              justifyContent="space-between"
               spacing={1.25}
-              sx={{px: 1.75, py: 1.25, borderTop: '1px solid', borderColor: 'divider'}}
+              sx={{
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                px: 1.75,
+                py: 1.25,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+              }}
             >
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {t('agents:edit.overview.accessMode.allowedUserTypes', 'Allowed user types')}
               </Typography>
               <Typography variant="body2">
@@ -393,7 +415,7 @@ export default function AgentOverview({
           deployPath={deployPath}
         />
       )}
-      <Stack direction="row" flexWrap="wrap" gap={3.5} alignItems="flex-start">
+      <Stack direction="row" sx={{flexWrap: 'wrap', gap: 3.5, alignItems: 'flex-start'}}>
         {/* Left: the guide, or, without one, the agent's mode and attributes */}
         <Stack sx={{flex: '2 1 480px', minWidth: 0}} spacing={2.25}>
           {hasGuide && quickstartDocsUrl ? (

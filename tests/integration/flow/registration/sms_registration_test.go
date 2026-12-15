@@ -5,6 +5,7 @@ package registration
 
 import (
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -133,6 +134,7 @@ var (
 					"name": "SMSExecutor",
 				},
 				"onSuccess": "prompt_otp",
+				"onFailure": "prompt_mobile",
 			},
 			{
 				"id":   "prompt_otp",
@@ -681,6 +683,36 @@ func (ts *SMSRegistrationFlowTestSuite) TestSMSRegistrationFlowSingleRequestWith
 	if user != nil {
 		ts.config.CreatedUserIDs = append(ts.config.CreatedUserIDs, user.ID)
 	}
+}
+
+func (ts *SMSRegistrationFlowTestSuite) TestSMSRegistrationFlowProviderFailure() {
+	err := common.UpdateAppConfig(ts.testAppID, "", ts.config.CreatedFlowIDs[0])
+	ts.Require().NoError(err, "Failed to update app config for SMS flow")
+
+	flowStep, err := common.InitiateRegistrationFlow(ts.testAppID, false, nil, "")
+	ts.Require().NoError(err, "Failed to initiate registration flow")
+
+	ts.mockServer.ClearMessages()
+	ts.mockServer.SetResponseStatus(http.StatusInternalServerError)
+	defer ts.mockServer.SetResponseStatus(0)
+
+	inputs := map[string]string{"mobile_number": generateUniqueMobileNumber()}
+	failedStep, err := common.CompleteFlow(flowStep.ExecutionID, inputs, "action_001", flowStep.ChallengeToken)
+	ts.Require().NoError(err, "A failed SMS send must not fail the request")
+
+	ts.Require().Equal("INCOMPLETE", failedStep.FlowStatus)
+	ts.Require().Equal("VIEW", failedStep.Type)
+	ts.Require().NotNil(failedStep.Error, "The flow must report the failed send")
+	ts.Equal("FET-1147", failedStep.Error.Code)
+	ts.True(common.HasInput(failedStep.Data.Inputs, "mobile_number"), "The flow must ask for the mobile number again")
+
+	// The user retries once the provider recovers.
+	ts.mockServer.SetResponseStatus(0)
+	otpStep, err := common.CompleteFlow(failedStep.ExecutionID, inputs, "action_001", failedStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to retry with the mobile number")
+	ts.Require().Equal("INCOMPLETE", otpStep.FlowStatus)
+	ts.Require().Nil(otpStep.Error)
+	ts.True(common.HasInput(otpStep.Data.Inputs, "otp"), "The flow must ask for the OTP after a successful send")
 }
 
 // Helper to fill required attributes for registration

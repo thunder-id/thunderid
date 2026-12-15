@@ -20,7 +20,7 @@ import (
 // required: the service publishes the audit event of every project it creates, updates or deletes on it.
 func Initialize(
 	mux *http.ServeMux, mcpServer *mcp.Server, ouService ou.OrganizationUnitServiceInterface,
-	entities projectEntityReader, bus eventbus.EventBusInterface,
+	entities projectEntityReader, bus eventbus.EventBusInterface, projectsRequired bool,
 ) (ProjectServiceInterface, declarativeresource.ResourceExporter, error) {
 	if bus == nil {
 		return nil, nil, errNilEventBus
@@ -30,7 +30,7 @@ func Initialize(
 		return nil, nil, err
 	}
 
-	service := newProjectService(store, transactioner, ouService, entities, bus)
+	service := newProjectService(store, transactioner, ouService, entities, bus, projectsRequired)
 	service.managed = managedresource.GetStore()
 	registerRoutes(mux, newProjectHandler(service))
 	if mcpServer != nil {

@@ -159,19 +159,23 @@ export default function AccessSection({
                   {...params}
                   placeholder={t('applications:edit.general.allowedUserTypes.placeholder')}
                   helperText={t('applications:edit.general.allowedUserTypes.hint')}
-                  InputProps={{
-                    ...params.InputProps,
-                    endAdornment: (
-                      <>
-                        {loadingUserTypes ? <CircularProgress color="inherit" size={20} /> : null}
-                        {params.InputProps.endAdornment}
-                      </>
-                    ),
+                  slotProps={{
+                    ...params.slotProps,
+
+                    input: {
+                      ...params.slotProps.input,
+                      endAdornment: (
+                        <>
+                          {loadingUserTypes ? <CircularProgress color="inherit" size={20} /> : null}
+                          {params.slotProps.input.endAdornment}
+                        </>
+                      ),
+                    },
                   }}
                 />
               )}
-              renderTags={(value, getTagProps) =>
-                value.map((option, index) => <Chip label={getLabel(option)} {...getTagProps({index})} key={option} />)
+              renderValue={(value, getItemProps) =>
+                value.map((option, index) => <Chip label={getLabel(option)} {...getItemProps({index})} key={option} />)
               }
               freeSolo={false}
               disableClearable={false}
@@ -197,7 +201,7 @@ export default function AccessSection({
           }
         >
           {restrictedAgentTypes.length > 0 ? (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {t(
                 'applications:edit.access.agentSignIn.restricted',
                 'Only agents of these agent types can sign in now: {{types}}. Turning agent sign-in off and on again allows every agent type.',

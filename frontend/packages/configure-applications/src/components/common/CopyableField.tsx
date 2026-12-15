@@ -72,7 +72,7 @@ export default function CopyableField({
     <FormControl fullWidth>
       <FormLabel htmlFor={id}>{label}</FormLabel>
       {hint && (
-        <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
           {hint}
         </Typography>
       )}
@@ -80,26 +80,28 @@ export default function CopyableField({
         fullWidth
         id={id}
         value={value}
-        InputProps={{
-          readOnly: true,
-          endAdornment: (
-            <InputAdornment position="end">
-              <IconButton
-                aria-label={copyAriaLabel}
-                onClick={() => {
-                  copy(value).catch(() => {
-                    // Error already handled in copy
-                  });
-                }}
-                edge="end"
-                size="small"
-              >
-                {copied ? <Check size={16} /> : <Copy size={16} />}
-              </IconButton>
-            </InputAdornment>
-          ),
-        }}
         sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+        slotProps={{
+          input: {
+            readOnly: true,
+            endAdornment: (
+              <InputAdornment position="end">
+                <IconButton
+                  aria-label={copyAriaLabel}
+                  onClick={() => {
+                    copy(value).catch(() => {
+                      // Error already handled in copy
+                    });
+                  }}
+                  edge="end"
+                  size="small"
+                >
+                  {copied ? <Check size={16} /> : <Copy size={16} />}
+                </IconButton>
+              </InputAdornment>
+            ),
+          },
+        }}
       />
     </FormControl>
   );

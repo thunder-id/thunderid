@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {QueryErrorNotice, useFlowListColumns} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {ListingTable} from '@wso2/oxygen-ui';

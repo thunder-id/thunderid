@@ -42,6 +42,11 @@ server:
       issuer: {{ .trustedIssuer.issuer | quote }}
       jwks_url: {{ .trustedIssuer.jwksUrl | quote }}
       audience: {{ .trustedIssuer.audience | quote }}
+      {{- if .trustedIssuer.caCertFile }}
+      ca_cert_file: {{ .trustedIssuer.caCertFile | quote }}
+      {{- else if (dig "caCertRef" "name" "" .trustedIssuer) }}
+      ca_cert_file: "/opt/thunderid/config/trusted-issuer/ca.pem"
+      {{- end }}
       {{- if .trustedIssuer.requiredClaims }}
       required_claims:
         {{- range .trustedIssuer.requiredClaims }}
@@ -375,6 +380,12 @@ oauth:
   {{- range .Values.configuration.oauth.allowedGrantTypes }}
     - {{ . | quote }}
   {{- end }}
+{{- if .Values.configuration.oauth.protectedResources }}
+  protected_resources:
+  {{- range .Values.configuration.oauth.protectedResources }}
+    - {{ . | quote }}
+  {{- end }}
+{{- end }}
 
 flow:
   max_version_history: {{ .Values.configuration.flow.maxVersionHistory }}

@@ -375,7 +375,7 @@ func (s *RoleToolsTestSuite) TestCreateRole() {
 		s.roles.On("CreateRole", mock.Anything, mock.Anything).Return(
 			(*RoleWithPermissionsAndAssignments)(nil), &ErrorOUNotInProject).Once()
 		s.Contains(s.errorText(s.call("create_role", map[string]any{"name": "Team", "projectId": "p-1",
-			"ouId": "ou-9"})), "must be in the system organization unit or in an organization unit of the project")
+			"ouId": "ou-9"})), "The organization unit does not exist")
 	})
 
 	s.Run("no system organization unit", func() {
@@ -655,6 +655,27 @@ func (s *RoleToolsTestSuite) TestListResourceServers_InAProject() {
 		s.Contains(s.errorText(s.call("list_resource_servers", map[string]any{"projectId": "p-1"})),
 			"failed to list resource servers")
 	})
+}
+
+func (s *RoleToolsTestSuite) TestListResourceServers_InAnOrganizationUnit() {
+	s.resources.On("GetResourceServerListByOUID", mock.Anything, "ou-1", 30, 0).Return(
+		&resourcepkg.ResourceServerList{TotalResults: 2, ResourceServers: []providers.ResourceServer{
+			{Name: "Orders", Identifier: "https://api.example.com/orders", OUID: "ou-1",
+				Type: providers.ResourceServerTypeAPI, IsOwnedByOU: new(true)},
+			{Name: "Billing", Identifier: "https://api.example.com/billing", OUID: "ou-1",
+				Type: providers.ResourceServerTypeAPI, IsOwnedByOU: new(false)}}},
+		(*tidcommon.ServiceError)(nil)).Once()
+
+	var out resourceServerListMCPResponse
+	s.structured(s.call("list_resource_servers", map[string]any{"ouId": "ou-1"}), &out)
+
+	s.Equal(2, out.TotalResults)
+	s.Equal([]resourceServerMCPItem{
+		{ResourceServer: "https://api.example.com/orders", Name: "Orders", Type: "API", OUID: "ou-1"},
+		{ResourceServer: "https://api.example.com/billing", Name: "Billing", Type: "API", OUID: "ou-1",
+			Shared: true},
+	}, out.ResourceServers)
+	s.resources.AssertNotCalled(s.T(), "GetResourceServerList", mock.Anything, mock.Anything, mock.Anything)
 }
 
 // list_resource_servers pages through the resource service only where it can page, and

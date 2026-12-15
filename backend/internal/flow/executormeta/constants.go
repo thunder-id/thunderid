@@ -87,6 +87,10 @@ const (
 	ExecutorModeRoleUnshare          = "role_unshare"
 	ExecutorModeMandateRemoval       = "mandated_role_removal"
 
+	// ExecutorModeResourceServerUnshare revokes, in a unit that loses a resource server, every token issued there
+	// for it.
+	ExecutorModeResourceServerUnshare = "resource_server_unshare"
+
 	ExecutorModeUnlock    = "unlock"
 	ExecutorModeSuspend   = "suspend"
 	ExecutorModeUnsuspend = "unsuspend"

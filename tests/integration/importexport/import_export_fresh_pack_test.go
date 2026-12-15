@@ -254,8 +254,7 @@ func (suite *ImportExportFreshPackSuite) getMergedServerConfig(section string) j
 	return layers.Merged
 }
 
-// putServerConfigCORS sets the cors writable layer through an import with the management API key, the
-// only way a data plane takes server configuration.
+// putServerConfigCORS sets the cors writable layer through an import with the management API key.
 func (suite *ImportExportFreshPackSuite) putServerConfigCORS(allowedOrigins string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("cors",
 		[]byte(`{"allowedOrigins":`+allowedOrigins+`}`)))
@@ -309,7 +308,7 @@ func (suite *ImportExportFreshPackSuite) TestDefaultResourceServerExportImportRo
 }
 
 // putServerConfigDefaultResourceServer sets the defaultResourceServer writable layer through an import
-// with the management API key, the only way a data plane takes server configuration.
+// with the management API key.
 func (suite *ImportExportFreshPackSuite) putServerConfigDefaultResourceServer(resourceServerID string) {
 	suite.Require().NoError(testutils.PutWritableServerConfig("defaultResourceServer",
 		[]byte(`{"resourceServerId":"`+resourceServerID+`"}`)))
@@ -481,10 +480,10 @@ func (suite *ImportExportFreshPackSuite) TestExportImportAcrossFreshPack() {
 	}
 }
 
-// TestPresentationDefinitionTrustedAuthorityRoundTrip exports a presentation definition that pins
-// a trusted issuer certificate, deletes it, imports the export, and verifies a credential from that
-// issuer against the restored definition: the certificate survives export and import.
-func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedAuthorityRoundTrip() {
+// TestPresentationDefinitionTrustedIssuerRoundTrip exports a presentation definition that trusts a credential
+// issuer connection, deletes it, imports the export, and verifies a credential from that issuer against the
+// restored definition. The export names the connection and carries no certificate.
+func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedIssuerRoundTrip() {
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
 		Handle: "import-vp-trust-ou-" + suffix,
@@ -499,19 +498,20 @@ func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedAuthor
 
 	wallet, err := testutils.NewVPWallet()
 	suite.Require().NoError(err)
+	issuerID, err := testutils.CreateVCIssuerConnection(wallet.Connection("import-vp-trust-issuer-"+suffix, ouID,
+		"given_name"))
+	suite.Require().NoError(err)
+	defer suite.deleteIssuer(issuerID)
+
 	handle := "import_vp_trust_" + suffix
-	enforce := true
 	id, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
-		Handle:               handle,
-		OUID:                 ouID,
-		VCT:                  "https://credentials.thunderid.local/ImportTrustedPresentation",
-		Format:               "dc+sd-jwt",
-		RequestedClaims:      []string{"given_name", "family_name"},
-		MandatoryClaims:      []string{"given_name"},
-		EnforceTrustedIssuer: &enforce,
-		TrustedAuthorities: []testutils.TrustedAuthority{
-			{Name: "wallet-issuer", Certificate: wallet.IssuerCertificatePEM()},
-		},
+		Handle:          handle,
+		OUID:            ouID,
+		VCT:             "https://credentials.thunderid.local/ImportTrustedPresentation",
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		TrustedIssuers:  []string{issuerID},
 	})
 	suite.Require().NoError(err)
 	defer func() {
@@ -522,8 +522,8 @@ func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedAuthor
 
 	exported, err := suite.exportResources(exportRequest{PresentationDefinitions: []string{id}})
 	suite.Require().NoError(err)
-	suite.Contains(exported, "wallet-issuer")
-	suite.Contains(exported, "BEGIN CERTIFICATE", "the export must carry the trusted authority certificate")
+	suite.Contains(exported, issuerID, "the export must name the trusted issuer connection")
+	suite.NotContains(exported, "BEGIN CERTIFICATE", "the export must not carry issuer certificates")
 
 	suite.Require().NoError(testutils.DeletePresentationDefinition(id))
 	suite.assertNotFound("/openid4vp/presentation-definitions/" + id)
@@ -542,6 +542,155 @@ func (suite *ImportExportFreshPackSuite) TestPresentationDefinitionTrustedAuthor
 	suite.Equalf("COMPLETED", result.Status.Status, "error=%q", result.Status.Error)
 }
 
+// TestCredentialIssuerConnectionRoundTrip exports a credential issuer connection, deletes it, imports the export,
+// and verifies a credential against the restored connection: the export carries the trusted certificates.
+func (suite *ImportExportFreshPackSuite) TestCredentialIssuerConnectionRoundTrip() {
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "import-vc-issuer-ou-" + suffix,
+		Name:   "Import VC Issuer OU " + suffix,
+	})
+	suite.Require().NoError(err)
+	defer func() {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			suite.T().Logf("failed to delete credential issuer import OU %s: %v", ouID, err)
+		}
+	}()
+
+	wallet, err := testutils.NewVPWallet()
+	suite.Require().NoError(err)
+	issuerID, err := testutils.CreateVCIssuerConnection(wallet.Connection("import-vc-issuer-"+suffix, ouID,
+		"given_name"))
+	suite.Require().NoError(err)
+	defer func() {
+		if err := testutils.DeleteVCIssuerConnection(issuerID); err != nil {
+			suite.T().Logf("failed to delete credential issuer connection %s: %v", issuerID, err)
+		}
+	}()
+
+	exported, err := suite.exportResources(exportRequest{Connections: []string{issuerID}})
+	suite.Require().NoError(err)
+	suite.Contains(exported, "type: vc-issuer")
+	suite.Contains(exported, "credentialIssuer: "+wallet.Issuer())
+	suite.Contains(exported, "subjectClaim: given_name")
+	suite.Contains(exported, "BEGIN CERTIFICATE", "the export must carry the trusted certificates")
+
+	suite.Require().NoError(testutils.DeleteVCIssuerConnection(issuerID))
+	suite.assertNotFound("/connections/vc-issuer/" + issuerID)
+
+	response, err := suite.importResources(testutils.ImportRequest{
+		Content: exported,
+		Options: testutils.ImportOptions{Upsert: true, ContinueOnError: true, Target: "runtime"},
+	})
+	suite.Require().NoError(err)
+	suite.Require().Equalf(1, response.Summary.Imported, "import results: %+v", response.Results)
+	suite.assertFound("/connections/vc-issuer/" + issuerID)
+
+	handle := "import_vc_issuer_" + suffix
+	id, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
+		Handle:          handle,
+		OUID:            ouID,
+		VCT:             "https://credentials.thunderid.local/ImportIssuerPresentation",
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name"},
+		MandatoryClaims: []string{"given_name"},
+		TrustedIssuers:  []string{issuerID},
+	})
+	suite.Require().NoError(err)
+	defer func() {
+		if err := testutils.DeletePresentationDefinition(id); err != nil {
+			suite.T().Logf("failed to delete presentation definition %s: %v", id, err)
+		}
+	}()
+	result, err := testutils.RunVPVerification(handle, wallet, map[string]any{"given_name": "Ada"})
+	suite.Require().NoError(err)
+	suite.Equalf("COMPLETED", result.Status.Status, "error=%q", result.Status.Error)
+}
+
+// TestImportRefusesChangingACredentialIssuerConnectionType verifies an import that names an existing credential
+// issuer connection with another type is refused, in a dry run and when applied, and leaves the connection as it was.
+func (suite *ImportExportFreshPackSuite) TestImportRefusesChangingACredentialIssuerConnectionType() {
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	ouID := suite.createVCImportOU("import-vc-type-ou-" + suffix)
+	issuerID := suite.createIssuer("import-vc-type-"+suffix, ouID)
+	defer suite.deleteIssuer(issuerID)
+
+	document := fmt.Sprintf(`resource_type: connection
+id: %s
+type: google
+name: import-vc-type-%s
+ouId: %s
+clientId: import-type-client
+clientSecret: import-type-secret
+redirectUri: https://localhost:3000/callback
+`, issuerID, suffix, ouID)
+	for _, dryRun := range []bool{true, false} {
+		response, err := suite.importResources(testutils.ImportRequest{
+			Content: document,
+			DryRun:  dryRun,
+			Options: testutils.ImportOptions{Upsert: true, ContinueOnError: true, Target: "runtime"},
+		})
+		suite.Require().NoError(err)
+		suite.Require().Lenf(response.Results, 1, "dry run %t", dryRun)
+		suite.Equalf("failed", response.Results[0].Status, "dry run %t", dryRun)
+		suite.Equalf("IDP-1019", response.Results[0].Code, "dry run %t", dryRun)
+	}
+	suite.assertFound("/connections/vc-issuer/" + issuerID)
+}
+
+// TestImportAcceptsAnExpiredTrustedCertificate verifies an import carries a credential issuer connection whose
+// trusted certificate has expired, which the management API refuses, since the connection already exists elsewhere.
+func (suite *ImportExportFreshPackSuite) TestImportAcceptsAnExpiredTrustedCertificate() {
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	ouID := suite.createVCImportOU("import-vc-expired-ou-" + suffix)
+	expired, err := testutils.NewSelfSignedCertificatePEM("Import Expired Root", time.Now().Add(-time.Hour))
+	suite.Require().NoError(err)
+	connection := testutils.VCIssuerConnection{
+		Name:                "import-vc-expired-" + suffix,
+		OUID:                ouID,
+		CredentialIssuer:    "https://expired-issuer.thunderid.local",
+		TrustedCertificates: []testutils.TrustedCertificate{{Name: "old", Certificate: expired}},
+		SubjectClaim:        "national_id",
+	}
+	_, err = testutils.CreateVCIssuerConnection(connection)
+	suite.Require().Error(err, "the management API must refuse an expired trusted certificate")
+
+	// The connection ID column holds 36 characters.
+	issuerID := "vc-expired-" + suffix
+	response, err := suite.importResources(testutils.ImportRequest{
+		Content: fmt.Sprintf(`resource_type: connection
+id: %s
+type: vc-issuer
+name: %s
+ouId: %s
+credentialIssuer: %s
+subjectClaim: %s
+trustedCertificates:
+  - name: old
+    certificate: |
+      %s
+`, issuerID, connection.Name, ouID, connection.CredentialIssuer, connection.SubjectClaim,
+			strings.ReplaceAll(strings.TrimSpace(expired), "\n", "\n      ")),
+		Options: testutils.ImportOptions{Upsert: true, ContinueOnError: true, Target: "runtime"},
+	})
+	suite.Require().NoError(err)
+	defer suite.deleteIssuer(issuerID)
+	suite.Require().Equalf(1, response.Summary.Imported, "import results: %+v", response.Results)
+	suite.assertFound("/connections/vc-issuer/" + issuerID)
+}
+
+// createVCImportOU creates an organization unit with the handle and deletes it when the test ends.
+func (suite *ImportExportFreshPackSuite) createVCImportOU(handle string) string {
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{Handle: handle, Name: handle})
+	suite.Require().NoError(err)
+	suite.T().Cleanup(func() {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			suite.T().Logf("failed to delete credential issuer import OU %s: %v", ouID, err)
+		}
+	})
+	return ouID
+}
+
 // TestImportVCResourcesResolveOUHandle verifies runtime imports resolve a full
 // ouHandle path before calling the VC management services.
 func (suite *ImportExportFreshPackSuite) TestImportVCResourcesResolveOUHandle() {
@@ -556,6 +705,9 @@ func (suite *ImportExportFreshPackSuite) TestImportVCResourcesResolveOUHandle() 
 			suite.T().Logf("failed to delete VC import OU %s: %v", ouID, err)
 		}
 	}()
+	issuerID := suite.createIssuer("import-vc-issuer-"+suffix, ouID)
+	defer suite.deleteIssuer(issuerID)
+	issuerYAML := trustedIssuersYAML(issuerID)
 
 	credentialID := "import-vci-" + suffix
 	presentationID := "import-vp-" + suffix
@@ -570,7 +722,7 @@ id: %s
 handle: import-vp-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + issuerYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: validContent,
@@ -606,7 +758,7 @@ id: %s
 handle: import-vp-taken-id-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + issuerYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: takenIDContent,
 		Options: testutils.ImportOptions{Upsert: false, ContinueOnError: true, Target: "runtime"},
@@ -634,7 +786,7 @@ id: decl-presentation-def-1
 handle: import-vp-declared-id-%s
 ouId: %s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, suffix, ouID, suffix, ouID)
+`, suffix, ouID, suffix, ouID) + issuerYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: declaredIDContent,
 		Options: testutils.ImportOptions{Upsert: false, ContinueOnError: true, Target: "runtime"},
@@ -662,7 +814,7 @@ handle: import-vp-%s
 ouId: %s
 name: Updated imported presentation
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, ouID, presentationID, suffix, ouID)
+`, credentialID, suffix, ouID, presentationID, suffix, ouID) + issuerYAML
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: updatedContent,
 		Options: testutils.ImportOptions{Upsert: true, ContinueOnError: true, Target: "runtime"},
@@ -686,7 +838,7 @@ id: %s
 handle: import-vp-with-handle-%s
 ouHandle: import-vc-ou-%s
 vct: https://credentials.thunderid.local/ImportPresentation
-`, credentialID, suffix, suffix, presentationID, suffix, suffix)
+`, credentialID, suffix, suffix, presentationID, suffix, suffix) + issuerYAML
 
 	response, err = suite.importResources(testutils.ImportRequest{
 		Content: handleContent,
@@ -704,6 +856,7 @@ vct: https://credentials.thunderid.local/ImportPresentation
 
 func (suite *ImportExportFreshPackSuite) TestImportVCResourcesRejectInvalidOUHandle() {
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	issuerYAML := trustedIssuersYAML("unresolved-issuer")
 	content := fmt.Sprintf(`resource_type: credential_configuration
 id: vci-invalid-ou-%s
 handle: import_vci_invalid_ou_%s
@@ -715,7 +868,7 @@ id: vp-invalid-ou-%s
 handle: import_vp_invalid_ou_%s
 ouHandle: missing-import-ou-%s
 vct: urn:import:invalid-ou
-`, suffix, suffix, suffix, suffix, suffix, suffix)
+`, suffix, suffix, suffix, suffix, suffix, suffix) + issuerYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: content,
@@ -728,6 +881,59 @@ vct: urn:import:invalid-ou
 	for _, result := range response.Results {
 		suite.Equal("failed", result.Status)
 		suite.NotEmpty(result.Code)
+	}
+}
+
+// TestImportPresentationDefinitionWithoutTrustedIssuers verifies an imported presentation definition
+// that trusts no credential issuer is refused with VP-2016, like one created through the API.
+func (suite *ImportExportFreshPackSuite) TestImportPresentationDefinitionWithoutTrustedIssuers() {
+	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
+	ouID, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "import-vp-untrusted-ou-" + suffix,
+		Name:   "Import VP Untrusted OU " + suffix,
+	})
+	suite.Require().NoError(err)
+	defer func() {
+		if err := testutils.DeleteOrganizationUnit(ouID); err != nil {
+			suite.T().Logf("failed to delete VP import OU %s: %v", ouID, err)
+		}
+	}()
+
+	presentationID := "import-vp-untrusted-" + suffix
+	response, err := suite.importResources(testutils.ImportRequest{
+		Content: fmt.Sprintf(`resource_type: presentation_definition
+id: %s
+handle: import-vp-untrusted-%s
+ouId: %s
+vct: https://credentials.thunderid.local/ImportPresentation
+`, presentationID, suffix, ouID),
+		Options: testutils.ImportOptions{ContinueOnError: true, Target: "runtime"},
+	})
+	suite.Require().NoError(err)
+	suite.Equal(0, response.Summary.Imported)
+	suite.Equal(1, response.Summary.Failed)
+	suite.Require().Len(response.Results, 1)
+	suite.Equal("failed", response.Results[0].Status)
+	suite.Equal("VP-2016", response.Results[0].Code)
+	suite.assertNotFound("/openid4vp/presentation-definitions/" + presentationID)
+}
+
+// trustedIssuersYAML is a top-level trustedIssuers block that trusts the connection.
+func trustedIssuersYAML(issuerID string) string {
+	return "trustedIssuers:\n  - " + issuerID + "\n"
+}
+
+// createIssuer creates a credential issuer connection in the organization unit and returns its ID. The caller
+// defers deleting it after the definitions that trust it and before the organization unit.
+func (suite *ImportExportFreshPackSuite) createIssuer(name, ouID string) string {
+	id, err := testutils.CreateTestVCIssuerConnection(name, ouID)
+	suite.Require().NoError(err)
+	return id
+}
+
+func (suite *ImportExportFreshPackSuite) deleteIssuer(id string) {
+	if err := testutils.DeleteVCIssuerConnection(id); err != nil {
+		suite.T().Logf("failed to delete credential issuer connection %s: %v", id, err)
 	}
 }
 
@@ -841,14 +1047,12 @@ func postImport(reqBody testutils.ImportRequest) (*testutils.ImportResponse, err
 	return &parsed, nil
 }
 
-// createTheme imports a theme with the management API key, the only way a data plane takes one, and
-// returns its id.
+// createTheme imports a theme with the management API key and returns its id.
 func (suite *ImportExportFreshPackSuite) createTheme(request createThemeRequest) (string, error) {
 	return testutils.ImportResource("theme", request, false)
 }
 
-// createLayout imports a layout with the management API key, the only way a data plane takes one, and
-// returns its id.
+// createLayout imports a layout with the management API key and returns its id.
 func (suite *ImportExportFreshPackSuite) createLayout(request createLayoutRequest) (string, error) {
 	return testutils.ImportResource("layout", request, false)
 }
@@ -950,6 +1154,9 @@ func (suite *ImportExportFreshPackSuite) TestImportVCResourcesPreferOUID() {
 			suite.T().Logf("failed to delete secondary VC import OU %s: %v", secondOU, err)
 		}
 	}()
+	issuerID := suite.createIssuer("import-vc-prefer-issuer-"+suffix, firstOU)
+	defer suite.deleteIssuer(issuerID)
+	issuerYAML := trustedIssuersYAML(issuerID)
 
 	credentialID := "vci-prefer-" + suffix
 	presentationID := "vp-prefer-" + suffix
@@ -972,7 +1179,7 @@ format: dc+sd-jwt
 vct: urn:import:prefer-id
 requestedClaims:
   - email
-`, credentialID, suffix, firstOU, suffix, presentationID, suffix, firstOU, suffix)
+`, credentialID, suffix, firstOU, suffix, presentationID, suffix, firstOU, suffix) + issuerYAML
 
 	response, err := suite.importResources(testutils.ImportRequest{
 		Content: content,

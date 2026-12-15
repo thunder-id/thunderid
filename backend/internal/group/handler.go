@@ -59,7 +59,13 @@ func (gh *groupHandler) HandleGroupListRequest(w http.ResponseWriter, r *http.Re
 		groupListResponse, svcErr = gh.groupService.GetGroupListByProject(ctx,
 			sysutils.SanitizeString(query.Get(projectIDQueryParam)), limit, offset, filters, includeDisplay)
 	} else {
-		groupListResponse, svcErr = gh.groupService.GetGroupList(ctx, limit, offset, filters, includeDisplay)
+		includeAll, parseErr := sysutils.ParseIncludeAllQueryParam(query)
+		if parseErr != nil {
+			gh.handleError(ctx, w, &ErrorInvalidIncludeAll)
+			return
+		}
+		groupListResponse, svcErr = gh.groupService.GetOrganizationGroupList(ctx, limit, offset, filters,
+			includeDisplay, includeAll)
 	}
 	if svcErr != nil {
 		gh.handleError(ctx, w, svcErr)
@@ -416,7 +422,7 @@ func (gh *groupHandler) handleError(ctx context.Context, w http.ResponseWriter, 
 			statusCode = http.StatusConflict
 		case ErrorInvalidOUID.Code,
 			ErrorInvalidRequestFormat.Code, ErrorMissingGroupID.Code,
-			ErrorInvalidLimit.Code, ErrorInvalidOffset.Code, ErrorInvalidFilter.Code,
+			ErrorInvalidLimit.Code, ErrorInvalidOffset.Code, ErrorInvalidFilter.Code, ErrorInvalidIncludeAll.Code,
 			ErrorEmptyMembers.Code, ErrorInvalidMemberType.Code,
 			ErrorInvalidMemberID.Code, ErrorInvalidGroupMemberID.Code,
 			ErrorMemberOUMismatch.Code, ErrorGroupOUChangeNotAllowed.Code,

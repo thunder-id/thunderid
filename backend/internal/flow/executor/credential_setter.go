@@ -210,6 +210,9 @@ func (e *credentialSetter) writeCredential(ctx *providers.NodeContext, execResp 
 			log.MaskedString(log.LoggerKeyUserID, userID), log.Error(err))
 		execResp.Status = providers.ExecFailure
 		execResp.Error = &ErrCredentialSetFailed
+		if errors.Is(err, errCredentialReadOnly) {
+			execResp.Error = &ErrCredentialReadOnly
+		}
 		return execResp
 	}
 	if refused {
@@ -257,6 +260,10 @@ func (e *credentialSetter) setCredentials(ctx context.Context, entityID string, 
 		if svcErr := e.userMgtProvider.UpdateUserCredentials(ctx, entityID, credentials); svcErr != nil {
 			if svcErr.Code == user.ErrorInvalidCredentialValue.Code {
 				return true, nil
+			}
+			if svcErr.Code == user.ErrorCannotModifyDeclarativeResource.Code ||
+				svcErr.Code == user.ErrorManagedUser.Code {
+				return false, errCredentialReadOnly
 			}
 			return false, fmt.Errorf("failed to update user credentials: %s", svcErr.Code)
 		}

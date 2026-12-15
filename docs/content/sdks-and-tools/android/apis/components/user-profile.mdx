@@ -7,7 +7,7 @@ description: Editable Jetpack Compose profile form that loads and saves the auth
 
 # `UserProfile`
 
-The `UserProfile` composable renders an editable profile form. It loads the user's current profile from `/scim2/Me` when it first composes, presents editable fields for `displayName` and `phoneNumbers`, and saves changes via `ThunderIDClient.updateUserProfile`.
+The `UserProfile` composable renders an editable profile form. It loads the user's current profile from `/users/me` when it first composes, presents editable fields for `displayName` and `phoneNumbers`, and saves changes via `ThunderIDClient.updateUserProfile`.
 
 `UserProfile` requires `ThunderIDProvider` in its ancestor composable hierarchy.
 
@@ -101,7 +101,7 @@ fun CustomProfileView() {
 
 | Parameter | Type | Description |
 | :--- | :--- | :--- |
-| `profile` | `UserProfile?` | The loaded profile from `/scim2/Me`. `null` before the first load completes. |
+| `profile` | `UserProfile?` | The loaded profile from `/users/me`. `null` before the first load completes. |
 | `fields` | `Map<String, MutableState<String>>` | Mutable states for editable fields: `"displayName"` and `"phoneNumbers"`. |
 | `isLoading` | `Boolean` | `true` while a load or save operation is in progress. |
 | `error` | `String?` | Error message from the last failed operation. `null` on success. |

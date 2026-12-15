@@ -31,6 +31,8 @@ import (
 	i18nmgt "github.com/thunder-id/thunderid/internal/system/i18n/mgt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/user"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
@@ -1522,6 +1524,9 @@ func (s *importService) importAgent(
 	if mappedFlowID, ok := flowIDAliases[req.DeviceGrantFlowID]; ok {
 		req.DeviceGrantFlowID = mappedFlowID
 	}
+	if mappedFlowID, ok := flowIDAliases[req.CIBAFlowID]; ok {
+		req.CIBAFlowID = mappedFlowID
+	}
 	if mappedFlowID, ok := flowIDAliases[req.RegistrationFlowID]; ok {
 		req.RegistrationFlowID = mappedFlowID
 	}
@@ -1566,6 +1571,8 @@ func (s *importService) importAgent(
 			AuthFlowHandle:            req.AuthFlowHandle,
 			DeviceGrantFlowID:         req.DeviceGrantFlowID,
 			DeviceGrantFlowHandle:     req.DeviceGrantFlowHandle,
+			CIBAFlowID:                req.CIBAFlowID,
+			CIBAFlowHandle:            req.CIBAFlowHandle,
 			RegistrationFlowID:        req.RegistrationFlowID,
 			RegistrationFlowHandle:    req.RegistrationFlowHandle,
 			IsRegistrationFlowEnabled: req.IsRegistrationFlowEnabled,
@@ -1994,21 +2001,29 @@ func (s *importService) importCredentialConfiguration(
 	return successOutcome(resourceTypeCredentialConfiguration, created.ID, created.Handle, operationCreate)
 }
 
-// validateImportedTemplate validates a notification template document as a create. A template exported
-// before templates had projects names none; when the import may update an existing template, which keeps
-// its project as UpdateTemplate does, the document is validated in that project.
+// validateImportedTemplate validates a notification template document as a create. When the import may update
+// an existing template that the document leaves in its project, by naming that project or none, as a template
+// exported before templates had projects does, the project is not checked again, as UpdateTemplate does not.
 func (s *importService) validateImportedTemplate(ctx context.Context, channel notificationtemplate.ChannelType,
 	createReq notificationtemplate.CreateTemplateRequest, mayUpdate bool) *tidcommon.ServiceError {
 	svcErr := s.notifTemplateService.ValidateTemplate(ctx, channel, createReq)
-	if svcErr == nil || !mayUpdate || svcErr.Code != notificationtemplate.ErrorProjectRequired.Code {
+	if svcErr == nil || !mayUpdate || (svcErr.Code != notificationtemplate.ErrorProjectRequired.Code &&
+		svcErr.Code != projectscope.TypeNotManagedErrorCode) {
 		return svcErr
 	}
 	existing, lookupErr := s.notifTemplateService.GetTemplateByHandle(ctx, channel, createReq.Handle)
-	if lookupErr != nil || existing == nil || existing.ProjectID == "" {
+	if lookupErr != nil || existing == nil || existing.ProjectID == "" ||
+		(createReq.ProjectID != "" && createReq.ProjectID != existing.ProjectID) {
 		return svcErr
 	}
-	createReq.ProjectID = existing.ProjectID
-	return s.notifTemplateService.ValidateTemplate(ctx, channel, createReq)
+	// The update keeps the template in its project without checking the project again, so the rest is
+	// validated without it.
+	createReq.ProjectID = ""
+	if svcErr := s.notifTemplateService.ValidateTemplate(ctx, channel, createReq); svcErr != nil &&
+		svcErr.Code != notificationtemplate.ErrorProjectRequired.Code {
+		return svcErr
+	}
+	return nil
 }
 
 // importNotificationTemplate imports a notification_template document.
@@ -2195,12 +2210,20 @@ func (s *importService) refuseReadOnlyType(ctx context.Context, id string) *tidc
 }
 
 // validateImportedType validates a type as the import would write it. The project is the last thing the
-// validation checks, so one the same dry run creates first is taken as there, as the real import finds it.
+// validation checks, so one the same dry run creates or updates first is checked by the types it would manage
+// once written, as the real import finds it, not as it is stored.
 func (s *importService) validateImportedType(ctx context.Context,
 	t providers.AuthorizationDetailType) *tidcommon.ServiceError {
 	svcErr := s.authorizationDetailTypeService.ValidateAuthorizationDetailType(ctx, t)
-	if svcErr != nil && svcErr.Code == authzdetailmgt.ErrorInvalidProject.Code &&
-		plannedUnitsOf(ctx).hasProject(t.ProjectID) {
+	planned := plannedUnitsOf(ctx)
+	if !planned.hasProject(t.ProjectID) {
+		return svcErr
+	}
+	if !planned.projectManages(t.ProjectID, security.ResourceTypeAuthorizationDetailType) {
+		return &projectscope.ErrorTypeNotManaged
+	}
+	if svcErr != nil && (svcErr.Code == authzdetailmgt.ErrorInvalidProject.Code ||
+		svcErr.Code == projectscope.TypeNotManagedErrorCode) {
 		return nil
 	}
 	return svcErr

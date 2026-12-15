@@ -120,7 +120,7 @@ export default function AgentOwnerField({
           disabled={disabled}
         />
       </RadioGroup>
-      <Typography variant="caption" color="text.secondary" sx={{mb: 1}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', mb: 1}}>
         {kind === 'internal'
           ? t('agents:owner.kind.internalHint', 'A user in this deployment.')
           : t('agents:owner.kind.externalHint', 'Someone managed in another identity system.')}
@@ -129,7 +129,7 @@ export default function AgentOwnerField({
       {kind === 'internal' ? (
         internalPicker
       ) : (
-        <Stack direction={{xs: 'column', sm: 'row'}} spacing={2} alignItems="flex-start">
+        <Stack direction={{xs: 'column', sm: 'row'}} spacing={2} sx={{alignItems: 'flex-start'}}>
           <FormControl size={size} sx={{minWidth: 180}} disabled={disabled}>
             <FormLabel id={`${id}-id-type-label`}>{t('agents:owner.idTypeLabel', 'ID type')}</FormLabel>
             <Select

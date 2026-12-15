@@ -17,6 +17,7 @@ import (
 
 	"github.com/thunder-id/thunderid/internal/system/config"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/resourcedependency"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
@@ -48,6 +49,10 @@ func (s *stubDependencyRegistry) SuspensionDependents(context.Context, string, s
 func (s *stubDependencyRegistry) ValidateReferenceUpdate(
 	context.Context, string, string) *tidcommon.ServiceError {
 	return nil
+}
+
+func (s *stubDependencyRegistry) HasDependenciesInOU(_ context.Context, _, _, _ string) (bool, error) {
+	return false, nil
 }
 
 type OrganizationUnitServiceTestSuite struct {
@@ -410,6 +415,113 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit
 	}
 }
 
+func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationOUList() {
+	rootList := []OrganizationUnitBasic{{ID: "ou-1", Handle: "root", Name: "Root"}}
+
+	suite.Run("leaves out the organization units of a project by default", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything).Return(1, nil).Once()
+		store.On("GetOrganizationUnitListOutsideProjects", mock.Anything, 10, 0, mock.Anything).
+			Return(rootList, nil).Once()
+		service := suite.newProjectService(store, newProjectCheckerMock(suite.T()))
+		service.projectRequired = false
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Require().Nil(err)
+		suite.Equal(1, resp.TotalResults)
+		suite.Equal(rootList, resp.OrganizationUnits)
+		store.AssertNotCalled(suite.T(), "GetOrganizationUnitListCount", mock.Anything, mock.Anything)
+	})
+
+	suite.Run("lists every organization unit where projects are required", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCount", mock.Anything, mock.Anything).Return(1, nil).Once()
+		store.On("GetOrganizationUnitList", mock.Anything, 10, 0, mock.Anything).Return(rootList, nil).Once()
+		service := suite.newProjectService(store, newProjectCheckerMock(suite.T()))
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Require().Nil(err)
+		suite.Equal(rootList, resp.OrganizationUnits)
+		store.AssertNotCalled(suite.T(), "GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything)
+	})
+
+	suite.Run("lists every organization unit with includeAll", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCount", mock.Anything, mock.Anything).Return(3, nil).Once()
+		store.On("GetOrganizationUnitList", mock.Anything, 1, 1, mock.Anything).Return(rootList, nil).Once()
+		service := suite.newProjectService(store, newProjectCheckerMock(suite.T()))
+		service.projectRequired = false
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 1, 1, nil, true)
+
+		suite.Require().Nil(err)
+		suite.Equal(3, resp.TotalResults)
+		suite.Require().NotEmpty(resp.Links)
+		for _, link := range resp.Links {
+			suite.Contains(link.Href, "includeAll=true")
+		}
+	})
+
+	suite.Run("lists every organization unit on a deployment that serves no projects", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCount", mock.Anything, mock.Anything).Return(1, nil).Once()
+		store.On("GetOrganizationUnitList", mock.Anything, 10, 0, mock.Anything).Return(rootList, nil).Once()
+		service := suite.newService(store, newAllowAllAuthz(suite.T()))
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Require().Nil(err)
+		suite.Equal(rootList, resp.OrganizationUnits)
+	})
+
+	suite.Run("a caller limited to some organization units lists those units", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		projectUnit := []OrganizationUnitBasic{{ID: "ou-p", Handle: "shop", Name: "Shop", ProjectID: "project-1"}}
+		store.On("GetOrganizationUnitsByIDs", mock.Anything, []string{"ou-p"}).Return(projectUnit, nil).Once()
+		authz := sysauthzmock.NewSystemAuthorizationServiceInterfaceMock(suite.T())
+		authz.On("GetAccessibleResources", mock.Anything, mock.Anything, mock.Anything).
+			Return(&sysauthz.AccessibleResources{AllAllowed: false, IDs: []string{"ou-p"}}, nil).Once()
+		service := suite.newService(store, authz)
+		service.SetProjectChecker(newProjectCheckerMock(suite.T()))
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Require().Nil(err)
+		suite.Equal(projectUnit, resp.OrganizationUnits)
+	})
+
+	suite.Run("count failure", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything).
+			Return(0, errors.New("count failed")).Once()
+		service := suite.newProjectService(store, newProjectCheckerMock(suite.T()))
+		service.projectRequired = false
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Nil(resp)
+		suite.Require().NotNil(err)
+		suite.Equal(tidcommon.InternalServerError, *err)
+	})
+
+	suite.Run("list failure", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		store.On("GetOrganizationUnitListCountOutsideProjects", mock.Anything, mock.Anything).Return(2, nil).Once()
+		store.On("GetOrganizationUnitListOutsideProjects", mock.Anything, 10, 0, mock.Anything).
+			Return(nil, ErrResultLimitExceededInCompositeMode).Once()
+		service := suite.newProjectService(store, newProjectCheckerMock(suite.T()))
+		service.projectRequired = false
+
+		resp, err := service.GetOrganizationOUList(context.Background(), 10, 0, nil, false)
+
+		suite.Nil(resp)
+		suite.Require().NotNil(err)
+		suite.Equal(ErrorResultLimitExceeded, *err)
+	})
+}
+
 func (suite *OrganizationUnitServiceTestSuite) TestOUService_SetResolvers() {
 	service := &organizationUnitService{bus: discardingBus{}}
 
@@ -626,9 +738,10 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 
 func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit() {
 	testCases := []struct {
-		name    string
-		setup   func(*organizationUnitStoreInterfaceMock)
-		wantErr *tidcommon.ServiceError
+		name         string
+		setup        func(*organizationUnitStoreInterfaceMock)
+		wantErr      *tidcommon.ServiceError
+		wantReadOnly bool
 	}{
 		{
 			name: "success",
@@ -636,7 +749,22 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit
 				store.On("GetOrganizationUnit", mock.Anything, "ou-1").
 					Return(OrganizationUnit{ID: "ou-1", Name: "Root"}, nil).
 					Once()
+				store.On("IsOrganizationUnitDeclarative", mock.Anything, "ou-1").
+					Return(false).
+					Once()
 			},
+		},
+		{
+			name: "success declarative organization unit is read-only",
+			setup: func(store *organizationUnitStoreInterfaceMock) {
+				store.On("GetOrganizationUnit", mock.Anything, "ou-1").
+					Return(OrganizationUnit{ID: "ou-1", Name: "Root"}, nil).
+					Once()
+				store.On("IsOrganizationUnitDeclarative", mock.Anything, "ou-1").
+					Return(true).
+					Once()
+			},
+			wantReadOnly: true,
 		},
 		{
 			name: "not found",
@@ -673,6 +801,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit
 			} else {
 				suite.Require().Nil(err)
 				suite.Require().Equal("ou-1", result.ID)
+				suite.Require().Equal(tc.wantReadOnly, result.IsReadOnly)
 			}
 		})
 	}
@@ -729,10 +858,11 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_PathNamingNoUnitFor
 
 func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnitByPath() {
 	testCases := []struct {
-		name    string
-		path    string
-		setup   func(*organizationUnitStoreInterfaceMock)
-		wantErr *tidcommon.ServiceError
+		name         string
+		path         string
+		setup        func(*organizationUnitStoreInterfaceMock)
+		wantErr      *tidcommon.ServiceError
+		wantReadOnly bool
 	}{
 		{
 			name:    "invalid path",
@@ -767,7 +897,23 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit
 				store.On("GetOrganizationUnitByPath", mock.Anything, []string{"root"}).
 					Return(OrganizationUnit{ID: "ou-1", Handle: "root"}, nil).
 					Once()
+				store.On("IsOrganizationUnitDeclarative", mock.Anything, "ou-1").
+					Return(false).
+					Once()
 			},
+		},
+		{
+			name: "success declarative organization unit is read-only",
+			path: "root",
+			setup: func(store *organizationUnitStoreInterfaceMock) {
+				store.On("GetOrganizationUnitByPath", mock.Anything, []string{"root"}).
+					Return(OrganizationUnit{ID: "ou-1", Handle: "root"}, nil).
+					Once()
+				store.On("IsOrganizationUnitDeclarative", mock.Anything, "ou-1").
+					Return(true).
+					Once()
+			},
+			wantReadOnly: true,
 		},
 	}
 
@@ -788,6 +934,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_GetOrganizationUnit
 			} else {
 				suite.Require().Nil(err)
 				suite.Require().Equal("ou-1", result.ID)
+				suite.Require().Equal(tc.wantReadOnly, result.IsReadOnly)
 			}
 
 			if tc.wantErr == &ErrorInvalidHandlePath {
@@ -3431,7 +3578,8 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 	suite.Run("refuses a project that does not exist", func() {
 		store := newOrganizationUnitStoreInterfaceMock(suite.T())
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(false, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID,
+			security.ResourceTypeOU).Return(notFoundProject()).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, nil))
@@ -3439,11 +3587,23 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 		suite.Equal(&ErrorInvalidProject, err)
 	})
 
+	suite.Run("refuses a project that does not manage organization units", func() {
+		store := newOrganizationUnitStoreInterfaceMock(suite.T())
+		checker := newProjectCheckerMock(suite.T())
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).
+			Return(typeNotManaged()).Once()
+		service := suite.newProjectService(store, checker)
+
+		_, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, nil))
+
+		suite.Equal(typeNotManaged(), err)
+	})
+
 	suite.Run("fails when the project cannot be checked", func() {
 		store := newOrganizationUnitStoreInterfaceMock(suite.T())
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).
-			Return(false, &tidcommon.InternalServerError).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).
+			Return(&tidcommon.InternalServerError).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, nil))
@@ -3457,7 +3617,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 		store.On("GetOrganizationUnit", mock.Anything, parentID).
 			Return(OrganizationUnit{ID: parentID, ProjectID: testOtherProjectID}, nil).Once()
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, &parentID))
@@ -3470,7 +3630,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 		store.On("IsOrganizationUnitExists", mock.Anything, parentID).Return(true, nil).Once()
 		store.On("GetOrganizationUnit", mock.Anything, parentID).Return(OrganizationUnit{}, errors.New("boom")).Once()
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, &parentID))
@@ -3485,7 +3645,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 			Return(OrganizationUnit{ID: parentID, ProjectID: testProjectID}, nil).Once()
 		expectCreate(store, &parentID, testProjectID)
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 
 		created, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, &parentID))
@@ -3504,7 +3664,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_CreateOrganizationU
 			Return(OrganizationUnit{ID: systemOUID}, nil).Once()
 		expectCreate(store, &systemOUID, testProjectID)
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 
 		created, err := service.CreateOrganizationUnit(context.Background(), request(testProjectID, &systemOUID))
@@ -3610,7 +3770,8 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_UpdateOrganizationU
 		store *organizationUnitStoreInterfaceMock, registry resourcedependency.Registry,
 	) *organizationUnitService {
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testOtherProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testOtherProjectID,
+			security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 		if registry != nil {
 			service.SetDependencyRegistry(registry)
@@ -3792,7 +3953,8 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_UpdateOrganizationU
 		store := newOrganizationUnitStoreInterfaceMock(suite.T())
 		expectExisting(store)
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testOtherProjectID).Return(false, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testOtherProjectID,
+			security.ResourceTypeOU).Return(notFoundProject()).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.UpdateOrganizationUnit(context.Background(), testOUID, request(testOtherProjectID, nil))
@@ -3808,7 +3970,7 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_UpdateOrganizationU
 		store.On("GetOrganizationUnit", mock.Anything, parentID).
 			Return(OrganizationUnit{ID: parentID, ProjectID: testOtherProjectID}, nil).Twice()
 		checker := newProjectCheckerMock(suite.T())
-		checker.EXPECT().ProjectExists(mock.Anything, testProjectID).Return(true, nil).Once()
+		checker.EXPECT().ValidateProjectType(mock.Anything, testProjectID, security.ResourceTypeOU).Return(nil).Once()
 		service := suite.newProjectService(store, checker)
 
 		_, err := service.UpdateOrganizationUnit(context.Background(), testOUID, request("", &parentID))
@@ -4381,4 +4543,14 @@ func (suite *OrganizationUnitServiceTestSuite) TestOUService_ProjectHasOrganizat
 			suite.Equal(tc.expected, has)
 		})
 	}
+}
+
+// notFoundProject is the error the project service returns for a project that does not exist.
+func notFoundProject() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.ProjectNotFoundErrorCode}
+}
+
+// typeNotManaged is the error the project service returns for a project that does not manage the type.
+func typeNotManaged() *tidcommon.ServiceError {
+	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode}
 }

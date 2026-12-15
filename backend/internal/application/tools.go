@@ -37,7 +37,9 @@ func registerMCPTools(server *mcp.Server, appService ApplicationServiceInterface
 Behavior:
 - With ouId, lists the applications the organization unit owns, followed by the ones shared into it.
 - With projectId, lists the project's applications, narrowed to ouId when given.
-  A project that does not exist has no applications.`,
+  A project that does not exist has no applications.
+- Without projectId or ouId, a Control Plane where projects are optional leaves out the applications of
+  projects, unless includeAll is set.`,
 		Annotations: &mcp.ToolAnnotations{
 			Title:        "List Applications",
 			ReadOnlyHint: true,
@@ -82,8 +84,9 @@ Behavior:
   field in the request body, not nested under inboundAuthProfile.`,
 		InputSchema: getCreateAppSchema(),
 		Annotations: &mcp.ToolAnnotations{
-			Title:          "Create Application",
-			IdempotentHint: false,
+			Title:           "Create Application",
+			DestructiveHint: new(false),
+			IdempotentHint:  false,
 		},
 	}, tools.createApplication)
 
@@ -99,11 +102,12 @@ Workflow:
 3. Send the complete object back
 
 Any field not provided will be reset to empty/default, except projectId: leaving it out keeps the
-application in its project.`,
+application in its project. status is read-only: it may be sent back as returned and is ignored.`,
 		InputSchema: getUpdateAppSchema(),
 		Annotations: &mcp.ToolAnnotations{
-			Title:          "Update Application",
-			IdempotentHint: true,
+			Title:           "Update Application",
+			DestructiveHint: new(true),
+			IdempotentHint:  true,
 		},
 	}, tools.updateApplication)
 
@@ -117,8 +121,9 @@ Behavior:
   and the notice says whether they were.
 - The new secret is returned only this once.`,
 		Annotations: &mcp.ToolAnnotations{
-			Title:          "Regenerate Application Secret",
-			IdempotentHint: false,
+			Title:           "Regenerate Application Secret",
+			DestructiveHint: new(true),
+			IdempotentHint:  false,
 		},
 	}, tools.regenerateApplicationSecret)
 
@@ -160,7 +165,7 @@ func (t *applicationTools) listApplications(
 	if input.ProjectID != "" {
 		listResponse, svcErr = t.appService.GetApplicationListByProject(ctx, input.ProjectID, filters)
 	} else {
-		listResponse, svcErr = t.appService.GetApplicationList(ctx, filters)
+		listResponse, svcErr = t.appService.GetOrganizationApplicationList(ctx, filters, input.IncludeAll)
 	}
 	if svcErr != nil {
 		return nil, model.ApplicationListOutput{},
@@ -184,7 +189,7 @@ func (t *applicationTools) getApplicationByID(
 		return nil, nil, fmt.Errorf("failed to get application: %s", svcErr.ErrorDescription)
 	}
 
-	return nil, app, nil
+	return nil, toolView(app), nil
 }
 
 // getApplicationByClientID handles the get_application_by_client_id tool call.
@@ -205,7 +210,15 @@ func (t *applicationTools) getApplicationByClientID(
 		return nil, nil, fmt.Errorf("failed to get application: %s", svcErr.ErrorDescription)
 	}
 
-	return nil, app, nil
+	return nil, toolView(app), nil
+}
+
+// toolView returns a copy of the application without the subject attribute mapping, which the application
+// API leaves out of what it returns and update_application does not accept.
+func toolView(app *providers.Application) *providers.Application {
+	view := *app
+	view.SubjectAttribute = nil
+	return &view
 }
 
 // createApplication handles the create_application tool call.
@@ -214,6 +227,8 @@ func (t *applicationTools) createApplication(
 	req *mcp.CallToolRequest,
 	input model.ApplicationDTO,
 ) (*mcp.CallToolResult, *model.ApplicationDTO, error) {
+	// Not part of the tool input; see getCommonSchemaModifiers.
+	input.SubjectAttribute = nil
 	createdApp, svcErr := t.appService.CreateApplication(ctx, &input)
 	if svcErr != nil {
 		return nil, nil, fmt.Errorf("failed to create application: %s", svcErr.ErrorDescription)
@@ -228,6 +243,8 @@ func (t *applicationTools) updateApplication(
 	req *mcp.CallToolRequest,
 	input model.ApplicationDTO,
 ) (*mcp.CallToolResult, *model.ApplicationDTO, error) {
+	// Not part of the tool input; see getCommonSchemaModifiers.
+	input.SubjectAttribute = nil
 	updatedApp, svcErr := t.appService.UpdateApplication(ctx, input.ID, &input)
 	if svcErr != nil {
 		return nil, nil, fmt.Errorf("failed to update application: %s", svcErr.ErrorDescription)
@@ -388,9 +405,13 @@ func (t *applicationTools) getApplicationTemplates(
 }
 
 // getCommonSchemaModifiers returns the common schema modifiers for ApplicationDTO.
+//
+// The tools configure the same inbound authentication profile as the application API, which does not
+// apply the subject attribute mapping, so the mapping is left out of their input.
 func getCommonSchemaModifiers() []func(*jsonschema.Schema) {
 	oauthCfg := oauthconfig.FromServerRuntime()
 	return []func(*jsonschema.Schema){
+		tool.WithRemove("", "subjectAttribute"),
 		tool.WithEnum("inbound_auth_config.config", "grant_types", oauthCfg.OAuth.AllowedGrantTypes),
 		tool.WithEnum("inbound_auth_config.config", "response_types", oauthCfg.OAuth.AllowedResponseTypes),
 		tool.WithEnum("inbound_auth_config.config", "token_endpoint_auth_method", oauthCfg.OAuth.AllowedAuthMethods),
@@ -405,9 +426,21 @@ func getCreateAppSchema() *jsonschema.Schema {
 	return tool.GenerateSchema[model.ApplicationDTO](modifiers...)
 }
 
-// getUpdateAppSchema generates the schema for update_application tool.
+// getUpdateAppSchema generates the schema for update_application tool. It also accepts the read-only
+// status that get_application_by_id returns, so a get result can be sent back; the update ignores it.
 func getUpdateAppSchema() *jsonschema.Schema {
 	modifiers := getCommonSchemaModifiers()
-	modifiers = append(modifiers, tool.WithRequired("", "id"))
+	modifiers = append(modifiers, tool.WithRequired("", "id"), withReadOnlyStatus)
 	return tool.GenerateSchema[model.ApplicationDTO](modifiers...)
+}
+
+// withReadOnlyStatus adds the read-only status property to the update_application schema.
+func withReadOnlyStatus(root *jsonschema.Schema) {
+	status := tool.GenerateSchema[providers.ApplicationStatusReport]()
+	if status == nil {
+		return
+	}
+	status.Description = "Effective access status, as get_application_by_id returns it. Read-only: ignored on update."
+	status.ReadOnly = true
+	root.Properties["status"] = status
 }

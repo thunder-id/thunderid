@@ -3,6 +3,7 @@
 
 import { Page } from "@playwright/test";
 import path from "path";
+import { Timeouts } from "../constants/timeouts";
 
 /**
  * Base Page Object Model
@@ -30,5 +31,12 @@ export class BasePage {
       path: screenshotPath,
       fullPage: true,
     });
+  }
+
+  /** Click a tab on the page by its visible label. */
+  async clickTab(tabName: string): Promise<void> {
+    const tab = this.page.getByRole("tab", { name: new RegExp(tabName, "i") });
+    await tab.waitFor({ state: "visible", timeout: Timeouts.ELEMENT_VISIBILITY });
+    await tab.click();
   }
 }

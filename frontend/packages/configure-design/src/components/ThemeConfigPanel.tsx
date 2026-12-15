@@ -105,7 +105,7 @@ export default function ThemeConfigPanel({
   if (!themeId) {
     return (
       <Box sx={{height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3}}>
-        <Typography variant="body2" color="text.secondary" align="center">
+        <Typography variant="body2" align="center" sx={{color: 'text.secondary'}}>
           {t('themes.config.select_theme.message', 'Select a theme to view configuration')}
         </Typography>
       </Box>
@@ -123,7 +123,7 @@ export default function ThemeConfigPanel({
   if (!theme || !draftTheme) {
     return (
       <Box sx={{p: 2}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('themes.config.errors.load.message', 'Failed to load theme configuration.')}
         </Typography>
       </Box>

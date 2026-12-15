@@ -20,6 +20,8 @@ import (
 // - Stored in the request context for use by handlers
 // - Added to the response headers (X-Correlation-ID)
 // - Available for logging and observability throughout the request lifecycle
+// A request's X-Request-ID is also echoed unchanged on the response, even when X-Correlation-ID
+// supplied the correlation ID.
 func CorrelationIDMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Try to extract correlation ID from common headers
@@ -37,6 +39,9 @@ func CorrelationIDMiddleware(next http.Handler) http.Handler {
 
 		// Add correlation ID to response headers so clients can track requests
 		w.Header().Set(serverconst.CorrelationIDHeaderName, correlationID)
+		if requestID := r.Header.Get(serverconst.RequestIDHeaderName); requestID != "" {
+			w.Header().Set(serverconst.RequestIDHeaderName, requestID)
+		}
 
 		// Continue with the next handler
 		next.ServeHTTP(w, r)

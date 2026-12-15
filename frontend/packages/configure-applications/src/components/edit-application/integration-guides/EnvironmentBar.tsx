@@ -69,8 +69,8 @@ export default function EnvironmentBar({
 
   return (
     <Paper variant="outlined" sx={{px: 2, py: 1.25}}>
-      <Stack direction="row" alignItems="center" flexWrap="wrap" columnGap={2} rowGap={1}>
-        <Typography id="environment-bar-label" variant="overline" color="text.secondary">
+      <Stack direction="row" sx={{alignItems: 'center', flexWrap: 'wrap', columnGap: 2, rowGap: 1}}>
+        <Typography id="environment-bar-label" variant="overline" sx={{color: 'text.secondary'}}>
           {t('applications:edit.overview.environments.title', 'Environment')}
         </Typography>
         <Select
@@ -79,7 +79,7 @@ export default function EnvironmentBar({
           onChange={(event) => onSelect(String(event.target.value))}
           SelectDisplayProps={{'aria-labelledby': 'environment-bar-label'}}
           renderValue={() => (
-            <Stack direction="row" alignItems="center" spacing={1}>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
               <EnvironmentDot environment={selectedEnvironment} />
               <Typography variant="body2" component="span" sx={{fontFamily: 'monospace', textTransform: 'uppercase'}}>
                 {selectedEnvironment.name}
@@ -89,14 +89,14 @@ export default function EnvironmentBar({
         >
           {environments.map((environment) => (
             <MenuItem key={environment.id} value={environment.id}>
-              <Stack direction="row" alignItems="center" spacing={1.25}>
+              <Stack direction="row" spacing={1.25} sx={{alignItems: 'center'}}>
                 <EnvironmentDot environment={environment} />
                 <Box>
                   <Typography variant="body2" sx={{fontFamily: 'monospace', textTransform: 'uppercase'}}>
                     {environment.name}
                   </Typography>
                   {notDeployedIds.includes(environment.id) && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{color: 'text.secondary'}}>
                       {notDeployedLabel(environment)}
                     </Typography>
                   )}
@@ -105,7 +105,7 @@ export default function EnvironmentBar({
             </MenuItem>
           ))}
         </Select>
-        <Typography variant="body2" color="text.secondary" role="status" sx={{flex: '1 1 260px', minWidth: 0}}>
+        <Typography variant="body2" role="status" sx={{color: 'text.secondary', flex: '1 1 260px', minWidth: 0}}>
           {t(
             'applications:edit.overview.environments.scope',
             'The guide, client ID, and endpoints on this tab use {{environment}} values.',

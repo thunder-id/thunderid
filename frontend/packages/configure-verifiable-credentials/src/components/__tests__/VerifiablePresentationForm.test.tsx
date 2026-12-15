@@ -3,7 +3,7 @@
 
 import userEvent from '@testing-library/user-event';
 import {CapabilitiesProvider} from '@thunderid/contexts';
-import {render, screen, waitFor, within} from '@thunderid/test-utils';
+import {render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import type {VerifiablePresentation} from '../../models/vp';
 import VerifiablePresentationForm, {type VerifiablePresentationFormProps} from '../VerifiablePresentationForm';
@@ -13,7 +13,20 @@ vi.mock('@thunderid/configure-organization-units', () => ({
   useHasMultipleOUs: () => ({hasMultipleOUs: false, ouList: [{id: 'ou-1'}]}),
 }));
 
-const PEM = ['-----BEGIN CERTIFICATE-----', 'MIIBszCCAVmgAwIBAgIUQm9ndXNDZXJ0', '-----END CERTIFICATE-----'].join('\n');
+vi.mock('../TrustedIssuerPicker', () => ({
+  default: ({value, error, onChange}: {value: string[]; error?: string; onChange: (ids: string[]) => void}) => (
+    <div>
+      <span data-testid="picked-issuers">{value.join(',')}</span>
+      {error && <span data-testid="issuer-error">{error}</span>}
+      <button type="button" onClick={() => onChange([...value, 'issuer-b'])}>
+        add issuer
+      </button>
+      <button type="button" onClick={() => onChange([])}>
+        clear issuers
+      </button>
+    </div>
+  ),
+}));
 
 const definition: VerifiablePresentation = {
   id: 'vp-1',
@@ -24,8 +37,8 @@ const definition: VerifiablePresentation = {
   vct: 'urn:eudi:pid:1',
   format: 'dc+sd-jwt',
   mandatoryClaims: ['given_name'],
-  enforceTrustedIssuer: true,
-  trustedAuthorities: ['Existing CA'],
+  trustedIssuers: ['issuer-a'],
+  canSignIn: true,
 };
 
 const onSubmit = vi.fn();
@@ -53,28 +66,6 @@ function renderForm(props: Partial<VerifiablePresentationFormProps> = {}) {
 
 async function openIssuerTrustTab(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole('tab', {name: /issuer trust/i}));
-}
-
-async function addCertificate(
-  user: ReturnType<typeof userEvent.setup>,
-  certificateName: string,
-  certificate: string,
-): Promise<void> {
-  await user.click(screen.getByRole('button', {name: 'Add certificate'}));
-  const dialog = await screen.findByRole('dialog');
-  if (certificateName) {
-    await user.type(within(dialog).getByLabelText(/name/i), certificateName);
-  }
-  if (certificate) {
-    await user.click(within(dialog).getByLabelText(/^certificate/i));
-    await user.paste(certificate);
-  }
-  await user.click(within(dialog).getByRole('button', {name: 'Add'}));
-}
-
-async function addValidCertificate(user: ReturnType<typeof userEvent.setup>, certificateName: string): Promise<void> {
-  await addCertificate(user, certificateName, PEM);
-  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 }
 
 const viewOnly = {
@@ -110,150 +101,86 @@ describe('VerifiablePresentationForm issuer trust', () => {
     vi.clearAllMocks();
   });
 
-  it('lists the trusted issuer certificate names of the definition', async () => {
+  it('shows the trusted issuers of the definition and that it can sign users in', async () => {
     const user = userEvent.setup();
     renderForm();
     await openIssuerTrustTab(user);
 
-    const list = screen.getByRole('list', {name: 'Trusted issuer certificates'});
-    expect(within(list).getByText('Existing CA')).toBeInTheDocument();
-    expect(screen.getByRole('button', {name: 'Remove certificate Existing CA'})).toBeInTheDocument();
-    expect(screen.getByRole('switch', {name: 'Enforce trusted issuer'})).toBeEnabled();
-    expect(screen.getByRole('switch', {name: 'Enforce trusted issuer'})).toBeChecked();
+    expect(screen.getByTestId('picked-issuers')).toHaveTextContent('issuer-a');
+    expect(screen.getByTestId('can-sign-in-hint')).toHaveTextContent('can be used for sign-in');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
 
-  it('disables the enforce toggle while the definition has no certificates', async () => {
-    const user = userEvent.setup();
-    renderForm({initial: {...definition, enforceTrustedIssuer: false, trustedAuthorities: undefined}});
-    await openIssuerTrustTab(user);
-
-    expect(screen.getByRole('switch', {name: 'Enforce trusted issuer'})).toBeDisabled();
-    expect(screen.getByText('Add a trusted issuer certificate before enforcing issuer trust.')).toBeInTheDocument();
-    expect(screen.getByText('No trusted issuer certificates added yet.')).toBeInTheDocument();
-  });
-
-  it('adds a pasted certificate and sends existing entries by name and new ones with their certificate', async () => {
+  it('hides the saved sign-in status once the issuers change', async () => {
     const user = userEvent.setup();
     renderForm();
     await openIssuerTrustTab(user);
+    await user.click(screen.getByRole('button', {name: 'add issuer'}));
 
-    await addValidCertificate(user, 'New CA');
-
-    const list = screen.getByRole('list', {name: 'Trusted issuer certificates'});
-    expect(within(list).getByText('New CA')).toBeInTheDocument();
-    expect(within(list).getByText('Unsaved')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', {name: 'Save'}));
-
-    expect(onSubmit).toHaveBeenCalledTimes(1);
-    expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enforceTrustedIssuer: true,
-        trustedAuthorities: [{name: 'Existing CA'}, {name: 'New CA', certificate: PEM}],
-      }),
-    );
+    expect(screen.queryByTestId('can-sign-in-hint')).not.toBeInTheDocument();
   });
 
-  it('enables the enforce toggle once a certificate is added', async () => {
+  it('says a definition that cannot sign users in only verifies presentations', async () => {
     const user = userEvent.setup();
-    renderForm({initial: {...definition, enforceTrustedIssuer: false, trustedAuthorities: undefined}});
+    renderForm({initial: {...definition, canSignIn: false}});
     await openIssuerTrustTab(user);
 
-    await addValidCertificate(user, 'New CA');
-
-    expect(screen.getByRole('switch', {name: 'Enforce trusted issuer'})).toBeEnabled();
+    expect(screen.getByTestId('can-sign-in-hint')).toHaveTextContent('only verifies presentations');
   });
 
-  it('reads an uploaded certificate file into the certificate field', async () => {
+  it('refuses to save a definition without issuers until one is added', async () => {
     const user = userEvent.setup();
-    renderForm();
+    renderForm({initial: {...definition, trustedIssuers: []}});
+    // The reason Save stays disabled shows on every tab, not only under Issuer trust.
+    const notice = /Without one, this verification profile rejects every presentation/;
+    expect(screen.getByText(notice)).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', {name: 'Settings'}));
+    await user.type(screen.getByRole('textbox', {name: /Credential type/}), ':v2');
+    expect(screen.getByText(notice)).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
     await openIssuerTrustTab(user);
-
-    await user.click(screen.getByRole('button', {name: 'Add certificate'}));
-    const dialog = await screen.findByRole('dialog');
-    await user.upload(
-      within(dialog).getByTestId('vp-trusted-certificate-file'),
-      new File([PEM], 'issuer.pem', {type: 'application/x-pem-file'}),
-    );
-
-    await expect.poll(() => within(dialog).getByLabelText(/^certificate/i)).toHaveValue(PEM);
-  });
-
-  it('requires a name and a certificate', async () => {
-    const user = userEvent.setup();
-    renderForm();
-    await openIssuerTrustTab(user);
-
-    await addCertificate(user, '', '');
-
-    const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Enter a name for the certificate.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Paste or upload a certificate.')).toBeInTheDocument();
-  });
-
-  it('rejects a duplicate name and a certificate that is not PEM', async () => {
-    const user = userEvent.setup();
-    renderForm();
-    await openIssuerTrustTab(user);
-
-    await addCertificate(user, 'Existing CA', 'not a certificate');
-
-    const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog).getByText('A certificate with this name already exists in this presentation definition.'),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText(
-        'Enter a single PEM-encoded X.509 certificate, including its BEGIN CERTIFICATE and END CERTIFICATE lines.',
-      ),
-    ).toBeInTheDocument();
-    expect(onSubmit).not.toHaveBeenCalled();
-  });
-
-  it('removes a certificate and turns enforcement off when the last one is removed', async () => {
-    const user = userEvent.setup();
-    renderForm();
-    await openIssuerTrustTab(user);
-
-    await user.click(screen.getByRole('button', {name: 'Remove certificate Existing CA'}));
-
-    expect(screen.queryByRole('list', {name: 'Trusted issuer certificates'})).not.toBeInTheDocument();
-    const toggle = screen.getByRole('switch', {name: 'Enforce trusted issuer'});
-    expect(toggle).toBeDisabled();
-    expect(toggle).not.toBeChecked();
-
+    await user.click(screen.getByRole('button', {name: 'add issuer'}));
+    expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     await user.click(screen.getByRole('button', {name: 'Save'}));
 
     expect(onSubmit).toHaveBeenCalledWith(
-      expect.objectContaining({enforceTrustedIssuer: false, trustedAuthorities: undefined}),
+      expect.objectContaining({vct: 'urn:eudi:pid:1:v2', trustedIssuers: ['issuer-b']}),
     );
   });
 
-  it('restores the initial certificates on reset', async () => {
+  it('sends the issuer IDs and none of the removed trust fields', async () => {
     const user = userEvent.setup();
     renderForm();
     await openIssuerTrustTab(user);
+    await user.click(screen.getByRole('button', {name: 'add issuer'}));
+    await user.click(screen.getByRole('button', {name: 'Save'}));
 
-    await user.click(screen.getByRole('button', {name: 'Remove certificate Existing CA'}));
-    await addValidCertificate(user, 'New CA');
+    const request = onSubmit.mock.calls[0][0] as Record<string, unknown>;
+    expect(request.trustedIssuers).toEqual(['issuer-a', 'issuer-b']);
+    expect(request).not.toHaveProperty('trustedAuthorities');
+    expect(request).not.toHaveProperty('subjectClaim');
+  });
+
+  it('refuses to save once the last issuer is removed, and restores the issuers on reset', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await openIssuerTrustTab(user);
+    await user.click(screen.getByRole('button', {name: 'clear issuers'}));
+    expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
     await user.click(screen.getByRole('button', {name: 'Reset'}));
 
-    const list = screen.getByRole('list', {name: 'Trusted issuer certificates'});
-    expect(within(list).getByText('Existing CA')).toBeInTheDocument();
-    expect(within(list).queryByText('New CA')).not.toBeInTheDocument();
+    expect(screen.getByTestId('picked-issuers')).toHaveTextContent('issuer-a');
     expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
   });
 
-  it('keeps only the names of new certificates after a successful save', async () => {
-    const user = userEvent.setup();
+  it('brings the Issuer trust tab forward to show an issuer refusal under the picker', async () => {
     const {rerenderWith} = renderForm();
-    await openIssuerTrustTab(user);
+    expect(screen.queryByTestId('issuer-error')).not.toBeInTheDocument();
 
-    await addValidCertificate(user, 'New CA');
-    rerenderWith({submitting: true});
-    rerenderWith({submitting: false, initial: {...definition, trustedAuthorities: ['Existing CA', 'New CA']}});
+    rerenderWith({issuerError: 'The trusted issuers use different subject claims.'});
 
-    expect(screen.queryByText('Unsaved')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', {name: 'Save'})).not.toBeInTheDocument();
+    expect(await screen.findByTestId('issuer-error')).toHaveTextContent('different subject claims');
   });
 });

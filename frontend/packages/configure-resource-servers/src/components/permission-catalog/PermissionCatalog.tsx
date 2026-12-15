@@ -40,7 +40,7 @@ export interface PermissionCatalogProps {
   selected: ResourcePermissions[];
   onChange: (selected: ResourcePermissions[]) => void;
   readOnly?: boolean;
-  /** Lists only the resource servers this organization unit owns. */
+  /** Lists only the resource servers this organization unit owns or is shared. */
   ouId?: string;
 }
 
@@ -70,7 +70,7 @@ export function CatalogRow({
   expandControl = undefined,
 }: CatalogRowProps): JSX.Element {
   return (
-    <Stack direction="row" alignItems="center" spacing={1} sx={{pl: depth * 3, py: 0.25}}>
+    <Stack direction="row" spacing={1} sx={{alignItems: 'center', pl: depth * 3, py: 0.25}}>
       <Box sx={{width: 28, display: 'flex', justifyContent: 'center'}}>{expandControl}</Box>
       {loading ? (
         <Box sx={{width: 38, display: 'flex', justifyContent: 'center'}}>
@@ -83,7 +83,7 @@ export function CatalogRow({
           indeterminate={indeterminate}
           disabled={disabled}
           onChange={onToggle}
-          inputProps={{'aria-label': permission}}
+          slotProps={{input: {'aria-label': permission}}}
         />
       )}
       <Typography variant="body2">{name}</Typography>
@@ -392,7 +392,7 @@ function ServerSection({server, selected, readOnly, onChange}: ServerSectionProp
 
   return (
     <Box sx={{borderBottom: '1px solid', borderColor: 'divider'}}>
-      <Stack direction="row" alignItems="center" spacing={1} sx={{py: 0.5}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', py: 0.5}}>
         <IconButton size="small" onClick={handleToggleExpand} aria-label={server.name}>
           {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
         </IconButton>
@@ -417,11 +417,14 @@ function ServerSection({server, selected, readOnly, onChange}: ServerSectionProp
               indeterminate={state === 'some'}
               disabled={readOnly || isEmpty}
               onChange={handleCascadeToggle}
-              inputProps={{'aria-label': server.name}}
+              slotProps={{input: {'aria-label': server.name}}}
             />
           </Tooltip>
         )}
         <Typography variant="subtitle2">{server.name}</Typography>
+        {server.isOwnedByOU === false && (
+          <Chip size="small" variant="outlined" label={t('resourceServers:permissionCatalog.shared', 'Shared')} />
+        )}
         {selectedCount > 0 && <Chip size="small" label={selectedCount} />}
       </Stack>
       {cascadeError && (
@@ -469,7 +472,7 @@ function UnknownServerGroups({
     <>
       {entries.map((entry) => (
         <Box key={entry.resourceServerId} sx={{borderBottom: '1px solid', borderColor: 'divider', py: 0.5}}>
-          <Stack direction="row" alignItems="center" spacing={1} sx={{pl: 1}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', pl: 1}}>
             <Typography variant="subtitle2">{entry.resourceServerId}</Typography>
             {(listComplete || !unitScoped) && (
               <Chip
@@ -511,7 +514,11 @@ export default function PermissionCatalog({
 }: PermissionCatalogProps): JSX.Element {
   const {t} = useTranslation();
 
-  const {data: serversData, isLoading: loadingServers, error: serversError} = useGetResourceServers({limit: 100, ouId});
+  const {
+    data: serversData,
+    isLoading: loadingServers,
+    error: serversError,
+  } = useGetResourceServers({limit: 100, ouId, includeAll: true});
   const servers = serversData?.resourceServers ?? [];
 
   if (serversError) {

@@ -68,7 +68,13 @@ The registration flow drives [Self Sign-Up](../try-it-out/self-sign-up). It:
 
 ### Create the registration flow
 
-Save the JSON below as `wayfinder-registration-flow.json`, replace `<default-ou-id>` with the ID of your default organization unit (look it up via `GET /organization-units`), and POST it to the flows API:
+Save the JSON below as `wayfinder-registration-flow.json` and replace its placeholders:
+
+- `<default-ou-id>`: the ID of your default organization unit. Look it up with `GET /organization-units`.
+- `<default-project-id>`: on the control plane, the ID of the **Default** project. Look it up with `GET /projects`. A data plane, such as the all-in-one server, has no projects, so remove the `projectId` line there.
+- `<traveler-role-id>`: the ID of the `Traveler` role you created in [Build Access](../build-access). Look it up with `GET /roles`.
+
+Then POST it to the flows API:
 
 ```bash
 curl -k -X POST https://localhost:8090/flows \
@@ -86,6 +92,7 @@ curl -k -X POST https://localhost:8090/flows \
   "name": "Wayfinder Registration Flow",
   "flowType": "REGISTRATION",
   "ouId": "<default-ou-id>",
+  "projectId": "<default-project-id>",
   "nodes": [
     { "id": "start", "type": "START", "onSuccess": "user_type_resolver" },
     {
@@ -154,7 +161,7 @@ curl -k -X POST https://localhost:8090/flows \
     {
       "id": "provisioning",
       "type": "TASK_EXECUTION",
-      "properties": { "assignRole": "wayfinder-traveler-role" },
+      "properties": { "assignRole": "<traveler-role-id>" },
       "executor": {
         "name": "ProvisioningExecutor",
         "inputs": [
@@ -197,8 +204,6 @@ curl -k -X POST https://localhost:8090/flows \
 ```
 
 </details>
-
-Replace `wayfinder-traveler-role` with the ID of the `Traveler` role you created above if it differs.
 
 See [Build a Flow](../../../guides/flows/build-a-flow).
 
@@ -243,7 +248,13 @@ Copy the `id` from the response. You use it as `senderId` in the recovery flow b
 
 ### Create the recovery flow
 
-Save the JSON below as `wayfinder-recovery-flow.json`, replace `<email-provider-id>` with the `id` you copied and `<default-ou-id>` with the ID of your default organization unit (look it up via `GET /organization-units`), and POST it to the flows API:
+Save the JSON below as `wayfinder-recovery-flow.json` and replace its placeholders:
+
+- `<email-provider-id>`: the `id` you copied.
+- `<default-ou-id>`: the ID of your default organization unit. Look it up with `GET /organization-units`.
+- `<default-project-id>`: on the control plane, the ID of the **Default** project. Look it up with `GET /projects`. A data plane, such as the all-in-one server, has no projects, so remove the `projectId` line there.
+
+Then POST it to the flows API:
 
 ```bash
 curl -k -X POST https://localhost:8090/flows \
@@ -261,6 +272,7 @@ curl -k -X POST https://localhost:8090/flows \
   "name": "Wayfinder Password Recovery Flow",
   "flowType": "RECOVERY",
   "ouId": "<default-ou-id>",
+  "projectId": "<default-project-id>",
   "nodes": [
     { "id": "start", "type": "START", "onSuccess": "prompt_username" },
     {
@@ -430,8 +442,13 @@ Wayfinder takes the first: the customer already clicked **Sign out**, so there i
 
 ### Create the sign-out flow
 
-Three nodes, and the middle one does the work. Save the JSON below as `wayfinder-signout-flow.json`, replace
-`<default-ou-id>` with the ID of your default organization unit (look it up via `GET /organization-units`), and POST it to the flows API:
+Three nodes, and the middle one does the work. Save the JSON below as `wayfinder-signout-flow.json` and replace its
+placeholders:
+
+- `<default-ou-id>`: the ID of your default organization unit. Look it up with `GET /organization-units`.
+- `<default-project-id>`: on the control plane, the ID of the **Default** project. Look it up with `GET /projects`. A data plane, such as the all-in-one server, has no projects, so remove the `projectId` line there.
+
+Then POST it to the flows API:
 
 ```bash
 curl -k -X POST https://localhost:8090/flows \
@@ -449,6 +466,7 @@ curl -k -X POST https://localhost:8090/flows \
   "name": "Wayfinder Sign Out Flow",
   "flowType": "SIGNOUT",
   "ouId": "<default-ou-id>",
+  "projectId": "<default-project-id>",
   "nodes": [
     { "id": "start", "type": "START", "onSuccess": "session_signout" },
     {

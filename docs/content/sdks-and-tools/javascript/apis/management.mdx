@@ -93,16 +93,18 @@ A `ManagedUser` is a user record on the server, with `id`, `ouId`, `type`, `attr
 
 | Payload | Fields |
 |---------|--------|
-| `CreateAgentRequest` | `ouId`, `type`, and `name` (required), `description`, `logoUrl`, `owner`, `attributes`, `inboundAuthConfig` |
-| `UpdateAgentRequest` | Any `CreateAgentRequest` field, plus `allowedUserTypes`, `allowedAgentTypes`, `authFlowId`, `registrationFlowId`, and `isRegistrationFlowEnabled` |
+| `CreateAgentRequest` | `type` (required), `ouId` (required unless `projectId` is given), `projectId`, `description`, `logoUrl`, `owner`, `attributes` (the name goes in `attributes.name`), `inboundAuthConfig`, `kind` |
+| `UpdateAgentRequest` | Any `CreateAgentRequest` field except `kind` and `projectId`, plus `allowedUserTypes`, `allowedAgentTypes`, `authFlowId`, `registrationFlowId`, and `isRegistrationFlowEnabled` |
 
 The agent `type` is the handle of an agent type, and `allowedUserTypes` and `allowedAgentTypes` list user type and agent type handles. Set `allowedAgentTypes` to `["*"]` to allow an agent of any agent type.
+
+An agent's `kind` is set when it is created and never changes. Leave it out for an ordinary agent. Set it to `PERSONAL_AGENT_KIND` (`'personal-assistant'`) for a personal agent, which acts only for its owner and requires `owner` to name a local user. `Agent` and `BasicAgent` carry the `kind`, and `isPersonalAgent(agent)` checks for it. A personal agent's owner manages it through the [personal agent functions](../user/personal-agents).
 
 `AgentListResponse` contains `agents` (`BasicAgent[]`), `count`, `startIndex`, and `totalResults`.
 
 ## Authorization Details Types
 
-An authorization details type defines what clients may request in [RFC 9396 authorization details](../../../../guides/protocols/oauth-oidc/rich-authorization-requests). The Console lists these types under **Intents**. For the schema, field policies, and processor settings, see [Manage Intents](../../../../guides/intents).
+An authorization details type defines what clients may request in [RFC 9396 authorization details](../../../../guides/protocols/oauth-oidc/rich-authorization-requests). The Console lists these types under **Authorization intents**. For the schema, field policies, and processor settings, see [Manage Intents](../../../../guides/intents).
 
 | Function | Request | Returns |
 |----------|---------|---------|
@@ -112,7 +114,7 @@ An authorization details type defines what clients may request in [RFC 9396 auth
 | `updateAuthorizationDetailType({authorizationDetailTypeId, payload})` | `PUT /authorization-detail-types/{authorizationDetailTypeId}` | `AuthorizationDetailType` |
 | `deleteAuthorizationDetailType({authorizationDetailTypeId})` | `DELETE /authorization-detail-types/{authorizationDetailTypeId}` | `void` |
 
-On a data plane, including the all-in-one server, no access token creates, updates, or deletes an authorization details type: the server answers `403`, and the functions throw `ThunderIDAPIError` with the code `<function>-ForbiddenError-001`. Call these three against a control plane, or import the types. See [Resources Imported Only With the Management API Key](../../../../guides/declarative-configurations/import-resources#resources-imported-only-with-the-management-api-key). `getAuthorizationDetailTypes()` and `getAuthorizationDetailType()` work with any token that may read them.
+A token with the matching permission creates, updates, or deletes an authorization details type on any plane, a data plane included. A token without it is answered `403`, and the functions throw `ThunderIDAPIError` with the code `<function>-ForbiddenError-001`. See [Resources That Apply to the Whole Deployment](../../../../guides/declarative-configurations/import-resources#resources-that-apply-to-the-whole-deployment). `getAuthorizationDetailTypes()` and `getAuthorizationDetailType()` work with any token that may read them.
 
 ```ts
 import { createAuthorizationDetailType } from '@thunderid/javascript'
@@ -186,7 +188,7 @@ await deleteUser({
 |----------|------|
 | `ApplicationQueryKeys` | `APPLICATIONS` (`'applications'`), `APPLICATION` (`'application'`) |
 | `UserQueryKeys` | `USERS` (`'users'`), `USER` (`'user'`) |
-| `AgentQueryKeys` | `AGENTS` (`'agents'`), `AGENT` (`'agent'`) |
+| `AgentQueryKeys` | `AGENTS` (`'agents'`), `AGENT` (`'agent'`), `AGENT_TYPES` (`'agent-types'`), and, for the signed-in user's own agents, `ME_AGENTS` (`'me-agents'`) and `ME_AGENT` (`'me-agent'`) |
 
 Flow resources have their own keys, described in [Flow Variables](../flow-variables#cache-keys).
 

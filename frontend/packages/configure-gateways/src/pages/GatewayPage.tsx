@@ -80,11 +80,11 @@ function Section({
 }): JSX.Element {
   return (
     <Card variant="outlined" sx={{p: 3}} component="section" aria-label={title} data-testid={testId}>
-      <Stack direction="row" spacing={2} alignItems="flex-start" sx={{mb: 2}}>
+      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start', mb: 2}}>
         <Box sx={{flex: 1, minWidth: 0}}>
           <Typography variant="h6">{title}</Typography>
           {subtitle && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {subtitle}
             </Typography>
           )}
@@ -200,8 +200,8 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
       <PageContent>
         <Alert severity="error">
           {pipeline.isError
-            ? t('gateways.failed', 'The gateways could not be read.')
-            : t('gateway.notFound', 'No gateway runs on this gateway.')}
+            ? t('gateways.failed', 'The runtimes could not be read.')
+            : t('gateway.notFound', 'This runtime is not registered.')}
         </Alert>
       </PageContent>
     );
@@ -305,19 +305,19 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
       }),
     ].join(' · ');
   const deployHeader = (deploy: Master, position: number): JSX.Element => (
-    <Stack direction="row" spacing={2} alignItems="center" sx={{flex: 1, flexWrap: 'wrap', rowGap: 0.5}}>
-      <Typography variant="body2" fontWeight={600}>
+    <Stack direction="row" spacing={2} sx={{alignItems: 'center', flex: 1, flexWrap: 'wrap', rowGap: 0.5}}>
+      <Typography variant="body2" sx={{fontWeight: 600}}>
         {t('gateway.deployNumber', 'Deploy {{number}}', {number: deploy.number})}
       </Typography>
       {deploy.createdBy && (
-        <Stack direction="row" spacing={0.5} alignItems="center">
-          <Typography variant="body2" color="text.secondary">
+        <Stack direction="row" spacing={0.5} sx={{alignItems: 'center'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('gateway.deployedBy', 'Deployed by')}
           </Typography>
           <ActorName actor={deploy.createdBy} />
         </Stack>
       )}
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{color: 'text.secondary'}}>
         {deployLine(deploy)}
       </Typography>
       {canDeploy && position === 0 && rollbackTo && (
@@ -347,7 +347,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
         <Alert severity="error">{t('gateway.recentFailed', 'The deployments could not be read.')}</Alert>
       )}
       {history.isSuccess && (history.data ?? []).length === 0 && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('stage.nothingDeployed', 'Nothing deployed yet')}
         </Typography>
       )}
@@ -364,7 +364,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
           <Accordion key={deploy.master ?? deploy.number} disableGutters variant="outlined">
             <AccordionSummary expandIcon={<ChevronDown size={16} />}>{deployHeader(deploy, position)}</AccordionSummary>
             <AccordionDetails>
-              <Typography variant="body2" color="text.secondary" sx={{mb: written.length > 0 ? 1 : 0}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', mb: written.length > 0 ? 1 : 0}}>
                 {t('gateway.deploySummary', '{{deployed}} deployed, {{failed}} refused, {{removed}} removed', {
                   deployed: deploy.summary.deployed,
                   failed: deploy.summary.failed,
@@ -388,7 +388,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
     <Stack spacing={1.5}>
       {list.map((endpoint: Endpoint) => (
         <Box key={endpoint.key}>
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
             {t(endpoint.label[0], endpoint.label[1])}
           </Typography>
           <CopyableUrl url={endpoint.url} />
@@ -441,7 +441,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
         )}
         {check.isLoading && <CircularProgress size={20} />}
         {check.isSuccess && rows.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('stage.nothingDeployed', 'Nothing deployed yet')}
           </Typography>
         )}
@@ -528,7 +528,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
             }
             subtitle={t(
               'gateway.allValuesHint',
-              'Values belong to the gateway: these are all it holds, including the ones the resources above use.',
+              'Values belong to the runtime: these are all it holds, including the ones the resources above use.',
             )}
             testId={`gateway-other-${kind}`}
           >
@@ -539,7 +539,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
   );
 
   const titles: Record<GatewaySection, string> = {
-    overview: t('gateway.title', '{{name}} gateway', {name: stage.name}),
+    overview: t('gateway.title', '{{name}} runtime', {name: stage.name}),
     values: t('gateway.valuesTitle', 'Variables & secrets'),
     endpoints: t('gateway.endpoints', 'Endpoints'),
     history: t('gateway.historyTitle', 'Deployment history'),
@@ -551,13 +551,12 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
         <DocumentTitle title={`${stage.name} · ${titles[section]}`} />
         <Stack spacing={3}>
           <Box>
-            <Stack direction="row" spacing={1} alignItems="center" sx={{mb: 0.5}}>
+            <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 0.5}}>
               <Box sx={{width: 8, height: 8, borderRadius: '50%', bgcolor: color.light}} />
               <Typography
                 variant="caption"
-                sx={{fontFamily: 'monospace'}}
-                color="text.secondary"
                 data-testid="gateway-tag"
+                sx={{color: 'text.secondary', fontFamily: 'monospace'}}
               >
                 {runningLabel ? `${tag} · ${runningLabel}` : tag}
               </Typography>
@@ -566,7 +565,7 @@ function GatewayPageContent({section}: Required<GatewayPageProps>): JSX.Element 
               {titles[section]}
             </Typography>
           </Box>
-          {section === 'overview' && <GatewayAdministration tag={tag} adminConsoleUrl={stage.adminConsoleUrl} />}
+          {section === 'overview' && <GatewayAdministration tag={tag} consoleUrl={stage.consoleUrl} />}
           {section === 'overview' && overview}
           {section === 'values' && values}
           {section === 'endpoints' && (

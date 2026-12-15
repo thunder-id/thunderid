@@ -16,12 +16,17 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: vi.fn(),
-    useProjectScope: vi.fn(() => ({})),
   };
 });
 
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: vi.fn(() => ({})),
+}));
+
 const {useThunderID} = await import('@thunderid/react');
-const {useConfig, useProjectScope} = await import('@thunderid/contexts');
+const {useConfig} = await import('@thunderid/contexts');
+const {useProjectScope} = await import('@thunderid/configure-projects');
 
 describe('useGetAgents', () => {
   let mockHttpRequest: ReturnType<typeof vi.fn>;

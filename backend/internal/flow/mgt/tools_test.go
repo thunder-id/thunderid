@@ -54,10 +54,11 @@ func (suite *FlowToolsTestSuite) TestListFlows_Success() {
 		},
 	}
 
-	mockService.On("ListFlows", mock.Anything, 30, 0, providers.FlowType("")).Return(&FlowListResponse{
-		TotalResults: 2,
-		Flows:        expectedFlows,
-	}, nil)
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), false).Return(
+		&FlowListResponse{
+			TotalResults: 2,
+			Flows:        expectedFlows,
+		}, nil)
 
 	ctx := context.Background()
 	req := &mcp.CallToolRequest{}
@@ -91,11 +92,12 @@ func (suite *FlowToolsTestSuite) TestListFlows_WithFilter() {
 	}
 
 	mockService.On(
-		"ListFlows",
+		"ListOrganizationFlows",
 		mock.Anything,
 		30,
 		0,
 		providers.FlowTypeAuthentication,
+		false,
 	).Return(&FlowListResponse{
 		TotalResults: 1,
 		Flows:        expectedFlows,
@@ -118,11 +120,24 @@ func (suite *FlowToolsTestSuite) TestListFlows_WithFilter() {
 	mockService.AssertExpectations(suite.T())
 }
 
+// include_all lists the flows of projects too.
+func (suite *FlowToolsTestSuite) TestListFlows_IncludeAll() {
+	mockService := NewFlowMgtServiceInterfaceMock(suite.T())
+	tools := &flowTools{flowService: mockService}
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), true).
+		Return(&FlowListResponse{TotalResults: 1, Flows: []BasicFlowDefinition{{ID: "flow1"}}}, nil)
+
+	_, output, err := tools.listFlows(context.Background(), &mcp.CallToolRequest{}, listFlowsInput{IncludeAll: true})
+
+	suite.Require().NoError(err)
+	suite.Equal(1, output.TotalCount)
+}
+
 func (suite *FlowToolsTestSuite) TestListFlows_Error() {
 	mockService := NewFlowMgtServiceInterfaceMock(suite.T())
 	tools := &flowTools{flowService: mockService}
 
-	mockService.On("ListFlows", mock.Anything, 30, 0, providers.FlowType("")).
+	mockService.On("ListOrganizationFlows", mock.Anything, 30, 0, providers.FlowType(""), false).
 		Return(nil, &tidcommon.ServiceError{
 			ErrorDescription: tidcommon.I18nMessage{Key: "error.test.database_error", DefaultValue: "database error"},
 		})
@@ -492,7 +507,8 @@ func (suite *FlowToolsTestSuite) TestRegisterMCPTools() {
 }
 
 // TestRegisteredToolsRequireFlowPermissions verifies that every flow MCP tool is mapped to a flow
-// catalog permission, so none falls back to root by accident.
+// catalog permission, so none falls back to root by accident, and that each write tool states whether
+// it is destructive.
 func (suite *FlowToolsTestSuite) TestRegisteredToolsRequireFlowPermissions() {
 	server := mcp.NewServer(&mcp.Implementation{Name: "test-server", Version: "1.0.0"}, nil)
 	registerMCPTools(server, NewFlowMgtServiceInterfaceMock(suite.T()))
@@ -509,6 +525,15 @@ func (suite *FlowToolsTestSuite) TestRegisteredToolsRequireFlowPermissions() {
 	suite.Require().NoError(err)
 
 	suite.Require().NotEmpty(tools.Tools)
+	byName := map[string]*mcp.Tool{}
+	for _, registered := range tools.Tools {
+		byName[registered.Name] = registered
+	}
+	for name, destructive := range map[string]bool{"create_flow": false, "update_flow": true} {
+		suite.Require().Contains(byName, name)
+		suite.Require().NotNil(byName[name].Annotations.DestructiveHint, name)
+		suite.Equal(destructive, *byName[name].Annotations.DestructiveHint, name)
+	}
 	security.ForEachPermissionPlaneForTest(func(plane string) {
 		suite.Run(plane, func() {
 			p := security.GetSystemPermissions()

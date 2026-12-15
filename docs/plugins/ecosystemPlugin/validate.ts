@@ -30,7 +30,7 @@ const META_ICONS = ['package', 'licence', 'clock', 'download', 'people'];
 
 const GUIDE_ICONS = ['shield', 'terminal', 'server', 'pen', 'building', 'exchange', 'key', 'book'];
 
-const DIAGRAMS = ['backend-for-frontend'];
+const DIAGRAMS = ['backend-for-frontend', 'generic-oidc-provider'];
 
 const API_SOURCES = ['typedoc', 'symbolgraph', 'manual'];
 
@@ -175,6 +175,24 @@ function validateSteps(p: Problems, value: unknown, path: string): void {
     if (step.uiPath !== undefined) {
       if (!Array.isArray(step.uiPath) || step.uiPath.some((s) => typeof s !== 'string')) {
         p.add(`${at}.uiPath`, 'must be an array of strings');
+      }
+    }
+    if (step.accordion !== undefined) {
+      if (!Array.isArray(step.accordion) || step.accordion.length === 0) {
+        p.add(`${at}.accordion`, 'must be a non-empty array');
+      } else {
+        step.accordion.forEach((item, j) => {
+          const itemAt = `${at}.accordion[${j}]`;
+          if (!isPlainObject(item)) {
+            p.add(itemAt, 'must be an object');
+            return;
+          }
+          requireString(p, item, `${itemAt}.`, 'title');
+          optionalString(p, item, `${itemAt}.`, 'description');
+          if (item.code !== undefined) {
+            validateCode(p, item.code, `${itemAt}.code`);
+          }
+        });
       }
     }
   });

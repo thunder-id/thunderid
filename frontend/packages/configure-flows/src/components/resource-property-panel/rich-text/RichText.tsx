@@ -161,10 +161,7 @@ function RichText({
             }}
             fullWidth
             value={resolvedI18nValue}
-            inputProps={{
-              disabled: true,
-              readOnly: true,
-            }}
+            slotProps={{htmlInput: {disabled: true, readOnly: true}}}
           />
         )}
       </div>

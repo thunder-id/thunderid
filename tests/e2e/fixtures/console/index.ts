@@ -37,3 +37,4 @@ export { ApplicationsApi, type ApiApplication } from "../../utils/applications-a
 export { FlowsApi, type ApiFlow } from "../../utils/flows-api";
 export { ConnectionsApi, type ApiConnection } from "../../utils/connections-api";
 export { AgentsApi, type ApiAgent } from "../../utils/agents-api";
+export { SessionsApi, type ApiSession } from "../../utils/sessions-api";

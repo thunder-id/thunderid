@@ -5,12 +5,12 @@ import {afterEach, describe, it, expect, vi} from 'vitest';
 import RouteConfig, {projectRouteConfig, ROUTE_SEGMENTS} from '../RouteConfig';
 
 describe('RouteConfig', () => {
-  it('gateways builds paths from the segment', () => {
+  it('runtimes builds paths from the segment', () => {
     expect(RouteConfig.gateways.list()).toBe('/gateways');
     expect(RouteConfig.gateways.detail('gw-1')).toBe('/gateways/gw-1');
   });
 
-  it('deploy builds paths from the segment, escaping the gateway id', () => {
+  it('deploy builds paths from the segment, escaping the runtime id', () => {
     expect(RouteConfig.deploy.list()).toBe('/deploy');
     expect(RouteConfig.deploy.explore('gw 1')).toBe('/deploy/gateways/gw%201/explore');
     expect(RouteConfig.deploy.values('gw-1')).toBe('/deploy/gateways/gw-1/values');
@@ -163,6 +163,9 @@ describe('RouteConfig', () => {
     expect(inShop.notificationTemplates.channel('email')).toBe('/project/shop/notification-templates/email');
     expect(inShop.deploy.gateway('gw-1')).toBe('/project/shop/deploy/gateways/gw-1');
     expect(inShop.deploy.project?.('p-shop')).toBe('/project/shop');
+    expect(inShop.importExport.list()).toBe('/project/shop/import-export');
+    expect(inShop.export.page()).toBe('/project/shop/export');
+    expect(inShop.importConfiguration.upload()).toBe('/import-configuration');
     expect(inShop.connections.list()).toBe('/connections');
     expect(inShop.projects.list()).toBe('/projects');
     expect(inShop.home.list()).toBe('/home');
@@ -176,7 +179,7 @@ describe('RouteConfig', () => {
     expect(RouteConfig.users.list()).toBe(`/${ROUTE_SEGMENTS.users}`);
   });
 
-  describe('with the gateway page path the deployment sets', () => {
+  describe('with the runtime page path the deployment sets', () => {
     const runtimeConfig = window.__THUNDERID_RUNTIME_CONFIG__;
 
     afterEach(() => {
@@ -184,7 +187,7 @@ describe('RouteConfig', () => {
       vi.resetModules();
     });
 
-    it("places a gateway's page there, within a project too", async () => {
+    it("places a runtime's page there, within a project too", async () => {
       window.__THUNDERID_RUNTIME_CONFIG__ = {...runtimeConfig!, deploy: {gateway_path: 'environments'}};
       vi.resetModules();
       const {default: configured} = await import('../RouteConfig');

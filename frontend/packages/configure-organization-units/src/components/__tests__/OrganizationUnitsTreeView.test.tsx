@@ -1,7 +1,8 @@
 // Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {screen, fireEvent, waitFor, within, renderWithProviders, renderHook} from '@thunderid/test-utils';
 import {useTranslation} from 'react-i18next';
 import {describe, it, expect, vi, beforeEach, beforeAll} from 'vitest';
@@ -338,6 +339,37 @@ describe('OrganizationUnitsTreeView', () => {
 
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith('/organization-units/ou-1');
+    });
+  });
+
+  it('should navigate to the detail page when the view action of a read-only unit is clicked', async () => {
+    mockUseGetOrganizationUnits.mockReturnValue({
+      data: {
+        totalResults: 1,
+        startIndex: 1,
+        count: 1,
+        organizationUnits: [
+          {id: 'ou-ro', handle: 'declared', name: 'Declared OU', description: null, parent: null, isReadOnly: true},
+        ],
+      },
+      isLoading: false,
+      error: null,
+      refetch: mockRefetchOrganizationUnits,
+    });
+
+    renderWithProviders(<OrganizationUnitsTreeView />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Declared OU')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByLabelText(t('common:actions.edit'))).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(t('common:actions.delete'))).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(t('common:actions.view')));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith('/organization-units/ou-ro');
     });
   });
 

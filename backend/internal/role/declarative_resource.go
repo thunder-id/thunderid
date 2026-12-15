@@ -15,10 +15,12 @@ import (
 	"github.com/thunder-id/thunderid/internal/entity"
 	"github.com/thunder-id/thunderid/internal/group"
 	oupkg "github.com/thunder-id/thunderid/internal/ou"
+	resourcepkg "github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/sharing"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/utils"
 )
 
@@ -36,6 +38,8 @@ type roleExporter struct {
 	assignmentService RoleAssignmentServiceInterface
 	sharingService    sharing.SharingServiceInterface
 }
+
+var _ declarativeresource.ProjectScopedExporter = (*roleExporter)(nil)
 
 // newRoleExporter creates a new role exporter.
 func newRoleExporter(
@@ -58,12 +62,37 @@ func (e *roleExporter) GetParameterizerType() string {
 // GetAllResourceIDs retrieves all role IDs from the database store.
 // In composite mode, this excludes declarative (YAML-based) roles.
 func (e *roleExporter) GetAllResourceIDs(ctx context.Context) ([]string, *tidcommon.ServiceError) {
+	return e.mutableRoleIDs(ctx, func(limit, offset int) (*RoleList, *tidcommon.ServiceError) {
+		return e.service.GetRoleList(ctx, limit, offset, nil)
+	})
+}
+
+// GetProjectResourceIDs returns the IDs of the project's roles, leaving out declarative ones as
+// GetAllResourceIDs does.
+func (e *roleExporter) GetProjectResourceIDs(ctx context.Context,
+	projectID string) ([]string, *tidcommon.ServiceError) {
+	return e.mutableRoleIDs(ctx, func(limit, offset int) (*RoleList, *tidcommon.ServiceError) {
+		return e.service.GetRoleListByProject(ctx, projectID, limit, offset, nil)
+	})
+}
+
+// GetResourceProjectID returns the project an exported role belongs to.
+func (e *roleExporter) GetResourceProjectID(resource interface{}) string {
+	if role, ok := resource.(*roleDeclarativeResource); ok {
+		return role.ProjectID
+	}
+	return ""
+}
+
+// mutableRoleIDs pages through a role list and returns the IDs of its database-backed roles.
+func (e *roleExporter) mutableRoleIDs(ctx context.Context,
+	list func(limit, offset int) (*RoleList, *tidcommon.ServiceError)) ([]string, *tidcommon.ServiceError) {
 	offset := 0
 	limit := serverconst.MaxPageSize
 	ids := []string{}
 
 	for {
-		roles, err := e.service.GetRoleList(ctx, limit, offset, nil)
+		roles, err := list(limit, offset)
 		if err != nil {
 			return nil, err
 		}
@@ -201,15 +230,18 @@ func (e *roleExporter) ViewResourceParts(_ context.Context, document *yaml.Node)
 // loadDeclarativeResources loads immutable role resources from files.
 // The dbStore parameter is optional (can be nil) and is used for duplicate checking in composite mode.
 // The service parameter is optional (can be nil) and is used to resolve ou_handle to ou_id.
+// The resourceService parameter is optional (can be nil) and is used to check that a role's organization unit may
+// use the resource servers it holds permissions of.
 func loadDeclarativeResources(
 	fileStore *fileBasedStore, dbStore roleStoreInterface, service RoleServiceInterface,
+	resourceService resourcepkg.ResourceServiceInterface,
 ) error {
 	resourceConfig := declarativeresource.ResourceConfig{
 		ResourceType:  "Role",
 		DirectoryName: "roles",
 		Parser:        parseToRoleWrapper,
 		Validator: func(data interface{}) error {
-			return validateRoleWrapper(data, fileStore, dbStore, service)
+			return validateRoleWrapper(data, fileStore, dbStore, service, resourceService)
 		},
 		IDExtractor: func(data interface{}) string {
 			// Use safe type assertion to prevent panic
@@ -447,6 +479,7 @@ func parseToRole(data []byte) (*RoleWithPermissionsAndAssignments, error) {
 // When a service is provided, OU handles are resolved before validation runs.
 func validateRoleWrapper(
 	data interface{}, fileStore *fileBasedStore, dbStore roleStoreInterface, service RoleServiceInterface,
+	resourceService resourcepkg.ResourceServiceInterface,
 ) error {
 	role, ok := data.(*RoleWithPermissionsAndAssignments)
 	if !ok {
@@ -482,6 +515,9 @@ func validateRoleWrapper(
 		if resourcePerms.ResourceServerID == "" {
 			return fmt.Errorf("resource server ID is required")
 		}
+		if err := requireResourceServerAvailable(resourceService, role, resourcePerms); err != nil {
+			return err
+		}
 	}
 
 	if fileStore != nil {
@@ -502,6 +538,26 @@ func validateRoleWrapper(
 	}
 
 	return nil
+}
+
+// requireResourceServerAvailable refuses a declared role holding permissions of a resource server its organization
+// unit neither owns nor has shared with it. Resource servers and their declared sharing load before roles.
+func requireResourceServerAvailable(resourceService resourcepkg.ResourceServiceInterface,
+	role *RoleWithPermissionsAndAssignments, resourcePerms ResourcePermissions) error {
+	if resourceService == nil || len(resourcePerms.Permissions) == 0 {
+		return nil
+	}
+	_, svcErr := resourceService.ValidatePermissionsInOU(security.WithRuntimeContext(context.Background()),
+		resourcePerms.ResourceServerID, role.OUID, resourcePerms.Permissions)
+	if svcErr == nil {
+		return nil
+	}
+	if svcErr.Code == resourcepkg.ErrorResourceServerNotSharedToOU.Code {
+		return fmt.Errorf("role '%s' holds permissions of resource server '%s', which organization unit '%s' "+
+			"neither owns nor has shared with it", role.Name, resourcePerms.ResourceServerID, role.OUID)
+	}
+	return fmt.Errorf("failed to check the resource server '%s' of role '%s': %s",
+		resourcePerms.ResourceServerID, role.Name, svcErr.Error.DefaultValue)
 }
 
 func (e *roleExporter) getAllRoleAssignments(

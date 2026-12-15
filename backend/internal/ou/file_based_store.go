@@ -113,6 +113,21 @@ func (f *fileBasedStore) GetOrganizationUnitByPath(
 func (f *fileBasedStore) GetOrganizationUnitList(
 	ctx context.Context, limit, offset int, fe *tidcommon.FilterGroup,
 ) ([]OrganizationUnitBasic, error) {
+	return f.listRootOUs(limit, offset, fe, false)
+}
+
+// GetOrganizationUnitListOutsideProjects implements organizationUnitStoreInterface.
+func (f *fileBasedStore) GetOrganizationUnitListOutsideProjects(
+	ctx context.Context, limit, offset int, fe *tidcommon.FilterGroup,
+) ([]OrganizationUnitBasic, error) {
+	return f.listRootOUs(limit, offset, fe, true)
+}
+
+// listRootOUs returns a page of the declared root organization units matching the filter, only the ones that
+// belong to no project when outsideProjects is set.
+func (f *fileBasedStore) listRootOUs(
+	limit, offset int, fe *tidcommon.FilterGroup, outsideProjects bool,
+) ([]OrganizationUnitBasic, error) {
 	list, err := f.GenericFileBasedStore.List()
 	if err != nil {
 		return nil, err
@@ -121,7 +136,7 @@ func (f *fileBasedStore) GetOrganizationUnitList(
 	var ouList []OrganizationUnitBasic
 	for _, item := range list {
 		if ou, ok := item.Data.(*OrganizationUnit); ok {
-			if ou.Parent == nil && matchesOUFilter(ou, fe) {
+			if isListedRootOU(ou, fe, outsideProjects) {
 				ouList = append(ouList, OrganizationUnitBasic{
 					ID:          ou.ID,
 					Handle:      ou.Handle,
@@ -129,6 +144,7 @@ func (f *fileBasedStore) GetOrganizationUnitList(
 					Description: ou.Description,
 					ProjectID:   ou.ProjectID,
 					LogoURL:     ou.LogoURL,
+					IsReadOnly:  true,
 				})
 			}
 		}
@@ -148,6 +164,19 @@ func (f *fileBasedStore) GetOrganizationUnitList(
 
 // GetOrganizationUnitListCount implements organizationUnitStoreInterface.
 func (f *fileBasedStore) GetOrganizationUnitListCount(ctx context.Context, fe *tidcommon.FilterGroup) (int, error) {
+	return f.countRootOUs(fe, false)
+}
+
+// GetOrganizationUnitListCountOutsideProjects implements organizationUnitStoreInterface.
+func (f *fileBasedStore) GetOrganizationUnitListCountOutsideProjects(
+	ctx context.Context, fe *tidcommon.FilterGroup,
+) (int, error) {
+	return f.countRootOUs(fe, true)
+}
+
+// countRootOUs counts the declared root organization units matching the filter, only the ones that belong to no
+// project when outsideProjects is set.
+func (f *fileBasedStore) countRootOUs(fe *tidcommon.FilterGroup, outsideProjects bool) (int, error) {
 	list, err := f.GenericFileBasedStore.List()
 	if err != nil {
 		return 0, err
@@ -156,13 +185,19 @@ func (f *fileBasedStore) GetOrganizationUnitListCount(ctx context.Context, fe *t
 	count := 0
 	for _, item := range list {
 		if ou, ok := item.Data.(*OrganizationUnit); ok {
-			if ou.Parent == nil && matchesOUFilter(ou, fe) {
+			if isListedRootOU(ou, fe, outsideProjects) {
 				count++
 			}
 		}
 	}
 
 	return count, nil
+}
+
+// isListedRootOU reports whether a root listing lists the organization unit: a root unit matching the filter,
+// that belongs to no project when outsideProjects is set.
+func isListedRootOU(ou *OrganizationUnit, fe *tidcommon.FilterGroup, outsideProjects bool) bool {
+	return ou.Parent == nil && (!outsideProjects || ou.ProjectID == "") && matchesOUFilter(ou, fe)
 }
 
 // GetOrganizationUnitListByProject implements organizationUnitStoreInterface.
@@ -184,6 +219,7 @@ func (f *fileBasedStore) GetOrganizationUnitListByProject(
 			ProjectID:   ou.ProjectID,
 			Parent:      ou.Parent,
 			LogoURL:     ou.LogoURL,
+			IsReadOnly:  true,
 		})
 	}
 
@@ -272,6 +308,7 @@ func (f *fileBasedStore) GetOrganizationUnitsByIDs(
 					ProjectID:   ou.ProjectID,
 					Parent:      ou.Parent,
 					LogoURL:     ou.LogoURL,
+					IsReadOnly:  true,
 				})
 			}
 		}
@@ -422,6 +459,7 @@ func (f *fileBasedStore) childrenInProject(id, projectID string) ([]Organization
 			ProjectID:   ou.ProjectID,
 			Parent:      ou.Parent,
 			LogoURL:     ou.LogoURL,
+			IsReadOnly:  true,
 		})
 	}
 	return children, nil
@@ -447,6 +485,7 @@ func (f *fileBasedStore) GetOrganizationUnitChildrenList(
 					Description: ou.Description,
 					ProjectID:   ou.ProjectID,
 					LogoURL:     ou.LogoURL,
+					IsReadOnly:  true,
 				})
 			}
 		}

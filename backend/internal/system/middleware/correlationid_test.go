@@ -174,6 +174,46 @@ func TestCorrelationIDMiddleware_ResponseHeaderAlwaysSet(t *testing.T) {
 	}
 }
 
+func TestCorrelationIDMiddleware_EchoesXRequestID(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+
+	middleware := CorrelationIDMiddleware(handler)
+
+	req := httptest.NewRequest("POST", "/test", nil)
+	req.Header.Set("X-Correlation-ID", "correlation-id")
+	req.Header.Set("X-Request-ID", "request-id")
+	w := httptest.NewRecorder()
+
+	middleware.ServeHTTP(w, req)
+
+	if got := w.Header().Get("X-Request-ID"); got != "request-id" {
+		t.Errorf("Expected X-Request-ID response header request-id, got %q", got)
+	}
+	if got := w.Header().Get("X-Correlation-ID"); got != "correlation-id" {
+		t.Errorf("Expected X-Correlation-ID response header correlation-id, got %q", got)
+	}
+}
+
+func TestCorrelationIDMiddleware_NoXRequestIDWhenAbsent(t *testing.T) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+
+	middleware := CorrelationIDMiddleware(handler)
+
+	req := httptest.NewRequest("GET", "/test", nil)
+	req.Header.Set("X-Trace-ID", "trace-id")
+	w := httptest.NewRecorder()
+
+	middleware.ServeHTTP(w, req)
+
+	if got := w.Header().Get("X-Request-ID"); got != "" {
+		t.Errorf("Expected no X-Request-ID response header, got %q", got)
+	}
+}
+
 func TestExtractCorrelationID_NoHeaders(t *testing.T) {
 	req := httptest.NewRequest("GET", "/test", nil)
 	id := extractCorrelationID(req)

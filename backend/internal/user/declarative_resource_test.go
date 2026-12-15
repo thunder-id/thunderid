@@ -199,6 +199,46 @@ func (suite *DeclarativeResourceTestSuite) TestUserExporter_GetAllResourceIDs() 
 	suite.Equal([]string{"user-2"}, ids)
 }
 
+func (suite *DeclarativeResourceTestSuite) TestUserExporter_GetProjectResourceIDs() {
+	ctx := context.Background()
+	mockSvc := NewUserServiceInterfaceMock(suite.T())
+	entityServiceMock := entitymock.NewEntityServiceInterfaceMock(suite.T())
+	exporter := newUserExporter(mockSvc, entityServiceMock, nil)
+
+	users := []providers.User{{ID: "user-1"}, {ID: "user-2"}}
+	mockSvc.On("GetUserListByProject", ctx, "project-1", serverconst.MaxPageSize, 0, mock.Anything, false).
+		Return(&UserListResponse{Users: users}, nil)
+	entityServiceMock.On("IsEntityDeclarative", ctx, "user-1").Return(true, nil)
+	entityServiceMock.On("IsEntityDeclarative", ctx, "user-2").Return(false, nil)
+	mockSvc.On("GetUserListByProject", ctx, "project-1", serverconst.MaxPageSize, 2, mock.Anything, false).
+		Return(&UserListResponse{Users: []providers.User{}}, nil)
+
+	ids, err := exporter.GetProjectResourceIDs(ctx, "project-1")
+	suite.Nil(err)
+	suite.Equal([]string{"user-2"}, ids)
+}
+
+func (suite *DeclarativeResourceTestSuite) TestUserExporter_GetProjectResourceIDs_Error() {
+	ctx := context.Background()
+	mockSvc := NewUserServiceInterfaceMock(suite.T())
+	exporter := newUserExporter(mockSvc, entitymock.NewEntityServiceInterfaceMock(suite.T()), nil)
+
+	mockSvc.On("GetUserListByProject", ctx, "project-1", serverconst.MaxPageSize, 0, mock.Anything, false).
+		Return(nil, &ErrorInvalidFilter)
+
+	ids, err := exporter.GetProjectResourceIDs(ctx, "project-1")
+	suite.Nil(ids)
+	suite.Equal(&ErrorInvalidFilter, err)
+}
+
+func (suite *DeclarativeResourceTestSuite) TestUserExporter_GetResourceProjectID() {
+	exporter := newUserExporter(nil, nil, nil)
+
+	suite.Equal("project-1", exporter.GetResourceProjectID(&userDeclarativeResource{ProjectID: "project-1"}))
+	suite.Empty(exporter.GetResourceProjectID(&userDeclarativeResource{}))
+	suite.Empty(exporter.GetResourceProjectID(&providers.User{ProjectID: "project-1"}))
+}
+
 func (suite *DeclarativeResourceTestSuite) TestMakeUserParser_ParsesYAMLToEntityWithCredentials() {
 	userYAML := []byte("" +
 		"id: user-1\n" +

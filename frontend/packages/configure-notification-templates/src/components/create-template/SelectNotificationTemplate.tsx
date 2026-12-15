@@ -88,7 +88,7 @@ export default function SelectNotificationTemplate({
       >
         <CardActionArea onClick={() => onSelect({kind: 'blank'})} data-testid="template-card-blank">
           <CardContent sx={{py: 2, px: 2.5}}>
-            <Stack direction="row" spacing={2} alignItems="center">
+            <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
               <Box
                 sx={{
                   display: 'flex',
@@ -108,7 +108,7 @@ export default function SelectNotificationTemplate({
                 <Typography variant="subtitle2" sx={{fontWeight: 600}}>
                   {t('create.template.blank.title', 'Start from scratch')}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{color: 'text.secondary'}}>
                   {t('create.template.blank.description', 'Build the template from an empty subject and body.')}
                 </Typography>
               </Box>
@@ -137,7 +137,7 @@ export default function SelectNotificationTemplate({
 
       {/* Sample grid */}
       {filtered.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.template.noResults', 'No templates match your search.')}
         </Typography>
       ) : (
@@ -194,7 +194,7 @@ export default function SelectNotificationTemplate({
                       <Typography variant="subtitle1" sx={{fontWeight: 600, lineHeight: 1.3}}>
                         {sample.display.label}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{lineHeight: 1.5}}>
+                      <Typography variant="body2" sx={{color: 'text.secondary', lineHeight: 1.5}}>
                         {sample.display.description}
                       </Typography>
                     </Stack>

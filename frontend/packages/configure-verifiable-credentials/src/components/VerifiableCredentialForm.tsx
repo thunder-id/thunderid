@@ -243,7 +243,11 @@ export default function VerifiableCredentialForm({
 
   return (
     <Stack spacing={3}>
-      <Tabs value={tab} onChange={(_e: SyntheticEvent, v: number): void => setTab(v)} aria-label="credential template">
+      <Tabs
+        value={tab}
+        onChange={(_e: SyntheticEvent, v: number): void => setTab(v)}
+        aria-label={t('form.tabsLabel', 'Issuance profile')}
+      >
         <Tab label={t('form.tabs.general')} />
         <Tab label={t('form.tabs.protocolSettings')} />
         <Tab label={t('form.tabs.claims')} />
@@ -261,26 +265,28 @@ export default function VerifiableCredentialForm({
                   fullWidth
                   id="vc-id"
                   value={configurationId}
-                  InputProps={{
-                    readOnly: true,
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Tooltip title={copiedField === 'id' ? t('common:actions.copied') : t('form.copyId')}>
-                          <IconButton
-                            aria-label={t('form.copyId')}
-                            edge="end"
-                            onClick={(): void => {
-                              handleCopy(configurationId, 'id').catch(() => null);
-                            }}
-                          >
-                            {copiedField === 'id' ? <Check size={16} /> : <Copy size={16} />}
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ),
-                  }}
                   helperText={t('form.quickCopy.idHint')}
                   sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip title={copiedField === 'id' ? t('common:actions.copied') : t('form.copyId')}>
+                            <IconButton
+                              aria-label={t('form.copyId')}
+                              edge="end"
+                              onClick={(): void => {
+                                handleCopy(configurationId, 'id').catch(() => null);
+                              }}
+                            >
+                              {copiedField === 'id' ? <Check size={16} /> : <Copy size={16} />}
+                            </IconButton>
+                          </Tooltip>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
                 <TextField
                   labelPlacement="top"
@@ -288,28 +294,30 @@ export default function VerifiableCredentialForm({
                   fullWidth
                   id="vc-handle"
                   value={handle}
-                  InputProps={{
-                    readOnly: true,
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Tooltip
-                          title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
-                        >
-                          <IconButton
-                            aria-label={t('common:actions.copy')}
-                            edge="end"
-                            onClick={(): void => {
-                              handleCopy(handle, 'handle').catch(() => null);
-                            }}
-                          >
-                            {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ),
-                  }}
                   helperText={t('form.handle.hint')}
                   sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip
+                            title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
+                          >
+                            <IconButton
+                              aria-label={t('common:actions.copy')}
+                              edge="end"
+                              onClick={(): void => {
+                                handleCopy(handle, 'handle').catch(() => null);
+                              }}
+                            >
+                              {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
+                            </IconButton>
+                          </Tooltip>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
               </Stack>
             </SettingsCard>
@@ -338,28 +346,30 @@ export default function VerifiableCredentialForm({
                     fullWidth
                     size="small"
                     value={initial.ouHandle ?? '-'}
-                    InputProps={{
-                      readOnly: true,
-                      endAdornment: initial.ouHandle ? (
-                        <InputAdornment position="end">
-                          <Tooltip
-                            title={copiedField === 'ouHandle' ? t('common:actions.copied') : t('common:actions.copy')}
-                          >
-                            <IconButton
-                              aria-label={t('common:actions.copy')}
-                              edge="end"
-                              onClick={(): void => {
-                                handleCopy(initial.ouHandle!, 'ouHandle').catch(() => null);
-                              }}
-                            >
-                              {copiedField === 'ouHandle' ? <Check size={16} /> : <Copy size={16} />}
-                            </IconButton>
-                          </Tooltip>
-                        </InputAdornment>
-                      ) : undefined,
-                    }}
                     helperText={t('form.organizationUnit.handleHint')}
                     sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: initial.ouHandle ? (
+                          <InputAdornment position="end">
+                            <Tooltip
+                              title={copiedField === 'ouHandle' ? t('common:actions.copied') : t('common:actions.copy')}
+                            >
+                              <IconButton
+                                aria-label={t('common:actions.copy')}
+                                edge="end"
+                                onClick={(): void => {
+                                  handleCopy(initial.ouHandle!, 'ouHandle').catch(() => null);
+                                }}
+                              >
+                                {copiedField === 'ouHandle' ? <Check size={16} /> : <Copy size={16} />}
+                              </IconButton>
+                            </Tooltip>
+                          </InputAdornment>
+                        ) : undefined,
+                      },
+                    }}
                   />
                   <TextField
                     labelPlacement="top"
@@ -368,28 +378,30 @@ export default function VerifiableCredentialForm({
                     fullWidth
                     size="small"
                     value={initial.ouId}
-                    InputProps={{
-                      readOnly: true,
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Tooltip
-                            title={copiedField === 'ouId' ? t('common:actions.copied') : t('common:actions.copy')}
-                          >
-                            <IconButton
-                              aria-label={t('common:actions.copy')}
-                              edge="end"
-                              onClick={(): void => {
-                                handleCopy(initial.ouId, 'ouId').catch(() => null);
-                              }}
-                            >
-                              {copiedField === 'ouId' ? <Check size={16} /> : <Copy size={16} />}
-                            </IconButton>
-                          </Tooltip>
-                        </InputAdornment>
-                      ),
-                    }}
                     helperText={t('form.organizationUnit.idHint')}
                     sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <Tooltip
+                              title={copiedField === 'ouId' ? t('common:actions.copied') : t('common:actions.copy')}
+                            >
+                              <IconButton
+                                aria-label={t('common:actions.copy')}
+                                edge="end"
+                                onClick={(): void => {
+                                  handleCopy(initial.ouId, 'ouId').catch(() => null);
+                                }}
+                              >
+                                {copiedField === 'ouId' ? <Check size={16} /> : <Copy size={16} />}
+                              </IconButton>
+                            </Tooltip>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
                   />
                 </>
               )}
@@ -446,7 +458,7 @@ export default function VerifiableCredentialForm({
             <Typography variant="h6" gutterBottom color="error">
               {t('form.dangerZone.delete')}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
               {t('form.dangerZone.deleteDescription')}
             </Typography>
             <Button variant="contained" color="error" onClick={onDelete}>

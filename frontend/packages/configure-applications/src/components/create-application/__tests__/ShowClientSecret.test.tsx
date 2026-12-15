@@ -98,6 +98,34 @@ describe('ShowClientSecret', () => {
       });
     });
 
+    it('should toggle Flow Secret visibility from its own field', async () => {
+      const user = userEvent.setup();
+      renderComponent({flowSecret: 'flow_secret_12345'});
+
+      const flowInput = screen.getByTestId('application-app-secret-value').querySelector('input')!;
+      expect(flowInput).toHaveAttribute('type', 'password');
+
+      // The second visibility toggle belongs to the Flow Secret field.
+      const flowToggle = screen.getAllByRole('button', {name: 'Toggle secret visibility'})[1];
+      await user.click(flowToggle);
+      expect(flowInput).toHaveAttribute('type', 'text');
+      expect(screen.getByDisplayValue('test_secret_12345')).toHaveAttribute('type', 'password');
+
+      await user.click(flowToggle);
+      expect(flowInput).toHaveAttribute('type', 'password');
+    });
+
+    it('should copy the Flow Secret from the copy button on its field', async () => {
+      const user = userEvent.setup();
+      renderComponent({flowSecret: 'flow_secret_12345'});
+
+      await user.click(screen.getByRole('button', {name: 'Copy Flow secret'}));
+
+      await waitFor(() => {
+        expect(mockCopy).toHaveBeenCalledWith('flow_secret_12345');
+      });
+    });
+
     it('should use neutral copy when both secrets are issued', () => {
       renderComponent({flowSecret: 'flow_secret_12345'});
 
@@ -136,7 +164,10 @@ describe('ShowClientSecret', () => {
       const user = userEvent.setup();
       renderComponent();
 
-      const copyButton = screen.getAllByRole('button', {name: 'Copy client secret'})[0];
+      // The footer button shares this name; pick the icon button inside the secret field.
+      const copyButton = screen
+        .getAllByRole('button', {name: /copy client secret/i})
+        .find((button) => button.getAttribute('data-testid') !== 'application-copy-secret-button')!;
 
       await user.click(copyButton);
 

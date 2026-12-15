@@ -21,6 +21,9 @@ const (
 	IDPTypeGoogle IDPType = "GOOGLE"
 	// IDPTypeGitHub represents a GitHub identity provider.
 	IDPTypeGitHub IDPType = "GITHUB"
+	// IDPTypeVCIssuer represents a verifiable credential issuer, trusted to issue credentials that wallets
+	// present for sign-in.
+	IDPTypeVCIssuer IDPType = "VC_ISSUER"
 )
 
 // SupportedIDPTypes lists all the supported identity provider types.
@@ -29,6 +32,7 @@ var SupportedIDPTypes = []IDPType{
 	IDPTypeOIDC,
 	IDPTypeGoogle,
 	IDPTypeGitHub,
+	IDPTypeVCIssuer,
 }
 
 // FlowType defines the type of flow execution.
@@ -59,6 +63,8 @@ const (
 	FlowTypeSystem FlowType = "SYSTEM"
 	// FlowTypeDeviceGrant represents a Device Authorization Grant flow.
 	FlowTypeDeviceGrant FlowType = "DEVICE_GRANT"
+	// FlowTypeCIBA represents a Client Initiated Backchannel Authentication flow.
+	FlowTypeCIBA FlowType = "CIBA"
 )
 
 // ValidFlowTypes is the set of supported flow types.
@@ -73,6 +79,7 @@ var ValidFlowTypes = []FlowType{
 	FlowTypeAdministration,
 	FlowTypeInvitation,
 	FlowTypeDeviceGrant,
+	FlowTypeCIBA,
 }
 
 // NodeVariant identifies a PROMPT node sub-type that activates a variant-specific code path.

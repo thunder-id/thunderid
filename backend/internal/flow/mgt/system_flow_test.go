@@ -98,6 +98,9 @@ func (s *SystemFlowTestSuite) TestBuiltInSystemFlowsAreValid() {
 			"PreRevocationExecutor:entity_unshare", "CriteriaRevocationExecutor:revoke",
 		},
 		"system-role-unshare-pre": {"AccessChangeValidator:role_unshare", "CriteriaRevocationExecutor:revoke"},
+		"system-resource-server-unshare-pre": {
+			"AccessChangeValidator:resource_server_unshare", "CriteriaRevocationExecutor:revoke",
+		},
 		"system-mandated-role-removal-pre": {
 			"AccessChangeValidator:mandated_role_removal", "CriteriaRevocationExecutor:revoke",
 		},

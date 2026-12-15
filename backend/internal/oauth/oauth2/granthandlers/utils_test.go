@@ -20,6 +20,7 @@ import (
 	sharedrevocation "github.com/thunder-id/thunderid/internal/revocation"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/revocationmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
 )
@@ -32,6 +33,7 @@ const (
 	testGrantCompletedACR     = "urn:acr:pwd"
 	testGrantSubjectID        = "user-entity-id"
 	testGrantOUID             = "ou-a"
+	testGrantTokenFamilyID    = "grant-family-1"
 )
 
 // denyListLookup answers like the criteria deny list: boundary rows match artifacts established by their cutoff.
@@ -165,6 +167,45 @@ func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_ScopeRevokedInAnot
 
 	s.Nil(errResp)
 	s.Equal([]string{"read", "write"}, scopes)
+}
+
+// A resource server taken from the grant's unit revokes every permission the grant holds of it there, and keeps the
+// OIDC scopes.
+func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_AudienceUnsharedFromTheGrantsUnitDropsItsScopes() {
+	s.grantOUID = testGrantOUID
+	s.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).
+		RunAndReturn(denyListLookup(revocation.CriteriaRevocation{
+			Criterion: revocation.Criterion{
+				Type:  revocation.CriterionTypeAudienceOU,
+				Value: sharedrevocation.OUAudienceCriteria(testGrantOUID, []string{testGrantAudience})[0].Value,
+			},
+			Reason: revocation.RevocationReason("resource_unshared"),
+			Cutoff: s.issuedAt.Add(time.Minute),
+		}))
+
+	scopes, errResp := s.exclude([]string{"openid"}, []string{"read", "write"})
+
+	s.Nil(errResp)
+	s.Equal([]string{"openid"}, scopes)
+}
+
+// A grant that carries no scope holds nothing a resource server unshare revokes, so it is not refused.
+func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_AudienceUnsharedKeepsAGrantWithNoScope() {
+	s.grantOUID = testGrantOUID
+	s.mockEnforcement.EXPECT().EnsureNotRevoked(mock.Anything, mock.Anything).
+		RunAndReturn(denyListLookup(revocation.CriteriaRevocation{
+			Criterion: revocation.Criterion{
+				Type:  revocation.CriterionTypeAudienceOU,
+				Value: sharedrevocation.OUAudienceCriteria(testGrantOUID, []string{testGrantAudience})[0].Value,
+			},
+			Reason: revocation.RevocationReason("resource_unshared"),
+			Cutoff: s.issuedAt.Add(time.Minute),
+		}))
+
+	scopes, errResp := s.exclude(nil, nil)
+
+	s.Nil(errResp)
+	s.Empty(scopes)
 }
 
 func (s *GrantHandlerUtilsTestSuite) TestExcludeRevokedScopes_SubjectUnsharedFromTheGrantsUnitIsRefused() {
@@ -441,4 +482,48 @@ func (s *GrantHandlerUtilsTestSuite) TestBuildDeviceSecret() {
 			s.Equal(tc.wantToken, got.Token)
 		})
 	}
+}
+
+func (s *GrantHandlerUtilsTestSuite) TestLoginSessionDeadline() {
+	deadline := time.Now().Add(time.Hour).UTC()
+	storeErr := errors.New("db down")
+	cases := []struct {
+		name        string
+		sessionID   string
+		deadline    time.Time
+		live        bool
+		err         error
+		expDeadline time.Time
+		expErr      error
+	}{
+		{name: "live session", sessionID: "sess-1", deadline: deadline, live: true, expDeadline: deadline},
+		{name: "ended or expired session", sessionID: "sess-1", expErr: tokenservice.ErrSessionEnded},
+		{name: "store failure", sessionID: "sess-1", err: storeErr, expErr: storeErr},
+		{name: "login without a session"},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			sessions := sessionmock.NewServiceMock(s.T())
+			if tc.sessionID != "" {
+				sessions.EXPECT().AbsoluteDeadline(mock.Anything, tc.sessionID, mock.Anything).
+					Return(tc.deadline, tc.live, tc.err).Once()
+			}
+
+			got, err := loginSessionDeadline(s.T().Context(), sessions, tc.sessionID)
+
+			s.Equal(tc.expDeadline, got)
+			if tc.expErr == nil {
+				s.NoError(err)
+				return
+			}
+			s.ErrorIs(err, tc.expErr)
+		})
+	}
+}
+
+func (s *GrantHandlerUtilsTestSuite) TestLoginSessionDeadline_NoSessionService() {
+	got, err := loginSessionDeadline(s.T().Context(), nil, "sess-1")
+
+	s.NoError(err)
+	s.True(got.IsZero())
 }

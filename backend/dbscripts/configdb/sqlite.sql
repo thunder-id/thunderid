@@ -134,6 +134,7 @@ CREATE TABLE "INBOUND_CLIENT" (
     ENTITY_ID VARCHAR(36) NOT NULL,
     AUTH_FLOW_ID VARCHAR(100) NOT NULL,
     DEVICE_GRANT_FLOW_ID VARCHAR(100),
+    CIBA_FLOW_ID VARCHAR(100),
     REGISTRATION_FLOW_ID VARCHAR(100),
     IS_REGISTRATION_FLOW_ENABLED CHAR(1) DEFAULT '1',
     RECOVERY_FLOW_ID VARCHAR(100),
@@ -437,7 +438,6 @@ CREATE TABLE "PRESENTATION_DEFINITION" (
     VCT VARCHAR(512) NOT NULL,
     FORMAT VARCHAR(64) NOT NULL DEFAULT 'dc+sd-jwt',
     CLAIMS TEXT,
-    ENFORCE_TRUSTED_ISSUER INTEGER,
     TRUSTED_AUTHORITIES TEXT,
     CREATED_AT TEXT DEFAULT (datetime('now')),
     UPDATED_AT TEXT DEFAULT (datetime('now')),
@@ -561,7 +561,12 @@ CREATE TABLE "CONFIGURATION_VERSION" (
     RESOURCES TEXT NOT NULL,
     VARIABLES TEXT,
     NOTE TEXT,
+    -- Kept only for upgrades from earlier releases, which marked the current version with it. It is
+    -- unused: the latest version is the one with the highest SEQ.
     IS_CURRENT CHAR(1) NOT NULL DEFAULT '0',
+    -- Set on a version captured from a selection, which holds only the resources it names. Such a
+    -- version is never the one auto apply or "latest" deploys.
+    IS_PARTIAL BOOLEAN NOT NULL DEFAULT FALSE,
     CREATED_AT TEXT DEFAULT (datetime('now')),
     CREATED_BY VARCHAR(255),
     UNIQUE (DEPLOYMENT_ID, SEQ)
@@ -731,6 +736,8 @@ CREATE TABLE "RESOURCE_OVERLAY_VALUE" (
     UPDATED_AT    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, OU_ID, FIELD_KEY)
 );
+
+CREATE INDEX idx_resource_overlay_value_ou ON "RESOURCE_OVERLAY_VALUE" (DEPLOYMENT_ID, RESOURCE_TYPE, OU_ID);
 
 -- Table to store notification templates. Content is a single JSON document so a new channel can
 -- introduce its own content fields without a schema migration; the per-channel shape is validated at

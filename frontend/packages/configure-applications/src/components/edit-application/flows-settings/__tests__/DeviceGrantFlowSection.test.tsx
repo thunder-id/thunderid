@@ -76,7 +76,12 @@ describe('DeviceGrantFlowSection', () => {
     renderSection(application({inboundAuthConfig: []}));
 
     expect(screen.queryByText('Device authorization flow')).not.toBeInTheDocument();
-    expect(useGetFlows).toHaveBeenCalledWith({flowType: 'DEVICE_GRANT', limit: 100, fetchAllPages: true});
+    expect(useGetFlows).toHaveBeenCalledWith({
+      flowType: 'DEVICE_GRANT',
+      limit: 100,
+      fetchAllPages: true,
+      includeAll: true,
+    });
   });
 
   it('shows the query error and retries loading the flow list', async () => {
@@ -153,6 +158,12 @@ describe('DeviceGrantFlowSection', () => {
 
     await user.click(screen.getByLabelText('Clear'));
     await waitFor(() => expect(onFieldChange).toHaveBeenCalledWith('deviceGrantFlowId', ''));
+  });
+
+  it('names the selector for assistive technology', () => {
+    renderSection();
+
+    expect(screen.getByRole('combobox', {name: 'Device authorization flow'})).toBeInTheDocument();
   });
 
   it('disables the selector for a readonly application', () => {

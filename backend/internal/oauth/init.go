@@ -143,6 +143,6 @@ func Initialize(
 	}
 	// Sessions also end without the logout endpoint, such as on user deletion, so delivery follows
 	// only its own flag.
-	dispatcher := backchannel.Initialize(tokenBuilder, actorProvider, observabilitySvc, cfg, outbound)
+	dispatcher := backchannel.Initialize(tokenBuilder, actorProvider, observabilitySvc, bus, cfg, outbound)
 	return tokenValidator, dispatcher, nil
 }

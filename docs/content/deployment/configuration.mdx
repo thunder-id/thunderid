@@ -36,15 +36,15 @@ Controls the <ProductName /> server's network settings and identity.
 | `server.allow_private_addresses` | `false` | Whether calls to destinations an administrator configures may reach a private address, such as `localhost`, `10.0.0.5` or `169.254.169.254`. Turn it on for a local or single-host setup. See [Private Addresses](#private-addresses). |
 | `server.public_url` | _(derived from server hostname, port and protocol)_ | The public URL clients use to reach the server, if it differs from the bind address. Derived when unset. |
 | `server.timeouts.read_header_seconds` | `10` | Seconds the server waits to read a request's headers. Guards against clients that send headers slowly to hold connections open. |
-| `server.timeouts.write_seconds` | `10` | Seconds a request may take from the end of its headers until its response is written. A request still running at that point loses its connection, though the server finishes the work. It applies to every route except those with a timeout of their own, so it can stay short: applying and reverting a version (`gateway.apply_timeout_seconds`), the import (`import.timeout_seconds`), and the MCP server (`/mcp`), which gets the longer of the two because a tool can run either. |
+| `server.timeouts.write_seconds` | `10` | Seconds a request may take from the end of its headers until its response is written. A request still running at that point loses its connection, though the server finishes the work. It applies to every route except those with a timeout of their own, so it can stay short: applying and reverting a version (`gateway.apply_timeout_seconds`), the import (`import.timeout_seconds`), and the MCP server (`/mcp`), which gets the longer of the two because a tool can run either. Keep it above 5 seconds, the time an SMS provider has to answer, so a provider that does not answer fails the send instead of dropping the connection. |
 | `server.timeouts.idle_seconds` | `120` | Seconds a kept-alive connection waits for its next request before it is closed. |
 | `server.identifier` | `default-deployment` | Unique identifier for this deployment instance. Every stored resource is scoped by it, so changing it on a server that already holds data hides that data rather than renaming it. |
 | `server.product_name` | `{{ProductName}}` | Product name the server presents to clients. |
 | `server.system_ou_id` | _(empty)_ | The ID of the system organization unit: the one resources in a project are placed in when they name no organization unit, and that applications and agents created without an `ouId` go to. The shipped `deployment.yaml` sets it to the organization unit the bootstrap creates. The organization unit it names cannot be deleted. Don't change it once resources are placed in it. When empty, creating an application or agent without an `ouId` is rejected. |
-| `gateway.max_gateways` | `1` | Guards how many gateways this deployment administers, through the Gateway API (`POST /gateways`) or a gateway declared in a file. A standalone deployment pairs with one; raise it only where something else manages the fleet, or set it to `0` for a deployment that administers none. A registration beyond the number is refused with `409`. This is a guard rather than a guarantee: two registrations arriving at the same moment can leave one more gateway than configured, so do not rely on it as a licensing or security boundary. |
+| `gateway.max_gateways` | `1` | Guards how many gateways this deployment administers, through the Gateway API (`POST /gateways`) or a gateway declared in a file. The default gateway counts toward the number and is never deployed to, so a control plane that deploys to one other gateway needs `2`. The default of `1`, which the shipped control plane configuration keeps, leaves no gateway to deploy to. Set it to `0` for a deployment that administers none. A registration beyond the number is refused with `409`. The Console shows runtime management only when this is `2` or more: the overview lists the registered runtimes, with a way to register another until the number is reached. This is a guard rather than a guarantee: two registrations arriving at the same moment can leave one more gateway than configured, so do not rely on it as a licensing or security boundary. |
 | `gateway.max_versions` | `3` | How many captured configuration versions this deployment keeps (`POST /configuration-versions`). Capturing one beyond the number removes the oldest, except a version some gateway holds or could be reverted to. Those are kept even when that leaves more versions than the number, so applying and reverting keep working whatever it is. It also bounds the masters kept for each gateway (`GET /gateways/{id}/master/history`): recording one beyond the number removes that gateway's oldest, except the master the gateway's revert returns to and, for each project, the masters its rollback needs. The number is never less than one. |
-| `gateway.auto_apply` | `false` | Whether a control plane applies its latest configuration version to the first gateway of the pipeline each time it captures one after a change, so a write reaches that gateway without a deploy. Off by default, because a control plane that administers several gateways usually keeps applying a version a deliberate step. The `gateway` server configuration section overrides it at runtime. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
-| `gateway.pipeline` | *(empty)* | The registered gateways a version is deployed and promoted through, in order. Empty, the default gateway is the only stage. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
+| `gateway.auto_apply` | `false` | Whether a control plane applies a version captured from everything to the first gateway of an explicit pipeline each time it captures one. A capture of a selection is never applied on its own, and without a pipeline there is no stage, so nothing is deployed. Off by default, because a control plane that administers several gateways usually keeps applying a version a deliberate step. The `gateway` server configuration section overrides it at runtime. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
+| `gateway.pipeline` | *(empty)* | The registered gateways a version is deployed and promoted through, in order. Empty, there are no stages: the default gateway is the source of versions and is never a stage. See [Deploy Pipeline and Auto Apply](#deploy-pipeline-and-auto-apply). |
 | `gateway.allow_private_addresses` | `false` | Whether a gateway may be registered at, and reached on, a loopback, link-local or private address such as `localhost`, `10.0.0.5` or `169.254.169.254`. Off, a base URL naming one is refused with `400` (`GTW-1027`), and a hostname that resolves to one is refused when the gateway is called, so this deployment's calls, which carry the gateway's key, cannot be pointed at something inside its own network. Turn it on for a local or single-host setup whose gateways sit on such addresses. A base URL must be `https` and carry no credentials whatever this is set to. |
 | `gateway.removal_confirmation_threshold` | `5` | How many resources an apply or revert may remove from a gateway without being confirmed. One that would remove more is refused with `409` (`GTW-1030`) unless the request sets `confirmRemovals`; a dry run shows the removals first. A rollback to a much smaller version is the usual case. `0` turns the check off. |
 | `gateway.apply_timeout_seconds` | `300` | Seconds a request to apply a configuration version to a gateway, or to revert one, may take to answer, in place of `server.timeouts.write_seconds`. An MCP request (`/mcp`) gets this or `import.timeout_seconds`, whichever is longer, since a tool can deploy or import. It covers waiting for an apply already running on that gateway and the gateway's import. Raise it, together with `import.timeout_seconds` on the gateway and any proxy or ingress timeout in front of either, when large applies time out. |
@@ -62,7 +62,7 @@ registers, its configuration versions, the version each gateway runs and the cha
 leave alone. A server built to serve several deployments from one process keeps each one's gateways and
 versions apart by that identifier, so none sees another's.
 
-One registered gateway is the default gateway, marked `isDefault` in the Gateway API. The first gateway registered through `POST /gateways` becomes the default. Registering another with `isDefault: true` moves the default to it, so no more than one gateway is the default at a time. The Console shows the default gateway's `baseUrl` in the runtime endpoints it lists for applications and agents. With no default gateway, it shows the server's own URL. A gateway declared in a file is never the default.
+One registered gateway is the default gateway, marked `isDefault` in the Gateway API. The first gateway registered through `POST /gateways` becomes the default. Registering another with `isDefault: true` moves the default to it, so no more than one gateway is the default at a time. The Console shows the default gateway's `baseUrl` in the runtime endpoints it lists for applications and agents. With no default gateway, it shows the server's own URL. A gateway declared in a file can set `isDefault`, and so can an import that updates a gateway.
 
 When `server.public_url` is set, the `gate_client` settings below default to the corresponding hostname, port, and protocol from that URL. Most deployments only need to configure the server section.
 
@@ -558,7 +558,7 @@ Controls JWT (JSON Web Token) generation and validation.
 | `jwt.validity_period` | `3600` | Default JWT validity period in seconds (1 hour) |
 | `jwt.audience` | `application` | Default audience claim for JWTs |
 | `jwt.preferred_key_id` | `default-key` | Key ID to use for signing JWTs |
-| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation |
+| `jwt.leeway` | `30` | Clock skew tolerance in seconds for token validation. A token that <ProductName /> issued expires at its `exp` without it when presented as an access token, a refresh token, or a token exchange `subject_token` or `actor_token` |
 
 ## OAuth Configuration
 
@@ -587,6 +587,7 @@ OAuth 2.0 and OpenID Connect settings.
 | `oauth.allowed_auth_methods` | `["client_secret_basic", "client_secret_post", "private_key_jwt", "none"]` | Client token endpoint authentication methods allowed during client registration |
 | `oauth.allowed_response_types` | `["code"]` | OAuth response types allowed during client registration |
 | `oauth.allowed_grant_types` | `["client_credentials", "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:openid:params:grant-type:ciba", "urn:ietf:params:oauth:grant-type:jwt-bearer"]` | OAuth grant types allowed during client registration |
+| `oauth.protected_resources` | `[]` | Resource identifiers of the protected resources that use this server, advertised as `protected_resources` in the authorization server metadata ([RFC 9728 Section 4](https://datatracker.ietf.org/doc/html/rfc9728#section-4)). Each entry must be an `https` URL without a fragment, or the server does not start. If the list is empty, the field is omitted. See [Server Metadata](../../guides/protocols/oauth-oidc/server-metadata) |
 | `oauth.allow_wildcard_redirect_uri` | `false` | If `true`, allows wildcard patterns in registered redirect URIs: `*` and `**` in the path component, and `*` in the host component (label-internal, alphanumeric only). When `false`, only exact redirect URI matching is performed and registering a wildcard URI returns a `400 Bad Request` error. |
 | `oauth.send_server_errors_to_client` | `false` | If `true`, an authentication flow failure that maps to the OAuth `server_error` code is reported to the client, as RFC 6749 section 4.1.2.1 requires. If `false`, the authorization code flow shows the error page instead of redirecting to the client, and CIBA leaves the request pending so the polling client times out. Denials (`access_denied`) are always reported to the client and are not affected by this setting. |
 
@@ -650,7 +651,7 @@ Controls which sign-ins record a [session](../../key-concepts/authentication/ses
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `session.tracking.enabled` | `true` | If `true`, a sign-in through a flow without the session nodes records a [direct session](../../key-concepts/authentication/sessions#sign-ins-without-sso). If `false`, such a sign-in records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end |
+| `session.tracking.enabled` | `true` | If `true`, a sign-in through a flow without the session nodes records a [direct session](../../key-concepts/authentication/sessions#sign-ins-without-sso). If `false`, such a sign-in records no session, so it cannot be listed or ended, and its tokens carry no `sid` claim and aren't held to the session timeouts. A flow with the session nodes still records its SSO session, so SSO is not affected. The setting applies to new sign-ins: sessions recorded earlier keep working until they end |
 | `session.activity_refresh_interval_seconds` | `60` | The shortest time, in seconds, between two writes of an SSO session's activity. Reusing a session within this time of the last write skips the write that moves its idle deadline. The idle timeout in the `session` section must be longer than this value. |
 | `session.max_idle_timeout_seconds` | `2592000` | The longest idle timeout, in seconds, that the `session` section may set (30 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
 | `session.max_absolute_timeout_seconds` | `31536000` | The longest absolute timeout, in seconds, that the `session` section may set (365 days by default). A longer one is rejected with `SCF-1003`. A stored timeout longer than a maximum you lower later applies as the maximum. |
@@ -668,7 +669,7 @@ User management settings.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `user.indexed_attributes` | `["username", "email", "mobile_number", "sub"]` | User attributes that are indexed for fast `lookups` |
+| `user.indexed_attributes` | `["username", "email", "mobile_number"]` | User attributes that are indexed for fast `lookups` |
 | `user.self_service.max_authentication_age_seconds` | `180` | How long, in seconds, a sign-in stays recent enough for a self-service change that proves no current credential: setting a credential the user does not hold yet, changing an attribute of type `email` or `mobile`, or setting a personal agent's credentials. `0` or a negative value turns the check off. See [Let Users Change Their Own Account](../../guides/users/manage-users#let-users-change-their-own-account). |
 
 An indexed attribute's value can be a single scalar value or a list of scalar values. A list indexes each scalar element separately, so a user can be looked up by any one of them. Non-scalar elements in the list (for example, a nested object) are skipped and are not indexed. For example, a user with `email` set to `["primary@example.com", "secondary@example.com"]` can be identified, searched, or filtered by either address.
@@ -995,6 +996,8 @@ Cryptographic settings for encryption and signing.
 |---------|---------|-------------|
 | `crypto.password_hashing.sha256.salt_size` | `16` | Salt size in bytes |
 
+<ProductName /> stores the algorithm and parameters with each hashed credential. If you change the algorithm or its parameters, <ProductName /> uses the new settings only for credentials created or updated afterward. Existing credentials keep verifying with the settings they were hashed with.
+
 ### Signing Keys
 
 Signing keys are configured as an array. Each key has the following properties:
@@ -1016,36 +1019,11 @@ The key type under `crypto.keys` determines the algorithm in `id_token_signing_a
 
 #### Sign Tokens with ML-DSA
 
-To sign tokens with ML-DSA, add an ML-DSA key pair to `crypto.keys`:
-
-```yaml
-crypto:
-  keys:
-    - id: "default-key"
-      cert_file: "config/certs/signing.cert"
-      key_file: "config/certs/signing.key"
-    - id: "mldsa-key"
-      cert_file: "config/certs/mldsa-signing.cert"
-      key_file: "config/certs/mldsa-signing.key"
-```
-
-Then choose how tokens use the key:
-
-- To sign all tokens with ML-DSA, set [`jwt.preferred_key_id`](#jwt-configuration) to the ML-DSA key ID, for example `mldsa-key`.
-- To let individual clients opt in, keep the existing preferred key. A client selects the ML-DSA algorithm, for example `ML-DSA-65`, with `id_token_signed_response_alg` or `userinfo_signed_response_alg`. Access tokens always use the preferred key. See [Token Formats](../../guides/protocols/oauth-oidc/token-formats) for details.
-
-Clients and resource servers that verify these tokens must support ML-DSA. <ProductName /> publishes ML-DSA public keys at the [JWKS](../../guides/protocols/oauth-oidc/jwks) endpoint as `AKP` keys, as defined in RFC 9964.
+ML-DSA keys go in `crypto.keys` like any other signing key. Adding one publishes it at the [JWKS](../guides/protocols/oauth-oidc/jwks.mdx) endpoint as an `AKP` key (RFC 9964) and advertises its algorithm. Tokens are signed with it only when `jwt.preferred_key_id` names it, or when an application selects its algorithm. To create the key, choose which tokens it signs, and roll back, see [Adopt Post-Quantum Cryptography](./post-quantum.mdx).
 
 #### ML-DSA Key Format
 
-<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key.
-
-To create the key pair for the example above with OpenSSL 3.5 or later, run the following commands in `config/certs`. The second command creates a self-signed certificate for the key.
-
-```bash
-openssl genpkey -algorithm ML-DSA-65 -provparam ml-dsa.output_formats=seed-only -out mldsa-signing.key
-openssl req -new -x509 -key mldsa-signing.key -out mldsa-signing.cert -days 365 -subj "/CN=ML-DSA signing key"
-```
+<ProductName /> accepts ML-DSA private keys in the seed-only PKCS#8 format defined in RFC 9881. By default, OpenSSL writes keys that hold both the seed and the expanded key, so set the seed-only output format when you create or convert a key. [Adopt Post-Quantum Cryptography](./post-quantum.mdx#create-an-ml-dsa-key-and-certificate) shows the commands to create a key in this format.
 
 To convert an existing key that holds both the seed and the expanded key, write the seed-only key to a new file:
 
@@ -1303,7 +1281,7 @@ Flow configuration uses the following fields. `selfFlow` uses only `expirySecond
 | `<type>.expirySeconds` | How long (in seconds) a started flow context remains valid before it expires. Must be a positive integer. |
 | `defaultReturnUrl` | Where the sign-in page sends the user when it has no flow to continue and no application URL to return to, such as a bookmarked sign-in page. Must be an absolute `http` or `https` URL without credentials, otherwise the update is rejected with `SCF-1003`. It can't be the sign-in page itself, which ignores such a URL to avoid a redirect loop. When no value is in effect, the page asks the user to return to the application. A writable value overrides the one in `flow.yaml`, so clearing the writable value keeps a `flow.yaml` value in effect. |
 
-Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, and `adminUserCredentialResetFlow`.
+Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingFlow`, `recoveryFlow`, `signOutFlow`, `selfFlow`, `adminInitiatedFlow`, `agentOnboardingFlow`, `adminAttributeVerificationFlow`, `adminUserCredentialResetFlow`, and `adminAgentOwnerVerificationFlow`.
 
 `selfFlow` sets the execution expiry of every `SELF` flow, 30 minutes by default. It has no `defaultHandle`: each start request names its flow by `handle`, such as the shipped `default-self-attribute-verification-flow` or the handle of a custom `SELF` flow. A start without a `handle`, or with one that names no `SELF` flow, is refused before any node runs.
 
@@ -1312,6 +1290,8 @@ Flow configuration keys include `authFlow`, `registrationFlow`, `userOnboardingF
 `adminAttributeVerificationFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a verification link. Bootstrap sets it to `default-admin-attribute-verification-flow`. Set it to any saved `ADMIN_INITIATED` flow to send links through a custom flow; a handle that names no such flow is refused. With no handle set, the Console does not offer the action. See [Email Address and Mobile Number Verification](../../guides/users/manage-users#email-address-and-mobile-number-verification).
 
 `adminUserCredentialResetFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends a user a credential reset link. Bootstrap sets it to `default-admin-user-credential-reset-flow`. Set it to any saved `ADMIN_INITIATED` flow to reset credentials through a custom flow; a handle that names no such flow is refused. With no handle set, the Console reset dialog does not offer the link. See [Ask a User to Reset a Credential](../../guides/users/manage-users#ask-a-user-to-reset-a-credential).
+
+`adminAgentOwnerVerificationFlow.defaultHandle` names the `ADMIN_INITIATED` flow the Console starts when an administrator sends an agent's external owner a verification link. Bootstrap sets it to `default-admin-agent-owner-verification-flow`. Set it to any saved `ADMIN_INITIATED` flow to send the link through a custom flow; a handle that names no such flow is refused. With no handle set, the Console does not offer the action and says which setting to set. See [Verify an external owner](../../guides/agents/manage-agents#verify-an-external-owner).
 
 `agentOnboardingFlow.defaultHandle` selects the Administration flow used when creating an agent in the Console. Bootstrap sets it to `default-agent-onboarding-flow`, which creates agents using their own identity. Set it to any saved agent onboarding Administration flow, including a custom flow, using the runtime API described below. For OBO creation, that flow collects delegation inputs and sets `delegated` through the Provisioning node or an administrator's selection. This Console action reads the server setting directly; it does not use the application and organization-unit fallback below. Direct `POST /agents` requests do not run the onboarding flow. See [Configure agent onboarding](../../guides/agents/manage-agents#configure-agent-onboarding).
 
@@ -1408,7 +1388,7 @@ A control plane deploys a version to the gateways it administers. The pipeline o
 |-------|-------------|
 | `gateway` | The name a gateway is registered under. |
 | `name` | What the stage is called, for example `Development`. The gateway's name when omitted. |
-| `admin_console_url` | Where the gateway's own console is reached, to manage its users and sessions. `/console` under the gateway's base URL when omitted. |
+| `console_url` | Where the gateway's own console is reached, to manage its users and sessions. `/console` under the gateway's base URL when omitted. |
 
 ```yaml
 gateway:
@@ -1417,12 +1397,12 @@ gateway:
       name: Development
     - gateway: prod-gateway
       name: Production
-      admin_console_url: "https://console.prod.example.com"
+      console_url: "https://console.prod.example.com"
 ```
 
-Without `gateway.pipeline`, the default gateway is the only stage. `GET /gateways/pipeline` returns the stages. An entry is left out of them when nothing can be deployed to it for certain: its gateway is not registered, as right after startup before gateways are registered through the API, or two gateways have that name, as a gateway declared in a file and one registered through the API can.
+Without `gateway.pipeline`, a control plane has no stages, since the default gateway is never a stage, and each apply names its gateway. `GET /gateways/pipeline` returns the stages. An entry is left out of them when nothing can be deployed to it for certain: its gateway is not registered, as right after startup before gateways are registered through the API, or two gateways have that name, as a gateway declared in a file and one registered through the API can.
 
-The first stage is where auto apply deploys and where a control plane writes the values its references name. While the first entry's gateway is left out, both wait rather than going to the next stage.
+The first stage is where auto apply deploys. While the first entry's gateway is left out, auto apply waits rather than going to the next stage.
 
 The Console gives each stage's gateway a page of its own, at `/deploy/gateways/{id}`, and at `/projects/{projectId}/deploy/gateways/{id}` within a project. To place these pages elsewhere, set `deploy.gateway_path` in the Console's runtime configuration (`apps/console/config.js`):
 
@@ -1439,11 +1419,11 @@ With this value, a gateway's page is at `/environments/{id}`. The explorer and v
 
 ### Auto Apply
 
-Auto apply makes each change captured on the control plane deploy to the first gateway. `gateway.auto_apply` sets it for the deployment, and the server-config `gateway` section turns it on or off without a restart:
+Auto apply deploys a version captured from everything to the first gateway of an explicit pipeline. A capture of a selection is not deployed, and with no pipeline nothing is. `gateway.auto_apply` sets it for the deployment, and the server-config `gateway` section turns it on or off without a restart:
 
 | Field | Description |
 |-------|-------------|
-| `autoApply` | Whether a captured change deploys to the first gateway. Unset, `gateway.auto_apply` decides, as it does when the section cannot be read. |
+| `autoApply` | Whether a capture of everything deploys to the first stage. Unset, `gateway.auto_apply` decides, as it does when the section cannot be read. |
 
 The section stays on the control plane: it sets how this control plane deploys, so it is not exported, captured into a version or imported. Set it in either of these ways:
 
@@ -1693,6 +1673,33 @@ direct_api:
   enabled: false
 ```
 
+## Project Configuration
+
+Controls how the deployment uses projects. Set it when you set up the deployment, and don't change it once resources exist.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `project.required` | `false` | If `true`, applications, agents, flows, designs, notification templates, organization units, authorization detail types and verifiable credentials can be created only in a project, and every project manages every resource type. The Console opens in the project with the handle `default` when there is one. If `false`, resources live at the organization level and each project manages only the resource types you choose |
+
+**Example:**
+```yaml
+project:
+  required: true
+```
+
+When `project.required` is `true`, the first-run bootstrap creates the default resources in a project with the handle `default`. Applications, agents, authorization detail types, flows, credential configurations, presentation definitions, themes, layouts and notification templates that don't name a project in the bootstrap files go to that project. The default organization unit, users, groups, roles, resource servers and other resources stay at the organization level.
+
+To use a project of your own for these resources, add a project with the handle `default` to a bootstrap file. The bootstrap then uses that project instead of creating one:
+
+```yaml
+resource_type: project
+id: <project-id>
+handle: default
+displayName: Shop
+```
+
+A resource that names a project in its `projectId` field keeps that project.
+
 ## Security Configuration
 
 Controls server-wide security behavior that is not specific to any single authenticator. Maps to `SecurityConfig` in the backend, nested under `server.security`.
@@ -1704,7 +1711,7 @@ Controls server-wide security behavior that is not specific to any single authen
 | `server.security.direct_auth_secret` | `""` (empty) | Secret that gates the Direct API authentication endpoints (`/auth/**` and `/register/passkey/**`) and protected AuthZEN access endpoints (`/access/**`). AuthZEN discovery (`/.well-known/authzen-configuration`) remains public. The protected endpoints are **secure by default**. While this is empty they are blocked with `401`. When set, callers must send the value in the `Direct-Auth-Secret` header; a missing or incorrect value is rejected with `401`. See [Integration Models](../../key-concepts/authentication/integration-models#direct-api) |
 | `server.security.rest.audience` | `""` (unset) | Audience ([RFC 8707](https://datatracker.ietf.org/doc/html/rfc8707) resource indicator) a self-issued token must carry to be accepted by the REST API gate, normally the identifier of the resource server your management tokens are bound to. While unset the audience is **not** checked and REST authorizes by scope alone, so this is opt-in. When set, it must be an absolute URI without a fragment; an explicitly empty value fails startup rather than silently disabling the check |
 | `server.security.mcp.audience` | `""` (derived) | The MCP resource identifier: both the audience an MCP token must carry, whether this server or the trusted issuer issued it, and the `resource` value published in the [RFC 9728](https://datatracker.ietf.org/doc/html/rfc9728) protected resource metadata. A token issued for any other audience is not accepted on `/mcp`. The REST API checks its own audiences, `server.security.rest.audience` above and [`trusted_issuer.audience`](#trusted-issuer-configuration). Unlike the REST audience this check is **mandatory** and cannot be disabled. Leaving it unset derives `<server public URL>/mcp` rather than turning it off. Set it only when your registered resource server uses a different identifier; it must then match that identifier, or MCP clients following the published metadata will be rejected |
-| `server.security.management_api_key_hash` | `""` (empty) | SHA-256 hex digest of the management API key that authenticates calls to this deployment's import API (`/import`, `/import/**`) and variable store (`/variables`, `/variables/**`, `/secrets`, `/secrets/**`), so a deployment pipeline can push configuration without first obtaining OAuth client credentials. The key is presented in its own header, `API-Key: <key>`, never in `Authorization`. **This setting holds the digest, not the key**: the deployment only needs to recognize the key, so a leaked configuration file yields nothing a caller can present. Generate the pair with any SHA-256 tool, for example `printf '%s' "$KEY" | sha256sum`. A caller authenticates as a principal holding the **root system permission**, and is trusted **only on those paths**; every other API stays behind OAuth. An `API-Key` value that does not match is passed to the normal OAuth check, so OAuth tokens keep working on the same paths. Empty **disables it**, which is the default. Because it is a single long-lived key it cannot be scoped per caller or revoked without a restart, so treat it as a deployment credential, give it to as few callers as possible, and prefer an OAuth client wherever one can be obtained |
+| `server.security.management_api_key_hash` | `""` (empty) | SHA-256 hex digest of the management API key that authenticates calls to this deployment's import API (`/import`, `/import/**`), variable store (`/variables`, `/variables/**`, `/secrets`, `/secrets/**`) and the export of value references (`POST /export`), so a deployment pipeline can push configuration without first obtaining OAuth client credentials. The key is presented in its own header, `API-Key: <key>`, never in `Authorization`. **This setting holds the digest, not the key**: the deployment only needs to recognize the key, so a leaked configuration file yields nothing a caller can present. Generate the pair with any SHA-256 tool, for example `printf '%s' "$KEY" | sha256sum`. The export reads all of the gateway's configuration, users and their attributes included, as references and never as values, which goes beyond the import and variables [#4281](https://github.com/thunder-id/thunderid/issues/4281) scoped the key to. A caller authenticates as a principal holding the **root system permission**, and is trusted **only on those paths**; every other API stays behind OAuth. On those paths, a request that carries an `API-Key` header is authenticated by the key alone: a value that does not match is refused with `401` and is not passed to the OAuth check. A request without the header goes to the normal OAuth check, so OAuth tokens keep working on the import paths. With the key set, the variable store and the managed import answer only the key: an OAuth token is refused there, whatever its permissions, so an administrator cannot change the values a control plane pushes. Empty **disables it**, which is the default. Because it is a single long-lived key it cannot be scoped per caller or revoked without a restart, so treat it as a deployment credential, give it to as few callers as possible, and prefer an OAuth client wherever one can be obtained |
 | `server.security.token_revocation.enabled` | `true` | If `true`, revoked tokens are rejected on requests to protected APIs. See [Token Revocation](../../guides/protocols/oauth-oidc/token-revocation) |
 | `server.security.token_revocation.source` | `db` | Where the revocation snapshot is read from. `db` is the only supported value; any other value fails startup validation |
 | `server.security.token_revocation.sync_interval_seconds` | `60` | How often the in-memory revocation snapshot refreshes, in seconds. This sets the normal propagation delay before a revoked token stops being accepted on protected API requests. Token introspection is unaffected and always reads current state |
@@ -1724,6 +1731,7 @@ Enabling a trusted issuer is additive and non-breaking. <ProductName /> still ac
 | `server.security.trusted_issuer.issuer` | `""` | Expected value of the token's `iss` claim. Must match the external authorization server's issuer URL exactly |
 | `server.security.trusted_issuer.jwks_url` | `""` | URL of the external authorization server's JWKS endpoint used to fetch signing keys. Must use HTTPS (HTTP allowed only for `localhost`) |
 | `server.security.trusted_issuer.audience` | `""` | Expected value of the token's `aud` claim. This should be this server's own identifier (typically its public URL) |
+| `server.security.trusted_issuer.ca_cert_file` | `""` | Path to a PEM file of the certificate authorities the issuer's JWKS endpoint and user lookup are verified against, for an issuer whose certificate the system does not already trust, such as one with a self-signed or private-CA certificate. Unset, the system's authorities are used. |
 | `server.security.trusted_issuer.user_id_claim` | `sub` | The claim a caller's id is read from where a control plane records who acted, such as who captured a configuration version or applied one to a gateway (`createdBy`, `appliedBy`) |
 | `server.security.trusted_issuer.user_lookup.url` | `""` | The issuer's endpoint for one user, with `{id}` where the user's id goes, such as `https://cloud.example.com/users/{id}`. When set, who captured a version or applied one (`createdBy`, `appliedBy`) is given out with id and name, the name read from this endpoint when the record is read and never stored. Unset, those fields are left out; the ids are still recorded, so setting it later names the history |
 | `server.security.trusted_issuer.user_lookup.token_url` | `""` | The issuer's token endpoint, asked for a client credentials token for the lookups. Required when `url` is set |

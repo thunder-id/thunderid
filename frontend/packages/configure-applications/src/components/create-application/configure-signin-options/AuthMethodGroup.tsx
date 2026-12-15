@@ -122,15 +122,15 @@ export default function AuthMethodGroup({
             // leaving the admin to separately hunt for the chevron.
             if (next) setExpanded(true);
           }}
-          inputProps={{'aria-label': title}}
           sx={{mt: -0.5}}
+          slotProps={{input: {'aria-label': title}}}
         />
         <Box sx={{flex: 1, minWidth: 0}}>
-          <Typography variant="body1" fontWeight={600}>
+          <Typography variant="body1" sx={{fontWeight: 600}}>
             {title}
           </Typography>
           {subtitle && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{color: 'text.secondary'}}>
               {subtitle}
             </Typography>
           )}

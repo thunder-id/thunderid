@@ -93,6 +93,9 @@ type SharingServiceInterface interface {
 	// IsVisible reports whether an organization unit can see a resource, as its owner or as a
 	// sharee. The owner is included, so this is not the same question as "has it been shared".
 	IsVisible(ctx context.Context, rt ResourceType, resourceID, ouID string) (bool, *tidcommon.ServiceError)
+	// IsSharedWith reports whether a sharing policy of a resource reaches an organization unit. It leaves ownership
+	// out, for a caller that has read the resource's owner already and found it is not the unit.
+	IsSharedWith(ctx context.Context, rt ResourceType, resourceID, ouID string) (bool, *tidcommon.ServiceError)
 	// ListVisibleResourceIDs returns the resources of a type an organization unit can see through
 	// a sharing policy, sorted by ID. Resources it owns are not included: ownership is the resource
 	// type's own state, and this framework stores no resource rows to read it from.
@@ -2029,19 +2032,48 @@ func (s *sharingService) clearOverlayValues(
 
 // notifyVisibilityLost tells a resource type to clean up its own state for one unit, if it asked to
 // be told. Field-scoped, unlike the overlay values: a policy governing one field has no business
-// deleting the state another field's policy put there.
+// deleting the state another field's policy put there. It also deletes the values held for resources of other types
+// that name the lost resource, which those types report through ReferenceHolder.
 func (s *sharingService) notifyVisibilityLost(
 	ctx context.Context, rt ResourceType, resourceID, ouID string,
 ) error {
-	decl, ok := s.registry.get(rt)
-	if !ok {
-		return nil
+	if decl, ok := s.registry.get(rt); ok {
+		if hooks, ok := decl.(PolicyHooks); ok {
+			if err := hooks.OnVisibilityLost(ctx, resourceID, ouID); err != nil {
+				return err
+			}
+		}
 	}
-	hooks, ok := decl.(PolicyHooks)
-	if !ok {
-		return nil
+	return s.dropValuesNaming(ctx, rt, resourceID, ouID)
+}
+
+// dropValuesNaming deletes the values a unit holds, for resources of any type that implements ReferenceHolder, that
+// name a resource the unit has lost. They are deleted rather than checked, as the framework does for every value a
+// unit can no longer hold, so a unit stops using what it can no longer see.
+func (s *sharingService) dropValuesNaming(
+	ctx context.Context, rt ResourceType, resourceID, ouID string,
+) error {
+	for _, decl := range s.registry.all() {
+		holder, ok := decl.(ReferenceHolder)
+		if !ok {
+			continue
+		}
+		held, err := s.store.ListOverlayValuesForOU(ctx, decl.ResourceType(), ouID)
+		if err != nil {
+			return fmt.Errorf("failed to list the %s values held by %s: %w", decl.ResourceType(), ouID, err)
+		}
+		refs, err := holder.OverlayValuesNaming(ctx, rt, resourceID, held)
+		if err != nil {
+			return fmt.Errorf("failed to list the %s values naming %s: %w", decl.ResourceType(), resourceID, err)
+		}
+		for _, ref := range refs {
+			err := s.store.DeleteOverlayValue(ctx, ref.ResourceType, ref.ResourceID, ouID, ref.FieldKey)
+			if err != nil {
+				return fmt.Errorf("failed to drop a value of %s naming %s %s: %w", ref.ResourceID, rt, resourceID, err)
+			}
+		}
 	}
-	return hooks.OnVisibilityLost(ctx, resourceID, ouID)
+	return nil
 }
 
 // policyWriteHooks returns a resource type's PolicyWriteHooks, if its declaration implements them.
@@ -2307,7 +2339,13 @@ func (s *sharingService) IsVisible(
 	if known && owner == ouID {
 		return true, nil
 	}
+	return s.IsSharedWith(ctx, rt, resourceID, ouID)
+}
 
+// IsSharedWith reports whether a sharing policy of a resource reaches an organization unit, leaving ownership out.
+func (s *sharingService) IsSharedWith(
+	ctx context.Context, rt ResourceType, resourceID, ouID string,
+) (bool, *tidcommon.ServiceError) {
 	key := cache.CacheKey{Key: fmt.Sprintf("%s:%s:%s", rt, resourceID, ouID)}
 	if s.visibilityCache != nil {
 		if cached, ok := s.visibilityCache.Get(ctx, key); ok {

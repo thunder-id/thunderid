@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/suite"
@@ -26,6 +27,7 @@ const (
 	onboardingInviteFlowHandle  = "user_onboarding_invite_test"
 
 	onboardingInviteNoProviderFlowHandle = "user_onboarding_invite_no_provider_test"
+	onboardingShippedFlowHandle          = "user_onboarding_shipped_test"
 
 	errCodeOUNotFound            = "FET-1030"
 	errCodeUserTypeNotAllowed    = "FET-1054"
@@ -410,6 +412,14 @@ func (ts *UserOnboardingTestSuite) setOnboardingDefaultHandle(handle string) {
 // public, so the admin token is attached here rather than by the test client.
 func (ts *UserOnboardingTestSuite) initiateOnboarding(inputs map[string]string) *common.FlowStep {
 	ts.T().Helper()
+	return ts.initiateOnboardingInProject("", inputs)
+}
+
+// initiateOnboardingInProject starts a user onboarding flow that names the project the user is created in,
+// or none when projectID is empty.
+func (ts *UserOnboardingTestSuite) initiateOnboardingInProject(projectID string,
+	inputs map[string]string) *common.FlowStep {
+	ts.T().Helper()
 
 	token, err := testutils.GetAccessToken()
 	ts.Require().NoError(err, "Failed to obtain admin access token")
@@ -417,6 +427,9 @@ func (ts *UserOnboardingTestSuite) initiateOnboarding(inputs map[string]string) 
 	reqBody := map[string]interface{}{"flowType": "USER_ONBOARDING"}
 	if len(inputs) > 0 {
 		reqBody["inputs"] = inputs
+	}
+	if projectID != "" {
+		reqBody["projectId"] = projectID
 	}
 
 	payload, err := json.Marshal(reqBody)
@@ -784,6 +797,55 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_UndeliveredInviteKeepsTheLink(
 	ts.NotEmpty(step.Data.AdditionalData["inviteLink"], "The onboarding admin gets the invite link to share")
 }
 
+// When the shipped flow's provider cannot deliver the invite, the admin gets the failure screen with a link the
+// invitee can open.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ShippedFlowUndeliveredInviteLinkOpens() {
+	closed := testutils.NewMockSMTPServer(0)
+	ts.Require().NoError(closed.Start(), "Failed to reserve a port")
+	unreachablePort := closed.GetPort()
+	ts.Require().NoError(closed.Stop(), "Failed to close the reserved port")
+
+	senderID, err := testutils.CreateSMTPEmailProvider("Onboarding Unreachable Provider",
+		"localhost", unreachablePort, "noreply@thunderid.test")
+	ts.Require().NoError(err, "Failed to create the unreachable email provider")
+	defer func() {
+		if err := testutils.DeleteNotificationSender(senderID); err != nil {
+			ts.T().Logf("Failed to delete the email provider: %v", err)
+		}
+	}()
+	flowID, err := testutils.CopyFlowWithSenders("default-flow", "USER_ONBOARDING", onboardingShippedFlowHandle,
+		map[string]string{"send_invite_email": senderID}, nil)
+	ts.Require().NoError(err, "Failed to copy the shipped onboarding flow")
+	defer func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("Failed to delete the shipped onboarding flow copy: %v", err)
+		}
+	}()
+	ts.setOnboardingDefaultHandle(onboardingShippedFlowHandle)
+
+	step := ts.initiateOnboarding(map[string]string{"userType": ts.rootTypeName})
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"ouId": ts.rootOUID},
+		"action_ou_selection", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the OU selection")
+	step, err = common.CompleteFlow(step.ExecutionID, nil, "action_invite_user", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to choose to invite the user")
+	step, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": "unreachable@onboarding.test"},
+		"action_submit_email", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the invitee's email")
+	step, err = common.CompleteFlow(step.ExecutionID, nil, "action_send_email_invite", step.ChallengeToken)
+	ts.Require().NoError(err, "An undelivered invite should still return a flow step")
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "The flow should show its failure screen")
+	ts.Equal("Email delivery failed", step.Data.AdditionalData["message"])
+
+	link, err := url.Parse(step.Data.AdditionalData["inviteLink"])
+	ts.Require().NoError(err, "The failure screen should carry the invite link")
+	opened, err := common.CompleteFlow(link.Query().Get("executionId"),
+		map[string]string{"inviteToken": link.Query().Get("inviteToken")}, "", "")
+	ts.Require().NoError(err, "Failed to open the invite link")
+	ts.Require().Nil(opened.Error, "The invite link should be accepted")
+	ts.True(common.HasInput(opened.Data.Inputs, "username"), "The invitee should be asked for their details")
+}
+
 // onboardingInviteFlow asks for the invitee's email and emails them an invite. An empty senderID leaves the email
 // step without a provider.
 func onboardingInviteFlow(handle, senderID string) testutils.Flow {
@@ -882,5 +944,53 @@ func (ts *UserOnboardingTestSuite) TestOnboarding_DynamicInputsOrderedByAttribut
 			identifiers = append(identifiers, input.Identifier)
 		}
 		ts.Require().Equal(expected, identifiers, "Dynamic inputs should be ordered by attribute name")
+	}
+}
+
+// A start of the user onboarding flow can name the project the user is created in, and the provisioning
+// executor stores it on the user.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ProjectIsStoredOnTheUser() {
+	const projectID = "01900000-0000-7000-8000-000000000002"
+
+	step := ts.initiateOnboardingInProject(projectID, nil)
+	ts.Require().Equal("INCOMPLETE", step.FlowStatus, "Onboarding should pause to select an OU")
+	step, err := common.CompleteFlow(step.ExecutionID,
+		map[string]string{"ouId": ts.rootOUID}, "action_ou", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the OU selection")
+
+	username := common.GenerateUniqueUsername("onboard_project")
+	completed, err := common.CompleteFlow(step.ExecutionID, map[string]string{
+		"username": username,
+		"email":    username + "@onboarding.test",
+	}, "action_details", step.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit user details")
+	ts.Require().Equal("COMPLETE", completed.FlowStatus, "Onboarding should provision the user")
+
+	user := ts.findOnboardedUser(username)
+	ts.Equal(projectID, user.ProjectID, "The user must belong to the project the flow start named")
+}
+
+// A project is named only to start a user onboarding flow or a flow chosen by its ID, and is at most as long as
+// the column that holds it. Any other request that names one is refused.
+func (ts *UserOnboardingTestSuite) TestOnboarding_ProjectIsRefusedWhereItIsNotAllowed() {
+	token, err := testutils.GetAccessToken()
+	ts.Require().NoError(err, "Failed to obtain admin access token")
+	started := ts.initiateOnboarding(nil)
+
+	for name, request := range map[string]map[string]interface{}{
+		"a project longer than the column": {
+			"flowType": "USER_ONBOARDING", "projectId": strings.Repeat("p", 37)},
+		"a request that continues a flow": {
+			"executionId": started.ExecutionID, "challengeToken": started.ChallengeToken, "projectId": "project-1"},
+		"a start of another flow type": {
+			"flowType": "REGISTRATION", "projectId": "project-1"},
+	} {
+		ts.Run(name, func() {
+			result, err := common.ExecuteFlowWithToken(token, request)
+			ts.Require().NoError(err)
+			ts.Equal(http.StatusBadRequest, result.StatusCode, string(result.Body))
+			ts.Require().NotNil(result.Error, string(result.Body))
+			ts.Equal("FES-1034", result.Error.Code)
+		})
 	}
 }

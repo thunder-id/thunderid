@@ -7,11 +7,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"time"
 
 	authzdetailcommon "github.com/thunder-id/thunderid/internal/authzdetail/common"
+	"github.com/thunder-id/thunderid/internal/flow/session"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/constants"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/model"
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/revocation"
@@ -70,10 +72,15 @@ func excludeRevokedScopes(ctx context.Context, enforcementService revocation.Enf
 	return slices.Concat(oidcScopes, kept), nil
 }
 
-// scopeCriteria returns the criteria revoking scopes for the subject, everywhere and within ouID.
+// scopeCriteria returns the criteria revoking scopes for the subject, everywhere and within ouID, and every scope
+// for an audience revoked within ouID.
 func scopeCriteria(subject, ouID string, audiences, scopes []string) []revocation.Criterion {
-	return append(revocation.ScopeCriteria(subject, audiences, scopes),
+	criteria := append(revocation.ScopeCriteria(subject, audiences, scopes),
 		revocation.OUScopeCriteria(subject, ouID, audiences, scopes)...)
+	if len(scopes) == 0 {
+		return criteria
+	}
+	return append(criteria, revocation.OUAudienceCriteria(ouID, audiences)...)
 }
 
 // issuedOUID returns the organization unit a sign-in recorded as the grant's ouId attribute, empty when none.
@@ -222,4 +229,21 @@ func buildDeviceSecret(ctx context.Context, tokenBuilder tokenservice.TokenBuild
 		return model.TokenDTO{}
 	}
 	return *token
+}
+
+// loginSessionDeadline returns the absolute deadline of the session a login's tokens are issued under, which their
+// expiry may not pass. A login without a session gets the zero time. A session that has ended or expired returns
+// tokenservice.ErrSessionEnded.
+func loginSessionDeadline(ctx context.Context, sessions session.Service, sessionID string) (time.Time, error) {
+	if sessionID == "" || sessions == nil {
+		return time.Time{}, nil
+	}
+	deadline, live, err := sessions.AbsoluteDeadline(ctx, sessionID, time.Now().UTC())
+	if err != nil {
+		return time.Time{}, fmt.Errorf("failed to read the login's session: %w", err)
+	}
+	if !live {
+		return time.Time{}, tokenservice.ErrSessionEnded
+	}
+	return deadline, nil
 }

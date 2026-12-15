@@ -277,6 +277,43 @@ func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetAllResourceIDs()
 	assert.Equal(s.T(), "flow-002", ids[1])
 }
 
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetProjectResourceIDs() {
+	mockService := NewFlowMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 0).
+		Return(&FlowListResponse{Flows: []BasicFlowDefinition{{ID: "flow-001"}, {ID: "flow-002"}}}, nil)
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 2).
+		Return(&FlowListResponse{Flows: []BasicFlowDefinition{}}, nil)
+
+	exporter := newFlowGraphExporter(mockService, exportSharing(s.T()))
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), err)
+	assert.Equal(s.T(), []string{"flow-001", "flow-002"}, ids)
+}
+
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetProjectResourceIDs_Error() {
+	mockService := NewFlowMgtServiceInterfaceMock(s.T())
+	mockService.EXPECT().ListFlowsByProject(mock.Anything, "project-1", "", providers.FlowType(""), maxPageSize, 0).
+		Return(nil, &ErrorInvalidFlowType)
+
+	exporter := newFlowGraphExporter(mockService, exportSharing(s.T()))
+	ids, err := exporter.GetProjectResourceIDs(context.Background(), "project-1")
+
+	assert.Nil(s.T(), ids)
+	assert.Equal(s.T(), &tidcommon.InternalServerError, err)
+}
+
+func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetResourceProjectID() {
+	exporter := newFlowGraphExporter(NewFlowMgtServiceInterfaceMock(s.T()), exportSharing(s.T()))
+	inProject := providers.CompleteFlowDefinition{ProjectID: "project-1"}
+
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&flowDeclarativeResource{
+		CompleteFlowDefinition: inProject}))
+	assert.Equal(s.T(), "project-1", exporter.GetResourceProjectID(&inProject))
+	assert.Empty(s.T(), exporter.GetResourceProjectID(&flowDeclarativeResource{}))
+	assert.Empty(s.T(), exporter.GetResourceProjectID("not a flow"))
+}
+
 // TestFlowGraphExporter_GetAllResourceIDs_Error tests error handling
 func (s *DeclarativeResourceTestSuite) TestFlowGraphExporter_GetAllResourceIDs_Error() {
 	mockService := NewFlowMgtServiceInterfaceMock(s.T())
@@ -691,6 +728,54 @@ func (s *DeclarativeResourceTestSuite) TestLoadDeclarativeResources_InvalidStore
 	err := loadDeclarativeResources(mockStore, mockStore, s.mockValidator, s.mockOU)
 	assert.Error(s.T(), err)
 	assert.Contains(s.T(), err.Error(), "failed to assert flowStore to *fileBasedStore")
+}
+
+// TestValidateDeclarativeCallTargets verifies that the declarative load requires the CALL nodes of a CIBA or
+// Device Grant flow to target Authentication flows, and checks no other flow type.
+func (s *DeclarativeResourceTestSuite) TestValidateDeclarativeCallTargets() {
+	callingFlow := func(flowType providers.FlowType) *providers.CompleteFlowDefinition {
+		return &providers.CompleteFlowDefinition{ID: "declared-flow", FlowType: flowType, Nodes: cibaValidationNodes()}
+	}
+	tests := []struct {
+		name    string
+		flow    *providers.CompleteFlowDefinition
+		target  *providers.CompleteFlowDefinition
+		wantErr string
+	}{
+		{name: "a CIBA flow that calls an Authentication flow", flow: callingFlow(providers.FlowTypeCIBA),
+			target: &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeAuthentication}},
+		{name: "a Device Grant flow that calls another flow type", flow: callingFlow(providers.FlowTypeDeviceGrant),
+			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRegistration},
+			wantErr: `validation failed for declarative DEVICE_GRANT flow "declared-flow"`},
+		{name: "a CIBA flow that calls another flow type", flow: callingFlow(providers.FlowTypeCIBA),
+			target:  &providers.CompleteFlowDefinition{FlowType: providers.FlowTypeRecovery},
+			wantErr: `validation failed for declarative CIBA flow "declared-flow"`},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			store := newFlowStoreInterfaceMock(s.T())
+			store.EXPECT().GetFlowByID(mock.Anything, "authentication-flow-id").Return(tt.target, nil)
+			v := &flowValidator{flowStore: store, logger: log.GetLogger()}
+
+			err := validateDeclarativeCallTargets(context.Background(), v, []*providers.CompleteFlowDefinition{tt.flow})
+
+			if tt.wantErr == "" {
+				s.NoError(err)
+				return
+			}
+			s.ErrorContains(err, tt.wantErr)
+		})
+	}
+
+	s.Run("a flow type that calls no Authentication flow is not checked", func() {
+		store := newFlowStoreInterfaceMock(s.T())
+		v := &flowValidator{flowStore: store, logger: log.GetLogger()}
+
+		err := validateDeclarativeCallTargets(context.Background(), v,
+			[]*providers.CompleteFlowDefinition{callingFlow(providers.FlowTypeAuthentication)})
+
+		s.NoError(err)
+	})
 }
 
 // TestNodeDefinitionMarshalYAML_WithComplexMeta tests YAML marshaling with complex meta objects

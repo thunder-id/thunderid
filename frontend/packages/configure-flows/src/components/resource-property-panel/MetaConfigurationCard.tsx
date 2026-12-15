@@ -97,7 +97,7 @@ export function MetaConfigurationCardContent({metaKey, onChange}: MetaConfigurat
               helperText={t('flows:core.elements.textPropertyField.metaCard.variablePathHint')}
             />
           )}
-          renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: string}, option: string) => (
+          renderOption={({key, ...props}: React.HTMLAttributes<HTMLLIElement> & {key: React.Key}, option: string) => (
             <li key={key} {...props}>
               <Tooltip title={option} placement="bottom">
                 <span>{option}</span>
@@ -119,7 +119,7 @@ export function MetaConfigurationCardContent({metaKey, onChange}: MetaConfigurat
               borderColor: 'divider',
             }}
           >
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
               {t('flows:core.elements.textPropertyField.metaCard.formattedValue')}
             </Typography>
             <DynamicValueSyntax value={`{{meta(${localValue})}}`} />

@@ -305,16 +305,8 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
       <DocumentTitle title={t('upload.title', 'Import configuration')} />
       <LinearProgress variant="determinate" value={33} sx={{height: 6}} />
 
-      <Box
-        sx={{
-          p: 4,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexShrink: 0,
-        }}
-      >
-        <Stack direction="row" alignItems="center" spacing={2}>
+      <Box sx={{p: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0}}>
+        <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
           <IconButton
             aria-label={t('common:actions.close')}
             onClick={handleClose}
@@ -345,19 +337,12 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
           alignItems: 'flex-start',
         }}
       >
-        <Box
-          sx={{
-            width: '100%',
-            maxWidth: 1600,
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <Stack spacing={1} mb={4}>
-            <Typography variant="h2" fontWeight={600}>
+        <Box sx={{width: '100%', maxWidth: 1600, display: 'flex', flexDirection: 'column'}}>
+          <Stack spacing={1} sx={{mb: 4}}>
+            <Typography variant="h2" sx={{fontWeight: 600}}>
               {t('upload.title')}
             </Typography>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{color: 'text.secondary'}}>
               {t('upload.subtitle', {configFileName})}
             </Typography>
           </Stack>
@@ -368,7 +353,7 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
             </Alert>
           )}
 
-          <Stack spacing={3} mb={4}>
+          <Stack spacing={3} sx={{mb: 4}}>
             <Box
               onDragEnter={handleDrag}
               onDragLeave={handleDrag}
@@ -393,7 +378,7 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                 onChange={handleFileChange}
                 style={{display: 'none'}}
               />
-              <Stack spacing={2} alignItems="center">
+              <Stack spacing={2} sx={{alignItems: 'center'}}>
                 <Box
                   sx={{
                     width: 56,
@@ -409,10 +394,10 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                 </Box>
                 {selectedFile ? (
                   <>
-                    <Typography variant="body1" fontWeight={600}>
+                    <Typography variant="body1" sx={{fontWeight: 600}}>
                       {selectedFile.name}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {(selectedFile.size / 1024).toFixed(2)} KB
                     </Typography>
                     <Button variant="outlined" size="small">
@@ -421,13 +406,13 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                   </>
                 ) : (
                   <>
-                    <Typography variant="body1" fontWeight={600}>
+                    <Typography variant="body1" sx={{fontWeight: 600}}>
                       {t('upload.dropConfig')}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{color: 'text.secondary'}}>
                       {t('upload.orClickBrowse')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{color: 'text.secondary'}}>
                       {t('upload.supportsYaml', {configFileName})}
                     </Typography>
                   </>
@@ -437,10 +422,10 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
 
             {/* Environment Variables Section - Available for both methods */}
             <>
-              <Typography variant="h6" fontWeight={600} mt={2}>
+              <Typography variant="h6" sx={{fontWeight: 600, mt: 2}}>
                 {t('upload.env.title')}
               </Typography>
-              <Typography variant="body2" color="text.secondary" mb={1}>
+              <Typography variant="body2" sx={{color: 'text.secondary', mb: 1}}>
                 {t('upload.env.subtitle', {envFileName})}
               </Typography>
               <Box
@@ -467,7 +452,7 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                   onChange={handleEnvFileChange}
                   style={{display: 'none'}}
                 />
-                <Stack spacing={2} alignItems="center">
+                <Stack spacing={2} sx={{alignItems: 'center'}}>
                   <Box
                     sx={{
                       width: 48,
@@ -483,10 +468,10 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                   </Box>
                   {selectedEnvFile ? (
                     <>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {selectedEnvFile.name}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{color: 'text.secondary'}}>
                         {(selectedEnvFile.size / 1024).toFixed(2)} KB
                       </Typography>
                       <Button variant="outlined" size="small">
@@ -495,10 +480,10 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
                     </>
                   ) : (
                     <>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {t('upload.env.dropFile', {envFileName})}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" sx={{color: 'text.secondary'}}>
                         {t('upload.orClickBrowse')}
                       </Typography>
                     </>
@@ -508,7 +493,7 @@ export default function ImportConfigurationUploadPage(): JSX.Element {
             </>
           </Stack>
 
-          <Stack direction="row" spacing={2} justifyContent="flex-start">
+          <Stack direction="row" spacing={2} sx={{justifyContent: 'flex-start'}}>
             <Button variant="outlined" onClick={handleCancel}>
               {t('common:actions.cancel')}
             </Button>

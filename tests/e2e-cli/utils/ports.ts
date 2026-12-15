@@ -18,7 +18,7 @@ import { Timeouts } from "../constants/timeouts";
 
 const execFileAsync = promisify(execFile);
 
-/** The port a fresh setup binds, matching health.DefaultPort. */
+/** The port a fresh Data Plane setup binds, matching health.DefaultPort. See INSTALL_ARGS. */
 export const DEFAULT_PORT = 8090;
 
 export async function isPortInUse(port: number): Promise<boolean> {

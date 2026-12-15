@@ -105,3 +105,62 @@ func (_c *presentationDefinitionDeclarativeServiceMock_ResolvePresentationDefini
 	_c.Call.Return(run)
 	return _c
 }
+
+// ValidateTrustedIssuers provides a mock function for the type presentationDefinitionDeclarativeServiceMock
+func (_mock *presentationDefinitionDeclarativeServiceMock) ValidateTrustedIssuers(ctx context.Context, dto *PresentationDefinitionDTO) *common.ServiceError {
+	ret := _mock.Called(ctx, dto)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ValidateTrustedIssuers")
+	}
+
+	var r0 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, *PresentationDefinitionDTO) *common.ServiceError); ok {
+		r0 = returnFunc(ctx, dto)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*common.ServiceError)
+		}
+	}
+	return r0
+}
+
+// presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ValidateTrustedIssuers'
+type presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call struct {
+	*mock.Call
+}
+
+// ValidateTrustedIssuers is a helper method to define mock.On call
+//   - ctx context.Context
+//   - dto *PresentationDefinitionDTO
+func (_e *presentationDefinitionDeclarativeServiceMock_Expecter) ValidateTrustedIssuers(ctx any, dto any) *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call {
+	return &presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call{Call: _e.mock.On("ValidateTrustedIssuers", ctx, dto)}
+}
+
+func (_c *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call) Run(run func(ctx context.Context, dto *PresentationDefinitionDTO)) *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 *PresentationDefinitionDTO
+		if args[1] != nil {
+			arg1 = args[1].(*PresentationDefinitionDTO)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call) Return(serviceError *common.ServiceError) *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call {
+	_c.Call.Return(serviceError)
+	return _c
+}
+
+func (_c *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call) RunAndReturn(run func(ctx context.Context, dto *PresentationDefinitionDTO) *common.ServiceError) *presentationDefinitionDeclarativeServiceMock_ValidateTrustedIssuers_Call {
+	_c.Call.Return(run)
+	return _c
+}

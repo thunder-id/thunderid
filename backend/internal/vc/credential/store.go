@@ -20,6 +20,7 @@ type credentialStoreInterface interface {
 	GetCredentialConfigurationByHandle(ctx context.Context, handle string) (*CredentialConfigurationDTO, error)
 	ListCredentialConfigurations(ctx context.Context) ([]CredentialConfigurationDTO, error)
 	ListCredentialConfigurationSummaries(ctx context.Context) ([]CredentialConfigurationList, error)
+	ListCredentialConfigurationSummariesOutsideProjects(ctx context.Context) ([]CredentialConfigurationList, error)
 	ListCredentialConfigurationSummariesByOUID(ctx context.Context, ouID string) ([]CredentialConfigurationList, error)
 	ListCredentialConfigurationSummariesByProject(
 		ctx context.Context, projectID string) ([]CredentialConfigurationList, error)
@@ -123,6 +124,14 @@ func (s *credentialStore) ListCredentialConfigurationSummaries(
 	ctx context.Context,
 ) ([]CredentialConfigurationList, error) {
 	return s.listSummaries(ctx, queryListConfigurationSummaries, s.scope(ctx))
+}
+
+// ListCredentialConfigurationSummariesOutsideProjects returns summary rows for the credential configurations
+// that belong to no project in the config database.
+func (s *credentialStore) ListCredentialConfigurationSummariesOutsideProjects(
+	ctx context.Context,
+) ([]CredentialConfigurationList, error) {
+	return s.listSummaries(ctx, queryListConfigurationSummariesOutsideProjects, s.scope(ctx))
 }
 
 // ListCredentialConfigurationSummariesByOUID returns summary rows for the credential configurations an

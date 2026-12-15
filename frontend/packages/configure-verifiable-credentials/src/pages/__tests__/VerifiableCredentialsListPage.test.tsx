@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi} from 'vitest';
 import VerifiableCredentialsListPage from '../VerifiableCredentialsListPage';
@@ -18,14 +19,14 @@ const viewOnly = {
 };
 
 describe('VerifiableCredentialsListPage', () => {
-  it('hides the Add template button when the admin may not create templates', () => {
+  it('hides the Add issuance profile button when the admin may not create templates', () => {
     render(
       <CapabilitiesProvider capabilities={viewOnly}>
         <VerifiableCredentialsListPage />
       </CapabilitiesProvider>,
     );
 
-    expect(screen.queryByRole('button', {name: 'Add template'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add issuance profile'})).not.toBeInTheDocument();
   });
 
   it('hides the wallet QR action in the list by default', () => {

@@ -86,7 +86,7 @@ export default function ToastProvider({children}: ToastProviderProps): JSX.Eleme
     [],
   );
 
-  const handleClose = useCallback((_event?: SyntheticEvent | Event, reason?: string): void => {
+  const handleClose = useCallback((_event?: SyntheticEvent | Event | null, reason?: string): void => {
     if (reason === 'clickaway') return;
     setToast((prev) => ({...prev, open: false}));
   }, []);

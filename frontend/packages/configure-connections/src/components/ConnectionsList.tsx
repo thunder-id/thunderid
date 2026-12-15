@@ -108,8 +108,8 @@ export default function ConnectionsList(): JSX.Element {
           }}
         />
         <ConnectionCategoryFilters categories={availableCategories} selected={activeCategory} onSelect={setCategory} />
-        <Stack direction="row" alignItems="center" justifyContent="space-between">
-          <Typography variant="body2" color="text.secondary">
+        <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {isLoading ? t('listing.loading') : t('listing.showingCount', {count: filteredCards.length})}
           </Typography>
           {hasFilters && (
@@ -150,10 +150,10 @@ export default function ConnectionsList(): JSX.Element {
         />
       ) : filteredCards.length === 0 ? (
         <Paper variant="outlined" sx={{p: 8, textAlign: 'center'}}>
-          <Stack direction="column" spacing={2} alignItems="center">
+          <Stack direction="column" spacing={2} sx={{alignItems: 'center'}}>
             <SearchX size={40} />
             <Typography variant="h6">{t('listing.empty.title')}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{maxWidth: 420}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', maxWidth: 420}}>
               {t('listing.empty.description')}
             </Typography>
             {hasFilters && (

@@ -22,9 +22,13 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: () => ({...actual.useConfig(), getServerUrl: () => SERVER}),
-    useProjectScope: () => ({projectId: scope.projectId}),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => ({projectId: scope.projectId}),
+}));
 
 const master = {
   gatewayId: 'gw-dev',
@@ -105,7 +109,7 @@ describe('useProjectStatuses', () => {
     {name: 'Production', gateway: {id: 'gw-prod', name: 'prod', baseUrl: ''}},
   ];
 
-  it('reads each gateway against the one before it, says which failed, and reads one again', async () => {
+  it('reads each runtime against the one before it, says which failed, and reads one again', async () => {
     scope.projectId = 'p-shop';
     let fail = true;
     http = fakeHttp({

@@ -28,6 +28,9 @@ type ExportRequest struct {
 	PresentationDefinitions  []string `json:"presentationDefinitions,omitempty"`
 	NotificationTemplates    []string `json:"notificationTemplates,omitempty"`
 
+	//nolint:lll
+	ProjectID string `json:"projectId,omitempty" jsonschema:"ID of a project, from list_projects, to limit the export to it: the project's own document and its resources. A wildcard lists only the project's resources of that type. A resource named by ID that belongs to no project is let through; one in another project refuses the export. Control Plane only."`
+
 	Options *ExportOptions `json:"options,omitempty"`
 }
 
@@ -38,6 +41,10 @@ type ExportOptions struct {
 
 	// IncludeDependencies automatically exports related resources
 	IncludeDependencies bool `json:"includeDependencies,omitempty"`
+
+	// ValueReferences writes each value as a reference naming where it is held, and carries no values.
+	// Only the management API key asks for it, and the key asks for nothing else.
+	ValueReferences bool `json:"valueReferences,omitempty"`
 
 	// Format specifies the output format for individual files (yaml, json)
 	Format string `json:"format,omitempty"` // Default: "yaml"
@@ -81,8 +88,12 @@ type ExportResponse struct {
 
 // JSONExportResponse represents the JSON payload returned by the export endpoints.
 type JSONExportResponse struct {
-	Resources            string `json:"resources"`
+	Resources            string `json:"resources,omitempty"`
 	EnvironmentVariables string `json:"environment_variables"`
+	// Files and Summary are answered to an export of value references, for a caller that keeps each
+	// resource's document apart. That answer leaves Resources out, so each document is carried once.
+	Files   []ExportFile   `json:"files,omitempty"`
+	Summary *ExportSummary `json:"summary,omitempty"`
 }
 
 // EnvironmentFile represents a generated .env file containing template variables.

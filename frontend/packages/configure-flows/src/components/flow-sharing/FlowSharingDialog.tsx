@@ -208,7 +208,7 @@ function FlowSharingDialog({access, flow, onClose, open, variables}: FlowSharing
                     disabled={locked}
                   />
                 ) : (
-                  <Typography variant="body2" color="text.secondary" data-testid="flow-sharing-variables-hint">
+                  <Typography variant="body2" data-testid="flow-sharing-variables-hint" sx={{color: 'text.secondary'}}>
                     {t(
                       'flows:core.sharing.variables.needsChildUnits',
                       'Share the flow with child organization units to choose what they may do with its variables.',
@@ -254,7 +254,11 @@ function FlowSharingDialog({access, flow, onClose, open, variables}: FlowSharing
       <Divider />
       <DialogActions sx={{px: 3, py: 2}}>
         {access.hasChanges && !locked && (
-          <Typography variant="body2" color="text.secondary" sx={{flex: 1}} data-testid="flow-sharing-saved-with-flow">
+          <Typography
+            variant="body2"
+            data-testid="flow-sharing-saved-with-flow"
+            sx={{color: 'text.secondary', flex: 1}}
+          >
             {t('flows:core.sharing.dialog.savedWithFlow', 'These changes are saved when you save the flow.')}
           </Typography>
         )}

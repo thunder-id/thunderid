@@ -86,9 +86,6 @@ var githubEntityType = testutils.UserType{
 			"type":       "string",
 			"credential": true,
 		},
-		"sub": map[string]interface{}{
-			"type": "string",
-		},
 		"email": map[string]interface{}{
 			"type": "string",
 		},
@@ -158,7 +155,6 @@ func (ts *GithubAuthFlowTestSuite) SetupSuite() {
 	userAttributes := map[string]interface{}{
 		"username":   "githubflowuser",
 		"password":   "Test@1234",
-		"sub":        "12345",
 		"email":      "testuser@github.com",
 		"givenName":  "Test",
 		"familyName": "User",
@@ -401,8 +397,11 @@ func (ts *GithubAuthFlowTestSuite) TestGithubAuthFlowCompleteWithInvalidCode() {
 		"state": state,
 	}
 
-	_, err = common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
-	ts.Require().Error(err, "Should fail with invalid authorization code")
+	errorStep, err := common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Equal("ERROR", errorStep.FlowStatus, "Expected the rejected token request to fail the flow")
+	ts.Require().NotNil(errorStep.Error)
+	ts.Equal("FET-1013", errorStep.Error.Code)
 }
 
 func (ts *GithubAuthFlowTestSuite) TestGithubAuthFlowCompleteWithMissingCode() {

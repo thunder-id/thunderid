@@ -162,6 +162,23 @@ func (s *HandlerTestSuite) TestHandleAccessEvaluationsRequestSuccess() {
 	s.False(resp.Evaluations[1].Decision)
 }
 
+func (s *HandlerTestSuite) TestHandleAccessEvaluationsRequestRejectsAMistypedMember() {
+	for _, body := range []string{
+		`{"subject":"user1","evaluations":[{}]}`,
+		`{"context":"2025-06-27","evaluations":[{}]}`,
+		`{"options":"execute_all","evaluations":[{}]}`,
+		`{"action":{"name":123},"evaluations":[{}]}`,
+	} {
+		h := newHandler(&testService{})
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/access/v1/evaluations", strings.NewReader(body))
+
+		h.HandleAccessEvaluationsRequest(w, req)
+
+		s.Equal(http.StatusBadRequest, w.Code, body)
+	}
+}
+
 func (s *HandlerTestSuite) TestHandleActionSearchRequestSuccess() {
 	h := newHandler(&testService{
 		searchActions: func(_ context.Context, request AccessActionSearchRequest) (

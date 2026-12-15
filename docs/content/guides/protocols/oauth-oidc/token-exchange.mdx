@@ -37,6 +37,7 @@ Typical uses:
 | `scope` parameter | Requested scopes; downscoping is allowed, widening is rejected with `invalid_scope`. Final scopes must also be permissions on the target resource server and authorized for the issuing app or agent. When the subject token comes from an external identity provider, that connection's Authorization Mapping decides the permission scopes instead of the subject token's own scope claim, and a connection without one grants none — see [Token Exchange with External Identity Providers](../../../identity-providers/token-exchange-idp#attribute-configuration). |
 | Client authentication | Required, same methods as the token endpoint |
 | Issued token shape | `issued_token_type` is echoed in the response so the caller knows what it received |
+| Issued token lifetime | The requesting client's access token lifetime (see [Token Formats](../token-formats)). A token exchanged from an access token that <ProductName /> issued expires no later than that access token, so exchanging a token again never extends access. A token exchanged from an ID token that <ProductName /> issued expires no later than the absolute deadline of the session the ID token names, and once that session has ended, the exchange returns `invalid_request` |
 
 ### Request Fields
 

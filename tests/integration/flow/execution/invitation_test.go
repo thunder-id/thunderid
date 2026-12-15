@@ -321,6 +321,58 @@ func (ts *InvitationTestSuite) TestUndeliveredInvite_LinkGoesToTheAdmin() {
 	ts.Empty(ts.smtp.GetEmails(), "no invite is emailed")
 }
 
+// An invitation's admin could accept for an existing user with the link, so a Generate Invite step that sets
+// exposeInviteLink still leaves it to the email.
+func (ts *InvitationTestSuite) TestExposeInviteLink_IgnoredInInvitation() {
+	nodes := ts.templateNodes()
+	generateNodes := 0
+	for _, node := range nodes {
+		executor, _ := node["executor"].(map[string]interface{})
+		if executor["name"] != "InviteExecutor" || executor["mode"] != "generate" {
+			continue
+		}
+		properties, _ := node["properties"].(map[string]interface{})
+		if properties == nil {
+			properties = map[string]interface{}{}
+		}
+		properties["exposeInviteLink"] = true
+		node["properties"] = properties
+		generateNodes++
+	}
+	ts.Require().Positive(generateNodes, "the template has a Generate Invite step to set exposeInviteLink on")
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name: "User Invitation Exposed Link Flow", FlowType: "INVITATION", Handle: "invitation-exposed-link-flow",
+		Nodes: nodes, OUID: ts.parentOUID,
+	})
+	ts.Require().NoError(err, "create the flow that asks to expose the link")
+	defer func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("delete the flow that asks to expose the link: %v", err)
+		}
+	}()
+	status, raw := ts.request(testutils.GetHTTPClient(), http.MethodPost,
+		"/flows/"+flowID+"/sharing-policies", map[string]interface{}{
+			"childUnits": map[string]interface{}{"mode": "selected", "units": []map[string]interface{}{{
+				"ouId": ts.childOUID, "reach": "subtree",
+			}}},
+		})
+	ts.Require().Equal(http.StatusCreated, status, "share the flow with the child's subtree: %s", raw)
+
+	status, step, errResp := ts.execute(ts.childAdminToken, map[string]interface{}{
+		"flowId": flowID, "action": "action_submit_email",
+		"inputs": map[string]string{"email": "invitation-exposed@thunderid.test"},
+	})
+	ts.Require().Equal(http.StatusOK, status, "%+v", errResp)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_invite_new", nil)
+	ts.Require().Nil(step.Error, "%+v", step)
+	step = ts.continueAsAdmin(ts.childAdminToken, step, "action_roles_"+branchNew,
+		map[string]string{"roles": ts.ownedRoleID})
+	ts.Require().Nil(step.Error, "%+v", step)
+
+	ts.Empty(step.Data.AdditionalData["inviteLink"], "the admin gets no link to accept with")
+	ts.Len(ts.smtp.GetEmails(), 1, "the invite is emailed")
+}
+
 func (ts *InvitationTestSuite) TestDecline_WritesNothing() {
 	email := "invitation-declines@thunderid.test"
 	userID := ts.createUser(ts.parentOUID, "invitation-declines", email)

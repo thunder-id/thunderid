@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {useReportExternalLink} from '@thunderid/components';
 import {
   gatewayColor,
   gatewaySectionOf,
@@ -37,6 +38,7 @@ export default function GatewaySwitcher(): ReactNode {
   const stages: PipelineStage[] = pipeline.data?.stages ?? [];
   const openGatewayId = useOpenGatewayId();
   const manageUrl = window.__THUNDERID_RUNTIME_CONFIG__?.deploy?.manage_environments_url;
+  const reportExternalLink = useReportExternalLink();
 
   const openIndex = stages.findIndex((stage: PipelineStage) => stage.gateway.id === openGatewayId);
   if (openIndex < 0 || state.sidebarCollapsed) {
@@ -46,7 +48,11 @@ export default function GatewaySwitcher(): ReactNode {
 
   const choose = (value: string): void => {
     if (value === MANAGE) {
-      if (manageUrl) window.open(manageUrl, '_blank', 'noopener,noreferrer');
+      if (manageUrl) {
+        // Opened with window.open, which the SDK does not see as a link, so report it here.
+        reportExternalLink(manageUrl);
+        window.open(manageUrl, '_blank', 'noopener,noreferrer');
+      }
       return;
     }
     void navigate(gatewaySectionOf(routes, value, undefined, 'overview'));
@@ -58,7 +64,7 @@ export default function GatewaySwitcher(): ReactNode {
         value={open.gateway.id}
         size="small"
         fullWidth
-        label={t('common:header.gateway', 'Gateway')}
+        label={t('common:header.gateway', 'Runtime')}
         onChange={(event) => choose(String(event.target.value))}
         renderValue={() => (
           <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
@@ -68,7 +74,7 @@ export default function GatewaySwitcher(): ReactNode {
         )}
         data-testid="gateway-switcher"
       >
-        <ComplexSelect.ListHeader>{t('common:header.gateways', 'Gateways')}</ComplexSelect.ListHeader>
+        <ComplexSelect.ListHeader>{t('common:header.gateways', 'Runtimes')}</ComplexSelect.ListHeader>
         {stages.map((stage: PipelineStage, index: number) => (
           <ComplexSelect.MenuItem key={stage.gateway.id} value={stage.gateway.id}>
             <ComplexSelect.MenuItem.Icon>
@@ -83,7 +89,7 @@ export default function GatewaySwitcher(): ReactNode {
             <ComplexSelect.MenuItem.Icon>
               <ExternalLink size={16} />
             </ComplexSelect.MenuItem.Icon>
-            <ComplexSelect.MenuItem.Text primary={t('common:header.manageGateways', 'Manage gateways')} />
+            <ComplexSelect.MenuItem.Text primary={t('common:header.manageGateways', 'Manage runtimes')} />
           </ComplexSelect.MenuItem>
         )}
       </ComplexSelect>

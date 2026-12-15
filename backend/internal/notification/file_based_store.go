@@ -39,6 +39,9 @@ func (f *notificationFileBasedStore) getSenderByID(
 	ctx context.Context, id string) (*common.NotificationSenderDTO, error) {
 	data, err := f.GenericFileBasedStore.Get(id)
 	if err != nil {
+		if errors.Is(err, entity.ErrEntityNotFound) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	sender, ok := data.(*common.NotificationSenderDTO)

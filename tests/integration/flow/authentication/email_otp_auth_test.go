@@ -418,10 +418,12 @@ func (ts *EmailOTPAuthFlowTestSuite) TestEmailOTPAuthFlow_STARTTLSIsNotDowngrade
 	step, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
 	ts.Require().NoError(err, "Failed to initiate authentication flow")
 
-	_, err = common.CompleteFlow(step.ExecutionID, map[string]string{"email": ts.testEmail},
+	finalStep, err := common.CompleteFlow(step.ExecutionID, map[string]string{"email": ts.testEmail},
 		"action_email", step.ChallengeToken)
-	ts.Require().Error(err, "A provider requiring STARTTLS must not send through a server without it")
-	ts.Contains(err.Error(), "unexpected status 500", "A refused delivery is a server-side failure")
+	ts.Require().NoError(err, "A refused delivery should be reported in band, not as a failed request")
+	ts.Require().NotNil(finalStep.Error, "A provider requiring STARTTLS must not send through a server without it")
+	ts.Require().Equal("FET-1146", finalStep.Error.Code, "Expected the email could not be delivered error")
+	ts.Require().Empty(finalStep.Assertion, "No assertion should be issued when the OTP was not sent")
 
 	// Absence cannot be signalled, so allow the window in which a send would have happened.
 	time.Sleep(500 * time.Millisecond)

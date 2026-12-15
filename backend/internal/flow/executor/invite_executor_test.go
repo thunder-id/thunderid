@@ -125,6 +125,114 @@ func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_InvitationKeepsTh
 	assert.Empty(suite.T(), resp.AdditionalData[common.DataInviteLink])
 }
 
+func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_ExposeInviteLinkReturnsTheLink() {
+	ctx := &providers.NodeContext{
+		ExecutionID:    "test-flow-id",
+		EntityID:       "test-app-id",
+		FlowType:       providers.FlowTypeRegistration,
+		ExecutorMode:   ExecutorModeGenerate,
+		NodeProperties: map[string]interface{}{propertyKeyExposeInviteLink: true},
+		UserInputs:     make(map[string]string),
+		RuntimeData:    make(map[string]string),
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.NotEmpty(resp.RuntimeData[common.RuntimeKeyInviteLink])
+	suite.Equal(resp.RuntimeData[common.RuntimeKeyInviteLink], resp.AdditionalData[common.DataInviteLink])
+}
+
+func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_ExposeInviteLinkUnsetOrFalseKeepsTheLink() {
+	for name, properties := range map[string]map[string]interface{}{
+		"unset":      nil,
+		"false":      {propertyKeyExposeInviteLink: false},
+		"not a bool": {propertyKeyExposeInviteLink: "true"},
+	} {
+		suite.Run(name, func() {
+			ctx := &providers.NodeContext{
+				ExecutionID:    "test-flow-id",
+				FlowType:       providers.FlowTypeRegistration,
+				ExecutorMode:   ExecutorModeGenerate,
+				NodeProperties: properties,
+				UserInputs:     make(map[string]string),
+				RuntimeData:    make(map[string]string),
+			}
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.NoError(err)
+			suite.Equal(providers.ExecComplete, resp.Status)
+			suite.NotContains(resp.AdditionalData, common.DataInviteLink)
+		})
+	}
+}
+
+// Outside registration the link proves control of an account, such as a password reset or a sign-in, or an
+// invitation an admin could accept for an existing user, so exposeInviteLink is ignored.
+func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_ExposeInviteLinkIgnoredInOtherFlowTypes() {
+	for _, flowType := range []providers.FlowType{
+		providers.FlowTypeInvitation, providers.FlowTypeRecovery, providers.FlowTypeAuthentication,
+		providers.FlowTypeAdminInitiated, providers.FlowTypeSelf,
+	} {
+		suite.Run(string(flowType), func() {
+			ctx := &providers.NodeContext{
+				ExecutionID:    "test-flow-id",
+				FlowType:       flowType,
+				ExecutorMode:   ExecutorModeGenerate,
+				NodeProperties: map[string]interface{}{propertyKeyExposeInviteLink: true},
+				UserInputs:     make(map[string]string),
+				RuntimeData:    make(map[string]string),
+			}
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.NoError(err)
+			suite.Equal(providers.ExecComplete, resp.Status)
+			suite.NotEmpty(resp.RuntimeData[common.RuntimeKeyInviteLink])
+			suite.NotContains(resp.AdditionalData, common.DataInviteLink)
+		})
+	}
+}
+
+// A pinned verification keeps the link even when the node sets exposeInviteLink: whoever started the flow would
+// otherwise pass it without the email.
+func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_ExposeInviteLinkIgnoredForPinnedVerification() {
+	ctx := &providers.NodeContext{
+		ExecutionID:       "test-flow-id",
+		FlowType:          providers.FlowTypeRegistration,
+		ExecutorMode:      ExecutorModeGenerate,
+		NodeProperties:    map[string]interface{}{propertyKeyExposeInviteLink: true},
+		UserInputs:        make(map[string]string),
+		RuntimeData:       make(map[string]string),
+		SharedRuntimeData: pinnedEmailEvidence(suite.T(), false),
+	}
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.NotEmpty(resp.RuntimeData[common.RuntimeKeyInviteLink])
+	suite.NotContains(resp.AdditionalData, common.DataInviteLink)
+}
+
+func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_ExposeInviteLinkCorruptEvidenceIsAnError() {
+	ctx := &providers.NodeContext{
+		ExecutionID:       "test-flow-id",
+		FlowType:          providers.FlowTypeRegistration,
+		ExecutorMode:      ExecutorModeGenerate,
+		NodeProperties:    map[string]interface{}{propertyKeyExposeInviteLink: true},
+		UserInputs:        make(map[string]string),
+		RuntimeData:       make(map[string]string),
+		SharedRuntimeData: map[string]string{common.RuntimeKeyAttributeVerificationEvidence: "{"},
+	}
+
+	_, err := suite.executor.Execute(ctx)
+
+	suite.Error(err)
+}
+
 func (suite *InviteExecutorTestSuite) TestExecute_GenerateMode_Idempotency() {
 	existingToken := "existing-token-123"
 	ctx := &providers.NodeContext{

@@ -219,14 +219,11 @@ func (ts *ControlPlaneTestSuite) TestAnApplyOfTheLatestVersionIsQueuedBehindARun
 	// captured while it runs however long that takes.
 	g := newHeldApplyGateway()
 	ts.T().Cleanup(g.close)
+	ts.registerSource()
 	gatewayID := ts.registerGateway(g.server)
-	unit, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: unique("queued-apply"), Name: "Queued apply", Parent: &ts.ouID,
-		ProjectID: defaultProjectID,
-	})
-	ts.Require().NoError(err)
-	defer func() { _ = testutils.DeleteOrganizationUnit(unit) }()
-	ts.waitForCurrent(unit)
+	ts.authorUnit("queued-apply")
+	// "latest" is the newest full version, which a capture of a selection never is.
+	ts.captureVersion("a unit to apply", nil)
 
 	first := make(chan applyOutcome, 1)
 	go func() { first <- applyLatest(gatewayID) }()
@@ -237,13 +234,8 @@ func (ts *ControlPlaneTestSuite) TestAnApplyOfTheLatestVersionIsQueuedBehindARun
 	}
 	// A change made while the apply runs is what the queued apply has to send: an apply sends only
 	// what the gateway lacks, and the running one is sending everything else.
-	later, err := testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
-		Handle: unique("queued-later"), Name: "Queued later", Parent: &ts.ouID,
-		ProjectID: defaultProjectID,
-	})
-	ts.Require().NoError(err)
-	defer func() { _ = testutils.DeleteOrganizationUnit(later) }()
-	ts.waitForCurrent(later)
+	ts.authorUnit("queued-later")
+	ts.captureVersion("a unit made while applying", nil)
 
 	queued := applyLatest(gatewayID)
 	ts.Require().Equal(http.StatusAccepted, queued.status, queued.raw)

@@ -391,7 +391,7 @@ func newBuiltInExecutorRegistrars() map[string]builtInExecutorRegistrar {
 		},
 		ExecutorNameOpenID4VPVerify: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameOpenID4VPVerify, newOpenID4VPVerifier(
-				deps.FlowFactory, deps.OpenID4VPVerifierSvc, deps.AuthnProvider))
+				deps.FlowFactory, deps.OpenID4VPVerifierSvc, deps.IDPService, deps.AuthnProvider))
 		},
 		ExecutorNameSSOCheck: func(reg ExecutorRegistryInterface, deps ExecutorDependencies) {
 			reg.RegisterExecutor(ExecutorNameSSOCheck, newSSOCheckExecutor(deps.FlowFactory, deps.SessionService))
@@ -604,5 +604,7 @@ type sharingAdminProvider interface {
 // resourceAdminProvider is the resource seam the action deletion validator consumes.
 type resourceAdminProvider interface {
 	ValidateDeleteAction(ctx context.Context, resourceServerID string, resourceID *string, id string) (
+		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
+	GetUnshareRevocationTarget(ctx context.Context, resourceServerID string) (
 		*revocation.AccessRevocationTarget, *tidcommon.ServiceError)
 }

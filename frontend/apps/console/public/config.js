@@ -25,6 +25,7 @@ window.__THUNDERID_RUNTIME_CONFIG__ = {
       'verifiableCredentials.presentations': '',
       settings: '',
       importExport: '',
+      projects: '',
       'deployment.csp': 'deployment/configuration/#content-security-policy',
       'applications.templates.react.docs': 'getting-started/connect-your-application/react/',
       'applications.templates.react.playground': '',
@@ -109,5 +110,15 @@ window.__THUNDERID_RUNTIME_CONFIG__ = {
   // Control Plane sets it to the bootstrap's Administrator role.
   // administrators: {
   //   role_ids: ['01900000-0000-7000-8000-000000000050'],
+  // },
+
+  // Optional: usage telemetry. Off until an endpoint is set. The console adds how the ThunderID API's
+  // calls are named, so only where events go is needed. Only codes are sent: route patterns, ids and
+  // error codes, never a URL with its query or anything a user typed.
+  // sdk: {
+  //   telemetry: {
+  //     endpoint: '/telemetry/v1/logs',   // a path on this origin or a full https URL
+  //     prefix: 'thunderid',
+  //   },
   // },
 };

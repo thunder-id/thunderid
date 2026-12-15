@@ -62,9 +62,8 @@ export default function AccessStatusIndicator({
         tabIndex={tabIndex}
         aria-label={description.label}
         direction="row"
-        alignItems="center"
         spacing={1}
-        sx={{display: 'inline-flex'}}
+        sx={{alignItems: 'center', display: 'inline-flex'}}
       >
         <Box
           aria-hidden

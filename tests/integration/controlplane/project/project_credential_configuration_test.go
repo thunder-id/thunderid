@@ -46,15 +46,21 @@ func (ts *ProjectAPITestSuite) TestCreateCredentialConfigurationInProject() {
 	ts.Equal(shop.ID, fetched.ProjectID)
 }
 
-// A configuration in a project is in the system organization unit, and no other.
+// A configuration in a project is placed in any existing organization unit, here one of another project below
+// the system one, and stays in its project. A unit that does not exist is refused before the project is checked.
 func (ts *ProjectAPITestSuite) TestCredentialConfigurationInProjectOrganizationUnit() {
 	shop := ts.create(fmt.Sprintf(`{"handle":%q,"displayName":"Shop"}`, ts.handle("vci-ou-shop")))
 	childOUID := ts.createChildOU("vci-ou-child", defaultOUID)
 
-	status, body := ts.do(http.MethodPost, configurationsPath,
-		ts.configurationBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID, childOUID))
+	inChild := ts.createConfiguration(ts.configurationBody("ou-child", `"projectId":%q,"ouId":%q`, shop.ID,
+		childOUID))
+	ts.Equal(childOUID, inChild.OUID)
+	ts.Equal(shop.ID, inChild.ProjectID)
+
+	status, body := ts.do(http.MethodPost, configurationsPath, ts.configurationBody("ou-unknown",
+		`"projectId":%q,"ouId":%q`, shop.ID, "019a0000-0000-7000-8000-00000000beef"))
 	ts.Equal(http.StatusBadRequest, status, body)
-	ts.Equal("VCI-2014", codeOf(ts.T(), body))
+	ts.Equal("VCI-2007", codeOf(ts.T(), body))
 }
 
 // An update keeps a configuration in its project unless it names another one, moves it between projects, and

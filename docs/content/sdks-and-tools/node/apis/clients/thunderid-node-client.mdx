@@ -129,7 +129,7 @@ switchOrganizationUnit(
 
 ```ts title="routes/switch.mjs" showLineNumbers
 app.get('/switch', async (req, res) => {
-  const sessionId = req.cookies[CookieConfig.SESSION_COOKIE_NAME]
+  const sessionId = req.cookies[CookieConfig.getSessionCookieName()]
 
   await client.switchOrganizationUnit(req.query.ouId, {
     authURLCallback: (url) => res.redirect(url),

@@ -64,7 +64,7 @@ export default function ShowClientSecret({
         <Typography variant="h3" component="h1">
           {t('agents:clientSecret.saveTitle', 'Save your client secret')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t(
             'agents:clientSecret.saveSubtitle',
             "This secret won't be shown again. Copy it and store it somewhere safe.",
@@ -83,7 +83,7 @@ export default function ShowClientSecret({
       >
         <Stack direction="column" spacing={2}>
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
               {t('agents:clientSecret.agentNameLabel', 'Agent name')}
             </Typography>
             <Typography variant="body1">{agentName}</Typography>
@@ -93,7 +93,7 @@ export default function ShowClientSecret({
             <>
               <Divider />
               <Box>
-                <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 0.5}}>
+                <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 0.5}}>
                   {t('agents:clientSecret.clientIdLabel', 'Client ID')}
                 </Typography>
                 <Typography variant="body1" sx={{fontFamily: 'monospace', fontSize: '0.875rem'}}>
@@ -106,7 +106,7 @@ export default function ShowClientSecret({
           <Divider />
 
           <Box>
-            <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 1}}>
+            <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 1}}>
               {t('agents:clientSecret.clientSecretLabel', 'Client secret')}
             </Typography>
             <TextField
@@ -114,25 +114,27 @@ export default function ShowClientSecret({
               data-testid="agent-client-secret-value"
               type={showSecret ? 'text' : 'password'}
               value={clientSecret}
-              InputProps={{
-                readOnly: true,
-                endAdornment: (
-                  <InputAdornment position="end">
-                    <IconButton onClick={() => setShowSecret(!showSecret)} edge="end" size="small">
-                      {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </IconButton>
-                    <IconButton
-                      onClick={() => {
-                        handleCopy().catch(() => null);
-                      }}
-                      edge="end"
-                      size="small"
-                      sx={{ml: 0.5}}
-                    >
-                      <Copy size={16} />
-                    </IconButton>
-                  </InputAdornment>
-                ),
+              slotProps={{
+                input: {
+                  readOnly: true,
+                  endAdornment: (
+                    <InputAdornment position="end">
+                      <IconButton onClick={() => setShowSecret(!showSecret)} edge="end" size="small">
+                        {showSecret ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </IconButton>
+                      <IconButton
+                        onClick={() => {
+                          handleCopy().catch(() => null);
+                        }}
+                        edge="end"
+                        size="small"
+                        sx={{ml: 0.5}}
+                      >
+                        <Copy size={16} />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
               }}
             />
           </Box>

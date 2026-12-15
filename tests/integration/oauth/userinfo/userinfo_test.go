@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
@@ -743,6 +744,59 @@ func (ts *UserInfoTestSuite) TestUserInfo_InvalidToken() {
 
 	// Verify error details
 	assert.Equal(ts.T(), "invalid_token", errorResp["error"], "Error should be invalid_token")
+}
+
+// TestUserInfo_ExpiredToken_Rejected calls UserInfo with an access token past its exp but still inside the
+// server's JWT leeway, which must not keep the token usable.
+func (ts *UserInfoTestSuite) TestUserInfo_ExpiredToken_Rejected() {
+	const (
+		shortClientID     = "userinfo_short_lived_client"
+		shortClientSecret = "userinfo_short_lived_secret"
+		validitySeconds   = 1
+		jwtLeewaySeconds  = 30
+	)
+	config := map[string]interface{}{
+		"clientId":      shortClientID,
+		"clientSecret":  shortClientSecret,
+		"redirectUris":  []string{redirectURI},
+		"grantTypes":    []string{"authorization_code"},
+		"responseTypes": []string{"code"},
+		"scopes":        []string{"openid", "profile", "email"},
+		"token": map[string]interface{}{
+			"accessToken": map[string]interface{}{
+				"userConfig": map[string]interface{}{"validityPeriod": validitySeconds},
+			},
+		},
+	}
+	appID := ts.createApplicationWithConfig("UserInfoShortLivedTokenApp", config)
+	defer ts.deleteApplication(appID)
+
+	accessToken, err := ts.getAuthorizationCodeTokenWithClient("openid profile email", shortClientID, shortClientSecret)
+	ts.Require().NoError(err)
+
+	claims, err := testutils.DecodeJWTPayloadMap(accessToken)
+	ts.Require().NoError(err)
+	exp, ok := claims["exp"].(float64)
+	ts.Require().True(ok, "the access token must carry a numeric exp claim")
+	iat, ok := claims["iat"].(float64)
+	ts.Require().True(ok, "the access token must carry a numeric iat claim")
+	ts.Require().EqualValues(validitySeconds, int64(exp)-int64(iat), "the registered validityPeriod was not applied")
+
+	if remaining := time.Until(time.Unix(int64(exp)+1, 0)); remaining > 0 {
+		time.Sleep(remaining)
+	}
+	now := time.Now().Unix()
+	ts.Require().Greater(now, int64(exp), "the token must be expired before it is used")
+	ts.Require().Less(now, int64(exp)+jwtLeewaySeconds, "the token must still be inside the leeway window")
+
+	resp, err := ts.callUserInfo(accessToken)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+
+	assert.Equal(ts.T(), http.StatusUnauthorized, resp.StatusCode, "an expired access token must be rejected")
+	var errorResp map[string]interface{}
+	ts.Require().NoError(json.NewDecoder(resp.Body).Decode(&errorResp))
+	assert.Equal(ts.T(), "invalid_token", errorResp["error"])
 }
 
 func (ts *UserInfoTestSuite) TestUserInfo_MissingToken() {

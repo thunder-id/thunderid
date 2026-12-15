@@ -16,9 +16,13 @@ import {
   DialogContent,
   DialogTitle,
   Drawer,
+  FormControl,
   FormControlLabel,
+  FormLabel,
   IconButton,
   MenuItem,
+  Radio,
+  RadioGroup,
   Select,
   Stack,
   Tooltip,
@@ -45,6 +49,7 @@ import type {ApplyResult, Change, MasterEntry, Refusal, StoredValue, ValueRefere
 import type {Gateway} from '../models/gateway';
 import {errorCodeOf, failureText, REMOVALS_NEED_CONFIRMATION} from '../utils/apiError';
 import {carriedWithProject, projectNeeds, sharedByDefault, sharedMissing} from '../utils/changeSummary';
+import {versionLabel} from '../utils/format';
 import {humanize} from '../utils/groupByResource';
 import {fromListText, toListText} from '../utils/listValue';
 import {fieldKey, missingFields, type MissingField, type RefusedFix} from '../utils/missingValues';
@@ -77,6 +82,10 @@ export interface ApplyPanelProps {
   sourceName?: string;
   /** In the drawer, what it says the deploy does, under its title. */
   subtitle?: ReactNode;
+  /** In the dialog, the versions to choose from instead of `version`; given with `onVersionChange`. */
+  versions?: Version[];
+  /** In the dialog, called with the version chosen instead, and the runtime chosen so far. */
+  onVersionChange?: (version: Version, gatewayId: string) => void;
 }
 
 /**
@@ -99,6 +108,8 @@ export default function ApplyPanel({
   targetName = undefined,
   sourceName = undefined,
   subtitle = undefined,
+  versions = undefined,
+  onVersionChange = undefined,
 }: ApplyPanelProps): JSX.Element {
   const nameOfChange = useChangeName();
   const {t} = useTranslation('deploy');
@@ -403,18 +414,18 @@ export default function ApplyPanel({
   };
 
   const header = drawer ? (
-    <Stack direction="row" alignItems="flex-start" spacing={1.5}>
+    <Stack direction="row" spacing={1.5} sx={{alignItems: 'flex-start'}}>
       <Box sx={{display: 'flex', color: 'primary.main', pt: 0.5}}>
         {promote ? <Send size={18} /> : <Rocket size={18} />}
       </Box>
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography variant="h6" component="h2" fontWeight={500}>
+        <Typography variant="h6" component="h2" sx={{fontWeight: 500}}>
           {promote
             ? t('applyPanel.promoteTo', 'Promote to {{target}}', {target: envName})
             : t('applyPanel.deployThroughPipeline', 'Deploy through pipeline')}
         </Typography>
         {subtitle && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {subtitle}
           </Typography>
         )}
@@ -423,32 +434,73 @@ export default function ApplyPanel({
         <X size={18} />
       </IconButton>
     </Stack>
-  ) : (
-    <Stack direction="row" alignItems="center" spacing={2} sx={{flexWrap: 'wrap', rowGap: 1}}>
-      <Box sx={{display: 'flex', color: 'primary.main'}}>
-        <Rocket size={18} />
-      </Box>
-      <Typography variant="subtitle1" fontWeight={600}>
-        {t('applyPanel.title', 'Deploy {{label}}', {label})}
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {t('applyPanel.to', 'to')}
-      </Typography>
-      <Select
-        size="small"
-        value={target}
-        onChange={(event) => chooseTarget(String(event.target.value))}
-        inputProps={{'aria-label': t('applyPanel.gateway', 'Gateway')}}
-        sx={{minWidth: 160}}
-      >
-        {gateways.map((entry: Gateway) => (
-          <MenuItem key={entry.id} value={entry.id}>
-            {entry.name}
-          </MenuItem>
-        ))}
-      </Select>
-    </Stack>
+  ) : null;
+  const pickers = (
+    <Box sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))'}, gap: 2}}>
+      {versions && onVersionChange && (
+        <FormControl size="small">
+          <FormLabel id="deploy-version-label" sx={{mb: 0.5, typography: 'body2'}}>
+            {t('applyPanel.version', 'Version')}
+          </FormLabel>
+          <Select
+            size="small"
+            value={version.version}
+            onChange={(event) => {
+              const next = versions.find((entry: Version) => entry.version === String(event.target.value));
+              if (next) onVersionChange(next, target);
+            }}
+            labelId="deploy-version-label"
+            disabled={isWriting}
+            data-testid="deploy-version-select"
+          >
+            {versions.map((entry: Version, index: number) => (
+              <MenuItem key={entry.version} value={entry.version}>
+                {index === 0
+                  ? t('applyPanel.versionLatest', '{{label}} · Latest', {
+                      label: versionLabel(entry.hash ?? entry.version, entry.number ?? versions.length - index),
+                    })
+                  : versionLabel(entry.hash ?? entry.version, entry.number ?? versions.length - index)}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+      )}
+      <FormControl>
+        <FormLabel id="deploy-runtime-label" sx={{mb: 0.5, typography: 'body2'}}>
+          {t('applyPanel.gateway', 'Runtime')}
+        </FormLabel>
+        <RadioGroup
+          row
+          aria-labelledby="deploy-runtime-label"
+          value={target}
+          onChange={(event) => chooseTarget(event.target.value)}
+          sx={{gap: 1}}
+        >
+          {gateways.map((entry: Gateway) => (
+            <FormControlLabel
+              key={entry.id}
+              value={entry.id}
+              disabled={isWriting}
+              control={<Radio size="small" />}
+              label={entry.name}
+              sx={{
+                m: 0,
+                pr: 1.5,
+                border: 1,
+                borderRadius: 1,
+                borderColor: entry.id === target ? 'primary.main' : 'divider',
+                bgcolor: entry.id === target ? 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.08)' : undefined,
+              }}
+            />
+          ))}
+        </RadioGroup>
+      </FormControl>
+    </Box>
   );
+  const dialogTitle =
+    versions && onVersionChange
+      ? t('applyPanel.dialogTitle', 'Deploy a version')
+      : t('applyPanel.title', 'Deploy {{label}}', {label});
   // Shared resources the target lacks that the deploy leaves out, which its pages may need.
   const leftOut = scoped ? active.filter((change: Change) => sharedMissing(change) && !selected.has(change.key)) : [];
   let submitLabel = t('applyPanel.submit', 'Deploy');
@@ -456,7 +508,15 @@ export default function ApplyPanel({
   else if (drawer && check.isSuccess) {
     const deployed = active.filter((change: Change) => selected.has(change.key));
     const count = deployed.filter(isShown).length;
-    if (deployed.length === 0) submitLabel = t('applyPanel.nothingToDeploy', 'Nothing to deploy');
+    // With nothing ticked, a change that could be ticked is pointed to rather than said to be missing.
+    const tickable = active.some(
+      (change: Change) => isShown(change) && !unrun.has(change.key) && change.section !== 'other',
+    );
+    if (deployed.length === 0) {
+      if (!tickable) submitLabel = t('applyPanel.nothingToDeploy', 'Nothing to deploy');
+      else if (promote) submitLabel = t('applyPanel.tickToPromote', 'Tick changes to promote');
+      else submitLabel = t('applyPanel.tickToDeploy', 'Tick changes to deploy');
+    }
     // Only hidden changes ticked still deploy, under the plain label.
     else if (count === 0) submitLabel = t('applyPanel.submit', 'Deploy');
     else if (promote)
@@ -464,7 +524,8 @@ export default function ApplyPanel({
     else
       submitLabel = t('applyPanel.submitCount', 'Deploy {{count}} changes to {{gateway}}', {count, gateway: envName});
   }
-  if (!confirmRemovals && leftOut.length > 0 && check.isSuccess)
+  // With nothing ticked there is nothing to deploy anyway, so the tick prompt stays.
+  if (!confirmRemovals && leftOut.length > 0 && check.isSuccess && selected.size > 0)
     submitLabel = promote
       ? t('applyPanel.promoteAnyway', 'Promote anyway')
       : t('applyPanel.deployAnyway', 'Deploy anyway');
@@ -479,9 +540,9 @@ export default function ApplyPanel({
           names: leftOut.slice(0, 3).map(nameOfChange).join(', '),
           target: envName,
           defaultValue_one:
-            "{{count}} shared resource this gateway doesn't have yet is left out: {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until it is deployed.",
+            "{{count}} shared resource this runtime doesn't have yet is left out: {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until it is deployed.",
           defaultValue_other:
-            "{{count}} shared resources this gateway doesn't have yet are left out, such as {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until they are deployed.",
+            "{{count}} shared resources this runtime doesn't have yet are left out, such as {{names}}. Sign-in pages, branding or text in {{target}} may not work as expected until they are deployed.",
         })}
       </Alert>
     ) : null;
@@ -503,7 +564,6 @@ export default function ApplyPanel({
         }
         onClick={() => void deploy()}
         disabled={!canDeploy}
-        sx={{borderRadius: 100}}
       >
         {submitLabel}
       </Button>
@@ -525,7 +585,7 @@ export default function ApplyPanel({
       {check.isLoading && (
         <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5}}>
           <CircularProgress size={18} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('applyPanel.checking', 'Working out what {{gateway}} would write...', {gateway: envName})}
           </Typography>
         </Box>
@@ -577,9 +637,32 @@ export default function ApplyPanel({
         <Alert severity="info">
           {t(
             'applyPanel.valuesNeedAccess',
-            "Your account may not set this gateway's variables and secrets, so this deploy waits for an admin who can.",
+            "Your account may not set this runtime's variables and secrets, so this deploy waits for an admin who can.",
           )}
         </Alert>
+      )}
+      {check.isSuccess && !drawer && (
+        <Box
+          sx={{display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1}}
+          data-testid="deploy-change-summary"
+        >
+          {(
+            [
+              ['added', t('applyPanel.summaryAdded', 'Added')],
+              ['updated', t('applyPanel.summaryChanged', 'Changed')],
+              ['deleted', t('applyPanel.summaryRemoved', 'Removed')],
+            ] as const
+          ).map(([kind, name]) => (
+            <Box key={kind} sx={{px: 1.5, py: 1, borderRadius: 1, bgcolor: 'action.hover'}}>
+              <Typography variant="h6" component="p" data-testid={`deploy-change-summary-${kind}`}>
+                {shown.filter((change: Change) => change.change === kind).length}
+              </Typography>
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
+                {name}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
       )}
       {check.isSuccess &&
         (drawer || scoped ? (
@@ -671,8 +754,23 @@ export default function ApplyPanel({
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
       <Box data-testid="deploy-apply-panel">
-        <DialogTitle>{header}</DialogTitle>
+        <DialogTitle sx={{pr: 8}}>{dialogTitle}</DialogTitle>
+        <IconButton
+          aria-label={t('applyPanel.close', 'Close')}
+          onClick={onClose}
+          disabled={isWriting}
+          sx={{position: 'absolute', top: 12, right: 16}}
+        >
+          <X size={18} />
+        </IconButton>
         <DialogContent dividers>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 2}}>
+            {t(
+              'applyPanel.dialogSubtitle',
+              'Pick a version and the runtime to run it. Other runtimes are not touched.',
+            )}
+          </Typography>
+          <Box sx={{mb: 2}}>{pickers}</Box>
           {body}
           {leftOutWarning}
         </DialogContent>

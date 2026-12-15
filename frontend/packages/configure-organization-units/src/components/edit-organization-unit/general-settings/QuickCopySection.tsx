@@ -54,28 +54,25 @@ export default function QuickCopySection({organizationUnit, copiedField, onCopyT
           fullWidth
           id="handle-input"
           value={organizationUnit.handle}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}>
-                  <IconButton
-                    aria-label={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
-                    onClick={() => {
-                      onCopyToClipboard(organizationUnit.handle, 'handle').catch(() => null);
-                    }}
-                    edge="end"
-                  >
-                    {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}>
+                    <IconButton
+                      aria-label={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
+                      onClick={() => {
+                        onCopyToClipboard(organizationUnit.handle, 'handle').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />
@@ -86,28 +83,25 @@ export default function QuickCopySection({organizationUnit, copiedField, onCopyT
           fullWidth
           id="ou-id-input"
           value={organizationUnit.id}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip title={copiedField === 'ou_id' ? t('common:actions.copied') : t('common:actions.copy')}>
-                  <IconButton
-                    aria-label={copiedField === 'ou_id' ? t('common:actions.copied') : t('common:actions.copy')}
-                    onClick={() => {
-                      onCopyToClipboard(organizationUnit.id, 'ou_id').catch(() => null);
-                    }}
-                    edge="end"
-                  >
-                    {copiedField === 'ou_id' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip title={copiedField === 'ou_id' ? t('common:actions.copied') : t('common:actions.copy')}>
+                    <IconButton
+                      aria-label={copiedField === 'ou_id' ? t('common:actions.copied') : t('common:actions.copy')}
+                      onClick={() => {
+                        onCopyToClipboard(organizationUnit.id, 'ou_id').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'ou_id' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />

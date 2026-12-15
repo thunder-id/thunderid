@@ -1173,6 +1173,44 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_NewUser_NoGroupOrRolePro
 	suite.mockRoleAssignmentService.AssertNotCalled(suite.T(), "AddAssigneesToRoles")
 }
 
+func (suite *ProvisioningExecutorTestSuite) TestExecute_NewUser_CarriesTheProjectTheFlowWasStartedIn() {
+	for name, projectID := range map[string]string{"in a project": "project-1", "in no project": ""} {
+		suite.Run(name, func() {
+			suite.expectSchemaForProvisioning()
+			runtimeData := map[string]string{
+				ouIDKey:         testOUID,
+				categoryTypeKey: testUserType,
+			}
+			if projectID != "" {
+				runtimeData[common.RuntimeKeyProjectID] = projectID
+			}
+			ctx := &providers.NodeContext{
+				ExecutionID: "flow-123",
+				FlowType:    providers.FlowTypeUserOnboarding,
+				UserInputs: map[string]string{
+					"username":     "newuser",
+					attributeEmail: "new@example.com",
+				},
+				RuntimeData: runtimeData,
+				NodeInputs: []providers.Input{
+					{Identifier: "username", Type: "string", Required: true},
+					{Identifier: attributeEmail, Type: "string", Required: true},
+				},
+			}
+			attrs := map[string]interface{}{"username": "newuser", attributeEmail: "new@example.com"}
+			suite.expectNoExistingUserFor(attrs)
+			suite.mockUserMgtProvider.On("CreateUser", mock.Anything, mock.MatchedBy(func(u *providers.User) bool {
+				return u.ProjectID == projectID
+			})).Return(&providers.User{ID: testNewUserID, OUID: testOUID, Type: testUserType}, nil).Once()
+
+			resp, err := suite.executor.Execute(ctx)
+
+			assert.NoError(suite.T(), err)
+			assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
+		})
+	}
+}
+
 func (suite *ProvisioningExecutorTestSuite) TestExecute_UserEligibleForProvisioning() {
 	suite.expectSchemaForProvisioning()
 	ctx := &providers.NodeContext{
@@ -1629,10 +1667,11 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 			logoURLKey:     "https://example.com/logo.png",
 		},
 		RuntimeData: map[string]string{
-			ouIDKey:         testOUID,
-			categoryNameKey: string(entitytype.TypeCategoryAgent),
-			categoryTypeKey: testAgentType,
-			ownerIDKey:      "user-owner-1",
+			ouIDKey:                    testOUID,
+			categoryNameKey:            string(entitytype.TypeCategoryAgent),
+			categoryTypeKey:            testAgentType,
+			ownerIDKey:                 "user-owner-1",
+			common.RuntimeKeyProjectID: "project-1",
 		},
 		NodeInputs: []providers.Input{{Identifier: "model", Type: "string", Required: true}},
 	}
@@ -1646,6 +1685,7 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_AgentProvisioning_Delega
 	// The target and the agent's own fields are forwarded as collected; the agent service validates them.
 	require.NotNil(suite.T(), received)
 	assert.Equal(suite.T(), testOUID, received.OUID)
+	assert.Equal(suite.T(), "project-1", received.ProjectID)
 	assert.Equal(suite.T(), testAgentType, received.Type)
 	assert.Equal(suite.T(), "Handles support tickets", received.Description)
 	assert.Equal(suite.T(), "https://example.com/logo.png", received.LogoURL)
@@ -5405,9 +5445,9 @@ const (
 // federatedTestClaims are the claims the federated connection in these cases asserts.
 func federatedTestClaims() map[string]interface{} {
 	return map[string]interface{}{
-		userAttributeSub: testFederatedSub,
-		"username":       "github-login",
-		attributeEmail:   "user@example.com",
+		claimSub:       testFederatedSub,
+		"username":     "github-login",
+		attributeEmail: "user@example.com",
 	}
 }
 
@@ -5857,13 +5897,13 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_NoFederatedIdentifiers_U
 	// Claims are saved for required attributes only.
 	ctx.NodeInputs = []providers.Input{
 		{Identifier: "username", Required: true}, {Identifier: attributeEmail, Required: true},
-		{Identifier: userAttributeSub, Required: true},
+		{Identifier: claimSub, Required: true},
 	}
 
 	suite.expectNoExistingUserFor(map[string]interface{}{
-		"username":       "github-login",
-		attributeEmail:   "user@example.com",
-		userAttributeSub: testFederatedSub,
+		"username":     "github-login",
+		attributeEmail: "user@example.com",
+		claimSub:       testFederatedSub,
 	})
 	suite.mockUserMgtProvider.On("CreateUser", mock.Anything,
 		mock.MatchedBy(func(u *providers.User) bool { return u.LinkedAccount == nil })).

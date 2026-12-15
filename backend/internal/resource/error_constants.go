@@ -314,18 +314,18 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is returned when a resource server names an organization unit outside the project
-	// it names.
+	// ErrorOUNotInProject is returned when a resource server in a project names an organization unit that
+	// does not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "RES-1026",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.resourceservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.resourceservice.ou_not_in_project_description",
-			DefaultValue: "The organization unit must belong to the project",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorInvalidFilter is returned when a resource server listing carries a filter it cannot apply.
@@ -339,6 +339,20 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.resourceservice.invalid_filter_parameter_description",
 			DefaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID",
+		},
+	}
+	// ErrorInvalidIncludeAll is the error returned when a resource server listing carries an includeAll value
+	// that is not a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "RES-1040",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.resourceservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.resourceservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
 		},
 	}
 	// ErrorManagedResourceServer is the error returned when attempting to change a resource server a
@@ -502,6 +516,21 @@ var (
 				"name a value or excludedValues",
 		},
 	}
+	// errorResourceServerUsedInOU is returned when a sharing change takes a resource server from an organization
+	// unit whose roles still hold its permissions.
+	errorResourceServerUsedInOU = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "RES-1039",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.resourceservice.resource_server_used_in_ou",
+			DefaultValue: "Resource server is used in an organization unit",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.resourceservice.resource_server_used_in_ou_description",
+			DefaultValue: "Roles of an organization unit this change takes the resource server from still hold " +
+				"its permissions. Remove those permissions from the roles first",
+		},
+	}
 )
 
 // Internal error constants.
@@ -567,6 +596,9 @@ var (
 		Code: ErrorSharingPolicyNotFound.Code,
 	}
 )
+
+// sharingHookRefusals are the refusals this package's sharing hooks raise, which keep their own codes.
+var sharingHookRefusals = []string{ErrorPermissionsRuleNotSupported.Code, errorResourceServerUsedInOU.Code}
 
 // sharingErrors answers the sharing framework's client errors in this service's own codes.
 var sharingErrors = sharing.ErrorTranslation{

@@ -48,6 +48,7 @@ import (
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/kmprovider/defaultkm"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/user"
 	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 
@@ -382,6 +383,9 @@ type fakeFlowService struct {
 	sharingErr *tidcommon.ServiceError
 	// missingProject makes ResolveFlowOU refuse a flow that names a project, as a project not yet created is.
 	missingProject bool
+	// unmanagedProject makes ResolveFlowOU refuse a flow that names a project, as a project that does not
+	// manage flows is.
+	unmanagedProject bool
 	// getErr, when set, is what GetFlow fails with for a flow the fake holds.
 	getErr  *tidcommon.ServiceError
 	deleted []string
@@ -1050,6 +1054,9 @@ func (f *fakeFlowService) ResolveFlowOU(_ context.Context, flowDef *flowmgt.Flow
 	if f.missingProject && flowDef.ProjectID != "" {
 		return &flowmgt.ErrorInvalidProject
 	}
+	if f.unmanagedProject && flowDef.ProjectID != "" {
+		return &projectscope.ErrorTypeNotManaged
+	}
 	if flowDef.OUID == "" {
 		if flowDef.OUHandle == "" {
 			return &flowmgt.ErrorFlowOURequired
@@ -1224,6 +1231,25 @@ func TestImportApplicationRemapsDeviceGrantFlowID(t *testing.T) {
 	require.Len(t, appSvc.created, 1)
 	assert.Equal(t, "new-device-grant-flow", appSvc.created[0].DeviceGrantFlowID)
 	assert.Equal(t, "custom-device-grant", appSvc.created[0].DeviceGrantFlowHandle)
+}
+
+func TestImportApplicationRemapsCIBAFlowID(t *testing.T) {
+	appSvc := &fakeApplicationService{existing: map[string]*providers.Application{}}
+	svc := newTestImportService(appSvc)
+	docs, err := parseDocuments("resource_type: application\nid: app-1\nname: My App\n" +
+		"cibaFlowId: old-ciba-flow\n" +
+		"cibaFlowHandle: custom-ciba\n")
+	require.NoError(t, err)
+	require.Len(t, docs, 1)
+
+	outcome := svc.(*importService).importApplication(context.Background(), docs[0],
+		&ImportOptions{Target: importTargetRuntime}, false,
+		map[string]string{"old-ciba-flow": "new-ciba-flow"})
+
+	assert.Equal(t, statusSuccess, outcome.Status)
+	require.Len(t, appSvc.created, 1)
+	assert.Equal(t, "new-ciba-flow", appSvc.created[0].CIBAFlowID)
+	assert.Equal(t, "custom-ciba", appSvc.created[0].CIBAFlowHandle)
 }
 
 // stateDocuments are a document without a state and the same document with one.
@@ -1558,7 +1584,8 @@ func TestImportResources_DryRunConnectionIDPCreateWithoutWrite(t *testing.T) {
 
 func TestImportResources_DryRunConnectionIDPUpdateWithoutWrite(t *testing.T) {
 	idpSvc := &fakeIDPService{
-		byID: map[string]*providers.IDPDTO{"idp-1": {ID: "idp-1"}}, byName: map[string]*providers.IDPDTO{},
+		byID:   map[string]*providers.IDPDTO{"idp-1": {ID: "idp-1", Type: providers.IDPTypeGoogle}},
+		byName: map[string]*providers.IDPDTO{},
 	}
 	svc := newImportService(
 		nil, idpSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
@@ -2427,41 +2454,175 @@ func TestImportResources_OrganizationUnitCarriesDefaultFlowFields(t *testing.T) 
 	assert.Equal(t, "signout-flow-1", ouSvc.created[0].SignOutFlowID)
 }
 
+// plannedProjectDocument is a project document a dry run plans.
+const plannedProjectDocument = "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n"
+
 func newFlowImportService(flowSvc *fakeFlowService) ImportServiceInterface {
 	return newImportService(
 		nil, nil, nil, flowSvc, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
 		discardingBus{})
 }
 
-// A dry run takes a project the same import creates as there, as the real import finds it; a project it does not
-// create is refused.
+// A dry run takes a project the same import creates as there, as the real import finds it, and refuses the flow as
+// the real import would when the project would not manage flows; a project it does not create is refused.
 func TestImportResources_FlowDryRunTakesAPlannedProject(t *testing.T) {
-	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n"
-	flow := "resource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
+	project := plannedProjectDocument
+	flow := "---\nresource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
 		"ouId: ou-1\nprojectId: project-1\nnodes: []\n"
 	for name, tc := range map[string]struct {
-		content string
-		status  string
+		content          string
+		projectsRequired bool
+		status           string
+		code             string
 	}{
-		"planned":     {project + flow, statusSuccess},
-		"not planned": {flow, statusFailed},
+		"planned managing flows": {project + "managedTypes:\n  - flow\n" + flow, false, statusSuccess, ""},
+		"planned managing other types": {project + "managedTypes:\n  - app\n" + flow, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing nothing where projects are optional": {project + flow, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing everything where projects are required": {project + flow, true, statusSuccess, ""},
+		"not planned": {flow[len("---\n"):], false, statusFailed, flowmgt.ErrorInvalidProject.Code},
 	} {
 		flowSvc := &fakeFlowService{missingProject: true,
 			byID: map[string]*providers.CompleteFlowDefinition{}, byKey: map[string]*providers.CompleteFlowDefinition{}}
-		svc := newImportServiceWithProjects(nil, &fakeProjectService{})
+		svc := newImportServiceWithProjects(nil, &fakeProjectService{required: tc.projectsRequired})
 		svc.(*importService).flowService = flowSvc
 
 		resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: tc.content, DryRun: true})
 
 		require.Nil(t, err, name)
-		assert.Equal(t, tc.status, resp.Results[len(resp.Results)-1].Status, name)
+		last := resp.Results[len(resp.Results)-1]
+		assert.Equal(t, resourceTypeFlow, last.ResourceType, name)
+		assert.Equal(t, tc.status, last.Status, name)
+		assert.Equal(t, tc.code, last.Code, name)
 		assert.Empty(t, flowSvc.created, name)
 	}
 }
 
+// A dry run checks a flow in a project the same import updates by the types the update leaves, not the stored ones:
+// an update that adds flows takes the flow, and one that drops them refuses it.
+func TestImportResources_FlowDryRunTakesTheTypesOfAnUpsertedProject(t *testing.T) {
+	project := plannedProjectDocument
+	flow := "---\nresource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
+		"ouId: ou-1\nprojectId: project-1\nnodes: []\n"
+	for name, tc := range map[string]struct {
+		stored    []string
+		declared  string
+		unmanaged bool
+		status    string
+		code      string
+	}{
+		"adds flows": {[]string{"app"}, "managedTypes:\n  - app\n  - flow\n", true, statusSuccess, ""},
+		"drops flows": {[]string{"app", "flow"}, "managedTypes:\n  - app\n", false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"keeps the stored types": {[]string{"flow"}, "", false, statusSuccess, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			flowSvc := &fakeFlowService{unmanagedProject: tc.unmanaged,
+				byID:  map[string]*providers.CompleteFlowDefinition{},
+				byKey: map[string]*providers.CompleteFlowDefinition{}}
+			projects := &fakeProjectService{projects: map[string]projectDocument{
+				"project-1": {ID: "project-1", ManagedTypes: tc.stored}}}
+			svc := newImportServiceWithProjects(&fakeOUService{}, projects)
+			svc.(*importService).flowService = flowSvc
+
+			upsert := true
+			resp, err := svc.ImportResources(context.Background(), &ImportRequest{
+				Content: project + tc.declared + flow, DryRun: true, Options: &ImportOptions{Upsert: &upsert}})
+
+			require.Nil(t, err)
+			require.Len(t, resp.Results, 2)
+			assert.Equal(t, operationUpdate, resp.Results[0].Operation)
+			assert.Equal(t, tc.status, resp.Results[1].Status)
+			assert.Equal(t, tc.code, resp.Results[1].Code)
+		})
+	}
+}
+
+// Without upsert, a dry run reports a project that already exists as a refused create.
+func TestImportResources_ProjectDryRunWithoutUpsertReportsACreate(t *testing.T) {
+	conflict := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "PRJ-1006"}
+	svc := newImportServiceWithProjects(nil, &fakeProjectService{previewErr: conflict})
+	noUpsert := false
+
+	resp, err := svc.ImportResources(context.Background(), &ImportRequest{DryRun: true,
+		Content: plannedProjectDocument, Options: &ImportOptions{Upsert: &noUpsert}})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, operationCreate, resp.Results[0].Operation)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, "PRJ-1006", resp.Results[0].Code)
+}
+
+// A dry run refuses a project document as the import would, and plans no project for it.
+func TestImportResources_ProjectDryRunReportsTheRefusal(t *testing.T) {
+	refusal := &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: "PRJ-1015"}
+	svc := newImportServiceWithProjects(nil, &fakeProjectService{previewErr: refusal})
+
+	resp, err := svc.ImportResources(context.Background(), &ImportRequest{DryRun: true,
+		Content: plannedProjectDocument +
+			"managedTypes:\n  - nope\n"})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, statusFailed, resp.Results[0].Status)
+	assert.Equal(t, "PRJ-1015", resp.Results[0].Code)
+}
+
+// An upsert of a flow already in the project it names updates it without checking the project again, as an
+// update through the API does, so re-importing a project's export works where the project does not manage flows.
+func TestImportResources_FlowUpsertKeepsItsProjectUnchecked(t *testing.T) {
+	content := "resource_type: flow\nid: flow-1\nhandle: project-login\nname: Project Login\n" +
+		"flowType: AUTHENTICATION\nprojectId: project-1\nnodes: []\n"
+	for _, dryRun := range []bool{true, false} {
+		t.Run(fmt.Sprintf("dry run %t", dryRun), func(t *testing.T) {
+			flowSvc := &fakeFlowService{unmanagedProject: true,
+				byID: map[string]*providers.CompleteFlowDefinition{"flow-1": {ID: "flow-1",
+					Handle: "project-login", FlowType: "AUTHENTICATION", OUID: "ou-1", ProjectID: "project-1"}},
+				byKey: map[string]*providers.CompleteFlowDefinition{}}
+			svc := newFlowImportService(flowSvc)
+			upsert := true
+
+			resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: content, DryRun: dryRun,
+				Options: &ImportOptions{Upsert: &upsert}})
+
+			require.Nil(t, err)
+			require.Len(t, resp.Results, 1)
+			assert.Equal(t, statusSuccess, resp.Results[0].Status, resp.Results[0].Message)
+			assert.Equal(t, operationUpdate, resp.Results[0].Operation)
+			if !dryRun {
+				require.Len(t, flowSvc.updated, 1)
+				assert.Equal(t, "ou-1", flowSvc.updated[0].OUID)
+				assert.Equal(t, "project-1", flowSvc.updated[0].ProjectID)
+			}
+		})
+	}
+}
+
+// An upsert that moves a flow into another project checks that project.
+func TestImportResources_FlowUpsertIntoAnotherProjectIsChecked(t *testing.T) {
+	flowSvc := &fakeFlowService{unmanagedProject: true,
+		byID: map[string]*providers.CompleteFlowDefinition{"flow-1": {ID: "flow-1", Handle: "project-login",
+			FlowType: "AUTHENTICATION", OUID: "ou-1", ProjectID: "project-1"}},
+		byKey: map[string]*providers.CompleteFlowDefinition{}}
+	svc := newFlowImportService(flowSvc)
+	upsert := true
+
+	resp, err := svc.ImportResources(context.Background(), &ImportRequest{Options: &ImportOptions{Upsert: &upsert},
+		Content: "resource_type: flow\nid: flow-1\nhandle: project-login\nname: Project Login\n" +
+			"flowType: AUTHENTICATION\nprojectId: project-2\nnodes: []\n"})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, projectscope.TypeNotManagedErrorCode, resp.Results[0].Code)
+	assert.Empty(t, flowSvc.updated)
+}
+
 // A flow that names only a planned project is owned by the system unit, as the real import resolves it.
 func TestImportResources_FlowDryRunTakesSystemUnitForAPlannedProjectOnlyFlow(t *testing.T) {
-	content := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n" +
+	content := plannedProjectDocument +
+		"managedTypes:\n  - flow\n---\n" +
 		"resource_type: flow\nhandle: project-login\nname: Project Login\nflowType: AUTHENTICATION\n" +
 		"projectId: project-1\nnodes: []\n"
 	flowSvc := &fakeFlowService{missingProject: true,
@@ -5742,17 +5903,44 @@ content:
 }
 
 // A template exported before templates had projects names none; an upsert of an existing one keeps its project.
-func (s *ImportNotificationTemplateTestSuite) TestUpsertWithoutProjectKeepsTheStoredProject() {
-	s.mockAdapter.EXPECT().
-		ValidateTemplate(mock.Anything, notificationtemplate.ChannelTypeEmail,
-			mock.MatchedBy(func(req notificationtemplate.CreateTemplateRequest) bool { return req.ProjectID == "" })).
-		Return(&notificationtemplate.ErrorProjectRequired).Once()
+// An upsert of a template already in the project it names updates it without checking the project again, as
+// an update through the API does, so it imports where the project does not manage templates.
+func (s *ImportNotificationTemplateTestSuite) TestUpsertInItsProjectSkipsTheProjectCheck() {
 	s.mockAdapter.EXPECT().
 		ValidateTemplate(mock.Anything, notificationtemplate.ChannelTypeEmail,
 			mock.MatchedBy(func(req notificationtemplate.CreateTemplateRequest) bool {
 				return req.ProjectID == importedProjectID
 			})).
+		Return(&projectscope.ErrorTypeNotManaged).Once()
+	s.mockAdapter.EXPECT().
+		ValidateTemplate(mock.Anything, notificationtemplate.ChannelTypeEmail,
+			mock.MatchedBy(func(req notificationtemplate.CreateTemplateRequest) bool { return req.ProjectID == "" })).
 		Return(nil).Once()
+	s.mockAdapter.EXPECT().
+		ValidateTemplate(mock.Anything, notificationtemplate.ChannelTypeEmail,
+			mock.MatchedBy(func(req notificationtemplate.CreateTemplateRequest) bool {
+				return req.ProjectID == "other-project"
+			})).
+		Return(&projectscope.ErrorTypeNotManaged).Once()
+	existing := &notificationtemplate.Template{ID: "existing-id", Handle: "user-invite", ProjectID: importedProjectID}
+	s.mockAdapter.EXPECT().
+		GetTemplateByHandle(mock.Anything, notificationtemplate.ChannelTypeEmail, "user-invite").
+		Return(existing, nil).Twice()
+
+	svcErr := s.svc.validateImportedTemplate(s.ctx, notificationtemplate.ChannelTypeEmail,
+		notificationtemplate.CreateTemplateRequest{Handle: "user-invite", ProjectID: importedProjectID}, true)
+	s.Nil(svcErr)
+
+	svcErr = s.svc.validateImportedTemplate(s.ctx, notificationtemplate.ChannelTypeEmail,
+		notificationtemplate.CreateTemplateRequest{Handle: "user-invite", ProjectID: "other-project"}, true)
+	s.Equal(&projectscope.ErrorTypeNotManaged, svcErr, "a move into another project is checked")
+}
+
+func (s *ImportNotificationTemplateTestSuite) TestUpsertWithoutProjectKeepsTheStoredProject() {
+	s.mockAdapter.EXPECT().
+		ValidateTemplate(mock.Anything, notificationtemplate.ChannelTypeEmail,
+			mock.MatchedBy(func(req notificationtemplate.CreateTemplateRequest) bool { return req.ProjectID == "" })).
+		Return(&notificationtemplate.ErrorProjectRequired).Twice()
 	s.mockAdapter.EXPECT().
 		GetTemplateByHandle(mock.Anything, notificationtemplate.ChannelTypeEmail, "user-invite").
 		Return(&notificationtemplate.Template{
@@ -6730,20 +6918,29 @@ func TestImportAuthorizationDetailType_DryRunCreateIgnoresTheStoredType(t *testi
 	assert.Empty(t, adtSvc.validated[0].ID)
 }
 
-// A dry run takes a project the same import creates as there, as the real import finds it; a project it does not
+// A dry run takes a project the same import creates as there, as the real import finds it, and refuses the type as
+// the real import would when the project would not manage authorization details types; a project it does not
 // create is refused as before.
 func TestImportAuthorizationDetailType_DryRunTakesAPlannedProject(t *testing.T) {
 	withAuthorizationDetailTypeStore(t, "")
-	project := "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n"
+	project := plannedProjectDocument
+	adt := "---\n" + authorizationDetailTypeDocument + "projectId: project-1\n"
 	for name, tc := range map[string]struct {
-		content string
-		status  string
+		content          string
+		projectsRequired bool
+		status           string
+		code             string
 	}{
-		"planned":     {project + authorizationDetailTypeDocument + "projectId: project-1\n", statusSuccess},
-		"not planned": {authorizationDetailTypeDocument + "projectId: project-1\n", statusFailed},
+		"planned managing the type": {project + "managedTypes:\n  - authzdetail\n" + adt, false, statusSuccess, ""},
+		"planned managing other types": {project + "managedTypes:\n  - flow\n" + adt, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing nothing where projects are optional": {project + adt, false, statusFailed,
+			projectscope.TypeNotManagedErrorCode},
+		"planned managing everything where projects are required": {project + adt, true, statusSuccess, ""},
+		"not planned": {adt[len("---\n"):], false, statusFailed, authzdetailmgt.ErrorInvalidProject.Code},
 	} {
 		adtSvc := &fakeAuthorizationDetailTypeService{validateErr: &authzdetailmgt.ErrorInvalidProject}
-		svc := newImportServiceWithProjects(nil, &fakeProjectService{})
+		svc := newImportServiceWithProjects(nil, &fakeProjectService{required: tc.projectsRequired})
 		svc.(*importService).authorizationDetailTypeService = adtSvc
 
 		resp, err := svc.ImportResources(context.Background(), &ImportRequest{Content: tc.content, DryRun: true})
@@ -6752,6 +6949,7 @@ func TestImportAuthorizationDetailType_DryRunTakesAPlannedProject(t *testing.T) 
 		last := resp.Results[len(resp.Results)-1]
 		assert.Equal(t, resourceTypeAuthorizationDetailType, last.ResourceType, name)
 		assert.Equal(t, tc.status, last.Status, name)
+		assert.Equal(t, tc.code, last.Code, name)
 		assert.Empty(t, adtSvc.created, name)
 	}
 }
@@ -6764,8 +6962,8 @@ func TestImportAuthorizationDetailType_DryRunRefusesOtherFailuresInAPlannedProje
 	svc.(*importService).authorizationDetailTypeService = adtSvc
 
 	resp, err := svc.ImportResources(context.Background(), &ImportRequest{DryRun: true,
-		Content: "resource_type: project\nid: project-1\nhandle: shop\ndisplayName: Shop\n---\n" +
-			authorizationDetailTypeDocument + "projectId: project-1\n"})
+		Content: plannedProjectDocument +
+			"managedTypes:\n  - authzdetail\n---\n" + authorizationDetailTypeDocument + "projectId: project-1\n"})
 
 	require.Nil(t, err)
 	require.Len(t, resp.Results, 2)
@@ -6910,7 +7108,7 @@ func (s *ImportConnectionOUTestSuite) kinds() []connectionKind {
 			getMethod: "GetIdentityProvider",
 			created:   &providers.IDPDTO{ID: "idp-new", Name: "idp-one"},
 			stored: func(ouID string) any {
-				return &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: ouID}
+				return &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: ouID, Type: providers.IDPTypeGoogle}
 			},
 			updateNotAllowedCode: idp.ErrorIDPOUUpdateNotAllowed.Code,
 		},
@@ -7033,6 +7231,50 @@ func (s *ImportConnectionOUTestSuite) TestDryRunAcceptsTheOwnerAnExistingConnect
 
 			s.Equal(statusSuccess, outcome.Status)
 			s.Equal(operationUpdate, outcome.Operation)
+		})
+	}
+}
+
+func (s *ImportConnectionOUTestSuite) TestDryRunRefusesAnIdentityProviderUpdateThatChangesAnImmutableField() {
+	issuer := func(value string) []cmodels.Property {
+		prop, err := cmodels.NewProperty(idp.PropCredentialIssuer, value, false)
+		s.Require().NoError(err)
+		return []cmodels.Property{*prop}
+	}
+	cases := []struct {
+		name     string
+		doc      string
+		stored   *providers.IDPDTO
+		wantCode string
+	}{
+		{
+			name: "type",
+			doc:  "resource_type: connection\nid: conn-1\nname: idp-one\ntype: google\nouId: ou-1\nclientId: abc\n",
+			stored: &providers.IDPDTO{ID: "conn-1", Name: "idp-one", OUID: "ou-1",
+				Type: providers.IDPTypeOIDC},
+			wantCode: idp.ErrorIDPTypeImmutable.Code,
+		},
+		{
+			name: "credential issuer",
+			doc: "resource_type: connection\nid: conn-1\nname: issuer\ntype: vc-issuer\nouId: ou-1\n" +
+				"credentialIssuer: https://other.example.com\nsubjectClaim: sub\n",
+			stored: &providers.IDPDTO{ID: "conn-1", Name: "issuer", OUID: "ou-1",
+				Type: providers.IDPTypeVCIssuer, Properties: issuer("https://issuer.example.com")},
+			wantCode: idp.ErrorIDPCredentialIssuerImmutable.Code,
+		},
+	}
+	for _, tc := range cases {
+		s.Run(tc.name, func() {
+			s.SetupTest()
+			kind := s.kinds()[0]
+			s.expectResolve(kind, ownerCall{wantOUID: "ou-1"})
+			s.idpService.On("GetIdentityProvider", mock.Anything, "conn-1").
+				Return(tc.stored, (*tidcommon.ServiceError)(nil)).Once()
+
+			outcome := s.importOne(tc.doc, true)
+
+			s.Equal(statusFailed, outcome.Status)
+			s.Equal(tc.wantCode, outcome.Code)
 		})
 	}
 }
@@ -7287,10 +7529,13 @@ func (s *ImportHTTPConnectionTestSuite) TestALookupFailureIsReportedWithoutWriti
 
 // fakeProjectService records the projects it is asked to import.
 type fakeProjectService struct {
-	projects  map[string]projectDocument
-	imported  []string
-	upserts   []bool
-	importErr *tidcommon.ServiceError
+	projects   map[string]projectDocument
+	imported   []string
+	upserts    []bool
+	importErr  *tidcommon.ServiceError
+	previewErr *tidcommon.ServiceError
+	// required makes every project manage every type, as on a deployment that requires projects.
+	required bool
 }
 
 func (f *fakeProjectService) ProjectExists(_ context.Context, id string) (bool, *tidcommon.ServiceError) {
@@ -7298,8 +7543,32 @@ func (f *fakeProjectService) ProjectExists(_ context.Context, id string) (bool, 
 	return exists, nil
 }
 
+// PreviewImportProject reports the types a project would manage: every type where projects are required,
+// otherwise the declared ones, the stored ones for an update that declares none, or none for a new project.
+func (f *fakeProjectService) PreviewImportProject(_ context.Context, id, _, _, _ string, managedTypes []string,
+	_ bool) ([]string, bool, *tidcommon.ServiceError) {
+	if f.previewErr != nil {
+		return nil, false, f.previewErr
+	}
+	stored, exists := f.projects[id]
+	switch {
+	case f.required:
+		types := []string{}
+		for _, resourceType := range projectscope.ManagedTypes() {
+			types = append(types, string(resourceType))
+		}
+		return types, !exists, nil
+	case managedTypes != nil:
+		return managedTypes, !exists, nil
+	case exists:
+		return stored.ManagedTypes, false, nil
+	default:
+		return []string{}, true, nil
+	}
+}
+
 func (f *fakeProjectService) ImportProject(_ context.Context, id, handle, displayName,
-	description string, upsert bool) (bool, *tidcommon.ServiceError) {
+	description string, managedTypes []string, upsert bool) (bool, *tidcommon.ServiceError) {
 	if f.importErr != nil {
 		return false, f.importErr
 	}
@@ -7308,7 +7577,7 @@ func (f *fakeProjectService) ImportProject(_ context.Context, id, handle, displa
 		f.projects = map[string]projectDocument{}
 	}
 	f.projects[id] = projectDocument{
-		ID: id, Handle: handle, DisplayName: displayName, Description: description,
+		ID: id, Handle: handle, DisplayName: displayName, Description: description, ManagedTypes: managedTypes,
 	}
 	f.imported = append(f.imported, id)
 	f.upserts = append(f.upserts, upsert)
@@ -7321,6 +7590,21 @@ func newImportServiceWithProjects(ouSvc *fakeOUService, projectSvc *fakeProjectS
 		discardingBus{})
 	svc.(*importService).projectService = projectSvc
 	return svc
+}
+
+// A declared project brings the resource types it manages.
+func TestImportResources_ProjectBringsItsManagedTypes(t *testing.T) {
+	projectSvc := &fakeProjectService{}
+	content := "resource_type: project\nid: project-1\nhandle: default\ndisplayName: Default\n" +
+		"managedTypes:\n  - app\n  - flow\n"
+
+	resp, err := newImportServiceWithProjects(nil, projectSvc).ImportResources(context.Background(),
+		&ImportRequest{Content: content})
+
+	require.Nil(t, err)
+	require.Len(t, resp.Results, 1)
+	assert.Equal(t, statusSuccess, resp.Results[0].Status)
+	assert.Equal(t, []string{"app", "flow"}, projectSvc.projects["project-1"].ManagedTypes)
 }
 
 func TestImportResources_RootOrganizationUnitIsImportedWithoutAProject(t *testing.T) {

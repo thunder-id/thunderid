@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, DataGrid, IconButton, ListingTable, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
@@ -85,7 +86,7 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
         flex: 1,
         minWidth: 200,
         renderCell: (params: DataGrid.GridRenderCellParams<AuthorizationDetailType>) => (
-          <Typography variant="body2" fontWeight={500}>
+          <Typography variant="body2" sx={{fontWeight: 500}}>
             {params.row.name}
           </Typography>
         ),
@@ -107,10 +108,9 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
           <Box sx={{display: 'flex', alignItems: 'center', height: '100%', overflow: 'hidden'}}>
             <Typography
               variant="body2"
-              color="text.secondary"
               noWrap
               title={params.row.type}
-              sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}
+              sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}
             >
               {params.row.type}
             </Typography>
@@ -178,7 +178,7 @@ export default function AuthorizationDetailTypesList(): JSX.Element {
           error={error}
           t={tForErrors}
           variant="block"
-          title={t('authorizationDetailTypes:listing.error', 'Failed to load intents')}
+          title={t('authorizationDetailTypes:listing.error', 'Failed to load authorization intents')}
           onRetry={() => void refetch()}
         />
       ) : (

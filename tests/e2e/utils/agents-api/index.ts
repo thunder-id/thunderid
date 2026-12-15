@@ -19,7 +19,7 @@ export type ApiAgent = {
   id: string;
   display?: string;
   clientId?: string;
-  owner?: { id: string; idType?: string; isLocal?: boolean };
+  owner?: { id: string; idType?: string; isLocal?: boolean; verified?: boolean; verifiedAt?: string };
   type?: string;
   ouId?: string;
   attributes?: Record<string, unknown>;
@@ -31,9 +31,14 @@ export class AgentsApi {
 
   /**
    * Create an agent of the bootstrap `default` type directly via the API, in the organization unit
-   * that type belongs to.
+   * that type belongs to. Without an owner, the signed-in administrator owns it.
    */
-  async create(name: string): Promise<ApiAgent> {
+  async create(name: string, owner?: ApiAgent["owner"]): Promise<ApiAgent> {
+    return this.createOfType(await this.defaultTypeOuId(), "default", { name }, owner);
+  }
+
+  /** The organization unit the bootstrap `default` agent type belongs to. */
+  async defaultTypeOuId(): Promise<string> {
     const types = (await (await sendOk(this.request, "GET", "/agent-types?limit=100")).json()) as {
       types?: { handle: string; ouId: string }[];
     };
@@ -41,12 +46,43 @@ export class AgentsApi {
     if (!agentType) {
       throw new Error('GET /agent-types returned no "default" agent type');
     }
+    return agentType.ouId;
+  }
+
+  /** Create an agent of the agent type, in the organization unit, with the attributes and, when given, the owner. */
+  async createOfType(
+    ouId: string,
+    type: string,
+    attributes: Record<string, unknown>,
+    owner?: ApiAgent["owner"],
+  ): Promise<ApiAgent> {
     const response = await sendOk(this.request, "POST", "/agents", {
-      ouId: agentType.ouId,
-      type: agentType.handle,
-      attributes: { name },
+      ouId,
+      type,
+      attributes,
+      ...(owner ? { owner } : {}),
     });
     return (await response.json()) as ApiAgent;
+  }
+
+  /**
+   * Create an agent type in the organization unit, which can hold only one, with the attribute schema and the
+   * attribute that names its agents. Returns its id.
+   */
+  async createType(handle: string, ouId: string, schema: Record<string, unknown>, display: string): Promise<string> {
+    const response = await sendOk(this.request, "POST", "/agent-types", {
+      handle,
+      displayName: handle,
+      ouId,
+      systemAttributes: { display },
+      schema,
+    });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Delete an agent type by id. Returns whether it was deleted. */
+  async deleteTypeById(id: string): Promise<boolean> {
+    return (await send(this.request, "DELETE", `/agent-types/${id}`)).ok();
   }
 
   /**

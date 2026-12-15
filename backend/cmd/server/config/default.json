@@ -19,6 +19,7 @@
         "issuer": "",
         "jwks_url": "",
         "audience": "",
+        "ca_cert_file": "",
         "required_claims": [],
         "user_id_claim": "sub",
         "user_lookup": {
@@ -193,6 +194,7 @@
     "allowed_auth_methods" :["client_secret_basic", "client_secret_post", "private_key_jwt", "none"],
     "allowed_response_types" : ["code"],
     "allowed_grant_types" : ["client_credentials", "authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:token-exchange", "urn:openid:params:grant-type:ciba", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:jwt-bearer"],
+    "protected_resources" : [],
     "token_revocation" : {
       "enabled" : true
     },
@@ -231,6 +233,9 @@
   "direct_api": {
     "enabled": true
   },
+  "project": {
+    "required": false
+  },
   "notification": {
     "otp": {
       "length": 6,
@@ -245,7 +250,7 @@
     }
   },
   "user": {
-    "indexed_attributes": ["username", "email", "mobile_number", "sub"],
+    "indexed_attributes": ["username", "email", "mobile_number"],
     "store": "composite",
     "self_service": {
       "max_authentication_age_seconds": 180

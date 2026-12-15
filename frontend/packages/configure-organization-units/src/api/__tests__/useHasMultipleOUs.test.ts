@@ -11,10 +11,18 @@ vi.mock('../useGetOrganizationUnits');
 vi.mock('../useGetChildOrganizationUnits');
 
 const rootQuery = (organizationUnits: {id: string}[], totalResults: number, isError = false) =>
-  ({data: isError ? undefined : {organizationUnits, totalResults}, isLoading: false, isError}) as never;
+  ({
+    data: isError ? undefined : {organizationUnits, totalResults},
+    isLoading: false,
+    isError,
+  }) as never;
 
 const childQuery = (totalResults: number, isError = false) =>
-  ({data: isError ? undefined : {totalResults}, isLoading: false, isError}) as never;
+  ({
+    data: isError ? undefined : {totalResults},
+    isLoading: false,
+    isError,
+  }) as never;
 
 describe('useHasMultipleOUs', () => {
   beforeEach(() => {
@@ -67,6 +75,23 @@ describe('useHasMultipleOUs', () => {
     expect(result.current.isError).toBe(true);
   });
 
+  it('keeps its answer when a refetch fails after the lookups were read', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue({
+      data: {organizationUnits: [{id: 'a'}], totalResults: 1},
+      isLoading: false,
+      isError: true,
+    } as never);
+    vi.mocked(useGetChildOrganizationUnits).mockReturnValue({
+      data: {totalResults: 1},
+      isLoading: false,
+      isError: true,
+    } as never);
+
+    const {result} = renderHook(() => useHasMultipleOUs());
+
+    expect(result.current).toMatchObject({hasMultipleOUs: true, isError: false, error: null});
+  });
+
   it('hands back the failed lookup and retries only that one', () => {
     const rootError = new Error('Boom');
     const refetchRoots = vi.fn();
@@ -117,19 +142,37 @@ describe('useHasMultipleOUs', () => {
     expect(refetchRoots).not.toHaveBeenCalled();
   });
 
-  it('reports a choice in project mode when the project has an organization unit, without looking up children', () => {
-    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([{id: 'a'}], 1));
-    vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(0, true));
+  it('lists the organization roots without project roots outside a project', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([{id: 'a'}, {id: 'b'}], 2));
+    vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(0));
+
+    renderHook(() => useHasMultipleOUs());
+
+    expect(useGetOrganizationUnits).toHaveBeenCalledWith({limit: 2, offset: 0});
+  });
+
+  it('lists every root organization unit, project roots included, inside a project', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([{id: 'system'}, {id: 'b'}], 2));
+    vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(0));
 
     const {result} = renderHook(() => useHasMultipleOUs('project-1'));
 
-    expect(useGetOrganizationUnits).toHaveBeenCalledWith({limit: 2, offset: 0, projectId: 'project-1'});
-    expect(useGetChildOrganizationUnits).toHaveBeenCalledWith(undefined, {limit: 1, offset: 0});
-    expect(result.current).toMatchObject({hasMultipleOUs: true, isError: false, ouList: [{id: 'a'}]});
+    expect(useGetOrganizationUnits).toHaveBeenCalledWith({limit: 2, offset: 0, includeAll: true});
+    expect(result.current).toMatchObject({hasMultipleOUs: true, isError: false, ouList: [{id: 'system'}, {id: 'b'}]});
   });
 
-  it('reports no choice in project mode when the project has no organization units', () => {
-    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([], 0));
+  it('reports a choice inside a project when the only root has children', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([{id: 'system'}], 1));
+    vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(1));
+
+    const {result} = renderHook(() => useHasMultipleOUs('project-1'));
+
+    expect(useGetChildOrganizationUnits).toHaveBeenCalledWith('system', {limit: 1, offset: 0});
+    expect(result.current).toMatchObject({hasMultipleOUs: true, isError: false});
+  });
+
+  it('reports no choice inside a project when the only root has no children', () => {
+    vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([{id: 'system'}], 1));
     vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(0));
 
     const {result} = renderHook(() => useHasMultipleOUs('project-1'));
@@ -137,7 +180,7 @@ describe('useHasMultipleOUs', () => {
     expect(result.current).toMatchObject({hasMultipleOUs: false, isError: false});
   });
 
-  it('reports an error in project mode when the project lookup fails', () => {
+  it('reports an error inside a project when the root lookup fails', () => {
     vi.mocked(useGetOrganizationUnits).mockReturnValue(rootQuery([], 0, true));
     vi.mocked(useGetChildOrganizationUnits).mockReturnValue(childQuery(0));
 

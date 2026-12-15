@@ -54,6 +54,24 @@ func (f *fileBasedResourceStore) CreateResourceServer(
 	return errImmutableStore
 }
 
+// GetResourceServersByIDs retrieves the declared resource servers with the given IDs, leaving out an ID naming none.
+func (f *fileBasedResourceStore) GetResourceServersByIDs(
+	ctx context.Context, ids []string,
+) ([]providers.ResourceServer, error) {
+	resourceServers := make([]providers.ResourceServer, 0, len(ids))
+	for _, id := range ids {
+		rs, err := f.GetResourceServer(ctx, id)
+		if err != nil {
+			if errors.Is(err, errResourceServerNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		resourceServers = append(resourceServers, rs)
+	}
+	return resourceServers, nil
+}
+
 func (f *fileBasedResourceStore) GetResourceServer(ctx context.Context, id string) (providers.ResourceServer, error) {
 	data, err := f.GenericFileBasedStore.Get(id)
 	if err != nil {
@@ -104,6 +122,34 @@ func (f *fileBasedResourceStore) GetResourceServerList(
 
 func (f *fileBasedResourceStore) GetResourceServerListCount(ctx context.Context) (int, error) {
 	return f.GenericFileBasedStore.Count()
+}
+
+// GetResourceServerListOutsideProjects returns a page of the declarative resource servers that belong to no
+// project.
+func (f *fileBasedResourceStore) GetResourceServerListOutsideProjects(
+	ctx context.Context, limit, offset int,
+) ([]providers.ResourceServer, error) {
+	servers, err := f.resourceServersByProject("", "")
+	if err != nil {
+		return nil, err
+	}
+
+	start := max(offset, 0)
+	if start >= len(servers) {
+		return []providers.ResourceServer{}, nil
+	}
+	end := min(start+max(limit, 0), len(servers))
+	return servers[start:end], nil
+}
+
+// GetResourceServerListCountOutsideProjects returns the number of declarative resource servers that belong
+// to no project.
+func (f *fileBasedResourceStore) GetResourceServerListCountOutsideProjects(ctx context.Context) (int, error) {
+	servers, err := f.resourceServersByProject("", "")
+	if err != nil {
+		return 0, err
+	}
+	return len(servers), nil
 }
 
 // GetResourceServerListByOUID returns a page of the declarative resource servers an organization unit owns.

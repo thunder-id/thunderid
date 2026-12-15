@@ -16,7 +16,7 @@ export default function StartBuildingSection(): JSX.Element {
   const {applications: applicationRoutes} = useApplicationRoutes();
   const theme = useTheme();
   const {t} = useTranslation('home');
-  const {data} = useGetApplications({limit: 1});
+  const {data} = useGetApplications({limit: 1, includeAll: true});
   const {config} = useConfig();
   const {can} = useCapabilitiesContext();
   const canCreate = can('app', 'create');
@@ -79,18 +79,17 @@ export default function StartBuildingSection(): JSX.Element {
             <Stack spacing={2}>
               <Typography
                 variant="overline"
-                color="primary.light"
-                sx={{fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.08em'}}
+                sx={{color: 'primary.light', fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.08em'}}
               >
                 {t('start_building.hero.eyebrow', 'Get started')}
               </Typography>
-              <Typography variant="h3" fontWeight={600}>
+              <Typography variant="h3" sx={{fontWeight: 600}}>
                 {t('start_building.hero.title', {
                   product: productName,
                   defaultValue: 'Integrate {{product}} into your application',
                 })}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{maxWidth: 520}}>
+              <Typography variant="body2" sx={{color: 'text.secondary', maxWidth: 520}}>
                 {t(
                   'start_building.hero.description',
                   'Add secure login, token management, and user sessions to your app in minutes.',
@@ -122,7 +121,7 @@ export default function StartBuildingSection(): JSX.Element {
                         whiteSpace: 'nowrap',
                       }}
                     >
-                      <Typography variant="body2" color="inherit">
+                      <Typography variant="body2" sx={{color: 'inherit'}}>
                         {t('start_building.hero.status.app_count', {
                           count: totalApps,
                           defaultValue: '{{count}} application',

@@ -26,7 +26,7 @@ export default function useDeleteGateway(): UseMutationResult<void, Error, strin
       queryClient.removeQueries({queryKey: [GatewayQueryKeys.GATEWAY, id]});
       void queryClient.invalidateQueries({queryKey: [GatewayQueryKeys.GATEWAYS]});
       void queryClient.invalidateQueries({queryKey: [DeployQueryKeys.GATEWAYS]});
-      showToast(t('gateways:delete.success', 'Gateway removed.'), 'success');
+      showToast(t('gateways:delete.success', 'Runtime removed.'), 'success');
     },
   });
 }

@@ -97,6 +97,16 @@ func (suite *ProjectExporterTestSuite) TestGetResourceByID() {
 	})
 }
 
+// An export limited to a project holds the project itself, which belongs to itself.
+func (suite *ProjectExporterTestSuite) TestProjectScope() {
+	ids, svcErr := suite.exporter.GetProjectResourceIDs(context.Background(), testProjectID)
+
+	suite.Nil(svcErr)
+	suite.Equal([]string{testProjectID}, ids)
+	suite.Equal(testProjectID, suite.exporter.GetResourceProjectID(&projectDocument{ID: testProjectID}))
+	suite.Empty(suite.exporter.GetResourceProjectID("not a project"))
+}
+
 func (suite *ProjectExporterTestSuite) TestValidateResource() {
 	logger := log.GetLogger()
 

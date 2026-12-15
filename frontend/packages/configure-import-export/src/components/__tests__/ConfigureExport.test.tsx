@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {useConfig} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor} from '@thunderid/test-utils';
 import {afterEach, describe, expect, it, vi} from 'vitest';
@@ -107,6 +108,16 @@ afterEach(() => {
 
 describe('ConfigureExport', () => {
   describe('rendering', () => {
+    it('names the summary after the project an export is limited to', () => {
+      render(
+        <ProjectScopeProvider project={{id: 'p-shop'}}>
+          <ConfigureExport />
+        </ProjectScopeProvider>,
+      );
+
+      expect(screen.getByRole('heading', {level: 1})).toHaveTextContent('Project export summary');
+    });
+
     it('renders without resources', () => {
       render(<ConfigureExport />);
       // Check that the right column with Terminal icon is rendered
@@ -451,7 +462,7 @@ type: google
     },
     {
       resourceType: 'authorization_detail_type',
-      label: 'Intents',
+      label: 'Authorization intents',
       body: (idx) =>
         `resource_type: authorization_detail_type\nid: adt-${idx}\ntype: payment_${idx}\nname: Payment ${idx}\ndescription: Pays once`,
     },
@@ -486,9 +497,15 @@ type: google
     },
     {
       resourceType: 'presentation_definition',
-      label: 'Presentation definitions',
+      label: 'Verification profiles',
       body: (idx) =>
         `resource_type: presentation_definition\nname: Presentation Definition ${idx}\nhandle: presentation-definition-${idx}\nvct: VerifiableId`,
+    },
+    {
+      resourceType: 'notification_template',
+      label: 'Notification templates',
+      body: (idx) =>
+        `resource_type: notification_template\nhandle: template-${idx}\ndisplayName: Template ${idx}\nchannel: email`,
     },
   ];
 

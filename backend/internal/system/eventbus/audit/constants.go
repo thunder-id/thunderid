@@ -52,6 +52,10 @@ const (
 	ActionSuspend Action = "suspend"
 	// ActionUnsuspend releases an administrative hold on an identity.
 	ActionUnsuspend Action = "unsuspend"
+	// ActionTerminate ends a session.
+	ActionTerminate Action = "terminate"
+	// ActionNotify tells an application about a change, such as a session that ended.
+	ActionNotify Action = "notify"
 )
 
 // ActorType is the kind of principal that acted. The set is open.

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -28,6 +29,28 @@ const IncludeDisplayQuery = "&" + QueryParamInclude + "=" + IncludeValueDisplay
 func DisplayQueryParam(includeDisplay bool) string {
 	if includeDisplay {
 		return IncludeDisplayQuery
+	}
+	return ""
+}
+
+// QueryParamIncludeAll is the query parameter that keeps the resources of projects in an organization-view
+// list.
+const QueryParamIncludeAll = "includeAll"
+
+// ParseIncludeAllQueryParam reads the includeAll query parameter. An absent parameter is false, and a value
+// that is not a boolean is an error.
+func ParseIncludeAllQueryParam(query url.Values) (bool, error) {
+	if !query.Has(QueryParamIncludeAll) {
+		return false, nil
+	}
+	return strconv.ParseBool(query.Get(QueryParamIncludeAll))
+}
+
+// IncludeAllQueryParam returns the query string fragment that carries includeAll on pagination links, or an
+// empty string when includeAll is false.
+func IncludeAllQueryParam(includeAll bool) string {
+	if includeAll {
+		return "&" + QueryParamIncludeAll + "=true"
 	}
 	return ""
 }

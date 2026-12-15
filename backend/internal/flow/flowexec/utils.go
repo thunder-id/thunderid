@@ -16,11 +16,19 @@ import (
 func actsForCaller(flowType providers.FlowType) bool {
 	switch flowType {
 	case providers.FlowTypeAuthentication, providers.FlowTypeRegistration, providers.FlowTypeRecovery,
-		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeSelf, providers.FlowTypeSystem:
+		providers.FlowTypeSignOut, providers.FlowTypeDeviceGrant, providers.FlowTypeCIBA, providers.FlowTypeSelf,
+		providers.FlowTypeSystem:
 		return false
 	default:
 		return true
 	}
+}
+
+// identifiesSignInSubject reports whether a flow of flowType identifies the subject a sign-in to the application is
+// for: an authentication flow, which signs the subject in, and a CIBA flow, which identifies the user a request names
+// and calls the flow that signs them in.
+func identifiesSignInSubject(flowType providers.FlowType) bool {
+	return flowType == providers.FlowTypeAuthentication || flowType == providers.FlowTypeCIBA
 }
 
 // recordsAuthority reports whether a flow of flowType records the caller who started it, to run its later steps
@@ -37,6 +45,20 @@ func ssoHandleTTL(ctx context.Context, sessions sessionLifetime) time.Duration {
 		return 0
 	}
 	return sessions.AbsoluteTimeout(ctx)
+}
+
+// requestedProjectIDKey carries the project a flow start asked to create its entities in.
+type requestedProjectIDKey struct{}
+
+// withRequestedProjectID records the project a flow start named.
+func withRequestedProjectID(ctx context.Context, projectID string) context.Context {
+	return context.WithValue(ctx, requestedProjectIDKey{}, projectID)
+}
+
+// requestedProjectID returns the project a flow start named, or "" when it named none.
+func requestedProjectID(ctx context.Context) string {
+	projectID, _ := ctx.Value(requestedProjectIDKey{}).(string)
+	return projectID
 }
 
 // requestedMaxAgeKey carries the maximum authentication age a flow start asked for.

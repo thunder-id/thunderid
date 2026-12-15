@@ -34,6 +34,9 @@ type Config struct {
 	// SessionTracking records a direct session for a login through a flow without a Session node, from
 	// session.tracking.enabled.
 	SessionTracking bool
+	// TokenRevocation makes OAuth refuse the tokens of a revoked token family, from
+	// oauth.token_revocation.enabled.
+	TokenRevocation bool
 	// TokenLeeway is how long past exp a token is still accepted, from the deployment's JWT leeway.
 	TokenLeeway time.Duration
 	// GateHostname is the host of the gate that serves the sign-in pages.
@@ -51,7 +54,8 @@ type FlowTypeConfig struct {
 // The lifecycle entries name the suspend, unsuspend and unlock administration flows. Applications
 // never lock, so have no unlock. AdminAttributeVerificationFlow names the administrator-initiated flow
 // the Console starts to send a user a verification link, and AdminUserCredentialResetFlow the one that resets a
-// user's credential. DefaultReturnURL is where a sign-in page sends the user when it has no flow to continue
+// user's credential. AdminAgentOwnerVerificationFlow names the one the Console starts to send an agent's external owner
+// a verification link. DefaultReturnURL is where a sign-in page sends the user when it has no flow to continue
 // and no application URL to return to.
 type FlowSectionConfig struct {
 	DefaultReturnURL string `json:"defaultReturnUrl,omitempty"`
@@ -65,8 +69,9 @@ type FlowSectionConfig struct {
 	AdminInitiatedFlow  FlowTypeConfig `json:"adminInitiatedFlow"`
 	AgentOnboardingFlow FlowTypeConfig `json:"agentOnboardingFlow"`
 
-	AdminAttributeVerificationFlow FlowTypeConfig `json:"adminAttributeVerificationFlow"`
-	AdminUserCredentialResetFlow   FlowTypeConfig `json:"adminUserCredentialResetFlow"`
+	AdminAttributeVerificationFlow  FlowTypeConfig `json:"adminAttributeVerificationFlow"`
+	AdminUserCredentialResetFlow    FlowTypeConfig `json:"adminUserCredentialResetFlow"`
+	AdminAgentOwnerVerificationFlow FlowTypeConfig `json:"adminAgentOwnerVerificationFlow"`
 
 	UserUnlockFlow           FlowTypeConfig `json:"userUnlockFlow"`
 	UserSuspendFlow          FlowTypeConfig `json:"userSuspendFlow"`
@@ -89,6 +94,7 @@ func FromServerRuntime() Config {
 		SessionMaxIdleTimeout:     time.Duration(runtime.Config.Session.MaxIdleTimeoutSeconds) * time.Second,
 		SessionMaxAbsoluteTimeout: time.Duration(runtime.Config.Session.MaxAbsoluteTimeoutSeconds) * time.Second,
 		SessionTracking:           runtime.Config.Session.Tracking.IsEnabled(),
+		TokenRevocation:           runtime.Config.OAuth.TokenRevocation.IsEnabled(),
 		TokenLeeway:               time.Duration(runtime.Config.JWT.Leeway) * time.Second,
 		GateHostname:              runtime.Config.GateClient.Hostname,
 	}

@@ -119,6 +119,9 @@ const CONTAINER_SX: SxProps<Theme> = {
 // outline instead of a filled box. That keeps it distinct from the "Add Component"
 // button, which is filled and carries a label.
 const EMPTY_SLOT_SX: SxProps<Theme> = {
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
   ...SLOT_SX,
   backgroundColor: 'transparent',
   border: '1.5px dashed',
@@ -291,8 +294,8 @@ function StackAdapter({
         );
       })}
       {Array.from({length: emptySlotCount}, (_, i) => (
-        <Box key={`stack-empty-${i}`} sx={EMPTY_SLOT_SX} display="flex" alignItems="center" justifyContent="center">
-          <Typography variant="caption" color="text.disabled">
+        <Box key={`stack-empty-${i}`} sx={EMPTY_SLOT_SX}>
+          <Typography variant="caption" sx={{color: 'text.disabled'}}>
             Drop here
           </Typography>
         </Box>

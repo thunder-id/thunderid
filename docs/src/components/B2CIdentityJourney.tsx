@@ -1217,7 +1217,7 @@ const journeyDetails: UseCaseBuildingBlockDetail[] = [
       'Behind every consumer product is a team keeping it running. Support agents, administrators, and operations staff need a separate onboarding path with identity and role decided before they arrive.',
     example: (
       <>
-        A new support agent receives an invitation email and follows the link. They set a password, accept the support terms, and land in the admin console with the support role pre-assigned. Separately, an operations admin creates ten new staff accounts directly for a regional support team. The initial passwords are auto-generated and distributed via a secure channel; the staff members rotate them on first sign-in.
+        A new support agent receives an invitation email and follows the link. They set a password, accept the support terms, and land in the console with the support role pre-assigned. Separately, an operations admin creates ten new staff accounts directly for a regional support team. The initial passwords are auto-generated and distributed via a secure channel; the staff members rotate them on first sign-in.
       </>
     ),
     capabilityGroups: [

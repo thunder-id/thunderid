@@ -98,6 +98,15 @@ func (ts *ControlPlaneTestSuite) TestRuntimeEndpointsAreNotServed() {
 	}
 }
 
+// A Control Plane reports that its resources need a project, as the suite's deployment requires.
+func (ts *ControlPlaneTestSuite) TestCapabilitiesReportThatProjectsAreRequired() {
+	status, raw := ts.send(testutils.GetHTTPClient(), http.MethodGet, "/capabilities", "", nil)
+	ts.Require().Equal(http.StatusOK, status, string(raw))
+	var body testutils.CapabilitiesResponse
+	ts.Require().NoError(json.Unmarshal(raw, &body))
+	ts.True(body.Projects.Required)
+}
+
 // The account access policy and the notification defaults are configuration, so a Control Plane
 // serves both sections for authoring and export. A policy written here is the one exported.
 func (ts *ControlPlaneTestSuite) TestTheAccountAccessAndNotificationSectionsAreServed() {

@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
 import {
@@ -61,12 +61,19 @@ export default function VerifiableCredentialCreatePage({
   const routes = useVerifiableCredentialRoutes();
   const createVC = useCreateVerifiableCredential();
 
-  // Inside a project the configuration goes to the system organization unit or one of the project's own,
-  // picked on the organization unit step. The step is offered only when the project has organization units;
-  // without any, the API places the configuration in the system organization unit.
+  // Inside a project the configuration can go to any organization unit, picked on the organization unit step.
+  // The step is offered only when there is more than one; otherwise the API places the configuration in the
+  // system organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
 
   const [step, setStep] = useState<Step>('ORGANIZATION_UNIT');
   const [name, setName] = useState<string>('');
@@ -78,7 +85,7 @@ export default function VerifiableCredentialCreatePage({
   const [claims, setClaims] = useState<ClaimRow[]>(credentialToClaimRows(undefined));
 
   const effectiveOuId: string =
-    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
+    ouId !== '' ? ouId : !isInProject && !hasMultipleOUs && !isOuError && ouList.length === 1 ? ouList[0].id : '';
 
   // A create error is stale once the wizard's data changes.
   const clearCreateError = (): void => {
@@ -117,8 +124,10 @@ export default function VerifiableCredentialCreatePage({
   );
 
   // The organization unit is the wizard's first step whenever there's a choice to make. Single-OU
-  // deployments never need it, so once that's known, skip straight past it.
-  const effectiveStep: Step = step === 'ORGANIZATION_UNIT' && !isOuLoading && !hasMultipleOUs ? 'NAME' : step;
+  // deployments never need it, so once that's known, skip straight past it. A failed lookup says
+  // nothing about how many there are, so the step stays and shows the failure instead.
+  const effectiveStep: Step =
+    step === 'ORGANIZATION_UNIT' && !isOuLoading && !isOuError && !hasMultipleOUs ? 'NAME' : step;
 
   const stepOrder = useMemo((): Step[] => {
     const base: Step[] = [];
@@ -250,7 +259,7 @@ export default function VerifiableCredentialCreatePage({
     }
     return (
       <Stack spacing={2}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.claims.help')}
         </Typography>
         <ClaimsEditor claims={claims} onChange={handleClaimsChange} nameErrors={claimNameErrors} />
@@ -258,13 +267,28 @@ export default function VerifiableCredentialCreatePage({
     );
   };
 
-  const pageTitle = t('create.title', 'New credential template');
+  const pageTitle = t('create.title', 'New issuance profile');
 
   if (createInProjectsOnly && !isInProject) {
     return <Navigate to={routes.verifiableCredentials.list()} replace />;
   }
 
   if (effectiveStep === 'ORGANIZATION_UNIT') {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={t}
+            title={t('create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={refetchOus}
+            action={<Button onClick={close}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
@@ -279,10 +303,10 @@ export default function VerifiableCredentialCreatePage({
         <DocumentTitle title={pageTitle} />
         <OrganizationUnitPickerScreen
           icon={<Home size={26} />}
-          title={t('create.organizationUnit.title', 'Where should this verifiable credential belong?')}
+          title={t('create.organizationUnit.title', 'Where should this issuance profile belong?')}
           subtitle={t(
             'create.organizationUnit.subtitle',
-            "Choose the organization unit that will own this verifiable credential. You can't change this once created.",
+            "Choose the organization unit that will own this issuance profile. You can't change this once created.",
           )}
           value={effectiveOuId}
           projectId={projectId}
@@ -306,7 +330,7 @@ export default function VerifiableCredentialCreatePage({
         onClick: index < array.length - 1 ? () => setStep(s) : undefined,
       }))}
       footer={
-        <Stack direction="row" justifyContent={stepIndex > 0 ? 'space-between' : 'flex-end'} spacing={2}>
+        <Stack direction="row" spacing={2} sx={{justifyContent: stepIndex > 0 ? 'space-between' : 'flex-end'}}>
           {stepIndex > 0 && (
             <Button variant="outlined" onClick={handleBack} sx={{minWidth: 100}} disabled={createVC.isPending}>
               {t('common:actions.back')}
@@ -333,7 +357,7 @@ export default function VerifiableCredentialCreatePage({
           <Typography variant="h4" sx={{mb: 1}}>
             {t('create.title')}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{mb: 4}}>
+          <Typography variant="body2" sx={{color: 'text.secondary', mb: 4}}>
             {t('create.subtitle')}
           </Typography>
         </>
@@ -341,7 +365,7 @@ export default function VerifiableCredentialCreatePage({
 
       {createVC.error && (
         <Alert severity="error" sx={{mb: 3}}>
-          {getErrorMessage(createVC.error, t, 'create.error', 'Failed to create credential template')}
+          {getErrorMessage(createVC.error, t, 'create.error', 'Failed to create issuance profile')}
         </Alert>
       )}
 

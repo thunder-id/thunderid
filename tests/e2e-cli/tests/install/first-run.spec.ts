@@ -13,7 +13,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "fs";
 import path from "path";
-import { CliSession } from "../../utils/cli-session";
+import { CliSession, INSTALL_ARGS } from "../../utils/cli-session";
 import { createShared } from "../../fixtures/shared-install";
 import { DEFAULT_PORT, freePort, requirePortFree, waitForReady } from "../../utils/ports";
 import { Timeouts } from "../../constants/timeouts";
@@ -24,7 +24,7 @@ test.describe("first run", () => {
 
     await requirePortFree(DEFAULT_PORT);
     const workspace = createShared();
-    const session = new CliSession(workspace, [], { preconfigured: true });
+    const session = new CliSession(workspace, INSTALL_ARGS, { preconfigured: true });
 
     try {
       await session.expect("Latest ThunderID release: v", Timeouts.INSTALL);

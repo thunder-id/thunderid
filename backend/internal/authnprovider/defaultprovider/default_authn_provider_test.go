@@ -1483,64 +1483,54 @@ func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_Success()
 	suite.Equal("fed-user-1", result.EntityReference.EntityID)
 }
 
-func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ClientError() {
-	suite.mockFederated.On("Authenticate", mock.Anything, "idp-1",
-		authncommon.AuthorizationData{Code: "auth-code"}).
-		Return(nil, &tidcommon.ServiceError{
+func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_Errors() {
+	testCases := []struct {
+		name         string
+		federatedErr *tidcommon.ServiceError
+		expectedCode string
+	}{
+		{"ClientError", &tidcommon.ServiceError{
 			Type:             tidcommon.ClientErrorType,
 			Code:             "FED-001",
 			Error:            tidcommon.I18nMessage{DefaultValue: "Fed auth failed"},
 			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "Invalid auth code"},
-		}).Once()
-	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
-		providers.IDPType("google"): suite.mockFederated,
-	}
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
-		suite.mockVerification)
-
-	credentials := map[string]interface{}{
-		"federated": &authncommon.FederatedAuthCredential{
-			IDPID:             "idp-1",
-			IDPType:           providers.IDPType("google"),
-			AuthorizationData: authncommon.AuthorizationData{Code: "auth-code"},
-		},
-	}
-
-	result, err := provider.Authenticate(context.Background(), nil, credentials, nil)
-
-	suite.Nil(result)
-	suite.NotNil(err)
-	suite.Equal(authnprovidercm.ErrorCodeAuthenticationFailed, err.Code)
-}
-
-func (suite *DefaultAuthnProviderTestSuite) TestAuthenticate_Federated_ServerError() {
-	suite.mockFederated.On("Authenticate", mock.Anything, "idp-1",
-		authncommon.AuthorizationData{Code: "auth-code"}).
-		Return(nil, &tidcommon.ServiceError{
+		}, authnprovidercm.ErrorCodeAuthenticationFailed},
+		{"TokenRequestRejected", &authncommon.ErrorTokenRequestRejected,
+			authnprovidercm.ErrorCodeTokenRequestRejected},
+		{"ServerError", &tidcommon.ServiceError{
 			Type:             tidcommon.ServerErrorType,
 			Code:             "INTERNAL",
 			Error:            tidcommon.I18nMessage{DefaultValue: "Internal error"},
 			ErrorDescription: tidcommon.I18nMessage{DefaultValue: "Something went wrong"},
-		}).Once()
-	federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
-		providers.IDPType("google"): suite.mockFederated,
-	}
-	provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
-		suite.mockVerification)
-
-	credentials := map[string]interface{}{
-		"federated": &authncommon.FederatedAuthCredential{
-			IDPID:             "idp-1",
-			IDPType:           providers.IDPType("google"),
-			AuthorizationData: authncommon.AuthorizationData{Code: "auth-code"},
-		},
+		}, tidcommon.InternalServerError.Code},
 	}
 
-	result, err := provider.Authenticate(context.Background(), nil, credentials, nil)
+	for _, tc := range testCases {
+		suite.Run(tc.name, func() {
+			suite.mockFederated.On("Authenticate", mock.Anything, "idp-1",
+				authncommon.AuthorizationData{Code: "auth-code"}).
+				Return(nil, tc.federatedErr).Once()
+			federatedAuths := map[providers.IDPType]authncommon.FederatedAuthenticator{
+				providers.IDPType("google"): suite.mockFederated,
+			}
+			provider := Initialize(suite.mockService, nil, nil, nil, nil, federatedAuths, suite.admitAll(),
+				suite.mockVerification)
 
-	suite.Nil(result)
-	suite.NotNil(err)
-	suite.Equal(tidcommon.InternalServerError.Code, err.Code)
+			credentials := map[string]interface{}{
+				"federated": &authncommon.FederatedAuthCredential{
+					IDPID:             "idp-1",
+					IDPType:           providers.IDPType("google"),
+					AuthorizationData: authncommon.AuthorizationData{Code: "auth-code"},
+				},
+			}
+
+			result, err := provider.Authenticate(context.Background(), nil, credentials, nil)
+
+			suite.Nil(result)
+			suite.Require().NotNil(err)
+			suite.Equal(tc.expectedCode, err.Code)
+		})
+	}
 }
 
 func (suite *DefaultAuthnProviderTestSuite) TestInitiateAuthentication_Passkey() {
@@ -1847,7 +1837,7 @@ func (suite *DefaultAuthnProviderTestSuite) TestStoreAccountLink_StoreFailureIsS
 func federatedToken(extra map[string]interface{}) map[string]interface{} {
 	token := map[string]interface{}{
 		authnprovidercm.UserAttributeFederatedIdpID: "idp-a",
-		authnprovidercm.UserAttributeSub:            "sub-1",
+		authnprovidercm.ClaimSub:                    "sub-1",
 	}
 	for k, v := range extra {
 		token[k] = v
@@ -2727,4 +2717,31 @@ func (suite *DefaultAuthnProviderTestSuite) TestEnroll_IsNeitherCountedNorChecke
 	suite.assertNothingChecked()
 	suite.mockGovernance.AssertNotCalled(suite.T(), "EvaluateAccess",
 		mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A verified presentation signs in like a federated identity: it resolves through the recorded link and
+// reports the identity it verified, with an attribute token for the manager's sync.
+func (suite *DefaultAuthnProviderTestSuite) TestOpenID4VPSignIn_ResolvesAsFederatedIdentity() {
+	mockVP := openid4vpmock.NewOpenID4VPServiceInterfaceMock(suite.T())
+	cred := &authncommon.OpenID4VPCredential{ConnectionID: "issuer-1", Subject: "national_id:1"}
+	mockVP.On("Authenticate", mock.Anything, cred).Return(&authncommon.AuthnResult{
+		Token:          map[string]interface{}{"federatedIdpId": "issuer-1", "sub": "national_id:1"},
+		ReceivedClaims: map[string]interface{}{"national_id": "1"},
+	}, nil)
+	suite.mockService.On("ResolveLinkedAccounts", mock.Anything, "issuer-1", "national_id:1").
+		Return([]string{"user123"}, nil)
+	suite.mockService.On("GetEntityProfile", mock.Anything, "user123").
+		Return(&providers.Entity{ID: "user123", Category: providers.EntityCategoryUser, Type: "customer"}, nil)
+	provider := Initialize(suite.mockService, nil, nil, nil, mockVP, nil, suite.admitAll(), suite.mockVerification)
+
+	result, svcErr := provider.Authenticate(context.Background(), nil,
+		map[string]interface{}{authnprovidercm.CredentialTypeOpenID4VP: cred}, nil)
+
+	suite.Require().Nil(svcErr)
+	suite.Equal("user123", result.EntityReference.EntityID)
+	suite.Equal(&providers.FederatedIdentity{
+		IdpID: "issuer-1", Sub: "national_id:1", Claims: map[string]interface{}{"national_id": "1"},
+	}, result.FederatedIdentity)
+	suite.Nil(result.Attributes)
+	suite.Equal(map[string]interface{}{authnprovidercm.UserAttributeUserID: "user123"}, result.AttributeToken)
 }

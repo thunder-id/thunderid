@@ -104,7 +104,7 @@ function ResourcePropertyPanel({open = false, onComponentDelete}: ResourceProper
       {lastInteractedResource && lastInteractedResource.deletable !== false && (
         // Footer: a destructive action should read as separate from the fields above
         // it, not as the next item in the list.
-        <Box flexShrink={0} sx={{borderTop: '1px solid', borderColor: 'divider', pt: 2, mt: 1}}>
+        <Box sx={{flexShrink: 0, borderTop: '1px solid', borderColor: 'divider', pt: 2, mt: 1}}>
           <PanelActionButton accent="error" onClick={handleDelete} startIcon={<TrashIcon size={16} />}>
             {t('flows:core.propertiesPanel.delete', 'Delete')}
           </PanelActionButton>

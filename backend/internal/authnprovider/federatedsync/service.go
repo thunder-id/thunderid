@@ -201,7 +201,7 @@ func (s *federatedSyncService) syncAttributes(ctx context.Context, ref providers
 	// the claims that describe the token.
 	candidates := make(map[string]interface{})
 	for _, a := range schemaAttrs {
-		if !mapped[a.Attribute] || a.Attribute == authnprovidercm.UserAttributeSub ||
+		if !mapped[a.Attribute] || a.Attribute == authnprovidercm.ClaimSub ||
 			slices.Contains(oauth2const.TokenMetadataClaims, a.Attribute) {
 			continue
 		}

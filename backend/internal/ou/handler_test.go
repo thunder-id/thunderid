@@ -262,7 +262,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 			url:  "/organization-units?limit=3&offset=2",
 			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
 				serviceMock.
-					On("GetOrganizationUnitList", mock.Anything, 3, 2, mock.Anything).
+					On("GetOrganizationOUList", mock.Anything, 3, 2, mock.Anything, false).
 					Return(&OrganizationUnitListResponse{
 						TotalResults: 4,
 						Count:        2,
@@ -302,7 +302,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 				suite.Equal("project-1", resp.OrganizationUnits[0].ProjectID)
 			},
 			assertService: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
-				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationUnitList", mock.Anything)
+				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationOUList", mock.Anything)
 			},
 		},
 		{
@@ -364,12 +364,38 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 			url:  "/organization-units?offset=1",
 			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
 				serviceMock.
-					On("GetOrganizationUnitList", mock.Anything, serverconst.DefaultPageSize, 1, mock.Anything).
+					On("GetOrganizationOUList", mock.Anything, serverconst.DefaultPageSize, 1, mock.Anything, false).
 					Return(&OrganizationUnitListResponse{}, nil).
 					Once()
 			},
 			assert: func(recorder *httptest.ResponseRecorder) {
 				suite.Equal(http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "lists every organization unit with includeAll",
+			url:  "/organization-units?includeAll=true",
+			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
+				serviceMock.
+					On("GetOrganizationOUList", mock.Anything, serverconst.DefaultPageSize, 0, mock.Anything, true).
+					Return(&OrganizationUnitListResponse{}, nil).
+					Once()
+			},
+			assert: func(recorder *httptest.ResponseRecorder) {
+				suite.Equal(http.StatusOK, recorder.Code)
+			},
+		},
+		{
+			name: "invalid includeAll",
+			url:  "/organization-units?includeAll=maybe",
+			assert: func(recorder *httptest.ResponseRecorder) {
+				suite.Equal(http.StatusBadRequest, recorder.Code)
+				var body apierror.ErrorResponse
+				suite.NoError(json.Unmarshal(recorder.Body.Bytes(), &body))
+				suite.Equal(ErrorInvalidIncludeAll.Code, body.Code)
+			},
+			assertService: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
+				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationOUList", mock.Anything)
 			},
 		},
 		{
@@ -382,7 +408,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 				suite.Equal(ErrorInvalidLimit.Code, body.Code)
 			},
 			assertService: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
-				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationUnitList", mock.Anything)
+				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationOUList", mock.Anything)
 			},
 		},
 		{
@@ -395,7 +421,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 				suite.Equal(ErrorInvalidOffset.Code, body.Code)
 			},
 			assertService: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
-				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationUnitList", mock.Anything)
+				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationOUList", mock.Anything)
 			},
 		},
 		{
@@ -408,7 +434,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 				suite.Equal(ErrorInvalidFilter.Code, body.Code)
 			},
 			assertService: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
-				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationUnitList", mock.Anything)
+				serviceMock.AssertNotCalled(suite.T(), "GetOrganizationOUList", mock.Anything)
 			},
 		},
 		{
@@ -416,7 +442,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 			url:  "/organization-units",
 			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
 				serviceMock.
-					On("GetOrganizationUnitList", mock.Anything, serverconst.DefaultPageSize, 0, mock.Anything).
+					On("GetOrganizationOUList", mock.Anything, serverconst.DefaultPageSize, 0, mock.Anything, false).
 					Return((*OrganizationUnitListResponse)(nil), &tidcommon.InternalServerError).
 					Once()
 			},
@@ -433,7 +459,7 @@ func (suite *OrganizationUnitHandlerTestSuite) TestOUHandler_HandleOUListRequest
 			useFlaky: true,
 			setup: func(serviceMock *OrganizationUnitServiceInterfaceMock) {
 				serviceMock.
-					On("GetOrganizationUnitList", mock.Anything, serverconst.DefaultPageSize, 0, mock.Anything).
+					On("GetOrganizationOUList", mock.Anything, serverconst.DefaultPageSize, 0, mock.Anything, false).
 					Return(&OrganizationUnitListResponse{}, nil).
 					Once()
 			},

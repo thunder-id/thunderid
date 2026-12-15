@@ -1,0 +1,12 @@
+{
+  "banners": [
+    {
+      "name": "tools/npx",
+      "alt": "ThunderID NPX",
+      "eyebrow": "Official CLI",
+      "title": "npx <accent>thunderid</accent>",
+      "desc": "The fastest way to get started with ThunderID. Instantly scaffold identity management into any project with a single command.",
+      "logo": "cli"
+    }
+  ]
+}

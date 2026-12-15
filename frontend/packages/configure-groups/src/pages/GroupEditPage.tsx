@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, PageLoadingAnimation, QueryErrorNotice, UnsavedChangesBar} from '@thunderid/components';
-import {useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useRecordAccess} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage, isEqualIgnoringEmpty} from '@thunderid/utils';
 import {
@@ -224,7 +225,7 @@ export default function GroupEditPage(): JSX.Element {
           {t('edit.page.back', 'Back to groups')}
         </PageTitle.BackButton>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -268,7 +269,7 @@ export default function GroupEditPage(): JSX.Element {
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -306,7 +307,7 @@ export default function GroupEditPage(): JSX.Element {
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {effectiveDescription || t('edit.page.description.empty', 'No description')}
                 </Typography>
                 {!isReadOnly && (

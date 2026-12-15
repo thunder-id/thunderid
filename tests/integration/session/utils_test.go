@@ -23,15 +23,17 @@ func (ts *SessionAPITestSuite) logCleanup(kind, id string, deleteFn func(string)
 }
 
 // createApplication creates an application on the sign-in flow and the suite's sign-out flow, in the suite's
-// organization unit.
-func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string) string {
+// organization unit, that the suite's users sign in to, and the agents of agentTypes as themselves.
+func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID string, grantTypes []string,
+	agentTypes ...string) string {
 	appID, err := testutils.CreateApplication(testutils.Application{
-		Name:             name,
-		Description:      "Application for session management API integration tests",
-		OUID:             testOUID,
-		AuthFlowID:       authFlowID,
-		SignOutFlowID:    ts.signOutFlowID,
-		AllowedUserTypes: []string{testUserType.Handle},
+		Name:              name,
+		Description:       "Application for session management API integration tests",
+		OUID:              testOUID,
+		AuthFlowID:        authFlowID,
+		SignOutFlowID:     ts.signOutFlowID,
+		AllowedUserTypes:  []string{testUserType.Handle},
+		AllowedAgentTypes: agentTypes,
 		InboundAuthConfig: []map[string]interface{}{{
 			"type": "oauth2",
 			"config": map[string]interface{}{
@@ -48,6 +50,47 @@ func (ts *SessionAPITestSuite) createApplication(name, cID, cSecret, authFlowID 
 	})
 	ts.Require().NoError(err, "Failed to create application %s", name)
 	return appID
+}
+
+// createDelegatedAgent creates an agent in the suite's organization unit that signs the suite's users in with the
+// authorization code grant through the sign-in flow, with a logo, and an agent type of the suite's own for it whose
+// display attribute is the agent's name. Both are deleted when the test ends.
+func (ts *SessionAPITestSuite) createDelegatedAgent() string {
+	agentTypeID, err := testutils.CreateNewAgentType(testutils.UserType{
+		Handle:           "session-api-agent",
+		DisplayName:      "Session API Agent",
+		OUID:             testOUID,
+		SystemAttributes: &testutils.UserTypeSystemAttributes{Display: "name"},
+		Schema: map[string]any{
+			"name": map[string]any{"type": "string", "required": true},
+		},
+	})
+	ts.Require().NoError(err, "Failed to create the agent type")
+	ts.T().Cleanup(func() { ts.logCleanup("agent type", agentTypeID, testutils.DeleteAgentType) })
+
+	agentID, err := testutils.CreateAgent(testutils.Agent{
+		OUID:             testOUID,
+		Type:             "session-api-agent",
+		LogoURL:          agentLogoURL,
+		Attributes:       map[string]any{"name": agentName},
+		AuthFlowID:       ts.authFlowID,
+		AllowedUserTypes: []string{testUserType.Handle},
+		Delegated:        true,
+		InboundAuthConfig: []testutils.AgentInboundAuthConfig{{
+			Type: "oauth2",
+			Config: &testutils.AgentOAuthConfig{
+				ClientID:                agentClientID,
+				ClientSecret:            agentClientSecret,
+				GrantTypes:              []string{"authorization_code"},
+				ResponseTypes:           []string{"code"},
+				RedirectURIs:            []string{redirectURI},
+				TokenEndpointAuthMethod: "client_secret_basic",
+			},
+		}},
+	})
+	ts.Require().NoError(err, "Failed to create the delegated agent")
+	ts.T().Cleanup(func() { ts.logCleanup("agent", agentID, testutils.DeleteAgent) })
+	return agentID
 }
 
 // createUser creates a user in the suite's organization unit, deleted when the suite ends.
@@ -91,6 +134,39 @@ func (ts *SessionAPITestSuite) getSessions(client *http.Client, path string, out
 	status, raw, err := testutils.GetSessions(client, path, out)
 	ts.Require().NoError(err)
 	return status, raw
+}
+
+// deleteSessions sends a DELETE to the session management API with client and returns the status and body.
+func (ts *SessionAPITestSuite) deleteSessions(client *http.Client, path string) (int, string) {
+	ts.T().Helper()
+	status, raw, err := testutils.DeleteSessions(client, path)
+	ts.Require().NoError(err)
+	return status, raw
+}
+
+// revoke sends a DELETE to the session management API with client, requires it to succeed, and returns the
+// sessions it reports revoked. A revocation that ends nothing answers 204, so it returns none.
+func (ts *SessionAPITestSuite) revoke(client *http.Client, path string) []testutils.SessionView {
+	ts.T().Helper()
+	status, raw := ts.deleteSessions(client, path)
+	if status == http.StatusNoContent {
+		ts.Empty(raw, "a 204 carries no body")
+		return nil
+	}
+	ts.Require().Equal(http.StatusOK, status, raw)
+	var resp testutils.SessionRevocationView
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &resp), raw)
+	ts.Require().NotEmpty(resp.Sessions, "a revocation that ends nothing must answer 204: %s", raw)
+	return resp.Sessions
+}
+
+// assertOnlyUnderUnit asserts that a revoked session reports only the applications signed in under the unit.
+func (ts *SessionAPITestSuite) assertOnlyUnderUnit(sess testutils.SessionView, ouID string) {
+	ts.T().Helper()
+	ts.Require().NotEmpty(sess.Participants)
+	for _, p := range sess.Participants {
+		ts.Equal(ouID, p.OUID, "only the applications under the caller's unit are reported")
+	}
 }
 
 // authorize starts an authorization code flow as the client and returns the authId and executionId.
@@ -226,6 +302,16 @@ func (ts *SessionAPITestSuite) createAppNativeApplication(name, cID, cSecret, au
 // signInAppNative signs the user in through the application's flow with its Flow Secret, as an app-native
 // application does, and exchanges the assertion for the client's tokens.
 func (ts *SessionAPITestSuite) signInAppNative(appID, cID, cSecret, username string) *testutils.TokenResponse {
+	status, raw := ts.exchangeAssertion(cID, cSecret, ts.appNativeAssertion(appID, username))
+	ts.Require().Equal(http.StatusOK, status, "the assertion exchange failed: %s", raw)
+	var token testutils.TokenResponse
+	ts.Require().NoError(json.Unmarshal([]byte(raw), &token), "failed to decode the token response")
+	return &token
+}
+
+// appNativeAssertion signs the user in through the application's flow, as an app-native application does, and
+// returns the flow's assertion.
+func (ts *SessionAPITestSuite) appNativeAssertion(appID, username string) string {
 	initial, err := common.InitiateAuthenticationFlow(appID, false, nil, "")
 	ts.Require().NoError(err, "the app-native sign-in should start")
 	ts.Require().Equal("INCOMPLETE", initial.FlowStatus, "an app-native sign-in prompts for credentials")
@@ -234,16 +320,25 @@ func (ts *SessionAPITestSuite) signInAppNative(appID, cID, cSecret, username str
 	ts.Require().NoError(err, "the credential step failed")
 	ts.Require().Equal("COMPLETE", step.FlowStatus, "the credential sign-in should complete")
 	ts.Require().NotEmpty(step.Assertion, "the sign-in should return an assertion")
+	return step.Assertion
+}
 
+// exchangeAssertion exchanges an app-native sign-in's assertion at the token endpoint as the client, and returns
+// the status and body.
+func (ts *SessionAPITestSuite) exchangeAssertion(cID, cSecret, assertion string) (int, string) {
 	form := url.Values{}
 	form.Set("grant_type", tokenExchangeGrant)
-	form.Set("subject_token", step.Assertion)
+	form.Set("subject_token", assertion)
 	form.Set("subject_token_type", jwtTokenType)
-	status, raw := ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", cID, cSecret, form)
-	ts.Require().Equal(http.StatusOK, status, "the assertion exchange failed: %s", raw)
-	var token testutils.TokenResponse
-	ts.Require().NoError(json.Unmarshal([]byte(raw), &token), "failed to decode the token response")
-	return &token
+	return ts.tokenRequest(testutils.GetRawHTTPClient(), "/oauth2/token", cID, cSecret, form)
+}
+
+// applySessionTimeouts sets the session timeouts for the rest of the test, and restores them after it.
+func (ts *SessionAPITestSuite) applySessionTimeouts(idle, absolute int) {
+	original, err := testutils.MergeWritableServerConfig("session", map[string]interface{}{
+		"idleTimeoutSeconds": idle, "absoluteTimeoutSeconds": absolute})
+	ts.Require().NoError(err)
+	ts.T().Cleanup(func() { ts.NoError(testutils.PutWritableServerConfig("session", original)) })
 }
 
 // assertDirectSessionListed checks that the application's one sign-in recorded a direct session that is listed by
@@ -257,7 +352,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Len(byApp.Sessions, 1, "the application's one sign-in recorded one session: %s", raw)
 	direct := byApp.Sessions[0]
 	ts.Equal("DIRECT", direct.Type)
-	ts.Equal(userID, direct.UserID)
+	ts.Equal(userID, direct.SubjectID)
 	ts.Require().Len(direct.Participants, 1, "a direct session holds only the application that signed in")
 	ts.Equal(appID, direct.Participants[0].AppID)
 
@@ -272,7 +367,7 @@ func (ts *SessionAPITestSuite) assertDirectSessionListed(appID, userID, accessTo
 	ts.Require().Equal(http.StatusOK, status, raw)
 	current := ""
 	for _, s := range mine.Sessions {
-		ts.Equal(userID, s.UserID, "own sessions are the user's")
+		ts.Equal(userID, s.SubjectID, "own sessions are the user's")
 		ts.Require().NotNil(s.IsCurrent, "own sessions always say whether they are current")
 		if *s.IsCurrent {
 			ts.Require().Empty(current, "only one session is current: %s", raw)
@@ -365,4 +460,82 @@ func (ts *SessionAPITestSuite) participantOUs(sessionID string) map[string]strin
 		}
 	}
 	return ous
+}
+
+// listOwnSessions returns the caller's sessions from GET /users/me/sessions.
+func (ts *SessionAPITestSuite) listOwnSessions(accessToken string) testutils.SessionListView {
+	ts.T().Helper()
+
+	var list testutils.SessionListView
+	status, raw := ts.getSessions(testutils.GetHTTPClientWithToken(accessToken), "/users/me/sessions", &list)
+	ts.Require().Equal(http.StatusOK, status, raw)
+	return list
+}
+
+// currentSessionID returns the ID of the session that issued the access token.
+func (ts *SessionAPITestSuite) currentSessionID(accessToken string) string {
+	ts.T().Helper()
+
+	for _, s := range ts.listOwnSessions(accessToken).Sessions {
+		if s.IsCurrent != nil && *s.IsCurrent {
+			return s.ID
+		}
+	}
+	ts.FailNow("no session is marked as current")
+	return ""
+}
+
+// introspectActive reports whether the access token is still active.
+func (ts *SessionAPITestSuite) introspectActive(accessToken string) bool {
+	ts.T().Helper()
+
+	active, err := testutils.IntrospectToken(accessToken, clientID, clientSecret)
+	ts.Require().NoError(err, "introspection request failed")
+	return active
+}
+
+// createSessionResourceServer creates a resource server in the organization unit that reproduces the Data
+// Plane's session permissions, org:session:view and org:session:delete.
+func (ts *SessionAPITestSuite) createSessionResourceServer(ouID, identifier string) string {
+	rsID, err := testutils.CreateResourceServerWithActions(testutils.ResourceServer{
+		Name: "Session API RS " + identifier, Identifier: identifier, OUID: ouID,
+	}, nil)
+	ts.Require().NoError(err, "create the resource server")
+	ts.T().Cleanup(func() { ts.logCleanup("resource server", rsID, testutils.DeleteResourceServerWithChildren) })
+	_, err = testutils.CreateResource(rsID, "System", "system", "")
+	ts.Require().NoError(err, "create the system resource")
+	orgID, err := testutils.CreateResource(rsID, "Organization", "org", "")
+	ts.Require().NoError(err, "create the org resource")
+	sessionID, err := testutils.CreateResource(rsID, "session", "session", orgID)
+	ts.Require().NoError(err, "create the session resource")
+	for _, action := range []testutils.Action{{Name: "View", Handle: "view"}, {Name: "Delete", Handle: "delete"}} {
+		_, err = testutils.CreateResourceAction(rsID, sessionID, action)
+		ts.Require().NoError(err, "create the %s action", action.Handle)
+	}
+	return rsID
+}
+
+// orgSessionToken signs a new user in to the organization unit, holding only permission there, and returns their
+// access token, which names the unit. A user of the suite's unit is shared into any other unit first.
+func (ts *SessionAPITestSuite) orgSessionToken(signInApps *testutils.OUSignInApps, ouID, rsID, identifier,
+	username, permission string) string {
+	userID := ts.createUser(username)
+	if ouID != testOUID {
+		ts.shareUserInto(userID, ouID)
+	}
+	roleID, err := testutils.CreateRole(testutils.Role{
+		Name: "SessionAPI_" + username,
+		OUID: ouID,
+		Permissions: []testutils.ResourcePermissions{
+			{ResourceServerID: rsID, Permissions: []string{permission}},
+		},
+		Assignments: []testutils.Assignment{{ID: userID, Type: "user"}},
+	})
+	ts.Require().NoError(err, "create the %s role", permission)
+	ts.T().Cleanup(func() { ts.logCleanup("role", roleID, testutils.DeleteRole) })
+
+	token, err := signInApps.ObtainAccessToken(ouID, permission, username, testPassword, identifier)
+	ts.Require().NoError(err, "obtain the %s token", permission)
+	ts.Require().Equal(ouID, ts.tokenClaim(token.AccessToken, "ouId"), "the token names the unit")
+	return token.AccessToken
 }

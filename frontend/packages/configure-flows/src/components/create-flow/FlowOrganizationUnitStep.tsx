@@ -1,8 +1,9 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, PageLoader} from '@thunderid/components';
+import {DocumentTitle, PageLoader, QueryErrorNotice} from '@thunderid/components';
 import {OrganizationUnitPickerScreen} from '@thunderid/configure-organization-units';
+import {Box, Button} from '@wso2/oxygen-ui';
 import {Home} from '@wso2/oxygen-ui-icons-react';
 import type {JSX} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -10,9 +11,13 @@ import {useTranslation} from 'react-i18next';
 interface FlowOrganizationUnitStepProps {
   /** Whether the organization units are still loading, which shows a spinner instead of the picker. */
   isLoading: boolean;
+  /** The failed organization unit lookup, shown with a retry instead of the picker. */
+  error?: Error | null;
+  /** Call to retry the failed organization unit lookup. */
+  onRetry?: () => void;
   /** The selected organization unit id. */
   value: string;
-  /** The project the flow is created in. The system organization unit and the project's own are offered. */
+  /** The project the flow is created in. Every organization unit, project ones included, is offered. */
   projectId?: string;
   /** Call when the user picks a different organization unit. */
   onChange: (ouId: string) => void;
@@ -24,11 +29,12 @@ interface FlowOrganizationUnitStepProps {
 
 /**
  * The full-screen step that asks which organization unit a new flow belongs to. It is shown only when the
- * deployment has more than one organization unit; a single-unit deployment uses that unit without asking. In a
- * project it is shown only when the project has organization units of its own.
+ * deployment has more than one organization unit; a single-unit deployment uses that unit without asking.
  */
 export default function FlowOrganizationUnitStep({
   isLoading,
+  error = null,
+  onRetry = undefined,
   value,
   projectId = undefined,
   onChange,
@@ -37,6 +43,24 @@ export default function FlowOrganizationUnitStep({
 }: FlowOrganizationUnitStepProps): JSX.Element {
   const {t} = useTranslation();
   const pageTitle: string = t('flows:listing.addFlow', 'Create new flow');
+  // Resolves an error through the `flows` catalog, forwarding explicit `ns:` prefixes unchanged.
+  const tForErrors = (key: string, options?: Record<string, unknown>): string =>
+    t(key.includes(':') ? key : `flows:${key}`, options);
+
+  if (error) {
+    return (
+      <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+        <DocumentTitle title={pageTitle} />
+        <QueryErrorNotice
+          error={error}
+          t={tForErrors}
+          title={t('flows:create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+          onRetry={onRetry}
+          action={<Button onClick={onBack}>{t('common:actions.cancel', 'Cancel')}</Button>}
+        />
+      </Box>
+    );
+  }
 
   if (isLoading) {
     return (

@@ -763,6 +763,51 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_EmailNotSent
 	ts.Nil(ts.mockSMTP.GetLastEmail(), "No email is sent without a provider")
 }
 
+// TestBasicRecoveryFlow_ExposeInviteLinkIgnored tests that a recovery flow whose generate step sets
+// exposeInviteLink still sends the reset link only by email: whoever knows a username must not get it.
+func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_ExposeInviteLinkIgnored() {
+	ts.mockSMTP.ClearEmails()
+	flow := buildEmailLinkPasswordRecoveryFlow(ts.senderID)
+	flow.Name = "Email Link Password Recovery Flow Exposing The Link Test"
+	flow.Handle = "email-link-based-password-recovery-exposed-link-test"
+	ts.Require().NoError(testutils.SetFlowNodeProperty(&flow, "generate_recovery_token", "exposeInviteLink", true))
+	flowID, err := testutils.CreateFlow(flow)
+	ts.Require().NoError(err, "Failed to create the recovery flow that asks to expose the link")
+	defer func() {
+		if err := testutils.DeleteFlow(flowID); err != nil {
+			ts.T().Logf("Failed to delete the recovery flow that asks to expose the link: %v", err)
+		}
+	}()
+	appID, err := testutils.CreateApplication(testutils.Application{
+		OUID:                  ts.testOUID,
+		Name:                  "Recovery Exposed Link App",
+		IsRecoveryFlowEnabled: true,
+		ClientID:              "recovery_exposed_link_client",
+		ClientSecret:          "recovery_exposed_link_secret",
+		RedirectURIs:          []string{"http://localhost:3000/callback"},
+		AllowedUserTypes:      []string{basicRecoveryUserSchema.Handle},
+		AuthFlowID:            ts.authFlowID,
+		RecoveryFlowID:        flowID,
+	})
+	ts.Require().NoError(err, "Failed to create the recovery app that asks to expose the link")
+	defer func() {
+		if err := testutils.DeleteApplication(appID); err != nil {
+			ts.T().Logf("Failed to delete the recovery app that asks to expose the link: %v", err)
+		}
+	}()
+
+	flowStep, err := common.InitiateRecoveryFlow(appID, false, nil, "")
+	ts.Require().NoError(err, "Failed to initiate recovery flow")
+	flowStep, err = common.CompleteFlow(flowStep.ExecutionID, map[string]string{"username": ts.testUsername},
+		"action_submit_username", flowStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit username")
+
+	ts.Require().Equal("INCOMPLETE", flowStep.FlowStatus, "Expected email_sent_status: %+v", flowStep)
+	ts.Empty(flowStep.Data.AdditionalData["inviteLink"], "The recovery link travels only by email")
+	email := common.AwaitEmail(ts.Require(), ts.mockSMTP)
+	ts.NotEmpty(email.ExtractRecoveryLink(), "The recovery link is emailed")
+}
+
 // TestBasicRecoveryFlow_EmailNotSentWithoutAddress tests that recovery for a user who has no email address
 // reaches email_sent_status without sending anything, and that the step carries no recovery link.
 func (ts *EmailLinkPasswordRecoveryTestSuite) TestBasicRecoveryFlow_EmailNotSentWithoutAddress() {
@@ -871,6 +916,28 @@ func (ts *EmailLinkPasswordRecoveryTestSuite) TestCredentialSetter_NoUserInConte
 	}
 
 	ts.assertPasswordUnchanged()
+}
+
+// TestCredentialSetter_DeclarativeUserIsRefused tests that a declarative user who follows the recovery link is told
+// its credentials can't be changed here, and that its password keeps working.
+func (ts *EmailLinkPasswordRecoveryTestSuite) TestCredentialSetter_DeclarativeUserIsRefused() {
+	if testutils.IsControlPlaneRun() {
+		ts.T().Skip("The Control Plane run loads no declarative resources")
+	}
+	ts.mockSMTP.ClearEmails()
+
+	flowStep, _ := ts.driveRecoveryToPasswordPromptAs("decl-user-1")
+
+	finalStep, err := common.CompleteFlow(flowStep.ExecutionID, map[string]string{"password": "DeclNew456!"},
+		"action_submit_password", flowStep.ChallengeToken)
+	ts.Require().NoError(err, "Failed to submit the new password")
+	ts.Require().NotEqual("COMPLETE", finalStep.FlowStatus, "Recovery must not complete for a declarative user")
+	ts.Require().NotNil(finalStep.Error, "Expected the step to state why the password was not set")
+	ts.Equal("FET-1142", finalStep.Error.Code)
+
+	ok, err := testutils.AuthenticateWithCredential("username", "decl-user-1", "password", "TempPassword123!")
+	ts.Require().NoError(err, "Failed to authenticate with the declarative user's password")
+	ts.True(ok, "The declarative user's password must keep working")
 }
 
 // driveRecoveryToPasswordPrompt runs the recovery flow up to prompt_new_password and returns that

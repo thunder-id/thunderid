@@ -97,8 +97,8 @@ export default function TokenValidationSection({
           onChange={(e) => field.onChange(parseInt(e.target.value, 10))}
           error={!!errors[fieldName]}
           helperText={errors[fieldName]?.message ?? hint}
-          inputProps={{min: 1}}
           disabled={disabled}
+          slotProps={{htmlInput: {min: 1}}}
         />
       )}
     />

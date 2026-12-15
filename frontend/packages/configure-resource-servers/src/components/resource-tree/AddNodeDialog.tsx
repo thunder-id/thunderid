@@ -300,7 +300,7 @@ export default function AddNodeDialog({
 
           {handle.trim() && (
             <Box sx={{bgcolor: 'action.hover', borderRadius: 1, px: 1.5, py: 1}}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {t('resourceServers:tree.fields.permissionPreview', 'Permission string')}
               </Typography>
               <Box sx={{mt: 0.5}}>

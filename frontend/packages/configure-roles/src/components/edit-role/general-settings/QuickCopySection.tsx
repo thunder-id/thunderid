@@ -31,38 +31,35 @@ export default function QuickCopySection({role, copiedField, onCopyToClipboard}:
           fullWidth
           id="role-id-input"
           value={role.id}
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip
-                  title={
-                    copiedField === 'role_id'
-                      ? t('common:actions.copied')
-                      : t('roles:edit.general.sections.quickCopy.copyRoleId')
-                  }
-                >
-                  <IconButton
-                    aria-label={
+          sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+          slotProps={{
+            input: {
+              readOnly: true,
+              endAdornment: (
+                <InputAdornment position="end">
+                  <Tooltip
+                    title={
                       copiedField === 'role_id'
                         ? t('common:actions.copied')
                         : t('roles:edit.general.sections.quickCopy.copyRoleId')
                     }
-                    onClick={() => {
-                      onCopyToClipboard(role.id, 'role_id').catch(() => null);
-                    }}
-                    edge="end"
                   >
-                    {copiedField === 'role_id' ? <Check size={16} /> : <Copy size={16} />}
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          sx={{
-            '& input': {
-              fontFamily: 'monospace',
-              fontSize: '0.875rem',
+                    <IconButton
+                      aria-label={
+                        copiedField === 'role_id'
+                          ? t('common:actions.copied')
+                          : t('roles:edit.general.sections.quickCopy.copyRoleId')
+                      }
+                      onClick={() => {
+                        onCopyToClipboard(role.id, 'role_id').catch(() => null);
+                      }}
+                      edge="end"
+                    >
+                      {copiedField === 'role_id' ? <Check size={16} /> : <Copy size={16} />}
+                    </IconButton>
+                  </Tooltip>
+                </InputAdornment>
+              ),
             },
           }}
         />

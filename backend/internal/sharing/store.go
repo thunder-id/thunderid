@@ -61,6 +61,8 @@ type sharingPolicyStoreInterface interface {
 	ListOverlayValuesForResource(
 		ctx context.Context, rt ResourceType, resourceID string,
 	) (map[string]map[string][]string, error)
+	// ListOverlayValuesForOU returns the values one organization unit holds for the resources of a type.
+	ListOverlayValuesForOU(ctx context.Context, rt ResourceType, ouID string) ([]OverlayValueEntry, error)
 	// SetOverlayValue records one organization unit's value for one field.
 	SetOverlayValue(ctx context.Context, rt ResourceType, resourceID, ouID, fieldKey string, value []string) error
 	// DeleteOverlayValue removes one organization unit's value for one field.
@@ -470,6 +472,32 @@ func (s *sharingStore) ListOverlayValuesForResource(
 		out[ouID][utils.ConvertInterfaceValueToString(row["field_key"])] = members
 	}
 	return out, nil
+}
+
+// ListOverlayValuesForOU returns the values one organization unit holds for the resources of a type.
+func (s *sharingStore) ListOverlayValuesForOU(
+	ctx context.Context, rt ResourceType, ouID string,
+) ([]OverlayValueEntry, error) {
+	dbClient, err := s.client()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := dbClient.QueryContext(ctx, queryListOverlayValuesForOU, string(rt), ouID, s.scope(ctx))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list the overlay values of %s: %w", ouID, err)
+	}
+	entries := make([]OverlayValueEntry, 0, len(rows))
+	for _, row := range rows {
+		entry := OverlayValueEntry{
+			ResourceID: utils.ConvertInterfaceValueToString(row["resource_id"]),
+			FieldKey:   utils.ConvertInterfaceValueToString(row["field_key"]),
+		}
+		if err := json.Unmarshal([]byte(utils.ConvertInterfaceValueToString(row["value"])), &entry.Value); err != nil {
+			return nil, fmt.Errorf("failed to decode overlay value: %w", err)
+		}
+		entries = append(entries, entry)
+	}
+	return entries, nil
 }
 
 // SetOverlayValue records one organization unit's value for one field.

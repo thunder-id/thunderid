@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"time"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -35,6 +36,10 @@ type TrustedIssuerConfig struct {
 	JWKSURL        string          `yaml:"jwks_url"        json:"jwks_url"`
 	Audience       string          `yaml:"audience"        json:"audience"`
 	RequiredClaims []RequiredClaim `yaml:"required_claims" json:"required_claims"`
+	// CACertFile is a PEM file of the certificate authorities the issuer's endpoints are verified
+	// against, for an issuer whose certificate the system does not already trust. Unset, the system's
+	// authorities are used.
+	CACertFile string `yaml:"ca_cert_file" json:"ca_cert_file"`
 	// UserIDClaim names the claim a caller's id is read from where the caller is recorded, such as who
 	// captured a configuration version or applied one to a gateway. It defaults to sub.
 	UserIDClaim string `yaml:"user_id_claim" json:"user_id_claim"`
@@ -122,6 +127,22 @@ type SecurityConfig struct {
 
 	REST RESTConfig `yaml:"rest" json:"rest"`
 	MCP  MCPConfig  `yaml:"mcp"  json:"mcp"`
+}
+
+// ManagementAPIKeyDigest returns the configured management API key digest with any surrounding
+// whitespace and control characters removed, or "" when none is configured. It is the one rule for
+// both questions: the key authenticator compares presented keys against this value, and the APIs
+// that only the key may call are restricted when it is not empty, so the two always agree.
+func (c SecurityConfig) ManagementAPIKeyDigest() string {
+	return strings.TrimFunc(c.ManagementAPIKeyHash, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.IsSpace(r)
+	})
+}
+
+// HasManagementAPIKey reports whether a management API key digest is configured. A value of nothing
+// but whitespace and control characters counts as unset.
+func (c SecurityConfig) HasManagementAPIKey() bool {
+	return c.ManagementAPIKeyDigest() != ""
 }
 
 // RESTConfig configures the REST API gate. Audience is the RFC 8707 resource indicator a
@@ -462,6 +483,9 @@ type OAuthConfig struct {
 	AllowedResponseTypes []string `yaml:"allowed_response_types" json:"allowed_response_types"`
 	// AllowedAuthMethods lists allowed client token endpoint auth methods
 	AllowedAuthMethods []string `yaml:"allowed_auth_methods" json:"allowed_auth_methods"`
+	// ProtectedResources lists the protected resource identifiers advertised in the authorization
+	// server metadata (RFC 9728 Section 4).
+	ProtectedResources []string `yaml:"protected_resources" json:"protected_resources"`
 	// AllowedScopes lists the OAuth scopes advertised as allowed by the server.
 	AllowedScopes []string `yaml:"allowed_scopes" json:"allowed_scopes"`
 	// AllowedClaims lists the claims advertised as allowed by the server.

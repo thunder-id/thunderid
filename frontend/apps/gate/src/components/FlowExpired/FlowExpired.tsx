@@ -71,7 +71,7 @@ export default function FlowExpired({applicationName = undefined, redirect}: Flo
       <Typography ref={headingRef} tabIndex={-1} variant="h5" component="h1" sx={{outline: 'none'}}>
         {t('auth:flowExpired.title', 'Session expired')}
       </Typography>
-      <Typography color="text.secondary">
+      <Typography sx={{color: 'text.secondary'}}>
         {isCountdownShown && redirect
           ? t('auth:flowExpired.redirecting', 'Taking you back to {{application}} in {{seconds}}s.', {
               application,

@@ -34,6 +34,7 @@ import (
 	"github.com/thunder-id/thunderid/tests/mocks/actorprovidermock"
 	"github.com/thunder-id/thunderid/tests/mocks/attributecachemock"
 	"github.com/thunder-id/thunderid/tests/mocks/authzmock"
+	"github.com/thunder-id/thunderid/tests/mocks/flow/sessionmock"
 	"github.com/thunder-id/thunderid/tests/mocks/jose/jwtmock"
 	oauthauthzmock "github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/authzmock"
 	"github.com/thunder-id/thunderid/tests/mocks/oauth/oauth2/tokenservicemock"
@@ -241,7 +242,7 @@ func (suite *TokenExchangeGrantHandlerTestSuite) setupSuccessfulJWTMockWithScope
 // TestNewTokenExchangeGrantHandler tests the constructor
 func (suite *TokenExchangeGrantHandlerTestSuite) TestNewTokenExchangeGrantHandler() {
 	handler := newTokenExchangeGrantHandler(suite.mockTokenBuilder, suite.mockTokenValidator,
-		suite.mockResourceService, nil, nil, nil, nil, nil, oauthconfig.Config{})
+		suite.mockResourceService, nil, nil, nil, nil, nil, nil, oauthconfig.Config{})
 	assert.NotNil(suite.T(), handler)
 	assert.Implements(suite.T(), (*GrantHandlerInterface)(nil), handler)
 }
@@ -495,6 +496,148 @@ func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_Success_Basic()
 	assert.Equal(suite.T(), constants.TokenTypeBearer, result.AccessToken.TokenType)
 	assert.Equal(suite.T(), int64(7200), result.AccessToken.ExpiresIn)
 	assert.Equal(suite.T(), []string{"read", "write"}, result.AccessToken.Scopes)
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_AssertionCapsTokenAtSessionDeadline() {
+	now := time.Now().Unix()
+	subjectToken := suite.createTestJWT(map[string]interface{}{
+		"sub": "user123", "iss": testCustomIssuer, "aud": "app123",
+		"exp": float64(now + 3600), "nbf": float64(now - 60), "scope": "read write",
+	})
+	tokenRequest := &model.TokenRequest{
+		GrantType:        string(providers.GrantTypeTokenExchange),
+		ClientID:         testClientID,
+		SubjectToken:     subjectToken,
+		SubjectTokenType: string(constants.TokenTypeIdentifierAccessToken),
+	}
+	deadline := time.Now().Add(30 * time.Minute).UTC()
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).Return(deadline, true, nil).Once()
+	suite.handler.ssoSession = sessions
+	suite.mockTokenValidator.On("ValidateSubjectToken", mock.Anything, subjectToken, suite.oauthApp).
+		Return(&tokenservice.SubjectTokenClaims{
+			Sub: testUserID, Iss: testCustomIssuer, Scopes: []string{"read", "write"}, SessionID: testSessionID,
+		}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything,
+		mock.MatchedBy(func(ctx *tokenservice.AccessTokenBuildContext) bool {
+			return ctx.SessionDeadline.Equal(deadline)
+		})).Return(&model.TokenDTO{Token: testTokenExchangeJWT, TokenType: constants.TokenTypeBearer,
+		ExpiresIn: 1800}, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	suite.Equal(testTokenExchangeJWT, result.AccessToken.Token)
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_AssertionWithEndedSessionIsRefused() {
+	cases := []struct {
+		name     string
+		live     bool
+		readErr  error
+		buildErr error
+		expError string
+	}{
+		{name: "ended before the exchange", expError: constants.ErrorInvalidRequest},
+		{name: "ended while the token is built", live: true, buildErr: tokenservice.ErrSessionEnded,
+			expError: constants.ErrorInvalidRequest},
+		{name: "session read fails", readErr: errors.New("db down"), expError: constants.ErrorServerError},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			now := time.Now().Unix()
+			subjectToken := suite.createTestJWT(map[string]interface{}{
+				"sub": "user123", "iss": testCustomIssuer, "aud": "app123",
+				"exp": float64(now + 3600), "nbf": float64(now - 60), "scope": "read write",
+			})
+			tokenRequest := &model.TokenRequest{
+				GrantType:        string(providers.GrantTypeTokenExchange),
+				ClientID:         testClientID,
+				SubjectToken:     subjectToken,
+				SubjectTokenType: string(constants.TokenTypeIdentifierAccessToken),
+			}
+			sessions := sessionmock.NewServiceMock(suite.T())
+			sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+				Return(time.Now().Add(time.Minute).UTC(), tc.live, tc.readErr).Once()
+			suite.handler.ssoSession = sessions
+			suite.mockTokenValidator.On("ValidateSubjectToken", mock.Anything, subjectToken, suite.oauthApp).
+				Return(&tokenservice.SubjectTokenClaims{
+					Sub: testUserID, Iss: testCustomIssuer, Scopes: []string{"read", "write"},
+					SessionID: testSessionID,
+				}, nil)
+			if tc.buildErr != nil {
+				suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).
+					Return((*model.TokenDTO)(nil), tc.buildErr)
+			}
+
+			result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+			suite.Nil(result)
+			suite.Require().NotNil(errResp)
+			suite.Equal(tc.expError, errResp.Error)
+			if tc.buildErr == nil {
+				suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildAccessToken", mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_CapsTokenAtSubjectAccessTokenExpiry() {
+	now := time.Now().Unix()
+	subjectToken := suite.createTestJWT(map[string]interface{}{
+		"sub": "user123", "iss": testCustomIssuer, "aud": "app123",
+		"exp": float64(now + 600), "nbf": float64(now - 60), "scope": "read write",
+	})
+	tokenRequest := &model.TokenRequest{
+		GrantType:        string(providers.GrantTypeTokenExchange),
+		ClientID:         testClientID,
+		SubjectToken:     subjectToken,
+		SubjectTokenType: string(constants.TokenTypeIdentifierAccessToken),
+	}
+	expiry := time.Unix(now+600, 0)
+	suite.mockTokenValidator.On("ValidateSubjectToken", mock.Anything, subjectToken, suite.oauthApp).
+		Return(&tokenservice.SubjectTokenClaims{
+			Sub: testUserID, Iss: testCustomIssuer, Scopes: []string{"read", "write"}, AccessTokenExpiry: expiry,
+		}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything,
+		mock.MatchedBy(func(ctx *tokenservice.AccessTokenBuildContext) bool {
+			return ctx.SubjectTokenExpiry.Equal(expiry) && ctx.SessionDeadline.IsZero()
+		})).Return(&model.TokenDTO{Token: testTokenExchangeJWT, TokenType: constants.TokenTypeBearer,
+		ExpiresIn: 600}, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	suite.Equal(testTokenExchangeJWT, result.AccessToken.Token)
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_SubjectTokenExpiredWhileBuildingIsRefused() {
+	now := time.Now().Unix()
+	subjectToken := suite.createTestJWT(map[string]interface{}{
+		"sub": "user123", "iss": testCustomIssuer, "aud": "app123",
+		"exp": float64(now + 1), "nbf": float64(now - 60), "scope": "read write",
+	})
+	tokenRequest := &model.TokenRequest{
+		GrantType:        string(providers.GrantTypeTokenExchange),
+		ClientID:         testClientID,
+		SubjectToken:     subjectToken,
+		SubjectTokenType: string(constants.TokenTypeIdentifierAccessToken),
+	}
+	suite.mockTokenValidator.On("ValidateSubjectToken", mock.Anything, subjectToken, suite.oauthApp).
+		Return(&tokenservice.SubjectTokenClaims{
+			Sub: testUserID, Iss: testCustomIssuer, Scopes: []string{"read", "write"},
+			AccessTokenExpiry: time.Unix(now+1, 0),
+		}, nil)
+	suite.mockTokenBuilder.On("BuildAccessToken", mock.Anything, mock.Anything).
+		Return((*model.TokenDTO)(nil), tokenservice.ErrTokenExpired)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Nil(result)
+	suite.Require().NotNil(errResp)
+	suite.Equal(constants.ErrorInvalidRequest, errResp.Error)
+	suite.Equal("The subject_token has expired", errResp.ErrorDescription)
 }
 
 // A revoked subject token is rejected (RFC 7009 deny-list enforcement).
@@ -3256,6 +3399,86 @@ func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_IDJAG_Success()
 	assert.Equal(suite.T(), []string{testScopeRead}, result.AccessToken.Scopes)
 	// No refresh token is issued for ID-JAGs.
 	assert.Empty(suite.T(), result.RefreshToken.Token)
+}
+
+// idjagRequestWithSession returns an ID-JAG request whose subject ID token names testSessionID, with the
+// client set up for ID-JAGs and the validator returning that sid.
+func (suite *TokenExchangeGrantHandlerTestSuite) idjagRequestWithSession() *model.TokenRequest {
+	suite.oauthApp.Token.IDJAG = &providers.IDJAGConfig{Enabled: true, AllowedAudiences: []string{testIDJAGAudience}}
+	subjectToken := suite.createTestJWT(map[string]interface{}{
+		"sub": testUserID, "iss": testIDJAGServerIssuer, "aud": testClientID,
+		"exp": float64(time.Now().Unix() + 3600), "sid": testSessionID,
+	})
+	suite.mockTokenValidator.On("ValidateIDJAGSubjectToken", mock.Anything, subjectToken, suite.oauthApp).
+		Return(&tokenservice.SubjectTokenClaims{
+			Sub: testUserID, Iss: testIDJAGServerIssuer, Aud: []string{testClientID}, SessionID: testSessionID,
+		}, nil)
+	return &model.TokenRequest{
+		GrantType:          string(providers.GrantTypeTokenExchange),
+		ClientID:           testClientID,
+		SubjectToken:       subjectToken,
+		SubjectTokenType:   string(constants.TokenTypeIdentifierIDToken),
+		RequestedTokenType: string(constants.TokenTypeIdentifierIDJAG),
+		Audiences:          []string{testIDJAGAudience},
+	}
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_IDJAG_CappedAtSessionDeadline() {
+	tokenRequest := suite.idjagRequestWithSession()
+	deadline := time.Now().Add(2 * time.Minute).UTC()
+	sessions := sessionmock.NewServiceMock(suite.T())
+	sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).Return(deadline, true, nil).Once()
+	suite.handler.ssoSession = sessions
+	suite.mockTokenBuilder.On("BuildIDJAG", mock.Anything,
+		mock.MatchedBy(func(ctx *tokenservice.IDJAGBuildContext) bool {
+			return ctx.SessionDeadline.Equal(deadline)
+		})).Return(&model.TokenDTO{Token: "test-id-jag", TokenType: constants.TokenTypeNA, ExpiresIn: 120}, nil)
+
+	result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+	suite.Require().Nil(errResp)
+	suite.Equal("test-id-jag", result.AccessToken.Token)
+}
+
+func (suite *TokenExchangeGrantHandlerTestSuite) TestHandleGrant_IDJAG_RefusedOnceSessionEnded() {
+	cases := []struct {
+		name     string
+		live     bool
+		readErr  error
+		buildErr error
+		expError string
+	}{
+		{name: "ended before the request", expError: constants.ErrorInvalidRequest},
+		{name: "ended while the ID-JAG is built", live: true, buildErr: tokenservice.ErrSessionEnded,
+			expError: constants.ErrorInvalidRequest},
+		{name: "session read fails", readErr: errors.New("db down"), expError: constants.ErrorServerError},
+	}
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			suite.SetupTest()
+			tokenRequest := suite.idjagRequestWithSession()
+			sessions := sessionmock.NewServiceMock(suite.T())
+			sessions.EXPECT().AbsoluteDeadline(mock.Anything, testSessionID, mock.Anything).
+				Return(time.Now().Add(time.Minute).UTC(), tc.live, tc.readErr).Once()
+			suite.handler.ssoSession = sessions
+			if tc.buildErr != nil {
+				suite.mockTokenBuilder.On("BuildIDJAG", mock.Anything, mock.Anything).
+					Return((*model.TokenDTO)(nil), tc.buildErr)
+			}
+
+			result, errResp := suite.handler.HandleGrant(context.Background(), tokenRequest, suite.oauthApp)
+
+			suite.Nil(result)
+			suite.Require().NotNil(errResp)
+			suite.Equal(tc.expError, errResp.Error)
+			if tc.expError == constants.ErrorInvalidRequest {
+				suite.Equal("The subject_token's session has ended", errResp.ErrorDescription)
+			}
+			if tc.buildErr == nil {
+				suite.mockTokenBuilder.AssertNotCalled(suite.T(), "BuildIDJAG", mock.Anything, mock.Anything)
+			}
+		})
+	}
 }
 
 // RFC 8707: a resource parameter present on an ID-JAG request is embedded in the issued ID-JAG's

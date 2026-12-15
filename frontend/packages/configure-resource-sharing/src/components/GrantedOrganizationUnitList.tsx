@@ -54,7 +54,7 @@ export default function GrantedOrganizationUnitList({
   if (units.length === 0) {
     return (
       <Box sx={{border: '1px dashed', borderColor: 'divider', borderRadius: '10px', p: 3, textAlign: 'center'}}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {emptyLabel}
         </Typography>
       </Box>
@@ -91,10 +91,10 @@ export default function GrantedOrganizationUnitList({
             }}
           >
             <Box sx={{gridArea: 'name', minWidth: 0}}>
-              <Typography variant="body1" fontWeight={600} noWrap>
+              <Typography variant="body1" noWrap sx={{fontWeight: 600}}>
                 {name}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{fontFamily: 'monospace'}}>
+              <Typography variant="caption" sx={{color: 'text.secondary', fontFamily: 'monospace'}}>
                 {ou?.handle ?? unit.ouId}
                 {!unit.reach && fixedReachLabel ? ` · ${fixedReachLabel}` : ''}
               </Typography>

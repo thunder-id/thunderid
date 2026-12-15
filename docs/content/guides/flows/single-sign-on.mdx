@@ -93,7 +93,7 @@ The timeouts are the `session` server-config section. A change applies without a
 
 Set the section in any of these ways:
 
-- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default. A gateway's Admin Console manages only users, agents, groups, roles and organization units, so it does not show these settings.
+- **Console** - in the control plane Console, open the **Sign-in session** tab under **Organization** > **Configurations**. Each timeout shows whether it is the default or a value set here, and **Reset to default** returns a set value to its default.
 - **Runtime** - send the new value to `PUT /server-config/session` on the control plane. The request replaces the stored value:
   ```http
   PUT /server-config/session
@@ -105,7 +105,7 @@ Set the section in any of these ways:
     "absoluteTimeoutSeconds": 28800
   }
   ```
-  A deploy carries it to the gateways. A gateway refuses this request from any token, so on a gateway without a control plane, import the section with the management API key instead (see [Resources Imported Only With the Management API Key](../declarative-configurations/import-resources.mdx#resources-imported-only-with-the-management-api-key)).
+  A deploy carries it to the gateways. A token with the matching permission writes the section on any gateway. See [Resources That Apply to the Whole Deployment](../declarative-configurations/import-resources.mdx#resources-that-apply-to-the-whole-deployment)).
 - **Declarative** - create the `session` server-config resource, then restart. In a source checkout, use `backend/cmd/server/config/resources/server_configs/session.yaml`; in a packaged distribution, use `<THUNDERID_HOME>/config/resources/server_configs/session.yaml`. A resource that sets either timeout locks the section: runtime writes are rejected with `SCF-1007` until you remove it. With `server_config.store: declarative`, the section is read-only whether or not the resource sets a timeout.
   ```yaml
   name: session
@@ -118,7 +118,7 @@ An idle timeout must not exceed the absolute timeout in effect: the one set with
 
 The activity-refresh interval limits database writes, so the operator sets it in `deployment.yaml` rather than in the section. See [Session Configuration](../../deployment/configuration.mdx#session-configuration).
 
-A token refresh keeps the session alive only if it arrives before the idle deadline; a later refresh does not revive an expired session. An application that refreshes when its access token expires therefore needs an idle timeout longer than the access token validity period. The default idle timeout of 2 hours leaves room for the default access token validity of 1 hour. A deployment that follows NIST SP 800-63B-4 at AAL2, which recommends an inactivity timeout of no more than 1 hour, should set the idle timeout to 3600 seconds or less and set the access token validity period of its applications below it.
+A token refresh keeps the session alive only if it arrives before the idle deadline. A refresh token issued under the session stops working once the session passes either deadline: a later refresh fails with `invalid_grant`, does not revive the session, and the user signs in again. A refresh inside the activity-refresh interval doesn't move the idle deadline, so an application that refreshes when its access token expires needs an idle timeout longer than the access token validity period plus the activity-refresh interval, with a margin for request latency. The default idle timeout of 2 hours leaves room for the default access token validity of 1 hour and the default interval of 1 minute. A deployment that follows NIST SP 800-63B-4 at AAL2, which recommends an inactivity timeout of no more than 1 hour, should set the idle timeout to 3600 seconds or less and keep the access token validity period of its applications at least the activity-refresh interval below it: 3540 seconds or less with the default interval.
 
 ## Session Cookie
 

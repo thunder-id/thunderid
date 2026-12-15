@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {SettingsCard} from '@thunderid/components';
-import {useProjectScope} from '@thunderid/contexts';
 import {useGetLayouts, useGetThemes} from '@thunderid/design';
 import {Box, Typography, TextField, Autocomplete, CircularProgress, Stack} from '@wso2/oxygen-ui';
 import type {JSX} from 'react';
@@ -44,9 +43,9 @@ export default function AppearanceSection({
   onFieldChange,
 }: AppearanceSectionProps): JSX.Element {
   const {t} = useTranslation();
-  const {data: themesData, isLoading: loadingThemes} = useGetThemes();
-  const {projectId} = useProjectScope();
-  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({projectId});
+  // Every theme and layout, those of projects too.
+  const {data: themesData, isLoading: loadingThemes} = useGetThemes({includeAll: true, fetchAllPages: true});
+  const {data: layoutsData, isLoading: loadingLayouts} = useGetLayouts({includeAll: true, fetchAllPages: true});
 
   const themeOptions = themesData?.themes ?? [];
   const layoutOptions = layoutsData?.layouts ?? [];
@@ -63,6 +62,7 @@ export default function AppearanceSection({
           </Typography>
           <Autocomplete
             fullWidth
+            disabled={organizationUnit.isReadOnly === true}
             options={themeOptions}
             getOptionLabel={(option) => (typeof option === 'string' ? option : option.displayName)}
             value={themeOptions.find((theme) => theme.id === (editedOU.themeId ?? organizationUnit.themeId)) ?? null}
@@ -73,14 +73,18 @@ export default function AppearanceSection({
                 {...params}
                 placeholder={t('organizationUnits:edit.customization.theme.placeholder')}
                 helperText={t('organizationUnits:edit.customization.theme.hint')}
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {loadingThemes ? <CircularProgress color="inherit" size={20} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                    ...params.slotProps.input,
+                    endAdornment: (
+                      <>
+                        {loadingThemes ? <CircularProgress color="inherit" size={20} /> : null}
+                        {params.slotProps.input.endAdornment}
+                      </>
+                    ),
+                  },
                 }}
               />
             )}
@@ -93,6 +97,7 @@ export default function AppearanceSection({
           </Typography>
           <Autocomplete
             fullWidth
+            disabled={organizationUnit.isReadOnly === true}
             options={layoutOptions}
             getOptionLabel={(option) => (typeof option === 'string' ? option : option.displayName)}
             value={
@@ -108,14 +113,18 @@ export default function AppearanceSection({
                   'organizationUnits:edit.customization.layout.hint',
                   'The layout applied to this organization unit.',
                 )}
-                InputProps={{
-                  ...params.InputProps,
-                  endAdornment: (
-                    <>
-                      {loadingLayouts ? <CircularProgress color="inherit" size={20} /> : null}
-                      {params.InputProps.endAdornment}
-                    </>
-                  ),
+                slotProps={{
+                  ...params.slotProps,
+
+                  input: {
+                    ...params.slotProps.input,
+                    endAdornment: (
+                      <>
+                        {loadingLayouts ? <CircularProgress color="inherit" size={20} /> : null}
+                        {params.slotProps.input.endAdornment}
+                      </>
+                    ),
+                  },
                 }}
               />
             )}

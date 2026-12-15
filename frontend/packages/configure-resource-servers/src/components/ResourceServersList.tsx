@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
-import {useCapabilitiesContext, useHiddenResources, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext, useHiddenResources} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, DataGrid, IconButton, ListingTable, Menu, MenuItem, Tooltip, Typography} from '@wso2/oxygen-ui';
@@ -114,7 +115,7 @@ export default function ResourceServersList(): JSX.Element {
         renderCell: (params: DataGrid.GridRenderCellParams<ResourceServer>) => (
           <Box sx={{display: 'flex', flexDirection: 'column', justifyContent: 'center'}}>
             <Box sx={{display: 'flex', alignItems: 'center', gap: 1}}>
-              <Typography variant="body2" fontWeight={500}>
+              <Typography variant="body2" sx={{fontWeight: 500}}>
                 {params.row.name}
               </Typography>
               {params.row.id === defaultId && (
@@ -127,12 +128,21 @@ export default function ResourceServersList(): JSX.Element {
                 />
               )}
             </Box>
-            {params.row.isReadOnly && (
+            {params.row.isOwnedByOU === false ? (
               <Chip
-                label={t('resourceServers:listing.systemResourceServer', 'System resource server')}
+                label={t('resourceServers:listing.sharedResourceServer', 'Shared resource server')}
                 size="small"
+                variant="outlined"
                 sx={{mt: 0.25, height: 18, fontSize: '0.65rem', width: 'fit-content'}}
               />
+            ) : (
+              params.row.isReadOnly && (
+                <Chip
+                  label={t('resourceServers:listing.systemResourceServer', 'System resource server')}
+                  size="small"
+                  sx={{mt: 0.25, height: 18, fontSize: '0.65rem', width: 'fit-content'}}
+                />
+              )
             )}
           </Box>
         ),
@@ -159,11 +169,11 @@ export default function ResourceServersList(): JSX.Element {
         minWidth: 240,
         renderCell: (params: DataGrid.GridRenderCellParams<ResourceServer>) =>
           params.row.identifier ? (
-            <Typography variant="body2" color="text.secondary" sx={{fontFamily: 'monospace', fontSize: '0.8rem'}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', fontFamily: 'monospace', fontSize: '0.8rem'}}>
               {params.row.identifier}
             </Typography>
           ) : (
-            <Typography variant="body2" color="text.disabled">
+            <Typography variant="body2" sx={{color: 'text.disabled'}}>
               -
             </Typography>
           ),
@@ -301,7 +311,7 @@ export default function ResourceServersList(): JSX.Element {
               {t('resourceServers:setDefault.action', 'Make default resource server')}
             </Typography>
             {menuBlockedReason !== undefined && (
-              <Typography variant="caption" color="text.secondary" display="block">
+              <Typography variant="caption" sx={{color: 'text.secondary', display: 'block'}}>
                 {menuBlockedReason}
               </Typography>
             )}

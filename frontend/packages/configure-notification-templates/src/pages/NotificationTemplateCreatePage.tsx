@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {DocumentTitle, FullScreenCreationWizardLayout} from '@thunderid/components';
+import {DocumentTitle, FullScreenCreationWizardLayout, QueryErrorNotice} from '@thunderid/components';
 import {
   OrganizationUnitPickerScreen,
   useGetOrganizationUnit,
   useHasMultipleOUs,
 } from '@thunderid/configure-organization-units';
-import {useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {getErrorMessage} from '@thunderid/utils';
 import {Alert, Box, Button, CircularProgress, Stack} from '@wso2/oxygen-ui';
 import {Home} from '@wso2/oxygen-ui-icons-react';
@@ -74,12 +74,18 @@ export default function NotificationTemplateCreatePage({
     [templatesData],
   );
 
-  // Inside a project the template goes to the system organization unit or one of the project's own, picked on
-  // the organization unit step. The step is offered only when the project has organization units; without
-  // any, the API places the template in the system organization unit.
+  // Inside a project the template can go to any organization unit, picked on the organization unit step. The step
+  // is offered only when there is more than one; otherwise the API places the template in the system organization unit.
   const {projectId} = useProjectScope();
   const isInProject = Boolean(projectId);
-  const {hasMultipleOUs, isLoading: isOuLoading, ouList} = useHasMultipleOUs(projectId);
+  const {
+    hasMultipleOUs,
+    isLoading: isOuLoading,
+    isError: isOuError,
+    error: ouError,
+    refetch: refetchOus,
+    ouList,
+  } = useHasMultipleOUs(projectId);
 
   const [step, setStep] = useState<CreateStep>('organizationUnit');
   const [ouId, setOuId] = useState('');
@@ -93,8 +99,8 @@ export default function NotificationTemplateCreatePage({
   const [colorScheme, setColorScheme] = useState<TemplateColorScheme>('light');
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // A single-OU deployment adopts its only OU; otherwise the user's pick on the OU step.
-  const soleOuId: string = !isInProject && !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
+  // A single-OU deployment adopts its only OU, once every lookup succeeded; otherwise the user's pick on the OU step.
+  const soleOuId: string = !isInProject && !hasMultipleOUs && !isOuError && ouList.length === 1 ? ouList[0].id : '';
   const effectiveOuId: string = ouId !== '' ? ouId : soleOuId;
   const {data: resolvedOrganizationUnit, isLoading: isResolvedOuLoading} = useGetOrganizationUnit(
     effectiveOuId,
@@ -111,8 +117,10 @@ export default function NotificationTemplateCreatePage({
     return base;
   }, [hasMultipleOUs]);
 
-  // Once it's known the deployment has a single OU, skip straight past the OU step.
-  const effectiveStep: CreateStep = step === 'organizationUnit' && !isOuLoading && !hasMultipleOUs ? 'template' : step;
+  // Once it's known the deployment has a single OU, skip straight past the OU step. A failed lookup says nothing
+  // about how many there are, so the step stays and shows the failure instead.
+  const effectiveStep: CreateStep =
+    step === 'organizationUnit' && !isOuLoading && !isOuError && !hasMultipleOUs ? 'template' : step;
 
   const goToList = (): void => {
     void navigate(routes.notificationTemplates.channel(channel));
@@ -196,6 +204,21 @@ export default function NotificationTemplateCreatePage({
   const pageTitle = t('listing.addTemplate', 'New template');
 
   if (effectiveStep === 'organizationUnit') {
+    if (ouError) {
+      return (
+        <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', px: 2}}>
+          <DocumentTitle title={pageTitle} />
+          <QueryErrorNotice
+            error={ouError}
+            t={t}
+            title={t('create.organizationUnitsLoadError', 'The organization units could not be loaded.')}
+            onRetry={refetchOus}
+            action={<Button onClick={goToList}>{t('common:actions.cancel', 'Cancel')}</Button>}
+          />
+        </Box>
+      );
+    }
+
     if (isOuLoading || !hasMultipleOUs) {
       return (
         <Box sx={{minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>

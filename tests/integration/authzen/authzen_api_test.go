@@ -976,6 +976,97 @@ func (ts *AuthZENAPITestSuite) TestEvaluateAccessBatchKeepsDecisionsSeparateForD
 	ts.True(result.Evaluations[2].Decision)
 }
 
+func (ts *AuthZENAPITestSuite) TestEvaluateAccessBatchAppliesTopLevelDefaults() {
+	resp, body := ts.doRequest(http.MethodPost, "/access/v1/evaluations", mustJSON(evaluationsRequest{
+		Subject:  &subject{Type: "user", ID: ts.userID},
+		Resource: &resource{Type: authzenResourceIdentifier, ID: "booking-1"},
+		Action:   &action{Name: ts.readPermission},
+		Evaluations: []evaluationRequest{
+			{},
+			{Action: action{Name: ts.writePermission}},
+			{Subject: subject{Type: "user", ID: ts.deniedUserID}},
+		},
+	}))
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, string(body))
+
+	var result evaluationsResponse
+	ts.Require().NoError(json.Unmarshal(body, &result))
+	ts.Require().Len(result.Evaluations, 3)
+	ts.True(result.Evaluations[0].Decision)
+	ts.False(result.Evaluations[1].Decision)
+	ts.False(result.Evaluations[2].Decision)
+}
+
+func (ts *AuthZENAPITestSuite) TestEvaluateAccessBatchEmptyMemberDoesNotTakeDefault() {
+	resp, body := ts.doRequest(http.MethodPost, "/access/v1/evaluations", []byte(`{
+		"subject": {"type": "user", "id": "`+ts.userID+`"},
+		"resource": {"type": "`+authzenResourceIdentifier+`", "id": "booking-1"},
+		"action": {"name": "`+ts.readPermission+`"},
+		"evaluations": [{}, {"subject": {}}]
+	}`))
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, string(body))
+
+	var result evaluationsResponse
+	ts.Require().NoError(json.Unmarshal(body, &result))
+	ts.Require().Len(result.Evaluations, 2)
+	ts.True(result.Evaluations[0].Decision)
+	ts.False(result.Evaluations[1].Decision)
+	ts.Equal("Missing subject", errorMessage(result.Evaluations[1].Context))
+}
+
+func (ts *AuthZENAPITestSuite) TestEvaluateAccessBatchEvaluationsSemantic() {
+	evaluations := []evaluationRequest{
+		{Action: action{Name: ts.readPermission}},
+		{Action: action{Name: ts.writePermission}},
+		{Action: action{Name: ts.approvePermission}},
+	}
+	tests := []struct {
+		semantic  string
+		decisions []bool
+	}{
+		{semantic: "execute_all", decisions: []bool{true, false, true}},
+		{semantic: "deny_on_first_deny", decisions: []bool{true, false}},
+		{semantic: "permit_on_first_permit", decisions: []bool{true}},
+	}
+
+	for _, tc := range tests {
+		ts.Run(tc.semantic, func() {
+			resp, body := ts.doRequest(http.MethodPost, "/access/v1/evaluations", mustJSON(evaluationsRequest{
+				Subject:     &subject{Type: "user", ID: ts.userID},
+				Resource:    &resource{Type: authzenResourceIdentifier, ID: "booking-1"},
+				Evaluations: evaluations,
+				Options:     &evaluationsOptions{EvaluationsSemantic: tc.semantic},
+			}))
+			ts.Require().Equal(http.StatusOK, resp.StatusCode, string(body))
+
+			var result evaluationsResponse
+			ts.Require().NoError(json.Unmarshal(body, &result))
+			ts.Require().Len(result.Evaluations, len(tc.decisions))
+			for i, expectedDecision := range tc.decisions {
+				ts.Equal(expectedDecision, result.Evaluations[i].Decision)
+			}
+		})
+	}
+
+	resp, body := ts.doRequest(http.MethodPost, "/access/v1/evaluations", mustJSON(evaluationsRequest{
+		Subject:     &subject{Type: "user", ID: ts.userID},
+		Resource:    &resource{Type: authzenResourceIdentifier, ID: "booking-1"},
+		Evaluations: evaluations,
+		Options:     &evaluationsOptions{EvaluationsSemantic: "bogus_value"},
+	}))
+	ts.Require().Equal(http.StatusBadRequest, resp.StatusCode, string(body))
+}
+
+func (ts *AuthZENAPITestSuite) TestEvaluateAccessEchoesXRequestID() {
+	resp, body := ts.doRequestWithHeaders(http.MethodPost, "/access/v1/evaluation", mustJSON(evaluationRequest{
+		Subject:  subject{Type: "user", ID: ts.userID},
+		Resource: resource{Type: authzenResourceIdentifier, ID: "booking-1"},
+		Action:   action{Name: ts.readPermission},
+	}), map[string]string{"X-Request-ID": "authzen-request-1"})
+	ts.Require().Equal(http.StatusOK, resp.StatusCode, string(body))
+	ts.Equal("authzen-request-1", resp.Header.Get("X-Request-ID"))
+}
+
 func (ts *AuthZENAPITestSuite) TestEvaluateAccessBatchRejectsEmptyEvaluations() {
 	resp, body := ts.doRequest(http.MethodPost, "/access/v1/evaluations", mustJSON(evaluationsRequest{}))
 	ts.Require().Equal(http.StatusBadRequest, resp.StatusCode, string(body))

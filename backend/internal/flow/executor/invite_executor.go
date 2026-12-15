@@ -17,6 +17,11 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/utils"
 )
 
+// inviteLinkExposableFlowTypes are the flow types whose Generate Invite step reads exposeInviteLink.
+var inviteLinkExposableFlowTypes = map[providers.FlowType]bool{
+	providers.FlowTypeRegistration: true,
+}
+
 // inviteExecutor generates an invite link for the user to complete registration.
 type inviteExecutor struct {
 	providers.Executor
@@ -42,6 +47,7 @@ func newInviteExecutor(flowFactory core.FlowFactoryInterface) *inviteExecutor {
 			SupportedModes: []string{ExecutorModeGenerate, ExecutorModeVerify},
 			SupportedProperties: []providers.ExecutorSupportedProperties{
 				{Property: propertyKeyInviteBaseURL},
+				{Property: propertyKeyExposeInviteLink},
 			},
 		},
 	)
@@ -104,14 +110,38 @@ func (e *inviteExecutor) executeGenerate(ctx *providers.NodeContext) (*providers
 		"appName":    ctx.Application.Name,
 	}
 
-	// The onboarding admin sees the link, for a screen that shows it when no email can be sent. An invitation's admin
-	// does not: with it they could accept for an existing user, so the email step surfaces it only when sending fails.
-	if ctx.FlowType == providers.FlowTypeUserOnboarding {
+	exposeLink, err := e.isExposingInviteLink(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if exposeLink {
 		execResp.AdditionalData[common.DataInviteLink] = inviteLink
 	}
 
 	execResp.Status = providers.ExecComplete
 	return execResp, nil
+}
+
+// isExposingInviteLink reports whether the step adds the invite link to the flow response. The onboarding admin
+// always gets it, for a screen that shows it when no email can be sent. A registration node gets it only when it sets
+// exposeInviteLink, and never while a contact is pinned, where opening the link must prove the person got it.
+// Elsewhere the link proves control of an account, so it never leaves the flow: an invitation's admin could accept
+// for an existing user, so the email step surfaces it only when sending fails.
+func (e *inviteExecutor) isExposingInviteLink(ctx *providers.NodeContext) (bool, error) {
+	if ctx.FlowType == providers.FlowTypeUserOnboarding {
+		return true, nil
+	}
+	if !inviteLinkExposableFlowTypes[ctx.FlowType] {
+		return false, nil
+	}
+	if expose, _ := ctx.NodeProperties[propertyKeyExposeInviteLink].(bool); !expose {
+		return false, nil
+	}
+	proof, err := pinnedVerificationEvidence(ctx)
+	if err != nil {
+		return false, err
+	}
+	return proof == nil, nil
 }
 
 // executeVerify validates the user-provided invite token against the stored token.

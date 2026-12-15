@@ -30,12 +30,13 @@ const loggerComponentName = "ThemeMgtService"
 // projectIDQueryParam is the query parameter that lists the themes of one project.
 const projectIDQueryParam = "projectId"
 
-// maxProjectIDLength is the length of the PROJECT_ID column of THEME.
-const maxProjectIDLength = 36
-
 // ThemeMgtServiceInterface defines the interface for the theme management service.
 type ThemeMgtServiceInterface interface {
 	GetThemeList(ctx context.Context, limit, offset int) (*ThemeList, *tidcommon.ServiceError)
+	// GetOrganizationThemeList lists the themes for the organization view. Where projects are optional it leaves out
+	// the themes of a project unless includeAll is set.
+	GetOrganizationThemeList(ctx context.Context, limit, offset int, includeAll bool) (*ThemeList,
+		*tidcommon.ServiceError)
 	GetThemeListByProject(ctx context.Context, projectID string, limit, offset int) (*ThemeList,
 		*tidcommon.ServiceError)
 	ProjectHasThemes(ctx context.Context, projectID string) (bool, *tidcommon.ServiceError)
@@ -72,39 +73,66 @@ func setManagedStore(service ThemeMgtServiceInterface, managed managedresource.S
 	}
 }
 
-// projectChecker reports whether the project a theme names exists.
+// projectChecker checks that the project a theme names exists and manages design.
 type projectChecker interface {
-	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+	ValidateProjectType(ctx context.Context, projectID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newThemeMgtService creates a new instance of ThemeMgtService with injected dependencies.
 func newThemeMgtService(themeMgtStore themeMgtStoreInterface, bus eventbus.EventBusInterface,
-	projectChecker projectChecker, authzService sysauthz.SystemAuthorizationServiceInterface) ThemeMgtServiceInterface {
+	projectChecker projectChecker, projectRequired bool,
+	authzService sysauthz.SystemAuthorizationServiceInterface) ThemeMgtServiceInterface {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName))
 	return &themeMgtService{
-		authzService:   authzService,
-		themeMgtStore:  themeMgtStore,
-		projectChecker: projectChecker,
-		projectRequired: projectChecker != nil &&
-			projectscope.ProjectRequired(security.ResourceTypeDesign),
-		logger: logger,
-		bus:    bus,
+		authzService:    authzService,
+		themeMgtStore:   themeMgtStore,
+		projectChecker:  projectChecker,
+		projectRequired: projectRequired,
+		logger:          logger,
+		bus:             bus,
 	}
 }
 
 // GetThemeList retrieves a list of theme configurations.
 func (ts *themeMgtService) GetThemeList(ctx context.Context, limit, offset int) (*ThemeList, *tidcommon.ServiceError) {
+	return ts.listThemes(ctx, limit, offset, false, "")
+}
+
+// GetOrganizationThemeList retrieves the themes for the organization view. Where projects are optional, the listing
+// leaves out the themes of a project unless includeAll is set.
+func (ts *themeMgtService) GetOrganizationThemeList(ctx context.Context, limit, offset int, includeAll bool) (
+	*ThemeList, *tidcommon.ServiceError) {
+	return ts.listThemes(ctx, limit, offset, !includeAll && ts.projectChecker != nil && !ts.projectRequired,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// listThemes lists themes, leaving the themes of a project out when excludeProjects is set. extraQuery is
+// carried into the pagination links.
+func (ts *themeMgtService) listThemes(ctx context.Context, limit, offset int, excludeProjects bool,
+	extraQuery string) (*ThemeList, *tidcommon.ServiceError) {
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
 
-	totalCount, err := ts.themeMgtStore.GetThemeListCount(ctx)
+	var totalCount int
+	var err error
+	if excludeProjects {
+		totalCount, err = ts.themeMgtStore.GetThemeListCountOutsideProjects(ctx)
+	} else {
+		totalCount, err = ts.themeMgtStore.GetThemeListCount(ctx)
+	}
 	if err != nil {
 		ts.logger.Error(ctx, "Failed to get theme count", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
 
-	themes, err := ts.themeMgtStore.GetThemeList(ctx, limit, offset)
+	var themes []Theme
+	if excludeProjects {
+		themes, err = ts.themeMgtStore.GetThemeListOutsideProjects(ctx, limit, offset)
+	} else {
+		themes, err = ts.themeMgtStore.GetThemeList(ctx, limit, offset)
+	}
 	if err != nil {
 		ts.logger.Error(ctx, "Failed to list themes", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -122,7 +150,7 @@ func (ts *themeMgtService) GetThemeList(ctx context.Context, limit, offset int) 
 		Themes:       themes,
 		StartIndex:   offset + 1,
 		Count:        len(themes),
-		Links:        buildPaginationLinks(limit, offset, totalCount, ""),
+		Links:        buildPaginationLinks(limit, offset, totalCount, extraQuery),
 	}
 
 	return response, nil
@@ -526,26 +554,30 @@ func (ts *themeMgtService) GetThemeUsages(
 	return resourcedependency.PaginateUsages(result, limit, offset), nil
 }
 
-// validateProject checks that the project a theme names exists. It returns ErrorInvalidProject when it does
-// not.
+// validateProject checks that the project a theme names exists and manages design. It returns
+// ErrorInvalidProject when the project does not exist, and the project service's error as it is when the
+// project does not manage design.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check that the project exists. It keeps a
 // project ID that fits the column as given, so that imported configuration retains it.
 func (ts *themeMgtService) validateProject(ctx context.Context, projectID string) *tidcommon.ServiceError {
-	if len(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if ts.projectChecker == nil {
 		return nil
 	}
-	exists, svcErr := ts.projectChecker.ProjectExists(ctx, projectID)
-	if svcErr != nil {
+	svcErr := ts.projectChecker.ValidateProjectType(ctx, projectID, security.ResourceTypeDesign)
+	switch {
+	case svcErr == nil:
+		return nil
+	case svcErr.Code == projectscope.ProjectNotFoundErrorCode:
+		return &ErrorInvalidProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
+	default:
 		return &tidcommon.InternalServerError
 	}
-	if !exists {
-		return &ErrorInvalidProject
-	}
-	return nil
 }
 
 // validateThemePreferences validates the theme JSON.

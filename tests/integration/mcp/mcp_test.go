@@ -107,6 +107,13 @@ func (ts *MCPTestSuite) SetupSuite() {
 		ts.ouID, "MCP Auth Test Resource Server", mcpResourceIdentifier, "user")
 	ts.Require().NoError(err, "failed to create resource server")
 	ts.resourceServerID = resourceServerID
+	// The admin group's role below lives in the default organization unit, another tree's root, so the resource
+	// server is shared there. The organization unit administrators the tests create live beneath it, so the default
+	// organization unit reshares it with them.
+	ts.Require().NoError(testutils.ShareResourceServerWithOtherTreeRoots(ts.resourceServerID, adminGroupOUID),
+		"failed to share resource server")
+	ts.Require().NoError(testutils.ReshareResourceServerWithChildUnits(ts.resourceServerID, adminGroupOUID),
+		"failed to reshare resource server")
 
 	// Grants the "system" permission on this resource server to the same group the bootstrapped
 	// admin user belongs to, so the admin token request below can obtain "system" scope bound to
@@ -565,17 +572,13 @@ func (ts *MCPTestSuite) TestInitialize_ExpiredToken_Rejected() {
 	_ = resp.Body.Close()
 	ts.Require().Equal(http.StatusOK, resp.StatusCode, "the token must work before it expires")
 
-	// The guard may refuse the token from exp on, or only past the server's leeway; by the deadline
-	// both apply.
-	deadline := time.Until(time.Unix(int64(exp)+jwtLeewaySeconds+5, 0))
-	ts.Require().Eventually(func() bool {
-		resp, err := ts.tryInitializeMCPSession(tokenResp.AccessToken)
-		if err != nil {
-			return false
-		}
-		defer resp.Body.Close()
-		return resp.StatusCode == http.StatusUnauthorized
-	}, deadline, 500*time.Millisecond, "an expired token must be rejected")
+	// A token this server issued is refused from its exp, while still inside the leeway.
+	time.Sleep(time.Until(time.Unix(int64(exp)+1, 0)))
+	ts.Require().Less(time.Now().Unix(), int64(exp)+jwtLeewaySeconds, "the check must run inside the leeway")
+	resp, err = ts.tryInitializeMCPSession(tokenResp.AccessToken)
+	ts.Require().NoError(err)
+	defer resp.Body.Close()
+	ts.Equal(http.StatusUnauthorized, resp.StatusCode, "an expired token must be rejected")
 }
 
 // foreignIssuerClientID names this suite's own mock issuer on the shared OIDC mock service.

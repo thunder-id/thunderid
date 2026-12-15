@@ -63,6 +63,38 @@ func (c *compositeGroupStore) GetGroupListCount(ctx context.Context) (int, error
 
 // GetGroupList returns a paginated merged list of groups from both stores.
 func (c *compositeGroupStore) GetGroupList(ctx context.Context, limit, offset int) ([]GroupBasicDAO, error) {
+	return c.mergeGroupLists(ctx, c.dbStore.GetGroupListCount, c.fileStore.GetGroupListCount,
+		c.dbStore.GetGroupList, c.fileStore.GetGroupList, limit, offset)
+}
+
+// GetGroupListCountOutsideProjects returns the total count of unique groups that belong to no project
+// across both stores.
+func (c *compositeGroupStore) GetGroupListCountOutsideProjects(ctx context.Context) (int, error) {
+	groups, err := c.GetGroupListOutsideProjects(ctx, serverconst.MaxCompositeStoreRecords+1, 0)
+	if err != nil {
+		return 0, err
+	}
+	return len(groups), nil
+}
+
+// GetGroupListOutsideProjects returns a paginated merged list of the groups that belong to no project from
+// both stores.
+func (c *compositeGroupStore) GetGroupListOutsideProjects(
+	ctx context.Context, limit, offset int,
+) ([]GroupBasicDAO, error) {
+	return c.mergeGroupLists(ctx, c.dbStore.GetGroupListCountOutsideProjects,
+		c.fileStore.GetGroupListCountOutsideProjects, c.dbStore.GetGroupListOutsideProjects,
+		c.fileStore.GetGroupListOutsideProjects, limit, offset)
+}
+
+// mergeGroupLists merges a page of groups from the given database and file store functions, refusing a
+// listing past the composite record limit.
+func (c *compositeGroupStore) mergeGroupLists(
+	ctx context.Context,
+	dbCount, fileCount func(context.Context) (int, error),
+	dbList, fileList func(context.Context, int, int) ([]GroupBasicDAO, error),
+	limit, offset int,
+) ([]GroupBasicDAO, error) {
 	capCount := func(fn func(context.Context) (int, error)) func() (int, error) {
 		return func() (int, error) {
 			count, err := fn(ctx)
@@ -73,10 +105,10 @@ func (c *compositeGroupStore) GetGroupList(ctx context.Context, limit, offset in
 		}
 	}
 	groups, limitExceeded, err := declarativeresource.CompositeMergeListHelperWithLimit(
-		capCount(c.dbStore.GetGroupListCount),
-		capCount(c.fileStore.GetGroupListCount),
-		func(count int) ([]GroupBasicDAO, error) { return c.dbStore.GetGroupList(ctx, count, 0) },
-		func(count int) ([]GroupBasicDAO, error) { return c.fileStore.GetGroupList(ctx, count, 0) },
+		capCount(dbCount),
+		capCount(fileCount),
+		func(count int) ([]GroupBasicDAO, error) { return dbList(ctx, count, 0) },
+		func(count int) ([]GroupBasicDAO, error) { return fileList(ctx, count, 0) },
 		mergeGroupBasicDAOs,
 		limit,
 		offset,
@@ -88,7 +120,6 @@ func (c *compositeGroupStore) GetGroupList(ctx context.Context, limit, offset in
 	if limitExceeded {
 		return nil, errResultLimitExceededInCompositeMode
 	}
-
 	return groups, nil
 }
 

@@ -83,6 +83,40 @@ func (c *compositeTypeStore) ListTypePage(ctx context.Context, limit, offset int
 	return pageOf(types, limit, offset), nil
 }
 
+// CountTypesOutsideProjects counts the types that belong to no project in both stores, counting a type both hold
+// once.
+func (c *compositeTypeStore) CountTypesOutsideProjects(ctx context.Context) (int, error) {
+	types, err := c.ListTypePageOutsideProjects(ctx, serverconst.MaxCompositeStoreRecords+1, 0)
+	return len(types), err
+}
+
+// ListTypePageOutsideProjects lists one page of the types that belong to no project in both stores. The limit of
+// composite mode applies to those types alone.
+func (c *compositeTypeStore) ListTypePageOutsideProjects(ctx context.Context, limit, offset int) (
+	[]providers.AuthorizationDetailType, error) {
+	types, limitExceeded, err := declarativeresource.CompositeMergeListHelperWithLimit(
+		func() (int, error) { return c.dbStore.CountTypesOutsideProjects(ctx) },
+		func() (int, error) { return c.fileStore.CountTypesOutsideProjects(ctx) },
+		func(count int) ([]providers.AuthorizationDetailType, error) {
+			return c.dbStore.ListTypePageOutsideProjects(ctx, count, 0)
+		},
+		func(count int) ([]providers.AuthorizationDetailType, error) {
+			return c.fileStore.ListTypePageOutsideProjects(ctx, count, 0)
+		},
+		mergeTypes,
+		limit,
+		offset,
+		serverconst.MaxCompositeStoreRecords,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if limitExceeded {
+		return nil, errResultLimitExceededInCompositeMode
+	}
+	return types, nil
+}
+
 // CountTypesByProject counts the types of a project in both stores. Each store counts only the project's types, so
 // the deployment's other types never reach the composite mode limit.
 func (c *compositeTypeStore) CountTypesByProject(ctx context.Context, projectID string) (int, error) {

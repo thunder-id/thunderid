@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {UseMutationResult} from '@tanstack/react-query';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {render, screen, userEvent, waitFor} from '@thunderid/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ExportRequest, JSONExportResponse} from '../../models/export-configuration';
@@ -70,9 +71,30 @@ describe('ExportPage', () => {
           serverConfigs: ['*'],
           credentialConfigurations: ['*'],
           presentationDefinitions: ['*'],
+          notificationTemplates: ['*'],
           authorizationDetailTypes: ['*'],
         }),
       );
+    });
+  });
+
+  describe('opened from a project', () => {
+    it("exports only the project's resources, and says so", () => {
+      render(
+        <ProjectScopeProvider project={{id: 'p-shop'}}>
+          <ExportPage />
+        </ProjectScopeProvider>,
+      );
+
+      expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({projects: ['*'], projectId: 'p-shop'}));
+      expect(screen.getByTestId('project-export-notice')).toBeInTheDocument();
+    });
+
+    it('exports everything, without the notice, outside a project', () => {
+      render(<ExportPage />);
+
+      expect(mockMutate.mock.calls[0]?.[0]).not.toHaveProperty('projectId');
+      expect(screen.queryByTestId('project-export-notice')).not.toBeInTheDocument();
     });
   });
 

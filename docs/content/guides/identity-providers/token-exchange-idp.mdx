@@ -59,7 +59,7 @@ curl -X POST https://thunderid.example.com/connections/oidc \
 
 ## Step 2: Create an OAuth Application with the Token Exchange Grant
 
-Create an OAuth application and include `urn:ietf:params:oauth:grant-type:token-exchange` in its allowed grant types. This is the client that will perform exchanges on behalf of users.
+Create an OAuth application and include `urn:ietf:params:oauth:grant-type:token-exchange` in its allowed grant types. This is the client that will perform exchanges on behalf of users. On the control plane, set `projectId` to the project the application belongs to.
 
 ```bash
 curl -X POST https://thunderid.example.com/applications \
@@ -67,6 +67,7 @@ curl -X POST https://thunderid.example.com/applications \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Token Exchange Client",
+    "projectId": "<project-id>",
     "inboundAuthConfig": [{
       "type": "oauth2",
       "config": {

@@ -78,7 +78,7 @@ export default function ScopeSection({
       <Typography variant="subtitle2" sx={{mb: 1}}>
         {t('applications:edit.token.scopes_card.title', 'Scopes & user attribute mappings')}
       </Typography>
-      <Typography variant="body2" color="text.disabled" sx={{mb: 2}}>
+      <Typography variant="body2" sx={{color: 'text.disabled', mb: 2}}>
         {scopesOnly
           ? t(
               'applications:edit.token.scopes_card.description.scopesOnly',

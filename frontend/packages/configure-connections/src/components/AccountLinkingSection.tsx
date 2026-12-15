@@ -48,7 +48,7 @@ export default function AccountLinkingSection({
   return (
     <SettingsCard title={t('attributeMapping.linking.title')} description={t('attributeMapping.linking.description')}>
       <Stack direction="column" spacing={1.5}>
-        <Typography variant="body2" color="text.secondary" fontWeight={600}>
+        <Typography variant="body2" sx={{color: 'text.secondary', fontWeight: 600}}>
           {linking.length > 1 ? t('attributeMapping.linking.labelCombo') : t('attributeMapping.linking.label')}
         </Typography>
         {linking.map((entry, index) => {
@@ -56,20 +56,20 @@ export default function AccountLinkingSection({
           return (
             <Stack key={entry.key} direction="column" spacing={1.5}>
               {index > 0 && (
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <Typography variant="caption" color="primary.main" fontWeight={700}>
+                <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
+                  <Typography variant="caption" sx={{color: 'primary.main', fontWeight: 700}}>
                     {t('attributeMapping.linking.and')}
                   </Typography>
                   <Divider sx={{flex: 1}} />
                 </Stack>
               )}
-              <Stack direction="row" spacing={1.5} alignItems="center">
+              <Stack direction="row" spacing={1.5} sx={{alignItems: 'center'}}>
                 <TextField
                   fullWidth
                   placeholder={t('attributeMapping.linking.placeholder')}
                   value={entry.value}
                   onChange={(e) => updateLink(entry.key, e.target.value)}
-                  inputProps={{'aria-label': t('attributeMapping.linking.label')}}
+                  slotProps={{htmlInput: {'aria-label': t('attributeMapping.linking.label')}}}
                 />
                 {canDeleteLink ? (
                   <IconButton

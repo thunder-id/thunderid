@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {screen, fireEvent, waitFor, renderWithProviders, renderHook} from '@thunderid/test-utils';
 import {useTranslation} from 'react-i18next';
 import {describe, it, expect, vi, beforeEach, beforeAll} from 'vitest';
@@ -346,9 +346,31 @@ describe('AppearanceSection', () => {
         expect(mockOnFieldChange).toHaveBeenCalledWith('layoutId', 'split-layout');
       });
     });
+
+    it('should disable autocomplete inputs when organization unit is read-only', () => {
+      mockUseGetThemes.mockReturnValue({
+        data: {themes: mockThemes},
+        isLoading: false,
+      });
+      mockUseGetLayouts.mockReturnValue({
+        data: {layouts: mockLayouts},
+        isLoading: false,
+      });
+
+      renderWithProviders(
+        <AppearanceSection
+          organizationUnit={{...mockOrganizationUnit, isReadOnly: true}}
+          editedOU={{}}
+          onFieldChange={mockOnFieldChange}
+        />,
+      );
+
+      expect(screen.getByPlaceholderText(t('organizationUnits:edit.customization.theme.placeholder'))).toBeDisabled();
+      expect(screen.getByPlaceholderText('Select a layout')).toBeDisabled();
+    });
   });
 
-  it("lists the selected project's layouts", () => {
+  it('lists every layout, those of projects too, as the theme picker does', () => {
     mockUseGetThemes.mockReturnValue({data: {themes: []}, isLoading: false});
 
     renderWithProviders(
@@ -357,6 +379,6 @@ describe('AppearanceSection', () => {
       </ProjectScopeProvider>,
     );
 
-    expect(mockUseGetLayouts).toHaveBeenCalledWith({projectId: 'project-1'});
+    expect(mockUseGetLayouts).toHaveBeenCalledWith({includeAll: true, fetchAllPages: true});
   });
 });

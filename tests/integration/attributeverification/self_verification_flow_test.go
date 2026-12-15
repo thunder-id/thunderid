@@ -377,6 +377,15 @@ func (ts *SelfVerificationFlowTestSuite) TestADeclarativeUserIsRefusedBeforeSend
 // their own token: the code goes to their email and the verification is recorded.
 func (ts *SelfVerificationFlowTestSuite) TestAUserHoldingTheSystemPermissionVerifiesTheirOwnEmail() {
 	user := ts.fixture.newUser(ts.T(), "system_holder")
+	// The System resource server is shared with no organization unit by default. The unshare is registered before the
+	// role's cleanup so it runs after it, once nothing in the unit holds System permissions.
+	unshare, err := testutils.ShareSystemResourceServerWith(ts.fixture.ouID)
+	ts.Require().NoError(err, "failed to share the System resource server")
+	ts.T().Cleanup(func() {
+		if err := unshare(); err != nil {
+			ts.T().Logf("cleanup: failed to unshare the System resource server: %v", err)
+		}
+	})
 	roleID, err := testutils.CreateRole(testutils.Role{
 		Name: "Attribute Verification System " + ts.fixture.suffix,
 		OUID: ts.fixture.ouID,
@@ -404,8 +413,9 @@ func (ts *SelfVerificationFlowTestSuite) TestAUserHoldingTheSystemPermissionVeri
 	requireVerifiedSince(ts.T(), user.id, emailAttribute, started)
 }
 
-// A user suspended after signing in is refused at preparation with the token they still hold, with
-// the suspension stated, and nothing is sent.
+// A user suspended after signing in is refused with the token they still hold, and nothing is sent.
+// Suspension revokes that token, but the gate learns of it only when its revocation cache next syncs:
+// before then preparation refuses with the suspension stated, after it the start is refused unsigned in.
 func (ts *SelfVerificationFlowTestSuite) TestASuspendedUserIsRefusedBeforeSending() {
 	user := ts.fixture.newUser(ts.T(), "suspended")
 	token := ts.fixture.token(ts.T(), user)
@@ -413,7 +423,12 @@ func (ts *SelfVerificationFlowTestSuite) TestASuspendedUserIsRefusedBeforeSendin
 
 	result := ts.fixture.startVerification(ts.T(), token, map[string]string{"attribute": emailAttribute})
 
-	requireRefused(ts.T(), result, errCodeAccountSuspended, "preparation must refuse a suspended user")
+	if result.Step == nil {
+		requireStartRefused(ts.T(), result, http.StatusUnauthorized, errCodeAuthenticationRequired,
+			"the gate must refuse a suspended user's revoked token")
+	} else {
+		requireRefused(ts.T(), result, errCodeAccountSuspended, "preparation must refuse a suspended user")
+	}
 	ts.fixture.requireNoEmail(ts.T(), "nothing may be sent to a suspended user")
 	ts.Empty(verifiedAt(ts.T(), user.id, emailAttribute), "nothing may be recorded")
 }

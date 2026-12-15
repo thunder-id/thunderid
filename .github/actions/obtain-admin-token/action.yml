@@ -14,7 +14,7 @@ inputs:
     required: false
     default: 'https://localhost:8090'
   client-id:
-    description: 'Client ID of the console application to authenticate through (CONSOLE, or ADMIN_CONSOLE on a quickstart pack)'
+    description: 'Client ID of the console application to authenticate through (CONSOLE)'
     required: false
     default: 'CONSOLE'
 

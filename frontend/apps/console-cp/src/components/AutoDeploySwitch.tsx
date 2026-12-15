@@ -133,9 +133,9 @@ export default function AutoDeploySwitch(): JSX.Element {
         <Stack
           component="label"
           direction="row"
-          alignItems="center"
           spacing={0.25}
           sx={{
+            alignItems: 'center',
             pl: 0.5,
             pr: 1.5,
             border: 1,
@@ -191,11 +191,11 @@ export default function AutoDeploySwitch(): JSX.Element {
                 : t('home:organization.autoSyncOffTitle', 'Turn off auto deploy to {{target}}?', {target: firstTag})}
             </DialogTitle>
             <DialogContent>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {confirming
                   ? t(
                       'home:organization.autoSyncOnBody',
-                      'Every change saved in this console will deploy to {{target}}.',
+                      'Every version created from everything the default runtime holds will deploy to {{target}}.',
                       {
                         target: firstTag,
                       },
@@ -214,12 +214,11 @@ export default function AutoDeploySwitch(): JSX.Element {
                 <Stack
                   direction="row"
                   spacing={0.75}
-                  alignItems="center"
-                  sx={{mt: 1.5, color: 'warning.main'}}
                   data-testid="auto-deploy-confirm-pending"
+                  sx={{alignItems: 'center', mt: 1.5, color: 'warning.main'}}
                 >
                   <CircleAlert size={14} />
-                  <Typography variant="body2" color="inherit">
+                  <Typography variant="body2" sx={{color: 'inherit'}}>
                     {t('home:organization.autoSyncBehind', {
                       count: pendingCount,
                       defaultValue_one: '{{count}} change behind',

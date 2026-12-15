@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 
+	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/mcp/tool"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -44,27 +45,40 @@ func toolsTestType() providers.AuthorizationDetailType {
 		Schema: json.RawMessage(toolsTestSchema), ConsentTemplate: "Book {{route}}", Reuse: true}
 }
 
-// The tool lists every type, however many there are, not only a first page.
+// The tool reads every page, not only the first, and leaves out the types of projects unless includeAll is
+// set.
 func (s *TypeToolsTestSuite) TestListTypes() {
-	s.service.EXPECT().ListAllAuthorizationDetailTypes(mock.Anything).
-		Return([]providers.AuthorizationDetailType{toolsTestType()}, nil)
+	for name, includeAll := range map[string]bool{"outside projects": false, "every type": true} {
+		s.Run(name, func() {
+			s.SetupTest()
+			second := toolsTestType()
+			second.ID = "type-2"
+			s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, serverconst.MaxPageSize, 0,
+				includeAll).Return(&AuthorizationDetailTypePage{TotalResults: 2,
+				Types: []providers.AuthorizationDetailType{toolsTestType()}}, nil).Once()
+			s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, serverconst.MaxPageSize, 1,
+				includeAll).Return(&AuthorizationDetailTypePage{TotalResults: 2,
+				Types: []providers.AuthorizationDetailType{second}}, nil).Once()
 
-	_, out, err := s.tools.listTypes(context.Background(), &mcp.CallToolRequest{}, listTypesInput{})
+			_, out, err := s.tools.listTypes(context.Background(), &mcp.CallToolRequest{},
+				listTypesInput{IncludeAll: includeAll})
 
-	s.Require().NoError(err)
-	s.Equal(1, out.TotalResults)
-	s.Equal([]typeMCPItem{{ID: "type-1", Type: "flight_booking", Name: toolsTestName, Version: 2, Reuse: true}},
-		out.Types)
+			s.Require().NoError(err)
+			s.Equal(2, out.TotalResults)
+			s.Equal(typeMCPItem{ID: "type-1", Type: "flight_booking", Name: toolsTestName, Version: 2, Reuse: true},
+				out.Types[0])
+			s.Equal("type-2", out.Types[1].ID)
+		})
+	}
 }
 
 // With a project, the tool lists only that project's types.
 func (s *TypeToolsTestSuite) TestListTypesOfAProject() {
 	inProject := toolsTestType()
 	inProject.ProjectID = testProjectID
-	other := toolsTestType()
-	other.ID, other.Type, other.ProjectID = "type-2", "payment", testOtherProjectID
-	s.service.EXPECT().ListAllAuthorizationDetailTypes(mock.Anything).
-		Return([]providers.AuthorizationDetailType{inProject, other}, nil)
+	s.service.EXPECT().ListAuthorizationDetailTypesByProject(mock.Anything, testProjectID, serverconst.MaxPageSize,
+		0).Return(&AuthorizationDetailTypePage{TotalResults: 1,
+		Types: []providers.AuthorizationDetailType{inProject}}, nil)
 
 	_, out, err := s.tools.listTypes(context.Background(), &mcp.CallToolRequest{},
 		listTypesInput{ProjectID: testProjectID})
@@ -76,7 +90,7 @@ func (s *TypeToolsTestSuite) TestListTypesOfAProject() {
 }
 
 func (s *TypeToolsTestSuite) TestListTypesFails() {
-	s.service.EXPECT().ListAllAuthorizationDetailTypes(mock.Anything).
+	s.service.EXPECT().ListOrganizationAuthorizationDetailTypes(mock.Anything, serverconst.MaxPageSize, 0, false).
 		Return(nil, &tidcommon.InternalServerError)
 
 	_, _, err := s.tools.listTypes(context.Background(), &mcp.CallToolRequest{}, listTypesInput{})
@@ -161,6 +175,21 @@ func (s *TypeToolsTestSuite) TestToolsOverMCP() {
 	s.ElementsMatch([]string{"list_authorization_detail_types",
 		"get_authorization_detail_type_by_id", "create_authorization_detail_type",
 		"update_authorization_detail_type"}, names)
+
+	tools, err := session.ListTools(ctx, nil)
+	s.Require().NoError(err)
+	byName := map[string]*mcp.Tool{}
+	for _, registered := range tools.Tools {
+		byName[registered.Name] = registered
+	}
+	for name, destructive := range map[string]bool{
+		"create_authorization_detail_type": false,
+		"update_authorization_detail_type": true,
+	} {
+		s.Require().Contains(byName, name)
+		s.Require().NotNil(byName[name].Annotations.DestructiveHint, name)
+		s.Equal(destructive, *byName[name].Annotations.DestructiveHint, name)
+	}
 
 	// Every tool is mapped to an authorization detail type permission, so none falls back to root.
 	security.ForEachPermissionPlaneForTest(func(plane string) {

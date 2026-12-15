@@ -7,10 +7,13 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/pem"
 	"errors"
+	"math/big"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -148,4 +151,47 @@ func (suite *InitTestSuite) TestInitialize_WithoutPreferredKeyID() {
 	jwtService, err := Initialize(cryptoMock, cfg, httpservice.Initialize(true), httpservice.Initialize(false))
 	assert.NoError(suite.T(), err)
 	assert.NotNil(suite.T(), jwtService)
+}
+
+func (suite *InitTestSuite) TestInitialize_TrustedIssuerCACertFile() {
+	caFile := suite.T().TempDir() + "/ca.pem"
+	suite.Require().NoError(os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{
+		Type: "CERTIFICATE", Bytes: suite.caCertificateDER(),
+	}), 0o600))
+	cfg := joseconfig.Config{Issuer: "https://auth.example.com", ValidityPeriod: 3600}
+	cryptoMock := cryptomock.NewRuntimeCryptoProviderMock(suite.T())
+	cryptoMock.EXPECT().
+		GetPublicKeys(mock.Anything, providers.PublicKeyFilter{KeyID: ""}).
+		Return([]providers.PublicKeyInfo{{
+			Algorithm:  string(cryptolib.AlgorithmRS256),
+			PublicKey:  &suite.testPrivateKey.PublicKey,
+			Thumbprint: "test-kid",
+		}}, nil)
+	cryptoMock.EXPECT().GetSupportedSigningAlgorithms().Return([]string{string(cryptolib.AlgorithmRS256)})
+
+	cfg.TrustedIssuerCACertFile = caFile
+	jwtService, err := Initialize(cryptoMock, cfg, httpservice.Initialize(true), httpservice.Initialize(false))
+	assert.NoError(suite.T(), err)
+	assert.NotNil(suite.T(), jwtService)
+
+	cfg.TrustedIssuerCACertFile = caFile + ".missing"
+	jwtService, err = Initialize(cryptoMock, cfg, httpservice.Initialize(true), httpservice.Initialize(false))
+	assert.Nil(suite.T(), jwtService)
+	assert.ErrorContains(suite.T(), err, "trusted_issuer.ca_cert_file")
+}
+
+// caCertificateDER returns a self-signed certificate, for a test that needs a CA file to read.
+func (suite *InitTestSuite) caCertificateDER() []byte {
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "test ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &suite.testPrivateKey.PublicKey,
+		suite.testPrivateKey)
+	suite.Require().NoError(err)
+	return der
 }

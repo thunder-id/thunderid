@@ -113,6 +113,8 @@ type entityRuntimeData struct {
 type clearedVerification struct {
 	attribute string
 	reason    verificationInvalidationReason
+	// category is the category of the entity whose verification was cleared.
+	category providers.EntityCategory
 }
 
 // AttributeVerificationRecord is a verification to record: the attribute of an entity of the given category and type,

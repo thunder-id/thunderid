@@ -10,6 +10,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/constants"
 	"github.com/thunder-id/thunderid/internal/system/cryptolib"
 	"github.com/thunder-id/thunderid/internal/system/utils"
+	engineconfig "github.com/thunder-id/thunderid/pkg/thunderidengine/config"
 )
 
 // managementAPIKeySubject names the principal a management API key authenticates as: not a user
@@ -20,7 +21,11 @@ const managementAPIKeySubject = "management-api-key"
 //
 // Deliberately short. The key is one long-lived credential that cannot be scoped per caller or
 // revoked without a restart, so widening this list hands every holder of it the new surface too.
+//
+// "/export" is there for a control plane to capture a version from a gateway. The export service gives
+// the key value references alone, so it reads the configuration but never a value.
 var managementAPIKeyPaths = []string{
+	"/export",
 	"/import",
 	"/import/**",
 	"/variables",
@@ -90,7 +95,9 @@ func (a *managementAPIKeyAuthenticator) trustsPath(path string) bool {
 	return false
 }
 
-// hasManagementAPIKey reports whether a management API key digest is configured at all.
-func hasManagementAPIKey(keyHash string) bool {
-	return utils.SanitizeString(keyHash) != ""
+// managementAPIKeyDigest normalizes a configured digest by the same rule the server uses to restrict
+// the APIs only the key may call, so a padded digest still matches the presented key's hash. It
+// returns "" when no key is configured.
+func managementAPIKeyDigest(keyHash string) string {
+	return engineconfig.SecurityConfig{ManagementAPIKeyHash: keyHash}.ManagementAPIKeyDigest()
 }

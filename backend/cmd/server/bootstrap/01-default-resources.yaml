@@ -5,12 +5,6 @@ name: Default
 description: Default organization unit
 logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=pavilion,colors=0"
 ---
-resource_type: project
-id: 01900000-0000-7000-8000-000000000002
-handle: default
-displayName: Default
-description: Default project
----
 resource_type: user_type
 id: 01900000-0000-7000-8000-000000000010
 category: user
@@ -57,14 +51,6 @@ schema:
       order: 4
     required: false
     regex: "^\\+[1-9]\\d{1,14}$"
-  sub:
-    type: string
-    displayName: Subject
-    display:
-      order: 8
-      onCreate:
-        hidden: true
-    required: false
   name:
     type: string
     displayName: Full Name
@@ -218,11 +204,12 @@ resources:
     actions:
       - name: View
         handle: view
+      - name: Delete
+        handle: delete
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000061
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Authentication Flow
 handle: default-flow
 flowType: AUTHENTICATION
@@ -388,7 +375,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000092
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Personal Agent Authentication Flow
 handle: default-personal-agent-auth-flow
 flowType: AUTHENTICATION
@@ -583,7 +569,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000093
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: User and Personal Assistant Registration Flow
 handle: user-and-personal-assistant-registration-flow
 flowType: REGISTRATION
@@ -992,7 +977,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000068
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Authentication Flow
 handle: console-app-flow
 flowType: AUTHENTICATION
@@ -1106,7 +1090,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000070
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Recovery Flow
 handle: console-app-flow
 flowType: RECOVERY
@@ -1303,7 +1286,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000006a
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Sign Out Flow
 handle: default-flow
 flowType: SIGNOUT
@@ -1361,7 +1343,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000067
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Recovery Flow
 handle: default-flow
 flowType: RECOVERY
@@ -1665,7 +1646,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000064
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Registration Flow
 handle: default-flow
 flowType: REGISTRATION
@@ -1908,7 +1888,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000069
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Console App Registration Flow
 handle: console-app-flow
 flowType: REGISTRATION
@@ -2069,7 +2048,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000066
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Onboarding Flow
 handle: default-flow
 flowType: USER_ONBOARDING
@@ -2511,7 +2489,7 @@ nodes:
       label: '{{ t(onboarding:forms.invite_link_status.link_label) }}'
       source: inviteLink
   message: Email delivery failed
-  next: invite_link_status
+  next: invite_verify
   layout:
     size:
       width: 350
@@ -2661,7 +2639,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000007b
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Onboarding Flow
 handle: default-agent-onboarding-flow
 flowType: ADMINISTRATION
@@ -2980,7 +2957,6 @@ nodes:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000071
 handle: acrylic-orange
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Acrylic Orange
 description: A vibrant theme with warm orange accents and translucent acrylic surfaces.
 theme:
@@ -3483,7 +3459,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000072
 handle: acrylic-purple
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Acrylic Purple
 description: A modern theme with bold purple accents and translucent acrylic surfaces.
 theme:
@@ -3986,7 +3961,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000073
 handle: classic
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Classic
 description: A timeless theme with warm accents and readable contrast for programming.
 theme:
@@ -4487,7 +4461,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000074
 handle: high-contrast
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: High Contrast
 description: A high contrast theme optimized for accessibility with bold colors and maximum readability.
 theme:
@@ -4988,7 +4961,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000075
 handle: pale-gray
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Pale Gray
 description: A minimalist theme with neutral charcoal and gray tones for a distraction-free interface.
 theme:
@@ -5491,7 +5463,6 @@ theme:
 resource_type: theme
 id: 01900000-0000-7000-8000-000000000076
 handle: pale-indigo
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Pale Indigo
 description: A soft theme with gentle indigo accents and clean neutral backgrounds.
 theme:
@@ -5996,7 +5967,6 @@ id: 01900000-0000-7000-8000-000000000078
 handle: centered
 displayName: Centered
 description: A centered card layout for authentication screens.
-projectId: 01900000-0000-7000-8000-000000000002
 layout: {}
 ---
 resource_type: application
@@ -6005,7 +5975,6 @@ name: Console
 description: Management application for ThunderID
 type: browser
 ouId: 01900000-0000-7000-8000-000000000001
-projectId: 01900000-0000-7000-8000-000000000002
 url: "{{ .PUBLIC_URL }}/console"
 logoUrl: "avatar:shape=rounded,variant=anonymous_entity,content=cube,colors=0"
 authFlowId: 01900000-0000-7000-8000-000000000068
@@ -6081,7 +6050,6 @@ type: person
 ouHandle: default
 attributes:
   username: "{{ .ADMIN_USERNAME }}"
-  sub: "{{ .ADMIN_USERNAME }}"
   email: admin@example.com
   name: Administrator
   given_name: Admin
@@ -6256,6 +6224,13 @@ translations:
     admin.email.link.confirm.action: Verify email address
     admin.email.link.complete.title: Email address verified
     admin.email.link.complete.message: Your email address is verified. You can close this page.
+    agentOwner.link.sent.title: Verification link sent
+    agentOwner.link.sent.message: We sent a verification link to the agent owner's email address or mobile number. The owner is verified once they open the link and confirm.
+    agentOwner.link.confirm.title: Confirm that you own this agent
+    agentOwner.link.confirm.message: An administrator named you as the owner of an AI agent. Confirm only if you are accountable for this agent and you expected this request.
+    agentOwner.link.confirm.action: Confirm ownership
+    agentOwner.link.complete.title: Ownership confirmed
+    agentOwner.link.complete.message: You are verified as the agent's owner. You can close this page.
   consent:
     title: Review access
     message: Review what is being requested and choose what to allow.
@@ -6270,6 +6245,7 @@ translations:
     complete.backToApp.withApp: Back to {{appName}}
     errors.invalid.title: This link can't be used
     errors.invalid.description: It is invalid or has expired. Ask for a new one.
+    bindingMessage.title: Request message
     errors.failed.title: Error
     errors.failed.description: An error occurred. Please try again.
     goToSignIn: Go to Sign In
@@ -6699,11 +6675,17 @@ translations:
     adminCredentialReset.email.cta: "Set a new credential"
     adminCredentialReset.email.linkFallback: "If the button above doesn't work, copy and paste the following link into your browser:"
     adminCredentialReset.email.ignore: "If you did not expect this request, contact your administrator."
+    agentOwnerVerification.email.subject: "Confirm that you own an agent"
+    agentOwnerVerification.email.heading: "Confirm that you own an agent"
+    agentOwnerVerification.email.intro: "An administrator named this email address as the owner of an agent. Open the link below and select <strong>Confirm ownership</strong>:"
+    agentOwnerVerification.email.cta: "Confirm ownership"
+    agentOwnerVerification.email.linkFallback: "If the button above doesn't work, copy and paste the following link into your browser:"
+    agentOwnerVerification.email.ignore: "If you do not own this agent or did not expect this request, you can ignore this email. The owner stays unverified."
+    agentOwnerVerification.sms.body: "You were named as the owner of an AI agent. If you expected this, confirm here: {{ctx(inviteLink)}}"
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000087
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Unlock Flow
 handle: default-user-unlock-flow
 flowType: ADMINISTRATION
@@ -6780,7 +6762,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000086
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Unlock Flow
 handle: default-agent-unlock-flow
 flowType: ADMINISTRATION
@@ -6837,7 +6818,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000088
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Suspend Flow
 handle: default-user-suspend-flow
 flowType: ADMINISTRATION
@@ -6950,7 +6930,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000089
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default User Unsuspend Flow
 handle: default-user-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7027,7 +7006,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000082
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Suspend Flow
 handle: default-agent-suspend-flow
 flowType: ADMINISTRATION
@@ -7140,7 +7118,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000083
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Agent Unsuspend Flow
 handle: default-agent-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7197,7 +7174,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000084
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Application Suspend Flow
 handle: default-application-suspend-flow
 flowType: ADMINISTRATION
@@ -7310,7 +7286,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000085
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Application Unsuspend Flow
 handle: default-application-unsuspend-flow
 flowType: ADMINISTRATION
@@ -7369,7 +7344,6 @@ id: 01900000-0000-7000-8000-0000000000a0
 channel: email
 handle: user-invite
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: User Invitation Email
 description: Sent to invite a new user to complete their registration.
 content:
@@ -7394,7 +7368,6 @@ id: 01900000-0000-7000-8000-0000000000b1
 channel: email
 handle: invitation
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Invitation Email
 description: Sent to invite a user into an organization unit through an invitation flow.
 content:
@@ -7419,7 +7392,6 @@ id: 01900000-0000-7000-8000-0000000000a1
 channel: sms
 handle: user-invite
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: User Invitation SMS
 description: Sent to invite a new user to complete their registration.
 content:
@@ -7430,7 +7402,6 @@ id: 01900000-0000-7000-8000-0000000000a2
 channel: email
 handle: self-registration
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Registration Invite Email
 description: Sent to complete a self-service registration.
 content:
@@ -7455,7 +7426,6 @@ id: 01900000-0000-7000-8000-0000000000a3
 channel: sms
 handle: self-registration
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Registration Invite SMS
 description: Sent to complete a self-service registration.
 content:
@@ -7466,7 +7436,6 @@ id: 01900000-0000-7000-8000-0000000000a4
 channel: email
 handle: magic-link
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Magic Link Sign-In Email
 description: Sent to let a user sign in through a secure link.
 content:
@@ -7492,7 +7461,6 @@ id: 01900000-0000-7000-8000-0000000000a5
 channel: email
 handle: password-recovery
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Password Recovery Email
 description: Sent to let a user reset their account password.
 content:
@@ -7525,7 +7493,6 @@ id: 01900000-0000-7000-8000-0000000000a6
 channel: email
 handle: ciba-notification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: CIBA Authentication Notification Email
 description: Sent to approve a backchannel authentication request.
 content:
@@ -7553,7 +7520,6 @@ id: 01900000-0000-7000-8000-0000000000a7
 channel: sms
 handle: ciba-notification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: CIBA Authentication Notification SMS
 description: Sent to approve a backchannel authentication request.
 content:
@@ -7564,7 +7530,6 @@ id: 01900000-0000-7000-8000-0000000000a8
 channel: email
 handle: otp
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Email OTP Verification
 description: Sent to verify a user's email address with a one-time passcode.
 content:
@@ -7590,7 +7555,6 @@ id: 01900000-0000-7000-8000-0000000000a9
 channel: sms
 handle: otp
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: SMS OTP Verification
 description: Sent to verify a user's phone number with a one-time passcode.
 content:
@@ -7601,7 +7565,6 @@ id: 01900000-0000-7000-8000-0000000000aa
 channel: email
 handle: authentication-method-locked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Temporarily Locked Email
 description: Sent when repeated failed sign-ins lock one sign-in method for a limited time.
 content:
@@ -7623,7 +7586,6 @@ id: 01900000-0000-7000-8000-0000000000ab
 channel: email
 handle: authentication-method-locked-permanent
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Locked Email
 description: Sent when repeated failed sign-ins lock one sign-in method until it is released.
 content:
@@ -7645,7 +7607,6 @@ id: 01900000-0000-7000-8000-0000000000ac
 channel: email
 handle: account-locked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Sign-in Temporarily Locked Email
 description: Sent when repeated failed sign-ins lock every sign-in method on the account for a limited time.
 content:
@@ -7667,7 +7628,6 @@ id: 01900000-0000-7000-8000-0000000000ad
 channel: email
 handle: account-locked-permanent
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Sign-in Locked Email
 description: Sent when repeated failed sign-ins lock every sign-in method on the account until it is released.
 content:
@@ -7689,7 +7649,6 @@ id: 01900000-0000-7000-8000-0000000000ae
 channel: email
 handle: account-suspended
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Suspended Email
 description: Sent when an administrator suspends an account.
 content:
@@ -7709,7 +7668,6 @@ id: 01900000-0000-7000-8000-0000000000af
 channel: email
 handle: account-unsuspended
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Suspension Lifted Email
 description: Sent when an administrator lifts a suspension. The account stays locked until it is recovered or unlocked.
 content:
@@ -7729,7 +7687,6 @@ id: 01900000-0000-7000-8000-0000000000b0
 channel: email
 handle: account-unlocked
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Account Unlocked Email
 description: Sent when an administrator unlocks an account.
 content:
@@ -7748,7 +7705,6 @@ id: 01900000-0000-7000-8000-0000000000b2
 channel: email
 handle: self-email-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Self Email Verification Email
 description: Sent when a user asks to verify their own email address.
 content:
@@ -7773,7 +7729,6 @@ id: 01900000-0000-7000-8000-0000000000b3
 channel: email
 handle: admin-initiated-email-verification
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Administrator Initiated Email Verification
 description: Sent when an administrator asks a user to verify their email address.
 content:
@@ -7798,7 +7753,6 @@ id: 01900000-0000-7000-8000-0000000000b4
 channel: email
 handle: admin-user-credential-reset
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 displayName: Administrator Initiated User Credential Reset
 description: Sent when an administrator asks a user to set a new sign-in credential.
 content:
@@ -7824,10 +7778,43 @@ content:
     </body>
     </html>
 ---
+resource_type: notification_template
+id: 01900000-0000-7000-8000-0000000000b6
+channel: email
+handle: agent-owner-verification
+ouHandle: default
+displayName: Agent Owner Verification Email
+description: Sent when an administrator asks an agent's external owner to verify their email address.
+content:
+  subject: "{{t(agentOwnerVerification.email.subject)}}"
+  body: |
+    <!DOCTYPE html>
+    <html>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: {{design(palette.text.primary)}}; background-color: {{design(palette.background.default)}};">
+      <h2>{{t(agentOwnerVerification.email.heading)}}</h2>
+      <p>{{t(agentOwnerVerification.email.intro)}}</p>
+      <p><a href="{{ctx(inviteLink)}}" style="display: inline-block; padding: 10px 20px;
+        background-color: {{design(palette.primary.main)}}; color: {{design(palette.primary.contrastText)}}; text-decoration: none;
+        border-radius: 4px;">{{t(agentOwnerVerification.email.cta)}}</a></p>
+      <p>{{t(agentOwnerVerification.email.linkFallback)}}</p>
+      <p style="word-break: break-all;"><a href="{{ctx(inviteLink)}}">{{ctx(inviteLink)}}</a></p>
+      <p>{{t(agentOwnerVerification.email.ignore)}}</p>
+    </body>
+    </html>
+---
+resource_type: notification_template
+id: 01900000-0000-7000-8000-0000000000b7
+channel: sms
+handle: agent-owner-verification
+ouHandle: default
+displayName: Agent Owner Verification SMS
+description: Sent when an administrator asks an agent's external owner to verify their mobile number.
+content:
+  body: "{{t(agentOwnerVerification.sms.body)}}"
+---
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008a
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Device Grant Flow
 handle: default-device-grant-flow
 flowType: DEVICE_GRANT
@@ -7916,7 +7903,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008b
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Self Attribute Verification Flow
 handle: default-self-attribute-verification-flow
 flowType: SELF
@@ -8189,7 +8175,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008c
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Admin Attribute Verification Flow
 handle: default-admin-attribute-verification-flow
 flowType: ADMIN_INITIATED
@@ -8394,7 +8379,6 @@ nodes:
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008d
 ouHandle: default
-projectId: 01900000-0000-7000-8000-000000000002
 name: Default Admin User Credential Reset Flow
 handle: default-admin-user-credential-reset-flow
 flowType: ADMIN_INITIATED
@@ -8621,4 +8605,233 @@ nodes:
       height: 34
     position:
       x: 5050
+      y: 345
+---
+resource_type: flow
+id: 01900000-0000-7000-8000-000000000094
+ouHandle: default
+name: Default Admin Agent Owner Verification Flow
+handle: default-admin-agent-owner-verification-flow
+flowType: ADMIN_INITIATED
+nodes:
+- id: start
+  type: START
+  onSuccess: permission_validator
+  layout:
+    size:
+      width: 60
+      height: 34
+    position:
+      x: 62
+      y: 345
+- id: permission_validator
+  type: TASK_EXECUTION
+  properties:
+    requiredScopes:
+    - system:agent:update
+    - org:agent:update
+  executor:
+    name: PermissionValidator
+  onSuccess: prepare_verification
+  layout:
+    size:
+      width: 264
+      height: 113
+    position:
+      x: 218
+      y: 305
+- id: prepare_verification
+  type: TASK_EXECUTION
+  executor:
+    name: AttributeVerificationExecutor
+    mode: prepare
+    inputs:
+    - identifier: attribute
+      type: TEXT_INPUT
+      required: true
+      defaultValue: owner
+      constant: true
+  onSuccess: generate_link
+  layout:
+    size:
+      width: 260
+      height: 113
+    position:
+      x: 578
+      y: 305
+- id: generate_link
+  type: TASK_EXECUTION
+  executor:
+    name: InviteExecutor
+    mode: generate
+  onSuccess: send_link
+  layout:
+    size:
+      width: 222
+      height: 113
+    position:
+      x: 934
+      y: 305
+- id: send_link
+  type: TASK_EXECUTION
+  properties:
+    emailTemplate: agent-owner-verification
+  executor:
+    name: EmailExecutor
+    mode: send
+    inputs:
+    - identifier: email
+      type: EMAIL_INPUT
+      required: true
+  onSuccess: link_sent
+  condition:
+    key: '{{ctx(recipientType)}}'
+    value: email
+    onSkip: send_sms_link
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 1252
+      y: 305
+- id: send_sms_link
+  type: TASK_EXECUTION
+  properties:
+    senderId: '{{SENDER_ID}}'
+    smsTemplate: agent-owner-verification
+  executor:
+    name: SMSExecutor
+    mode: send
+    inputs:
+    - identifier: mobile_number
+      type: PHONE_INPUT
+      required: true
+  onSuccess: link_sent
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 1252
+      y: 505
+- id: link_sent
+  type: PROMPT
+  meta:
+    components:
+    - align: left
+      type: TEXT
+      id: link_sent_heading
+      label: '{{ t(verification:agentOwner.link.sent.title) }}'
+      variant: HEADING_1
+      color: SUCCESS
+    - align: left
+      type: TEXT
+      id: link_sent_message
+      label: '{{ t(verification:agentOwner.link.sent.message) }}'
+      variant: HEADING_6
+  next: verify_link
+  layout:
+    size:
+      width: 350
+      height: 350
+    position:
+      x: 1548
+      y: 187
+- id: verify_link
+  type: TASK_EXECUTION
+  inputs:
+  - ref: input_invite_token
+    identifier: inviteToken
+    type: HIDDEN
+    required: true
+  executor:
+    name: InviteExecutor
+    mode: verify
+  onSuccess: confirm
+  layout:
+    size:
+      width: 200
+      height: 113
+    position:
+      x: 1994
+      y: 305
+- id: confirm
+  type: PROMPT
+  meta:
+    components:
+    - align: left
+      type: TEXT
+      id: confirm_heading
+      label: '{{ t(verification:agentOwner.link.confirm.title) }}'
+      variant: HEADING_1
+    - align: left
+      type: TEXT
+      id: confirm_message
+      label: '{{ t(verification:agentOwner.link.confirm.message) }}'
+      variant: HEADING_6
+    - type: BLOCK
+      id: block_confirm
+      components:
+      - type: ACTION
+        id: action_confirm
+        label: '{{ t(verification:agentOwner.link.confirm.action) }}'
+        variant: PRIMARY
+        eventType: SUBMIT
+  prompts:
+  - inputs: []
+    action:
+      ref: action_confirm
+      nextNode: record_verification
+  layout:
+    size:
+      width: 350
+      height: 600
+    position:
+      x: 2290
+      y: 62
+- id: record_verification
+  type: TASK_EXECUTION
+  executor:
+    name: AttributeVerificationExecutor
+    mode: record
+  onSuccess: verification_complete
+  layout:
+    size:
+      width: 254
+      height: 113
+    position:
+      x: 2736
+      y: 305
+- id: verification_complete
+  type: PROMPT
+  meta:
+    components:
+    - align: left
+      type: TEXT
+      id: verification_complete_heading
+      label: '{{ t(verification:agentOwner.link.complete.title) }}'
+      variant: HEADING_1
+      color: SUCCESS
+    - align: left
+      type: TEXT
+      id: verification_complete_message
+      label: '{{ t(verification:agentOwner.link.complete.message) }}'
+      variant: HEADING_6
+  next: end
+  layout:
+    size:
+      width: 350
+      height: 325
+    position:
+      x: 3086
+      y: 199
+- id: end
+  type: END
+  layout:
+    size:
+      width: 50
+      height: 34
+    position:
+      x: 3532
       y: 345

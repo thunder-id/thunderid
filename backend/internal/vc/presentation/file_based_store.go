@@ -5,6 +5,7 @@ package presentation
 
 import (
 	"context"
+	"slices"
 
 	declarativeresource "github.com/thunder-id/thunderid/internal/system/declarative_resource"
 	"github.com/thunder-id/thunderid/internal/system/declarative_resource/entity"
@@ -98,6 +99,14 @@ func (f *definitionFileBasedStore) ListPresentationDefinitionSummaries(
 	return summaries, nil
 }
 
+// ListPresentationDefinitionSummariesOutsideProjects retrieves minimal listing data for the presentation
+// definitions that belong to no project from the file-based store.
+func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesOutsideProjects(
+	ctx context.Context,
+) ([]PresentationDefinitionList, error) {
+	return f.ListPresentationDefinitionSummariesByProject(ctx, "")
+}
+
 // ListPresentationDefinitionSummariesByOUID retrieves minimal listing data for the presentation definitions an
 // organization unit owns from the file-based store.
 func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesByOUID(
@@ -114,6 +123,24 @@ func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesByOUID(
 		}
 	}
 	return owned, nil
+}
+
+// ListPresentationDefinitionSummariesByTrustedIssuer retrieves minimal listing data for the presentation
+// definitions that trust a credential issuer connection from the file-based store.
+func (f *definitionFileBasedStore) ListPresentationDefinitionSummariesByTrustedIssuer(
+	ctx context.Context, issuerID string,
+) ([]PresentationDefinitionList, error) {
+	defs, err := f.ListPresentationDefinitions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trusting := make([]PresentationDefinitionList, 0, len(defs))
+	for _, def := range defs {
+		if slices.Contains(def.TrustedIssuers, issuerID) {
+			trusting = append(trusting, toSummary(def))
+		}
+	}
+	return trusting, nil
 }
 
 // ListPresentationDefinitionSummariesByProject retrieves minimal listing data for the presentation definitions

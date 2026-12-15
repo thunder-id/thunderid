@@ -36,7 +36,7 @@ func (s *HandlerTestSuite) SetupTest() {
 // serve calls the handler and returns the recorded response.
 func (s *HandlerTestSuite) serve() *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	newCapabilityHandler(newCapabilityService(s.authz)).
+	newCapabilityHandler(newCapabilityService(s.authz, false)).
 		HandleCapabilitiesGetRequest(rec, httptest.NewRequest(http.MethodGet, "/capabilities", nil))
 	return rec
 }

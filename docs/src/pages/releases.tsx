@@ -197,6 +197,15 @@ const VersionSidebarLabel = styled('div')({
   textTransform: 'uppercase',
 });
 
+const VersionGroupLabel = styled('div')({
+  margin: '1.25rem 0 0.5rem',
+  color: 'var(--ifm-color-emphasis-600)',
+  fontSize: '0.68rem',
+  fontWeight: 700,
+  letterSpacing: '0.08em',
+  textTransform: 'uppercase',
+});
+
 const VersionList = styled('div')({
   display: 'flex',
   flexDirection: 'column',
@@ -248,6 +257,18 @@ const VersionListItemBadge = styled('span')({
   borderRadius: '999px',
   background: 'var(--ifm-color-primary)',
   color: '#fff',
+  fontSize: '0.68rem',
+  fontWeight: 700,
+  letterSpacing: '0.02em',
+});
+
+const VersionListItemPrereleaseBadge = styled('span')({
+  marginLeft: 'auto',
+  padding: '0.12rem 0.55rem',
+  borderRadius: '999px',
+  border: '1px solid color-mix(in srgb, var(--ifm-color-warning) 40%, transparent)',
+  background: 'color-mix(in srgb, var(--ifm-color-warning) 15%, transparent)',
+  color: 'var(--ifm-color-warning)',
   fontSize: '0.68rem',
   fontWeight: 700,
   letterSpacing: '0.02em',
@@ -753,12 +774,36 @@ export default function ReleasesPage() {
   const releases = data?.releases ?? [];
   const selectedRelease =
     releases.find((release: ReleaseEntry) => release.id === selectedReleaseId) ?? data?.latestRelease ?? null;
-  const topReleases = releases.slice(0, 5);
-  const visibleReleases =
-    selectedRelease && !topReleases.some((release) => release.id === selectedRelease.id)
-      ? [...topReleases, selectedRelease]
-      : topReleases;
-  const hasMoreReleases = releases.length > topReleases.length;
+  const gaTags = new Set(releases.filter((release) => !release.isPrerelease).map((release) => release.tagName));
+  const isSupersededPrerelease = (release: ReleaseEntry): boolean =>
+    release.isPrerelease && gaTags.has(release.tagName.split('-')[0]);
+  const withSelected = (group: ReleaseEntry[], isPrerelease: boolean): ReleaseEntry[] =>
+    selectedRelease?.isPrerelease === isPrerelease &&
+    !isSupersededPrerelease(selectedRelease) &&
+    !group.some((release) => release.id === selectedRelease.id)
+      ? [...group, selectedRelease]
+      : group;
+  const visibleStableReleases = withSelected(
+    releases.filter((release) => !release.isPrerelease).slice(0, 4),
+    false,
+  );
+  const visiblePrereleases = withSelected(
+    releases.filter((release) => release.isPrerelease && !isSupersededPrerelease(release)).slice(0, 2),
+    true,
+  );
+  const hasMoreReleases = releases.length > visibleStableReleases.length + visiblePrereleases.length;
+  const renderVersionItem = (release: ReleaseEntry) => (
+    <VersionListItem
+      key={release.id}
+      type="button"
+      ownerState={{active: release.id === selectedRelease?.id}}
+      onClick={() => setSelectedReleaseId(release.id)}
+    >
+      <VersionListItemTag>{release.tagName}</VersionListItemTag>
+      {release.isLatest ? <VersionListItemBadge>Latest</VersionListItemBadge> : null}
+      {release.isPrerelease ? <VersionListItemPrereleaseBadge>Pre-release</VersionListItemPrereleaseBadge> : null}
+    </VersionListItem>
+  );
 
   return (
     <Layout title="Releases" description={`Explore ${productName} releases, changelogs, and downloads.`}>
@@ -809,19 +854,13 @@ export default function ReleasesPage() {
           <LatestSection>
             <VersionSidebar>
               <VersionSidebarLabel>Versions</VersionSidebarLabel>
-              <VersionList>
-                {visibleReleases.map((release) => (
-                  <VersionListItem
-                    key={release.id}
-                    type="button"
-                    ownerState={{active: release.id === selectedRelease.id}}
-                    onClick={() => setSelectedReleaseId(release.id)}
-                  >
-                    <VersionListItemTag>{release.tagName}</VersionListItemTag>
-                    {release.isLatest ? <VersionListItemBadge>Latest</VersionListItemBadge> : null}
-                  </VersionListItem>
-                ))}
-              </VersionList>
+              <VersionList>{visibleStableReleases.map(renderVersionItem)}</VersionList>
+              {visiblePrereleases.length > 0 ? (
+                <>
+                  <VersionGroupLabel>Pre-releases</VersionGroupLabel>
+                  <VersionList>{visiblePrereleases.map(renderVersionItem)}</VersionList>
+                </>
+              ) : null}
               {hasMoreReleases ? (
                 <VersionSidebarFooter>
                   <VersionSidebarAllLink to="/releases/archive">

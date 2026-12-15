@@ -953,6 +953,27 @@ func (suite *TokenValidatorTestSuite) TestValidateRefreshToken_Success_Basic() {
 	suite.mockJWTService.AssertExpectations(suite.T())
 }
 
+func (suite *TokenValidatorTestSuite) TestValidateRefreshToken_Error_ExpiredWithinLeeway() {
+	now := time.Now().Unix()
+	claims := map[string]interface{}{
+		"sub":              "test-client",
+		"iss":              "https://example.com",
+		"aud":              "test-client",
+		"exp":              float64(now - 10),
+		"iat":              float64(now - 3600),
+		"access_token_sub": "user123",
+		"grant_type":       "authorization_code",
+	}
+	token := suite.createTestJWT(claims)
+
+	suite.mockJWTService.On("VerifyJWT", mock.Anything, token, "", "https://example.com").Return(nil)
+
+	result, err := suite.validator.ValidateRefreshToken(context.Background(), token)
+
+	assert.ErrorIs(suite.T(), err, ErrTokenExpired)
+	assert.Nil(suite.T(), result)
+}
+
 func (suite *TokenValidatorTestSuite) TestValidateRefreshToken_Success_WithActorSub() {
 	now := time.Now().Unix()
 	claims := map[string]interface{}{
@@ -1747,6 +1768,41 @@ func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_AuthTime() {
 	}
 }
 
+func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_SessionID() {
+	tests := []struct {
+		name      string
+		assertion bool
+		sid       string
+		want      string
+	}{
+		{"assertion", true, "sess-1", "sess-1"},
+		{"ID token", false, "sess-1", "sess-1"},
+		{"ID token without sid", false, "", ""},
+	}
+	for _, tt := range tests {
+		suite.Run(tt.name, func() {
+			suite.SetupTest()
+			claims := suite.authAssertionClaims()
+			if !tt.assertion {
+				delete(claims, "assurance")
+				delete(claims, "authorized_permissions")
+			}
+			if tt.sid != "" {
+				claims[constants.ClaimSessionID] = tt.sid
+			}
+			token := suite.createTestJWT(claims)
+			suite.oauthApp.ID = testAppID
+
+			suite.mockJWTService.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
+
+			result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+
+			suite.Require().NoError(err)
+			suite.Equal(tt.want, result.SessionID)
+		})
+	}
+}
+
 // ============================================================================
 // ValidateAuthAssertion Tests - Success Cases
 // ============================================================================
@@ -2173,16 +2229,14 @@ func (suite *TokenValidatorTestSuite) TestValidateAuthAssertion_Success_WithEmpt
 // Leeway Tests - Time-based claim validation with clock skew tolerance
 // ============================================================================
 
-func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_Leeway_ExpiredWithinLeeway_ShouldPass() {
-	defaultAudience := suite.getDefaultAudience()
-
+func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_SelfIssued_ExpiredWithinLeeway_ShouldFail() {
 	now := time.Now().Unix()
-	// Token expired 10 seconds ago, but leeway is 30 seconds - should pass
+	// A self-issued token expires at its exp, even within the 30 second leeway.
 	claims := map[string]interface{}{
 		"sub": "user123",
 		"iss": "https://example.com",
-		"aud": defaultAudience,
-		"exp": float64(now - 10), // Expired 10 seconds ago
+		"aud": suite.getDefaultAudience(),
+		"exp": float64(now - 10),
 		"nbf": float64(now - 3600),
 	}
 	token := suite.createTestJWT(claims)
@@ -2191,9 +2245,8 @@ func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_Leeway_ExpiredWit
 
 	result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
 
-	assert.NoError(suite.T(), err)
-	assert.NotNil(suite.T(), result)
-	assert.Equal(suite.T(), "user123", result.Sub)
+	assert.ErrorIs(suite.T(), err, ErrTokenExpired)
+	assert.Nil(suite.T(), result)
 	suite.mockJWTService.AssertExpectations(suite.T())
 }
 
@@ -2306,34 +2359,6 @@ func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_Leeway_Expiration
 			assert.Contains(suite.T(), err.Error(), "token has expired")
 		})
 	}
-}
-
-func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_Leeway_ExpJustInsideBoundary_ShouldPass() {
-	suite.validator.cfg.JWT.Leeway = 30
-
-	defaultAudience := suite.getDefaultAudience()
-
-	now := time.Now().Unix()
-	// Token exp is just inside leeway boundary (now - 29 seconds)
-	// Condition: now >= exp + leeway
-	// = now >= (now - 29) + 30 = now >= now + 1 = FALSE (should pass)
-	claims := map[string]interface{}{
-		"sub": "user123",
-		"iss": "https://example.com",
-		"aud": defaultAudience,
-		"exp": float64(now - 29), // Just inside boundary
-		"nbf": float64(now - 3600),
-	}
-	token := suite.createTestJWT(claims)
-
-	suite.mockJWTService.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
-
-	result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
-
-	assert.NoError(suite.T(), err)
-	assert.NotNil(suite.T(), result)
-	assert.Equal(suite.T(), "user123", result.Sub)
-	suite.mockJWTService.AssertExpectations(suite.T())
 }
 
 // createTestAccessToken creates a test JWT token with the "at+jwt" typ header.
@@ -2722,6 +2747,42 @@ func (suite *TokenValidatorTestSuite) TestValidateAccessToken_Error_VerifyFails(
 	suite.mockJWTService.AssertExpectations(suite.T())
 }
 
+func (suite *TokenValidatorTestSuite) TestValidateAccessToken_ExpBoundary() {
+	now := time.Now()
+	cases := []struct {
+		name  string
+		exp   time.Time
+		valid bool
+	}{
+		{name: "past exp within leeway", exp: now.Add(-15 * time.Second)},
+		{name: "at exp", exp: now},
+		{name: "before exp", exp: now.Add(time.Minute), valid: true},
+	}
+
+	for _, tc := range cases {
+		suite.Run(tc.name, func() {
+			token := suite.createTestAccessToken(map[string]interface{}{
+				"sub":       "user123",
+				"iss":       "https://example.com",
+				"aud":       "test-app",
+				"client_id": "test-client",
+				"exp":       float64(tc.exp.Unix()),
+			})
+			suite.mockJWTService.On("VerifyJWT", mock.Anything, token, "", "https://example.com").Return(nil)
+
+			result, err := suite.validator.ValidateAccessToken(context.Background(), token)
+
+			if tc.valid {
+				suite.NoError(err)
+				suite.Equal("user123", result.Sub)
+				return
+			}
+			suite.ErrorIs(err, ErrTokenExpired)
+			suite.Nil(result)
+		})
+	}
+}
+
 func (suite *TokenValidatorTestSuite) TestValidateAccessToken_Error_WrongTyp() {
 	// Token with typ "JWT" instead of "at+jwt" should be rejected.
 	claims := map[string]interface{}{
@@ -2952,6 +3013,29 @@ func buildExternalIDPDTOsWithAudience() []providers.IDPDTO {
 	return idpDTOs
 }
 
+func (suite *ExternalIDPValidatorTestSuite) TestValidateSubjectToken_ExternalToken_ExpiredWithinLeeway_ShouldPass() {
+	now := time.Now().Unix()
+	// An external issuer's clock can differ from ours, so its exp gets the 30 second leeway.
+	claims := map[string]interface{}{
+		"sub": "ext-user-123",
+		"iss": testExternalIssuer,
+		"aud": "https://example.com",
+		"exp": float64(now - 15),
+		"nbf": float64(now - 3600),
+	}
+	token := suite.createExternalJWT(claims)
+
+	suite.mockIDPService.On("GetIdentityProvidersByProperty", context.Background(),
+		idp.PropIssuer, testExternalIssuer).Return(buildExternalIDPDTOs(), nil)
+	suite.mockJWTService.On("VerifyJWTSignatureWithJWKS", mock.Anything, token, testExternalJWKS).Return(nil)
+
+	result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+
+	assert.NoError(suite.T(), err)
+	assert.NotNil(suite.T(), result)
+	assert.Equal(suite.T(), "ext-user-123", result.Sub)
+}
+
 func (suite *ExternalIDPValidatorTestSuite) validateConfiguredAudienceSubjectToken(
 	aud interface{},
 ) *SubjectTokenClaims {
@@ -3097,6 +3181,42 @@ func (suite *ExternalIDPValidatorTestSuite) TestValidateSubjectToken_ExternalIDP
 
 	assert.NoError(suite.T(), err)
 	assert.Zero(suite.T(), result.AuthTime)
+}
+
+// Another issuer's access token keeps no expiry: its exp caps nothing exchanged from it.
+func (suite *ExternalIDPValidatorTestSuite) TestValidateSubjectToken_ExternalIDP_AccessTokenExpiryNotCarried() {
+	now := time.Now().Unix()
+	token := suite.createExternalJWTWithTyp(jwt.TokenTypeAccessToken, map[string]interface{}{
+		"sub": "ext-user-123", "iss": testExternalIssuer, "aud": "https://example.com",
+		"exp": float64(now + 3600), "nbf": float64(now - 60),
+	})
+
+	suite.mockIDPService.On("GetIdentityProvidersByProperty", context.Background(),
+		idp.PropIssuer, testExternalIssuer).Return(buildExternalIDPDTOs(), nil)
+	suite.mockJWTService.On("VerifyJWTSignatureWithJWKS", mock.Anything, token, testExternalJWKS).Return(nil)
+
+	result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+
+	suite.Require().NoError(err)
+	suite.True(result.AccessTokenExpiry.IsZero())
+}
+
+// Another issuer's sid names a session there, so no session of ours caps a token exchanged from it.
+func (suite *ExternalIDPValidatorTestSuite) TestValidateSubjectToken_ExternalIDP_SessionIDNotCarried() {
+	now := time.Now().Unix()
+	token := suite.createExternalJWT(map[string]interface{}{
+		"sub": "ext-user-123", "iss": testExternalIssuer, "aud": "https://example.com",
+		"exp": float64(now + 3600), "nbf": float64(now - 60), "sid": "ext-sess-1",
+	})
+
+	suite.mockIDPService.On("GetIdentityProvidersByProperty", context.Background(),
+		idp.PropIssuer, testExternalIssuer).Return(buildExternalIDPDTOs(), nil)
+	suite.mockJWTService.On("VerifyJWTSignatureWithJWKS", mock.Anything, token, testExternalJWKS).Return(nil)
+
+	result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+
+	suite.Require().NoError(err)
+	suite.Empty(result.SessionID)
 }
 
 func (suite *ExternalIDPValidatorTestSuite) TestValidateSubjectToken_ExternalIDP_Success_AudIsServerIssuer() {
@@ -4360,6 +4480,8 @@ func (suite *TokenValidatorTestSuite) TestValidateDeviceSecret_Rejected() {
 	delete(noSession, "session_data")
 	noHandle := deviceSecretPayload()
 	noHandle["session_data"] = []map[string]string{{"flow_identifier": "77e0937879f72858"}}
+	pastExp := deviceSecretPayload()
+	pastExp["exp"] = float64(time.Now().Unix() - 10)
 	cases := []struct {
 		name      string
 		token     string
@@ -4373,6 +4495,7 @@ func (suite *TokenValidatorTestSuite) TestValidateDeviceSecret_Rejected() {
 		{"no subject", suite.createTestJWTWithTyp(jwt.TokenTypeDeviceSecret, noSubject), true, nil},
 		{"no session", suite.createTestJWTWithTyp(jwt.TokenTypeDeviceSecret, noSession), true, nil},
 		{"a session without its handle", suite.createTestJWTWithTyp(jwt.TokenTypeDeviceSecret, noHandle), true, nil},
+		{"past exp within the leeway", suite.createTestJWTWithTyp(jwt.TokenTypeDeviceSecret, pastExp), true, nil},
 	}
 
 	for _, tc := range cases {
@@ -4422,6 +4545,32 @@ func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_SelfIssuedCarries
 
 			suite.Require().NoError(err)
 			suite.Equal(tc.want, result.SourceIDP)
+		})
+	}
+}
+
+// An access token issued here keeps its exp, which caps a token exchanged from it. An ID token keeps none.
+func (suite *TokenValidatorTestSuite) TestValidateSubjectToken_SelfIssuedAccessTokenExpiry() {
+	now := time.Now().Unix()
+	for _, tc := range []struct {
+		name string
+		typ  string
+		want time.Time
+	}{
+		{"AccessToken", jwt.TokenTypeAccessToken, time.Unix(now+3600, 0)},
+		{"IDToken", jwt.TokenTypeJWT, time.Time{}},
+	} {
+		suite.Run(tc.name, func() {
+			token := suite.createTestJWTWithTyp(tc.typ, map[string]interface{}{
+				"sub": "user123", "iss": "https://example.com", "aud": suite.getDefaultAudience(),
+				"exp": float64(now + 3600), "nbf": float64(now - 60),
+			})
+			suite.mockJWTService.On("VerifyJWTSignature", mock.Anything, token).Return(nil)
+
+			result, err := suite.validator.ValidateSubjectToken(context.Background(), token, suite.oauthApp)
+
+			suite.Require().NoError(err)
+			suite.True(tc.want.Equal(result.AccessTokenExpiry), "got %v", result.AccessTokenExpiry)
 		})
 	}
 }

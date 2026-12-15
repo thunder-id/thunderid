@@ -102,7 +102,10 @@ func parseBootstrapOptions(serverHome string, args []string) (bootstrap.Options,
 	if dir == "" {
 		dir = path.Join(serverHome, "bootstrap")
 	}
-	return bootstrap.Options{DefaultsDir: dir}, nil
+	return bootstrap.Options{
+		DefaultsDir:           dir,
+		PlaceInDefaultProject: config.GetServerRuntime().Config.Project.Required,
+	}, nil
 }
 
 // setEnv sets an environment variable, ignoring the (practically impossible) error

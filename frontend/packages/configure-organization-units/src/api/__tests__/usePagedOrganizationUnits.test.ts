@@ -22,7 +22,7 @@ describe('usePagedOrganizationUnits', () => {
     mockHttpRequest.mockReset();
   });
 
-  it('loads the root units when no parent is given', async () => {
+  it('loads the root units of every tree, those of a project included, when no parent is given', async () => {
     mockHttpRequest.mockResolvedValue({
       data: {totalResults: 1, startIndex: 1, count: 1, organizationUnits: [unit('r')]},
     });
@@ -31,7 +31,7 @@ describe('usePagedOrganizationUnits', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(mockHttpRequest).toHaveBeenCalledWith(
-      expect.objectContaining({url: 'https://localhost:8090/organization-units?limit=50&offset=0'}),
+      expect.objectContaining({url: 'https://localhost:8090/organization-units?limit=50&offset=0&includeAll=true'}),
     );
     expect(result.current.hasNextPage).toBe(false);
   });

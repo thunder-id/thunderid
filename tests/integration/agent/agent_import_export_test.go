@@ -657,9 +657,11 @@ func (s *AgentImportExportSuite) TestImportAgent_ResolvesAPasswordFromTheSecretS
 	agentName := "Agent Secret Password " + s.handleSuffix
 	secretName := "AGENT_SECRET_PASSWORD_" + s.handleSuffix
 	password := "Secret-Pass3!" + s.handleSuffix
-	s.Require().Equal(http.StatusCreated, s.send(http.MethodPost, "/secrets",
+	// The secret store answers only the management API key, as what deploys to a Data Plane holds.
+	keyClient := testutils.GetManagementAPIKeyHTTPClient()
+	s.Require().Equal(http.StatusCreated, s.sendWith(keyClient, http.MethodPost, "/secrets",
 		map[string]interface{}{"name": secretName, "value": password}))
-	defer func() { _ = s.send(http.MethodDelete, "/secrets/"+secretName, nil) }()
+	defer func() { _ = s.sendWith(keyClient, http.MethodDelete, "/secrets/"+secretName, nil) }()
 
 	importResp, err := s.importAgents(agentImportRequest{
 		Content: fmt.Sprintf("resource_type: agent\ntype: default\nouId: %s\nattributes:\n  name: %s\n"+
@@ -789,6 +791,10 @@ func (s *AgentImportExportSuite) installAgentType(systemAttributes *testutils.Us
 
 // send sends a JSON request to the server under test and returns the status.
 func (s *AgentImportExportSuite) send(method, path string, body interface{}) int {
+	return s.sendWith(testutils.GetHTTPClient(), method, path, body)
+}
+
+func (s *AgentImportExportSuite) sendWith(client *http.Client, method, path string, body interface{}) int {
 	var reader io.Reader
 	if body != nil {
 		payload, err := json.Marshal(body)
@@ -798,7 +804,7 @@ func (s *AgentImportExportSuite) send(method, path string, body interface{}) int
 	req, err := http.NewRequest(method, testServerURL+path, reader)
 	s.Require().NoError(err)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := testutils.GetHTTPClient().Do(req)
+	resp, err := client.Do(req)
 	s.Require().NoError(err)
 	defer func() { _ = resp.Body.Close() }()
 	return resp.StatusCode
@@ -1123,4 +1129,48 @@ func (s *AgentImportExportSuite) TestImportAgent_UpsertReportsARefusedUpdate() {
 	s.Require().Len(importResp.Results, 1)
 	s.Equal("failed", importResp.Results[0].Status, "import results: %+v", importResp.Results)
 	s.Equal("AGT-1068", importResp.Results[0].Code, importResp.Results[0].Message)
+}
+
+// An import that finds a flow by its handle under another ID than its document names updates that flow, and
+// the agent imported with it is bound to the flow that was updated, not to the ID the document names.
+func (s *AgentImportExportSuite) TestImportBindsTheAgentToTheCIBAFlowItUpdated() {
+	handle := "agent-import-ciba-flow-" + s.handleSuffix
+	existingFlowID, err := testutils.CreateFlow(testutils.IsolatedCIBAFlow(handle, s.authFlowID))
+	s.Require().NoError(err)
+	defer func() { _ = testutils.DeleteFlow(existingFlowID) }()
+	documentFlowID, flowDocument, err := testutils.FlowImportDocument(
+		testutils.IsolatedCIBAFlow(handle, s.authFlowID))
+	s.Require().NoError(err)
+	s.Require().NotEqual(existingFlowID, documentFlowID)
+
+	importResp, err := s.importAgents(agentImportRequest{
+		Content: flowDocument + "\n---\n" + fmt.Sprintf(`resource_type: agent
+ouId: %s
+type: default
+attributes:
+  name: Agent Import CIBA %s
+authFlowId: %s
+cibaFlowId: %s
+inboundAuthConfig:
+  - type: oauth2
+    config:
+      clientId: agent-import-ciba-%s
+      clientSecret: agent-import-ciba-secret-%s
+      grantTypes:
+        - urn:openid:params:grant-type:ciba
+      tokenEndpointAuthMethod: client_secret_basic
+`, s.ouID, s.handleSuffix, s.authFlowID, documentFlowID, s.handleSuffix, s.handleSuffix),
+		Options: agentImportOptions{Upsert: true, ContinueOnError: false, Target: "runtime"},
+	})
+	s.Require().NoError(err)
+	s.Require().Equal(2, importResp.Summary.Imported, "import results: %+v", importResp.Results)
+	s.Equal("update", importResp.Results[0].Operation)
+	s.Equal(existingFlowID, importResp.Results[0].ResourceID)
+	agentID := importResp.Results[1].ResourceID
+	s.Require().NotEmpty(agentID)
+	defer func() { _ = s.deleteAgent(agentID) }()
+
+	agent, err := s.agentGet(agentID)
+	s.Require().NoError(err)
+	s.Equal(existingFlowID, agent.CIBAFlowID)
 }

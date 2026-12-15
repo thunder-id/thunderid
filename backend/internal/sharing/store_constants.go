@@ -181,6 +181,14 @@ var (
 				SELECT ID FROM "RESOURCE_SHARING_POLICY"
 				WHERE RESOURCE_TYPE = $3 AND RESOURCE_ID = $4 AND DEPLOYMENT_ID = $2)`,
 	}
+
+	// queryListOverlayValuesForOU returns the values one organization unit holds for the fields of every resource of
+	// a type.
+	queryListOverlayValuesForOU = dbmodel.DBQuery{
+		ID: "SHQ-SHARING_MGT-26",
+		Query: `SELECT RESOURCE_ID, FIELD_KEY, VALUE FROM "RESOURCE_OVERLAY_VALUE"
+			WHERE RESOURCE_TYPE = $1 AND OU_ID = $2 AND DEPLOYMENT_ID = $3`,
+	}
 )
 
 // buildRelevantPoliciesQuery returns every policy of resourceType that could plausibly cover any

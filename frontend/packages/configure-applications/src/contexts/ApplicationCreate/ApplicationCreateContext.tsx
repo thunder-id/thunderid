@@ -273,18 +273,6 @@ export interface ApplicationCreateContextType {
   setSignOutFlowId: (flowId: string | null) => void;
 
   /**
-   * Whether sign-out is enabled for the application being created.
-   * @remark Needed for the Details step's organization unit defaults.
-   */
-  isSignOutFlowEnabled: boolean;
-
-  /**
-   * Sets whether sign-out is enabled.
-   * @remark Needed for the Details step's organization unit defaults.
-   */
-  setIsSignOutFlowEnabled: (enabled: boolean) => void;
-
-  /**
    * Allowed OAuth2 redirect URIs entered in the Configuration step.
    * @remark Needed for the Configuration step.
    */

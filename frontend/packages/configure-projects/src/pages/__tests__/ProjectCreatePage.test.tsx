@@ -1,6 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {renderWithProviders, screen, userEvent, waitFor} from '@thunderid/test-utils';
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 import type {Project} from '../../models/project';
@@ -85,12 +86,13 @@ describe('ProjectCreatePage', () => {
     expect(mockNavigate).toHaveBeenCalledWith('/projects');
   });
 
-  it('creates the project, selects it and opens its applications', async () => {
+  it('creates the project with the resource types it manages, selects it and opens its overview', async () => {
     mockMutate.mockImplementation((_request, options) =>
       options.onSuccess?.({
         id: 'p1',
         handle: 'online-shop',
         displayName: 'Online Shop',
+        managedTypes: ['app', 'flow'],
         createdAt: '2026-10-01T00:00:00Z',
       }),
     );
@@ -98,11 +100,36 @@ describe('ProjectCreatePage', () => {
     renderWithProviders(<ProjectCreatePage />);
 
     await user.type(screen.getByRole('textbox', {name: /Name/}), 'Online Shop');
+    await user.click(screen.getByRole('checkbox', {name: 'Flows'}));
+    await user.click(screen.getByRole('checkbox', {name: 'Applications'}));
     await waitFor(() => expect(screen.getByRole('button', {name: 'Create'})).toBeEnabled());
     await user.click(screen.getByRole('button', {name: 'Create'}));
 
-    expect(mockMutate).toHaveBeenCalledWith({handle: 'online-shop', displayName: 'Online Shop'}, expect.anything());
-    expect(mockSelectProject).toHaveBeenCalledWith('online-shop', '/applications');
+    expect(mockMutate).toHaveBeenCalledWith(
+      {handle: 'online-shop', displayName: 'Online Shop', managedTypes: ['app', 'flow']},
+      expect.anything(),
+    );
+    expect(mockSelectProject).toHaveBeenCalledWith('online-shop');
+  });
+
+  it('asks for no resource types when projects are required', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <CapabilitiesProvider capabilities={{can: () => true, isLoading: false, projectsRequired: true}}>
+        <ProjectCreatePage />
+      </CapabilitiesProvider>,
+    );
+
+    expect(screen.queryByRole('checkbox', {name: 'Applications'})).not.toBeInTheDocument();
+
+    await user.type(screen.getByRole('textbox', {name: /Name/}), 'Online Shop');
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Create'})).toBeEnabled());
+    await user.click(screen.getByRole('button', {name: 'Create'}));
+
+    expect(mockMutate).toHaveBeenCalledWith(
+      {handle: 'online-shop', displayName: 'Online Shop', managedTypes: []},
+      expect.anything(),
+    );
   });
 
   it('sends the description when one is given', async () => {
@@ -115,7 +142,7 @@ describe('ProjectCreatePage', () => {
     await user.click(screen.getByRole('button', {name: 'Create'}));
 
     expect(mockMutate).toHaveBeenCalledWith(
-      {handle: 'shop', displayName: 'Shop', description: 'Storefront apps'},
+      {handle: 'shop', displayName: 'Shop', description: 'Storefront apps', managedTypes: []},
       expect.anything(),
     );
   });

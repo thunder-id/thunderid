@@ -38,10 +38,14 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
       isLoading: false,
     }),
     useConfig: () => ({getServerUrl: () => 'http://localhost:8090', config: {brand: {product_name: 'ThunderID'}}}),
-    useProjectScope: () => mockUseProjectScope(),
     useToast: () => ({showToast: mockShowToast}),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => mockUseProjectScope(),
+}));
 
 vi.mock('@thunderid/logger/react', () => ({
   useLogger: () => ({error: vi.fn(), info: vi.fn(), debug: vi.fn()}),
@@ -530,6 +534,38 @@ describe('CreateResourceServerPage', () => {
     expect(mockCreateResourceServerReset).not.toHaveBeenCalled();
   });
 
+  // A failed lookup says nothing about how many organization units exist, so the wizard neither skips the
+  // step nor creates the resource server without one.
+  describe('when the organization units cannot be loaded', () => {
+    const mockRefetch = vi.fn();
+
+    beforeEach(() => {
+      mockUseHasMultipleOUs.mockReturnValue({
+        hasMultipleOUs: false,
+        isLoading: false,
+        isError: true,
+        error: new Error('Boom'),
+        refetch: mockRefetch,
+        ouList: [{id: 'ou-1', name: 'Default', handle: 'default', parent: null}],
+      } as ReturnType<typeof mockUseHasMultipleOUs>);
+    });
+
+    it('stays on the organization unit step and offers a retry', () => {
+      renderWithProviders(<CreateResourceServerPage />);
+
+      expect(screen.getByText('The organization units could not be loaded.')).toBeInTheDocument();
+      expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+      expect(screen.queryByText(/What type of resource server are you adding/i)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', {name: 'Refresh'}));
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+      expect(mockCreateResourceServerMutate).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+      expect(mockNavigate).toHaveBeenCalledWith('/resource-servers');
+    });
+  });
+
   describe('with multiple organization units', () => {
     beforeEach(() => {
       mockUseHasMultipleOUs.mockReturnValue({
@@ -654,7 +690,7 @@ describe('CreateResourceServerPage', () => {
       });
     });
 
-    describe('when the project has organization units', () => {
+    describe('when there is more than one organization unit', () => {
       beforeEach(() => {
         mockUseHasMultipleOUs.mockReturnValue({
           hasMultipleOUs: true,

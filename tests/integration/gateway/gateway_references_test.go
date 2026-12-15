@@ -107,6 +107,14 @@ func (ts *GatewayVersionsTestSuite) TestAMissingValueIsReportedWithWhatItIsFor()
 		"/configuration-versions/"+captured.Version, nil, &read))
 	ts.NotNil(ts.referenceTo(read.References, value), "a captured version did not say where it refers to the value")
 
-	ts.Equal(http.StatusConflict, ts.call(http.MethodPost, "/gateways/"+ts.gatewayID+"/apply",
-		map[string]any{"version": captured.Version}, nil))
+	var refusal struct {
+		Code        string `json:"code"`
+		Description struct {
+			Params map[string]string `json:"params"`
+		} `json:"description"`
+	}
+	ts.Equal(http.StatusConflict, ts.callForError(http.MethodPost, "/gateways/"+ts.gatewayID+"/apply",
+		map[string]any{"version": captured.Version}, &refusal))
+	ts.Equal("GTW-1017", refusal.Code)
+	ts.Contains(refusal.Description.Params["missing"], "variable "+value, "the refusal did not name the missing value")
 }

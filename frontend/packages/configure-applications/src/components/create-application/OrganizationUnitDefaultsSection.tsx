@@ -140,10 +140,10 @@ export default function OrganizationUnitDefaultsSection({
           sx={{mt: -0.5}}
         />
         <Box sx={{flex: 1, minWidth: 0}}>
-          <Typography variant="body1" fontWeight={600}>
+          <Typography variant="body1" sx={{fontWeight: 600}}>
             {t('applications:onboarding.configure.applicationDetails.ouDefaults.title', 'Use organization defaults')}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t(
               'applications:onboarding.configure.applicationDetails.ouDefaults.subtitle',
               "Inherit {{ouName}}'s flows, theme & layout instead of configuring from scratch.",
@@ -177,10 +177,10 @@ export default function OrganizationUnitDefaultsSection({
                   sx={{mt: -0.5}}
                 />
                 <Box>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{fontWeight: 600}}>
                     {t(group.titleKey, group.titleDefault)}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" sx={{color: 'text.secondary'}}>
                     {t(group.descriptionKey, group.descriptionDefault, {ouName})}
                   </Typography>
                 </Box>

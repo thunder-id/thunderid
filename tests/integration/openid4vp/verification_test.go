@@ -17,6 +17,7 @@ import (
 
 const (
 	presentationDefinitionHandle = "integration_test_presentation"
+	verifyOnlyDefinitionHandle   = "integration_test_verify_only"
 	presentationVCT              = "https://credentials.thunderid.local/IntegrationTestCredential"
 
 	// expectedClientID is derived by the verifier from the ecdsa signing cert
@@ -37,7 +38,11 @@ var (
 type OpenID4VPTestSuite struct {
 	suite.Suite
 	ouID         string
+	issuerID     string
 	definitionID string
+	// verifyOnlyID is a definition whose subject claim is not mandatory, which only verifies.
+	verifyOnlyID string
+	wallet       *testutils.VPWallet
 }
 
 // TestOpenID4VPTestSuite is the single entrypoint that runs every Test* method.
@@ -50,25 +55,48 @@ func (ts *OpenID4VPTestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create test OU")
 	ts.ouID = ouID
 
-	enforceTrustedIssuer := false
+	ts.wallet, err = testutils.NewVPWallet()
+	ts.Require().NoError(err, "create wallet")
+
+	ts.issuerID, err = testutils.CreateVCIssuerConnection(
+		ts.wallet.Connection("openid4vp-test-issuer", ts.ouID, "given_name"))
+	ts.Require().NoError(err, "create credential issuer connection")
+
 	definitionID, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
-		Handle:               presentationDefinitionHandle,
-		OUID:                 ts.ouID,
-		Name:                 "Integration Test Presentation",
-		Description:          "Presentation definition for OpenID4VP integration testing",
-		VCT:                  presentationVCT,
-		Format:               "dc+sd-jwt",
-		RequestedClaims:      []string{"given_name", "family_name"},
-		MandatoryClaims:      []string{"given_name"},
-		EnforceTrustedIssuer: &enforceTrustedIssuer,
+		Handle:          presentationDefinitionHandle,
+		OUID:            ts.ouID,
+		Name:            "Integration Test Presentation",
+		Description:     "Presentation definition for OpenID4VP integration testing",
+		VCT:             presentationVCT,
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"given_name"},
+		TrustedIssuers:  []string{ts.issuerID},
 	})
 	ts.Require().NoError(err, "create presentation definition")
 	ts.definitionID = definitionID
+
+	ts.verifyOnlyID, err = testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
+		Handle:          verifyOnlyDefinitionHandle,
+		OUID:            ts.ouID,
+		Name:            "Integration Test Verify-only Presentation",
+		VCT:             presentationVCT,
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name"},
+		MandatoryClaims: []string{"family_name"},
+		TrustedIssuers:  []string{ts.issuerID},
+	})
+	ts.Require().NoError(err, "create verify-only presentation definition")
 }
 
 func (ts *OpenID4VPTestSuite) TearDownSuite() {
-	if ts.definitionID != "" {
-		_ = testutils.DeletePresentationDefinition(ts.definitionID)
+	for _, id := range []string{ts.definitionID, ts.verifyOnlyID} {
+		if id != "" {
+			_ = testutils.DeletePresentationDefinition(id)
+		}
+	}
+	if ts.issuerID != "" {
+		_ = testutils.DeleteVCIssuerConnection(ts.issuerID)
 	}
 	if ts.ouID != "" {
 		_ = testutils.DeleteOrganizationUnit(ts.ouID)
@@ -135,14 +163,12 @@ func (ts *OpenID4VPTestSuite) TestFullVerification_HappyPath() {
 	req, err := testutils.ParseVPRequestObject(jar)
 	ts.Require().NoError(err)
 
-	wallet, err := testutils.NewVPWallet()
-	ts.Require().NoError(err)
-	presentation, err := wallet.BuildPresentation(req, map[string]any{
+	presentation, err := ts.wallet.BuildPresentation(req, map[string]any{
 		"given_name":  "Ada",
 		"family_name": "Lovelace",
 	})
 	ts.Require().NoError(err)
-	response, err := wallet.EncryptResponse(req, presentation)
+	response, err := ts.wallet.EncryptResponse(req, presentation)
 	ts.Require().NoError(err)
 
 	res, err := testutils.SubmitVPResponse(init.TxnID, response)
@@ -157,6 +183,10 @@ func (ts *OpenID4VPTestSuite) TestFullVerification_HappyPath() {
 	claims, err := testutils.DecodeJWTPayloadMap(status.ResultToken)
 	ts.Require().NoError(err)
 	ts.Equal(presentationDefinitionHandle, claims["definition_id"])
+	// Relying parties read the subject within the issuer the matched connection authenticated.
+	ts.Equal("Ada", claims["sub"])
+	ts.Equal("Ada", claims["subject"])
+	ts.Equal(testutils.VPWalletIssuer, claims["credential_issuer"])
 
 	claimsJSON, _ := json.Marshal(claims)
 	ts.Contains(string(claimsJSON), "Ada", "result token should carry the verified given_name")
@@ -166,6 +196,52 @@ func (ts *OpenID4VPTestSuite) TestFullVerification_HappyPath() {
 	res2, _, err := testutils.GetVPStatus(init.TxnID)
 	ts.Require().NoError(err)
 	ts.Equal(http.StatusNotFound, res2.StatusCode, "session must be consumed after result delivery")
+}
+
+// TestVerifyOnly_NoSubject verifies a definition whose connection subject claim is not mandatory still verifies,
+// and its result token names the issuer but carries no subject.
+func (ts *OpenID4VPTestSuite) TestVerifyOnly_NoSubject() {
+	result, err := testutils.RunVPVerification(verifyOnlyDefinitionHandle, ts.wallet,
+		map[string]any{"given_name": "Ada", "family_name": "Lovelace"})
+	ts.Require().NoError(err)
+	ts.Require().Equalf("COMPLETED", result.Status.Status, "final status; error=%q", result.Status.Error)
+
+	claims, err := testutils.DecodeJWTPayloadMap(result.Status.ResultToken)
+	ts.Require().NoError(err)
+	ts.Equal(verifyOnlyDefinitionHandle, claims["definition_id"])
+	ts.Equal(testutils.VPWalletIssuer, claims["credential_issuer"])
+	ts.NotContains(claims, "sub")
+	ts.NotContains(claims, "subject")
+}
+
+// TestIssuerMismatch_Refused verifies a credential whose iss differs from the connection's credential issuer is
+// refused, though its certificate chain verifies against the connection's certificates.
+func (ts *OpenID4VPTestSuite) TestIssuerMismatch_Refused() {
+	other, err := testutils.NewVPWalletForIssuer("https://other-issuer.thunderid.local")
+	ts.Require().NoError(err)
+	// The wallet's certificate is trusted by the connection, but its iss is not the connection's issuer.
+	mismatched := other.Connection("openid4vp-test-mismatched-issuer", ts.ouID, "given_name")
+	mismatched.TrustedCertificates = []testutils.TrustedCertificate{
+		{Name: "wallet-issuer", Certificate: other.IssuerCertificatePEM()},
+	}
+	mismatched.CredentialIssuer = testutils.VPWalletIssuer
+	issuerID, err := testutils.CreateVCIssuerConnection(mismatched)
+	ts.Require().NoError(err)
+	definitionID, err := testutils.CreatePresentationDefinition(testutils.PresentationDefinition{
+		Handle: "integration_test_mismatch", OUID: ts.ouID, VCT: presentationVCT, Format: "dc+sd-jwt",
+		MandatoryClaims: []string{"given_name"}, TrustedIssuers: []string{issuerID},
+	})
+	ts.Require().NoError(err)
+	defer func() {
+		_ = testutils.DeletePresentationDefinition(definitionID)
+		_ = testutils.DeleteVCIssuerConnection(issuerID)
+	}()
+
+	result, err := testutils.RunVPVerification("integration_test_mismatch", other, map[string]any{"given_name": "Ada"})
+	ts.Require().NoError(err)
+	ts.Equal(http.StatusBadRequest, result.SubmitStatusCode)
+	ts.Equal("FAILED", result.Status.Status)
+	ts.Contains(result.Status.Error, untrustedIssuerReason)
 }
 
 // TestWalletErrorResponse verifies a wallet-posted error marks the session FAILED.

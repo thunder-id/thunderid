@@ -363,7 +363,7 @@ func (s *DependenciesTestSuite) TestRemovingWhatTheGatewayStillNeedsIsRefused() 
 	require.Nil(t, svcErr)
 	_, svcErr = f.svc.Apply(context.Background(), "gw-1", ApplyRequest{})
 	require.Nil(t, svcErr)
-	f.exporter.response = documents()
+	f.exporter.response = documents(unit("ou-3"))
 	_, svcErr = f.svc.Capture(context.Background(), CaptureRequest{})
 	require.Nil(t, svcErr)
 

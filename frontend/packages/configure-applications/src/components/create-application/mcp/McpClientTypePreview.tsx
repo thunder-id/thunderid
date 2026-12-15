@@ -56,11 +56,10 @@ export default function McpClientTypePreview({
 
   return (
     <Stack spacing={1} data-testid="application-mcp-client-type-preview">
-      <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center">
+      <Stack direction="row" spacing={1} useFlexGap sx={{flexWrap: 'wrap', alignItems: 'center'}}>
         <Typography
           variant="caption"
-          color="text.secondary"
-          sx={{textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
+          sx={{color: 'text.secondary', textTransform: 'uppercase', letterSpacing: 0.5, fontWeight: 600}}
         >
           {t('applications:onboarding.mcp.clientType.preview.label', 'What you get')}
         </Typography>

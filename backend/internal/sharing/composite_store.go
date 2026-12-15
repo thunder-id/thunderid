@@ -193,6 +193,13 @@ func (c *compositeStore) ListOverlayValuesForResource(
 	return c.dbStore.ListOverlayValuesForResource(ctx, rt, resourceID)
 }
 
+// ListOverlayValuesForOU reads the values one organization unit holds, which are always database rows.
+func (c *compositeStore) ListOverlayValuesForOU(
+	ctx context.Context, rt ResourceType, ouID string,
+) ([]OverlayValueEntry, error) {
+	return c.dbStore.ListOverlayValuesForOU(ctx, rt, ouID)
+}
+
 // SetOverlayValue records one organization unit's value for one field.
 func (c *compositeStore) SetOverlayValue(
 	ctx context.Context, rt ResourceType, resourceID, ouID, fieldKey string, value []string,

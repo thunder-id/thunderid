@@ -457,6 +457,34 @@ func (ts *TokenExchangeTestSuite) TestTokenExchange_BasicSuccess() {
 	ts.assertAudienceEquals(claims, "https://resource.example.com")
 }
 
+// A token exchanged from an access token expires with it, and exchanging that token again doesn't extend it.
+func (ts *TokenExchangeTestSuite) TestTokenExchange_CappedAtSubjectAccessTokenExpiry() {
+	authHeader := "Basic " + basicAuth(tokenExchangeClientID, tokenExchangeClientSecret)
+	exchange := func(subjectToken, subjectTokenType string) (string, *testutils.JWTClaims) {
+		formData := url.Values{}
+		formData.Set("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange")
+		formData.Set("subject_token", subjectToken)
+		formData.Set("subject_token_type", subjectTokenType)
+		resp, statusCode, err := ts.exchangeToken(formData.Encode(), authHeader)
+		ts.Require().NoError(err)
+		ts.Require().Equal(http.StatusOK, statusCode, resp.ErrorDescription)
+		claims, err := testutils.DecodeJWT(resp.AccessToken)
+		ts.Require().NoError(err)
+		return resp.AccessToken, claims
+	}
+
+	token, first := exchange(ts.assertionToken, "urn:ietf:params:oauth:token-type:jwt")
+	lifetime := first.Exp - first.Iat
+	for range 2 {
+		// A second later, the client's own lifetime would end after the first token.
+		time.Sleep(time.Second)
+		var claims *testutils.JWTClaims
+		token, claims = exchange(token, "urn:ietf:params:oauth:token-type:access_token")
+		ts.Equal(first.Exp, claims.Exp, "an exchanged token must not outlive the token it came from")
+		ts.Greater(claims.Iat+lifetime, claims.Exp, "the subject token's expiry, not the lifetime, sets it")
+	}
+}
+
 // TestTokenExchange_ServedWithIDJAGIssuanceOff verifies that switching ID-JAG issuance off for the
 // deployment leaves ordinary token exchange working.
 func (ts *TokenExchangeTestSuite) TestTokenExchange_ServedWithIDJAGIssuanceOff() {

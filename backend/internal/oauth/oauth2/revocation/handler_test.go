@@ -43,7 +43,7 @@ func newRevokeRequest(body string) *http.Request {
 }
 
 func (s *RevocationHandlerTestSuite) TestHandleRevoke_Success() {
-	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID).
+	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID, mock.Anything, mock.Anything).
 		Return(RevokeOutcomeRevoked, nil)
 
 	rec := httptest.NewRecorder()
@@ -54,7 +54,7 @@ func (s *RevocationHandlerTestSuite) TestHandleRevoke_Success() {
 }
 
 func (s *RevocationHandlerTestSuite) TestHandleRevoke_PassesTokenTypeHintAndClient() {
-	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "refresh_token", testClientID).
+	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "refresh_token", testClientID, mock.Anything, mock.Anything).
 		Return(RevokeOutcomeRevoked, nil)
 
 	rec := httptest.NewRecorder()
@@ -70,11 +70,12 @@ func (s *RevocationHandlerTestSuite) TestHandleRevoke_MissingToken() {
 
 	assert.Equal(s.T(), http.StatusBadRequest, rec.Code)
 	assert.Contains(s.T(), rec.Body.String(), "invalid_request")
-	s.serviceMock.AssertNotCalled(s.T(), "RevokeToken", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	s.serviceMock.AssertNotCalled(s.T(), "RevokeToken", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything)
 }
 
 func (s *RevocationHandlerTestSuite) TestHandleRevoke_NotOwnedReturnsInvalidGrant() {
-	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID).
+	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID, mock.Anything, mock.Anything).
 		Return(RevokeOutcomeNotOwned, nil)
 
 	rec := httptest.NewRecorder()
@@ -85,7 +86,7 @@ func (s *RevocationHandlerTestSuite) TestHandleRevoke_NotOwnedReturnsInvalidGran
 }
 
 func (s *RevocationHandlerTestSuite) TestHandleRevoke_ServerError() {
-	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID).
+	s.serviceMock.On("RevokeToken", mock.Anything, "tok", "", testClientID, mock.Anything, mock.Anything).
 		Return(RevokeOutcomeRevoked, errors.New("db down"))
 
 	rec := httptest.NewRecorder()

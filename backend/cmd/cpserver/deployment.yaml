@@ -61,3 +61,14 @@ crypto:
 
 jwt:
     preferred_key_id: "default-key"
+
+# Whether every project-level resource must belong to a project. Off, a project holds only the resource
+# types it manages and the rest stay at the organization level. Read once at startup. Don't change it once
+# resources exist; see the projects spec for what changes when it does.
+project:
+    required: false
+
+# The default gateway counts toward the bound, and versions are captured from it rather than deployed to
+# it, so populating one more gateway needs two. One administers the default gateway alone.
+gateway:
+  max_gateways: 1

@@ -1,0 +1,54 @@
+---
+displayed_sidebar: null
+title: Errors
+docType: reference
+description: Error classes and stable error codes of the {{ProductName}} Python SDK, and the features it does not support.
+---
+
+# Errors
+
+Every SDK error extends `ThunderIDError`. Catch the base class and branch on the stable `code`, not on the message text.
+
+```python
+from thunderid import AsyncThunderIDClient, ThunderIDError, TokenResponse
+
+
+async def fetch_token(client: AsyncThunderIDClient) -> TokenResponse | None:
+    try:
+        return await client.get_agent_token(resource="https://api.example.com")
+    except ThunderIDError as error:
+        if error.code == "INVALID_CLIENT":
+            return None  # The client ID or secret was rejected.
+        raise
+```
+
+## Error Classes
+
+| Class | Constructor | Raised for |
+| :--- | :--- | :--- |
+| `ThunderIDError` | `ThunderIDError(code, message)` | The base class. Every error has `origin`, which is always `"thunderid"`, plus `code` and `message`. |
+| `ThunderIDRuntimeError` | `ThunderIDRuntimeError(code, message)` | Local, configuration, and transport failures. |
+| `ThunderIDAPIError` | `ThunderIDAPIError(code, message, status_code, status_text)` | An HTTP rejection, with the numeric status and its standard status text. |
+
+Messages the SDK generates leave out raw server descriptions, response bodies, URLs, credentials, and the text of underlying exceptions.
+
+## Error Codes
+
+| Codes | Meaning |
+| :--- | :--- |
+| `INVALID_CONFIG`, `IMMUTABLE_CONFIG`, `UNTRUSTED_ENDPOINT`, `ISSUER_MISMATCH` | Invalid configuration, a forbidden change to a live client's identity, an untrusted endpoint, or the wrong issuer in discovery. |
+| `NOT_INITIALIZED`, `UNSUPPORTED_OPERATION` | The client is not initialized, or the capability is unavailable or incompatible with the configuration. |
+| `INVALID_CALLBACK`, `STATE_MISMATCH`, `AUTHENTICATION_FAILED`, `AUTHENTICATION_IN_PROGRESS` | A malformed or unmatched callback, a server authentication failure, or too many pending sign-in requests. |
+| `INVALID_SESSION`, `INVALID_TOKEN`, `INVALID_ID_TOKEN` | An invalid imported session, a malformed or missing token, or an ID token that failed verification. |
+| `NO_SESSION`, `SESSION_EXPIRED`, `TOKEN_EXPIRED` | No session, no way to refresh, or a CIBA `TokenResponse` passed to `get_obo_token()` without a known future expiry. |
+| `INVALID_REQUEST`, `INVALID_AUTHORIZATION`, `AUTHORIZATION_CANCELLED`, `AUTHENTICATION_TIMEOUT` | Invalid delegation input or context, a context whose lifecycle ended, or a CIBA deadline. |
+| `CLIENT_AUTH_ERROR` | The client could not create a private key client assertion. |
+| `SECURE_STORAGE_UNAVAILABLE`, `STORAGE_ERROR` | An unsupported credential store backend, or a failed storage operation. |
+| `NETWORK_ERROR`, `REQUEST_TIMEOUT`, `REDIRECT_REFUSED`, `RESPONSE_TOO_LARGE`, `INVALID_RESPONSE` | A transport failure or a response that failed validation. |
+| `API_ERROR` | An unrecognized or non-OAuth HTTP rejection. |
+
+Known OAuth errors keep their protocol names, in uppercase: `INVALID_REQUEST`, `INVALID_CLIENT`, `INVALID_GRANT`, `UNAUTHORIZED_CLIENT`, `UNSUPPORTED_GRANT_TYPE`, `INVALID_SCOPE`, `AUTHORIZATION_PENDING`, `SLOW_DOWN`, `ACCESS_DENIED`, `EXPIRED_TOKEN`, `INVALID_TARGET`, `TEMPORARILY_UNAVAILABLE`, and `SERVER_ERROR`. A single CIBA poll turns the four pending and terminal outcomes into result statuses instead; other API errors are raised.
+
+## Unsupported Features
+
+The SDK has no browser isolation or worker settings, logging callbacks, retry policies, silent sign-in, organization operations, synchronous API, automatic attachment of tokens to outgoing requests, back-channel logout configuration or handlers, encrypted tokens, DPoP, framework components, or platform-specific and passkey APIs. Use the options in [Configuration](./configuration.mdx). An unsupported constructor keyword raises `TypeError`.

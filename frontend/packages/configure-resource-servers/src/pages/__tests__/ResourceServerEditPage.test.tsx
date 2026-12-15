@@ -51,10 +51,14 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   return {
     ...actual,
     useConfig: () => ({getServerUrl: () => 'http://localhost:8090', config: {brand: {product_name: 'ThunderID'}}}),
-    useProjectScope: () => mockUseProjectScope(),
     useToast: () => ({showToast: vi.fn()}),
   };
 });
+
+vi.mock('@thunderid/configure-projects', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@thunderid/configure-projects')>()),
+  useProjectScope: () => mockUseProjectScope(),
+}));
 
 const mockOrganizationAccess = vi.hoisted(() => ({
   hasChanges: false,
@@ -981,6 +985,7 @@ describe('ResourceServerEditPage', () => {
         resourcePath: 'resource-servers/rs-1',
         enabled: false,
         wordingNamespace: 'resourceServers',
+        revokesOnUnshare: true,
       });
 
       openAccessTab();
@@ -1004,6 +1009,7 @@ describe('ResourceServerEditPage', () => {
         resourcePath: 'resource-servers/rs-2',
         enabled: false,
         wordingNamespace: 'resourceServers',
+        revokesOnUnshare: true,
       });
       expect(screen.getByRole('tab', {name: 'Resources'})).toHaveAttribute('aria-selected', 'true');
     });

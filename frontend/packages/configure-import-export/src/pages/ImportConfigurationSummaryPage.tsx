@@ -174,7 +174,10 @@ interface ResourceView {
 
 function detailLine(text: string, mono = false): JSX.Element {
   return (
-    <Typography variant="caption" color="text.secondary" sx={mono ? {pl: 2.5, fontFamily: 'monospace'} : {pl: 2.5}}>
+    <Typography
+      variant="caption"
+      sx={[{color: 'text.secondary'}, mono ? {pl: 2.5, fontFamily: 'monospace'} : {pl: 2.5}]}
+    >
       {text}
     </Typography>
   );
@@ -207,7 +210,7 @@ const RESOURCE_VIEWS: ResourceView[] = [
             </Box>
           )}
           {item.url && (
-            <Typography variant="caption" color="primary.main" sx={{pl: 2.5}}>
+            <Typography variant="caption" sx={{color: 'primary.main', pl: 2.5}}>
               {item.url}
             </Typography>
           )}
@@ -334,7 +337,7 @@ const RESOURCE_VIEWS: ResourceView[] = [
     renderDetails: (item) => (
       <>
         {item.attributes?.username && item.attributes.name !== item.attributes.username && (
-          <Typography variant="caption" color="text.secondary" sx={{pl: 2.5}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', pl: 2.5}}>
             @{item.attributes.username}
           </Typography>
         )}
@@ -419,10 +422,12 @@ const RESOURCE_VIEWS: ResourceView[] = [
     type: 'authorization_detail_type',
     id: 'authorization-detail-types',
     icon: ListChecks,
-    getLabel: (t) => t('configureExport.labels.authorizationDetailTypes', 'Intents'),
+    getLabel: (t) => t('configureExport.labels.authorizationDetailTypes', 'Authorization intents'),
     getKey: (item, idx) => item.id ?? item.type ?? `authorization-detail-type-${idx}`,
     getName: (item, t) =>
-      item.name ?? item.type ?? t('configureExport.fallback.unnamedAuthorizationDetailType', 'Unnamed intent'),
+      item.name ??
+      item.type ??
+      t('configureExport.fallback.unnamedAuthorizationDetailType', 'Unnamed authorization intent'),
     renderDetails: (item) => (
       <>
         {item.description && detailLine(item.description)}
@@ -699,9 +704,9 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
             <Stack spacing={2} divider={<Box sx={{borderBottom: 1, borderColor: 'divider'}} />}>
               {displayed.map((item, idx) => (
                 <Stack key={view.getKey(item, idx)} spacing={0.5}>
-                  <Stack direction="row" alignItems="center" spacing={1}>
+                  <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
                     <Icon size={14} />
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{fontWeight: 600}}>
                       {view.getName(item, t, idx, getAgentLabel)}
                     </Typography>
                     {view.renderChip?.(item, t)}
@@ -780,16 +785,8 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
       <DocumentTitle title={t('summary.title', 'Configuration summary')} />
       <LinearProgress variant="determinate" value={100} sx={{height: 6}} />
 
-      <Box
-        sx={{
-          p: 4,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexShrink: 0,
-        }}
-      >
-        <Stack direction="row" alignItems="center" spacing={2}>
+      <Box sx={{p: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0}}>
+        <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
           <IconButton
             aria-label={t('common:actions.close')}
             onClick={handleClose}
@@ -820,30 +817,23 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
           alignItems: 'flex-start',
         }}
       >
-        <Box
-          sx={{
-            width: '100%',
-            maxWidth: 1600,
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <Stack spacing={1} mb={4}>
-            <Stack direction="row" alignItems="center" spacing={2}>
-              <Typography variant="h2" fontWeight={600}>
+        <Box sx={{width: '100%', maxWidth: 1600, display: 'flex', flexDirection: 'column'}}>
+          <Stack spacing={1} sx={{mb: 4}}>
+            <Stack direction="row" spacing={2} sx={{alignItems: 'center'}}>
+              <Typography variant="h2" sx={{fontWeight: 600}}>
                 {t('summary.title')}
               </Typography>
               <Chip label={t('summary.valid')} color="success" size="small" />
             </Stack>
-            <Typography variant="body1" color="text.secondary">
+            <Typography variant="body1" sx={{color: 'text.secondary'}}>
               {t('summary.subtitle')}
             </Typography>
           </Stack>
 
           {/* Two-column layout: Main content and Pre-flight Check */}
           <Stack
-            mb={4}
             sx={{
+              mb: 4,
               flexDirection: {xs: 'column', lg: 'row'},
               alignItems: {xs: 'stretch', lg: 'flex-start'},
               gap: 3,
@@ -855,14 +845,14 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
                 {/* Project Details */}
                 <Paper variant="outlined" sx={{p: 3, borderRadius: 2}}>
                   <Stack spacing={2}>
-                    <Typography variant="h6" fontWeight={600}>
+                    <Typography variant="h6" sx={{fontWeight: 600}}>
                       {t('summary.projectDetails')}
                     </Typography>
                     <Box>
-                      <Typography variant="caption" color="text.secondary" sx={{mb: 0.5, display: 'block'}}>
+                      <Typography variant="caption" sx={{color: 'text.secondary', mb: 0.5, display: 'block'}}>
                         {t('summary.totalResources')}
                       </Typography>
-                      <Typography variant="body2" fontWeight={600}>
+                      <Typography variant="body2" sx={{fontWeight: 600}}>
                         {summaryItems.reduce((sum, item) => sum + (typeof item.value === 'number' ? item.value : 0), 0)}
                       </Typography>
                     </Box>
@@ -875,7 +865,7 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
                 {/* Environment Variables Section */}
                 {envData && (
                   <Stack spacing={2}>
-                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                    <Stack direction="row" sx={{justifyContent: 'space-between', alignItems: 'center'}}>
                       <Typography variant="subtitle2">{t('envViewer.title')}</Typography>
                       <Button
                         size="small"
@@ -945,7 +935,7 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
                         </Alert>
                       )}
                       <Box>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{color: 'text.secondary'}}>
                           {t('summary.precheck.missingVariables')}
                         </Typography>
                         <Stack spacing={1} sx={{mt: 1}}>
@@ -1004,12 +994,12 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
 
                     {effectiveDryRunStatus === 'failed' && dryRunFailedResults.length > 0 && (
                       <Box>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{color: 'text.secondary'}}>
                           {t('summary.importTest.failures')}
                         </Typography>
                         <Stack spacing={1} sx={{mt: 1}}>
                           {dryRunFailedResults.map((result) => (
-                            <Typography key={JSON.stringify(result)} variant="caption" color="error.main">
+                            <Typography key={JSON.stringify(result)} variant="caption" sx={{color: 'error.main'}}>
                               {result.resourceType}
                               {result.resourceName ? ` (${result.resourceName})` : ''}:{' '}
                               {t(`errors.${result.code}`, {
@@ -1040,7 +1030,7 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
                 )}
               </Alert>
             )}
-            <Stack direction="row" spacing={2} justifyContent="flex-start">
+            <Stack direction="row" spacing={2} sx={{justifyContent: 'flex-start'}}>
               <Tooltip
                 title={
                   missingEnvVariables.length > 0

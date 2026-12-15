@@ -678,6 +678,8 @@ func (as *authenticationService) mapFederatedAuthnError(ctx context.Context, svc
 		return &common.ErrorAccountSuspended
 	case authnprovidermgr.ErrorFederatedSyncFailed.Code:
 		return &ErrorFederatedSyncFailed
+	case authnprovidermgr.ErrorTokenRequestRejected.Code:
+		return &common.ErrorTokenRequestRejected
 	// Ambiguity here means more than one user holds a recorded link to the same federated subject.
 	case authnprovidermgr.ErrorAuthenticationFailed.Code, authnprovidermgr.ErrorUserNotFound.Code,
 		authnprovidermgr.ErrorAmbiguousUser.Code, authnprovidermgr.ErrorInvalidRequest.Code,

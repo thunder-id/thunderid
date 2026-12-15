@@ -107,14 +107,14 @@ export default function StageCard({
         '&:hover': {bgcolor: 'rgba(var(--oxygen-palette-primary-mainChannel) / 0.06)'},
       }}
     >
-      <Typography variant="subtitle1" fontWeight={600} noWrap sx={{flex: 1, minWidth: 0}}>
+      <Typography variant="subtitle1" noWrap sx={{fontWeight: 600, flex: 1, minWidth: 0}}>
         {name}
       </Typography>
       <Box
         sx={{display: 'flex', alignItems: 'center', gap: 0.25, color: 'primary.light', whiteSpace: 'nowrap'}}
         aria-hidden
       >
-        <Typography variant="body2" color="inherit">
+        <Typography variant="body2" sx={{color: 'inherit'}}>
           {t('stage.explore', 'Explore')}
         </Typography>
         <ArrowRight size={16} />
@@ -131,7 +131,7 @@ export default function StageCard({
           onClick={onOpen}
           data-testid="stage-open"
         >
-          {t('stage.open', 'Open gateway')}
+          {t('stage.open', 'Open runtime')}
         </Button>
       )}
       {canConfigure && (
@@ -223,14 +223,14 @@ export default function StageCard({
     <DeployCard header={header} footer={footer} testId={testId}>
       <Stack spacing={2} sx={{px: 2, py: 2, flex: 1}}>
         <Box>
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
             {t('stage.deployedVersion', 'Deployed version')}
           </Typography>
           {version ? (
             <Stack spacing={0.5} sx={{mt: 0.25}}>
               <VersionName number={version.number} hash={version.hash} variant="h6" />
               {partial && (
-                <Typography variant="caption" color="warning.main" data-testid="stage-partial">
+                <Typography variant="caption" data-testid="stage-partial" sx={{color: 'warning.main'}}>
                   {t('stage.partlyApplied', '{{version}} partly applied: {{held}} of {{total}} resources', {
                     version: versionLabel(version.hash, version.number),
                     held: partial.held,
@@ -241,21 +241,21 @@ export default function StageCard({
               <Timestamp value={version.capturedAt} />
             </Stack>
           ) : (
-            <Typography variant="h6" fontWeight={600}>
+            <Typography variant="h6" sx={{fontWeight: 600}}>
               {t('stage.nothingDeployed', 'Nothing deployed yet')}
             </Typography>
           )}
         </Box>
         {version && (
           <Box sx={{borderTop: 1, borderColor: 'divider', pt: 1.5}} data-testid="stage-deployed">
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" component="div" sx={{color: 'text.secondary'}}>
               {t('stage.deployedAt', 'Deployed')}
             </Typography>
             <Stack spacing={0.75} sx={{mt: 0.5}}>
               {deployedAt ? (
                 <Timestamp value={deployedAt} />
               ) : (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {t('stage.deployedUnknown', 'Not recorded')}
                 </Typography>
               )}
@@ -264,9 +264,9 @@ export default function StageCard({
                 <Tooltip title={owedNames}>
                   <Typography
                     variant="caption"
-                    color="warning.main"
                     data-testid="stage-changed"
                     sx={{
+                      color: 'warning.main',
                       width: 'fit-content',
                       cursor: 'help',
                       borderBottom: 1,
@@ -279,13 +279,13 @@ export default function StageCard({
                 </Tooltip>
               )}
               {refused.length > 0 && (
-                <Stack direction="row" alignItems="center" spacing={1} sx={{flexWrap: 'wrap'}}>
+                <Stack direction="row" spacing={1} sx={{alignItems: 'center', flexWrap: 'wrap'}}>
                   <Tooltip title={refused.map((entry: MasterEntry) => entry.name ?? entry.id ?? entry.key).join(', ')}>
                     <Typography
                       variant="caption"
-                      color="error.main"
                       data-testid="stage-refused"
                       sx={{
+                        color: 'error.main',
                         width: 'fit-content',
                         cursor: 'help',
                         borderBottom: 1,
@@ -317,7 +317,7 @@ export default function StageCard({
         {extra}
         {url && (
           <Box sx={{mt: 'auto'}}>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{mb: 0.5}}>
+            <Typography variant="caption" component="div" sx={{color: 'text.secondary', mb: 0.5}}>
               {t('stage.url', 'URL')}
             </Typography>
             <CopyableUrl url={url} />

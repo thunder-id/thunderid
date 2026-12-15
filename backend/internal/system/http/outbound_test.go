@@ -5,8 +5,14 @@ package http
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -164,4 +170,82 @@ func (suite *OutboundClientFactoryTestSuite) TestClientsShareTheFactoryTransport
 	allowing := newOutboundClientFactory(true)
 	suite.Same(transportOf(allowing.NewHTTPClient(time.Second)),
 		transportOf(allowing.NewUnguardedHTTPClient(time.Second)))
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestTrustedIssuerClientTrustsOnlyTheCAFile() {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	dir := suite.T().TempDir()
+	valid := dir + "/ca.pem"
+	suite.Require().NoError(os.WriteFile(valid,
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	suite.Require().NoError(err)
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "other"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+	}, &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "other"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true}, &key.PublicKey, key)
+	suite.Require().NoError(err)
+	otherCA := dir + "/other.pem"
+	otherPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	suite.Require().NoError(os.WriteFile(otherCA, otherPEM, 0o600))
+	factory := newOutboundClientFactory(false)
+
+	client, err := factory.NewTrustedIssuerHTTPClient(time.Second, valid)
+	suite.Require().NoError(err)
+	resp, err := client.Get(server.URL)
+	suite.Require().NoError(err)
+	suite.Equal(http.StatusNoContent, resp.StatusCode)
+	suite.Require().NoError(resp.Body.Close())
+
+	client, err = factory.NewTrustedIssuerHTTPClient(time.Second, otherCA)
+	suite.Require().NoError(err)
+	_, err = client.Get(server.URL)
+	suite.Error(err, "a server whose certificate no trusted authority issued is refused")
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestTrustedIssuerClientResolvesRelativeCAFileAgainstServerHome() {
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer server.Close()
+	home := suite.T().TempDir()
+	suite.Require().NoError(os.MkdirAll(home+"/conf", 0o750))
+	suite.Require().NoError(os.WriteFile(home+"/conf/ca.pem",
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0o600))
+	config.ResetServerRuntime()
+	suite.Require().NoError(config.InitializeServerRuntime(home, &config.Config{}))
+	defer func() {
+		config.ResetServerRuntime()
+		suite.Require().NoError(config.InitializeServerRuntime("", &config.Config{}))
+	}()
+
+	client, err := newOutboundClientFactory(false).NewTrustedIssuerHTTPClient(time.Second, "conf/ca.pem")
+	suite.Require().NoError(err)
+	suite.NotNil(client)
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestTrustedIssuerClientWithoutCAFileIsTheUnguardedClient() {
+	factory := newOutboundClientFactory(false)
+
+	client, err := factory.NewTrustedIssuerHTTPClient(time.Second, "")
+	suite.Require().NoError(err)
+	suite.Same(transportOf(factory.NewUnguardedHTTPClient(time.Second)), transportOf(client))
+}
+
+func (suite *OutboundClientFactoryTestSuite) TestTrustedIssuerClientFailsOnABadCAFile() {
+	dir := suite.T().TempDir()
+	empty := dir + "/empty.pem"
+	suite.Require().NoError(os.WriteFile(empty, []byte("not a certificate"), 0o600))
+	factory := newOutboundClientFactory(false)
+
+	_, err := factory.NewTrustedIssuerHTTPClient(time.Second, empty)
+	suite.ErrorContains(err, "trusted_issuer.ca_cert_file")
+	suite.ErrorContains(err, "no valid PEM certificates")
+
+	_, err = factory.NewTrustedIssuerHTTPClient(time.Second, dir+"/missing.pem")
+	suite.ErrorContains(err, "failed to read the CA certificate file")
 }

@@ -20,8 +20,8 @@ export interface SliderRowProps {
 export default function SliderRow({label, value, min, max, unit = 'px', onChange}: SliderRowProps): JSX.Element {
   return (
     <Box sx={{mb: 0.5}}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between">
-        <Typography variant="caption" color="text.secondary" sx={{fontSize: '0.75rem'}}>
+      <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', fontSize: '0.75rem'}}>
           {label}
         </Typography>
         <Typography variant="caption" sx={{fontFamily: 'monospace', fontSize: '0.7rem', color: 'text.primary'}}>

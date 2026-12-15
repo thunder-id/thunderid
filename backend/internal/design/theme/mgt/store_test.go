@@ -673,3 +673,47 @@ func (suite *ThemeStoreTestSuite) TestGetThemeListCountByProject() {
 	_, err = suite.store.GetThemeListCountByProject(context.Background(), "project-1")
 	suite.Error(err)
 }
+
+func (suite *ThemeStoreTestSuite) TestGetThemeListOutsideProjects() {
+	suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("connection error")).Once()
+	themes, err := suite.store.GetThemeListOutsideProjects(context.Background(), 10, 0)
+	suite.Error(err)
+	suite.Nil(themes)
+
+	results := []map[string]interface{}{{
+		"id": "theme-1", "handle": "classic", "display_name": "Test", "description": "", "theme": `{}`,
+		"created_at": "2024-01-15T10:30:00Z", "updated_at": "2024-01-15T10:30:00Z",
+	}}
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("Query", queryGetThemeListOutsideProjects, 10, 0, "test-deployment").
+		Return(results, nil).Once()
+	themes, err = suite.store.GetThemeListOutsideProjects(context.Background(), 10, 0)
+	suite.NoError(err)
+	suite.Require().Len(themes, 1)
+	suite.Equal("theme-1", themes[0].ID)
+	suite.Empty(themes[0].ProjectID)
+
+	suite.mockDBClient.On("Query", queryGetThemeListOutsideProjects, 10, 0, "test-deployment").
+		Return(nil, errors.New("query error")).Once()
+	themes, err = suite.store.GetThemeListOutsideProjects(context.Background(), 10, 0)
+	suite.Error(err)
+	suite.Nil(themes)
+}
+
+func (suite *ThemeStoreTestSuite) TestGetThemeListCountOutsideProjects() {
+	suite.mockDBProvider.On("GetConfigDBClient").Return(nil, errors.New("connection error")).Once()
+	_, err := suite.store.GetThemeListCountOutsideProjects(context.Background())
+	suite.Error(err)
+
+	suite.mockDBProvider.On("GetConfigDBClient").Return(suite.mockDBClient, nil)
+	suite.mockDBClient.On("Query", queryGetThemeListCountOutsideProjects, "test-deployment").
+		Return([]map[string]interface{}{{"total": int64(2)}}, nil).Once()
+	count, err := suite.store.GetThemeListCountOutsideProjects(context.Background())
+	suite.NoError(err)
+	suite.Equal(2, count)
+
+	suite.mockDBClient.On("Query", queryGetThemeListCountOutsideProjects, "test-deployment").
+		Return(nil, errors.New("query error")).Once()
+	_, err = suite.store.GetThemeListCountOutsideProjects(context.Background())
+	suite.Error(err)
+}

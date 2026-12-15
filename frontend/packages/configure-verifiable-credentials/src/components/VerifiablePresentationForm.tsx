@@ -5,29 +5,24 @@ import {ReadOnlyFieldset, SettingsCard, UnsavedChangesBar} from '@thunderid/comp
 import {OrganizationUnitTreePicker, useHasMultipleOUs} from '@thunderid/configure-organization-units';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {
+  Alert,
   Box,
   Button,
-  Chip,
   FormControl,
-  FormControlLabel,
   FormHelperText,
   FormLabel,
   IconButton,
   InputAdornment,
-  List,
-  ListItem,
-  ListItemText,
   MenuItem,
   Select,
   Stack,
-  Switch,
   Tab,
   Tabs,
   TextField,
   Tooltip,
   Typography,
 } from '@wso2/oxygen-ui';
-import {Check, Copy, Plus, Trash2} from '@wso2/oxygen-ui-icons-react';
+import {Check, Copy} from '@wso2/oxygen-ui-icons-react';
 import {
   useCallback,
   useEffect,
@@ -40,16 +35,19 @@ import {
   type SyntheticEvent,
 } from 'react';
 import {useTranslation} from 'react-i18next';
-import AddTrustedIssuerCertificateDialog from './AddTrustedIssuerCertificateDialog';
 import ClaimsEditor from './PresentationClaimsEditor';
+import TrustedIssuerPicker from './TrustedIssuerPicker';
+import {MAX_TRUSTED_ISSUERS} from '../models/credential-issuer';
 import {
   claimRowsToRequest,
   definitionToClaimRows,
   findDuplicateClaimNames,
   type ClaimRow,
 } from '../models/presentation-claims';
-import type {CreateVerifiablePresentationRequest, TrustedAuthorityInput} from '../models/presentation-requests';
+import type {CreateVerifiablePresentationRequest} from '../models/presentation-requests';
 import type {VerifiablePresentation} from '../models/vp';
+
+const ISSUER_TRUST_TAB = 3;
 
 export interface VerifiablePresentationFormProps {
   initial?: VerifiablePresentation;
@@ -68,6 +66,8 @@ export interface VerifiablePresentationFormProps {
   readOnly?: boolean;
   /** Inline error to show above the save/reset actions when the last save attempt failed. */
   error?: string;
+  /** The part of the last save error that concerns the trusted issuers, shown under the issuer picker. */
+  issuerError?: string;
   /** Called whenever a field changes, so a stale save error can be cleared. */
   onErrorClear?: () => void;
 }
@@ -92,14 +92,6 @@ function TabPanel({children, value, index, disabled = false}: TabPanelProps): JS
 }
 
 /**
- * Seeds the trusted issuer certificate entries from a stored definition. Stored entries carry only
- * their name, since the server never returns a certificate.
- */
-function toTrustedAuthorityInputs(initial?: VerifiablePresentation): TrustedAuthorityInput[] {
-  return (initial?.trustedAuthorities ?? []).map((name: string): TrustedAuthorityInput => ({name}));
-}
-
-/**
  * Tabbed create/edit form for an OpenID4VP presentation definition: a General
  * tab (identity + credential type) and a Claims tab (the unified claim editor).
  */
@@ -115,6 +107,7 @@ export default function VerifiablePresentationForm({
   onDelete = undefined,
   readOnly = false,
   error = undefined,
+  issuerError = undefined,
   onErrorClear = undefined,
 }: VerifiablePresentationFormProps): JSX.Element {
   const {t} = useTranslation('verifiable-presentations');
@@ -123,33 +116,20 @@ export default function VerifiablePresentationForm({
   const {hasMultipleOUs, ouList} = useHasMultipleOUs();
 
   const [tab, setTab] = useState<number>(0);
+  const [shownIssuerError, setShownIssuerError] = useState<string | undefined>(undefined);
+  // An issuer refusal shows under the picker, so bring that tab forward when one arrives (state-during-render).
+  if (issuerError !== shownIssuerError) {
+    setShownIssuerError(issuerError);
+    if (issuerError) {
+      setTab(ISSUER_TRUST_TAB);
+    }
+  }
   const [handle, setHandle] = useState<string>(initial?.handle ?? '');
   const [ouId, setOuId] = useState<string>(initial?.ouId ?? '');
   const [vct, setVct] = useState<string>(initial?.vct ?? '');
   const [format, setFormat] = useState<string>(initial?.format ?? 'dc+sd-jwt');
   const [claims, setClaims] = useState<ClaimRow[]>(definitionToClaimRows(initial));
-  const [enforceTrustedIssuer, setEnforceTrustedIssuer] = useState<boolean>(initial?.enforceTrustedIssuer ?? false);
-  const [trustedAuthorities, setTrustedAuthorities] = useState<TrustedAuthorityInput[]>(
-    toTrustedAuthorityInputs(initial),
-  );
-  const [addCertificateOpen, setAddCertificateOpen] = useState<boolean>(false);
-
-  // Once a save succeeds the new certificates are stored on the server, so keep only their names: a
-  // name-only entry keeps the stored certificate, and it matches the refreshed definition so the form
-  // is no longer dirty (state-during-render, not an effect).
-  const [wasSubmitting, setWasSubmitting] = useState<boolean>(submitting);
-  if (submitting !== wasSubmitting) {
-    setWasSubmitting(submitting);
-    if (!submitting && !error) {
-      setTrustedAuthorities((prev: TrustedAuthorityInput[]) =>
-        prev.map(({name: certificateName}: TrustedAuthorityInput): TrustedAuthorityInput => ({name: certificateName})),
-      );
-    }
-  }
-
-  // Enforcing issuer trust without any certificate would reject every presentation, so the toggle
-  // is disabled until a certificate is added.
-  const noCertificates = trustedAuthorities.length === 0;
+  const [trustedIssuers, setTrustedIssuers] = useState<string[]>(initial?.trustedIssuers ?? []);
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -178,7 +158,12 @@ export default function VerifiablePresentationForm({
   const duplicateClaimNames = findDuplicateClaimNames(claims);
 
   const valid =
-    handle.trim() !== '' && vct.trim() !== '' && effectiveOuId !== '' && Object.keys(duplicateClaimNames).length === 0;
+    handle.trim() !== '' &&
+    vct.trim() !== '' &&
+    effectiveOuId !== '' &&
+    Object.keys(duplicateClaimNames).length === 0 &&
+    trustedIssuers.length > 0 &&
+    trustedIssuers.length <= MAX_TRUSTED_ISSUERS;
 
   const snapshot = (
     h: string,
@@ -188,8 +173,7 @@ export default function VerifiablePresentationForm({
     v: string,
     f: string,
     cl: ClaimRow[],
-    enforce: boolean,
-    authorities: TrustedAuthorityInput[],
+    issuers: string[],
   ): string =>
     JSON.stringify({
       handle: h.trim(),
@@ -199,8 +183,7 @@ export default function VerifiablePresentationForm({
       vct: v.trim(),
       format: f.trim(),
       ...claimRowsToRequest(cl),
-      enforceTrustedIssuer: enforce,
-      trustedAuthorities: authorities,
+      trustedIssuers: issuers,
     });
   const initialSnapshot = useMemo(
     () =>
@@ -212,16 +195,12 @@ export default function VerifiablePresentationForm({
         initial?.vct ?? '',
         initial?.format ?? 'dc+sd-jwt',
         definitionToClaimRows(initial),
-        (initial?.enforceTrustedIssuer ?? false) && (initial?.trustedAuthorities?.length ?? 0) > 0,
-        toTrustedAuthorityInputs(initial),
+        initial?.trustedIssuers ?? [],
       ),
     [initial],
   );
-  // Never enforce issuer trust without a certificate (it would reject everything).
-  const effectiveEnforce = enforceTrustedIssuer && !noCertificates;
   const dirty =
-    snapshot(handle, effectiveOuId, name, description, vct, format, claims, effectiveEnforce, trustedAuthorities) !==
-    initialSnapshot;
+    snapshot(handle, effectiveOuId, name, description, vct, format, claims, trustedIssuers) !== initialSnapshot;
 
   const handleSubmit = (): void => {
     onSubmit({
@@ -232,8 +211,7 @@ export default function VerifiablePresentationForm({
       vct: vct.trim(),
       format: format.trim() || undefined,
       ...claimRowsToRequest(claims),
-      enforceTrustedIssuer: effectiveEnforce,
-      trustedAuthorities: trustedAuthorities.length > 0 ? trustedAuthorities : undefined,
+      trustedIssuers,
     });
   };
 
@@ -245,23 +223,8 @@ export default function VerifiablePresentationForm({
     setVct(initial?.vct ?? '');
     setFormat(initial?.format ?? 'dc+sd-jwt');
     setClaims(definitionToClaimRows(initial));
-    setEnforceTrustedIssuer(initial?.enforceTrustedIssuer ?? false);
-    setTrustedAuthorities(toTrustedAuthorityInputs(initial));
+    setTrustedIssuers(initial?.trustedIssuers ?? []);
     onErrorClear?.();
-  };
-
-  const handleAddCertificate = (entry: TrustedAuthorityInput): void => {
-    onErrorClear?.();
-    setTrustedAuthorities((prev: TrustedAuthorityInput[]) => [...prev, entry]);
-  };
-
-  const handleRemoveCertificate = (certificateName: string): void => {
-    onErrorClear?.();
-    const remaining = trustedAuthorities.filter((entry: TrustedAuthorityInput) => entry.name !== certificateName);
-    setTrustedAuthorities(remaining);
-    if (remaining.length === 0) {
-      setEnforceTrustedIssuer(false);
-    }
   };
 
   const text = (
@@ -291,10 +254,18 @@ export default function VerifiablePresentationForm({
 
   return (
     <Stack spacing={3}>
+      {definitionId && trustedIssuers.length === 0 && (
+        <Alert severity="warning">
+          {t(
+            'form.issuerTrust.missing',
+            'Add a trusted issuer under Issuer trust. Without one, this verification profile rejects every presentation and changes cannot be saved.',
+          )}
+        </Alert>
+      )}
       <Tabs
         value={tab}
         onChange={(_e: SyntheticEvent, v: number): void => setTab(v)}
-        aria-label="presentation definition"
+        aria-label={t('form.tabsLabel', 'Verification profile')}
       >
         <Tab label={t('form.tabs.general')} />
         <Tab label={t('form.tabs.protocolSettings')} />
@@ -314,26 +285,28 @@ export default function VerifiablePresentationForm({
                   fullWidth
                   id="vp-id"
                   value={definitionId}
-                  InputProps={{
-                    readOnly: true,
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Tooltip title={copiedField === 'id' ? t('common:actions.copied') : t('form.copyId')}>
-                          <IconButton
-                            aria-label={t('form.copyId')}
-                            edge="end"
-                            onClick={(): void => {
-                              handleCopy(definitionId, 'id').catch(() => null);
-                            }}
-                          >
-                            {copiedField === 'id' ? <Check size={16} /> : <Copy size={16} />}
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ),
-                  }}
                   helperText={t('form.quickCopy.idHint')}
                   sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip title={copiedField === 'id' ? t('common:actions.copied') : t('form.copyId')}>
+                            <IconButton
+                              aria-label={t('form.copyId')}
+                              edge="end"
+                              onClick={(): void => {
+                                handleCopy(definitionId, 'id').catch(() => null);
+                              }}
+                            >
+                              {copiedField === 'id' ? <Check size={16} /> : <Copy size={16} />}
+                            </IconButton>
+                          </Tooltip>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
                 <TextField
                   labelPlacement="top"
@@ -341,28 +314,30 @@ export default function VerifiablePresentationForm({
                   fullWidth
                   id="vp-handle"
                   value={handle}
-                  InputProps={{
-                    readOnly: true,
-                    endAdornment: (
-                      <InputAdornment position="end">
-                        <Tooltip
-                          title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
-                        >
-                          <IconButton
-                            aria-label={t('common:actions.copy')}
-                            edge="end"
-                            onClick={(): void => {
-                              handleCopy(handle, 'handle').catch(() => null);
-                            }}
-                          >
-                            {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
-                          </IconButton>
-                        </Tooltip>
-                      </InputAdornment>
-                    ),
-                  }}
                   helperText={t('form.handle.hint')}
                   sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                  slotProps={{
+                    input: {
+                      readOnly: true,
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <Tooltip
+                            title={copiedField === 'handle' ? t('common:actions.copied') : t('common:actions.copy')}
+                          >
+                            <IconButton
+                              aria-label={t('common:actions.copy')}
+                              edge="end"
+                              onClick={(): void => {
+                                handleCopy(handle, 'handle').catch(() => null);
+                              }}
+                            >
+                              {copiedField === 'handle' ? <Check size={16} /> : <Copy size={16} />}
+                            </IconButton>
+                          </Tooltip>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
                 />
               </Stack>
             </SettingsCard>
@@ -394,28 +369,30 @@ export default function VerifiablePresentationForm({
                     fullWidth
                     size="small"
                     value={initial?.ouHandle ?? '-'}
-                    InputProps={{
-                      readOnly: true,
-                      endAdornment: initial?.ouHandle ? (
-                        <InputAdornment position="end">
-                          <Tooltip
-                            title={copiedField === 'ouHandle' ? t('common:actions.copied') : t('common:actions.copy')}
-                          >
-                            <IconButton
-                              aria-label={t('common:actions.copy')}
-                              edge="end"
-                              onClick={(): void => {
-                                handleCopy(initial.ouHandle!, 'ouHandle').catch(() => null);
-                              }}
-                            >
-                              {copiedField === 'ouHandle' ? <Check size={16} /> : <Copy size={16} />}
-                            </IconButton>
-                          </Tooltip>
-                        </InputAdornment>
-                      ) : undefined,
-                    }}
                     helperText={t('form.organizationUnit.handleHint')}
                     sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: initial?.ouHandle ? (
+                          <InputAdornment position="end">
+                            <Tooltip
+                              title={copiedField === 'ouHandle' ? t('common:actions.copied') : t('common:actions.copy')}
+                            >
+                              <IconButton
+                                aria-label={t('common:actions.copy')}
+                                edge="end"
+                                onClick={(): void => {
+                                  handleCopy(initial.ouHandle!, 'ouHandle').catch(() => null);
+                                }}
+                              >
+                                {copiedField === 'ouHandle' ? <Check size={16} /> : <Copy size={16} />}
+                              </IconButton>
+                            </Tooltip>
+                          </InputAdornment>
+                        ) : undefined,
+                      },
+                    }}
                   />
                   <TextField
                     labelPlacement="top"
@@ -424,28 +401,30 @@ export default function VerifiablePresentationForm({
                     fullWidth
                     size="small"
                     value={initial?.ouId ?? ''}
-                    InputProps={{
-                      readOnly: true,
-                      endAdornment: (
-                        <InputAdornment position="end">
-                          <Tooltip
-                            title={copiedField === 'ouId' ? t('common:actions.copied') : t('common:actions.copy')}
-                          >
-                            <IconButton
-                              aria-label={t('common:actions.copy')}
-                              edge="end"
-                              onClick={(): void => {
-                                handleCopy(initial?.ouId ?? '', 'ouId').catch(() => null);
-                              }}
-                            >
-                              {copiedField === 'ouId' ? <Check size={16} /> : <Copy size={16} />}
-                            </IconButton>
-                          </Tooltip>
-                        </InputAdornment>
-                      ),
-                    }}
                     helperText={t('form.organizationUnit.idHint')}
                     sx={{'& input': {fontFamily: 'monospace', fontSize: '0.875rem'}}}
+                    slotProps={{
+                      input: {
+                        readOnly: true,
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            <Tooltip
+                              title={copiedField === 'ouId' ? t('common:actions.copied') : t('common:actions.copy')}
+                            >
+                              <IconButton
+                                aria-label={t('common:actions.copy')}
+                                edge="end"
+                                onClick={(): void => {
+                                  handleCopy(initial?.ouId ?? '', 'ouId').catch(() => null);
+                                }}
+                              >
+                                {copiedField === 'ouId' ? <Check size={16} /> : <Copy size={16} />}
+                              </IconButton>
+                            </Tooltip>
+                          </InputAdornment>
+                        ),
+                      },
+                    }}
                   />
                 </>
               )}
@@ -478,97 +457,44 @@ export default function VerifiablePresentationForm({
       </TabPanel>
 
       <TabPanel value={tab} index={2} disabled={readOnly}>
-        <ClaimsEditor
-          readOnly={readOnly}
-          duplicateNames={duplicateClaimNames}
-          claims={claims}
-          onChange={(rows: ClaimRow[]): void => {
-            onErrorClear?.();
-            setClaims(rows);
-          }}
-        />
+        <Stack spacing={3}>
+          <ClaimsEditor
+            readOnly={readOnly}
+            duplicateNames={duplicateClaimNames}
+            claims={claims}
+            onChange={(rows: ClaimRow[]): void => {
+              onErrorClear?.();
+              setClaims(rows);
+            }}
+          />
+        </Stack>
       </TabPanel>
 
-      <TabPanel value={tab} index={3} disabled={readOnly}>
+      <TabPanel value={tab} index={ISSUER_TRUST_TAB} disabled={readOnly}>
         <SettingsCard title={t('form.issuerTrust.title')} description={t('form.issuerTrust.description')}>
-          <Stack spacing={3}>
-            <Box>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={effectiveEnforce}
-                    disabled={noCertificates}
-                    onChange={(e: ChangeEvent<HTMLInputElement>): void => {
-                      onErrorClear?.();
-                      setEnforceTrustedIssuer(e.target.checked);
-                    }}
-                  />
-                }
-                label={t('form.issuerTrust.enforce.label')}
-              />
-              <FormHelperText>
-                {noCertificates
+          <Stack spacing={2}>
+            <TrustedIssuerPicker
+              value={trustedIssuers}
+              error={issuerError}
+              ouId={effectiveOuId || undefined}
+              onChange={(ids: string[]): void => {
+                onErrorClear?.();
+                setTrustedIssuers(ids);
+              }}
+            />
+            {initial && !dirty && (
+              <Alert severity={initial.canSignIn ? 'success' : 'info'} data-testid="can-sign-in-hint">
+                {initial.canSignIn
                   ? t(
-                      'form.issuerTrust.enforce.noCertificatesHint',
-                      'Add a trusted issuer certificate before enforcing issuer trust.',
+                      'form.issuerTrust.canSignIn',
+                      'This definition can be used for sign-in: its issuers share one subject claim, which is a mandatory claim.',
                     )
-                  : t('form.issuerTrust.enforce.hint')}
-              </FormHelperText>
-            </Box>
-            <Box>
-              <FormLabel sx={{fontWeight: 600, fontSize: (theme) => theme.typography.body1.fontSize}}>
-                {t('form.issuerTrust.certificates.title', 'Trusted issuer certificates')}
-              </FormLabel>
-              <Typography variant="body2" color="text.secondary">
-                {t(
-                  'form.issuerTrust.certificates.hint',
-                  'Certificates of the issuers, or of the CAs that sign them, that this presentation definition trusts.',
-                )}
-              </Typography>
-              {noCertificates ? (
-                <Typography variant="body2" color="text.secondary" sx={{mt: 2}}>
-                  {t('form.issuerTrust.certificates.empty', 'No trusted issuer certificates added yet.')}
-                </Typography>
-              ) : (
-                <List aria-label={t('form.issuerTrust.certificates.title', 'Trusted issuer certificates')} sx={{mt: 1}}>
-                  {trustedAuthorities.map((entry: TrustedAuthorityInput) => (
-                    <ListItem
-                      key={entry.name}
-                      divider
-                      secondaryAction={
-                        <Tooltip title={t('common:actions.remove')}>
-                          <IconButton
-                            edge="end"
-                            color="error"
-                            aria-label={t('form.issuerTrust.certificates.remove', {
-                              name: entry.name,
-                              defaultValue: 'Remove certificate {{name}}',
-                            })}
-                            onClick={(): void => handleRemoveCertificate(entry.name)}
-                          >
-                            <Trash2 size={16} />
-                          </IconButton>
-                        </Tooltip>
-                      }
-                    >
-                      <ListItemText primary={entry.name} />
-                      {entry.certificate !== undefined && (
-                        <Chip size="small" label={t('form.issuerTrust.certificates.unsaved', 'Unsaved')} sx={{mr: 2}} />
-                      )}
-                    </ListItem>
-                  ))}
-                </List>
-              )}
-            </Box>
-            <Box>
-              <Button
-                variant="outlined"
-                startIcon={<Plus size={16} />}
-                onClick={(): void => setAddCertificateOpen(true)}
-              >
-                {t('form.issuerTrust.certificates.add', 'Add certificate')}
-              </Button>
-            </Box>
+                  : t(
+                      'form.issuerTrust.verifyOnly',
+                      'This definition only verifies presentations. To use it for sign-in, trust issuers that share one subject claim, and make that a mandatory claim.',
+                    )}
+              </Alert>
+            )}
           </Stack>
         </SettingsCard>
       </TabPanel>
@@ -579,7 +505,7 @@ export default function VerifiablePresentationForm({
             <Typography variant="h6" gutterBottom color="error">
               {t('form.dangerZone.delete')}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{mb: 3}}>
+            <Typography variant="body2" sx={{color: 'text.secondary', mb: 3}}>
               {t('form.dangerZone.deleteDescription')}
             </Typography>
             <Button variant="contained" color="error" onClick={onDelete}>
@@ -588,13 +514,6 @@ export default function VerifiablePresentationForm({
           </SettingsCard>
         </TabPanel>
       )}
-
-      <AddTrustedIssuerCertificateDialog
-        open={addCertificateOpen}
-        existingNames={trustedAuthorities.map((entry: TrustedAuthorityInput): string => entry.name)}
-        onClose={(): void => setAddCertificateOpen(false)}
-        onAdd={handleAddCertificate}
-      />
 
       {dirty && !readOnly && (
         <UnsavedChangesBar

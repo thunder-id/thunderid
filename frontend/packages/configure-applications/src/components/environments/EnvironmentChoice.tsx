@@ -58,7 +58,7 @@ export default function EnvironmentChoice({
         onSelect={onSelect}
         notDeployedIds={notDeployedIds}
       />
-      <Stack direction="row" alignItems="center" spacing={1} sx={{mt: 1.25}}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center', mt: 1.25}}>
         <Box
           aria-hidden
           sx={(theme) => ({

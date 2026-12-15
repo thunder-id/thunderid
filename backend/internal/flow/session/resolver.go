@@ -43,19 +43,39 @@ func (r *resolver) Resolve(ctx context.Context, handleID string, now time.Time) 
 	if s == nil {
 		return nil, nil
 	}
-
-	if s.State != StateActive {
-		return nil, nil
-	}
-	if expired(s.IdleExpiresAt, now) || expired(s.AbsoluteExpiresAt, now) {
-		return nil, nil
-	}
-	timeouts := r.timeouts.current(ctx)
-	if expiredAfter(s.LastActiveAt, timeouts.Idle, now) || expiredAfter(s.CreatedAt, timeouts.Absolute, now) {
+	if _, live := liveDeadline(ctx, s, r.timeouts, now); !live {
 		return nil, nil
 	}
 
 	return s, nil
+}
+
+// liveDeadline reports whether the session is active and within both the deadlines stored with it and the timeouts
+// in effect at now. When it is, it also returns the session's absolute deadline: the stored one or its start plus the
+// absolute timeout, whichever comes first. The timeouts are read only for a session its state and stored deadlines
+// leave live.
+func liveDeadline(ctx context.Context, s *Session, timeouts timeoutsSource, now time.Time) (time.Time, bool) {
+	if !s.live(now) {
+		return time.Time{}, false
+	}
+	current := timeouts.current(ctx)
+	if expiredAfter(s.LastActiveAt, current.Idle, now) || expiredAfter(s.CreatedAt, current.Absolute, now) {
+		return time.Time{}, false
+	}
+	deadline := s.AbsoluteExpiresAt
+	if !s.CreatedAt.IsZero() {
+		if byTimeout := s.CreatedAt.Add(current.Absolute); deadline.IsZero() || byTimeout.Before(deadline) {
+			deadline = byTimeout
+		}
+	}
+	return deadline, true
+}
+
+// endedByExpiry reports whether expiry had already ended the session at now, by its stored deadlines or the timeouts in
+// effect.
+func endedByExpiry(sess Session, timeouts resolvedTimeouts, now time.Time) bool {
+	return expired(sess.IdleExpiresAt, now) || expired(sess.AbsoluteExpiresAt, now) ||
+		expiredAfter(sess.LastActiveAt, timeouts.Idle, now) || expiredAfter(sess.CreatedAt, timeouts.Absolute, now)
 }
 
 // expired reports whether a deadline is set and has been reached at now. A zero deadline

@@ -142,11 +142,11 @@ export default function SettingsPage(): JSX.Element {
 
   return (
     <PageContent>
-      <DocumentTitle title={t('settings:page.title', 'Configurations')} />
+      <DocumentTitle title={t('settings:page.title', 'Platform settings')} />
       <PageTitle>
-        <PageTitle.Header>{t('settings:page.title', 'Configurations')}</PageTitle.Header>
+        <PageTitle.Header>{t('settings:page.title', 'Platform settings')}</PageTitle.Header>
         <PageTitle.SubHeader>
-          {t('settings:page.subtitle', 'Configurations that apply across your system.')}{' '}
+          {t('settings:page.subtitle', 'Settings that apply across your platform.')}{' '}
           <ExternalLink docKey="settings" confirmBeforeNavigate={false} />
         </PageTitle.SubHeader>
       </PageTitle>

@@ -59,10 +59,10 @@ function PickerOption({
     >
       <Radio checked={checked} size="small" tabIndex={-1} />
       <Box sx={{flex: 1, minWidth: 0}}>
-        <Typography variant="body2" fontWeight={500} noWrap>
+        <Typography variant="body2" noWrap sx={{fontWeight: 500}}>
           {project.displayName}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{color: 'text.secondary'}}>
           {counts}
         </Typography>
       </Box>
@@ -155,8 +155,9 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
       <Stack
         role="status"
         direction="row"
-        alignItems="center"
+        data-testid="organization-pending"
         sx={{
+          alignItems: 'center',
           flexWrap: 'wrap',
           gap: '12px 16px',
           p: '14px 16px 14px 18px',
@@ -165,7 +166,6 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
           border: '1px solid',
           borderColor: (theme) => alpha(theme.palette.primary.main, 0.4),
         }}
-        data-testid="organization-pending"
       >
         <Box sx={{display: 'flex', color: 'primary.main'}}>
           <CircleAlert size={20} />
@@ -176,7 +176,7 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
               target: firstTag,
             })}
           </Typography>
-          <Typography color="text.secondary" sx={{fontSize: 13}}>
+          <Typography sx={{color: 'text.secondary', fontSize: 13}}>
             {t('home:organization.pendingDetail', '{{summary}}. Deploy them to {{target}} to try them out.', {
               summary: pendingSummary,
               target: firstTag,
@@ -200,7 +200,7 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
       <Dialog open={picking} onClose={() => setPicking(false)} fullWidth maxWidth="xs">
         <DialogTitle>
           {t('home:organization.deploy', 'Deploy')}
-          <Typography variant="body2" color="text.secondary" component="div">
+          <Typography variant="body2" component="div" sx={{color: 'text.secondary'}}>
             {t(
               'home:organization.pickDeploySubtitle',
               'Choose the project to deploy. Each project deploys through its own pipeline.',
@@ -208,7 +208,7 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
           </Typography>
         </DialogTitle>
         <DialogContent>
-          <Typography variant="overline" color="text.secondary">
+          <Typography variant="overline" sx={{color: 'text.secondary'}}>
             {t('home:organization.pickProject', 'Project')}
           </Typography>
           <Stack spacing={1} role="radiogroup" data-testid="project-picker">
@@ -221,10 +221,10 @@ export default function PendingDeployBanner({canCreateProject = true}: PendingDe
               />
             ))}
           </Stack>
-          <Typography variant="caption" color="text.secondary" component="div" sx={{mt: 1.5}}>
+          <Typography variant="caption" component="div" sx={{color: 'text.secondary', mt: 1.5}}>
             {t(
               'home:organization.pickDeployNote',
-              'Its latest version enters the pipeline at the first gateway, together with shared resources.',
+              'Its latest version enters the pipeline at the first runtime, together with shared resources.',
             )}{' '}
             {canCreateProject && (
               <Box

@@ -56,7 +56,7 @@ export default function LoginConsentField({
         disabled={!isEditable}
         onChange={(validityPeriod) => onLoginConsentChange?.({...loginConsent, validityPeriod})}
       />
-      <Typography variant="caption" color="text.secondary" sx={{mt: 0.5}}>
+      <Typography variant="caption" sx={{color: 'text.secondary', mt: 0.5}}>
         {t(
           'applications:edit.advanced.loginConsent.validityPeriod.hint',
           'How long consent is remembered before the user is asked again. Choose No expiry for consent that does not expire.',

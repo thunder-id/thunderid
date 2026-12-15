@@ -220,6 +220,7 @@ func (s *RevocationUtilsTestSuite) TestOUCriteria_CoversSubjectClientAndEverySco
 		Value: ApplicationKeyOUCriterionValue(client, ouID)})
 	s.Contains(criteria, Criterion{Type: CriterionTypeEntityScopeOU,
 		Value: EntityScopeOUCriterionValue(subject, audience, "reports:view", ouID)})
+	s.Contains(criteria, Criterion{Type: CriterionTypeAudienceOU, Value: audienceOUCriterionValue(audience, ouID)})
 	for _, root := range []string{"reports", "reports:view"} {
 		s.Contains(criteria, Criterion{Type: CriterionTypeEntityScopeSubtreeOU,
 			Value: EntityScopeSubtreeOUCriterionValue(subject, audience, root, ":", ouID)})
@@ -235,11 +236,25 @@ func (s *RevocationUtilsTestSuite) TestOUCriteria_ATokenStatingNoUnitHasNone() {
 	s.Nil(OUScopeCriteria("user-1", "", []string{"aud"}, []string{"read"}))
 }
 
-func (s *RevocationUtilsTestSuite) TestOUCriteria_WithoutASubjectOnlyTheClientIsChecked() {
+func (s *RevocationUtilsTestSuite) TestOUCriteria_WithoutASubjectOnlyTheClientAndAudienceAreChecked() {
 	criteria := OUCriteria("", "client-1", "ou-a", []string{"aud"}, []string{"read"})
 
-	s.Equal([]Criterion{{Type: CriterionTypeApplicationKeyOU,
-		Value: ApplicationKeyOUCriterionValue("client-1", "ou-a")}}, criteria)
+	s.Equal([]Criterion{
+		{Type: CriterionTypeApplicationKeyOU, Value: ApplicationKeyOUCriterionValue("client-1", "ou-a")},
+		{Type: CriterionTypeAudienceOU, Value: audienceOUCriterionValue("aud", "ou-a")},
+	}, criteria)
+}
+
+// Every token issued within a unit for an audience is checked against that audience's revocation there, whoever
+// holds it.
+func (s *RevocationUtilsTestSuite) TestOUAudienceCriteria() {
+	s.Equal([]Criterion{
+		{Type: CriterionTypeAudienceOU, Value: audienceOUCriterionValue("https://a.example.com", "ou-a")},
+		{Type: CriterionTypeAudienceOU, Value: audienceOUCriterionValue("https://b.example.com", "ou-a")},
+	}, OUAudienceCriteria("ou-a", []string{"https://a.example.com", "", "https://b.example.com"}))
+	s.Nil(OUAudienceCriteria("", []string{"https://a.example.com"}), "a token stating no unit has none")
+	s.NotEqual(audienceOUCriterionValue("https://a.example.com", "ou-a"),
+		audienceOUCriterionValue("https://a.example.com", "ou-b"))
 }
 
 func (s *RevocationUtilsTestSuite) TestOUScopeCriteria_ListsEachSubtreeKeyOnce() {

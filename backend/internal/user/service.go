@@ -48,6 +48,10 @@ const loggerComponentName = "UserService"
 type UserServiceInterface interface {
 	GetUserList(ctx context.Context, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError)
+	// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that
+	// serves projects it leaves out the users of projects unless includeAll is set.
+	GetOrganizationUserList(ctx context.Context, limit, offset int, filters map[string]interface{},
+		includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError)
 	GetUserListByProject(ctx context.Context, projectID string, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError)
 	GetUsersByPath(ctx context.Context, handlePath string, limit, offset int,
@@ -108,9 +112,10 @@ type ConfigurableUserService interface {
 	SetRoleAssignmentService(ctx context.Context, roleAssignments role.RoleAssignmentServiceInterface) error
 }
 
-// projectOUValidator checks that the organization unit of a resource scoped to a project belongs to it.
+// projectOUValidator checks the project of a resource scoped to a project, and that its organization unit exists.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // userService is the default implementation of the UserServiceInterface.
@@ -170,13 +175,30 @@ func newUserService(
 // lists the users that unit owns, followed by the ones shared into it.
 func (us *userService) GetUserList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError) {
+	return us.getUserList(ctx, limit, offset, filters, includeDisplay, false, "")
+}
+
+// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that serves
+// projects it leaves out the users of projects unless includeAll is set. An organization unit filter, or
+// a caller limited to some organization units, lists what those units hold as GetUserList does.
+func (us *userService) GetOrganizationUserList(ctx context.Context, limit, offset int,
+	filters map[string]interface{}, includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError) {
+	excludeProjects := !includeAll && us.projectValidator != nil
+	return us.getUserList(ctx, limit, offset, filters, includeDisplay, excludeProjects,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// getUserList lists users as GetUserList does, leaving out the users of projects from the organization
+// wide lists when excludeProjects is set, and adding extraQuery to the pagination links.
+func (us *userService) getUserList(ctx context.Context, limit, offset int, filters map[string]interface{},
+	includeDisplay, excludeProjects bool, extraQuery string) (*UserListResponse, *tidcommon.ServiceError) {
 	logger := log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName))
 
 	if err := validatePaginationParams(limit, offset); err != nil {
 		return nil, err
 	}
 
-	listQuery := utils.FilterQueryParam(filters) + utils.DisplayQueryParam(includeDisplay)
+	listQuery := utils.FilterQueryParam(filters) + utils.DisplayQueryParam(includeDisplay) + extraQuery
 	ouID, filters, err := filter.SplitOUIDFilter(filters)
 	if err != nil {
 		return nil, &ErrorInvalidFilter
@@ -211,7 +233,7 @@ func (us *userService) GetUserList(ctx context.Context, limit, offset int,
 
 	// Unfiltered path: system-level caller — return all users.
 	if accessible.AllAllowed {
-		return us.listAllUsers(ctx, limit, offset, filters, includeDisplay, listQuery, logger)
+		return us.listAllUsers(ctx, limit, offset, filters, includeDisplay, excludeProjects, listQuery, logger)
 	}
 
 	// A caller that may list one organization unit lists what that unit sees: the users it owns, then the ones
@@ -291,17 +313,31 @@ func (us *userService) GetUserListByProject(ctx context.Context, projectID strin
 	return buildUserListResponse(users, totalCount, limit, offset, listQuery), nil
 }
 
-// listAllUsers retrieves users without OU filtering.
+// listAllUsers retrieves users without OU filtering, leaving out the users of projects when
+// excludeProjects is set.
 func (us *userService) listAllUsers(
 	ctx context.Context, limit, offset int, filters map[string]interface{},
-	includeDisplay bool, listQuery string, logger *log.Logger,
+	includeDisplay, excludeProjects bool, listQuery string, logger *log.Logger,
 ) (*UserListResponse, *tidcommon.ServiceError) {
-	totalCount, err := us.entityService.GetEntityListCount(ctx, providers.EntityCategoryUser, filters)
+	var totalCount int
+	var err error
+	if excludeProjects {
+		totalCount, err = us.entityService.GetEntityListCountOutsideProjects(
+			ctx, providers.EntityCategoryUser, filters)
+	} else {
+		totalCount, err = us.entityService.GetEntityListCount(ctx, providers.EntityCategoryUser, filters)
+	}
 	if err != nil {
 		return nil, logErrorAndReturnServerError(ctx, logger, "Failed to get user list count", err)
 	}
 
-	entities, err := us.entityService.GetEntityList(ctx, providers.EntityCategoryUser, limit, offset, filters)
+	var entities []providers.Entity
+	if excludeProjects {
+		entities, err = us.entityService.GetEntityListOutsideProjects(
+			ctx, providers.EntityCategoryUser, limit, offset, filters)
+	} else {
+		entities, err = us.entityService.GetEntityList(ctx, providers.EntityCategoryUser, limit, offset, filters)
+	}
 	if err != nil {
 		return nil, logErrorAndReturnServerError(ctx, logger, "Failed to get user list", err)
 	}
@@ -484,7 +520,7 @@ func (us *userService) createUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. A user in no project belongs to
+	// A project checks that the user's organization unit exists. A user in no project belongs to
 	// the organization.
 	if user.ProjectID != "" {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -902,7 +938,7 @@ func (us *userService) updateUser(
 		return nil, svcErr
 	}
 
-	// A project checks that the user's organization unit belongs to it. It is checked only when the update
+	// A project checks that the user's organization unit exists. It is checked only when the update
 	// changes the project or the organization unit, so a user whose project is gone can still be edited.
 	if user.ProjectID != "" && (user.ProjectID != existingUser.ProjectID || user.OUID != existingUser.OUID) {
 		if svcErr := us.validateProjectOU(ctx, user.ProjectID, user.OUID); svcErr != nil {
@@ -1889,9 +1925,10 @@ func (us *userService) validateOrganizationUnitForUserType(
 	return nil
 }
 
-// validateProjectOU checks that a user's organization unit belongs to its project. It returns
-// ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization unit is
-// outside the project.
+// validateProjectOU checks a user's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the
 // project ID and organization unit as given so that imported configuration retains them.
@@ -1899,7 +1936,7 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 	if us.projectValidator == nil {
 		return nil
 	}
-	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := us.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeUser)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -1907,6 +1944,8 @@ func (us *userService) validateProjectOU(ctx context.Context, projectID, ouID st
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		return &tidcommon.InternalServerError
 	}

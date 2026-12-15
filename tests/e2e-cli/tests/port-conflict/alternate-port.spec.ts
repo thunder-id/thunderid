@@ -10,7 +10,7 @@
  */
 
 import { test, expect } from "@playwright/test";
-import { CliSession, Keys } from "../../utils/cli-session";
+import { CliSession, INSTALL_ARGS, Keys } from "../../utils/cli-session";
 import { Workspace } from "../../utils/workspace";
 import { DEFAULT_PORT, PortHolder, releasePortIfBound, requirePortFree, waitForReady } from "../../utils/ports";
 import { Timeouts } from "../../constants/timeouts";
@@ -22,7 +22,7 @@ test.describe("port conflict on a first run", () => {
     await requirePortFree(DEFAULT_PORT);
     const workspace = Workspace.create();
     const holder = await PortHolder.start(DEFAULT_PORT);
-    const session = new CliSession(workspace, [], { preconfigured: true });
+    const session = new CliSession(workspace, INSTALL_ARGS, { preconfigured: true });
     let port = 0;
 
     try {

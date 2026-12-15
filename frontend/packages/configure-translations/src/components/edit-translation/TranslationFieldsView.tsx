@@ -220,7 +220,6 @@ export default function TranslationFieldsView({
                   minRows={1}
                   maxRows={5}
                   value={value}
-                  InputProps={{readOnly: !can('i18n', 'update')}}
                   onChange={(e) => onChange(key, e.target.value)}
                   sx={{
                     '& .MuiOutlinedInput-root': isDirty
@@ -231,6 +230,7 @@ export default function TranslationFieldsView({
                         }
                       : {},
                   }}
+                  slotProps={{input: {readOnly: !can('i18n', 'update')}}}
                 />
                 {isDirty && (
                   <Tooltip title={t('editor.resetField')}>

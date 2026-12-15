@@ -66,7 +66,12 @@ describe('placeWidgetCluster', () => {
   ] as unknown as Step[];
 
   const node = (id: string, x: number, y: number, measured?: {width: number; height: number}): Node =>
-    ({id, position: {x, y}, data: {}, measured}) as Node;
+    ({
+      id,
+      position: {x, y},
+      data: {},
+      measured,
+    }) as Node;
 
   it('keeps the widget positions when nothing overlaps them', () => {
     const preExisting: Node[] = [node('start', 0, 0, {width: 100, height: 50})];

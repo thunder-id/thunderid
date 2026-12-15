@@ -23,7 +23,7 @@ const isProtectedRoute = createRouteMatcher(['/dashboard(.*)'])
 
 export default thunderIDProxy(async (thunderid, request) => {
   if (isProtectedRoute(request)) {
-    await thunderid.protectRoute()
+    return thunderid.protectRoute()
   }
 })
 
@@ -107,12 +107,11 @@ const isAdminRoute = createRouteMatcher(['/admin(.*)'])
 
 export default thunderIDProxy(async (thunderid, request) => {
   if (isAdminRoute(request)) {
-    await thunderid.protectRoute({ redirect: '/unauthorized' })
-    return
+    return thunderid.protectRoute({ redirect: '/unauthorized' })
   }
 
   if (isProtectedRoute(request)) {
-    await thunderid.protectRoute()
+    return thunderid.protectRoute()
   }
 })
 

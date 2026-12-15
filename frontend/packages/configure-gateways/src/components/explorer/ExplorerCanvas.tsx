@@ -224,7 +224,7 @@ export default function ExplorerCanvas({
                 boxSizing: 'border-box',
               }}
             >
-              <Stack direction="row" alignItems="center" spacing={1} sx={{position: 'absolute', left: 14, top: 12}}>
+              <Stack direction="row" spacing={1} sx={{alignItems: 'center', position: 'absolute', left: 14, top: 12}}>
                 <Box sx={{width: 8, height: 8, borderRadius: 0.5, bgcolor: lane.color}} />
                 <Typography
                   variant="caption"
@@ -340,7 +340,7 @@ export default function ExplorerCanvas({
             zIndex: 5,
           }}
         >
-          <Typography variant="caption" color="text.secondary" sx={{display: 'block', fontSize: 11}}>
+          <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', fontSize: 11}}>
             {tip.pair}
           </Typography>
           <Typography variant="body2">{tip.label}</Typography>
@@ -348,10 +348,10 @@ export default function ExplorerCanvas({
       )}
       <Stack
         direction="row"
-        alignItems="center"
         spacing={0.5}
         onClick={(event) => event.stopPropagation()}
         sx={{
+          alignItems: 'center',
           position: 'absolute',
           bottom: 12,
           right: 16,

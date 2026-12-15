@@ -97,7 +97,7 @@ export default function QueryErrorNotice({
   // one action group instead of competing side by side.
   const resolvedAction =
     retryButton && action ? (
-      <Stack direction="column" spacing={1} alignItems="center">
+      <Stack direction="column" spacing={1} sx={{alignItems: 'center'}}>
         {retryButton}
         {action}
       </Stack>

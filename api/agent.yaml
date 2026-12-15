@@ -42,6 +42,7 @@ paths:
         - $ref: '#/components/parameters/agentFilterParam'
         - $ref: '#/components/parameters/includeQueryParam'
         - $ref: '#/components/parameters/projectIdQueryParam'
+        - $ref: '#/components/parameters/agentIncludeAllQueryParam'
       responses:
         "200":
           description: List of agents
@@ -121,6 +122,16 @@ paths:
                     description:
                       key: "error.agentservice.invalid_filter_description"
                       defaultValue: "The filter format is invalid"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "AGT-1070"
+                    message:
+                      key: "error.agentservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.agentservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
         "401":
           $ref: '#/components/responses/Unauthorized'
         "500":
@@ -437,6 +448,26 @@ paths:
                     description:
                       key: "error.agentservice.invalid_device_grant_flow_id_description"
                       defaultValue: "The assigned flow must be a valid Device Grant flow"
+                ciba-flow-required:
+                  summary: The CIBA grant is enabled without a CIBA flow
+                  value:
+                    code: "AGT-1071"
+                    message:
+                      key: "error.agentservice.ciba_flow_required"
+                      defaultValue: "CIBA flow is required"
+                    description:
+                      key: "error.agentservice.ciba_flow_required_description"
+                      defaultValue: "Assign a CIBA flow before enabling the CIBA grant type"
+                invalid-ciba-flow:
+                  summary: The assigned CIBA flow is invalid
+                  value:
+                    code: "AGT-1072"
+                    message:
+                      key: "error.agentservice.invalid_ciba_flow_id"
+                      defaultValue: "Invalid CIBA flow ID"
+                    description:
+                      key: "error.agentservice.invalid_ciba_flow_id_description"
+                      defaultValue: "The assigned flow must be a valid CIBA flow that calls this agent's Authentication flow"
                 conflicting-flow-references:
                   summary: A configured flow invokes a different flow than the agent assignment
                   value:
@@ -448,7 +479,7 @@ paths:
                       key: "error.agentservice.agent_flow_mismatch_description"
                       defaultValue: "The {{param(sourceFlowType)}} flow references a different {{param(flowType)}} flow than the one configured on the agent. Both must point to the same {{param(flowType)}} flow."
                 project-required:
-                  summary: No project was given on a deployment that requires one, such as the Control Plane
+                  summary: No project was given on a Control Plane where `project.required` is set
                   value:
                     code: "AGT-1050"
                     message:
@@ -468,15 +499,25 @@ paths:
                       key: "error.agentservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "AGT-1048"
                     message:
                       key: "error.agentservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage agents
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 ou-mismatch:
                   summary: The organization unit is outside the agent type's organization unit tree
                   value:
@@ -726,7 +767,7 @@ paths:
                       defaultValue: "Grant type not allowed"
                     description:
                       key: "error.agentservice.grant_type_not_allowed_for_personal_agent_description"
-                      defaultValue: "A personal agent can only use the authorization code, CIBA, and refresh token grants"
+                      defaultValue: "A personal agent can only use the authorization code, CIBA, device code, and refresh token grants"
                 invalid-kind:
                   summary: The kind is not a known agent kind
                   value:
@@ -1164,6 +1205,26 @@ paths:
                     description:
                       key: "error.agentservice.invalid_device_grant_flow_id_description"
                       defaultValue: "The assigned flow must be a valid Device Grant flow"
+                ciba-flow-required:
+                  summary: The CIBA grant is enabled without a CIBA flow
+                  value:
+                    code: "AGT-1071"
+                    message:
+                      key: "error.agentservice.ciba_flow_required"
+                      defaultValue: "CIBA flow is required"
+                    description:
+                      key: "error.agentservice.ciba_flow_required_description"
+                      defaultValue: "Assign a CIBA flow before enabling the CIBA grant type"
+                invalid-ciba-flow:
+                  summary: The assigned CIBA flow is invalid
+                  value:
+                    code: "AGT-1072"
+                    message:
+                      key: "error.agentservice.invalid_ciba_flow_id"
+                      defaultValue: "Invalid CIBA flow ID"
+                    description:
+                      key: "error.agentservice.invalid_ciba_flow_id_description"
+                      defaultValue: "The assigned flow must be a valid CIBA flow that calls this agent's Authentication flow"
                 conflicting-flow-references:
                   summary: A configured flow invokes a different flow than the agent assignment
                   value:
@@ -1185,15 +1246,25 @@ paths:
                       key: "error.agentservice.invalid_project_description"
                       defaultValue: "No project exists with the given project ID"
                 ou-not-in-project:
-                  summary: The organization unit is outside the project
+                  summary: The organization unit does not exist
                   value:
                     code: "AGT-1048"
                     message:
                       key: "error.agentservice.ou_not_in_project"
-                      defaultValue: "Organization unit not in project"
+                      defaultValue: "Organization unit not found"
                     description:
                       key: "error.agentservice.ou_not_in_project_description"
-                      defaultValue: "The organization unit must belong to the project"
+                      defaultValue: "The organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage agents
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 ou-mismatch:
                   summary: The organization unit is outside the agent type's organization unit tree
                   value:
@@ -2406,6 +2477,18 @@ components:
           - display
       description: |
         Pass `display` to populate the `display` and `ouHandle` fields in the response.
+    agentIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane where projects are optional lists only the agents that belong to
+        no project when the caller can list the agents of every organization unit. An `ouId` filter, or a caller limited to some
+        organization units, lists the agents of those units, project agents included, as does a filter on
+        `kind` or `owner`. Set to `true` to list the agents of every project as well. A Control Plane where `project.required` is set, and a Data Plane, always list every one, so they ignore this parameter, though a value that is not a boolean is still refused.
+      schema:
+        type: boolean
+        default: false
     projectIdQueryParam:
       in: query
       name: projectId
@@ -2597,10 +2680,10 @@ components:
         projectId:
           type: string
           description: |
-            The ID of the project the agent belongs to. On a deployment that serves projects, such
-            as the Control Plane, creating an agent without one is refused (`AGT-1050`). The agent's
-            organization unit, the given `ouId` or the
-            default one, must belong to the project.
+            The ID of the project the agent belongs to. On a Control Plane where `project.required`
+            is set, creating an agent without one is refused (`AGT-1050`). On a Control Plane, the
+            project must manage agents (`PRJ-1017`). The agent's organization unit can be any that
+            exists.
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:
           type: string
@@ -2645,10 +2728,11 @@ components:
             Optional agent kind, fixed once the agent is created. Omit it, or send an empty string, for an
             ordinary agent; any other value than the listed ones is refused. `personal-assistant` registers a
             personal agent for the user named in `owner`, which is then required and must be a local user; the
-            agent may use only the authorization code (the default), CIBA and refresh token grants. Its OAuth
-            client gets response type `code` and PKCE with the authorization code grant, `private_key_jwt` when a
-            key is given and a client secret otherwise, and the personal agent login flow when no `authFlowId` is
-            given. `delegated` does not apply to a personal agent.
+            agent may use only the authorization code (the default), CIBA, device code and refresh token grants.
+            Its OAuth client gets response type `code` and PKCE with the authorization code grant, `private_key_jwt`
+            when a key is given and a client secret otherwise, and the personal agent login flow when no
+            `authFlowId` is given. With the device code grant it needs a `deviceGrantFlowId` whose flow calls its
+            login flow. `delegated` does not apply to a personal agent.
         attributes:
           type: object
           additionalProperties: true
@@ -2671,6 +2755,10 @@ components:
           type: string
           description: Flow used to authorize this agent through the Device Code grant. Required when `inboundAuthConfig` enables `urn:ietf:params:oauth:grant-type:device_code`.
           example: "4ca080dc-8bd7-44bd-92f1-0b6509026d22"
+        cibaFlowId:
+          type: string
+          description: Flow that notifies the user and asks for approval of a backchannel authentication request for this agent. It must call the agent's authentication flow. Required when the CIBA grant is enabled.
+          example: "7b1c3e52-0d6a-4f4e-9a52-2f0b7d8c9e11"
         registrationFlowId:
           type: string
           description: Registration flow for this agent.
@@ -2733,8 +2821,8 @@ components:
           description: |
             The ID of the project the agent belongs to. Leaving it out keeps the agent in its project,
             and an agent can't be taken out of a project.
-            The agent's organization unit, the new one when `ouId` is given or the current one
-            otherwise, must belong to the project. A project never moves the agent on its own.
+            The agent's organization unit can be any that exists. A project never moves the agent on its own. On a
+            Control Plane, the project must manage agents (`PRJ-1017`).
           example: "7c9e6679-7425-40de-944b-e07fc1f90ae7"
         type:
           type: string
@@ -2780,6 +2868,10 @@ components:
           type: string
           description: Flow used to authorize this agent through the Device Code grant. Required when `inboundAuthConfig` enables `urn:ietf:params:oauth:grant-type:device_code`.
           example: "4ca080dc-8bd7-44bd-92f1-0b6509026d22"
+        cibaFlowId:
+          type: string
+          description: Flow that notifies the user and asks for approval of a backchannel authentication request for this agent. It must call the agent's authentication flow. Required when the CIBA grant is enabled.
+          example: "7b1c3e52-0d6a-4f4e-9a52-2f0b7d8c9e11"
         registrationFlowId:
           type: string
           example: "f1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e"
@@ -2888,6 +2980,10 @@ components:
           readOnly: true
           description: Device Grant flow assigned to this agent.
           example: "4ca080dc-8bd7-44bd-92f1-0b6509026d22"
+        cibaFlowId:
+          type: string
+          description: Flow that notifies the user and asks for approval of a backchannel authentication request for this agent. It must call the agent's authentication flow. Required when the CIBA grant is enabled.
+          example: "7b1c3e52-0d6a-4f4e-9a52-2f0b7d8c9e11"
         registrationFlowId:
           type: string
           example: "f1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e"
@@ -2995,6 +3091,10 @@ components:
           readOnly: true
           description: Device Grant flow assigned to this agent.
           example: "4ca080dc-8bd7-44bd-92f1-0b6509026d22"
+        cibaFlowId:
+          type: string
+          description: Flow that notifies the user and asks for approval of a backchannel authentication request for this agent. It must call the agent's authentication flow. Required when the CIBA grant is enabled.
+          example: "7b1c3e52-0d6a-4f4e-9a52-2f0b7d8c9e11"
         registrationFlowId:
           type: string
           example: "f1c2d3e4-f5a6-7b8c-9d0e-1f2a3b4c5d6e"
@@ -3189,7 +3289,8 @@ components:
             - $ref: '#/components/schemas/AccessTokenSubConfig'
           description: >
             Configuration applied when the access token's subject is the agent itself, issued
-            only via the client_credentials grant.
+            only via the client_credentials grant. A selected `owner` or `owner_verified` is also
+            stated inside the `act` claim of a token the agent obtains for a user.
         defaultAudience:
           type: string
           maxLength: 2048
@@ -3984,6 +4085,11 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string
 
     AgentAccessStatus:
       type: object
@@ -4131,6 +4237,30 @@ components:
             Whether the owner is an entity of this deployment. A boolean, or on a control plane, a
             variable reference; it is text only when it is itself a reference.
           example: true
+        verified:
+          type: boolean
+          readOnly: true
+          description: |
+            Whether an owner managed in another identity system, named by an email address or mobile
+            number, proved control of it through an agent owner verification flow, such as the shipped
+            `default-admin-agent-owner-verification-flow`.
+            Present only for such an owner; absent for a local owner, an owner named by a user ID, an
+            owner that holds a variable reference, and the owner of a declarative agent, which cannot be
+            verified, as a declarative user's contacts cannot. A control plane states neither this field nor
+            `verifiedAt`. Changing to another owner named by an email address or mobile number sets it to
+            `false`, and changing to any other owner removes it. An owner written differently whose
+            canonical address or number is the same, for example with the email domain in another case,
+            keeps its verification. It is ignored in requests.
+          example: true
+        verifiedAt:
+          type: string
+          format: date-time
+          readOnly: true
+          description: |
+            When the owner proved control of its email address or mobile number. Absent while the owner
+            is not verified, and on a control plane. Changing the owner removes it, unless the new owner
+            has the same canonical address or number. It is ignored in requests.
+          example: "2026-11-09T10:12:00Z"
 
     OwnerValueReference:
       type: string

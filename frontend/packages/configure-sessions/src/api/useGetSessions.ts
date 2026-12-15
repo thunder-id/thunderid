@@ -9,9 +9,9 @@ import SessionQueryKeys from '../constants/session-query-keys';
 import type {SessionFilter, SessionListResponse} from '../models/session';
 
 /**
- * Custom hook to fetch one page of the live sessions of a user or of an application.
+ * Custom hook to fetch one page of the live sessions of a user, of an agent or of an application.
  *
- * @param filter - The user or application whose sessions to list
+ * @param filter - The user, agent or application whose sessions to list
  * @param limit - Page size
  * @param offset - Number of sessions to skip
  * @returns TanStack Query result object containing the page of sessions

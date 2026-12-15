@@ -71,7 +71,6 @@ vi.mock('@thunderid/react', () => ({
 
 // Mock OxygenUI components - capture props passed to theme provider
 vi.mock('@wso2/oxygen-ui', () => ({
-  AcrylicOrangeTheme: {palette: {primary: {main: '#ff5700'}}},
   HighContrastTheme: {palette: {primary: {main: '#000000'}}},
   createOxygenTheme: (theme: unknown) => theme,
   OxygenUIThemeProvider: ({children, ...rest}: {children: ReactNode; theme?: unknown}) => {

@@ -10,7 +10,8 @@ import {
   useDeployStatusSource,
 } from '@thunderid/components';
 import {useGetAllAgentTypes} from '@thunderid/configure-agent-types';
-import {isRecordLocked, useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {isRecordLocked, useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText, useResolveDisplayName} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, IconButton, Stack, Tab, Tabs, Tooltip, Typography, ListingTable, DataGrid} from '@wso2/oxygen-ui';
@@ -116,7 +117,7 @@ export default function AgentsList(): JSX.Element {
             icon={<ResourceAvatar size={30} value={params.row.logoUrl} fallback={AgentConstants.DEFAULT_AVATAR} />}
             primary={
               params.row.kind === PERSONAL_AGENT_KIND ? (
-                <Stack direction="row" alignItems="center" spacing={1} component="span">
+                <Stack direction="row" spacing={1} component="span" sx={{alignItems: 'center'}}>
                   <span>{params.row.display ?? params.row.id}</span>
                   <Chip size="small" color="primary" variant="outlined" label={t('agents:kind.personal', 'Personal')} />
                 </Stack>

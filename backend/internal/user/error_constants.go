@@ -193,6 +193,20 @@ var (
 			DefaultValue: "The filter format is invalid",
 		},
 	}
+	// ErrorInvalidIncludeAll is the error returned when a user listing carries an includeAll value that is not
+	// a boolean.
+	ErrorInvalidIncludeAll = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "USR-1050",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_include_all_parameter",
+			DefaultValue: "Invalid includeAll parameter",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.userservice.invalid_include_all_parameter_description",
+			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
 	// ErrorEntityTypeNotFound is the error returned when the specified user type is not found.
 	ErrorEntityTypeNotFound = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
@@ -504,19 +518,18 @@ var (
 			DefaultValue: "No project exists with the given project ID",
 		},
 	}
-	// ErrorOUNotInProject is the error returned when a user names an organization unit outside the
-	// project it names.
+	// ErrorOUNotInProject is the error returned when a user in a project names an organization unit that does
+	// not exist.
 	ErrorOUNotInProject = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "USR-1043",
 		Error: tidcommon.I18nMessage{
 			Key:          "error.userservice.ou_not_in_project",
-			DefaultValue: "Organization unit not in project",
+			DefaultValue: "Organization unit not found",
 		},
 		ErrorDescription: tidcommon.I18nMessage{
-			Key: "error.userservice.ou_not_in_project_description",
-			DefaultValue: "A user in a project must be in the system organization unit " +
-				"or in an organization unit of the project",
+			Key:          "error.userservice.ou_not_in_project_description",
+			DefaultValue: "The organization unit does not exist",
 		},
 	}
 	// ErrorSharedUserReadOnly is the error returned when an organization unit a user is shared into tries to

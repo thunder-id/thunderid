@@ -36,6 +36,14 @@ export const ADMIN_USERNAME = "admin";
 export const ADMIN_PASSWORD = "E2eAdmin#123";
 
 /**
+ * Arguments for a run that installs a distribution. The suite tests the Data Plane: from 2.0 the
+ * CLI installs the quickstart by default when a release ships one, and the quickstart runs three
+ * servers on fixed ports (its Control Plane console on 8095), which the port-conflict specs cannot
+ * move. A 1.x release ships only the Data Plane, so this picks the same pack there.
+ */
+export const INSTALL_ARGS = ["--plane", "dp"];
+
+/**
  * Escape sequences the TUI emits: CSI (color, cursor movement, erase), OSC strings, and the short
  * two-byte sequences bubbletea uses for mode switches.
  */

@@ -26,6 +26,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth"
 	"github.com/thunder-id/thunderid/internal/system/outboundauth/httpauth"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	sysutils "github.com/thunder-id/thunderid/internal/system/utils"
@@ -44,8 +45,6 @@ const (
 	maxSchemaLength = 64 << 10
 	// maxTypeIDLength bounds a supplied type id to the width of the store's ID column.
 	maxTypeIDLength = 36
-	// maxProjectIDLength is the width of the PROJECT_ID column. A longer project ID names no project.
-	maxProjectIDLength = 36
 )
 
 // templateBraces matches any text between double braces in a consent template.
@@ -61,9 +60,10 @@ type AuthorizationDetailMgtServiceInterface interface {
 	// GetAuthorizationDetailType retrieves a type by id.
 	GetAuthorizationDetailType(ctx context.Context, id string) (*providers.AuthorizationDetailType,
 		*tidcommon.ServiceError)
-	// ListAuthorizationDetailTypes lists the registered types, a page at a time.
-	ListAuthorizationDetailTypes(ctx context.Context, limit, offset int) (*AuthorizationDetailTypePage,
-		*tidcommon.ServiceError)
+	// ListOrganizationAuthorizationDetailTypes lists the types for the organization view, a page at a time. Where
+	// projects are optional it leaves out the types of a project unless includeAll is set.
+	ListOrganizationAuthorizationDetailTypes(ctx context.Context, limit, offset int, includeAll bool) (
+		*AuthorizationDetailTypePage, *tidcommon.ServiceError)
 	// ListAuthorizationDetailTypesByProject lists the types of a project, a page at a time. A project that does
 	// not exist has none.
 	ListAuthorizationDetailTypesByProject(ctx context.Context, projectID string, limit, offset int) (
@@ -102,9 +102,10 @@ type authorizationDetailMgtService struct {
 	projectRequired bool
 }
 
-// projectChecker reads whether a project exists.
+// projectChecker checks that a project exists and manages authorization details types.
 type projectChecker interface {
-	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
+	ValidateProjectType(ctx context.Context, projectID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // newAuthorizationDetailMgtService creates a new authorizationDetailMgtService.
@@ -235,13 +236,27 @@ func refuseReadOnly(ctx context.Context, t *providers.AuthorizationDetailType,
 	return nil
 }
 
-// ListAuthorizationDetailTypes lists the registered types, a page at a time.
-func (s *authorizationDetailMgtService) ListAuthorizationDetailTypes(ctx context.Context,
+// listEveryType lists every registered type, a page at a time.
+func (s *authorizationDetailMgtService) listEveryType(ctx context.Context,
 	limit, offset int) (*AuthorizationDetailTypePage, *tidcommon.ServiceError) {
 	return s.listTypePage(ctx, limit, offset,
 		func() (int, error) { return s.typeStore.CountTypes(ctx) },
 		func() ([]providers.AuthorizationDetailType, error) {
 			return s.typeStore.ListTypePage(ctx, limit, offset)
+		})
+}
+
+// ListOrganizationAuthorizationDetailTypes lists the types for the organization view, a page at a time. Where projects
+// are optional, the listing leaves out the types of a project unless includeAll is set.
+func (s *authorizationDetailMgtService) ListOrganizationAuthorizationDetailTypes(ctx context.Context,
+	limit, offset int, includeAll bool) (*AuthorizationDetailTypePage, *tidcommon.ServiceError) {
+	if includeAll || s.projects == nil || s.projectRequired {
+		return s.listEveryType(ctx, limit, offset)
+	}
+	return s.listTypePage(ctx, limit, offset,
+		func() (int, error) { return s.typeStore.CountTypesOutsideProjects(ctx) },
+		func() ([]providers.AuthorizationDetailType, error) {
+			return s.typeStore.ListTypePageOutsideProjects(ctx, limit, offset)
 		})
 }
 
@@ -391,29 +406,33 @@ func (s *authorizationDetailMgtService) checkProject(ctx context.Context, projec
 	return s.validateProject(ctx, projectID)
 }
 
-// validateProject checks the project a type names. A deployment that serves no projects, such as a data plane,
-// cannot check it and keeps the project ID as given so that imported configuration retains it, but refuses one
-// longer than the column holds.
+// validateProject checks that the project a type names exists and manages authorization details types. A
+// project that does not manage them returns the project service's error as it is. A deployment that serves no
+// projects, such as a data plane, cannot check it and keeps the project ID as given so that imported
+// configuration retains it, but refuses one longer than the column holds.
 func (s *authorizationDetailMgtService) validateProject(ctx context.Context, projectID string) *tidcommon.ServiceError {
 	if projectID == "" {
 		return nil
 	}
-	if utf8.RuneCountInString(projectID) > maxProjectIDLength {
+	if projectscope.ProjectIDTooLong(projectID) {
 		return &ErrorInvalidProject
 	}
 	if s.projects == nil {
 		return nil
 	}
-	exists, svcErr := s.projects.ProjectExists(ctx, projectID)
-	if svcErr != nil {
+	svcErr := s.projects.ValidateProjectType(ctx, projectID, security.ResourceTypeAuthorizationDetailType)
+	switch {
+	case svcErr == nil:
+		return nil
+	case svcErr.Code == projectscope.ProjectNotFoundErrorCode:
+		return &ErrorInvalidProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
+	default:
 		s.logger.Error(ctx, "Failed to check the project of an authorization details type",
 			log.String("projectID", projectID), log.String("code", svcErr.Code))
 		return &tidcommon.InternalServerError
 	}
-	if !exists {
-		return &ErrorInvalidProject
-	}
-	return nil
 }
 
 // checkWriteAccess refuses a caller who may not write an authorization details type.

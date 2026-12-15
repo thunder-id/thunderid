@@ -112,16 +112,13 @@ function SignInPage() {
             variant="h5"
             component="h1"
             gutterBottom
-            fontWeight={600}
-            textAlign="center"
+            sx={{ fontWeight: 600, textAlign: "center" }}
           >
             Sign In
           </Typography>
           <Typography
             variant="body2"
-            color="text.secondary"
-            textAlign="center"
-            sx={{ mb: 3 }}
+            sx={{ color: "text.secondary", textAlign: "center", mb: 3 }}
           >
             Sign in with your credentials to continue
           </Typography>
@@ -172,7 +169,7 @@ function SignInPage() {
                 )}
               </Button>
 
-              <Typography variant="body2" textAlign="center" sx={{ mt: 2 }}>
+              <Typography variant="body2" sx={{ textAlign: "center", mt: 2 }}>
                 Don&apos;t have an account?{" "}
                 <Link to="/sign-up" style={{ color: "inherit" }}>
                   Sign up here

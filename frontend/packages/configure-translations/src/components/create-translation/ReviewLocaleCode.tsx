@@ -85,7 +85,7 @@ export default function ReviewLocaleCode({
         <Typography variant="h1" gutterBottom>
           {t('language.create.localeCode.title')}
         </Typography>
-        <Typography variant="body1" color="text.secondary">
+        <Typography variant="body1" sx={{color: 'text.secondary'}}>
           {t('language.create.localeCode.subtitle')}
         </Typography>
       </Box>
@@ -103,10 +103,10 @@ export default function ReviewLocaleCode({
         />
 
         {effectiveCode && (
-          <Stack direction="row" alignItems="center" spacing={1} sx={{mt: 1.5}}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mt: 1.5}}>
             <Typography sx={{fontSize: '1.1rem', lineHeight: 1}}>{previewFlag}</Typography>
             {resolvedName && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{color: 'text.secondary'}}>
                 {resolvedName}
               </Typography>
             )}
@@ -120,9 +120,9 @@ export default function ReviewLocaleCode({
         )}
       </Box>
 
-      <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
         <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('language.add.code.helperText')}
         </Typography>
       </Stack>

@@ -40,11 +40,13 @@ func requestWithAPIKey(method, path, key string) *http.Request {
 	return request
 }
 
-// The key opens the import APIs, managed or plain, and the variable store APIs, and those only.
+// The key opens the export, the import APIs, managed or plain, and the variable store APIs, and those
+// only.
 func TestManagementAPIKeyHandlesOnlyTheTrustedPaths(t *testing.T) {
 	authenticator := newTestManagementAuthenticator(t, testManagementAPIKeyHash)
 
 	trusted := []struct{ method, path string }{
+		{http.MethodPost, "/export"},
 		{http.MethodPost, "/import"},
 		{http.MethodPost, "/import/delete"},
 		{http.MethodPost, "/import/managed"},
@@ -70,6 +72,7 @@ func TestManagementAPIKeyHandlesOnlyTheTrustedPaths(t *testing.T) {
 		{http.MethodPost, "/groups"},
 		{http.MethodGet, "/flows"},
 		{http.MethodGet, "/users/me"},
+		{http.MethodPost, "/export/other"},
 	}
 	for _, request := range refused {
 		assert.False(t, authenticator.CanHandle(requestWithAPIKey(request.method, request.path, testManagementAPIKey)),
@@ -169,8 +172,19 @@ func TestNoConfiguredAPIKeyHandlesNothing(t *testing.T) {
 	assert.False(t, authenticator.CanHandle(requestWithAPIKey(http.MethodPost, "/import/managed", "")))
 	assert.False(t, authenticator.CanHandle(requestWithAPIKey(http.MethodPost, "/import/managed", "anything")))
 	// An empty configured digest must not be matched by an empty presented key.
-	assert.False(t, hasManagementAPIKey(""))
-	assert.False(t, hasManagementAPIKey("   "))
+	assert.Empty(t, managementAPIKeyDigest(""))
+	assert.Empty(t, managementAPIKeyDigest("   "))
+}
+
+// A digest configured with surrounding whitespace, as a YAML or environment value can carry, still
+// matches the key.
+func TestAPaddedDigestStillMatchesTheKey(t *testing.T) {
+	authenticator := newTestManagementAuthenticator(t,
+		managementAPIKeyDigest(" \t"+testManagementAPIKeyHash+"\r\n"))
+
+	_, err := authenticator.Authenticate(
+		requestWithAPIKey(http.MethodPost, "/import/managed", testManagementAPIKey))
+	assert.NoError(t, err)
 }
 
 func TestAuthenticateGrantsTheRootSystemPermission(t *testing.T) {

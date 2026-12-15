@@ -188,7 +188,7 @@ export default function ConfigureMcpConnection({
       {!compact && (
         <Stack spacing={0.5}>
           <Typography variant="h1">{t('applications:onboarding.mcp.connection.title')}</Typography>
-          <Typography variant="body1" color="text.secondary">
+          <Typography variant="body1" sx={{color: 'text.secondary'}}>
             {t('applications:onboarding.mcp.connection.subtitle')}
           </Typography>
         </Stack>
@@ -210,7 +210,7 @@ export default function ConfigureMcpConnection({
         <FormLabel htmlFor="mcp-redirect-uris-section">
           {t('applications:onboarding.mcp.connection.redirectUris.label')}
         </FormLabel>
-        <Typography variant="caption" color="text.secondary" sx={{display: 'block', mb: 2}}>
+        <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', mb: 2}}>
           {t('applications:onboarding.mcp.connection.redirectUris.hint')}
         </Typography>
 
@@ -218,7 +218,7 @@ export default function ConfigureMcpConnection({
           {rows.map((uri, index) => (
             // IMPORTANT: Do not remove the suppression since it affects functionality.
             // eslint-disable-next-line react/no-array-index-key
-            <Stack key={index} direction="row" spacing={1} alignItems="flex-start">
+            <Stack key={index} direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
               <FormControl fullWidth sx={{flex: 1}}>
                 <TextField
                   fullWidth

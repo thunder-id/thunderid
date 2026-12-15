@@ -148,6 +148,19 @@ func (c *AuthorizationDetailsConfig) Validate() error {
 	return nil
 }
 
+// ValidateProtectedResources checks that each oauth.protected_resources entry is an RFC 9728 resource
+// identifier: an https URL with a host and no fragment.
+func ValidateProtectedResources(resources []string) error {
+	for i, resource := range resources {
+		parsed, err := url.Parse(resource)
+		if err != nil || parsed.Scheme != schemeHTTPS || parsed.Host == "" || strings.Contains(resource, "#") {
+			return fmt.Errorf("oauth.protected_resources[%d] must be an https URL without a fragment (got %q)",
+				i, resource)
+		}
+	}
+	return nil
+}
+
 // Upper bounds for the back-channel logout retry settings. The retry wait doubles per attempt, so
 // without them a large max_attempts or retry_delay overflows the wait to zero or less and the
 // remaining attempts fire back to back. At the bounds the longest wait is 60s x 2^8, about 4.3 hours.

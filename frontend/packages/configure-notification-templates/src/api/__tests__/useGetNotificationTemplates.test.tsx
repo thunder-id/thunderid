@@ -82,6 +82,22 @@ describe('useGetNotificationTemplates', () => {
     });
   });
 
+  it("also lists every project's templates when asked", async () => {
+    mockHttpRequest.mockResolvedValueOnce(listResponse());
+
+    const {result} = renderHook(() => useGetNotificationTemplates('email', {includeAll: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+
+    expect(mockHttpRequest).toHaveBeenCalledWith({
+      url: 'https://api.test.com/notification-templates/email/templates?limit=30&offset=0&includeAll=true',
+      method: 'GET',
+      headers: {'Content-Type': 'application/json'},
+    });
+  });
+
   it('surfaces an error when the request fails', async () => {
     mockHttpRequest.mockRejectedValueOnce(new Error('List failed'));
 

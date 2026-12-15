@@ -157,7 +157,7 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
 
       <PageTitle>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -171,7 +171,7 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
                   }
                 }}
                 size="small"
-                inputProps={{maxLength: 255}}
+                slotProps={{htmlInput: {maxLength: 255}}}
               />
             ) : (
               <>
@@ -194,7 +194,7 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -212,12 +212,12 @@ export default function TemplateEditor({channel, template}: TemplateEditorProps)
                 }}
                 size="small"
                 placeholder={t('editor.description.placeholder', 'Add a description')}
-                inputProps={{maxLength: 512}}
                 sx={{maxWidth: 600, '& .MuiInputBase-root': {fontSize: '0.875rem'}}}
+                slotProps={{htmlInput: {maxLength: 512}}}
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {description || t('editor.description.empty', 'No description')}
                 </Typography>
                 {canUpdate && (

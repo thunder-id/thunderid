@@ -15,15 +15,17 @@ export interface UseGetAgentsParams {
   limit?: number;
   offset?: number;
   filter?: string;
+  /** Without a project, also lists the agents of a project, which the control plane otherwise leaves out */
+  includeAll?: boolean;
 }
 
 export default function useGetAgents(params?: UseGetAgentsParams): UseQueryResult<AgentListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {limit = 30, offset = 0, filter} = params ?? {};
+  const {limit = 30, offset = 0, filter, includeAll} = params ?? {};
 
   return useQuery<AgentListResponse>({
-    queryKey: [AgentQueryKeys.AGENTS, {limit, offset, filter}],
+    queryKey: [AgentQueryKeys.AGENTS, {limit, offset, filter, includeAll}],
     queryFn: async (): Promise<AgentListResponse> => {
       const serverUrl = getServerUrl();
       const queryParams = new URLSearchParams({
@@ -33,6 +35,9 @@ export default function useGetAgents(params?: UseGetAgentsParams): UseQueryResul
       });
       if (filter) {
         queryParams.append('filter', filter);
+      }
+      if (includeAll) {
+        queryParams.append('includeAll', 'true');
       }
 
       const response: {data: AgentListResponse} = await http.request({

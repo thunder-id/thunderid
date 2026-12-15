@@ -23,6 +23,11 @@ export interface DocusaurusProductConfig {
         };
       };
     };
+    community: {
+      discord: {
+        channelUrl: string;
+      };
+    };
   };
   postman: {
     collection: {
@@ -69,6 +74,11 @@ const DocusaurusProductConfig = {
         owner: {
           name: 'thunderid',
         },
+      },
+    },
+    community: {
+      discord: {
+        channelUrl: 'https://discord.com/channels/905194001349627914/1562155954521374752',
       },
     },
   },

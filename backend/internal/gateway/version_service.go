@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,7 +32,7 @@ import (
 // entry of a master it writes records it.
 const maxOriginLength = 255
 
-// latestVersion names the newest captured version.
+// latestVersion names the newest version captured from the whole configuration.
 const latestVersion = "latest"
 
 // minHashPrefix is the fewest characters of a version's hash that name it, as many as are shown.
@@ -103,7 +104,7 @@ type versionService struct {
 	names        actorNamer
 	// projects reads the projects a deploy can be scoped to.
 	projects ProjectDirectory
-	// autoApply makes a capture of the current version apply it to the first gateway.
+	// autoApply makes a capture of the whole configuration apply it to the first gateway.
 	autoApply autoApplySetting
 	// pipeline is the stages a version moves through.
 	pipeline pipeline
@@ -113,8 +114,12 @@ type versionService struct {
 	syncSettings serverconfig.ServerConfigService
 	// unusedValues removes from a gateway's store, after an apply, the values nothing refers to any more.
 	unusedValues unusedValueSweeperInterface
-	bus          eventbus.EventBusInterface
-	logger       *log.Logger
+	// deploys runs what auto apply and auto sync deploy after a capture, apart from the capture.
+	deploys sweepRunner
+	// background counts the deploys running after a capture, so Stop can wait for them.
+	background backgroundDeploys
+	bus        eventbus.EventBusInterface
+	logger     *log.Logger
 }
 
 func newVersionService(gateways storeInterface, versions versionStoreInterface,
@@ -132,6 +137,7 @@ func newVersionService(gateways storeInterface, versions versionStoreInterface,
 		projects:     noProjects{},
 		syncRuns:     &syncRuns{runs: map[string]AutoSyncRun{}},
 		unusedValues: noUnusedValueSweep{},
+		deploys:      goroutineRunner{},
 		bus:          bus,
 		logger:       log.GetLogger().With(log.String(log.LoggerKeyComponentName, "GatewayVersionService")),
 	}
@@ -161,26 +167,57 @@ func configurationExport() *export.ExportRequest {
 }
 
 // exportConfiguration exports the whole configuration of the deployment. It is read as the runtime, so
-// a version never depends on what the caller may read, as with the capture after each change.
+// a version never depends on what the caller may read, as with a capture.
 func (s *versionService) exportConfiguration(ctx context.Context) (*export.ExportResponse,
 	*tidcommon.ServiceError) {
 	return s.exporter.ReadResources(security.WithRuntimeContext(ctx), configurationExport())
 }
 
-// Capture captures the configuration as a version and answers with it, its user named.
+// captureExport asks for what a capture names, with what that names, or for every resource when it
+// names none.
+func captureExport(req CaptureRequest) *export.ExportRequest {
+	if req.Selection == nil {
+		return configurationExport()
+	}
+	asked := *req.Selection
+	asked.Options = &export.ExportOptions{IncludeDependencies: true, Format: "yaml"}
+	return &asked
+}
+
+// Capture captures the configuration as a version and answers with it, its user named. A new version
+// of the whole configuration is then deployed where auto apply or a project's auto sync says, in the
+// background, so the answer does not wait on any gateway. A dry run answers with what the capture would
+// hold, and records and deploys nothing.
 func (s *versionService) Capture(ctx context.Context, req CaptureRequest) (*Version, *tidcommon.ServiceError) {
+	if req.DryRun {
+		return s.capture(ctx, req)
+	}
 	version, svcErr := s.capture(ctx, req)
 	s.publishCaptureEvent(ctx, version, svcErr)
+	// A version captured from a selection holds only what it names, and a gateway it is applied to would
+	// lose the rest, so it is deployed only when someone applies it.
+	if svcErr == nil && !version.Unchanged && req.Selection == nil {
+		synced := *version
+		s.deployInBackground(ctx, func(deployCtx context.Context) {
+			s.syncAfterCapture(deployCtx, s.resourcesAt(deployCtx, synced.Seq-1), &synced)
+		})
+	}
 	return s.named(ctx, version), svcErr
 }
 
-// capture captures the configuration as a version. Its user is left unnamed: the capture after each
-// change discards the answer, so a name read for it would be an issuer call for nothing. That capture
-// calls this directly and publishes no event of its own; Capture, the caller's own request, does.
+// capture captures the configuration as a version, its user left unnamed.
 func (s *versionService) capture(ctx context.Context, req CaptureRequest) (*Version, *tidcommon.ServiceError) {
-	exported, svcErr := s.exportConfiguration(ctx)
+	exported, svcErr := s.exporter.ReadResources(security.WithRuntimeContext(ctx), captureExport(req))
 	if svcErr != nil {
 		return nil, svcErr
+	}
+	if s.pipeline.defaultIsSource {
+		var namesSignIn []string
+		if exported, namesSignIn = keepOutOfVersions(exported); len(namesSignIn) > 0 {
+			s.logger.Warn(ctx, "The capture names a control plane sign-in resource",
+				log.Int("resources", len(namesSignIn)))
+			return nil, signInNamedError(namesSignIn)
+		}
 	}
 	// A resource the export could not write, such as a user whose type is gone, is left out of the
 	// version as the export leaves it out of its own answer, and is named in the capture's answer so
@@ -196,6 +233,11 @@ func (s *versionService) capture(ctx context.Context, req CaptureRequest) (*Vers
 	}
 
 	documents := documentsOf(exported)
+	// What the keep-out leaves may be nothing, such as a selection of only a gateway's own administrator,
+	// which no version holds. A capture that finds nothing is refused as an export that finds nothing is.
+	if len(documents) == 0 {
+		return nil, &ErrorNothingToCapture
+	}
 
 	sealed := ""
 	if exported.EnvFile != nil {
@@ -218,33 +260,16 @@ func (s *versionService) capture(ctx context.Context, req CaptureRequest) (*Vers
 		return nil, misplacedSecretError(misplaced)
 	}
 	hash := versionHash(content)
+	if req.DryRun {
+		return &Version{Hash: hash, Resources: content, References: referencesOf(content), Skipped: skipped,
+			CreatedAt: time.Now().UTC()}, nil
+	}
 	if kept, svcErr := s.latestWithHash(ctx, hash); svcErr != nil || kept != nil {
 		return kept, svcErr
 	}
 
 	captured := Version{Hash: hash, Name: strings.TrimSpace(req.Name), Note: strings.TrimSpace(req.Note),
-		Resources: content, variables: sealed, Current: req.Current, CreatedBy: actorOf(ctx)}
-	if req.Current {
-		// The current version is kept up to date in place until a gateway holds it, so a console that
-		// captures on every change leaves one version for them rather than one each.
-		replaced, err := s.versions.ReplaceCurrent(ctx, captured)
-		if err != nil {
-			// A capture of the same configuration at the same moment can be refused; it answers with
-			// the version the other kept.
-			if kept, svcErr := s.latestWithHash(ctx, hash); svcErr == nil && kept != nil {
-				return kept, nil
-			}
-			s.logger.Error(ctx, "Failed to replace the current version", log.Error(err))
-			return nil, &tidcommon.InternalServerError
-		}
-		if replaced != nil {
-			s.logger.Info(ctx, "Replaced the current configuration version", log.String("version", replaced.Hash),
-				log.Int("skipped", len(skipped)))
-			replaced.Skipped = skipped
-			return replaced, nil
-		}
-	}
-
+		Resources: content, variables: sealed, CreatedBy: actorOf(ctx), partial: req.Selection != nil}
 	version, err := s.versions.Add(ctx, captured)
 	if err != nil {
 		// Two captures at once collide on the number they take; when they captured the same
@@ -328,11 +353,6 @@ func (s *versionService) ListVersions(ctx context.Context) ([]Version, *tidcommo
 		s.logger.Error(ctx, "Failed to list the versions", log.Error(err))
 		return nil, &tidcommon.InternalServerError
 	}
-	// Only the newest version can be the current one; an older one captured as current was kept once
-	// a gateway held it, and is a version like any other now.
-	for i := 1; i < len(versions); i++ {
-		versions[i].Current = false
-	}
 	actors := make([]*Actor, 0, len(versions))
 	for i := range versions {
 		actors = append(actors, versions[i].CreatedBy)
@@ -365,6 +385,9 @@ func (s *versionService) current(ctx context.Context) (*Version, *tidcommon.Serv
 	if svcErr != nil {
 		return nil, svcErr
 	}
+	if s.pipeline.defaultIsSource {
+		exported, _ = keepOutOfVersions(exported)
+	}
 	content := joinBundle(documentsOf(exported))
 	version := &Version{Hash: versionHash(content), CreatedAt: time.Now().UTC(), Resources: content,
 		References: referencesOf(content)}
@@ -384,11 +407,12 @@ func documentsOf(exported *export.ExportResponse) []string {
 }
 
 // resolve reads the version a reference names: its hash, a prefix of at least minHashPrefix of its
-// characters, or "latest" when empty.
+// characters, or "latest" when empty. The latest is the newest capture of the whole configuration: a
+// version captured from a selection is applied only when it is named.
 func (s *versionService) resolve(ctx context.Context, ref string) (*Version, *tidcommon.ServiceError) {
 	ref = strings.ToLower(strings.TrimSpace(ref))
 	if ref == "" || ref == latestVersion {
-		latest, err := s.versions.Latest(ctx)
+		latest, err := s.versions.LatestFull(ctx)
 		if err != nil {
 			s.logger.Error(ctx, "Failed to read the latest version", log.Error(err))
 			return nil, &tidcommon.InternalServerError
@@ -560,6 +584,13 @@ func (s *versionService) promote(ctx context.Context, req PromoteRequest) (*Appl
 	source, svcErr := s.GetApplied(ctx, req.SourceGatewayID)
 	if svcErr != nil {
 		return nil, svcErr
+	}
+	// The default gateway is where versions are captured from, never deployed to, so it runs none to
+	// promote.
+	if s.pipeline.defaultIsSource {
+		if sourceGateway, svcErr := s.gateway(ctx, req.SourceGatewayID); svcErr == nil && sourceGateway.IsDefault {
+			return nil, &ErrorDeployToSource
+		}
 	}
 	if source.Applied == "" {
 		return nil, &ErrorSourceRunsNothing
@@ -760,13 +791,20 @@ func (o applyOptions) masterProject() (string, bool) {
 //
 // After an apply, the version the gateway held becomes the one a revert returns to. After a revert,
 // the gateway has no revert target until a later apply.
+//
+// Where versions are captured from the default gateway, nothing is written to it.
 func (s *versionService) write(ctx context.Context, gw *Gateway, target *Version,
 	options applyOptions) (*ApplyResult, *tidcommon.ServiceError) {
+	if s.pipeline.defaultIsSource && gw.IsDefault {
+		return nil, &ErrorDeployToSource
+	}
+	return s.writeTo(ctx, gw, target, options)
+}
+
+// writeTo writes a version to a gateway, as write describes.
+func (s *versionService) writeTo(ctx context.Context, gw *Gateway, target *Version,
+	options applyOptions) (*ApplyResult, *tidcommon.ServiceError) {
 	dryRun, isRevert := options.dryRun, options.isRevert
-	// Settled before anything is sent, the version is given back its place as the current one on
-	// every way out on which the gateway received nothing: a value it lacks, a store it could not
-	// answer for, or an import that never reached it.
-	delivered := false
 	token := ""
 	var prepared time.Time
 	if !dryRun {
@@ -781,18 +819,9 @@ func (s *versionService) write(ctx context.Context, gw *Gateway, target *Version
 		}
 		token = held
 		defer release()
-		if svcErr := s.settle(ctx, target); svcErr != nil {
+		if svcErr := s.stillKept(ctx, target); svcErr != nil {
 			return nil, svcErr
 		}
-		defer func() {
-			if !delivered {
-				// On a context of its own: the request's may be gone by now, and the version would
-				// otherwise stay settled with nothing holding it.
-				restore, cancel := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
-				defer cancel()
-				s.unsettle(restore, target)
-			}
-		}()
 	}
 	// The master is read under the lease, before the import, so what it is updated from is what the
 	// gateway held when the import was sent.
@@ -804,9 +833,11 @@ func (s *versionService) write(ctx context.Context, gw *Gateway, target *Version
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	held, changed, svcErr := s.heldValues(ctx, gw, key, target, applied)
-	if svcErr != nil {
-		return nil, svcErr
+	held, changed, err := s.heldValues(ctx, gw, key, target, applied)
+	if err != nil {
+		s.logger.Error(ctx, "Failed to read which values a gateway holds", log.String("gatewayID", gw.ID),
+			log.Error(err))
+		return nil, unreachable(err)
 	}
 	// A resource whose value was set again since the last apply is sent again, as it differs on the
 	// gateway even though no document does.
@@ -834,7 +865,7 @@ func (s *versionService) write(ctx context.Context, gw *Gateway, target *Version
 	if svcErr != nil {
 		return nil, svcErr
 	}
-	values := valuesToRecord(held, target, changed, diff, applied)
+	values := valuesToRecord(held, target, changed, diff)
 	missing, svcErr := s.missingValues(ctx, gw, held, checkedContent(diff, target, sent.content, dryRun), dryRun)
 	if svcErr != nil {
 		return nil, svcErr
@@ -873,9 +904,7 @@ func (s *versionService) write(ctx context.Context, gw *Gateway, target *Version
 		}
 	}
 	stillHolds := func() *tidcommon.ServiceError { return s.mayStillSend(ctx, gw, target, token, prepared) }
-	answer, wrote, plain, err := s.send(ctx, gw, key, &request, first, after, awaiting, stillHolds)
-	// Once the gateway may have written any of it, the version is kept as it is.
-	delivered = wrote || mayHaveWritten(err)
+	answer, plain, err := s.send(ctx, gw, key, &request, first, after, awaiting, stillHolds)
 	if err != nil {
 		s.logger.Error(ctx, "Failed to apply a version to a gateway", log.String("gatewayID", gw.ID),
 			log.Int("version", target.Seq), log.Error(err))
@@ -1001,38 +1030,37 @@ func levelWith(master *Master, version *Version) appliedState {
 	return state
 }
 
-// send writes an apply's import and returns the gateway's answer, as one, with whether the gateway
-// may have written any of it. With nothing to send, the gateway is not called: its master already
-// holds the version, which is recorded as applied all the same, so a revert returns to what was held
-// before. A removal that waits for an update goes in a second import, once the first says the gateway
-// accepted the update; one whose update was refused stays in place, and so does one the second import
-// failed for or answered unreadably, while the first import's outcomes are recorded. The second import is sent only
-// while stillHolds says the apply may still write the gateway, as the first was; otherwise those
-// removals stay in place for a later apply. The removals in first go in an import of their own before
-// the documents, since a gateway makes an import's removals after its documents and refuses a resource
-// while another holds its name; the documents follow only while stillHolds. A dry run sends everything
-// at once, since nothing is written. The request is left naming every removal sent.
+// send writes an apply's import and returns the gateway's answer, as one. With nothing to send, the gateway
+// is not called: its master already holds the version, which is recorded as applied all the same, so a
+// revert returns to what was held before. A removal that waits for an update goes in a second import, once
+// the first says the gateway accepted the update; one whose update was refused stays in place, and so does
+// one the second import failed for or answered unreadably, while the first import's outcomes are recorded.
+// The second import is sent only while stillHolds says the apply may still write the gateway, as the first
+// was; otherwise those removals stay in place for a later apply. The removals in first go in an import of
+// their own before the documents, since a gateway makes an import's removals after its documents and
+// refuses a resource while another holds its name; the documents follow only while stillHolds. A dry run
+// sends everything at once, since nothing is written. The request is left naming every removal sent.
 func (s *versionService) send(ctx context.Context, gw *Gateway, key string, request *gatewayImportRequest,
 	first, after []gatewayDeletion, awaiting map[string][]bundleResource,
-	stillHolds func() *tidcommon.ServiceError) (json.RawMessage, bool, bool, error) {
+	stillHolds func() *tidcommon.ServiceError) (json.RawMessage, bool, error) {
 	if request.Content == "" && len(request.Deletions) == 0 && len(first) == 0 && len(after) == 0 {
-		return json.RawMessage(`{"results":[]}`), false, false, nil
+		return json.RawMessage(`{"results":[]}`), false, nil
 	}
 	if request.DryRun {
 		request.Deletions = append(append(append([]gatewayDeletion{}, first...), request.Deletions...), after...)
 		answer, plain, err := s.client.Import(ctx, gw, key, *request)
 		if err != nil {
-			return answer, false, plain, err
+			return answer, plain, err
 		}
-		return rejectUnacceptedRemovals(answer, request.SharingRemovals), false, plain, nil
+		return rejectUnacceptedRemovals(answer, request.SharingRemovals), plain, nil
 	}
 	removedFirst, plain, err := s.removeFirst(ctx, gw, key, request.Options, first, stillHolds)
 	if err != nil {
-		return nil, mayHaveWritten(err), plain, err
+		return nil, plain, err
 	}
 	answer, plain, err := s.client.Import(ctx, gw, key, *request)
 	if err != nil {
-		return nil, removedFirst != nil || mayHaveWritten(err), plain, err
+		return nil, plain, err
 	}
 	answer = rejectUnacceptedRemovals(answer, request.SharingRemovals)
 	if removedFirst != nil {
@@ -1047,7 +1075,7 @@ func (s *versionService) send(ctx context.Context, gw *Gateway, key string, requ
 	}
 	released := releasedRemovals(after, awaiting, answer)
 	if len(released) == 0 || stillHolds() != nil {
-		return answer, true, plain, nil
+		return answer, plain, nil
 	}
 	// The first import's outcomes stand whatever becomes of the second: what it wrote is recorded. The
 	// removals the second was for are recorded only from an answer that says how they went; otherwise
@@ -1056,16 +1084,16 @@ func (s *versionService) send(ctx context.Context, gw *Gateway, key string, requ
 	if err != nil {
 		s.logger.Warn(ctx, "The removals an update freed were not confirmed, so they stay pending",
 			log.String("gatewayID", gw.ID), log.Error(err))
-		return answer, true, plain, nil
+		return answer, plain, nil
 	}
 	merged, ok := mergeAnswers(answer, more)
 	if !ok {
 		s.logger.Warn(ctx, "The gateway's answer to the removals an update freed could not be read, so they "+
 			"stay pending", log.String("gatewayID", gw.ID))
-		return answer, true, plain, nil
+		return answer, plain, nil
 	}
 	request.Deletions = append(request.Deletions, released...)
-	return merged, true, plain, nil
+	return merged, plain, nil
 }
 
 // stoppedError is an apply that may no longer write the gateway after its first import, with why.
@@ -1205,19 +1233,16 @@ func applyResultOf(gw *Gateway, dryRun bool, diff *Diff, answer json.RawMessage,
 	return result
 }
 
-// settle keeps the version an apply sends as it is from now on, before anything is sent, so a change
-// captured while the gateway imports it adds a version rather than rewriting this one under the
-// apply. A version replaced or removed since it was read is refused here, before the gateway
-// receives it.
-func (s *versionService) settle(ctx context.Context, target *Version) *tidcommon.ServiceError {
-	settled, err := s.versions.Settle(ctx, target.Seq, target.Hash)
+// stillKept refuses an apply whose version was removed since it was read, before the gateway receives
+// it.
+func (s *versionService) stillKept(ctx context.Context, target *Version) *tidcommon.ServiceError {
+	kept, err := s.versions.Get(ctx, target.Seq)
 	if err != nil {
-		s.logger.Error(ctx, "Failed to settle the version to apply", log.Error(err))
+		s.logger.Error(ctx, "Failed to read the version to apply", log.Error(err))
 		return &tidcommon.InternalServerError
 	}
-	if !settled {
-		s.logger.Warn(ctx, "A version was removed or replaced before it was applied",
-			log.Int("version", target.Seq))
+	if kept == nil || kept.Hash != target.Hash {
+		s.logger.Warn(ctx, "A version was removed before it was applied", log.Int("version", target.Seq))
 		return &ErrorVersionRemoved
 	}
 	return nil
@@ -1229,13 +1254,11 @@ func (s *versionService) settle(ctx context.Context, target *Version) *tidcommon
 // this plane's clock. A value set since the last apply takes effect with this one, outside any
 // version, so it is reported by name and the resources that refer to it are sent again.
 func (s *versionService) heldValues(ctx context.Context, gw *Gateway, key string, target *Version,
-	applied *AppliedVersion) (*HeldValues, *ChangedValues, *tidcommon.ServiceError) {
+	applied *AppliedVersion) (*HeldValues, *ChangedValues, error) {
 	variables, secrets := referencesIn(target.Resources)
 	held, err := s.client.HeldValues(ctx, gw, key, variables, secrets)
 	if err != nil {
-		s.logger.Error(ctx, "Failed to read which values a gateway holds", log.String("gatewayID", gw.ID),
-			log.Error(err))
-		return nil, nil, unreachable(err)
+		return nil, nil, err
 	}
 	changed := &ChangedValues{}
 	if applied != nil {
@@ -1244,16 +1267,57 @@ func (s *versionService) heldValues(ctx context.Context, gw *Gateway, key string
 			changed.References = referencesTo(target.Resources, &MissingValues{Variables: changed.Variables,
 				Secrets: changed.Secrets})
 		}
+		addOwed(changed, stillOwed(target.Resources, owedIn(applied.heldValues)))
 	}
 	return held, changed, nil
 }
 
+// stillOwed returns the owed references the version still holds.
+func stillOwed(content string, owed []ValueReference) []ValueReference {
+	if len(owed) == 0 {
+		return nil
+	}
+	held := map[ValueReference]bool{}
+	for _, reference := range referencesOf(content) {
+		held[reference] = true
+	}
+	var still []ValueReference
+	for _, reference := range owed {
+		if held[reference] {
+			still = append(still, reference)
+		}
+	}
+	return still
+}
+
+// addOwed reports each owed reference as changed, with the value it names, so the resource it is in is
+// offered again until an apply sends it.
+func addOwed(changed *ChangedValues, owed []ValueReference) {
+	listed := map[ValueReference]bool{}
+	for _, reference := range changed.References {
+		listed[reference] = true
+	}
+	for _, reference := range owed {
+		if listed[reference] {
+			continue
+		}
+		listed[reference] = true
+		changed.References = append(changed.References, reference)
+		if reference.Kind == ReferenceSecret {
+			if !slices.Contains(changed.Secrets, reference.Name) {
+				changed.Secrets = append(changed.Secrets, reference.Name)
+			}
+		} else if !slices.Contains(changed.Variables, reference.Name) {
+			changed.Variables = append(changed.Variables, reference.Name)
+		}
+	}
+}
+
 // valuesToRecord is when each value the version refers to was last set, as the apply records it for
-// the next one to compare with. A value set again is recorded at its new time only when every
-// resource that refers to it was sent; while one is left out, its earlier time is kept, so the next
-// diff offers that resource again rather than taking the gateway to run it with the new value.
-func valuesToRecord(held *HeldValues, target *Version, changed *ChangedValues, diff *Diff,
-	applied *AppliedVersion) string {
+// the next one to compare with, and the references to a value set again that the apply left unsent.
+// Those are owed the new value: the next diff offers the resource each is in again, and only that
+// resource, so one already sent is not offered for a value it already runs with.
+func valuesToRecord(held *HeldValues, target *Version, changed *ChangedValues, diff *Diff) string {
 	variables, secrets := referencesIn(target.Resources)
 	sent := map[string]bool{}
 	for _, change := range diff.Changes {
@@ -1261,23 +1325,13 @@ func valuesToRecord(held *HeldValues, target *Version, changed *ChangedValues, d
 			sent[change.Key] = true
 		}
 	}
-	unsent := &MissingValues{}
+	var unsent []ValueReference
 	for _, reference := range changed.References {
-		if sent[reference.key()] {
-			continue
-		}
-		switch reference.Kind {
-		case ReferenceSecret:
-			unsent.Secrets = append(unsent.Secrets, reference.Name)
-		default:
-			unsent.Variables = append(unsent.Variables, reference.Name)
+		if !sent[reference.key()] {
+			unsent = append(unsent, reference)
 		}
 	}
-	previous := ""
-	if applied != nil {
-		previous = applied.heldValues
-	}
-	return held.snapshotKeeping(variables, secrets, unsent, previous)
+	return held.snapshot(variables, secrets, unsent)
 }
 
 // missingValues reads, from what the gateway's store holds, the values the content to send refers to
@@ -1294,7 +1348,7 @@ func (s *versionService) missingValues(ctx context.Context, gw *Gateway, held *H
 		if !dryRun {
 			s.logger.Info(ctx, "Refused an apply while the gateway lacks values", log.String("gatewayID", gw.ID),
 				log.Int("variables", len(missing.Variables)), log.Int("secrets", len(missing.Secrets)))
-			return nil, &ErrorMissingValues
+			return nil, ErrorMissingValues.WithParams(map[string]string{"missing": missing.names()})
 		}
 	}
 	return missing, nil
@@ -1379,28 +1433,6 @@ func (s *versionService) scopeSelection(ctx context.Context, options applyOption
 		return nil, false, svcErr
 	}
 	return &scoped, false, nil
-}
-
-// mayHaveWritten reports whether an import's outcome leaves open that the gateway wrote some of it.
-func mayHaveWritten(err error) bool {
-	return err == nil || !errors.Is(err, errImportNotWritten)
-}
-
-// unsettle gives a version back its place as the current one when the apply that settled it sent
-// nothing to the gateway, so the next capture after a change replaces it in place again rather than
-// adding a version beside one no gateway ever received. The store restores it only while it is still
-// the newest and no gateway runs or reverted from it.
-func (s *versionService) unsettle(ctx context.Context, target *Version) {
-	restored, err := s.versions.Unsettle(ctx, target.Seq, target.Hash)
-	if err != nil {
-		s.logger.Error(ctx, "Failed to make the version current again after an apply wrote nothing",
-			log.Int("version", target.Seq), log.Error(err))
-		return
-	}
-	if !restored {
-		s.logger.Debug(ctx, "The version stays settled after an apply wrote nothing",
-			log.Int("version", target.Seq))
-	}
 }
 
 // plan diffs a version against what a gateway holds, as its master records it, and returns the

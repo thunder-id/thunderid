@@ -24,7 +24,8 @@
 #          -keyout signing.key -out signing.cert -subj "/CN=localhost"
 #        openssl ecparam -name prime256v1 -genkey -noout -out ecdsa-signing.key
 #        openssl req -new -x509 -nodes -days 3650 -key ecdsa-signing.key \
-#          -out ecdsa-signing.cert -subj "/CN=localhost"
+#          -out ecdsa-signing.cert -subj "/CN=localhost" \
+#          -addext "subjectAltName=DNS:localhost,URI:<SERVER_PUBLIC_URL>"
 #        bao kv put secret/thunderid/dev \
 #          ADMIN_PASSWORD=<PASSWORD> crypto.key=@crypto.key \
 #          signing.cert=@signing.cert signing.key=@signing.key \
@@ -1442,7 +1443,7 @@ spec:
               x: 4338
               y: 1618
           meta: '{"components":[{"align":"left","color":"ERROR","id":"email_unavailable_heading","label":"{{ t(onboarding:forms.invite_email_unavailable.title) }}","type":"TEXT","variant":"HEADING_1"},{"align":"left","id":"email_unavailable_message","label":"{{ t(onboarding:forms.invite_email_unavailable.message) }}","type":"TEXT","variant":"HEADING_6"},{"id":"email_unavailable_link_copyable","label":"{{ t(onboarding:forms.invite_link_status.link_label) }}","source":"inviteLink","type":"COPYABLE_TEXT"}]}'
-          next: invite_link_status
+          next: invite_verify
           message: Email delivery failed
         - id: invite_generate_manual
           type: TASK_EXECUTION
@@ -2006,7 +2007,6 @@ spec:
         given_name: "Admin"
         name: "Administrator"
         phone_number: "+12345678920"
-        sub: "admin"
         username: "admin"
       credentials:
         password: "{{.ADMIN_PASSWORD}}"
@@ -2021,7 +2021,7 @@ spec:
       ouId: 01900000-0000-7000-8000-000000000001
       systemAttributes:
         display: username
-      schema: {"email":{"displayName":"Email","regex":"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$","required":true,"type":"string","unique":true},"family_name":{"displayName":"Last Name","required":false,"type":"string"},"given_name":{"displayName":"First Name","required":false,"type":"string"},"mobile_number":{"displayName":"Mobile Number","required":false,"type":"string"},"name":{"displayName":"Full Name","required":false,"type":"string"},"password":{"credential":true,"displayName":"Password","required":false,"type":"string"},"phone_number":{"displayName":"Phone Number","required":false,"type":"string"},"picture":{"displayName":"Picture","required":false,"type":"string"},"sub":{"displayName":"Subject","required":false,"type":"string"},"username":{"displayName":"Username","required":true,"type":"string","unique":true}}
+      schema: {"email":{"displayName":"Email","regex":"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$","required":true,"type":"string","unique":true},"family_name":{"displayName":"Last Name","required":false,"type":"string"},"given_name":{"displayName":"First Name","required":false,"type":"string"},"mobile_number":{"displayName":"Mobile Number","required":false,"type":"string"},"name":{"displayName":"Full Name","required":false,"type":"string"},"password":{"credential":true,"displayName":"Password","required":false,"type":"string"},"phone_number":{"displayName":"Phone Number","required":false,"type":"string"},"picture":{"displayName":"Picture","required":false,"type":"string"},"username":{"displayName":"Username","required":true,"type":"string","unique":true}}
 ---
 apiVersion: openchoreo.dev/v1alpha1
 kind: ResourceReleaseBinding

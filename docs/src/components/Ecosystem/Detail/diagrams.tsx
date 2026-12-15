@@ -206,3 +206,134 @@ export function BackendForFrontendDiagram({accent}: {accent: string}): JSX.Eleme
     </Box>
   );
 }
+
+/* ─── Generic OpenID Connect provider ─────────────────────────────────────── */
+
+/** The Choreo mark, drawn in the current text colour. */
+function ChoreoMark(): JSX.Element {
+  return (
+    <Box
+      component="svg"
+      viewBox="0 0 1334.78 1401.85"
+      aria-hidden="true"
+      sx={{width: 34, height: 36, flexShrink: 0, fill: 'currentColor'}}
+    >
+      <ellipse cx="1121.72" cy="446.86" rx="213.06" ry="96.05" />
+      <ellipse cx="994.89" cy="214.11" rx="205.12" ry="81.09" />
+      <ellipse cx="742.48" cy="38.71" rx="223.72" ry="38.71" />
+      <ellipse cx="1121.72" cy="954.99" rx="213.06" ry="96.05" />
+      <ellipse cx="994.89" cy="1187.74" rx="205.12" ry="81.09" />
+      <ellipse cx="742.48" cy="1363.14" rx="223.72" ry="38.71" />
+      <ellipse cx="213.06" cy="700.92" rx="213.06" ry="96.05" />
+      <ellipse cx="287.14" cy="933.67" rx="173.98" ry="81.09" />
+      <ellipse cx="287.14" cy="468.17" rx="173.98" ry="81.09" />
+    </Box>
+  );
+}
+
+/**
+ * The application signs in with any OpenID Connect provider through the SDK's
+ * redirect flow. The provider tile carries the logo of the example provider
+ * the guide walks through. Three columns on wide screens, one on narrow ones.
+ */
+export function GenericOidcProviderDiagram({accent}: {accent: string}): JSX.Element {
+  const ink = useInk();
+  const muted = ink(0.35, 0.4);
+
+  return (
+    <Box
+      role="img"
+      aria-label="Your application uses the SDK to send an authorization request with PKCE to the OpenID Connect provider, which returns an authorization code and then tokens. Choreo Identity & Access Management is the example provider."
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: {xs: '1fr', md: '1fr 200px 1fr'},
+        gridTemplateAreas: {xs: '"app" "link" "idp"', md: '"app link idp"'},
+        alignItems: 'center',
+        columnGap: 1,
+        p: {xs: 2, md: 3},
+        border: '1px solid',
+        borderColor: ink(0.08, 0.07),
+        bgcolor: ink(0.015, 0.02),
+        borderRadius: '12px',
+      }}
+    >
+      <Node
+        area="app"
+        eyebrow="Your application"
+        title={
+          <>
+            <ProductName /> SDK
+          </>
+        }
+        accent={accent}
+        highlight
+      >
+        Starts the redirect, exchanges the authorization code and keeps the tokens.
+      </Node>
+
+      <Box sx={{gridArea: 'link', display: {xs: 'none', md: 'flex'}, flexDirection: 'column', gap: 0.75, px: 0.5}}>
+        <ArrowLabel>authorization request + PKCE</ArrowLabel>
+        <Arrow direction="right" colour={accent} />
+        <Arrow direction="left" colour={muted} dashed />
+        <ArrowLabel>code, then tokens</ArrowLabel>
+      </Box>
+      <Box sx={{gridArea: 'link', display: {xs: 'flex', md: 'none'}, justifyContent: 'center', gap: 1.5, py: 0.75}}>
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.75}}>
+          <Arrow direction="down" colour={accent} />
+          <ArrowLabel>authorization request + PKCE</ArrowLabel>
+        </Box>
+        <Box sx={{display: 'flex', alignItems: 'center', gap: 0.75}}>
+          <Arrow direction="up" colour={muted} dashed />
+          <ArrowLabel>code, then tokens</ArrowLabel>
+        </Box>
+      </Box>
+
+      <Box
+        sx={{
+          gridArea: 'idp',
+          border: '1px solid',
+          borderColor: ink(0.1, 0.1),
+          borderRadius: '10px',
+          overflow: 'hidden',
+        }}
+      >
+        <Box
+          sx={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 1.5,
+            px: 2,
+            py: 2.25,
+            bgcolor: '#050A1C',
+            color: '#fff',
+          }}
+        >
+          <ChoreoMark />
+          <Typography sx={{fontSize: '14px', fontWeight: 600, lineHeight: 1.25, color: '#fff'}}>
+            Choreo Identity &amp;
+            <br />
+            Access Management
+          </Typography>
+        </Box>
+        <Box sx={{px: 2, py: 1.5, bgcolor: ink(0.02, 0.03)}}>
+          <Typography
+            sx={{
+              fontFamily: 'monospace',
+              fontSize: '9.5px',
+              letterSpacing: '0.12em',
+              textTransform: 'uppercase',
+              color: ink(0.45, 0.45),
+              mb: 0.5,
+            }}
+          >
+            OpenID Connect provider
+          </Typography>
+          <Typography sx={{fontSize: '12.5px', lineHeight: 1.6, color: ink(0.55, 0.55)}}>
+            The example in this guide. Any provider that meets the requirements below fits here.
+          </Typography>
+        </Box>
+      </Box>
+    </Box>
+  );
+}

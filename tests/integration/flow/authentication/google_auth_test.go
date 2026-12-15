@@ -86,9 +86,6 @@ var googleEntityType = testutils.UserType{
 			"type":       "string",
 			"credential": true,
 		},
-		"sub": map[string]interface{}{
-			"type": "string",
-		},
 		"email": map[string]interface{}{
 			"type": "string",
 		},
@@ -168,7 +165,6 @@ func (ts *GoogleAuthFlowTestSuite) SetupSuite() {
 	userAttributes := map[string]interface{}{
 		"username":   "googleflowuser",
 		"password":   "Test@1234",
-		"sub":        "google-test-user-123",
 		"email":      "testuser@gmail.com",
 		"givenName":  "Test",
 		"familyName": "User",
@@ -414,8 +410,11 @@ func (ts *GoogleAuthFlowTestSuite) TestGoogleAuthFlowCompleteWithInvalidCode() {
 		"state": state,
 	}
 
-	_, err = common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
-	ts.Require().Error(err, "Should fail with invalid authorization code")
+	errorStep, err := common.CompleteFlow(ExecutionID, inputs, "", flowStep.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Equal("ERROR", errorStep.FlowStatus, "Expected the rejected token request to fail the flow")
+	ts.Require().NotNil(errorStep.Error)
+	ts.Equal("FET-1013", errorStep.Error.Code)
 }
 
 func (ts *GoogleAuthFlowTestSuite) TestGoogleAuthFlowCompleteWithMissingCode() {

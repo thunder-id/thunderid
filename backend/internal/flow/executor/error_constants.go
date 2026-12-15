@@ -4,6 +4,7 @@
 package executor
 
 import (
+	"errors"
 	"fmt"
 
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -185,7 +186,7 @@ var (
 		},
 	}
 
-	// ErrInvalidOAuthCode is returned when the OAuth authorization code is invalid.
+	// ErrInvalidOAuthCode is returned when the identity provider rejects the authorization code exchange.
 	ErrInvalidOAuthCode = tidcommon.ServiceError{
 		Type: tidcommon.ClientErrorType,
 		Code: "FET-1013",
@@ -1829,6 +1830,95 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "flows.executor.errors.role_unshare_not_allowed_desc",
 			DefaultValue: "The role no longer exists",
+		},
+	}
+	// ErrCredentialReadOnly is returned when the user's credentials can't be set on this server, as for a
+	// user declared in a resource file or deployed from a control plane.
+	ErrCredentialReadOnly = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1142",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only",
+			DefaultValue: "This account's credentials can't be changed here. Contact your administrator.",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.credential_read_only_description",
+			DefaultValue: "The user is managed outside this server, so its credentials can't be set in a flow",
+		},
+	}
+
+	// errCredentialReadOnly reports that the user's credentials can't be set on this server.
+	errCredentialReadOnly = errors.New("credentials are read-only")
+
+	// ErrOpenID4VPDefinitionNotForSignIn is returned when the presentation definition cannot sign users in:
+	// its issuers share no single subject claim that it requires.
+	ErrOpenID4VPDefinitionNotForSignIn = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1143",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in",
+			DefaultValue: "The presentation definition is not set up for sign-in",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_not_for_sign_in_desc",
+			DefaultValue: "Every issuer connection must share one subject claim, and it must be a mandatory claim",
+		},
+	}
+
+	// ErrOpenID4VPDefinitionWithoutTrustedIssuers is returned when the presentation definition trusts no
+	// issuer certificate, so every presentation would fail verification.
+	ErrOpenID4VPDefinitionWithoutTrustedIssuers = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1144",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.openid4vp_definition_without_trusted_issuers",
+			DefaultValue: "The presentation definition trusts no issuer",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "flows.executor.errors.openid4vp_definition_without_trusted_issuers_desc",
+			DefaultValue: "Point the presentation definition at credential issuer connections its " +
+				"organization unit can use",
+		},
+	}
+	// errResourceServerUnshareNotAllowed is returned when a resource server unshare cannot be planned.
+	errResourceServerUnshareNotAllowed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1145",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed",
+			DefaultValue: "Resource server unshare not allowed",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.resource_server_unshare_not_allowed_description",
+			DefaultValue: "The tokens the organization units lose with the resource server could not be found",
+		},
+	}
+
+	// ErrEmailDeliveryFailed is returned when the email provider could not deliver the email.
+	ErrEmailDeliveryFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1146",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed",
+			DefaultValue: "Email could not be delivered",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.email_delivery_failed_description",
+			DefaultValue: "The email provider did not accept the email. Try again later",
+		},
+	}
+
+	// errSMSSendFailed is returned when the SMS provider fails to deliver the message.
+	errSMSSendFailed = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "FET-1147",
+		Error: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed",
+			DefaultValue: "SMS could not be sent",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "flows.executor.errors.sms_send_failed_description",
+			DefaultValue: "The SMS provider could not deliver the message",
 		},
 	}
 )

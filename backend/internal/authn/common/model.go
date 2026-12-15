@@ -77,6 +77,9 @@ type FederatedAuthCredential struct {
 
 // OpenID4VPCredential carries the verified presentation result to the authn provider.
 type OpenID4VPCredential struct {
+	// ConnectionID is the credential issuer connection that authenticated the credential.
+	ConnectionID string
+	// Subject is the holder's identifier within that issuer, as recorded in a link.
 	Subject string
 	Claims  map[string]interface{}
 }

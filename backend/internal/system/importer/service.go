@@ -42,7 +42,9 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/eventbus/audit"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
+	"github.com/thunder-id/thunderid/internal/system/projectscope"
 	"github.com/thunder-id/thunderid/internal/system/secretresolver"
+	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
 )
@@ -160,8 +162,10 @@ type ouAdapter interface {
 // server passes none, skips project documents and imports organization units alone.
 type ProjectAdapter interface {
 	ProjectExists(ctx context.Context, id string) (bool, *tidcommon.ServiceError)
-	ImportProject(ctx context.Context, id, handle, displayName, description string, upsert bool) (
-		bool, *tidcommon.ServiceError)
+	ImportProject(ctx context.Context, id, handle, displayName, description string, managedTypes []string,
+		upsert bool) (bool, *tidcommon.ServiceError)
+	PreviewImportProject(ctx context.Context, id, handle, displayName, description string, managedTypes []string,
+		upsert bool) ([]string, bool, *tidcommon.ServiceError)
 }
 
 type entityTypeAdapter interface {
@@ -980,6 +984,7 @@ func authZENPDPImportServiceError(
 func (s *importService) importConnectionIDP(
 	ctx context.Context, req *providers.IDPDTO, options *ImportOptions, dryRun bool,
 ) ImportItemOutcome {
+	ctx = idp.WithExpiredCertificatesAllowed(ctx)
 	if s.idpService == nil {
 		return ImportItemOutcome{
 			ResourceType: resourceTypeConnection,
@@ -1002,6 +1007,12 @@ func (s *importService) importConnectionIDP(
 				if existing != nil && existing.OUID != req.OUID {
 					return serviceErrorOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate,
 						&idp.ErrorIDPOUUpdateNotAllowed)
+				}
+				if existing != nil {
+					if immutableErr := idp.ValidateImmutableFields(req, existing); immutableErr != nil {
+						return serviceErrorOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate,
+							immutableErr)
+					}
 				}
 				return successOutcome(resourceTypeConnection, req.ID, req.Name, operationUpdate)
 			}
@@ -1250,13 +1261,21 @@ func (s *importService) updateImportedFlow(
 	return s.flowService.UpdateFlowWithSharing(ctx, flowID, flowDef, policies)
 }
 
-// resolveFlowOU resolves the unit a flow is owned by. The same dry run creates the project first, as the real import
-// finds it, so a project it plans is left out of the check. A flow that names only the project is owned by the
-// system unit, which is then taken as the real resolution takes it.
+// resolveFlowOU resolves the unit a flow is owned by. The same dry run writes a project it creates or updates
+// first, as the real import finds it, so such a project is checked by the types it would manage once written,
+// not as it is stored. A flow that names only the project is owned by the system unit, which is then taken as
+// the real resolution takes it.
 func (s *importService) resolveFlowOU(ctx context.Context, flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError {
 	svcErr := s.flowService.ResolveFlowOU(ctx, flowDef)
-	if svcErr == nil || svcErr.Code != flowmgt.ErrorInvalidProject.Code || s.ouService == nil ||
-		!plannedUnitsOf(ctx).hasProject(flowDef.ProjectID) {
+	planned := plannedUnitsOf(ctx)
+	if s.ouService == nil || !planned.hasProject(flowDef.ProjectID) {
+		return svcErr
+	}
+	if !planned.projectManages(flowDef.ProjectID, security.ResourceTypeFlow) {
+		return &projectscope.ErrorTypeNotManaged
+	}
+	if svcErr == nil || (svcErr.Code != flowmgt.ErrorInvalidProject.Code &&
+		svcErr.Code != projectscope.TypeNotManagedErrorCode) {
 		return svcErr
 	}
 	if flowDef.OUID == "" && flowDef.OUHandle == "" {
@@ -1266,6 +1285,50 @@ func (s *importService) resolveFlowOU(ctx context.Context, flowDef *flowmgt.Flow
 		}
 		flowDef.OUID = systemOUID
 		return nil
+	}
+	projectID := flowDef.ProjectID
+	flowDef.ProjectID = ""
+	defer func() { flowDef.ProjectID = projectID }()
+	return s.flowService.ResolveFlowOU(ctx, flowDef)
+}
+
+// existingFlowInProject returns the flow an upsert updates, found by ID and then by handle, when it is already in the
+// project the document names. An update keeps a flow in its project without checking the project again.
+func (s *importService) existingFlowInProject(ctx context.Context, options *ImportOptions,
+	req *providers.CompleteFlowDefinition) *providers.CompleteFlowDefinition {
+	if !options.IsUpsertEnabled() || req.ProjectID == "" {
+		return nil
+	}
+	var existing *providers.CompleteFlowDefinition
+	var svcErr *tidcommon.ServiceError
+	if req.ID != "" {
+		existing, svcErr = s.flowService.GetFlow(ctx, req.ID)
+	}
+	if req.ID == "" || svcErr != nil {
+		existing, svcErr = s.flowService.GetFlowByHandle(ctx, req.Handle, req.FlowType)
+	}
+	if svcErr != nil || existing == nil || existing.ProjectID != req.ProjectID {
+		return nil
+	}
+	return existing
+}
+
+// resolveImportedFlowOU resolves the unit of an imported flow: in its project for an upsert that leaves it there,
+// otherwise as a new flow.
+func (s *importService) resolveImportedFlowOU(ctx context.Context, options *ImportOptions,
+	req *providers.CompleteFlowDefinition, flowDef *flowmgt.FlowDefinition) *tidcommon.ServiceError {
+	if existing := s.existingFlowInProject(ctx, options, req); existing != nil {
+		return s.resolveFlowOUInItsProject(ctx, flowDef, existing)
+	}
+	return s.resolveFlowOU(ctx, flowDef)
+}
+
+// resolveFlowOUInItsProject resolves the unit of a flow an upsert updates in the project it is already in. As the
+// update does, it skips the project check and keeps the flow's unit when the document names none.
+func (s *importService) resolveFlowOUInItsProject(ctx context.Context, flowDef *flowmgt.FlowDefinition,
+	existing *providers.CompleteFlowDefinition) *tidcommon.ServiceError {
+	if flowDef.OUID == "" && flowDef.OUHandle == "" {
+		flowDef.OUID = existing.OUID
 	}
 	projectID := flowDef.ProjectID
 	flowDef.ProjectID = ""
@@ -1310,7 +1373,7 @@ func (s *importService) importFlowDefinition(
 		ProjectID: req.ProjectID,
 	}
 
-	svcErr := s.resolveFlowOU(ctx, flowDef)
+	svcErr := s.resolveImportedFlowOU(ctx, options, &req, flowDef)
 	if svcErr != nil {
 		// A dry run takes a unit the same import creates first as there, as the real import finds it.
 		planned, ok := plannedUnitsOf(ctx).resolve(flowDef.OUID, flowDef.OUHandle)
@@ -1539,6 +1602,9 @@ func (s *importService) importApplication(
 	if mappedFlowID, ok := flowIDAliases[req.DeviceGrantFlowID]; ok {
 		req.DeviceGrantFlowID = mappedFlowID
 	}
+	if mappedFlowID, ok := flowIDAliases[req.CIBAFlowID]; ok {
+		req.CIBAFlowID = mappedFlowID
+	}
 	if mappedFlowID, ok := flowIDAliases[req.RegistrationFlowID]; ok {
 		req.RegistrationFlowID = mappedFlowID
 	}
@@ -1681,6 +1747,8 @@ func applicationRequestToDTO(req *appmodel.ApplicationRequestWithID) *appmodel.A
 			AuthFlowHandle:            req.AuthFlowHandle,
 			DeviceGrantFlowID:         req.DeviceGrantFlowID,
 			DeviceGrantFlowHandle:     req.DeviceGrantFlowHandle,
+			CIBAFlowID:                req.CIBAFlowID,
+			CIBAFlowHandle:            req.CIBAFlowHandle,
 			RegistrationFlowID:        req.RegistrationFlowID,
 			RegistrationFlowHandle:    req.RegistrationFlowHandle,
 			IsRegistrationFlowEnabled: req.IsRegistrationFlowEnabled,

@@ -96,7 +96,7 @@ The period has no effect where <ProductName /> asks for consent every time: on C
 
 A new validity period applies to consent that users give after you save. Consent given earlier keeps the expiry it was saved with, until the user gives consent again.
 
-You can also set the validity period through the Application Management API or the Agent Management API. Define it under the `loginConsent` section of the request payload when you create or update the application or agent.
+You can also set the validity period through the Application Management API or the Agent Management API. Define it under the `loginConsent` section of the request payload when you create or update the application or agent. On the control plane, a create request also needs `projectId`, the ID of the project the application or agent belongs to.
 
 **Example request:**
 
@@ -106,6 +106,7 @@ curl --location -X POST 'https://localhost:8090/applications' \
 --header 'Accept: application/json' \
 --data '{
     "name": "Your Application Name",
+    "projectId": "<project-id>",
     "template": "browser",
     "authFlowId": "019d206c-1766-76e2-aaa5-5b311dee8de7",
     "assertion": {
@@ -174,6 +175,18 @@ A client that builds its own consent screen reads `promptConsentValidity` and `m
 - It records a decision with `oneTime` set to `true` for 1 second and marks the consent record as one-time. It ignores any `validityPeriod` sent with it.
 - It treats a `validityPeriod` of `1` without `oneTime` as a period like any other, so a user who types 1 second is not marked as having chosen not to remember.
 - It ignores `validityPeriod` and `oneTime` when the option is off, and when the user denies the consent.
+
+### Ask for consent on every authorization
+
+To ask for consent on every authorization, even when the user granted the same consent before, set `alwaysPrompt` to `true` in the `loginConsent` section of the application or agent:
+
+```json
+{
+  "loginConsent": {
+    "alwaysPrompt": true
+  }
+}
+```
 
 ## Authorization Details Consent
 

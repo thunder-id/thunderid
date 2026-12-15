@@ -114,7 +114,7 @@ export default function AttributesSummarySection({
       <Stack spacing={2}>
         {orderedAttributes.map(([key, value]) => (
           <Box key={key}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{color: 'text.secondary'}}>
               {labelFor(key)}
             </Typography>
             {typeof value === 'boolean' ? (

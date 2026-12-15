@@ -53,6 +53,10 @@ var (
 type FlowMgtServiceInterface interface {
 	ListFlows(ctx context.Context, limit, offset int, flowType providers.FlowType) (
 		*FlowListResponse, *tidcommon.ServiceError)
+	// ListOrganizationFlows lists the flows for the organization view. Where projects are optional it leaves out the
+	// flows of a project unless includeAll is set.
+	ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType, includeAll bool) (
+		*FlowListResponse, *tidcommon.ServiceError)
 	// ListFlowsByProject lists the flows of a project, narrowed to the ones an organization unit owns when ouID is
 	// set.
 	ListFlowsByProject(ctx context.Context, projectID, ouID string, flowType providers.FlowType, limit, offset int) (
@@ -146,7 +150,8 @@ type ouProvider interface {
 
 // projectOUValidator checks that a resource scoped to a project is in an organization unit the project holds.
 type projectOUValidator interface {
-	ValidateProjectOU(ctx context.Context, projectID, ouID string) *tidcommon.ServiceError
+	ValidateProjectOU(ctx context.Context, projectID, ouID string,
+		resourceType security.ResourceType) *tidcommon.ServiceError
 }
 
 // flowOwnerErrors are the errors given when the organization unit of a flow is refused.
@@ -229,7 +234,6 @@ func newFlowMgtService(
 		idps:                idps,
 		bus:                 bus,
 		projectValidator:    projectValidator,
-		projectRequired:     projectValidator != nil && projectscope.ProjectRequired(security.ResourceTypeFlow),
 		authzService:        authzService,
 		logger:              log.GetLogger().With(log.String(log.LoggerKeyComponentName, loggerComponentName)),
 	}
@@ -240,6 +244,21 @@ func newFlowMgtService(
 // ListFlows retrieves a paginated list of flow definitions. Supports optional filtering by flow type.
 func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowType providers.FlowType) (
 	*FlowListResponse, *tidcommon.ServiceError) {
+	return s.listFlows(ctx, limit, offset, flowType, false, "")
+}
+
+// ListOrganizationFlows retrieves the flows for the organization view. Where projects are optional, the
+// organization-wide listing leaves out the flows of a project unless includeAll is set.
+func (s *flowMgtService) ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
+	includeAll bool) (*FlowListResponse, *tidcommon.ServiceError) {
+	return s.listFlows(ctx, limit, offset, flowType, !includeAll && s.projectValidator != nil && !s.projectRequired,
+		utils.IncludeAllQueryParam(includeAll))
+}
+
+// listFlows lists flow definitions, leaving the flows of a project out of the organization-wide listing when
+// excludeProjects is set. extraQuery is carried into the pagination links.
+func (s *flowMgtService) listFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
+	excludeProjects bool, extraQuery string) (*FlowListResponse, *tidcommon.ServiceError) {
 	if limit <= 0 {
 		limit = defaultPageSize
 	}
@@ -258,8 +277,9 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 	if svcErr != nil {
 		return nil, svcErr
 	}
+	linkQuery := extraQuery + flowTypeQueryParam(flowType)
 	if !visible {
-		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, flowTypeQueryParam(flowType)), nil
+		return buildFlowListResponse([]BasicFlowDefinition{}, 0, limit, offset, linkQuery), nil
 	}
 	if ouID != "" {
 		// A caller confined to an organization unit lists what that unit sees: the flows it owns, then the ones
@@ -267,7 +287,14 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 		return s.listFlowsForOU(ctx, ouID, flowType, limit, offset, true)
 	}
 
-	flows, totalCount, err := s.store.ListFlows(ctx, limit, offset, string(flowType))
+	var flows []BasicFlowDefinition
+	var totalCount int
+	var err error
+	if excludeProjects {
+		flows, totalCount, err = s.store.ListFlowsOutsideProjects(ctx, limit, offset, string(flowType))
+	} else {
+		flows, totalCount, err = s.store.ListFlows(ctx, limit, offset, string(flowType))
+	}
 	if err != nil {
 		s.logger.Error(ctx, "Failed to list flows", log.Error(err))
 		return nil, &tidcommon.InternalServerError
@@ -283,7 +310,7 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 		StartIndex:   offset + 1,
 		Count:        len(flows),
 		Flows:        flows,
-		Links:        buildPaginationLinks(limit, offset, totalCount, flowTypeQueryParam(flowType)),
+		Links:        buildPaginationLinks(limit, offset, totalCount, linkQuery),
 	}
 
 	return listResponse, nil
@@ -435,7 +462,7 @@ func (s *flowMgtService) checkProjectGiven(projectID string) *tidcommon.ServiceE
 // ResolveFlowOU sets the organization unit a flow is owned by. A flow has to name one, by id or by handle, and it has
 // to exist. The handle is replaced by the id it resolves to. It is only recorded: nothing restricts what an
 // organization unit can do with a flow it does not own. A flow in a project may leave the organization unit out to be
-// placed in the system organization unit; one it names has to belong to the project.
+// placed in the system organization unit; one it names may be any that exists.
 func (s *flowMgtService) ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError {
 	var ouID string
 	var svcErr *tidcommon.ServiceError
@@ -457,8 +484,10 @@ func (s *flowMgtService) ResolveFlowOU(ctx context.Context, flowDef *FlowDefinit
 	return nil
 }
 
-// validateProjectOU checks that a flow's organization unit belongs to its project. It returns ErrorInvalidProject
-// when no such project exists, and ErrorOUNotInProject when the organization unit is outside the project.
+// validateProjectOU checks a flow's project and that its organization unit exists, which may be any organization
+// unit. It returns ErrorInvalidProject when no such project exists, and ErrorOUNotInProject when the organization
+// unit does not exist.
+// A project that does not manage the type returns the project service's error as it is.
 //
 // A deployment that serves no projects, such as a Data Plane, cannot check the project. It keeps the project ID as
 // given so that imported configuration retains it.
@@ -466,7 +495,7 @@ func (s *flowMgtService) validateProjectOU(ctx context.Context, projectID, ouID 
 	if s.projectValidator == nil {
 		return nil
 	}
-	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID)
+	svcErr := s.projectValidator.ValidateProjectOU(ctx, projectID, ouID, security.ResourceTypeFlow)
 	switch {
 	case svcErr == nil:
 		return nil
@@ -474,6 +503,8 @@ func (s *flowMgtService) validateProjectOU(ctx context.Context, projectID, ouID 
 		return &ErrorInvalidProject
 	case svcErr.Code == projectscope.OUNotInProjectErrorCode:
 		return &ErrorOUNotInProject
+	case svcErr.Code == projectscope.TypeNotManagedErrorCode:
+		return svcErr
 	default:
 		s.logger.Error(ctx, "Failed to check the project of a flow",
 			log.String("projectID", projectID), log.String("code", svcErr.Code))
@@ -1052,7 +1083,7 @@ func (s *flowMgtService) updateFlow(
 		flowDef.OUID = ouID
 		flowDef.OUHandle = ""
 
-		// A project checks that the flow's organization unit belongs to it. An update that names no project, or the
+		// A project checks that the flow's organization unit exists. An update that names no project, or the
 		// current one, keeps the flow in its project without checking it again, since the organization unit cannot
 		// change.
 		if flowDef.ProjectID == "" {
@@ -1181,19 +1212,28 @@ func (s *flowMgtService) deleteFlow(ctx context.Context, flowID string) *tidcomm
 		return svcErr
 	}
 
-	err = s.store.DeleteFlow(ctx, flowID)
-	if err != nil {
-		logger.Error(ctx, "Failed to delete flow", log.Error(err))
+	var sharingSvcErr *tidcommon.ServiceError
+	txErr := s.transactioner.Transact(ctx, func(txCtx context.Context) error {
+		if sharingSvcErr = s.removeSharing(txCtx, flowID); sharingSvcErr != nil {
+			return errClientValidation
+		}
+		return s.store.DeleteFlow(txCtx, flowID)
+	})
+	// The store evicts the flow from its cache as it deletes the row, which is before the transaction commits. A read
+	// in between can cache the row again, so purge the entries once the transaction has ended, committed or not.
+	s.store.InvalidateCache(ctx, flowID, existingFlow.Handle, existingFlow.FlowType)
+	if txErr != nil {
+		if errors.Is(txErr, errClientValidation) {
+			logger.Error(ctx, "Failed to remove the sharing policies of a deleted flow",
+				log.String("code", sharingSvcErr.Code))
+			return sharingSvcErr
+		}
+		logger.Error(ctx, "Failed to delete flow", log.Error(txErr))
 		return &tidcommon.InternalServerError
 	}
 
 	// Invalidate the cached graph since the flow has been deleted
 	s.graphBuilder.InvalidateCache(ctx, flowID)
-
-	if svcErr := s.removeSharing(ctx, flowID); svcErr != nil {
-		logger.Error(ctx, "Failed to remove the sharing policies of a deleted flow", log.String("code", svcErr.Code))
-		return svcErr
-	}
 
 	logger.Debug(ctx, "Flow deleted successfully")
 
@@ -1349,9 +1389,8 @@ func (s *flowMgtService) restoreFlowVersion(ctx context.Context, flowID string, 
 }
 
 // publishFlowEvent publishes the audit event of an attempt on the flow with flowID, after the change
-// committed or was refused. Neither the definition nor the version restored is recorded. A delete whose
-// sharing cleanup fails after the flow is removed is recorded as failed, and the registration flow
-// inferred from a created authentication flow is created without an event of its own: known limitations.
+// committed or was refused. Neither the definition nor the version restored is recorded. The registration flow
+// inferred from a created authentication flow is created without an event of its own: a known limitation.
 func (s *flowMgtService) publishFlowEvent(ctx context.Context, name string, action audit.Action,
 	flowID string, svcErr *tidcommon.ServiceError) {
 	// A failed attempt keeps the ID the caller asked for, even one that matches no flow, as forensic
@@ -2462,17 +2501,16 @@ func (s *flowMgtService) ValidateSharingPolicies(
 	return nil
 }
 
-// removeSharing drops every sharing policy of a flow that has just been deleted, so a flow later created with the same
-// id does not come back already shared. It runs after the flow's own delete, because only that delete knows whether it
-// will be refused. The two cannot share a transaction, so a failure here leaves policies behind a flow that is gone.
-// The caller is told, and retrying the delete removes them (see purgeOrphanedSharing).
+// removeSharing drops every sharing policy of a flow that is being deleted, so a flow later created with the same id
+// does not come back already shared. It runs in the transaction of the flow's own delete, before the flow is removed,
+// so a failure here keeps the flow.
 func (s *flowMgtService) removeSharing(ctx context.Context, flowID string) *tidcommon.ServiceError {
 	return translateSharingError(s.sharingSvc.DeletePoliciesForResource(ctx, FlowSharingType, flowID))
 }
 
-// purgeOrphanedSharing finishes a delete whose policy cleanup failed. It is called when a delete finds the flow already
-// gone: policies still recorded for it are removed and the delete succeeds, since the flow being gone is what the
-// caller asked for.
+// purgeOrphanedSharing finishes a delete that an earlier version left half done, when the flow was removed and its
+// policy cleanup failed. It is called when a delete finds the flow already gone: policies still recorded for it are
+// removed and the delete succeeds, since the flow being gone is what the caller asked for.
 func (s *flowMgtService) purgeOrphanedSharing(ctx context.Context, flowID string) *tidcommon.ServiceError {
 	policies, svcErr := s.sharingSvc.ListPolicies(ctx, FlowSharingType, flowID)
 	if svcErr != nil {

@@ -22,6 +22,7 @@ import type {OrganizationUnitListResponse} from '../models/responses';
  * @param params.projectId - List only the organization units of this project
  * @param params.placement - With a project, list the system organization unit first, then the project's
  * @param params.within - With `placement`, keep only the placements in this organization unit's subtree
+ * @param params.includeAll - Without a project, also list the root organization units of a project
  * @returns TanStack Query result object containing organization units list data, loading state, and error information
  *
  * @example
@@ -48,7 +49,7 @@ export default function useGetOrganizationUnits(
 ): UseQueryResult<OrganizationUnitListResponse> {
   const {http} = useThunderID();
   const {getServerUrl} = useConfig();
-  const {limit = 30, offset = 0, projectId, placement, within} = params ?? {};
+  const {limit = 30, offset = 0, projectId, placement, within, includeAll} = params ?? {};
 
   return useQuery<OrganizationUnitListResponse>({
     queryKey: [
@@ -59,10 +60,11 @@ export default function useGetOrganizationUnits(
         ...(projectId ? {projectId} : {}),
         ...(placement ? {placement} : {}),
         ...(within ? {within} : {}),
+        ...(includeAll ? {includeAll} : {}),
       },
     ],
     queryFn: async (): Promise<OrganizationUnitListResponse> =>
-      fetchOrganizationUnits(http, getServerUrl(), {limit, offset, projectId, placement, within}),
+      fetchOrganizationUnits(http, getServerUrl(), {limit, offset, projectId, placement, within, includeAll}),
     enabled,
   });
 }

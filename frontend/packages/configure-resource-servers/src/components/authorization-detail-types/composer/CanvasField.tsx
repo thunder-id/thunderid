@@ -413,19 +413,18 @@ function CanvasRowElement({
       <Box sx={[layout.label, {display: 'flex', flexDirection: 'column'}]}>
         <Typography
           variant="body2"
-          color="text.secondary"
-          sx={{lineHeight: 'inherit', fontStyle: field.name.trim() ? 'normal' : 'italic'}}
+          sx={{color: 'text.secondary', lineHeight: 'inherit', fontStyle: field.name.trim() ? 'normal' : 'italic'}}
         >
           {field.name.trim() ? row.label : heading}
         </Typography>
         {field.description?.trim() && (
-          <Typography id={`${field.key}-row-caption`} variant="caption" color="text.secondary" sx={{lineHeight: 1.4}}>
+          <Typography id={`${field.key}-row-caption`} variant="caption" sx={{color: 'text.secondary', lineHeight: 1.4}}>
             {field.description}
           </Typography>
         )}
       </Box>
       {notShown ? (
-        <Typography variant="caption" color="text.secondary" sx={[layout.value, {fontStyle: 'italic'}]}>
+        <Typography variant="caption" sx={[{color: 'text.secondary'}, layout.value, {fontStyle: 'italic'}]}>
           {t('authorizationDetailTypes:composer.canvas.notShown', 'Not shown on the consent screen')}
         </Typography>
       ) : (

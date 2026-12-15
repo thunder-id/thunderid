@@ -1,7 +1,8 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider, ProjectScopeProvider} from '@thunderid/contexts';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
+import {CapabilitiesProvider} from '@thunderid/contexts';
 import {render, screen} from '@thunderid/test-utils';
 import {describe, it, expect, vi} from 'vitest';
 import VerifiablePresentationsListPage from '../VerifiablePresentationsListPage';
@@ -18,14 +19,14 @@ const viewOnly = {
 };
 
 describe('VerifiablePresentationsListPage', () => {
-  it('hides the Add definition button when the admin may not create definitions', () => {
+  it('hides the Add verification profile button when the admin may not create definitions', () => {
     render(
       <CapabilitiesProvider capabilities={viewOnly}>
         <VerifiablePresentationsListPage />
       </CapabilitiesProvider>,
     );
 
-    expect(screen.queryByRole('button', {name: 'Add definition'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name: 'Add verification profile'})).not.toBeInTheDocument();
   });
 
   it('hides the wallet QR action in the list by default', () => {

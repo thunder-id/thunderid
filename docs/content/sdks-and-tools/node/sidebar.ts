@@ -66,6 +66,16 @@ const sidebar: SidebarsConfig = {
               id: 'sdks-and-tools/node/apis/utilities/logged-out-sessions',
               label: 'LoggedOutSessions',
             },
+            {
+              type: 'doc',
+              id: 'sdks-and-tools/node/apis/utilities/parse-update-me-agent-request',
+              label: 'parseUpdateMeAgentRequest()',
+            },
+            {
+              type: 'doc',
+              id: 'sdks-and-tools/node/apis/utilities/storage',
+              label: 'Storage',
+            },
           ],
         },
       ],

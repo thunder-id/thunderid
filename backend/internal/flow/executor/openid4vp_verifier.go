@@ -6,6 +6,7 @@ package executor
 import (
 	"cmp"
 	"errors"
+	"fmt"
 
 	authncommon "github.com/thunder-id/thunderid/internal/authn/common"
 	"github.com/thunder-id/thunderid/internal/authn/openid4vp"
@@ -13,6 +14,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/flow/common"
 	"github.com/thunder-id/thunderid/internal/flow/core"
 	"github.com/thunder-id/thunderid/internal/system/log"
+	systemutils "github.com/thunder-id/thunderid/internal/system/utils"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/providers"
 )
@@ -25,12 +27,13 @@ type openid4vpVerifier struct {
 	providers.Executor
 	service       openid4vp.OpenID4VPServiceInterface
 	authnProvider providers.AuthnProviderManager
+	idpService    providers.IDPProvider
 	logger        *log.Logger
 }
 
 func newOpenID4VPVerifier(
 	flowFactory core.FlowFactoryInterface, service openid4vp.OpenID4VPServiceInterface,
-	authnProvider providers.AuthnProviderManager,
+	idpService providers.IDPProvider, authnProvider providers.AuthnProviderManager,
 ) providers.Executor {
 	base := flowFactory.CreateExecutor(
 		ExecutorNameOpenID4VPVerify,
@@ -48,6 +51,7 @@ func newOpenID4VPVerifier(
 		Executor:      base,
 		service:       service,
 		authnProvider: authnProvider,
+		idpService:    idpService,
 		logger:        log.GetLogger().With(log.String(log.LoggerKeyExecutorName, ExecutorNameOpenID4VPVerify)),
 	}
 }
@@ -80,12 +84,24 @@ func (e *openid4vpVerifier) initiate(
 		execResp.Error = &ErrOpenID4VPDefinitionNotConfigured
 		return execResp, nil
 	}
-	init, svcErr := e.service.Initiate(ctx.Context, definitionID)
+	init, svcErr := e.service.Initiate(ctx.Context, definitionID, true)
 	if svcErr != nil {
-		logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
-			log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		if svcErr.Type == tidcommon.ClientErrorType {
+			logger.Debug(ctx.Context, "Failed to initiate OpenID4VP request",
+				log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		} else {
+			logger.Error(ctx.Context, "Failed to initiate OpenID4VP request",
+				log.String("definitionID", definitionID), log.String("errorCode", svcErr.Code))
+		}
 		execResp.Status = providers.ExecFailure
-		execResp.Error = &ErrOpenID4VPInitiateFailed
+		switch svcErr.Code {
+		case openid4vp.ErrorDefinitionNotForSignIn.Code:
+			execResp.Error = &ErrOpenID4VPDefinitionNotForSignIn
+		case openid4vp.ErrorDefinitionWithoutTrustedIssuers.Code:
+			execResp.Error = &ErrOpenID4VPDefinitionWithoutTrustedIssuers
+		default:
+			execResp.Error = &ErrOpenID4VPInitiateFailed
+		}
 		return execResp, nil
 	}
 
@@ -143,12 +159,7 @@ func (e *openid4vpVerifier) poll(
 		logger.Debug(ctx.Context, "OpenID4VP presentation verification failed",
 			log.String("reason", rs.FailureReason))
 		execResp.Status = providers.ExecFailure
-		execResp.Error = tidcommon.CustomServiceError(ErrOpenID4VPVerificationFailed,
-			tidcommon.I18nMessage{
-				Key:          ErrOpenID4VPVerificationFailed.ErrorDescription.Key,
-				DefaultValue: "OpenID4VP presentation verification failed: {{param(reason)}}",
-				Params:       map[string]string{"reason": rs.FailureReason},
-			})
+		execResp.Error = verificationFailure(rs.FailureReason)
 	default:
 		// Still pending: keep the state, re-emit the QR data so the wait view
 		// keeps rendering it across polls, and keep the client polling.
@@ -158,6 +169,15 @@ func (e *openid4vpVerifier) poll(
 		execResp.Status = providers.ExecUserInputRequired
 	}
 	return execResp, nil
+}
+
+// verificationFailure returns the flow error for a presentation that failed verification for reason.
+func verificationFailure(reason string) *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrOpenID4VPVerificationFailed, tidcommon.I18nMessage{
+		Key:          ErrOpenID4VPVerificationFailed.ErrorDescription.Key,
+		DefaultValue: "OpenID4VP presentation verification failed: {{param(reason)}}",
+		Params:       map[string]string{"reason": reason},
+	})
 }
 
 // authenticate passes the verified presentation result through the authn provider
@@ -173,16 +193,41 @@ func (e *openid4vpVerifier) authenticate(
 		execResp.Error = &ErrOpenID4VPVerificationFailed
 		return nil
 	}
+	// A verify-only definition has no subject to resolve a user by, so it cannot sign users in.
+	if rs.Result.Subject == "" {
+		logger.Debug(ctx.Context, "OpenID4VP definition result carries no subject to sign in with")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrOpenID4VPDefinitionNotForSignIn
+		return nil
+	}
+
+	existingCtxUserAttributes := make(map[string]interface{})
+	if execResp.AuthUser.IsAuthenticated() {
+		metadata := core.BuildGetAttributesMetadata(ctx)
+		authUser, attributes, err := e.authnProvider.GetUserAttributes(ctx.Context, nil, metadata, execResp.AuthUser)
+		if err != nil {
+			logger.Warn(ctx.Context,
+				"Failed to fetch user attributes for authenticated user, proceeding without attributes")
+		} else {
+			execResp.AuthUser = authUser
+			for key, value := range attributes.Attributes {
+				if value != nil {
+					existingCtxUserAttributes[key] = value.Value
+				}
+			}
+		}
+	}
+
 	credentials := map[string]interface{}{
 		authnprovidercm.CredentialTypeOpenID4VP: &authncommon.OpenID4VPCredential{
-			Subject: rs.Result.Subject,
-			Claims:  rs.Result.Claims,
+			ConnectionID: rs.Result.ConnectionID,
+			Subject:      openid4vp.LinkedSubject(rs.Result.SubjectClaim, rs.Result.Subject),
+			Claims:       rs.Result.Claims,
 		},
 	}
 
-	authUser, authenticatedClaims, svcErr := e.authnProvider.AuthenticateUser(
-		ctx.Context, nil, credentials, nil, nil, execResp.AuthUser)
-	execResp.AuthUser = authUser
+	authUser, federatedAttributes, svcErr := e.authnProvider.AuthenticateUser(
+		ctx.Context, nil, credentials, nil, federatedSignInMetadata(ctx), execResp.AuthUser)
 	if svcErr != nil {
 		logger.Debug(ctx.Context, "OpenID4VP authentication through provider failed",
 			log.String("errorCode", svcErr.Code))
@@ -190,13 +235,32 @@ func (e *openid4vpVerifier) authenticate(
 			return errors.New("OpenID4VP authentication failed")
 		}
 		execResp.Status = providers.ExecFailure
-		execResp.Error = cmp.Or(statedHold(svcErr), &ErrOpenID4VPVerificationFailed)
+		execResp.Error = cmp.Or(statedHold(svcErr), svcErr)
+		return nil
+	}
+	execResp.AuthUser = authUser
+	// What the sign-in keeps to the session never reaches the claim record.
+	if err := writeSessionValues(execResp, takeSessionValues(federatedAttributes)); err != nil {
+		return err
+	}
+
+	// The consistency check compares the identity on the connection's account-linking attributes, so
+	// it cannot be skipped when the connection fails to load.
+	idpDTO, svcErr := e.idpService.GetIdentityProvider(ctx.Context, rs.Result.ConnectionID)
+	if svcErr != nil {
+		return fmt.Errorf("failed to retrieve identity provider %s: %s", rs.Result.ConnectionID, svcErr.Code)
+	}
+	if !validateFederatedIdentifierConsistency(ctx, idpDTO, federatedAttributes, existingCtxUserAttributes) {
+		execResp.Status = providers.ExecFailure
+		execResp.Error = &ErrInvalidFederatedUser
 		return nil
 	}
 
-	if err := setExternalIdentity(execResp, nil, "", authenticatedClaims); err != nil {
+	sub := systemutils.ConvertInterfaceValueToString(federatedAttributes[claimSub])
+	if err := setExternalIdentity(execResp, idpDTO, sub, federatedAttributes); err != nil {
 		return err
 	}
+	setFederatedEntityState(ctx.Context, execResp, e.authnProvider)
 
 	if ctx.FlowType == providers.FlowTypeAuthentication && isAuthenticationWithoutLocalUserAllowed(ctx) {
 		execResp.RuntimeData[common.RuntimeKeyUserEligibleForProvisioning] = dataValueTrue

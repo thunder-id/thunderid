@@ -44,12 +44,13 @@ RP-Initiated Logout is one trigger. A sign-out flow run through the Flow Executi
 
 | Aspect | Behavior |
 |---|---|
-| Trigger | Every path that terminates an SSO session: RP-Initiated Logout, a sign-out flow, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
+| Trigger | Every path that terminates a session: RP-Initiated Logout, a sign-out flow, a revocation through the session management API, and subject-wide revocation such as user deletion. Session expiry does not send a notification |
 | Who is notified | Every application that joined the session and has a `backchannelLogoutUri`. An application without one is skipped |
 | Ordering | <ProductName /> does not wait for deliveries before redirecting the browser after RP-Initiated Logout |
 | Discovery | Advertised as `backchannel_logout_supported` and `backchannel_logout_session_supported`, both `true` while the feature is enabled, see [Server Metadata](../server-metadata) |
 | Encrypted tokens | A client configured for ID token encryption receives an encrypted logout token, with `iss` replicated in the JWE header |
 | Observability | One `BACKCHANNEL_LOGOUT_DELIVERED` or `BACKCHANNEL_LOGOUT_FAILED` event per participant, carrying the client id, the session id, the attempt number and the HTTP status. The token, the subject and the request body are never recorded |
+| Audit | One `session.participant.notify` event per application in the session, `delivered`, `failed` or `not_supported`, under the trace ID of the request that ended the session |
 
 </details>
 
@@ -78,9 +79,9 @@ The <ProductName /> SDKs that run on a server implement the receiving side. Each
 
 | SDK | What to add | Reference |
 |---|---|---|
-| Express | `app.post('/backchannel-logout', handleBackchannelLogout())` | [`handleBackchannelLogout()`](../../../sdks-and-tools/express/apis/middleware/handle-backchannel-logout.mdx) |
+| Express | `app.post('/backchannel-logout', handleBackchannelLogout())`, or `app.use(thunderIDBff())`, which serves it at `/api/auth/backchannel-logout` | [`handleBackchannelLogout()`](../../../sdks-and-tools/express/apis/middleware/handle-backchannel-logout.mdx), [`thunderIDBff()`](../../../sdks-and-tools/express/apis/middleware/thunderid-bff.mdx) |
 | Node | `client.handleBackchannelLogout(logoutToken)` behind a route of the application's own | [`ThunderIDNodeClient`](../../../sdks-and-tools/node/apis/clients/thunderid-node-client.mdx#handlebackchannellogoutlogouttoken) |
-| Next.js | `export const {POST} = backchannelLogout()` in a route handler | [`backchannelLogout()`](../../../sdks-and-tools/nextjs/apis/backchannel-logout.mdx) |
+| Next.js | `export const {POST} = backchannelLogout()` in a route handler, or `thunderIDBff()` in `app/api/auth/[...thunderid]/route.ts`, which serves it at `/api/auth/backchannel-logout` | [`backchannelLogout()`](../../../sdks-and-tools/nextjs/apis/backchannel-logout.mdx), [`thunderIDBff()`](../../../sdks-and-tools/nextjs/apis/bff.mdx) |
 | Nuxt | `thunderid: {backchannelLogout: {enabled: true}}` in `nuxt.config.ts` | [Module Configuration](../../../sdks-and-tools/nuxt/apis/configuration/module-configuration.mdx#backchannellogout) |
 | Spring Security | `.oidcLogout(logout -> logout.backChannel(Customizer.withDefaults()))` | [Spring Security](/sdks-and-tools/spring-security) |
 
@@ -173,6 +174,18 @@ Answer `5xx` only when the logout could not be recorded, for example because a s
 
 A failing endpoint affects nobody else: deliveries to other applications proceed, and the session termination itself never waits for a delivery. Every outcome is published as an observability event and, on failure, written as a warning log line with the client id, the session id and a reason code: `unreachable`, `server_error`, `rejected`, `private_address`, `client_not_found`, `queue_full` or `shutdown`.
 
+The audit log records the outcome for each application in the session as a `session.participant.notify` event. It shares the trace ID and the session ID of the `session.terminate` events that record the session ending. Its `notification` is one of these values:
+
+- `delivered`: the endpoint answered `200` or `204`.
+- `failed`: the delivery failed, with the reason code as the outcome's reason.
+- `not_supported`: the application has no `backchannelLogoutUri`, or back-channel logout is turned off.
+
+The event never carries the subject, the URI, or the token. The audit log is best effort: under heavy load, <ProductName /> can drop audit events, and it logs a warning when it starts to.
+
+Ending many sessions at once never loses a notification to a full queue. Revoking all of a user's sessions through the session management API, deleting the user, and every other subject-wide revocation hold their notifications in a backlog of their own. The workers take from the backlog only when the queue is empty, so a bulk call never takes a sign-out's place. A retry from the backlog goes back to its end, so it can wait longer than the table above shows. Only a single sign-out or a single session revocation is dropped, as `queue_full`, when the queue is full.
+
+Delivery is still best effort. A notification that runs out of attempts is recorded as `failed`. A shutdown records what the queue and the backlog still hold as `shutdown`, along with any retry still waiting. The `session.participant.notify` events show which applications were not told.
+
 Make the endpoint idempotent. A retry can arrive after the first delivery succeeded but its response was lost, and a token that names a session already ended must still get a `200`.
 
 ## Configuration
@@ -200,7 +213,7 @@ oauth:
 | `max_attempts` | `3` | Attempts per participant. `1` disables retry. At most `10` |
 | `retry_delay` | `2` | Seconds before the second attempt, doubled for each later one. At most `60` |
 | `max_in_flight` | `16` | Concurrent deliveries across all terminations |
-| `queue_size` | `1024` | Terminations waiting for delivery before new ones are dropped and recorded as `queue_full` |
+| `queue_size` | `1024` | Terminations waiting for delivery. Beyond it, a sign-out or a single session revocation is dropped and recorded as `queue_full`. Ending all of a subject's sessions isn't held to it: its notifications wait in a backlog of their own |
 
 URIs that name `localhost` or a loopback, link-local, private, shared, unspecified, multicast or reserved IP literal, including a NAT64 or 6to4 address that embeds one, are refused when they are registered, and such an address is refused at delivery time. See [Private Addresses](../../../../deployment/configuration#private-addresses).
 

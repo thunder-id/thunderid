@@ -24,10 +24,15 @@ type mcpToolResult struct {
 }
 
 // The project tools run the project service end to end: a project created through MCP is listed and
-// read back, and an update renames it.
+// read back, and an update renames it. Where projects are required, every tool reports every managed type,
+// whichever types the project was created or updated with.
 func (ts *ProjectAPITestSuite) TestProjectMCPTools() {
+	var every []any
+	ts.Require().NoError(json.Unmarshal([]byte(everyManagedType), &every))
+
 	created, raw := ts.callMCPTool("create_project", map[string]any{
 		"handle": ts.handle("mcp"), "displayName": "MCP Project", "description": "Created through MCP",
+		"managedTypes": []string{"app"},
 	})
 	ts.Require().Falsef(created.Result.IsError, "create failed: %s", raw)
 	id, _ := created.Result.StructuredContent["id"].(string)
@@ -35,21 +40,32 @@ func (ts *ProjectAPITestSuite) TestProjectMCPTools() {
 	ts.projects = append(ts.projects, id)
 	ts.Equal(ts.handle("mcp"), created.Result.StructuredContent["handle"])
 	ts.NotContains(created.Result.StructuredContent, "rootOuId")
+	ts.Equal(every, created.Result.StructuredContent["managedTypes"])
 
 	got, raw := ts.callMCPTool("get_project_by_id", map[string]any{"id": id})
 	ts.Require().Falsef(got.Result.IsError, "get failed: %s", raw)
 	ts.Equal("MCP Project", got.Result.StructuredContent["displayName"])
+	ts.Equal(every, got.Result.StructuredContent["managedTypes"])
 
 	listed, raw := ts.callMCPTool("list_projects", map[string]any{})
 	ts.Require().Falsef(listed.Result.IsError, "list failed: %s", raw)
-	ts.Contains(raw, id)
+	projects, _ := listed.Result.StructuredContent["projects"].([]any)
+	var inList map[string]any
+	for _, p := range projects {
+		if item, _ := p.(map[string]any); item["id"] == id {
+			inList = item
+		}
+	}
+	ts.Require().NotNilf(inList, "the created project is not listed: %s", raw)
+	ts.Equal(every, inList["managedTypes"])
 
 	updated, raw := ts.callMCPTool("update_project", map[string]any{
-		"id": id, "displayName": "MCP Project Renamed",
+		"id": id, "displayName": "MCP Project Renamed", "managedTypes": []string{"flow"},
 	})
 	ts.Require().Falsef(updated.Result.IsError, "update failed: %s", raw)
 	ts.Equal("MCP Project Renamed", updated.Result.StructuredContent["displayName"])
 	ts.Equal(ts.handle("mcp"), updated.Result.StructuredContent["handle"])
+	ts.Equal(every, updated.Result.StructuredContent["managedTypes"])
 
 	duplicate, raw := ts.callMCPTool("create_project", map[string]any{
 		"handle": ts.handle("mcp"), "displayName": "Duplicate",

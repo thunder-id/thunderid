@@ -6,6 +6,7 @@ package jwtmock
 
 import (
 	"context"
+	"time"
 
 	mock "github.com/stretchr/testify/mock"
 	"github.com/thunder-id/thunderid/pkg/thunderidengine/common"
@@ -148,6 +149,116 @@ func (_c *JWTServiceInterfaceMock_GenerateJWT_Call) Return(s string, n int64, se
 }
 
 func (_c *JWTServiceInterfaceMock_GenerateJWT_Call) RunAndReturn(run func(ctx context.Context, sub string, iss string, validityPeriod int64, claims map[string]interface{}, typ string, alg string) (string, int64, *common.ServiceError)) *JWTServiceInterfaceMock_GenerateJWT_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GenerateJWTAt provides a mock function for the type JWTServiceInterfaceMock
+func (_mock *JWTServiceInterfaceMock) GenerateJWTAt(ctx context.Context, sub string, iss string, iat time.Time, validityPeriod int64, claims map[string]interface{}, typ string, alg string) (string, int64, *common.ServiceError) {
+	ret := _mock.Called(ctx, sub, iss, iat, validityPeriod, claims, typ, alg)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GenerateJWTAt")
+	}
+
+	var r0 string
+	var r1 int64
+	var r2 *common.ServiceError
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time, int64, map[string]interface{}, string, string) (string, int64, *common.ServiceError)); ok {
+		return returnFunc(ctx, sub, iss, iat, validityPeriod, claims, typ, alg)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, time.Time, int64, map[string]interface{}, string, string) string); ok {
+		r0 = returnFunc(ctx, sub, iss, iat, validityPeriod, claims, typ, alg)
+	} else {
+		r0 = ret.Get(0).(string)
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, time.Time, int64, map[string]interface{}, string, string) int64); ok {
+		r1 = returnFunc(ctx, sub, iss, iat, validityPeriod, claims, typ, alg)
+	} else {
+		r1 = ret.Get(1).(int64)
+	}
+	if returnFunc, ok := ret.Get(2).(func(context.Context, string, string, time.Time, int64, map[string]interface{}, string, string) *common.ServiceError); ok {
+		r2 = returnFunc(ctx, sub, iss, iat, validityPeriod, claims, typ, alg)
+	} else {
+		if ret.Get(2) != nil {
+			r2 = ret.Get(2).(*common.ServiceError)
+		}
+	}
+	return r0, r1, r2
+}
+
+// JWTServiceInterfaceMock_GenerateJWTAt_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GenerateJWTAt'
+type JWTServiceInterfaceMock_GenerateJWTAt_Call struct {
+	*mock.Call
+}
+
+// GenerateJWTAt is a helper method to define mock.On call
+//   - ctx context.Context
+//   - sub string
+//   - iss string
+//   - iat time.Time
+//   - validityPeriod int64
+//   - claims map[string]interface{}
+//   - typ string
+//   - alg string
+func (_e *JWTServiceInterfaceMock_Expecter) GenerateJWTAt(ctx any, sub any, iss any, iat any, validityPeriod any, claims any, typ any, alg any) *JWTServiceInterfaceMock_GenerateJWTAt_Call {
+	return &JWTServiceInterfaceMock_GenerateJWTAt_Call{Call: _e.mock.On("GenerateJWTAt", ctx, sub, iss, iat, validityPeriod, claims, typ, alg)}
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateJWTAt_Call) Run(run func(ctx context.Context, sub string, iss string, iat time.Time, validityPeriod int64, claims map[string]interface{}, typ string, alg string)) *JWTServiceInterfaceMock_GenerateJWTAt_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 time.Time
+		if args[3] != nil {
+			arg3 = args[3].(time.Time)
+		}
+		var arg4 int64
+		if args[4] != nil {
+			arg4 = args[4].(int64)
+		}
+		var arg5 map[string]interface{}
+		if args[5] != nil {
+			arg5 = args[5].(map[string]interface{})
+		}
+		var arg6 string
+		if args[6] != nil {
+			arg6 = args[6].(string)
+		}
+		var arg7 string
+		if args[7] != nil {
+			arg7 = args[7].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+			arg5,
+			arg6,
+			arg7,
+		)
+	})
+	return _c
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateJWTAt_Call) Return(s string, n int64, serviceError *common.ServiceError) *JWTServiceInterfaceMock_GenerateJWTAt_Call {
+	_c.Call.Return(s, n, serviceError)
+	return _c
+}
+
+func (_c *JWTServiceInterfaceMock_GenerateJWTAt_Call) RunAndReturn(run func(ctx context.Context, sub string, iss string, iat time.Time, validityPeriod int64, claims map[string]interface{}, typ string, alg string) (string, int64, *common.ServiceError)) *JWTServiceInterfaceMock_GenerateJWTAt_Call {
 	_c.Call.Return(run)
 	return _c
 }

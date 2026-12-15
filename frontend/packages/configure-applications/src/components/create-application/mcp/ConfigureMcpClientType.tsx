@@ -153,9 +153,9 @@ export default function ConfigureMcpClientType({
         <Typography variant="h1" gutterBottom>
           {clientTypeLabel}
         </Typography>
-        <Stack direction="row" alignItems="center" spacing={1}>
+        <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
           <Lightbulb size={20} color={theme.vars?.palette.warning.main} />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{color: 'text.secondary'}}>
             {t('applications:onboarding.mcp.clientType.subtitle')}
           </Typography>
         </Stack>
@@ -183,7 +183,7 @@ export default function ConfigureMcpClientType({
                     }}
                   >
                     <CardContent>
-                      <Stack direction="row" spacing={2} alignItems="flex-start">
+                      <Stack direction="row" spacing={2} sx={{alignItems: 'flex-start'}}>
                         <FormControlLabel
                           value={option.value}
                           control={<Radio />}
@@ -192,11 +192,11 @@ export default function ConfigureMcpClientType({
                           onClick={(e) => e.stopPropagation()}
                         />
                         <Box sx={{flex: 1}}>
-                          <Stack direction="row" spacing={1} alignItems="center" sx={{mb: 1}}>
+                          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
                             {option.icon}
                             <Typography variant="h6">{t(option.titleKey)}</Typography>
                           </Stack>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" sx={{color: 'text.secondary'}}>
                             {t(option.descriptionKey)}
                           </Typography>
 
@@ -223,7 +223,7 @@ export default function ConfigureMcpClientType({
                       }
                       label={<Typography variant="subtitle2">{confidentialClientLabel}</Typography>}
                     />
-                    <Typography variant="caption" color="text.secondary" sx={{display: 'block', ml: '52px'}}>
+                    <Typography variant="caption" sx={{color: 'text.secondary', display: 'block', ml: '52px'}}>
                       {t(
                         'applications:onboarding.mcp.clientType.confidentialClient.description',
                         'Turn on for clients with a backend that can keep a secret. Required to use identity assertions (ID-JAG).',

@@ -621,6 +621,49 @@ func (s *StoreTestSuite) TestListOverlayValuesForResourceReportsFailures() {
 	s.Contains(err.Error(), "failed to list overlay values")
 }
 
+func (s *StoreTestSuite) TestListOverlayValuesForOUReturnsEveryResourceItHoldsAValueFor() {
+	s.clientAvailable()
+	s.client.On("QueryContext", mock.Anything, queryListOverlayValuesForOU,
+		string(testType), childOU, storeDeploymentID).
+		Return([]map[string]interface{}{
+			{"resource_id": testResource, "field_key": "assignments", "value": `["a"]`},
+			{"resource_id": testResource, "field_key": "permissions", "value": `["b","c"]`},
+			{"resource_id": "other-resource", "field_key": "assignments", "value": `[]`},
+		}, nil).Once()
+
+	got, err := s.store.ListOverlayValuesForOU(context.Background(), testType, childOU)
+
+	s.Require().NoError(err)
+	s.Equal([]OverlayValueEntry{
+		{ResourceID: testResource, FieldKey: "assignments", Value: []string{"a"}},
+		{ResourceID: testResource, FieldKey: "permissions", Value: []string{"b", "c"}},
+		{ResourceID: "other-resource", FieldKey: "assignments", Value: []string{}},
+	}, got)
+}
+
+func (s *StoreTestSuite) TestListOverlayValuesForOUReportsAStoredValueItCannotRead() {
+	s.clientAvailable()
+	s.client.On("QueryContext", mock.Anything, queryListOverlayValuesForOU,
+		string(testType), childOU, storeDeploymentID).
+		Return([]map[string]interface{}{{"resource_id": testResource, "field_key": "x", "value": "no"}}, nil).Once()
+
+	_, err := s.store.ListOverlayValuesForOU(context.Background(), testType, childOU)
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), "failed to decode overlay value")
+}
+
+func (s *StoreTestSuite) TestListOverlayValuesForOUReportsAQueryFailure() {
+	s.clientAvailable()
+	s.client.On("QueryContext", mock.Anything, queryListOverlayValuesForOU,
+		string(testType), childOU, storeDeploymentID).Return(nil, errors.New("down")).Once()
+
+	_, err := s.store.ListOverlayValuesForOU(context.Background(), testType, childOU)
+
+	s.Require().Error(err)
+	s.Contains(err.Error(), "failed to list the overlay values of")
+}
+
 // Each write wraps its own failure, so a partly written policy names the part that failed.
 func (s *StoreTestSuite) TestWriteFailuresAreWrappedWithTheirPart() {
 	failure := errors.New("constraint violation")

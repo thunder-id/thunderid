@@ -55,7 +55,7 @@ const (
 )
 
 var testSupportedSigningAlgs = []string{
-	string(jws.RS256), string(jws.RS512), string(jws.PS256),
+	string(jws.RS256), string(jws.RS512), string(jws.PS256), string(jws.PS384),
 	string(jws.ES256), string(jws.ES384), string(jws.ES512),
 	string(jws.EdDSA), string(jws.MLDSA44), string(jws.MLDSA65), string(jws.MLDSA87),
 }
@@ -1546,6 +1546,21 @@ func (suite *JWTServiceTestSuite) TestVerifyJWTSignatureWithPublicKey() {
 			}
 		})
 	}
+}
+
+func (suite *JWTServiceTestSuite) TestGenerateJWTAtStampsTheGivenTime() {
+	token, iat, svcErr := suite.jwtService.GenerateJWTAt(context.Background(), "test-subject", testIssuer,
+		time.Unix(1_700_000_000, 600_000_000), 300, map[string]interface{}{"aud": testAudience}, TokenTypeJWT, "")
+	require.Nil(suite.T(), svcErr)
+
+	payloadJSON, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+	require.NoError(suite.T(), err)
+	var payload map[string]interface{}
+	require.NoError(suite.T(), json.Unmarshal(payloadJSON, &payload))
+	assert.Equal(suite.T(), int64(1_700_000_000), iat)
+	assert.Equal(suite.T(), float64(1_700_000_000), payload["iat"])
+	assert.Equal(suite.T(), float64(1_700_000_000), payload["nbf"])
+	assert.Equal(suite.T(), float64(1_700_000_300), payload["exp"])
 }
 
 // TestGenerateJWTKeyLookupFailure covers the signing path when the configured keys cannot be read,

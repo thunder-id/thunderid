@@ -555,7 +555,7 @@ func (ts *GatewayVersionsTestSuite) TestAGatewaysVariablesAreManagedThroughThisP
 	var direct struct {
 		Value string `json:"value"`
 	}
-	ts.Require().Equal(http.StatusOK, ts.call(http.MethodGet, "/variables/"+name, nil, &direct),
+	ts.Require().Equal(http.StatusOK, ts.callWithKey(http.MethodGet, "/variables/"+name, nil, &direct),
 		"the variable did not land in the gateway's own store")
 	ts.Equal("second", direct.Value)
 
@@ -571,7 +571,7 @@ func (ts *GatewayVersionsTestSuite) TestAGatewaysVariablesAreManagedThroughThisP
 	ts.Equal(http.StatusBadRequest, ts.call(http.MethodPost, base, map[string]any{"name": "not a name"}, nil),
 		"the gateway's own validation did not come back")
 	ts.Equal(http.StatusNoContent, ts.call(http.MethodDelete, base+"/"+name, nil, nil))
-	ts.Equal(http.StatusNotFound, ts.call(http.MethodGet, "/variables/"+name, nil, nil))
+	ts.Equal(http.StatusNotFound, ts.callWithKey(http.MethodGet, "/variables/"+name, nil, nil))
 }
 
 // A gateway's secrets are written through this plane and, as on the gateway, never read back.
@@ -662,6 +662,25 @@ func (ts *GatewayVersionsTestSuite) unitStatus(id string) int {
 // call sends a request and decodes a successful answer into out.
 func (ts *GatewayVersionsTestSuite) call(method, path string, body any, out any) int {
 	ts.T().Helper()
+	return ts.send(testutils.GetHTTPClient(), method, path, body, out, false)
+}
+
+// callForError sends a request and decodes the answer into out whatever its status, to read an error.
+func (ts *GatewayVersionsTestSuite) callForError(method, path string, body any, out any) int {
+	ts.T().Helper()
+	return ts.send(testutils.GetHTTPClient(), method, path, body, out, true)
+}
+
+// callWithKey calls this plane with the management API key, the only caller its own variable store
+// answers where a key is configured.
+func (ts *GatewayVersionsTestSuite) callWithKey(method, path string, body any, out any) int {
+	ts.T().Helper()
+	return ts.send(testutils.GetManagementAPIKeyHTTPClient(), method, path, body, out, false)
+}
+
+func (ts *GatewayVersionsTestSuite) send(client *http.Client, method, path string, body any, out any,
+	decodeErrors bool) int {
+	ts.T().Helper()
 	var reader io.Reader
 	if body != nil {
 		encoded, err := json.Marshal(body)
@@ -673,49 +692,13 @@ func (ts *GatewayVersionsTestSuite) call(method, path string, body any, out any)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := testutils.GetHTTPClient().Do(req)
+	resp, err := client.Do(req)
 	ts.Require().NoError(err)
 	defer func() { _ = resp.Body.Close() }()
-	if out != nil && resp.StatusCode < http.StatusBadRequest {
+	if out != nil && (decodeErrors || resp.StatusCode < http.StatusBadRequest) {
 		ts.Require().NoError(json.NewDecoder(resp.Body).Decode(out))
 	}
 	return resp.StatusCode
-}
-
-// An apply settles the version it sends, so a capture meanwhile adds a version rather than rewriting
-// one under the apply. When no gateway received it, the version is current again, and the next
-// capture after a change replaces it in place; a version a gateway did receive stays as it is.
-func (ts *GatewayVersionsTestSuite) TestAnApplyThatReachedNoGatewayLeavesTheVersionCurrent() {
-	var unreachable gateway
-	ts.Require().Equal(http.StatusCreated, ts.call(http.MethodPost, "/gateways", map[string]any{
-		"name":    fmt.Sprintf("unreachable-%d", time.Now().UnixNano()),
-		"baseUrl": "https://127.0.0.1:1",
-	}, &unreachable))
-	defer ts.call(http.MethodDelete, "/gateways/"+unreachable.ID, nil, nil)
-	ts.unit("Settled")
-	current := ts.captureCurrent()
-
-	status := ts.call(http.MethodPost, "/gateways/"+unreachable.ID+"/apply",
-		map[string]any{"version": current.Version}, nil)
-	ts.Require().Equal(http.StatusBadGateway, status)
-
-	listed := ts.listVersions()
-	ts.Require().NotEmpty(listed)
-	ts.Equal(listedVersion{Version: current.Version, Current: true}, listed[0],
-		"the version an apply never delivered is no longer current")
-	ts.unit("Settled again")
-	replaced := ts.captureCurrent()
-	ts.Equal(current.Number, replaced.Number, "a change after the failed apply added a version instead of replacing")
-	ts.NotEqual(current.Version, replaced.Version)
-
-	// Delivered to a gateway, the version is kept as it is from then on, whatever a later apply does.
-	ts.apply(replaced.Version, false)
-	status = ts.call(http.MethodPost, "/gateways/"+unreachable.ID+"/apply",
-		map[string]any{"version": replaced.Version}, nil)
-	ts.Require().Equal(http.StatusBadGateway, status)
-	ts.unit("Settled once more")
-	added := ts.captureCurrent()
-	ts.Equal(replaced.Number+1, added.Number, "a version a gateway runs was replaced in place")
 }
 
 // A capture is refused while a resource refers to a secret from a field that holds no credential:

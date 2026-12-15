@@ -58,6 +58,7 @@ class ProfileView extends StatelessWidget {
 | `initialized` | `bool` | `true` after the SDK has completed initialization (whether or not sign-in succeeded). |
 | `error` | `String?` | A human-readable error message if initialization or the last auth operation failed. `null` on success. |
 | `client` | `ThunderIDClient` | The underlying `ThunderIDClient` instance for direct API calls. |
+| `personalAgentResources` | `PersonalAgentResources` | Queries and mutations over the signed-in user's own agents. Available once `initialized` is `true`. See [Personal Agents](../thunder-client#personal-agents). |
 
 ## Methods
 

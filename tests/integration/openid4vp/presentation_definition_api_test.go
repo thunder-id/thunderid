@@ -38,11 +38,13 @@ const (
 	codeDefinitionEmptyClaimName    = "VP-2008"
 	codeDefinitionDuplicateClaim    = "VP-2009"
 
-	codeDefinitionEmptyTrustedAuthorityName          = "VP-2011"
-	codeDefinitionDuplicateTrustedAuthority          = "VP-2012"
-	codeDefinitionInvalidTrustedAuthorityCertificate = "VP-2013"
-	codeDefinitionExpiredTrustedAuthorityCertificate = "VP-2014"
-	codeDefinitionTrustedIssuerWithoutAuthorities    = "VP-2016"
+	codeDefinitionDuplicateTrustedIssuer  = "VP-2012"
+	codeDefinitionTooManyTrustedIssuers   = "VP-2015"
+	codeDefinitionNoTrustedIssuers        = "VP-2016"
+	codeDefinitionInvalidTrustedIssuer    = "VP-2027"
+	codeDefinitionTrustedIssuerNotVisible = "VP-2024"
+	codeDefinitionMixedSubjectClaims      = "VP-2025"
+	codeDefinitionDuplicateIssuer         = "VP-2026"
 
 	// Declarative (file-backed) definitions seeded from
 	// resources/declarative_resources/presentation_definitions. They are
@@ -51,6 +53,7 @@ const (
 	declDefinitionHandle = "decl_presentation_def_1"
 	declDefinitionOUID   = "decl-ou-1"
 	declDefinitionVCT    = "https://credentials.thunderid.local/DeclarativeTestCredential"
+	declIssuerID         = "decl-vc-issuer-1"
 )
 
 var crudDefinitionOU = testutils.OrganizationUnit{
@@ -65,11 +68,21 @@ var crudDefinitionOU = testutils.OrganizationUnit{
 type PresentationDefinitionAPITestSuite struct {
 	suite.Suite
 	ouID      string
+	otherOUID string
 	createdID []string
-	// certA, certB and certExpired are PEM certificates used as trusted authorities.
-	certA       string
-	certB       string
-	certExpired string
+	issuerIDs []string
+	// httpConnectionID is a connection that is not a credential issuer.
+	httpConnectionID string
+	// issuerA and issuerB are credential issuer connections of the suite's OU that identify the holder by
+	// given_name, and issuerFamily one that identifies the holder by family_name. issuerElsewhere belongs to
+	// another OU. issuerSameAsA names the credential issuer of issuerA.
+	issuerA         string
+	issuerB         string
+	issuerFamily    string
+	issuerElsewhere string
+	issuerSameAsA   string
+	certA           string
+	certB           string
 }
 
 // TestPresentationDefinitionAPITestSuite is the single entrypoint that runs every Test* method.
@@ -82,13 +95,45 @@ func (ts *PresentationDefinitionAPITestSuite) SetupSuite() {
 	ts.Require().NoError(err, "create test OU")
 	ts.ouID = ouID
 
+	ts.otherOUID, err = testutils.CreateOrganizationUnit(testutils.OrganizationUnit{
+		Handle: "openid4vp-definition-crud-other-ou", Name: "OpenID4VP Definition CRUD Other OU",
+	})
+	ts.Require().NoError(err, "create other OU")
+
 	validUntil := time.Now().Add(24 * time.Hour)
 	ts.certA, err = testutils.NewSelfSignedCertificatePEM("Integration Root A", validUntil)
 	ts.Require().NoError(err)
 	ts.certB, err = testutils.NewSelfSignedCertificatePEM("Integration Root B", validUntil)
 	ts.Require().NoError(err)
-	ts.certExpired, err = testutils.NewSelfSignedCertificatePEM("Integration Expired Root", time.Now().Add(-time.Hour))
-	ts.Require().NoError(err)
+
+	ts.issuerA = ts.createIssuer("pd-crud-issuer-a", ts.ouID, "given_name", ts.certA)
+	ts.issuerB = ts.createIssuer("pd-crud-issuer-b", ts.ouID, "given_name", ts.certB)
+	ts.issuerFamily = ts.createIssuer("pd-crud-issuer-family", ts.ouID, "family_name", ts.certB)
+	ts.issuerElsewhere = ts.createIssuer("pd-crud-issuer-elsewhere", ts.otherOUID, "given_name", ts.certA)
+	ts.issuerSameAsA = ts.createIssuerFor("pd-crud-issuer-same-as-a", "https://pd-crud-issuer-a.thunderid.local",
+		ts.ouID, "given_name", ts.certB)
+}
+
+// createIssuer creates a credential issuer connection named after its credential issuer and registers it for
+// cleanup.
+func (ts *PresentationDefinitionAPITestSuite) createIssuer(name, ouID, subjectClaim, certificate string) string {
+	return ts.createIssuerFor(name, "https://"+name+".thunderid.local", ouID, subjectClaim, certificate)
+}
+
+// createIssuerFor creates a credential issuer connection for credentialIssuer and registers it for cleanup.
+func (ts *PresentationDefinitionAPITestSuite) createIssuerFor(
+	name, credentialIssuer, ouID, subjectClaim, certificate string,
+) string {
+	id, err := testutils.CreateVCIssuerConnection(testutils.VCIssuerConnection{
+		Name:                name,
+		OUID:                ouID,
+		CredentialIssuer:    credentialIssuer,
+		TrustedCertificates: []testutils.TrustedCertificate{{Name: "root", Certificate: certificate}},
+		SubjectClaim:        subjectClaim,
+	})
+	ts.Require().NoError(err, "create credential issuer connection %s", name)
+	ts.issuerIDs = append(ts.issuerIDs, id)
+	return id
 }
 
 func (ts *PresentationDefinitionAPITestSuite) TearDownSuite() {
@@ -97,8 +142,21 @@ func (ts *PresentationDefinitionAPITestSuite) TearDownSuite() {
 			ts.T().Logf("Failed to delete presentation definition %s: %v", id, err)
 		}
 	}
-	if ts.ouID != "" {
-		if err := testutils.DeleteOrganizationUnit(ts.ouID); err != nil {
+	if ts.httpConnectionID != "" {
+		if err := testutils.DeleteHTTPConnection(ts.httpConnectionID); err != nil {
+			ts.T().Logf("Failed to delete HTTP connection: %v", err)
+		}
+	}
+	for _, id := range ts.issuerIDs {
+		if err := testutils.DeleteVCIssuerConnection(id); err != nil {
+			ts.T().Logf("Failed to delete credential issuer connection %s: %v", id, err)
+		}
+	}
+	for _, id := range []string{ts.ouID, ts.otherOUID} {
+		if id == "" {
+			continue
+		}
+		if err := testutils.DeleteOrganizationUnit(id); err != nil {
 			ts.T().Logf("Failed to delete test organization unit: %v", err)
 		}
 	}
@@ -168,22 +226,18 @@ func (ts *PresentationDefinitionAPITestSuite) errorCodeOf(body []byte) string {
 
 // baseDefinition returns a valid definition body owned by the suite's OU.
 func (ts *PresentationDefinitionAPITestSuite) baseDefinition(handle string) testutils.PresentationDefinition {
-	enforceTrustedIssuer := true
 	return testutils.PresentationDefinition{
-		Handle:               handle,
-		OUID:                 ts.ouID,
-		Name:                 "CRUD Test Presentation",
-		Description:          "Presentation definition for CRUD testing",
-		VCT:                  crudDefinitionVCT,
-		Format:               "dc+sd-jwt",
-		RequestedClaims:      []string{"given_name", "family_name", "email"},
-		MandatoryClaims:      []string{"given_name"},
-		OptionalClaims:       []string{"email"},
-		ClaimValues:          map[string][]string{"country": {"LK", "US"}},
-		EnforceTrustedIssuer: &enforceTrustedIssuer,
-		TrustedAuthorities: []testutils.TrustedAuthority{
-			{Name: "integration-test-anchor", Certificate: ts.certA},
-		},
+		Handle:          handle,
+		OUID:            ts.ouID,
+		Name:            "CRUD Test Presentation",
+		Description:     "Presentation definition for CRUD testing",
+		VCT:             crudDefinitionVCT,
+		Format:          "dc+sd-jwt",
+		RequestedClaims: []string{"given_name", "family_name", "email"},
+		MandatoryClaims: []string{"given_name"},
+		OptionalClaims:  []string{"email"},
+		ClaimValues:     map[string][]string{"country": {"LK", "US"}},
+		TrustedIssuers:  []string{ts.issuerA},
 	}
 }
 
@@ -192,7 +246,6 @@ func (ts *PresentationDefinitionAPITestSuite) baseDefinition(handle string) test
 func (ts *PresentationDefinitionAPITestSuite) TestCreateAndGet() {
 	res, created := ts.createDefinition(ts.baseDefinition(crudDefinitionHandle))
 	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
-	// Trusted authority certificates are write-only: neither the create nor the read returns them.
 	ts.NotContains(string(res.Body), "BEGIN CERTIFICATE")
 
 	id, _ := created["id"].(string)
@@ -210,7 +263,8 @@ func (ts *PresentationDefinitionAPITestSuite) TestCreateAndGet() {
 	ts.Equal("CRUD Test Presentation", fetched["name"])
 	// The owning OU handle is resolved for display on read.
 	ts.Equal(crudDefinitionOU.Handle, fetched["ouHandle"])
-	ts.Equal(true, fetched["enforceTrustedIssuer"])
+	// Issuer trust is always enforced, so the read does not report it.
+	ts.NotContains(fetched, "enforceTrustedIssuer")
 
 	requested, ok := fetched["requestedClaims"].([]any)
 	ts.Require().Truef(ok, "requestedClaims missing: %s", string(getRes.Body))
@@ -220,10 +274,12 @@ func (ts *PresentationDefinitionAPITestSuite) TestCreateAndGet() {
 	ts.Require().Truef(ok, "mandatoryClaims missing: %s", string(getRes.Body))
 	ts.Equal([]any{"given_name"}, mandatory)
 
-	authorities, ok := fetched["trustedAuthorities"].([]any)
-	ts.Require().Truef(ok, "trustedAuthorities missing: %s", string(getRes.Body))
-	ts.Equal([]any{"integration-test-anchor"}, authorities)
+	ts.Equal([]any{ts.issuerA}, fetched["trustedIssuers"])
 	ts.NotContains(string(getRes.Body), "BEGIN CERTIFICATE")
+	ts.NotContains(fetched, "trustedAuthorities")
+	ts.NotContains(fetched, "subjectClaim")
+	// given_name is the issuer's subject claim and a mandatory claim, so the definition can sign users in.
+	ts.Equal(true, fetched["canSignIn"])
 
 	claimValues, ok := fetched["claimValues"].(map[string]any)
 	ts.Require().Truef(ok, "claimValues missing: %s", string(getRes.Body))
@@ -239,6 +295,7 @@ id: declarative-ou-id-test
 handle: declarative-ou-id-test
 name: Declarative Explicit OU ID Test
 ---
+` + testutils.DeclarativeVCIssuerYAML("declarative-ou-id-issuer", "declarative-ou-id-test") + `---
 resource_type: presentation_definition
 id: declarative-presentation-ou-id-test
 handle: declarative_presentation_ou_id_test
@@ -247,6 +304,8 @@ vct: https://credentials.thunderid.local/DeclarativeExplicitOUIDPresentation
 format: dc+sd-jwt
 requestedClaims:
   - given_name
+trustedIssuers:
+  - declarative-ou-id-issuer
 `
 	ts.Require().NoError(os.WriteFile(resourcesPath, []byte(resources), 0o600))
 	defer func() {
@@ -272,6 +331,8 @@ id: declarative-presentation-invalid-ou
 handle: declarative_presentation_invalid_ou
 ouHandle: missing/declarative/ou
 vct: https://credentials.thunderid.local/DeclarativeInvalidOU
+trustedIssuers:
+  - declarative-invalid-ou-issuer
 `
 	ts.Require().NoError(os.WriteFile(resourcesPath, []byte(resources), 0o600))
 	defer func() {
@@ -281,6 +342,11 @@ vct: https://credentials.thunderid.local/DeclarativeInvalidOU
 
 	ts.Require().NoError(testutils.StartServerExpectingExit(30*time.Second, "-resources="+resourcesPath),
 		"the server must refuse the invalid resources file and exit")
+
+	// The issuer is undeclared too, so the log shows that the organization unit is what was refused.
+	serverLog, err := testutils.ReadServerLog()
+	ts.Require().NoError(err)
+	ts.Contains(serverLog, "organization unit with handle")
 }
 
 // TestStoreModesLoadDeclarativeDefinitions verifies each supported startup
@@ -342,7 +408,7 @@ func (ts *PresentationDefinitionAPITestSuite) TestList() {
 	ts.Equal("dc+sd-jwt", found["format"])
 	// The list projection is a summary: per-claim detail is not included.
 	ts.NotContains(found, "requestedClaims")
-	ts.NotContains(found, "trustedAuthorities")
+	ts.NotContains(found, "trustedIssuers")
 }
 
 // TestUpdate verifies an update persists and is reflected on a subsequent read.
@@ -351,16 +417,12 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdate() {
 	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
 	id, _ := created["id"].(string)
 
-	enforceTrustedIssuer := false
 	updated := ts.baseDefinition("pd_crud_updated_handle")
 	updated.Name = "Renamed Presentation"
 	updated.RequestedClaims = []string{"email"}
 	updated.MandatoryClaims = []string{"email"}
 	updated.OptionalClaims = nil
-	updated.EnforceTrustedIssuer = &enforceTrustedIssuer
-	updated.TrustedAuthorities = []testutils.TrustedAuthority{
-		{Name: "integration-test-anchor"}, {Name: "anchor-two", Certificate: ts.certB},
-	}
+	updated.TrustedIssuers = []string{ts.issuerA, ts.issuerB}
 
 	updateRes := ts.definitionRequest(http.MethodPut, definitionAPIBasePath+"/"+id, updated)
 	ts.Require().Equalf(http.StatusOK, updateRes.StatusCode, "update: %s", string(updateRes.Body))
@@ -374,7 +436,6 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdate() {
 	fetched := ts.decode(getRes.Body)
 	ts.Equal("pd_crud_updated_handle", fetched["handle"])
 	ts.Equal("Renamed Presentation", fetched["name"])
-	ts.Equal(false, fetched["enforceTrustedIssuer"])
 
 	requested, ok := fetched["requestedClaims"].([]any)
 	ts.Require().True(ok, "requestedClaims missing after update")
@@ -383,42 +444,36 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdate() {
 	// Clearing optionalClaims must drop the field, not retain the previous value.
 	ts.NotContains(fetched, "optionalClaims", "optionalClaims must be cleared by the update")
 
-	authorities, ok := fetched["trustedAuthorities"].([]any)
-	ts.Require().True(ok, "trustedAuthorities missing after update")
-	ts.Equal([]any{"integration-test-anchor", "anchor-two"}, authorities)
+	ts.Equal([]any{ts.issuerA, ts.issuerB}, fetched["trustedIssuers"])
 }
 
-// TestUpdate_TrustedAuthorities verifies a trusted authority named without a certificate keeps the
-// stored one, an omitted one is removed, and a name with no stored certificate is rejected.
-func (ts *PresentationDefinitionAPITestSuite) TestUpdate_TrustedAuthorities() {
-	def := ts.baseDefinition("pd_crud_trusted_authorities")
-	def.TrustedAuthorities = []testutils.TrustedAuthority{
-		{Name: "root-a", Certificate: ts.certA}, {Name: "root-b", Certificate: ts.certB},
-	}
+// TestUpdate_TrustedIssuers verifies the trusted issuers of a definition are replaced by an update, and that
+// removing every one is rejected.
+func (ts *PresentationDefinitionAPITestSuite) TestUpdate_TrustedIssuers() {
+	def := ts.baseDefinition("pd_crud_trusted_issuers")
+	def.TrustedIssuers = []string{ts.issuerA, ts.issuerB}
 	res, created := ts.createDefinition(def)
 	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
 	path := definitionAPIBasePath + "/" + created["id"].(string)
 
-	def.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "root-a"}}
+	def.TrustedIssuers = []string{ts.issuerB}
 	updateRes := ts.definitionRequest(http.MethodPut, path, def)
 	ts.Require().Equalf(http.StatusOK, updateRes.StatusCode, "update: %s", string(updateRes.Body))
-	ts.Equal([]any{"root-a"}, ts.decode(updateRes.Body)["trustedAuthorities"])
+	ts.Equal([]any{ts.issuerB}, ts.decode(updateRes.Body)["trustedIssuers"])
 
 	getRes := ts.definitionRequest(http.MethodGet, path, nil)
 	ts.Require().Equal(http.StatusOK, getRes.StatusCode)
-	ts.Equal([]any{"root-a"}, ts.decode(getRes.Body)["trustedAuthorities"])
+	ts.Equal([]any{ts.issuerB}, ts.decode(getRes.Body)["trustedIssuers"])
 
-	// root-b was removed, so naming it without a certificate has nothing to keep.
-	def.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "root-a"}, {Name: "root-b"}}
+	def.TrustedIssuers = nil
 	rejected := ts.definitionRequest(http.MethodPut, path, def)
 	ts.Equalf(http.StatusBadRequest, rejected.StatusCode, "body: %s", string(rejected.Body))
-	ts.Equal(codeDefinitionInvalidTrustedAuthorityCertificate, ts.errorCodeOf(rejected.Body))
+	ts.Equal(codeDefinitionNoTrustedIssuers, ts.errorCodeOf(rejected.Body))
 
-	// Removing every trusted authority while enforcing issuer trust is rejected.
-	def.TrustedAuthorities = nil
+	def.TrustedIssuers = []string{ts.issuerElsewhere}
 	rejected = ts.definitionRequest(http.MethodPut, path, def)
 	ts.Equalf(http.StatusBadRequest, rejected.StatusCode, "body: %s", string(rejected.Body))
-	ts.Equal(codeDefinitionTrustedIssuerWithoutAuthorities, ts.errorCodeOf(rejected.Body))
+	ts.Equal(codeDefinitionTrustedIssuerNotVisible, ts.errorCodeOf(rejected.Body))
 }
 
 // TestUpdateCanChangeOUID verifies updates continue to validate and persist a
@@ -432,11 +487,14 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdateCanChangeOUID() {
 	ts.Require().NoError(err, "create second test OU")
 	// The resource is deleted before the organization unit it moved to, which cannot be deleted while it
 	// holds the resource.
+	secondIssuerID, err := testutils.CreateTestVCIssuerConnection("pd-crud-second-ou-issuer", secondOUID)
+	ts.Require().NoError(err, "create credential issuer connection in the second OU")
 	var id string
 	defer func() {
 		if id != "" {
 			ts.Require().NoError(testutils.DeletePresentationDefinition(id))
 		}
+		ts.Require().NoError(testutils.DeleteVCIssuerConnection(secondIssuerID))
 		ts.Require().NoError(testutils.DeleteOrganizationUnit(secondOUID))
 	}()
 
@@ -446,6 +504,7 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdateCanChangeOUID() {
 
 	updated := ts.baseDefinition("pd_crud_change_ou")
 	updated.OUID = secondOUID
+	updated.TrustedIssuers = []string{secondIssuerID}
 	updateRes := ts.definitionRequest(http.MethodPut, definitionAPIBasePath+"/"+id, updated)
 	ts.Require().Equalf(http.StatusOK, updateRes.StatusCode, "update: %s", string(updateRes.Body))
 	ts.Equal(secondOUID, ts.decode(updateRes.Body)["ouId"])
@@ -485,10 +544,11 @@ func (ts *PresentationDefinitionAPITestSuite) TestCreate_DefaultsFormat() {
 // TestCreate_RequiresOUID verifies that an output-only OU handle cannot select
 // the owning OU for a REST create request.
 func (ts *PresentationDefinitionAPITestSuite) TestCreate_RequiresOUID() {
-	res := ts.definitionRequest(http.MethodPost, definitionAPIBasePath, map[string]string{
-		"handle":   "pd_crud_without_ou_id",
-		"vct":      crudDefinitionVCT,
-		"ouHandle": crudDefinitionOU.Handle,
+	res := ts.definitionRequest(http.MethodPost, definitionAPIBasePath, map[string]any{
+		"handle":         "pd_crud_without_ou_id",
+		"vct":            crudDefinitionVCT,
+		"ouHandle":       crudDefinitionOU.Handle,
+		"trustedIssuers": []string{ts.issuerA},
 	})
 
 	ts.Equalf(http.StatusBadRequest, res.StatusCode, "create: %s", string(res.Body))
@@ -502,10 +562,11 @@ func (ts *PresentationDefinitionAPITestSuite) TestUpdate_RequiresOUID() {
 	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
 	id, _ := created["id"].(string)
 
-	updateRes := ts.definitionRequest(http.MethodPut, definitionAPIBasePath+"/"+id, map[string]string{
-		"handle":   "pd_crud_update_without_ou_id",
-		"vct":      crudDefinitionVCT,
-		"ouHandle": crudDefinitionOU.Handle,
+	updateRes := ts.definitionRequest(http.MethodPut, definitionAPIBasePath+"/"+id, map[string]any{
+		"handle":         "pd_crud_update_without_ou_id",
+		"vct":            crudDefinitionVCT,
+		"ouHandle":       crudDefinitionOU.Handle,
+		"trustedIssuers": []string{ts.issuerA},
 	})
 
 	ts.Equalf(http.StatusBadRequest, updateRes.StatusCode, "update: %s", string(updateRes.Body))
@@ -633,48 +694,63 @@ func (ts *PresentationDefinitionAPITestSuite) TestCreate_ValidationErrors() {
 			wantCode: codeDefinitionDuplicateClaim,
 		},
 		{
-			name: "trusted authority without certificate",
+			name: "duplicate trusted issuer",
 			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "root-a"}}
+				d.TrustedIssuers = []string{ts.issuerA, ts.issuerA}
 			},
-			wantCode: codeDefinitionInvalidTrustedAuthorityCertificate,
+			wantCode: codeDefinitionDuplicateTrustedIssuer,
 		},
 		{
-			name: "trusted authority with invalid certificate",
+			name: "too many trusted issuers",
 			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "root-a", Certificate: "not a pem"}}
-			},
-			wantCode: codeDefinitionInvalidTrustedAuthorityCertificate,
-		},
-		{
-			name: "trusted authority with expired certificate",
-			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = []testutils.TrustedAuthority{{Name: "old", Certificate: ts.certExpired}}
-			},
-			wantCode: codeDefinitionExpiredTrustedAuthorityCertificate,
-		},
-		{
-			name: "trusted authority without name",
-			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = []testutils.TrustedAuthority{{Name: " ", Certificate: ts.certA}}
-			},
-			wantCode: codeDefinitionEmptyTrustedAuthorityName,
-		},
-		{
-			name: "duplicate trusted authority name",
-			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = []testutils.TrustedAuthority{
-					{Name: "root", Certificate: ts.certA}, {Name: "root", Certificate: ts.certB},
+				d.TrustedIssuers = nil
+				for i := 0; i < 11; i++ {
+					d.TrustedIssuers = append(d.TrustedIssuers, fmt.Sprintf("issuer-%d", i))
 				}
 			},
-			wantCode: codeDefinitionDuplicateTrustedAuthority,
+			wantCode: codeDefinitionTooManyTrustedIssuers,
 		},
 		{
-			name: "enforced issuer trust without trusted authorities",
+			name: "no trusted issuers",
 			mutate: func(d *testutils.PresentationDefinition) {
-				d.TrustedAuthorities = nil
+				d.TrustedIssuers = nil
 			},
-			wantCode: codeDefinitionTrustedIssuerWithoutAuthorities,
+			wantCode: codeDefinitionNoTrustedIssuers,
+		},
+		{
+			name: "unknown trusted issuer",
+			mutate: func(d *testutils.PresentationDefinition) {
+				d.TrustedIssuers = []string{"00000000-0000-0000-0000-000000000000"}
+			},
+			wantCode: codeDefinitionInvalidTrustedIssuer,
+		},
+		{
+			name: "trusted issuer that is another kind of connection",
+			mutate: func(d *testutils.PresentationDefinition) {
+				d.TrustedIssuers = []string{ts.otherKindOfConnection()}
+			},
+			wantCode: codeDefinitionInvalidTrustedIssuer,
+		},
+		{
+			name: "trusted issuer of another organization unit",
+			mutate: func(d *testutils.PresentationDefinition) {
+				d.TrustedIssuers = []string{ts.issuerElsewhere}
+			},
+			wantCode: codeDefinitionTrustedIssuerNotVisible,
+		},
+		{
+			name: "mixed subject claims with one mandatory",
+			mutate: func(d *testutils.PresentationDefinition) {
+				d.TrustedIssuers = []string{ts.issuerA, ts.issuerFamily}
+			},
+			wantCode: codeDefinitionMixedSubjectClaims,
+		},
+		{
+			name: "two trusted issuers for one credential issuer",
+			mutate: func(d *testutils.PresentationDefinition) {
+				d.TrustedIssuers = []string{ts.issuerA, ts.issuerSameAsA}
+			},
+			wantCode: codeDefinitionDuplicateIssuer,
 		},
 	}
 
@@ -688,6 +764,67 @@ func (ts *PresentationDefinitionAPITestSuite) TestCreate_ValidationErrors() {
 			ts.Equal(tc.wantCode, ts.errorCodeOf(res.Body))
 		})
 	}
+}
+
+// otherKindOfConnection creates an HTTP connection in the suite's OU and returns its ID.
+func (ts *PresentationDefinitionAPITestSuite) otherKindOfConnection() string {
+	if ts.httpConnectionID == "" {
+		id, err := testutils.CreateHTTPConnection(testutils.HTTPConnection{
+			Name: "pd-crud-http", OUID: ts.ouID, URL: "https://pd-crud.example.com/extension",
+		})
+		ts.Require().NoError(err)
+		ts.httpConnectionID = id
+	}
+	return ts.httpConnectionID
+}
+
+// TestSubjectClaimsAndCanSignIn verifies a definition whose mandatory claims include its issuers' one subject
+// claim can sign users in, one that does not only verifies and may mix issuers, and canSignIn follows the
+// connection's subject claim on every read.
+func (ts *PresentationDefinitionAPITestSuite) TestSubjectClaimsAndCanSignIn() {
+	canSignIn := func(id string) any {
+		res := ts.definitionRequest(http.MethodGet, definitionAPIBasePath+"/"+id, nil)
+		ts.Require().Equalf(http.StatusOK, res.StatusCode, "get: %s", string(res.Body))
+		return ts.decode(res.Body)["canSignIn"]
+	}
+
+	signIn := ts.baseDefinition("pd_crud_can_sign_in")
+	signIn.TrustedIssuers = []string{ts.issuerA, ts.issuerB}
+	res, created := ts.createDefinition(signIn)
+	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
+	ts.Equal(true, created["canSignIn"])
+
+	// The subject claim is not mandatory, so the definition verifies but cannot sign in.
+	verifyOnly := ts.baseDefinition("pd_crud_verify_only")
+	verifyOnly.MandatoryClaims = []string{"email"}
+	verifyOnly.OptionalClaims = nil
+	res, created = ts.createDefinition(verifyOnly)
+	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
+	ts.Equal(false, created["canSignIn"])
+
+	// A definition that only verifies may trust issuers that name different subject claims.
+	mixed := ts.baseDefinition("pd_crud_verify_only_mixed")
+	mixed.MandatoryClaims = []string{"email"}
+	mixed.OptionalClaims = nil
+	mixed.TrustedIssuers = []string{ts.issuerA, ts.issuerFamily}
+	res, created = ts.createDefinition(mixed)
+	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
+	ts.Equal(false, created["canSignIn"])
+
+	// Changing the connection's subject claim changes what the definition can do, with no change to it.
+	issuerID := ts.createIssuer("pd-crud-issuer-changing", ts.ouID, "given_name", ts.certA)
+	changing := ts.baseDefinition("pd_crud_changing_subject")
+	changing.TrustedIssuers = []string{issuerID}
+	res, created = ts.createDefinition(changing)
+	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
+	definitionID := created["id"].(string)
+	ts.Equal(true, canSignIn(definitionID))
+
+	ts.Require().NoError(testutils.UpdateVCIssuerConnection(issuerID, testutils.VCIssuerConnection{
+		Name: "pd-crud-issuer-changing", CredentialIssuer: "https://pd-crud-issuer-changing.thunderid.local",
+		TrustedCertificates: []testutils.TrustedCertificate{{Name: "root"}}, SubjectClaim: "email",
+	}))
+	ts.Equal(false, canSignIn(definitionID), "an issuer whose subject claim is not mandatory cannot sign users in")
 }
 
 // TestCreate_MalformedBody rejects a request body that is not valid JSON.
@@ -736,8 +873,9 @@ func (ts *PresentationDefinitionAPITestSuite) TestDeclarativeVisibility() {
 	ts.Require().Truef(ok, "claimValues missing: %s", string(res.Body))
 	ts.Equal([]any{"LK", "US"}, claimValues["country"])
 
-	// The declared trusted authority loads, and its certificate is not returned.
-	ts.Equal([]any{"decl-issuer-ca"}, fetched["trustedAuthorities"])
+	// The declared trusted issuer loads. Its subject claim is not a mandatory claim, so the definition only verifies.
+	ts.Equal([]any{declIssuerID}, fetched["trustedIssuers"])
+	ts.Equal(false, fetched["canSignIn"])
 	ts.NotContains(string(res.Body), "BEGIN CERTIFICATE")
 }
 
@@ -845,7 +983,9 @@ func (ts *PresentationDefinitionAPITestSuite) TestProjectScope() {
 	systemOUID, err := testutils.FindBootstrapOUID()
 	ts.Require().NoError(err)
 
-	def := testutils.PresentationDefinition{Handle: "it-vp-project-scoped", VCT: crudDefinitionVCT, ProjectID: projectA}
+	trusted := []string{ts.createIssuer("pd-crud-issuer-system", systemOUID, "given_name", ts.certA)}
+	def := testutils.PresentationDefinition{Handle: "it-vp-project-scoped", VCT: crudDefinitionVCT, ProjectID: projectA,
+		TrustedIssuers: trusted}
 	res, created := ts.createDefinition(def)
 	ts.Require().Equalf(http.StatusCreated, res.StatusCode, "create: %s", string(res.Body))
 	id, _ := created["id"].(string)
@@ -868,7 +1008,7 @@ func (ts *PresentationDefinitionAPITestSuite) TestProjectScope() {
 	ts.Equal([]string{id}, ts.listIDs("?projectId="+projectB))
 
 	overlong := testutils.PresentationDefinition{Handle: "it-vp-project-overlong", VCT: crudDefinitionVCT,
-		ProjectID: strings.Repeat("p", 37)}
+		ProjectID: strings.Repeat("p", 37), TrustedIssuers: trusted}
 	res, _ = ts.createDefinition(overlong)
 	ts.Equal(http.StatusBadRequest, res.StatusCode)
 	ts.Equal("VP-2018", ts.errorCodeOf(res.Body))

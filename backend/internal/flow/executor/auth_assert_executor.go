@@ -239,7 +239,8 @@ func (a *authAssertExecutor) refuseOutsideSignInBoundary(ctx *providers.NodeCont
 func (a *authAssertExecutor) checkAssurance(ctx *providers.NodeContext,
 	logger *log.Logger) *tidcommon.ServiceError {
 	// acr_values: the completed authentication class must be one of the requested classes.
-	requested := strings.Fields(ctx.RuntimeData[common.RuntimeKeyRequestedAuthClasses])
+	requested := strings.Fields(common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequestedAuthClasses))
 	if len(requested) > 0 {
 		completed := ctx.RuntimeData[common.RuntimeKeySelectedAuthClass]
 		if completed == "" || !slices.Contains(requested, completed) {
@@ -255,6 +256,11 @@ func (a *authAssertExecutor) checkAssurance(ctx *providers.NodeContext,
 		if err != nil || maxAge < 0 {
 			// A malformed max_age is treated as no constraint.
 			logger.Debug(ctx.Context, "Ignoring malformed max_age", log.String("maxAge", rawMaxAge))
+			return nil
+		}
+		// A sign-in completed in this execution is as fresh as authentication gets. Its auth_time is
+		// truncated to the second, so comparing it with the clock could read it a second old.
+		if ctx.RuntimeData[common.RuntimeKeyAuthenticatedInExecution] == dataValueTrue {
 			return nil
 		}
 		if time.Now().UTC().Unix()-a.resolveAuthTime(ctx) > maxAge {
@@ -325,10 +331,8 @@ func (a *authAssertExecutor) recordResolvedAttributes(
 	ctx *providers.NodeContext, jwtClaims map[string]interface{},
 	resolvedAttributes map[string]interface{}, entityRef *providers.EntityReference, logger *log.Logger,
 ) error {
-	ttlSecondsStr, exists := ctx.RuntimeData[common.RuntimeKeyUserAttributesCacheTTLSeconds]
-	if !exists {
-		ttlSecondsStr, exists = ctx.SharedRuntimeData[common.RuntimeKeyUserAttributesCacheTTLSeconds]
-	}
+	ttlSecondsStr, exists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyUserAttributesCacheTTLSeconds)
 	if !exists {
 		for attrKey, attrVal := range resolvedAttributes {
 			if reservedAssertionClaims[attrKey] {
@@ -403,13 +407,14 @@ func (a *authAssertExecutor) recordDirectSession(ctx *providers.NodeContext, ent
 	binding sessionBinding) error {
 	flowIn := session.SSOInputsFrom(ctx.Context)
 	return a.sessionService.CreateDirect(ctx.Context, session.CreateDirectInput{
-		SessionID:     binding.sessionID,
-		SubjectID:     entityRef.EntityID,
-		FlowID:        flowIn.FlowID,
-		FlowVersion:   flowIn.FlowVersion,
-		AppID:         ctx.Application.ID,
-		TokenFamilyID: binding.tokenFamilyID,
-		ClientInfo:    session.ClientInfoFrom(ctx.Context),
+		SessionID:       binding.sessionID,
+		SubjectID:       entityRef.EntityID,
+		SubjectCategory: providers.EntityCategory(entityRef.EntityCategory),
+		FlowID:          flowIn.FlowID,
+		FlowVersion:     flowIn.FlowVersion,
+		AppID:           ctx.Application.ID,
+		TokenFamilyID:   binding.tokenFamilyID,
+		ClientInfo:      sessionClientInfo(ctx),
 	})
 }
 
@@ -650,11 +655,10 @@ func (a *authAssertExecutor) getRequestedUserAttributes(ctx *providers.NodeConte
 
 	// Check for essential/ optional attributes in runtime data.
 	// If present, we should apply attribute filtering based on these attributes
-	_, essentialExists := ctx.RuntimeData[common.RuntimeKeyRequiredEssentialAttributes]
-	_, optionalExists := ctx.RuntimeData[common.RuntimeKeyRequiredOptionalAttributes]
-	if !optionalExists {
-		_, optionalExists = ctx.SharedRuntimeData[common.RuntimeKeyRequiredOptionalAttributes]
-	}
+	_, essentialExists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequiredEssentialAttributes)
+	_, optionalExists := common.LookupRuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
+		common.RuntimeKeyRequiredOptionalAttributes)
 
 	if essentialExists || optionalExists {
 		userAttributes = []string{}
@@ -663,8 +667,8 @@ func (a *authAssertExecutor) getRequestedUserAttributes(ctx *providers.NodeConte
 
 		if essentialExists {
 			logger.Debug(ctx.Context, "Adding required essential attributes to user attributes list")
-			userAttributes = append(userAttributes,
-				strings.Fields(ctx.RuntimeData[common.RuntimeKeyRequiredEssentialAttributes])...)
+			userAttributes = append(userAttributes, strings.Fields(common.RuntimeDataOrShared(ctx.RuntimeData,
+				ctx.SharedRuntimeData, common.RuntimeKeyRequiredEssentialAttributes))...)
 		}
 		if optionalExists {
 			logger.Debug(ctx.Context, "Adding required optional attributes to user attributes list")

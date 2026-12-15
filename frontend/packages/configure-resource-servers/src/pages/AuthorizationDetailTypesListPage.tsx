@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {DocumentTitle, ExternalLink} from '@thunderid/components';
-import {useCapabilitiesContext, useProjectScope} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle, Stack} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
@@ -36,13 +37,13 @@ export default function AuthorizationDetailTypesListPage({
 
   return (
     <PageContent>
-      <DocumentTitle title={t('authorizationDetailTypes:listing.title', 'Intents')} />
+      <DocumentTitle title={t('authorizationDetailTypes:listing.title', 'Authorization intents')} />
       <PageTitle>
-        <PageTitle.Header>{t('authorizationDetailTypes:listing.title', 'Intents')}</PageTitle.Header>
+        <PageTitle.Header>{t('authorizationDetailTypes:listing.title', 'Authorization intents')}</PageTitle.Header>
         <PageTitle.SubHeader>
           {t(
             'authorizationDetailTypes:listing.subtitle',
-            'Define fine-grained, structured permissions that clients can ask users to approve through Rich Authorization Requests (RAR).',
+            'Manage fine-grained permissions that clients ask users to approve through Rich Authorization Requests (RAR)',
           )}{' '}
           <ExternalLink docKey="authorizationDetailTypes" />
         </PageTitle.SubHeader>
@@ -60,7 +61,7 @@ export default function AuthorizationDetailTypesListPage({
                   });
                 }}
               >
-                {t('authorizationDetailTypes:listing.addIntent', 'Add intent')}
+                {t('authorizationDetailTypes:listing.addIntent', 'Add authorization intent')}
               </Button>
             )}
           </Stack>

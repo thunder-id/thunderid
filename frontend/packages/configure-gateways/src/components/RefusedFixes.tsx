@@ -63,7 +63,7 @@ export default function RefusedFixes({
         bgcolor: alpha(theme.palette.error.main, 0.04),
       })}
     >
-      <Stack direction="row" alignItems="center" spacing={1}>
+      <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
         <Box sx={{display: 'flex', color: 'error.main'}}>
           <CircleX size={18} />
         </Box>
@@ -84,11 +84,16 @@ export default function RefusedFixes({
         return (
           <Stack key={change.key} spacing={1} data-testid={`refused-fix-${change.key}`}>
             <Box>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{fontWeight: 600}}>
                 {name}
               </Typography>
               {predicted && (
-                <Typography variant="caption" color="error.main" component="div" data-testid="refused-fix-predicted">
+                <Typography
+                  variant="caption"
+                  component="div"
+                  data-testid="refused-fix-predicted"
+                  sx={{color: 'error.main'}}
+                >
                   {t('refused.predicted', 'Would be refused: {{reason}}', {reason: refusalText(predicted)})}
                 </Typography>
               )}
@@ -105,16 +110,21 @@ export default function RefusedFixes({
                 </Typography>
               )}
               {failure && !predicted && checked && byValues && (
-                <Typography variant="caption" color="success.main" component="div" data-testid="refused-fix-passes">
+                <Typography
+                  variant="caption"
+                  component="div"
+                  data-testid="refused-fix-passes"
+                  sx={{color: 'success.main'}}
+                >
                   {t('refused.passesNow', 'Passes the check with the values {{target}} holds now.', {target})}
                 </Typography>
               )}
               {!byValues && (
                 <Typography
                   variant="caption"
-                  color="text.secondary"
                   component="div"
                   data-testid="refused-fix-not-values"
+                  sx={{color: 'text.secondary'}}
                 >
                   {t('refused.notValues', 'Values cannot fix this. Change {{name}} itself, then deploy again.', {name})}{' '}
                   {editTo && (
@@ -138,7 +148,7 @@ export default function RefusedFixes({
                 </Button>
               )
             ) : fields.length === 0 ? (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{color: 'text.secondary'}}>
                 {t(
                   'refused.noValues',
                   'It uses no values. Deploy it again, or fix what it needs on {{target}} first.',
@@ -167,8 +177,7 @@ export default function RefusedFixes({
                         <Typography
                           component="span"
                           variant="caption"
-                          color="text.secondary"
-                          sx={{fontFamily: 'inherit'}}
+                          sx={{color: 'text.secondary', fontFamily: 'inherit'}}
                         >
                           {where}
                         </Typography>

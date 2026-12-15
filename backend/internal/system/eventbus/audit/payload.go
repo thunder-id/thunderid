@@ -145,6 +145,12 @@ func (p Payload) WithActor(actor Actor) Payload {
 	return p
 }
 
+// WithoutClient leaves out where the request came from, for an event that must not record the device that sent it.
+func (p Payload) WithoutClient() Payload {
+	p.client = Client{}
+	return p
+}
+
 // WithSubject names the identity whose activity log the event belongs to.
 func (p Payload) WithSubject(subject Ref) Payload {
 	subject.ID = capID(subject.ID)

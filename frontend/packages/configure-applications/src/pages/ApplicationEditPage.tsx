@@ -13,7 +13,8 @@ import {
 } from '@thunderid/components';
 import {FlowType, useGetFlows} from '@thunderid/configure-flows';
 import {useOrganizationAccess} from '@thunderid/configure-resource-sharing';
-import {useConfig, useHiddenResources, useProjectScope, useRecordAccess} from '@thunderid/contexts';
+import {useProjectScope} from '@thunderid/configure-projects';
+import {useConfig, useHiddenResources, useRecordAccess} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {isEqualIgnoringEmpty} from '@thunderid/utils';
 import {
@@ -795,7 +796,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
           />
         </PageTitle.Avatar>
         <PageTitle.Header>
-          <Stack direction="row" alignItems="center" spacing={1} mb={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'center', mb: 1}}>
             {isEditingName ? (
               <TextField
                 value={tempName}
@@ -838,7 +839,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
           </Stack>
         </PageTitle.Header>
         <PageTitle.SubHeader>
-          <Stack direction="row" alignItems="flex-start" spacing={1}>
+          <Stack direction="row" spacing={1} sx={{alignItems: 'flex-start'}}>
             {isEditingDescription ? (
               <TextField
                 fullWidth
@@ -877,7 +878,7 @@ export default function ApplicationEditPage({renderSessions = undefined}: Applic
               />
             ) : (
               <>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" sx={{color: 'text.secondary'}}>
                   {editedApp.description ?? application.description ?? t('applications:edit.page.description.empty')}
                 </Typography>
                 {!isReadOnly && (

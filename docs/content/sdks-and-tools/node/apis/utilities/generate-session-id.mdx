@@ -28,7 +28,7 @@ app.get('/sign-in', (req, res) => {
   const sessionId = generateSessionId()
 
   res.cookie(
-    CookieConfig.SESSION_COOKIE_NAME,
+    CookieConfig.getSessionCookieName(),
     sessionId,
     getSessionCookieOptions({ maxAge: 3600 }),
   )

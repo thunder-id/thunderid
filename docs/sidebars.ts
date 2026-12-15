@@ -13,6 +13,7 @@ import javascriptSdkSidebar from './content/sdks-and-tools/javascript/sidebar';
 import nextjsSdkSidebar from './content/sdks-and-tools/nextjs/sidebar';
 import nodeSdkSidebar from './content/sdks-and-tools/node/sidebar';
 import nuxtSdkSidebar from './content/sdks-and-tools/nuxt/sidebar';
+import pythonSdkSidebar from './content/sdks-and-tools/python/sidebar';
 import reactSdkSidebar from './content/sdks-and-tools/react/sidebar';
 import reactRouterSdkSidebar from './content/sdks-and-tools/react-router/sidebar';
 import springSecurityIntegrationSidebar from './content/sdks-and-tools/spring-security/sidebar';
@@ -409,12 +410,20 @@ const sidebars: SidebarsConfig = {
             },
             {
               type: 'category',
-              label: 'Personal Assistants',
+              label: 'Personal Agents',
               collapsible: true,
               collapsed: true,
               key: 'personal-assistants',
+              link: {type: 'doc', id: 'use-cases/ai-agents/personal-assistants/index'},
               items: [
                 {type: 'doc', id: 'use-cases/ai-agents/personal-assistants/overview', label: 'Understand It', key: 'personal-assistants-understand-it'},
+                {type: 'doc', id: 'use-cases/ai-agents/personal-assistants/solve', label: 'Solve It', key: 'personal-assistants-solve-it'},
+                {
+                  type: 'doc',
+                  id: 'use-cases/ai-agents/personal-assistants/design-decisions',
+                  label: 'Design Decisions & Alternatives',
+                  key: 'personal-assistants-design-decisions',
+                },
               ],
             },
           ],
@@ -586,6 +595,21 @@ const sidebars: SidebarsConfig = {
                 },
               ],
             },
+            {
+              type: 'category',
+              label: 'Personal Agents',
+              key: 'personal-agents',
+              link: {type: 'doc', id: 'guides/agents/personal-agents/index'},
+              collapsed: true,
+              collapsible: true,
+              items: [
+                {type: 'doc', id: 'guides/agents/personal-agents/register', label: 'Register Personal Agents'},
+                {type: 'doc', id: 'guides/agents/personal-agents/sign-in-and-tokens', label: 'Sign-In and Tokens'},
+                {type: 'doc', id: 'guides/agents/personal-agents/owner-self-service', label: 'Owner Self-Service'},
+                {type: 'doc', id: 'guides/agents/personal-agents/oversight', label: 'Oversee Personal Agents'},
+                {type: 'doc', id: 'guides/agents/personal-agents/security', label: 'Secure Personal Agents'},
+              ],
+            },
           ],
         },
         {
@@ -715,6 +739,11 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'doc',
+                  id: 'guides/identity-providers/add-credential-issuer',
+                  label: 'Add Credential Issuer',
+                },
+                {
+                  type: 'doc',
                   id: 'guides/identity-providers/manage-identity-providers',
                   label: 'Manage Identity Providers',
                 },
@@ -805,6 +834,7 @@ const sidebars: SidebarsConfig = {
                 {type: 'doc', id: 'guides/integrations/apim-gateways/overview', label: 'Overview'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/apisix', label: 'Apache APISIX'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/azure-apim', label: 'Azure API Management'},
+                {type: 'doc', id: 'guides/integrations/apim-gateways/choreo', label: 'Choreo API Management'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/envoy', label: 'Envoy'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/kong', label: 'Kong Konnect'},
                 {type: 'doc', id: 'guides/integrations/apim-gateways/krakend', label: 'KrakenD'},
@@ -833,6 +863,19 @@ const sidebars: SidebarsConfig = {
                   label: 'Claude',
                 },
               ],
+            },
+          ],
+        },
+        {
+          type: 'category',
+          label: 'Projects',
+          collapsed: true,
+          collapsible: true,
+          items: [
+            {
+              type: 'doc',
+              id: 'guides/projects/manage-projects',
+              label: 'Manage Projects',
             },
           ],
         },
@@ -1256,8 +1299,18 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
+          id: 'key-concepts/post-quantum-cryptography',
+          label: 'Post-Quantum Cryptography',
+        },
+        {
+          type: 'doc',
           id: 'key-concepts/resource-sharing',
           label: 'Resource Sharing',
+        },
+        {
+          type: 'doc',
+          id: 'key-concepts/projects',
+          label: 'Projects',
         },
         {
           type: 'category',
@@ -1358,6 +1411,11 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'doc',
+          id: 'deployment/post-quantum',
+          label: 'Adopt Post-Quantum Cryptography',
+        },
+        {
+          type: 'doc',
           id: 'deployment/observability',
           label: 'Observability',
         },
@@ -1382,6 +1440,7 @@ const sidebars: SidebarsConfig = {
   iosSdkSidebar,
   androidSdkSidebar,
   flutterSdkSidebar,
+  pythonSdkSidebar,
   springSecurityIntegrationSidebar,
 };
 

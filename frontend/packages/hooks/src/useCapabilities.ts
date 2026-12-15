@@ -15,6 +15,8 @@ export interface CapabilitiesResponse {
   scope: {type: 'deployment' | 'ou'; ouId?: string};
   /** Each catalog resource (`app`, `user`, ...) mapped to its actions (`view`, `create`, ...). */
   resources: Record<string, Record<string, boolean>>;
+  /** How the deployment uses projects. */
+  projects?: {required: boolean};
 }
 
 /**
@@ -55,5 +57,5 @@ export default function useCapabilities(): Capabilities {
     refetch().catch(() => undefined);
   }, [refetch]);
 
-  return {can, isLoading: isPending, error, retry};
+  return {can, isLoading: isPending, projectsRequired: Boolean(data?.projects?.required), error, retry};
 }

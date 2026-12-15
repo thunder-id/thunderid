@@ -36,6 +36,11 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: 'doc',
+          id: 'sdks-and-tools/nextjs/apis/bff',
+          label: 'Backend for Frontend',
+        },
+        {
+          type: 'doc',
           id: 'sdks-and-tools/nextjs/apis/configuration',
           label: 'Configuration',
         },
@@ -58,6 +63,16 @@ const sidebar: SidebarsConfig = {
                       type: 'doc',
                       id: 'sdks-and-tools/nextjs/apis/components/organization-unit-switcher',
                       label: '<OrganizationUnitSwitcher />',
+                    },
+                    {
+                      type: 'doc',
+                      id: 'sdks-and-tools/nextjs/apis/components/personal-agent-list',
+                      label: '<PersonalAgentList />',
+                    },
+                    {
+                      type: 'doc',
+                      id: 'sdks-and-tools/nextjs/apis/components/personal-agent-details',
+                      label: '<PersonalAgentDetails />',
                     },
                   ],
                 },

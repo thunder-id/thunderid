@@ -45,10 +45,15 @@ paths:
       tags:
         - Resource Servers
       summary: List resource servers
+      description: |
+        Lists the resource servers the caller may read. A caller confined to an organization unit lists the
+        resource servers that organization unit owns, followed by the ones shared with it, as a list filtered
+        by that organization unit does.
       parameters:
         - $ref: '#/components/parameters/limitQueryParam'
         - $ref: '#/components/parameters/offsetQueryParam'
         - $ref: '#/components/parameters/resourceServerProjectIdQueryParam'
+        - $ref: '#/components/parameters/resourceServerIncludeAllQueryParam'
         - $ref: '#/components/parameters/resourceServerFilterQueryParam'
       responses:
         "200":
@@ -116,6 +121,16 @@ paths:
                     description:
                       key: "error.resourceservice.invalid_filter_parameter_description"
                       defaultValue: "The filter must be a single ouId eq expression with a quoted organization unit ID"
+                invalid-include-all:
+                  summary: An includeAll value that is not a boolean
+                  value:
+                    code: "RES-1040"
+                    message:
+                      key: "error.resourceservice.invalid_include_all_parameter"
+                      defaultValue: "Invalid includeAll parameter"
+                    description:
+                      key: "error.resourceservice.invalid_include_all_parameter_description"
+                      defaultValue: "The includeAll parameter must be true or false"
                 result-limit-exceeded:
                   summary: Result limit exceeded in composite mode
                   value:
@@ -199,6 +214,16 @@ paths:
                     description:
                       key: "error.resourceservice.organization_unit_not_found_description"
                       defaultValue: "The specified organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage resource servers
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 invalid-delimiter:
                   summary: Invalid delimiter
                   value:
@@ -268,7 +293,10 @@ paths:
       tags:
         - Resource Servers
       summary: Get resource server details
-      description: Returns resource server metadata
+      description: |
+        Returns resource server metadata. A caller confined to an organization unit the resource server is
+        shared with reads it under that organization unit, with `isOwnedByOU` set to false and `isReadOnly`
+        set to true, and reads its resources and actions too. It cannot change them.
       parameters:
         - in: path
           name: id
@@ -420,6 +448,16 @@ paths:
                     description:
                       key: "error.resourceservice.organization_unit_not_found_description"
                       defaultValue: "The specified organization unit does not exist"
+                type-not-managed:
+                  summary: The project does not manage resource servers
+                  value:
+                    code: "PRJ-1017"
+                    message:
+                      key: "error.projectservice.type_not_managed"
+                      defaultValue: "The project does not manage this resource type"
+                    description:
+                      key: "error.projectservice.type_not_managed_description"
+                      defaultValue: "Add the resource type to the project's managed types first"
                 immutable-resource-server:
                   summary: Cannot modify declarative resource server
                   value:
@@ -440,6 +478,16 @@ paths:
                     description:
                       key: "error.resourceservice.shared_resource_server_cannot_move_description"
                       defaultValue: "The resource server is shared into other organization units. Delete its sharing policies before moving it to another organization unit or project"
+                resource-server-used-in-ou:
+                  summary: A move away from an organization unit whose roles use the resource server
+                  value:
+                    code: "RES-1039"
+                    message:
+                      key: "error.resourceservice.resource_server_used_in_ou"
+                      defaultValue: "Resource server is used in an organization unit"
+                    description:
+                      key: "error.resourceservice.resource_server_used_in_ou_description"
+                      defaultValue: "Roles of an organization unit this change takes the resource server from still hold its permissions. Remove those permissions from the roles first"
                 invalid-mcp-identifier:
                   summary: MCP server identifier is not an http or https URL
                   value:
@@ -663,6 +711,14 @@ paths:
         its `excludedOuIds`. A section naming units can add or drop them, but cannot become one that reaches
         a whole group.
 
+        An edit that takes the resource server away from an organization unit revokes every token issued
+        there for it that carries a scope, whoever holds it. Only a token that states its unit in its `ouId`
+        claim is revoked; one that states none stays valid until it expires. If revoking before the change
+        fails, the policy is left as it was. If revoking after it fails, the change is saved but the request
+        returns an error.
+        The change is refused, and the policy kept, with `RVS-1001` when revoking needs more entries than
+        one change may record.
+
         Refused for resource servers that load from resource files only.
       requestBody:
         $ref: '#/components/requestBodies/ResourceServerSharingPolicyUpdate'
@@ -676,7 +732,7 @@ paths:
         "404":
           $ref: '#/components/responses/ResourceServerSharingPolicyNotFound'
         "409":
-          $ref: '#/components/responses/ResourceServerSharingPolicyConflict'
+          $ref: '#/components/responses/ResourceServerSharingPolicyUpdateConflict'
         "500":
           $ref: '#/components/responses/ResourceServerSharingServerError'
     delete:
@@ -684,7 +740,13 @@ paths:
         - Resource Server Sharing
       summary: Delete a sharing policy
       description: |
-        Removes the policy and the policies its sharees issued beneath it.
+        Removes the policy and the policies its sharees issued beneath it. In each organization unit that
+        loses the resource server, every token issued there for it that carries a scope is revoked, whoever
+        holds it. Only a token that states its unit in its `ouId` claim is revoked; one that states none stays
+        valid until it expires. If revoking before the change fails, the policy is left as it was. If revoking
+        after it fails, the change is saved but the request returns an error.
+        The change is refused, and the policy kept, with `RVS-1001` when revoking needs more entries than
+        one change may record.
 
         A declared policy cannot be deleted here. Its existence belongs to the resource file that declares
         it, so it goes away by being removed from that file. Where resource servers load from resource files
@@ -698,6 +760,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         "404":
           $ref: '#/components/responses/ResourceServerSharingNotFound'
+        "409":
+          $ref: '#/components/responses/ResourceServerSharingPolicyDeleteConflict'
         "500":
           $ref: '#/components/responses/ResourceServerSharingServerError'
 
@@ -2498,6 +2562,19 @@ components:
         type: integer
         minimum: 0
         default: 0
+    resourceServerIncludeAllQueryParam:
+      in: query
+      name: includeAll
+      required: false
+      description: |
+        Without `projectId`, a Control Plane lists only the resource servers that belong to no project when
+        the caller can list the resource servers of every organization unit. An `ouId` filter, or a caller
+        limited to an organization unit, lists the resource servers of that unit, project resource servers
+        included. Set to `true` to list the resource servers of every project as well. A Data Plane always
+        lists every one, so it ignores this parameter.
+      schema:
+        type: boolean
+        default: false
     resourceServerProjectIdQueryParam:
       in: query
       name: projectId
@@ -2531,8 +2608,10 @@ components:
       required: false
       description: |
         Filters resource servers by organization unit with `ouId eq "<id>"`, the only supported
-        expression. Lists the resource servers the organization unit owns, within the project when
-        `projectId` is also given.
+        expression. Lists the resource servers the organization unit owns, followed by the ones shared
+        with it, each with `isOwnedByOU`. A shared resource server is listed under the organization unit
+        and is read-only there. With `projectId` also given, lists only the resource servers the
+        organization unit owns within the project.
       schema:
         type: string
       examples:
@@ -2913,6 +2992,26 @@ components:
                 description:
                   key: "error.resourceservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            resourceServerUsedInOU:
+              summary: A change that takes the resource server from an organization unit whose roles use it
+              value:
+                code: "RES-1039"
+                message:
+                  key: "error.resourceservice.resource_server_used_in_ou"
+                  defaultValue: "Resource server is used in an organization unit"
+                description:
+                  key: "error.resourceservice.resource_server_used_in_ou_description"
+                  defaultValue: "Roles of an organization unit this change takes the resource server from still hold its permissions. Remove those permissions from the roles first"
+            revocationEntryLimitExceeded:
+              summary: Revoking the tokens needs more entries than one change may record
+              value:
+                code: "RVS-1001"
+                message:
+                  key: "error.revocationservice.entry_limit_exceeded"
+                  defaultValue: "Too many revocation entries"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 12000 revocation entries, more than the 10000 allowed for one change"
     ResourceServerSharingPolicyDeleteBadRequest:
       description: The policy exists but is not this endpoint's to remove.
       content:
@@ -2950,6 +3049,26 @@ components:
                 description:
                   key: "error.resourceservice.sharing_policy_declared_description"
                   defaultValue: "The sharing policy is declared in a resource file and cannot be changed through the API"
+            resourceServerUsedInOU:
+              summary: A change that takes the resource server from an organization unit whose roles use it
+              value:
+                code: "RES-1039"
+                message:
+                  key: "error.resourceservice.resource_server_used_in_ou"
+                  defaultValue: "Resource server is used in an organization unit"
+                description:
+                  key: "error.resourceservice.resource_server_used_in_ou_description"
+                  defaultValue: "Roles of an organization unit this change takes the resource server from still hold its permissions. Remove those permissions from the roles first"
+            revocationEntryLimitExceeded:
+              summary: Revoking the tokens needs more entries than one change may record
+              value:
+                code: "RVS-1001"
+                message:
+                  key: "error.revocationservice.entry_limit_exceeded"
+                  defaultValue: "Too many revocation entries"
+                description:
+                  key: "error.revocationservice.entry_limit_exceeded_description"
+                  defaultValue: "The change would record 12000 revocation entries, more than the 10000 allowed for one change"
     ResourceServerOverlayRulesBadRequest:
       description: The request does not say which organization unit to resolve for.
       content:
@@ -3062,6 +3181,48 @@ components:
                 description:
                   key: "error.resourceservice.sharing_policy_version_mismatch_description"
                   defaultValue: "The sharing policy changed since it was read; read it again and retry the edit"
+    ResourceServerSharingPolicyUpdateConflict:
+      description: |
+        The policy is stale, or the resource server's sharing changed while its tokens were being revoked.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            staleVersion:
+              summary: An edit against a stale version
+              value:
+                code: "RES-1032"
+                message:
+                  key: "error.resourceservice.sharing_policy_version_mismatch"
+                  defaultValue: "Sharing policy version mismatch"
+                description:
+                  key: "error.resourceservice.sharing_policy_version_mismatch_description"
+                  defaultValue: "The sharing policy changed since it was read; read it again and retry the edit"
+            sharingChangedDuringRevocation:
+              summary: The resource server's sharing changed while its tokens were being revoked
+              value:
+                code: "RES-1032"
+                message:
+                  key: "error.resourceservice.sharing_policy_version_mismatch"
+                  defaultValue: "Sharing policy version mismatch"
+                description:
+                  key: "error.sharingservice.sharing_changed_during_revocation_description"
+                  defaultValue: "The resource's sharing changed while access was being revoked; retry the change"
+    ResourceServerSharingPolicyDeleteConflict:
+      description: The resource server's sharing changed while its tokens were being revoked. Retry the delete.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            code: "RES-1032"
+            message:
+              key: "error.resourceservice.sharing_policy_version_mismatch"
+              defaultValue: "Sharing policy version mismatch"
+            description:
+              key: "error.sharingservice.sharing_changed_during_revocation_description"
+              defaultValue: "The resource's sharing changed while access was being revoked; retry the change"
     ResourceServerSharingServerError:
       description: Internal server error
       content:
@@ -3117,6 +3278,15 @@ components:
         isReadOnly:
           type: boolean
           description: Whether the resource server is read-only (system-managed)
+        isOwnedByOU:
+          type: boolean
+          readOnly: true
+          description: |
+            Whether the organization unit the resource server is read in owns it, rather than being shared it.
+            True on a read by ID of a resource server in its owning organization unit, and false on a read of
+            one shared into the organization unit the caller is confined to. In a list filtered by organization
+            unit, or the list of a caller confined to one, true for a resource server the unit owns and false
+            for one shared with it.
 
     CreateResourceServerRequest:
       type: object
@@ -3147,7 +3317,7 @@ components:
             ID of the project this resource server belongs to. A resource server in a project without
             `ouId` is placed in the system organization unit. Any organization unit other than the system
             one or one of the project's is refused. Without `projectId`, the resource server belongs to no
-            project.
+            project. On a Control Plane, the project must manage resource servers (`PRJ-1017`).
         delimiter:
           type: string
           description: Optional delimiter character for permission hierarchy (defaults to ":", immutable after creation)
@@ -3177,9 +3347,10 @@ components:
         projectId:
           type: string
           description: |
-            ID of the project this resource server belongs to. A resource server in a project must be in
-            the system organization unit or in an organization unit of the project. Leaving it out keeps the resource server in its current
-            project, and a different project moves it.
+            ID of the project this resource server belongs to. A resource server in a project can be in any
+            organization unit. Leaving it out keeps the resource server in its current
+            project, and a different project moves it. On a Control Plane, the project must manage
+            resource servers (`PRJ-1017`).
         authorizationEngine:
           $ref: '#/components/schemas/AuthorizationEngineConfig'
 
@@ -3746,3 +3917,8 @@ components:
         defaultValue:
           type: string
           description: Default message in English (fallback).
+        params:
+          type: object
+          description: Values substituted for the `{{param(name)}}` placeholders in the message.
+          additionalProperties:
+            type: string

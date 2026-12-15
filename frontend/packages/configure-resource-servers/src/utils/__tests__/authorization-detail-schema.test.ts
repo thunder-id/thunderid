@@ -306,7 +306,12 @@ describe('validateFields', () => {
 
   it('compares number allowed values by value, and refuses numbers the server cannot hold', () => {
     const numbers = (allowedValues: string[]): SchemaField =>
-      ({...newField('array'), name: 'codes', itemKind: 'number', allowedValues}) as SchemaField;
+      ({
+        ...newField('array'),
+        name: 'codes',
+        itemKind: 'number',
+        allowedValues,
+      }) as SchemaField;
     expect(validateFields([numbers(['1', '1.0'])]).map((i) => i.messageKey)).toEqual([
       'fields.errors.allowedValuesDuplicate',
     ]);

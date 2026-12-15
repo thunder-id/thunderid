@@ -67,6 +67,29 @@ func (s *stubTransactioner) Transact(ctx context.Context, txFunc func(context.Co
 	return txFunc(ctx)
 }
 
+// txMarkerKey marks a context as the one a transaction hands its function.
+type txMarkerKey struct{}
+
+// recordingTransactioner hands its function a marked context and records how many transactions it ran and whether
+// the last one failed, which a real transactioner rolls back.
+type recordingTransactioner struct {
+	calls      int
+	rolledBack bool
+}
+
+func (t *recordingTransactioner) Transact(ctx context.Context, txFunc func(context.Context) error) error {
+	t.calls++
+	err := txFunc(context.WithValue(ctx, txMarkerKey{}, true))
+	t.rolledBack = err != nil
+	return err
+}
+
+// inTransaction reports whether a context is the one a recordingTransactioner handed its function.
+func inTransaction(ctx context.Context) bool {
+	marked, _ := ctx.Value(txMarkerKey{}).(bool)
+	return marked
+}
+
 // stubDependencyRegistry is a stub implementation of resourcedependency.Registry for testing.
 // The real registry never returns an error from GetDependencies, so a stub is required to
 // exercise the error branch of GetFlowUsages.
@@ -94,6 +117,10 @@ func (r *stubDependencyRegistry) SuspensionDependents(context.Context, string, s
 func (r *stubDependencyRegistry) ValidateReferenceUpdate(
 	context.Context, string, string) *tidcommon.ServiceError {
 	return r.validateErr
+}
+
+func (r *stubDependencyRegistry) HasDependenciesInOU(_ context.Context, _, _, _ string) (bool, error) {
+	return false, nil
 }
 
 func (s *FlowMgtServiceTestSuite) SetupTest() {
@@ -264,6 +291,91 @@ func (s *FlowMgtServiceTestSuite) TestListFlows_PaginationLinksLastPage() {
 	s.NotNil(result)
 	// Should only have first and prev links (no next/last on last page)
 	s.Len(result.Links, 2)
+}
+
+// ListOrganizationFlows tests
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ExcludesProjectFlowsByDefault() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10, 0, string(providers.FlowTypeAuthentication)).
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 20, nil)
+
+	result, err := s.service.ListOrganizationFlows(
+		context.Background(), 10, 0, providers.FlowTypeAuthentication, false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Equal(20, result.TotalResults)
+	s.Len(result.Flows, 1)
+	for _, link := range result.Links {
+		s.Contains(link.Href, "flowType=AUTHENTICATION")
+		s.NotContains(link.Href, "includeAll")
+	}
+	s.mockStore.AssertNotCalled(s.T(), "ListFlows", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_IncludeAllListsEveryFlow() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}, {ID: "flow2", ProjectID: "project-1"}}, 20, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", true)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 2)
+	s.Require().NotEmpty(result.Links)
+	for _, link := range result.Links {
+		s.Contains(link.Href, "includeAll=true")
+	}
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+// Where projects are required, every flow is in one, so the organization list holds them all.
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ProjectsRequiredListsEveryFlow() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.service.(*flowMgtService).projectRequired = true
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1", ProjectID: "project-1"}}, 1, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 1)
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsListsEveryFlow() {
+	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil)
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 1)
+	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_StoreError() {
+	s.service.(*flowMgtService).projectValidator = newProjectOUValidatorMock(s.T())
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 30, 0, "").Return(nil, 0, errors.New("db error"))
+
+	result, err := s.service.ListOrganizationFlows(context.Background(), 30, 0, "", false)
+
+	s.Nil(result)
+	s.Equal(&tidcommon.InternalServerError, err)
+}
+
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_InvalidFlowType() {
+	result, err := s.service.ListOrganizationFlows(context.Background(), 30, 0, "invalid", false)
+
+	s.Nil(result)
+	s.Equal(&ErrorInvalidFlowType, err)
 }
 
 // CreateFlow tests
@@ -4194,6 +4306,75 @@ func (s *SharingVariablesTestSuite) TestOnlyConnectionVariablesAreCheckedForVisi
 	s.Nil(decl.ValidateMembers(context.Background(), flowIDVar, "variables.gone", "child-ou", []string{"x"}))
 }
 
+func (s *SharingVariablesTestSuite) TestAUnitLosingAConnectionLosesItsValuesNamingIt() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	noConnection := &providers.CompleteFlowDefinition{ID: "f-plain", Nodes: []providers.NodeDefinition{
+		{ID: "start", Type: "START", OnSuccess: "end"}, {ID: "end", Type: "END"}}}
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-lost"}},
+		{ResourceID: flowIDVar, FieldKey: "variables.supportEmail", Value: []string{"c-lost"}},
+		{ResourceID: "f-plain", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, flowIDVar).Return(s.flow, nil)
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-plain").Return(noConnection, nil)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Equal([]sharing.OverlayValueRef{
+		{ResourceType: FlowSharingType, ResourceID: flowIDVar, FieldKey: "variables.social"},
+	}, refs, "only the unit's own value of a connection variable that names the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueNamingAnotherConnectionIsKept() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"c-kept"}},
+	}
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs, "no flow is loaded for a value that does not name the connection")
+}
+
+func (s *SharingVariablesTestSuite) TestAValueOfAFlowThatIsGoneIsSkipped() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: "f-gone", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-gone").Return(nil, errFlowNotFound)
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs)
+}
+
+func (s *SharingVariablesTestSuite) TestOnlyTheLossOfAConnectionIsLookedFor() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: flowIDVar, FieldKey: "variables.social", Value: []string{"app-1"}},
+	}
+
+	refs, err := decl.OverlayValuesNaming(context.Background(), applicationSharingType, "app-1", held)
+
+	s.Require().NoError(err)
+	s.Empty(refs, "a flow has no value that names an application, so no flow is loaded")
+}
+
+func (s *SharingVariablesTestSuite) TestAFailureToLoadAFlowIsReturned() {
+	decl := newFlowSharingDeclaration(s.store, s.sharing)
+	held := []sharing.OverlayValueEntry{
+		{ResourceID: "f-down", FieldKey: "variables.social", Value: []string{"c-lost"}},
+	}
+	s.store.EXPECT().GetFlowByID(mock.Anything, "f-down").Return(nil, errors.New("store down"))
+
+	_, err := decl.OverlayValuesNaming(context.Background(), connection.ConnectionSharingType, "c-lost", held)
+
+	s.Require().Error(err)
+}
+
 func (s *SharingVariablesTestSuite) TestVisibilityCheckFailuresAreNotRefusals() {
 	decl := newFlowSharingDeclaration(s.store, s.sharing)
 	s.sharing.EXPECT().IsVisible(mock.Anything, connection.ConnectionSharingType, "c1", "child-ou").
@@ -4686,19 +4867,57 @@ func (s *SharingVariablesTestSuite) TestPurgeOrphanedSharingReportsAFailureToRea
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
 }
 
-// A policy left behind by a delete that could not clean up is not hidden: the delete fails, and a retry finishes it.
-func (s *SharingVariablesTestSuite) TestDeleteFlowFailsWhenItsPoliciesCannotBeRemoved() {
+// A flow and its sharing policies are removed in one transaction, and the cached graph is dropped once it commits.
+func (s *SharingVariablesTestSuite) TestDeleteFlowRemovesTheFlowAndItsPoliciesInOneTransaction() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
 	graphs := newGraphBuilderInterfaceMock(s.T())
 	graphs.EXPECT().InvalidateCache(mock.Anything, flowIDVar).Return()
 	s.service.graphBuilder = graphs
-	s.store.EXPECT().DeleteFlow(mock.Anything, flowIDVar).Return(nil)
-	s.sharing.EXPECT().DeletePoliciesForResource(mock.Anything, FlowSharingType, flowIDVar).
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.store.EXPECT().DeleteFlow(mock.MatchedBy(inTransaction), flowIDVar).Return(nil)
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
+		Return(nil)
+
+	s.Nil(s.service.DeleteFlow(context.Background(), flowIDVar))
+
+	s.Equal(1, tx.calls)
+	s.False(tx.rolledBack)
+}
+
+// A delete that cannot remove the policies is undone with them: the flow and its sharing go together or not at all,
+// so nothing is left behind and the cached graph of a flow that still exists is kept.
+func (s *SharingVariablesTestSuite) TestDeleteFlowIsUndoneWhenItsPoliciesCannotBeRemoved() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
+	s.service.graphBuilder = newGraphBuilderInterfaceMock(s.T())
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
 		Return(&tidcommon.InternalServerError)
 
 	svcErr := s.service.DeleteFlow(context.Background(), flowIDVar)
 
 	s.Require().NotNil(svcErr)
 	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	s.True(tx.rolledBack, "the flow is kept when its policies cannot be removed")
+}
+
+// A delete that cannot remove the flow after its policies were removed is undone with them, so the flow is not left
+// without its sharing.
+func (s *SharingVariablesTestSuite) TestDeleteFlowIsUndoneWhenTheFlowCannotBeRemoved() {
+	tx := &recordingTransactioner{}
+	s.service.transactioner = tx
+	s.service.graphBuilder = newGraphBuilderInterfaceMock(s.T())
+	s.store.EXPECT().InvalidateCache(mock.Anything, flowIDVar, s.flow.Handle, s.flow.FlowType).Return().Once()
+	s.sharing.EXPECT().DeletePoliciesForResource(mock.MatchedBy(inTransaction), FlowSharingType, flowIDVar).
+		Return(nil)
+	s.store.EXPECT().DeleteFlow(mock.MatchedBy(inTransaction), flowIDVar).Return(errors.New("db error"))
+
+	svcErr := s.service.DeleteFlow(context.Background(), flowIDVar)
+
+	s.Require().NotNil(svcErr)
+	s.Equal(tidcommon.InternalServerError.Code, svcErr.Code)
+	s.True(tx.rolledBack, "the policies are restored with the flow")
 }
 
 func (s *SharingVariablesTestSuite) TestDeleteFlowThatIsAlreadyGoneFinishesTheCleanUp() {
@@ -4985,7 +5204,8 @@ func (s *FlowMgtServiceTestSuite) serviceWithProjects(validator projectOUValidat
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectWithoutOU_PlacesInSystemOU() {
 	s.mockOU.EXPECT().GetSystemOUID(mock.Anything).Return(testSystemOUID, nil)
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testSystemOUID).Return(nil)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, testSystemOUID,
+		security.ResourceTypeFlow).Return(nil)
 	svc := s.serviceWithProjects(projects)
 	flowDef := &FlowDefinition{
 		ProjectID: testProjectID,
@@ -5028,7 +5248,7 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectSystemOUFailure() {
 
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_RefusedWhenRequired() {
 	svc := s.serviceWithProjects(newProjectOUValidatorMock(s.T()))
-	s.True(svc.projectRequired)
+	svc.projectRequired = true
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 
 	result, err := svc.CreateFlow(context.Background(), &FlowDefinition{
@@ -5044,9 +5264,32 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_RefusedWhenRequi
 	s.Equal(ErrorProjectRequired.Code, err.Code)
 }
 
+// Where projects are optional, a flow can still be created at the organization level, in no project.
+func (s *FlowMgtServiceTestSuite) TestCreateFlow_WithoutProject_AllowedWhereProjectsAreOptional() {
+	svc := s.serviceWithProjects(newProjectOUValidatorMock(s.T()))
+	flowDef := &FlowDefinition{
+		OUID:     "ou-1",
+		Handle:   "test-handle",
+		Name:     "Test Flow",
+		FlowType: providers.FlowTypeAuthentication,
+		Nodes:    validFlowNodes(),
+	}
+	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
+	s.mockStore.EXPECT().IsFlowExistsByHandle(mock.Anything, "test-handle",
+		providers.FlowTypeAuthentication).Return(false, nil)
+	s.mockStore.EXPECT().CreateFlow(mock.Anything, mock.Anything, flowDef).
+		Return(&providers.CompleteFlowDefinition{OUID: "ou-1"}, nil)
+
+	result, err := svc.CreateFlow(context.Background(), flowDef)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Empty(result.ProjectID)
+}
+
 func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectWithOU_ChecksOUInProject() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(nil)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1", security.ResourceTypeFlow).Return(nil)
 	svc := s.serviceWithProjects(projects)
 	flowDef := &FlowDefinition{
 		OUID:      "ou-1",
@@ -5080,6 +5323,9 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectResolutionErrors() {
 		{"ou not in project",
 			&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode},
 			ErrorOUNotInProject.Code},
+		{"flows not managed",
+			&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.TypeNotManagedErrorCode},
+			projectscope.TypeNotManagedErrorCode},
 		{"server error", &tidcommon.InternalServerError, tidcommon.InternalServerError.Code},
 	}
 	for _, tc := range cases {
@@ -5087,7 +5333,8 @@ func (s *FlowMgtServiceTestSuite) TestCreateFlow_ProjectResolutionErrors() {
 			validator := NewFlowValidatorInterfaceMock(s.T())
 			validator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 			projects := newProjectOUValidatorMock(s.T())
-			projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(tc.resolved)
+			projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+				security.ResourceTypeFlow).Return(tc.resolved)
 			svc := s.serviceWithProjects(projects)
 			svc.flowValidator = validator
 
@@ -5158,7 +5405,7 @@ func (s *FlowMgtServiceTestSuite) TestUpdateFlow_KeepsExistingProject() {
 
 func (s *FlowMgtServiceTestSuite) TestUpdateFlow_OUNotInProject() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "ou-1").
+	projects.EXPECT().ValidateProjectOU(mock.Anything, "project-2", "ou-1", security.ResourceTypeFlow).
 		Return(&tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: projectscope.OUNotInProjectErrorCode})
 	svc := s.serviceWithProjects(projects)
 	existingFlow := &providers.CompleteFlowDefinition{
@@ -5187,7 +5434,8 @@ func (s *FlowMgtServiceTestSuite) TestUpdateFlow_OUNotInProject() {
 
 func (s *FlowMgtServiceTestSuite) TestUpdateFlow_ProjectResolverServerError() {
 	projects := newProjectOUValidatorMock(s.T())
-	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1").Return(&tidcommon.InternalServerError)
+	projects.EXPECT().ValidateProjectOU(mock.Anything, testProjectID, "ou-1",
+		security.ResourceTypeFlow).Return(&tidcommon.InternalServerError)
 	svc := s.serviceWithProjects(projects)
 	s.mockValidator.EXPECT().ValidateFlowDefinition(mock.Anything, mock.Anything).Return(nil)
 	s.mockStore.EXPECT().GetFlowByID(mock.Anything, testFlowIDService).Return(&providers.CompleteFlowDefinition{
