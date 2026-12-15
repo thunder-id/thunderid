@@ -319,16 +319,16 @@ func (_c *ServiceMock_CreateDirect_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // DetachApplication provides a mock function for the type ServiceMock
-func (_mock *ServiceMock) DetachApplication(ctx context.Context, appID string) error {
-	ret := _mock.Called(ctx, appID)
+func (_mock *ServiceMock) DetachApplication(ctx context.Context, appID string, reason TerminationReason) error {
+	ret := _mock.Called(ctx, appID, reason)
 
 	if len(ret) == 0 {
 		panic("no return value specified for DetachApplication")
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
-		r0 = returnFunc(ctx, appID)
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, TerminationReason) error); ok {
+		r0 = returnFunc(ctx, appID, reason)
 	} else {
 		r0 = ret.Error(0)
 	}
@@ -343,11 +343,12 @@ type ServiceMock_DetachApplication_Call struct {
 // DetachApplication is a helper method to define mock.On call
 //   - ctx context.Context
 //   - appID string
-func (_e *ServiceMock_Expecter) DetachApplication(ctx any, appID any) *ServiceMock_DetachApplication_Call {
-	return &ServiceMock_DetachApplication_Call{Call: _e.mock.On("DetachApplication", ctx, appID)}
+//   - reason TerminationReason
+func (_e *ServiceMock_Expecter) DetachApplication(ctx any, appID any, reason any) *ServiceMock_DetachApplication_Call {
+	return &ServiceMock_DetachApplication_Call{Call: _e.mock.On("DetachApplication", ctx, appID, reason)}
 }
 
-func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, appID string)) *ServiceMock_DetachApplication_Call {
+func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, appID string, reason TerminationReason)) *ServiceMock_DetachApplication_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -357,9 +358,14 @@ func (_c *ServiceMock_DetachApplication_Call) Run(run func(ctx context.Context, 
 		if args[1] != nil {
 			arg1 = args[1].(string)
 		}
+		var arg2 TerminationReason
+		if args[2] != nil {
+			arg2 = args[2].(TerminationReason)
+		}
 		run(
 			arg0,
 			arg1,
+			arg2,
 		)
 	})
 	return _c
@@ -370,7 +376,7 @@ func (_c *ServiceMock_DetachApplication_Call) Return(err error) *ServiceMock_Det
 	return _c
 }
 
-func (_c *ServiceMock_DetachApplication_Call) RunAndReturn(run func(ctx context.Context, appID string) error) *ServiceMock_DetachApplication_Call {
+func (_c *ServiceMock_DetachApplication_Call) RunAndReturn(run func(ctx context.Context, appID string, reason TerminationReason) error) *ServiceMock_DetachApplication_Call {
 	_c.Call.Return(run)
 	return _c
 }

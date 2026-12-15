@@ -121,7 +121,7 @@ Changes take effect immediately for new authentication requests. Active sessions
 
 ## Suspend an Application
 
-Suspend an application to stop it from authenticating without deleting it. Suspending revokes the tokens issued to it or through its client ID, including user tokens. Sign-ins through the application are refused until it is unsuspended.
+Suspend an application to stop it from authenticating without deleting it. Suspending revokes the tokens issued to it or through its client ID, including user tokens. It also takes the application out of every session users signed in to it through. Those sessions continue for their other applications, and a session it was the only application in ends. An application that registered a back-channel logout URI is sent a logout token for each of those sessions. Sign-ins through the application are refused until it is unsuspended.
 
 1. Open the application from the **Applications** list.
 2. Click **Actions**. Select **Suspend**.
