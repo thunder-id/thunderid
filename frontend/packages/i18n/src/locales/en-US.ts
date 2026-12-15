@@ -601,7 +601,7 @@ const translations = {
   // ============================================================================
   navigation: {
     'categories.secure': 'Secure',
-    'categories.identities': 'Identity',
+    'categories.identities': 'Identity & credential',
     'categories.accessControl': 'Access control',
     'categories.resources': 'Resources',
     'categories.configure': 'Configure',
@@ -610,7 +610,7 @@ const translations = {
     'categories.organization': 'Organization',
     'categories.administration': 'Administration',
     'categories.identitySetup': 'Identity setup',
-    'categories.experienceAndOrchestration': 'Experience & orchestration',
+    'categories.experienceAndOrchestration': 'Orchestration & experience',
     'categories.apisAndCredentials': 'APIs and credentials',
     'categories.managedInProject': 'Managed in this project',
     'actions.manageProjectTypes': 'Add or remove resources',

@@ -277,6 +277,27 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
             icon: <BotCogIcon />,
             path: RouteConfig.agentTypes.list(),
           },
+          {
+            id: 'verifiable-credentials',
+            text: t('navigation:pages.verifiableCredentials'),
+            icon: <Wallet />,
+            children: [
+              {
+                id: 'credentials',
+                resource: 'vc',
+                text: t('navigation:pages.credentials'),
+                icon: <IdCard />,
+                path: RouteConfig.verifiableCredentials.list(),
+              },
+              {
+                id: 'presentations',
+                resource: 'vc',
+                text: t('navigation:pages.presentations'),
+                icon: <ShieldCheck />,
+                path: RouteConfig.verifiablePresentations.list(),
+              },
+            ],
+          },
         ],
       },
       {
@@ -302,27 +323,6 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
             text: t('navigation:pages.connections'),
             icon: <Layers />,
             path: RouteConfig.connections.list(),
-          },
-          {
-            id: 'verifiable-credentials',
-            text: t('navigation:pages.verifiableCredentials'),
-            icon: <Wallet />,
-            children: [
-              {
-                id: 'credentials',
-                resource: 'vc',
-                text: t('navigation:pages.credentials'),
-                icon: <IdCard />,
-                path: RouteConfig.verifiableCredentials.list(),
-              },
-              {
-                id: 'presentations',
-                resource: 'vc',
-                text: t('navigation:pages.presentations'),
-                icon: <ShieldCheck />,
-                path: RouteConfig.verifiablePresentations.list(),
-              },
-            ],
           },
         ],
       },

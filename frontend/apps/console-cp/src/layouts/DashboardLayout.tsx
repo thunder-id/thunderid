@@ -538,16 +538,17 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       {...agents, badge: badgeOf(undeployed.agent)},
       groups,
       {...organizationUnits, badge: badgeOf(undeployed.organization_unit)},
-      {
-        ...verifiableCredentials,
-        // While collapsed it stands for its entries' changes; once expanded each entry shows its own.
-        collapsedBadge: badgeOf((undeployed.credential_configuration ?? 0) + (undeployed.presentation_definition ?? 0)),
-        children: [
-          {...credentials, badge: badgeOf(undeployed.credential_configuration)},
-          {...presentations, badge: badgeOf(undeployed.presentation_definition)},
-        ],
-      },
     ];
+    // Verifiable credentials close the identity group, after identity types where the organization lists them.
+    const credentialsGroup: NavRoute = {
+      ...verifiableCredentials,
+      // While collapsed it stands for its entries' changes; once expanded each entry shows its own.
+      collapsedBadge: badgeOf((undeployed.credential_configuration ?? 0) + (undeployed.presentation_definition ?? 0)),
+      children: [
+        {...credentials, badge: badgeOf(undeployed.credential_configuration)},
+        {...presentations, badge: badgeOf(undeployed.presentation_definition)},
+      ],
+    };
     // Roles grant permissions, and authorization intents define the fine-grained permissions a client asks a user to
     // approve.
     const accessControl: NavRoute[] = [
@@ -555,11 +556,12 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       {...authorizationIntents, badge: badgeOf(undeployed.authorization_detail_type)},
     ];
     // The flows that orchestrate sign-in, and what users see while they run.
-    const experience: NavRoute[] = [
-      {...flows, badge: badgeOf(undeployed.flow)},
+    const flowsEntry: NavRoute = {...flows, badge: badgeOf(undeployed.flow)};
+    const experienceTail: NavRoute[] = [
       {...design, badge: badgeOf((undeployed.layout ?? 0) + (undeployed.theme ?? 0))},
       {...notifications, badge: badgeOf(undeployed.notification_template)},
     ];
+    const experience: NavRoute[] = [flowsEntry, ...experienceTail];
     // A project's first entries: its overview, and the runtime switcher below. The way back to the organization is the
     // Home crumb in the header.
     const projectHome: NavCategory | undefined = project && {
@@ -587,10 +589,13 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       return [
         projectHome,
         {category: t('navigation:categories.secure', 'Secure'), routes: secure},
-        {category: t('navigation:categories.identities', 'Identity'), routes: identities},
+        {
+          category: t('navigation:categories.identities', 'Identity & credential'),
+          routes: [...identities, credentialsGroup],
+        },
         {category: t('navigation:categories.accessControl', 'Access control'), routes: accessControl},
         {
-          category: t('navigation:categories.experienceAndOrchestration', 'Experience & orchestration'),
+          category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
           routes: experience,
         },
       ];
@@ -601,7 +606,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
         [route.resource ?? []]
           .flat()
           .some((resource: string) => project.managedTypes.some((type) => type === resource));
-      const managed = [...secure, ...identities, ...accessControl, ...experience]
+      const managed = [...secure, ...identities, credentialsGroup, ...accessControl, ...experience]
         .map((route) => (route.children ? {...route, children: route.children.filter(manages)} : route))
         .filter((route) => (route.children ? route.children.length > 0 : manages(route)));
       return [
@@ -624,22 +629,21 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       ],
       after: runtimeSwitcher,
     };
-    const signInResources: NavRoute[] = [
-      {
-        id: 'connections',
-        resource: 'connection',
-        text: t('navigation:pages.connections', 'Connections'),
-        icon: <Layers />,
-        path: RouteConfig.connections.list(),
-      },
-      {
-        id: 'translations',
-        resource: 'i18n',
-        text: t('navigation:pages.translations', 'Translations'),
-        icon: <Languages />,
-        path: RouteConfig.translations.list(),
-      },
-    ];
+    const connections: NavRoute = {
+      id: 'connections',
+      resource: 'connection',
+      text: t('navigation:pages.connections', 'Connections'),
+      icon: <Layers />,
+      path: RouteConfig.connections.list(),
+    };
+    const translations: NavRoute = {
+      id: 'translations',
+      resource: 'i18n',
+      text: t('navigation:pages.translations', 'Translations'),
+      icon: <Languages />,
+      path: RouteConfig.translations.list(),
+    };
+    const signInResources: NavRoute[] = [connections, translations];
     // The organization's administration: projects, the runtimes they deploy to, and the platform's settings.
     const administration: NavCategory = {
       category: t('navigation:categories.administration', 'Administration'),
@@ -676,10 +680,10 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       return [
         organizationHome,
         {category: t('navigation:categories.secure', 'Secure'), routes: [resourceServers]},
-        {category: t('navigation:categories.identities', 'Identity'), routes: [groups, identityTypes]},
+        {category: t('navigation:categories.identities', 'Identity & credential'), routes: [groups, identityTypes]},
         {category: t('navigation:categories.accessControl', 'Access control'), routes: [roles]},
         {
-          category: t('navigation:categories.experienceAndOrchestration', 'Experience & orchestration'),
+          category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
           routes: signInResources,
         },
         administration,
@@ -689,11 +693,15 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     return [
       organizationHome,
       {category: t('navigation:categories.secure', 'Secure'), routes: secure},
-      {category: t('navigation:categories.identities', 'Identity'), routes: [...identities, identityTypes]},
+      {
+        category: t('navigation:categories.identities', 'Identity & credential'),
+        routes: [...identities, identityTypes, credentialsGroup],
+      },
       {category: t('navigation:categories.accessControl', 'Access control'), routes: accessControl},
       {
-        category: t('navigation:categories.experienceAndOrchestration', 'Experience & orchestration'),
-        routes: [...experience, ...signInResources],
+        category: t('navigation:categories.experienceAndOrchestration', 'Orchestration & experience'),
+        // Connections follow the flows that use them.
+        routes: [flowsEntry, connections, ...experienceTail, translations],
       },
       administration,
     ];
