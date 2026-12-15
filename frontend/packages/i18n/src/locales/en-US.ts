@@ -4915,10 +4915,15 @@ const translations = {
     'core.executions.roleExecutor.mode.roleSelection': 'Select roles',
     'core.executions.roleExecutor.mode.roleAssignment': 'Assign roles',
     'core.executions.roleExecutor.roles.label': 'Roles',
+    'core.executions.roleExecutor.roles.placeholder': 'Select roles',
+    'core.executions.roleExecutor.roles.noOptions': 'No roles found',
+    'core.executions.roleExecutor.roles.unavailable': 'Unavailable: {{id}}',
+    'core.executions.roleExecutor.roles.loadError': 'Failed to load roles.',
+    'core.executions.roleExecutor.roles.noneExist': 'No roles exist. Create one, then select it here.',
     'core.executions.roleExecutor.roles.hint':
-      'IDs of the roles to assign, separated by spaces. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
+      'The roles to assign. When set, the admin is not asked to pick roles, and the step fails if the admin may not assign one of them.',
     'core.executions.roleExecutor.roles.signUpHint':
-      'IDs of the roles assigned to the new user, separated by spaces. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
+      'The roles assigned to the new user. Each role must be assignable in the organization unit: owned by it, or shared with it with assignments editable.',
     'core.executions.roleExecutor.mode.label': 'Mode',
     'core.executions.roleExecutor.mode.placeholder': 'Select a mode',
     'core.executions.sharing.description':
@@ -5363,7 +5368,7 @@ const translations = {
 
     // Validation messages - role assignment
     'core.validation.roleExecutor.noRoles':
-      "Role Executor step <code>{{id}}</code> names no roles to assign, so the flow can't be saved. Enter the IDs of the roles to assign to the new user in its properties.",
+      "Role Executor step <code>{{id}}</code> names no roles to assign, so the flow can't be saved. Select the roles to assign to the new user in its properties.",
 
     // Validation messages - Resolve Variables
     'core.validation.variables.noneDeclared':
