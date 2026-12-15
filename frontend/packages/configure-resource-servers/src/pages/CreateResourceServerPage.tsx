@@ -66,13 +66,12 @@ export default function CreateResourceServerPage(): JSX.Element {
     ouList,
   } = useHasMultipleOUs(projectId);
 
-  // Only trust the config once it has resolved, so the checkbox does not flicker from unticked to
-  // ticked. A declarative (read-only) default is locked: the backend rejects any write to it.
+  // Only offer the choice once the config has resolved. A declarative (read-only) default is locked:
+  // the backend rejects any write to it.
   const isDefaultReady = !isDefaultLoading && !defaultError;
   const isDefaultLocked = Boolean(defaultConfig?.readOnly?.resourceServerId);
   const {can} = useCapabilitiesContext();
   const canSetDefault = isDefaultReady && !isDefaultLocked && can('serverconfig', 'update');
-  const hasExistingDefault = Boolean(defaultConfig?.merged?.resourceServerId);
 
   const [currentStep, setCurrentStep] = useState<ResourceServerCreateStep>(ResourceServerCreateStep.ORGANIZATION_UNIT);
   const [selectedType, setSelectedType] = useState<ResourceServerType | undefined>(undefined);
@@ -82,11 +81,9 @@ export default function CreateResourceServerPage(): JSX.Element {
   const [hierarchicalPermissions, setHierarchicalPermissions] = useState(false);
   const [ouId, setOuId] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // Only the user's explicit choice is stored. Until they make one it derives from the config, which
-  // resolves after the first render: offer to make this the default only when the deployment has
-  // none. Deriving avoids seeding state from an effect once the config arrives.
-  const [makeDefaultOverride, setMakeDefaultOverride] = useState<boolean | undefined>(undefined);
-  const makeDefault = makeDefaultOverride ?? !hasExistingDefault;
+  // Changing the default changes the permissions of every token requested without a resource, so it
+  // is only made when the user ticks it.
+  const [makeDefault, setMakeDefault] = useState(false);
 
   const [stepReady, setStepReady] = useState<Record<ResourceServerCreateStep, boolean>>({
     TYPE: false,
@@ -151,7 +148,7 @@ export default function CreateResourceServerPage(): JSX.Element {
   const handleMakeDefaultChange = useCallback(
     (newMakeDefault: boolean): void => {
       clearCreateError();
-      setMakeDefaultOverride(newMakeDefault);
+      setMakeDefault(newMakeDefault);
     },
     [clearCreateError],
   );
