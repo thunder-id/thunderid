@@ -819,6 +819,7 @@ packages:
       filename: "{{.InterfaceName}}_mock.go"
     interfaces:
       ServiceInterface:
+      ImportSenderInterface:
 
   github.com/thunder-id/thunderid/internal/sharing:
     config:

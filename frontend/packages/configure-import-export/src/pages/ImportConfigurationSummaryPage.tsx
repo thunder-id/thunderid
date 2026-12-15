@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {BotCogIcon, DocumentTitle} from '@thunderid/components';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {useToast, useConfig} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {getErrorMessage} from '@thunderid/utils';
@@ -473,6 +474,7 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
   const routes = useImportExportRoutes();
+  const {projectId} = useProjectScope();
   const logger = useLogger('ImportConfigurationSummaryPage');
   const {showToast} = useToast();
   const {config} = useConfig();
@@ -614,12 +616,14 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
       setLastDryRunSignature(dryRunSignature);
       const response = await dryRunMutation.mutateAsync({
         content: configContent,
+        ...(projectId ? {projectId} : {}),
         variables: envVariablesObject,
         dryRun: true,
         options: {
           upsert: true,
           continueOnError: true,
           target: 'runtime',
+          throughDefaultGateway: true,
         },
       });
 
@@ -653,7 +657,16 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
       );
       logger.error('Dry-run import failed', {error});
     }
-  }, [configContent, dryRunMutation, dryRunSignature, envVariablesObject, logger, missingEnvVariables.length, t]);
+  }, [
+    configContent,
+    dryRunMutation,
+    dryRunSignature,
+    envVariablesObject,
+    logger,
+    missingEnvVariables.length,
+    projectId,
+    t,
+  ]);
 
   const handleRunDryRun = (): void => {
     void runDryRun();
@@ -758,12 +771,14 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
 
       const response = await importMutation.mutateAsync({
         content: configContent,
+        ...(projectId ? {projectId} : {}),
         variables: envVariablesObject,
         dryRun: false,
         options: {
           upsert: true,
           continueOnError: false,
           target: 'runtime',
+          throughDefaultGateway: true,
         },
       });
 

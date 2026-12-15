@@ -96,12 +96,15 @@ type exportService struct {
 	bus           eventbus.EventBusInterface
 	// projects checks the project an export is limited to. Nil on a deployment that serves no projects.
 	projects projectChecker
+	// runtime exports what a control plane's operator asks for from the default gateway, where the
+	// configuration is authored. Nil where this deployment holds the configuration it exports.
+	runtime RuntimeSource
 }
 
 // newExportService creates a new instance of exportService.
 func newExportService(
 	exporters []declarativeresource.ResourceExporter, param parameterizerInterface, bus eventbus.EventBusInterface,
-	projects projectChecker,
+	projects projectChecker, runtime RuntimeSource,
 ) ExportServiceInterface {
 	// Create registry and register all exporters
 	registry := newResourceExporterRegistry()
@@ -114,6 +117,7 @@ func newExportService(
 		registry:      registry,
 		bus:           bus,
 		projects:      projects,
+		runtime:       runtime,
 	}
 }
 
@@ -126,15 +130,21 @@ func (es *exportService) ExportResources(
 	ctx context.Context, request *ExportRequest,
 ) (*ExportResponse, *tidcommon.ServiceError) {
 	references := request != nil && request.Options != nil && request.Options.ValueReferences
+	forwarded := es.runtime != nil && request != nil && request.Options != nil &&
+		request.Options.ThroughDefaultGateway
 	var response *ExportResponse
 	var svcErr *tidcommon.ServiceError
 	switch {
+	case forwarded && security.GetToken(ctx) == "":
+		svcErr = &ErrorForwardingNeedsToken
 	case references && !security.IsManagementAPIKey(ctx):
 		svcErr = &ErrorValueReferencesNeedManagementKey
 	case !references && security.IsManagementAPIKey(ctx):
 		svcErr = &ErrorManagementKeyNeedsValueReferences
 	case references:
 		response, svcErr = es.exportResources(declarativeresource.WithValueReferences(ctx), request)
+	case forwarded:
+		response, svcErr = es.exportThroughRuntime(ctx, request)
 	default:
 		response, svcErr = es.exportResources(ctx, request)
 	}
@@ -155,6 +165,15 @@ func (es *exportService) ReadResources(
 // exportResources exports the specified resources as YAML files without publishing an audit event.
 func (es *exportService) exportResources(
 	ctx context.Context, request *ExportRequest,
+) (*ExportResponse, *tidcommon.ServiceError) {
+	return es.exportResourcesReporting(ctx, request, nil)
+}
+
+// exportResourcesReporting exports as exportResources does. For an export that holds no resource, it sets
+// failed, when given, to the resources that could not be exported, for a caller that takes resources from
+// elsewhere too.
+func (es *exportService) exportResourcesReporting(
+	ctx context.Context, request *ExportRequest, failed *[]ExportError,
 ) (*ExportResponse, *tidcommon.ServiceError) {
 	if request == nil {
 		return nil, tidcommon.CustomServiceError(ErrorInvalidRequest, tidcommon.I18nMessage{
@@ -184,28 +203,7 @@ func (es *exportService) exportResources(
 	resourceCounts := make(map[string]int)
 
 	// Map resource types to their IDs from the request
-	resourceMap := map[string][]string{
-		resourceTypeApplication:             request.Applications,
-		resourceTypeConnection:              request.Connections,
-		resourceTypeUserType:                request.UserTypes,
-		resourceTypeAgentType:               request.AgentTypes,
-		resourceTypeOU:                      request.OrganizationUnits,
-		resourceTypeProject:                 withProject(request.Projects, request.ProjectID),
-		resourceTypeUser:                    request.Users,
-		resourceTypeGroup:                   request.Groups,
-		resourceTypeResourceServer:          request.ResourceServers,
-		resourceTypeAuthorizationDetailType: request.AuthorizationDetailTypes,
-		resourceTypeRole:                    request.Roles,
-		resourceTypeFlow:                    request.Flows,
-		resourceTypeTranslation:             request.Translations,
-		resourceTypeLayout:                  request.Layouts,
-		resourceTypeTheme:                   request.Themes,
-		resourceTypeAgent:                   request.Agents,
-		resourceTypeServerConfig:            request.ServerConfigs,
-		resourceTypeCredentialConfiguration: request.CredentialConfigurations,
-		resourceTypePresentationDefinition:  request.PresentationDefinitions,
-		resourceTypeNotificationTemplate:    request.NotificationTemplates,
-	}
+	resourceMap := selection(request)
 
 	// Export resources using the registry
 	resourceTypes := make([]string, 0, len(resourceMap))
@@ -268,10 +266,10 @@ func (es *exportService) exportResources(
 	}
 
 	if len(exportFiles) == 0 {
-		return nil, tidcommon.CustomServiceError(ErrorNoResourcesFound, tidcommon.I18nMessage{
-			Key:          "error.exportservice.no_valid_resources_for_export_description",
-			DefaultValue: "No valid resources found for export",
-		})
+		if failed != nil {
+			*failed = exportErrors
+		}
+		return nil, noResourcesError()
 	}
 
 	// Calculate total size
@@ -302,6 +300,14 @@ func (es *exportService) exportResources(
 		EnvFile: envFile,
 		Summary: summary,
 	}, nil
+}
+
+// noResourcesError is returned for an export that holds no resource.
+func noResourcesError() *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrorNoResourcesFound, tidcommon.I18nMessage{
+		Key:          "error.exportservice.no_valid_resources_for_export_description",
+		DefaultValue: "No valid resources found for export",
+	})
 }
 
 // generateEnvFile extracts template variable names from exported files and builds a .env
@@ -704,4 +710,30 @@ func duplicateVariableError(duplicate *duplicateVariable) *tidcommon.ServiceErro
 			"%s and %s derive the same template variable, so both would import the same value",
 			duplicate.previous, duplicate.owner),
 	})
+}
+
+// selection maps each resource type to the IDs an export request names of it.
+func selection(request *ExportRequest) map[string][]string {
+	return map[string][]string{
+		resourceTypeApplication:             request.Applications,
+		resourceTypeConnection:              request.Connections,
+		resourceTypeUserType:                request.UserTypes,
+		resourceTypeAgentType:               request.AgentTypes,
+		resourceTypeOU:                      request.OrganizationUnits,
+		resourceTypeProject:                 withProject(request.Projects, request.ProjectID),
+		resourceTypeUser:                    request.Users,
+		resourceTypeGroup:                   request.Groups,
+		resourceTypeResourceServer:          request.ResourceServers,
+		resourceTypeAuthorizationDetailType: request.AuthorizationDetailTypes,
+		resourceTypeRole:                    request.Roles,
+		resourceTypeFlow:                    request.Flows,
+		resourceTypeTranslation:             request.Translations,
+		resourceTypeLayout:                  request.Layouts,
+		resourceTypeTheme:                   request.Themes,
+		resourceTypeAgent:                   request.Agents,
+		resourceTypeServerConfig:            request.ServerConfigs,
+		resourceTypeCredentialConfiguration: request.CredentialConfigurations,
+		resourceTypePresentationDefinition:  request.PresentationDefinitions,
+		resourceTypeNotificationTemplate:    request.NotificationTemplates,
+	}
 }

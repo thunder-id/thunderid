@@ -38,6 +38,9 @@ import (
 // to hold. None is given where versions are captured from the default gateway, which holds its own.
 // The exporters it was built from are what show a gateway's applied resources as their own reads do.
 //
+// Where defaultIsSource is set, it also returns what exports from and imports to the default gateway as an
+// operator; elsewhere that is nil.
+//
 // projects, when given, are what a deploy can be scoped to. Only a control plane gives them.
 //
 // settings is the server-config service the gateway section is read from, so auto apply can be turned
@@ -58,9 +61,10 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 	defaultIsSource bool, capture *ValueCapture, exporters []declarativeresource.ResourceExporter,
 	settings serverconfig.ServerConfigService,
 	projects ProjectDirectory, bus eventbus.EventBusInterface,
-	outbound, gatewayOutbound syshttp.OutboundClientFactoryInterface) (ServiceInterface, StopperInterface, error) {
+	outbound, gatewayOutbound syshttp.OutboundClientFactoryInterface) (ServiceInterface, StopperInterface,
+	DefaultGatewayInterface, error) {
 	if bus == nil {
-		return nil, nil, errNilEventBus
+		return nil, nil, nil, errNilEventBus
 	}
 	var (
 		gatewayStore storeInterface
@@ -81,6 +85,12 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 	// One pipeline, so the one the API shows is the one auto apply and value capture deploy to. It also
 	// holds whether the default gateway is the source, which the version service asks it.
 	deployPipeline := newPipeline(defaultIsSource)
+	// Where the default gateway is where the configuration is authored, an operator's export and import
+	// are made there.
+	var defaultGateway DefaultGatewayInterface
+	if defaultIsSource {
+		defaultGateway = newDefaultGatewayRuntime(gatewayStore, newGatewayClient(gatewayOutbound))
+	}
 	service := newService(gatewayStore, deployPipeline, bus)
 	versionStore := newVersionStore()
 	var reader configurationReader = exporter
@@ -121,14 +131,14 @@ func Initialize(mux *http.ServeMux, mcpServer *mcp.Server, exporter export.Expor
 	// declares and re-reading replaces rather than accumulates.
 	if fileStore != nil {
 		if err := loadDeclarativeGateways(fileStore); err != nil {
-			return service, versions, err
+			return service, versions, defaultGateway, err
 		}
 	}
 	// After the declared gateways are loaded, so the first gateway can be one of them.
 	if capture != nil {
 		go capture.fillMissingVariables(context.Background(), exporters)
 	}
-	return service, versions, nil
+	return service, versions, defaultGateway, nil
 }
 
 func registerRoutes(mux *http.ServeMux, h *handler) {

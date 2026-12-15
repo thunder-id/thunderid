@@ -348,7 +348,7 @@ function projectFullScreenRoutes(createInProjectsOnly: boolean): JSX.Element {
           }
         />
       </Route>
-      {/* In a project, an export holds only the project's own resources. */}
+      {/* In a project, an export holds only the project's own resources, and an import gives each resource the project. */}
       <Route path={ROUTE_SEGMENTS.importExport} element={<FullScreenLayout />}>
         <Route
           index
@@ -365,6 +365,32 @@ function projectFullScreenRoutes(createInProjectsOnly: boolean): JSX.Element {
           element={
             <CapabilityGuard resource="export" action="create">
               <ExportPage />
+            </CapabilityGuard>
+          }
+        />
+      </Route>
+      <Route path={ROUTE_SEGMENTS.importConfiguration} element={<FullScreenLayout />}>
+        <Route
+          index
+          element={
+            <CapabilityGuard resource="import" action="create">
+              <ImportConfigurationUploadPage />
+            </CapabilityGuard>
+          }
+        />
+        <Route
+          path="validate"
+          element={
+            <CapabilityGuard resource="import" action="create">
+              <ImportConfigurationValidatePage />
+            </CapabilityGuard>
+          }
+        />
+        <Route
+          path="summary"
+          element={
+            <CapabilityGuard resource="import" action="create">
+              <ImportConfigurationSummaryPage />
             </CapabilityGuard>
           }
         />

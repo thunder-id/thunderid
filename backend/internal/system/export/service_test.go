@@ -115,7 +115,8 @@ func (suite *ExportServiceTestSuite) SetupTest() {
 	// Create parameterizer instance
 	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
 
-	suite.exportService = newExportService(exporters, parameterizer, discardingBus{}, existingProjects{"project-shop"})
+	suite.exportService = newExportService(exporters, parameterizer, discardingBus{}, existingProjects{"project-shop"},
+		nil)
 }
 
 func (suite *ExportServiceTestSuite) TearDownTest() {
@@ -519,7 +520,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_ProjectChecks() {
 	suite.Equal(ErrorProjectNotFound.Code, err.Code)
 
 	noProjects := newExportService(nil, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{}, nil)
+		discardingBus{}, nil, nil)
 	_, err = noProjects.ExportResources(context.Background(), request)
 	suite.Require().NotNil(err)
 	suite.Equal(ErrorProjectsNotServed.Code, err.Code)
@@ -529,7 +530,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_ProjectChecks() {
 // when the project cannot be read.
 func (suite *ExportServiceTestSuite) TestExportResources_ProjectCheckFails() {
 	failing := newExportService(nil, newParameterizer(templatingRules{}, TemplatePlaceholders),
-		discardingBus{}, failingProjects{})
+		discardingBus{}, failingProjects{}, nil)
 
 	_, err := failing.ExportResources(context.Background(),
 		&ExportRequest{Applications: []string{"*"}, ProjectID: "project-shop"})
@@ -1437,7 +1438,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_TemplateGenerationError
 	}
 
 	// Create a new export service with the mock parameterizer
-	exportServiceWithMock := newExportService(exporters, mockParameterizer, discardingBus{}, nil)
+	exportServiceWithMock := newExportService(exporters, mockParameterizer, discardingBus{}, nil, nil)
 
 	result, err := exportServiceWithMock.ExportResources(context.Background(), request)
 
@@ -3030,7 +3031,7 @@ func TestExport_AuthorizationDetailTypeRoundTrips(t *testing.T) {
 	service.EXPECT().GetAuthorizationDetailType(mock.Anything, "adt-1").Return(original, nil)
 	exportService := newExportService([]declarativeresource.ResourceExporter{
 		authzdetailmgt.NewTypeExporterForTest(service),
-	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil)
+	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil, nil)
 
 	resp, svcErr := exportService.ExportResources(context.Background(),
 		&ExportRequest{AuthorizationDetailTypes: []string{"adt-1"}})
@@ -3079,7 +3080,7 @@ func TestExport_AuthorizationDetailTypeProcessorCredentialIsAVariable(t *testing
 	service.EXPECT().GetAuthorizationDetailType(mock.Anything, "adt-1").Return(original, nil)
 	exportService := newExportService([]declarativeresource.ResourceExporter{
 		authzdetailmgt.NewTypeExporterForTest(service),
-	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil)
+	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil, nil)
 
 	resp, svcErr := exportService.ExportResources(context.Background(),
 		&ExportRequest{AuthorizationDetailTypes: []string{"adt-1"}})
@@ -3113,7 +3114,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_HTTPConnectionPasswordI
 	exportService := newExportService([]declarativeresource.ResourceExporter{
 		connection.NewConnectionExporterForTest(suite.idpServiceMock, suite.mockNotificationService, nil,
 			httpService),
-	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil)
+	}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil, nil)
 
 	result, svcErr := exportService.ExportResources(context.Background(), &ExportRequest{
 		Connections: []string{"http-1"}, Options: &ExportOptions{Format: "yaml"},
@@ -3177,7 +3178,7 @@ func (suite *ExportServiceTestSuite) TestExportResources_HTTPConnectionBearerAnd
 			exportService := newExportService([]declarativeresource.ResourceExporter{
 				connection.NewConnectionExporterForTest(suite.idpServiceMock, suite.mockNotificationService, nil,
 					httpService),
-			}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil)
+			}, newParameterizer(templatingRules{}, TemplatePlaceholders), discardingBus{}, nil, nil)
 
 			result, svcErr := exportService.ExportResources(context.Background(), &ExportRequest{
 				Connections: []string{"http-1"}, Options: &ExportOptions{Format: "yaml"},

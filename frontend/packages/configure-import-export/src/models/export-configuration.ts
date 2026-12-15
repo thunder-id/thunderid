@@ -123,6 +123,11 @@ export interface ExportOptions {
    * Pagination configuration for bulk exports
    */
   pagination?: PaginationOptions;
+  /**
+   * On a control plane, exports what it does not hold from its default gateway. A deployment that holds its own
+   * configuration ignores it.
+   */
+  throughDefaultGateway?: boolean;
 }
 
 /**

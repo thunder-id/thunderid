@@ -448,7 +448,7 @@ func (s *ExporterTestSuite) TestExportMultilineBodyRoundTrips() {
 
 	exportSvc, err := export.Initialize(http.NewServeMux(),
 		[]declarativeresource.ResourceExporter{s.exporter}, export.TemplatePlaceholders,
-		eventbusmock.NewEventBusInterfaceMock(s.T()), nil)
+		eventbusmock.NewEventBusInterfaceMock(s.T()), nil, nil)
 	s.Require().NoError(err)
 	result, svcErr := exportSvc.ReadResources(s.ctx,
 		&export.ExportRequest{NotificationTemplates: []string{"welcome-email"}})

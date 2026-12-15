@@ -40,6 +40,15 @@ paths:
         nothing else, so it never reads a value: a token that sets `valueReferences` (`EXP-1007`), and the
         key without it (`EXP-1008`), are refused with `403`. The answer carries each resource in `files`
         and leaves `resources` empty.
+
+
+        With `options.throughDefaultGateway`, a Control Plane reads what it does not hold from its
+        default gateway, presenting the caller's token, so the gateway checks what the caller may
+        export. The project documents come from the Control Plane and everything else from the gateway,
+        so the answer carries the whole solution. A call without a bearer token, such as one with the
+        management API key, that sets the option is refused with `EXP-1009`. A Control Plane with no
+        default gateway refuses it with `GTW-1046`, and a refusal from the gateway is reported with
+        `GTW-1051`, or with `403` and `EXP-1010` when the gateway denies the caller the export.
       security:
         - OAuth2: [system]
         - ExportManagementAPIKey: []
@@ -100,6 +109,16 @@ paths:
                     description:
                       key: "error.exportservice.no_resources_found_description"
                       defaultValue: "No valid resources found for the provided identifiers"
+                forwarding-needs-token:
+                  summary: An export through the default gateway without a bearer token
+                  value:
+                    code: "EXP-1009"
+                    message:
+                      key: "error.exportservice.forwarding_needs_token"
+                      defaultValue: "The default gateway is reached with a bearer token only"
+                    description:
+                      key: "error.exportservice.forwarding_needs_token_description"
+                      defaultValue: "Export through the default gateway with a bearer token, or leave throughDefaultGateway unset to export the Control Plane's own store"
                 projects-not-served:
                   summary: An export limited to a project on a Data Plane
                   value:
@@ -162,6 +181,16 @@ paths:
                     description:
                       key: "error.exportservice.management_key_needs_value_references_description"
                       defaultValue: "Set options.valueReferences, since the management API key never reads a value"
+                default-gateway-denied:
+                  summary: The default gateway denied the caller the export
+                  value:
+                    code: "EXP-1010"
+                    message:
+                      key: "error.exportservice.default_gateway_denied_export"
+                      defaultValue: "The default gateway denied the export"
+                    description:
+                      key: "error.exportservice.default_gateway_denied_export_description"
+                      defaultValue: "You do not have permission to export from the default gateway"
         "500":
           description: Internal server error
           content:
@@ -333,6 +362,13 @@ components:
             sign-in flow of the organization that the project's applications use, is let through. A
             resource named by ID whose `projectId` names a different project refuses the export with
             `EXP-1006`, which names the resource.
+
+            With `options.throughDefaultGateway`, the selection is read from the default gateway
+            instead, and only the resources whose `projectId` names the project are kept, each without
+            its `projectId`, so the file can be imported into any project. The project's own document
+            and every resource outside the project, a dependency included, are left out. A selection
+            that holds nothing of the project is refused with `EXP-1002`.
+
             A project that does not exist is refused with `EXP-1005`. Served by the Control Plane only:
             a Data Plane refuses it with `EXP-1004`.
         options:
@@ -356,6 +392,14 @@ components:
             When true, writes each value as a reference naming where it is held and returns no values.
             Only the management API key may set it, and the key must set it.
           default: false
+        throughDefaultGateway:
+          type: boolean
+          default: false
+          description: >
+            When true, a Control Plane exports what it does not hold from its default gateway, as the
+            caller. It needs the caller's bearer token: a call without one, such as one with the
+            management API key, is refused with `EXP-1009`. The Control Plane console sets it. A
+            deployment that holds the configuration it exports ignores it.
         format:
           type: string
           enum: [yaml]
@@ -470,7 +514,11 @@ components:
             $ref: '#/components/schemas/ExportFile'
           description: Each exported resource's file. Returned only when `options.valueReferences` is set.
         summary:
-          $ref: '#/components/schemas/ExportSummary'
+          allOf:
+            - $ref: '#/components/schemas/ExportSummary'
+          description: >
+            The export summary. Returned when `options.valueReferences` is set, and otherwise only when
+            some named resources could not be exported, which its `errors` list.
 
     ExportFile:
       type: object
