@@ -169,6 +169,16 @@ describe('GatewaysListPage', () => {
     expect(screen.queryByTestId('runtime-management-off')).not.toBeInTheDocument();
   });
 
+  it('moves registration from the page title into the empty notice while no runtime is registered', async () => {
+    mockHttpRequest.mockImplementation(createHttpRouter({...routes, 'GET /gateways': []}));
+    renderWithProviders(<GatewaysListPage />);
+
+    const notice = (await screen.findByRole('heading', {name: 'No runtimes yet'})).parentElement!;
+    expect(within(notice).getByRole('button', {name: 'Register runtime'})).toBeInTheDocument();
+    expect(screen.getAllByRole('button', {name: 'Register runtime'})).toHaveLength(1);
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
+  });
+
   it('leads to Deploy once there is a runtime besides the default to deploy to', async () => {
     const user = userEvent.setup();
     mockHttpRequest.mockImplementation(createHttpRouter(routes));

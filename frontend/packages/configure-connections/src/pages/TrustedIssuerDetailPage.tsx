@@ -8,6 +8,7 @@ import {
   ResourceAvatar,
   SettingsCard,
   UnsavedChangesBar,
+  StatusNotice,
 } from '@thunderid/components';
 import {useConfig, useRecordAccess} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
@@ -15,7 +16,6 @@ import {
   Alert,
   Box,
   Button,
-  ListingTable,
   PageContent,
   Skeleton,
   Stack,
@@ -26,7 +26,7 @@ import {
   Tooltip,
   Typography,
 } from '@wso2/oxygen-ui';
-import {AlertCircle, ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
+import {ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {useCallback, useEffect, useMemo, useRef, useState, type JSX, type ReactNode, type SyntheticEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useParams} from 'react-router';
@@ -304,8 +304,8 @@ export default function TrustedIssuerDetailPage(): JSX.Element {
           onRetry={() => void trustedIssuerQuery.refetch()}
         />
       ) : notFound ? (
-        <ListingTable.EmptyState
-          illustration={<AlertCircle size={40} />}
+        <StatusNotice
+          status={404}
           title={t('trustedIssuers:detail.notFound.title', 'Trusted issuer not found')}
           description={t(
             'trustedIssuers:detail.notFound.description',

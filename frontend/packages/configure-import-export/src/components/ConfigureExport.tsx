@@ -8,7 +8,8 @@ import {useLogger} from '@thunderid/logger/react';
 import {Box, Button, Chip, ColorSchemeSVG, IconButton, Paper, Stack, Typography} from '@wso2/oxygen-ui';
 import {
   Bot,
-  BoxIcon,
+  Folder,
+  Folders,
   Building,
   Copy,
   FileDown,
@@ -624,7 +625,7 @@ export default function ConfigureExport({
     items.push({
       id: 'projects',
       label: t('importExport:configureExport.labels.projects'),
-      icon: <BoxIcon size={16} />,
+      icon: <Folders size={16} />,
       value: projectsCount,
       status: 'ready',
       dependencyCount: 0,
@@ -635,7 +636,7 @@ export default function ConfigureExport({
               {displayedProjects.map((project, idx) => (
                 <Stack key={project.handle ?? project.displayName ?? `project-${idx}`} spacing={0.5}>
                   <Stack direction="row" spacing={1} sx={{alignItems: 'center'}}>
-                    <BoxIcon size={14} />
+                    <Folder size={14} />
                     <Typography variant="body2" sx={{fontWeight: 600}}>
                       {project.displayName ??
                         project.handle ??

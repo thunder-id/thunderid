@@ -55,17 +55,19 @@ vi.mock('@wso2/oxygen-ui', async () => {
       DataGrid: ({
         rows,
         columns,
+        getRowId,
         onRowClick = undefined,
       }: {
         rows: {id: string; code: string}[];
         columns: {renderCell?: (params: {row: {id: string; code: string}}) => React.ReactNode}[];
+        getRowId: (row: {id: string; code: string}) => string;
         onRowClick?: (params: {row: {id: string; code: string}}) => void;
       }) => (
         <>
           {rows.map((row) => (
             <div
-              key={row.id}
-              data-testid={`row-${row.id}`}
+              key={getRowId(row)}
+              data-testid={`row-${getRowId(row)}`}
               role="row"
               onClick={() => onRowClick?.({row})}
               onKeyDown={(e) => e.key === 'Enter' && onRowClick?.({row})}

@@ -21,7 +21,8 @@ import {
 } from '@wso2/oxygen-ui';
 import {
   Bot,
-  BoxIcon,
+  Folder,
+  Folders,
   Building,
   Group,
   IdCard,
@@ -160,6 +161,8 @@ interface ResourceView {
   type: string;
   id: string;
   icon: ComponentType<{size?: number}>;
+  /** The section's icon, when the type has a plural form of its item icon. Defaults to `icon`. */
+  sectionIcon?: ComponentType<{size?: number}>;
   getLabel: (t: TFunction) => string;
   getKey: (item: ResourceItem, idx: number) => string;
   getName: (
@@ -271,7 +274,8 @@ const RESOURCE_VIEWS: ResourceView[] = [
   {
     type: 'project',
     id: 'projects',
-    icon: BoxIcon,
+    icon: Folder,
+    sectionIcon: Folders,
     getLabel: (t) => t('configureExport.labels.projects'),
     getKey: (item, idx) => item.handle ?? item.displayName ?? `project-${idx}`,
     getName: (item, t) => item.displayName ?? item.handle ?? t('configureExport.fallback.unnamedProject'),
@@ -692,10 +696,11 @@ export default function ImportConfigurationSummaryPage(): JSX.Element {
     const displayed = isExpanded ? items : items.slice(0, 5);
     const remainingCount = items.length - 5;
     const Icon = view.icon;
+    const SectionIcon = view.sectionIcon ?? view.icon;
 
     return {
       id: view.id,
-      icon: <Icon size={16} />,
+      icon: <SectionIcon size={16} />,
       label: view.getLabel(t),
       value: items.length,
       content: (

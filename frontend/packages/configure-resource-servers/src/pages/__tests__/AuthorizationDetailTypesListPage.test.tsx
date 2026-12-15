@@ -34,8 +34,9 @@ vi.mock('@thunderid/contexts', async (importOriginal) => {
   };
 });
 
+const mockLogger = {error: vi.fn(), info: vi.fn(), debug: vi.fn()};
 vi.mock('@thunderid/logger/react', () => ({
-  useLogger: () => ({error: vi.fn(), info: vi.fn(), debug: vi.fn()}),
+  useLogger: () => mockLogger,
 }));
 
 const page: AuthorizationDetailTypeListResponse = {
@@ -64,6 +65,7 @@ describe('AuthorizationDetailTypesListPage', () => {
     mockHttpRequest.mockReset();
     mockNavigate.mockReset();
     mockNavigate.mockResolvedValue(undefined);
+    mockLogger.error.mockReset();
     mockHttpRequest.mockResolvedValue({data: page});
   });
 
@@ -91,6 +93,21 @@ describe('AuthorizationDetailTypesListPage', () => {
     await user.click(screen.getByRole('button', {name: 'Add authorization intent'}));
     expect(mockNavigate).toHaveBeenCalledWith('/authorization-detail-types/create');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('logs an error when opening the create page fails', async () => {
+    const user = userEvent.setup();
+    const navigationError = new Error('navigation failed');
+    mockNavigate.mockRejectedValue(navigationError);
+    renderWithProviders(<AuthorizationDetailTypesListPage />);
+
+    await user.click(screen.getByRole('button', {name: 'Add authorization intent'}));
+
+    await waitFor(() =>
+      expect(mockLogger.error).toHaveBeenCalledWith('Failed to navigate to create intent page', {
+        error: navigationError,
+      }),
+    );
   });
 
   it('hides the add button when the admin may not create intents', () => {

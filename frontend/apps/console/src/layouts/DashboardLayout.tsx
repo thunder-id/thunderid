@@ -19,6 +19,7 @@ import {
   UserMenu,
 } from '@wso2/oxygen-ui';
 import {
+  Bell,
   Bot,
   Building,
   Group,
@@ -339,7 +340,7 @@ export default function DashboardLayout({collapseSidebar = false}: DashboardLayo
           {
             id: 'notifications',
             text: t('navigation:pages.notifications', 'Notifications'),
-            icon: <Mail />,
+            icon: <Bell />,
             children: [
               {
                 id: 'email-templates',

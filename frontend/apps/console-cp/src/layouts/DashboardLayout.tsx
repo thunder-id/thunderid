@@ -31,9 +31,11 @@ import {
 } from '@wso2/oxygen-ui';
 import {
   ArrowLeft,
+  Bell,
   Bot,
   Building,
   Compass,
+  Folders,
   Globe,
   Group,
   History,
@@ -55,6 +57,7 @@ import {
   Settings,
   ShieldCheck,
   SquareArrowRightEnter,
+  SquareUserRound,
   UserRoundCog,
   UsersRound,
   Wallet,
@@ -361,7 +364,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     const notifications: NavRoute = {
       id: 'notifications',
       text: t('navigation:pages.notifications', 'Notifications'),
-      icon: <Mail />,
+      icon: <Bell />,
       children: [
         {
           id: 'sms-templates',
@@ -419,7 +422,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     const identityTypes: NavRoute = {
       id: 'identity-types',
       text: t('navigation:pages.identityTypes', 'Identity types'),
-      icon: <UserRoundCog />,
+      icon: <SquareUserRound />,
       children: [
         {
           id: 'user-types',
@@ -652,7 +655,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
           id: 'projects',
           resource: 'project',
           text: t('navigation:pages.projects', 'Projects'),
-          icon: <LayoutGrid />,
+          icon: <Folders />,
           path: RouteConfig.projects.list(),
         },
         {

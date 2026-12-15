@@ -4,7 +4,7 @@
 import userEvent from '@testing-library/user-event';
 import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {CapabilitiesProvider} from '@thunderid/contexts';
-import {render, renderHook, screen, fireEvent} from '@thunderid/test-utils';
+import {render, renderHook, screen, fireEvent, waitFor} from '@thunderid/test-utils';
 import {useTranslation} from 'react-i18next';
 import {describe, expect, it, vi, beforeAll, beforeEach} from 'vitest';
 import NotificationTemplatesList from '@/components/NotificationTemplatesList';
@@ -47,17 +47,19 @@ vi.mock('@wso2/oxygen-ui', async () => {
       DataGrid: ({
         rows,
         columns,
+        getRowId,
         onRowClick = undefined,
       }: {
         rows: {id: string; displayName: string}[];
         columns: {renderCell?: (params: {row: {id: string; displayName: string}}) => React.ReactNode}[];
+        getRowId: (row: {id: string; displayName: string}) => string;
         onRowClick?: (params: {row: {id: string; displayName: string}}) => void;
       }) => (
         <>
           {rows.map((row) => (
             <div
-              key={row.id}
-              data-testid={`row-${row.id}`}
+              key={getRowId(row)}
+              data-testid={`row-${getRowId(row)}`}
               role="row"
               onClick={() => onRowClick?.({row})}
               onKeyDown={(e) => e.key === 'Enter' && onRowClick?.({row})}
@@ -208,5 +210,58 @@ describe('NotificationTemplatesList', () => {
     render(<NotificationTemplatesList channel="email" />);
 
     expect(screen.getByText(t('notificationTemplates:listing.error'))).toBeInTheDocument();
+  });
+
+  it('shows the empty notice with the page action, and reports the list empty', async () => {
+    mockUseGetTemplates.mockReturnValue({
+      data: {templates: [], totalResults: 0},
+      isLoading: false,
+      error: null,
+      refetch: vi.fn(),
+    });
+    const onEmptyChange = vi.fn();
+    render(
+      <NotificationTemplatesList
+        channel="email"
+        emptyAction={<button type="button">Add template</button>}
+        onEmptyChange={onEmptyChange}
+      />,
+    );
+
+    expect(screen.getByRole('heading', {level: 2, name: 'No templates yet'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Add template'})).toBeInTheDocument();
+    expect(screen.queryByTestId('data-grid')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(onEmptyChange).toHaveBeenLastCalledWith(true);
+    });
+  });
+
+  it('reports the list not empty while it has templates', async () => {
+    const onEmptyChange = vi.fn();
+    render(
+      <NotificationTemplatesList
+        channel="email"
+        emptyAction={<button type="button">Add template</button>}
+        onEmptyChange={onEmptyChange}
+      />,
+    );
+
+    expect(screen.queryByRole('button', {name: 'Add template'})).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(onEmptyChange).toHaveBeenLastCalledWith(false);
+    });
+  });
+
+  it('shows the loading grid, not the empty notice, while the templates load', () => {
+    mockUseGetTemplates.mockReturnValue({
+      data: undefined,
+      isLoading: true,
+      error: null,
+      refetch: vi.fn(),
+    });
+    render(<NotificationTemplatesList channel="email" />);
+
+    expect(screen.getByTestId('data-grid')).toHaveAttribute('data-loading', 'true');
+    expect(screen.queryByRole('heading', {level: 2})).not.toBeInTheDocument();
   });
 });

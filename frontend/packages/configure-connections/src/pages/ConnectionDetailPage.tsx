@@ -13,24 +13,12 @@ import {
   ServiceAuthenticationMethods,
   SettingsCard,
   UnsavedChangesBar,
+  StatusNotice,
 } from '@thunderid/components';
 import {useCapabilitiesContext, useConfig, useGateCallbackUrl, useRecordAccess} from '@thunderid/contexts';
 import {getErrorMessage} from '@thunderid/utils';
-import {
-  Alert,
-  Box,
-  Button,
-  Chip,
-  ListingTable,
-  PageContent,
-  Skeleton,
-  Stack,
-  Tab,
-  Tabs,
-  Tooltip,
-  Typography,
-} from '@wso2/oxygen-ui';
-import {AlertCircle, ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
+import {Alert, Box, Button, Chip, PageContent, Skeleton, Stack, Tab, Tabs, Tooltip, Typography} from '@wso2/oxygen-ui';
+import {ChevronLeft, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {type JSX, type ReactNode, type SyntheticEvent, useEffect, useMemo, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate, useParams} from 'react-router';
@@ -486,8 +474,8 @@ export default function ConnectionDetailPage(): JSX.Element | null {
           onRetry={() => void connectionQuery.refetch()}
         />
       ) : notFound ? (
-        <ListingTable.EmptyState
-          illustration={<AlertCircle size={40} />}
+        <StatusNotice
+          status={404}
           title={t('detail.notFound.title', 'Connection not found')}
           description={t(
             'detail.notFound.description',

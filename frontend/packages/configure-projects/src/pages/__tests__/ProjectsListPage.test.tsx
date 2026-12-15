@@ -130,6 +130,9 @@ describe('ProjectsListPage', () => {
     expect(empty).toHaveTextContent('projects:empty.body');
     expect(screen.queryByRole('textbox', {name: 'projects:listing.search'})).not.toBeInTheDocument();
 
+    // The empty notice offers the create action, so the page title does not.
+    expect(screen.queryByRole('button', {name: 'projects:listing.add'})).not.toBeInTheDocument();
+
     await user.click(within(empty).getByRole('button', {name: 'projects:empty.create'}));
 
     expect(mockNavigate).toHaveBeenCalledWith('/projects/create');
