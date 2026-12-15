@@ -151,9 +151,12 @@ func (b *credentialBuilder) defaultHeader() map[string]interface{} {
 }
 
 // issuePayload signs payload as an issuer JWT under the default header, without disclosures or a
-// key binding JWT.
+// key binding JWT. An exp an hour ahead is added when payload has none.
 func (b *credentialBuilder) issuePayload(payload map[string]any) string {
 	b.t.Helper()
+	if _, ok := payload["exp"]; !ok {
+		payload["exp"] = time.Now().Add(time.Hour).Unix()
+	}
 	headerJSON, err := json.Marshal(b.defaultHeader())
 	require.NoError(b.t, err)
 	payloadJSON, err := json.Marshal(payload)
