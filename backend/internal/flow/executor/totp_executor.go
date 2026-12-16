@@ -25,8 +25,8 @@ import (
 // totpEntryLabel is the label of the row that names the entry, translated by the screen that shows it.
 const totpEntryLabel = "{{ t(elements:forms.totp.entry.label) }}"
 
-// totpAuthExecutor asks for an authenticator app code as a second factor, and sets an app up first when the
-// user has none.
+// totpAuthExecutor asks for an authenticator app code as a second factor, or in a self flow for the signed-in
+// user, and sets an app up first when the user has none.
 type totpAuthExecutor struct {
 	providers.Executor
 	authnProvider providers.AuthnProviderManager
@@ -50,7 +50,7 @@ func newTOTPAuthExecutor(flowFactory core.FlowFactoryInterface, authnProvider pr
 				ExecutorModeVerify,
 				ExecutorModeRegister,
 			},
-			SupportedFlowTypes: []providers.FlowType{providers.FlowTypeAuthentication},
+			SupportedFlowTypes: []providers.FlowType{providers.FlowTypeAuthentication, providers.FlowTypeSelf},
 		})
 
 	return &totpAuthExecutor{
@@ -62,7 +62,8 @@ func newTOTPAuthExecutor(flowFactory core.FlowFactoryInterface, authnProvider pr
 	}
 }
 
-// Execute runs the step's mode for the user an earlier step authenticated, so a code is never the only factor.
+// Execute runs the step's mode for the user an earlier step authenticated, or for the self flow user, so a code is
+// never the only factor.
 func (t *totpAuthExecutor) Execute(ctx *providers.NodeContext) (*providers.ExecutorResponse, error) {
 	logger := t.logger.With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
 	execResp := &providers.ExecutorResponse{
@@ -93,11 +94,14 @@ func (t *totpAuthExecutor) Execute(ctx *providers.NodeContext) (*providers.Execu
 	}
 }
 
-// resolveUser resolves the user an earlier step authenticated. The user comes from the authenticated state,
-// never from an identified user ID in runtime data. A state that resolves to no user, as when the user was
-// deleted after the first factor, fails the step.
+// resolveUser resolves the user an earlier step authenticated, or else the self flow user, whose token is the first
+// factor. The user comes from the authenticated state, never from an identified user ID in runtime data. A state
+// that resolves to no user, as when the user was deleted after the first factor, fails the step.
 func (t *totpAuthExecutor) resolveUser(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	logger *log.Logger) (string, bool, error) {
+	if userID := ctx.GetSelfFlowUser(); userID != "" && !ctx.AuthUser.IsAuthenticated() {
+		return userID, false, nil
+	}
 	if !ctx.AuthUser.IsAuthenticated() {
 		logger.Debug(ctx.Context, "No earlier step authenticated the user")
 		t.failStep(execResp, &ErrTOTPFirstFactorRequired)
@@ -162,8 +166,8 @@ func (t *totpAuthExecutor) challenge(ctx *providers.NodeContext, execResp *provi
 // verify checks a submitted code through the authn provider manager, which has identity governance admit a
 // correct code and count a wrong or reused one, and asks for a code when none is submitted or the code is refused.
 // A code submitted while a hold that names no reason lasts is answered as a wrong one without being checked. The
-// app is read only to name its entry on the prompt, so a correct code reads the credential once. It fails without
-// an error for a user who has no app.
+// app is read only to name its entry on the prompt, so a correct code reads the credential once. It fails for a
+// user who has no app, with FET-1149 in a self flow no earlier step signed the user in to.
 func (t *totpAuthExecutor) verify(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	userID string, held bool, logger *log.Logger) (*providers.ExecutorResponse, error) {
 	code, _ := ctx.ConsumeInput(userInputTOTP)
@@ -203,7 +207,8 @@ func (t *totpAuthExecutor) verify(ctx *providers.NodeContext, execResp *provider
 }
 
 // askForCode asks for a code, naming the entry of the user's app, with promptErr telling the user why. It fails
-// the step without an error for a user who has no app, such as one whose app was removed meanwhile.
+// the step for a user who has no app, such as one whose app was removed meanwhile, with FET-1149 in a self flow
+// no earlier step signed the user in to, since setting an app up would need that sign-in.
 func (t *totpAuthExecutor) askForCode(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	userID string, promptErr *tidcommon.ServiceError, logger *log.Logger) (*providers.ExecutorResponse, error) {
 	app, refused, err := t.startAuthentication(ctx, execResp, userID, logger)
@@ -211,6 +216,10 @@ func (t *totpAuthExecutor) askForCode(ctx *providers.NodeContext, execResp *prov
 		return execResp, err
 	}
 	if app == nil {
+		if t.needsSignIn(ctx) {
+			t.failStep(execResp, &ErrTOTPFirstFactorRequired)
+			return execResp, nil
+		}
 		execResp.Status = providers.ExecFailure
 		return execResp, nil
 	}
@@ -221,9 +230,15 @@ func (t *totpAuthExecutor) askForCode(ctx *providers.NodeContext, execResp *prov
 // register finishes the pending enrollment with the submitted code, or asks for the first code with its QR code.
 // A wrong code shows the same QR code again, so the entry the user already scanned keeps working, and so does a
 // code submitted while a hold that names no reason lasts, which is not checked. A flow that reaches it with no
-// pending enrollment starts one.
+// pending enrollment starts one. A self flow that no longer holds a sign-in drops the pending enrollment instead.
 func (t *totpAuthExecutor) register(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	userID string, held bool, logger *log.Logger) (*providers.ExecutorResponse, error) {
+	if t.needsSignIn(ctx) {
+		logger.Debug(ctx.Context, "No earlier step of the self flow signed the user in")
+		t.failStep(execResp, &ErrTOTPFirstFactorRequired)
+		execResp.RuntimeData[common.RuntimeKeyTOTPEnrollmentSession] = ""
+		return execResp, nil
+	}
 	sessionToken := ctx.RuntimeData[common.RuntimeKeyTOTPEnrollmentSession]
 	if sessionToken == "" {
 		return t.restartEnrollment(ctx, execResp, userID, nil, logger)
@@ -295,6 +310,11 @@ func (t *totpAuthExecutor) startAuthentication(ctx *providers.NodeContext, execR
 // enrollment finished meanwhile.
 func (t *totpAuthExecutor) startEnrollment(ctx *providers.NodeContext, execResp *providers.ExecutorResponse,
 	userID string, logger *log.Logger) (*totp.EnrollmentStartData, error) {
+	if t.needsSignIn(ctx) {
+		logger.Debug(ctx.Context, "No earlier step of the self flow signed the user in")
+		t.failStep(execResp, &ErrTOTPFirstFactorRequired)
+		return nil, nil
+	}
 	result, svcErr := t.authnProvider.InitiateEnrollment(ctx.Context, authnprovidercm.CredentialTypeTOTP,
 		&totp.EnrollmentStartRequest{EntityID: userID}, nil)
 	if svcErr != nil {
@@ -371,6 +391,12 @@ func (t *totpAuthExecutor) refuseClientError(ctx *providers.NodeContext, execRes
 		log.String("errorCode", svcErr.Code))
 	t.failStep(execResp, cmp.Or(statedHold(svcErr), &ErrTOTPFirstFactorRequired))
 	return true, nil
+}
+
+// needsSignIn reports whether this is a self flow that no earlier step signed the user in to. Setting an app up
+// needs that sign-in, as other changes to the user do.
+func (t *totpAuthExecutor) needsSignIn(ctx *providers.NodeContext) bool {
+	return ctx.GetSelfFlowUser() != "" && !ctx.AuthUser.IsAuthenticated()
 }
 
 // failStep ends the step with an error.

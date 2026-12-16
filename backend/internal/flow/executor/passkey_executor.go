@@ -168,8 +168,11 @@ func (p *passkeyAuthExecutor) executeChallenge(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse) (*providers.ExecutorResponse, error) {
 	logger := p.logger.With(log.String(log.LoggerKeyExecutionID, ctx.ExecutionID))
 
-	// Get userID from context (may be empty for usernameless flow)
-	userID := p.GetUserIDFromContext(ctx, execResp, p.authnProvider)
+	// A self flow challenges its user; otherwise the user may be empty for a usernameless flow.
+	userID := ctx.GetSelfFlowUser()
+	if userID == "" {
+		userID = p.GetUserIDFromContext(ctx, execResp, p.authnProvider)
+	}
 
 	if userID == "" {
 		logger.Debug(ctx.Context, "Generating usernameless passkey authentication challenge")
@@ -180,7 +183,7 @@ func (p *passkeyAuthExecutor) executeChallenge(ctx *providers.NodeContext,
 
 	// A refusal that names no hold answers as for a user with no registered passkey.
 	withheld, stated, fault := p.accessGuard.heldAtDispatch(ctx.Context, userID,
-		providers.AuthenticationMethodPasskey, ctx.FlowType, logger)
+		providers.AuthenticationMethodPasskey, challengeFlowType(ctx), logger)
 	if fault != nil {
 		return nil, fault
 	}

@@ -625,6 +625,14 @@ func dispatchPlaneFor(flowType providers.FlowType) providers.AccessPlane {
 	}
 }
 
+// challengeFlowType is the flow type a challenge is checked for: a self flow's, also in every flow it calls.
+func challengeFlowType(ctx *providers.NodeContext) providers.FlowType {
+	if ctx.GetSelfFlowUser() != "" {
+		return providers.FlowTypeSelf
+	}
+	return ctx.FlowType
+}
+
 // requestedAuthorizationDetails returns the requested authorization details, or nil when there are none.
 func requestedAuthorizationDetails(ctx *providers.NodeContext) ([]providers.AuthorizationDetail, error) {
 	encoded := common.RuntimeDataOrShared(ctx.RuntimeData, ctx.SharedRuntimeData,
@@ -823,7 +831,7 @@ func resolveKnownRecipient(ctx *providers.NodeContext, execResp *providers.Execu
 		return ctx.UserInputs[attribute], true, nil
 	}
 
-	userID := ctx.RuntimeData[userAttributeUserID]
+	userID := cmp.Or(ctx.GetSelfFlowUser(), ctx.RuntimeData[userAttributeUserID])
 	signedInUserID, signedInResolved := "", false
 	if userID == "" {
 		if signedInUserID, err = resolveSignedInUserID(ctx, execResp, authnProvider); err != nil {
@@ -851,7 +859,8 @@ func resolveKnownRecipient(ctx *providers.NodeContext, execResp *providers.Execu
 	if claim, ok := core.GetExternalClaim(ctx.RuntimeData, attribute); ok && claim != "" {
 		return claim, true, nil
 	}
-	if submitted := ctx.UserInputs[attribute]; submitted != "" {
+	// A self flow, and every flow it calls, never sends to a contact from user inputs.
+	if submitted := ctx.UserInputs[attribute]; submitted != "" && ctx.GetSelfFlowUser() == "" {
 		if !signedInResolved {
 			if signedInUserID, err = resolveSignedInUserID(ctx, execResp, authnProvider); err != nil {
 				return "", true, err

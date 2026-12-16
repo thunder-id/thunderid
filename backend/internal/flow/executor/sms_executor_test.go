@@ -902,6 +902,58 @@ func (suite *SMSExecutorTestSuite) TestExecute_SendMode_UserWithoutAStoredMobile
 	}
 }
 
+func (suite *SMSExecutorTestSuite) TestExecute_SendMode_SelfFlowIgnoresASubmittedMobile() {
+	const stored, submitted = "+94711111111", "+94770000000"
+	for name, test := range map[string]struct {
+		flowType providers.FlowType
+		profile  string
+		want     string
+	}{
+		"the stored number over the submitted one": {providers.FlowTypeSelf, `{"mobile_number":"` + stored + `"}`,
+			stored},
+		"nothing without a stored number": {providers.FlowTypeSelf, `{"username":"testuser"}`, ""},
+		"nothing without a stored number in a flow that a self flow calls": {providers.FlowTypeAuthentication,
+			`{"username":"testuser"}`, ""},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			entityProvider := entityprovidermock.NewEntityProviderInterfaceMock(suite.T())
+			entityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+				&providers.Entity{ID: "test-user-id", Attributes: []byte(test.profile)}, nil)
+			suite.executor.entityProvider = entityProvider
+			authnProvider := managermock.NewAuthnProviderManagerMock(suite.T())
+			suite.executor.authnProvider = authnProvider
+			ctx := &providers.NodeContext{
+				ExecutionID:  "test-flow-id",
+				FlowType:     test.flowType,
+				ExecutorMode: ExecutorModeSend,
+				AuthUser:     newAuthenticatedAuthUser(),
+				UserInputs:   map[string]string{common.AttributeMobileNumber: submitted},
+				RuntimeData:  map[string]string{},
+				NodeProperties: map[string]interface{}{
+					propertyKeyNotificationSenderID: "sender-uuid-001",
+					propertyKeySMSTemplate:          smsSelfRegistrationProperty,
+				},
+			}
+			ctx.SetSelfFlowUser("test-user-id")
+			if test.want != "" {
+				suite.expectSMS(test.want)
+			}
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			if test.want != "" {
+				suite.Equal(providers.ExecComplete, resp.Status)
+				return
+			}
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(ErrSMSRecipientMissing.Error.DefaultValue, resp.Error.Error.DefaultValue)
+			suite.mockSMSSenderSvc.AssertNumberOfCalls(suite.T(), "SendMessage", 0)
+		})
+	}
+}
+
 func (suite *SMSExecutorTestSuite) TestExecute_SendMode_SignedInUserLookupFailsForASubmittedMobile() {
 	for name, svcErr := range map[string]*tidcommon.ServiceError{
 		"when the lookup fails":     &tidcommon.InternalServerError,
