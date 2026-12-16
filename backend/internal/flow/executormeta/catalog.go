@@ -171,7 +171,7 @@ var catalog = map[string]providers.ExecutorMeta{
 	},
 	ExecutorNameTOTPAuth: {
 		SupportedModes:     []string{"challenge", "verify", "register"},
-		SupportedFlowTypes: []providers.FlowType{"AUTHENTICATION"},
+		SupportedFlowTypes: []providers.FlowType{"AUTHENTICATION", "SELF"},
 	},
 	ExecutorNamePasskeyAuth: {
 		SupportedModes: []string{"challenge", "verify", "register_start", "register_finish"},

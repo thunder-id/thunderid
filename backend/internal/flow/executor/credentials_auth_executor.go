@@ -153,9 +153,12 @@ func (b *credentialsAuthExecutor) retryInputs(ctx *providers.NodeContext) []prov
 	return b.GetRequiredInputs(ctx)
 }
 
-// preResolvedUserID returns the user an earlier step of this flow identified, or else the user the request names,
-// so a flow the request calls checks the credentials of that user only.
+// preResolvedUserID returns the user a self flow acts for, or else the user an earlier step of this flow identified,
+// or else the user the request names, so the step checks the credentials of that user only.
 func (b *credentialsAuthExecutor) preResolvedUserID(ctx *providers.NodeContext) string {
+	if userID := ctx.GetSelfFlowUser(); userID != "" {
+		return userID
+	}
 	if userID := ctx.RuntimeData[userAttributeUserID]; userID != "" {
 		return userID
 	}
@@ -184,6 +187,10 @@ func (b *credentialsAuthExecutor) authenticateUser(ctx *providers.NodeContext,
 				userIdentifiers[inputData.Identifier] = value
 			}
 		}
+	}
+	// A submitted userID never replaces the self flow user.
+	if userID := ctx.GetSelfFlowUser(); userID != "" {
+		userIdentifiers[userAttributeUserID] = userID
 	}
 
 	// For registration flows, only check if user exists.
