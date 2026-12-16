@@ -1,7 +1,7 @@
 # Resource sharing across OUs
 
 - **Status:** Draft
-- **Version:** 0.6
+- **Version:** 0.7
 - **Related documents:** [Discussion #3310: Architectural First Principles for Resource Modeling in B2B Context](https://github.com/thunder-id/thunderid/discussions/3310), [Issue #3346: Build core modules to support the common resource architecture in B2B context](https://github.com/thunder-id/thunderid/issues/3346)
 
 ## Summary
@@ -455,11 +455,10 @@ Four tables in the configuration database. Every table leads its keys with `DEPL
 | `PARENT_POLICY_ID` | `VARCHAR(36)` | The policy covering the issuer. Plain value, no foreign key |
 | `SECTIONS` | `JSONB NOT NULL` | Sections with modes and exclusions, e.g. `{"childUnits":{"mode":"all","excludedOuIds":["acme-trial"]}}` |
 | `VERSION` | `INTEGER NOT NULL DEFAULT 1` | Optimistic concurrency |
-| `CREATED_AT`, `UPDATED_AT` | `TIMESTAMPTZ DEFAULT NOW()` | |
+| `CREATED_AT`, `UPDATED_AT` | `TIMESTAMPTZ DEFAULT NOW()` | `UPDATED_AT` is set by every edit |
 
 `PRIMARY KEY (DEPLOYMENT_ID, ID)`, `UNIQUE (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, INITIATING_OU_ID)`. Index `idx_rsp_parent (DEPLOYMENT_ID, PARENT_POLICY_ID)`.
 
-- `UPDATED_AT` keeps the creation time today, because the section update does not set it. Tracked in [Issue #7292](https://github.com/thunder-id/thunderid/issues/7292).
 - No query uses `idx_rsp_parent`, and the check that refuses deleting an OU that issued a policy filters on `INITIATING_OU_ID`, which no index leads with. Tracked in [Issue #7293](https://github.com/thunder-id/thunderid/issues/7293).
 
 - Sections live in one document because each is read with its policy, never looked up by excluded OU, and new sections need no new column.
@@ -518,9 +517,9 @@ An OU's own value for one field of a shared resource.
 | `OU_ID` | `VARCHAR(36) NOT NULL` | |
 | `FIELD_KEY` | `VARCHAR(255) NOT NULL` | |
 | `VALUE` | `JSONB NOT NULL` | |
-| `CREATED_AT`, `UPDATED_AT` | `TIMESTAMPTZ DEFAULT NOW()` | |
+| `CREATED_AT`, `UPDATED_AT` | `TIMESTAMPTZ DEFAULT NOW()` | `UPDATED_AT` is set each time the value is written |
 
-`PRIMARY KEY (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, OU_ID, FIELD_KEY)`, also the upsert target. Index `idx_resource_overlay_value_ou (DEPLOYMENT_ID, RESOURCE_TYPE, OU_ID)`. `UPDATED_AT` keeps the creation time today, because the upsert does not set it ([Issue #7292](https://github.com/thunder-id/thunderid/issues/7292)).
+`PRIMARY KEY (DEPLOYMENT_ID, RESOURCE_TYPE, RESOURCE_ID, OU_ID, FIELD_KEY)`, also the upsert target. Index `idx_resource_overlay_value_ou (DEPLOYMENT_ID, RESOURCE_TYPE, OU_ID)`.
 
 ### API
 
@@ -753,3 +752,4 @@ Sharing sideways between OUs that are not parent and child (partners, sibling di
 | 0.4 | 2026-11-16 | Condensed to the current design. Adds OU overlay values, sharing into a direct child, `ShareAuthorizer`, `PolicyWriteHooks`, `editableOnly` fields, import removals and forced edits, and listing by OU. Exclusions under `childUnits` name direct children, and a named OU that has reshared cannot be widened to its subtree. Cleanup cascades by visibility; the parent link only orders exports. Peer sharing moves to future work. |
 | 0.5 | 2026-12-07 | Adds the resource types that can be shared today, with their overlay fields, those planned, those not in the immediate plan, and those never shared. `OverlayCleaner` may refuse the change. Explains each capability and adds `ReferenceHolder`. Sharing into a direct child is a validate call and a share call. Adds resource servers to the API, agents as file-only, and the common API rules. A value saved under an editable default is dropped on the next policy write. Exports carry resolved rules. Fixes the configuration default's source. |
 | 0.6 | 2026-12-09 | Aligns with the implementation after review of #5511. Adds revoking around a change and `UnshareRevoker`, the revocations `PolicyWriteHooks` and `OverlayCleaner` return, the permissions a policy write and an overlay rules read need, the `404` for an OU no policy reaches, the flow variables endpoint for overlay values, and the share a sign-in or registration flow applies without validate. States that `allUnits` from an inner OU reaches upward and sideways. Adds known limitations for declarations changed or removed between starts and for forced import edits (#7294). Lists `idx_resource_overlay_value_ou`, and notes the `UPDATED_AT` (#7292) and index (#7293) follow-ups. Renumbers AC11 and AC12. |
+| 0.7 | 2026-12-16 | `UPDATED_AT` on a sharing policy and an overlay value is set on every write ([Issue #7292](https://github.com/thunder-id/thunderid/issues/7292)). |

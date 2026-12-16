@@ -561,6 +561,11 @@ func (s *sharingStore) DeleteField(ctx context.Context, rt ResourceType, resourc
 		string(rt), resourceID, fieldKey, scope); err != nil {
 		return fmt.Errorf("failed to delete overlay values of a field: %w", err)
 	}
+	// A policy that loses its rule for the field changes, so it is marked updated before the rule goes.
+	if _, err := dbClient.ExecuteContext(ctx, queryTouchPoliciesWithFieldRule,
+		string(rt), resourceID, scope, fieldKey); err != nil {
+		return fmt.Errorf("failed to mark the policies with a rule for a field as updated: %w", err)
+	}
 	if _, err := dbClient.ExecuteContext(ctx, queryDeleteOverlayRulesForField,
 		fieldKey, scope, string(rt), resourceID); err != nil {
 		return fmt.Errorf("failed to delete overlay rules of a field: %w", err)
