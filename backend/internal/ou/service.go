@@ -267,7 +267,7 @@ func (ous *organizationUnitService) GetOrganizationUnitList(
 func (ous *organizationUnitService) GetOrganizationOUList(
 	ctx context.Context, limit, offset int, f *tidcommon.FilterGroup, includeAll bool,
 ) (*OrganizationUnitListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && ous.projectChecker != nil && !ous.projectRequired
+	excludeProjects := !includeAll && !ous.projectRequired
 	return ous.listOrganizationUnits(ctx, limit, offset, f, excludeProjects, utils.IncludeAllQueryParam(includeAll))
 }
 

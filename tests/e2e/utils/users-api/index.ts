@@ -69,7 +69,7 @@ export class UsersApi {
       throw new Error(`findBy value must not contain a double quote (unsupported by the filter grammar): ${value}`);
     }
     const filter = encodeURIComponent(`${attribute} eq "${value}"`);
-    const response = await sendOk(this.request, "GET", `/users?filter=${filter}`);
+    const response = await sendOk(this.request, "GET", `/users?filter=${filter}&includeAll=true`);
     const body = (await response.json()) as { users?: ApiUser[] };
     return body.users ?? [];
   }

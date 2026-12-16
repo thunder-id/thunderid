@@ -3570,10 +3570,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the users that belong to no project when the caller
+        Without `projectId`, a deployment lists only the users that belong to no project when the caller
         can list the users of every organization unit. An `ouId` filter, or a caller limited to some
         organization units, lists the users of those units, project users included. Set to `true` to list the
-        users of every project as well. A Data Plane always lists every one, so it ignores this parameter.
+        users of every project as well.
       schema:
         type: boolean
         default: false

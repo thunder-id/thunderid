@@ -254,7 +254,7 @@ func (s *flowMgtService) ListFlows(ctx context.Context, limit, offset int, flowT
 // organization-wide listing leaves out the flows of a project unless includeAll is set.
 func (s *flowMgtService) ListOrganizationFlows(ctx context.Context, limit, offset int, flowType providers.FlowType,
 	includeAll bool) (*FlowListResponse, *tidcommon.ServiceError) {
-	return s.listFlows(ctx, limit, offset, flowType, !includeAll && s.projectValidator != nil && !s.projectRequired,
+	return s.listFlows(ctx, limit, offset, flowType, !includeAll && !s.projectRequired,
 		utils.IncludeAllQueryParam(includeAll))
 }
 

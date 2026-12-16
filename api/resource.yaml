@@ -2567,11 +2567,10 @@ components:
       name: includeAll
       required: false
       description: |
-        Without `projectId`, a Control Plane lists only the resource servers that belong to no project when
+        Without `projectId`, a deployment lists only the resource servers that belong to no project when
         the caller can list the resource servers of every organization unit. An `ouId` filter, or a caller
         limited to an organization unit, lists the resource servers of that unit, project resource servers
-        included. Set to `true` to list the resource servers of every project as well. A Data Plane always
-        lists every one, so it ignores this parameter.
+        included. Set to `true` to list the resource servers of every project as well.
       schema:
         type: boolean
         default: false

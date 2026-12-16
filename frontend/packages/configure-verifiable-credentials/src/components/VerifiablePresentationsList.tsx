@@ -48,8 +48,8 @@ export default function VerifiablePresentationsList({
     [t],
   );
 
-  const {projectId} = useProjectScope();
-  const {data, isLoading, error, refetch} = useGetVerifiablePresentations(projectId);
+  const {projectId, includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetVerifiablePresentations(projectId, includeAll);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState<boolean>(false);

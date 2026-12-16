@@ -31,14 +31,15 @@ export default function RolesList({
   const {can} = useCapabilitiesContext();
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
 
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const rolesParams = useMemo(
     () => ({
       limit: paginationModel.pageSize,
       offset: paginationModel.page * paginationModel.pageSize,
       projectId,
+      includeAll,
     }),
-    [paginationModel, projectId],
+    [paginationModel, projectId, includeAll],
   );
   const {data, isLoading, error, refetch} = useGetRoles(rolesParams);
 

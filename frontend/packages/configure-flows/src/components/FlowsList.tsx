@@ -24,9 +24,9 @@ export default function FlowsList({
   const {t} = useTranslation();
   const logger = useLogger('FlowsList');
   const dataGridLocaleText = useDataGridLocaleText();
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
   const {can} = useCapabilitiesContext();
-  const {data, isLoading, error, refetch} = useGetFlows({projectId});
+  const {data, isLoading, error, refetch} = useGetFlows({projectId, includeAll});
   const visibleFlows = data?.flows ?? [];
 
   // Resolves an error through the `flows` catalog. `t` defaults to the `common` namespace, so

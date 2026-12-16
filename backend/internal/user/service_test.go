@@ -7403,25 +7403,38 @@ func TestUserService_GetOrganizationUserList_IncludeAll(t *testing.T) {
 	}
 }
 
-// A deployment that serves no projects lists every user, with or without includeAll.
+// A deployment without a project validator also leaves the users of projects out unless includeAll is set.
 func TestUserService_GetOrganizationUserList_NoProjects(t *testing.T) {
-	for name, includeAll := range map[string]bool{"without includeAll": false, "with includeAll": true} {
-		t.Run(name, func(t *testing.T) {
-			filters := map[string]interface{}{}
-			storeMock := entitymock.NewEntityServiceInterfaceMock(t)
-			storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
-			storeMock.On("GetEntityListCount", mock.Anything, providers.EntityCategoryUser, filters).
-				Return(1, nil).Once()
-			storeMock.On("GetEntityList", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
-				Return([]providers.Entity{{ID: svcTestUserID1}}, nil).Once()
-			service := newProjectListService(t, true, nil, storeMock)
+	t.Run("without includeAll", func(t *testing.T) {
+		filters := map[string]interface{}{}
+		storeMock := entitymock.NewEntityServiceInterfaceMock(t)
+		storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
+		storeMock.On("GetEntityListCountOutsideProjects", mock.Anything, providers.EntityCategoryUser, filters).
+			Return(1, nil).Once()
+		storeMock.On("GetEntityListOutsideProjects", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
+			Return([]providers.Entity{{ID: svcTestUserID1}}, nil).Once()
+		service := newProjectListService(t, true, nil, storeMock)
 
-			resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, includeAll)
+		resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, false)
 
-			require.Nil(t, err)
-			require.Equal(t, 1, resp.TotalResults)
-		})
-	}
+		require.Nil(t, err)
+		require.Equal(t, 1, resp.TotalResults)
+	})
+	t.Run("with includeAll", func(t *testing.T) {
+		filters := map[string]interface{}{}
+		storeMock := entitymock.NewEntityServiceInterfaceMock(t)
+		storeMock.On("IsEntityDeclarative", mock.Anything, mock.Anything).Return(false, nil).Maybe()
+		storeMock.On("GetEntityListCount", mock.Anything, providers.EntityCategoryUser, filters).
+			Return(2, nil).Once()
+		storeMock.On("GetEntityList", mock.Anything, providers.EntityCategoryUser, 10, 0, filters).
+			Return([]providers.Entity{{ID: svcTestUserID1}, {ID: "user-2", ProjectID: testProjectID}}, nil).Once()
+		service := newProjectListService(t, true, nil, storeMock)
+
+		resp, err := service.GetOrganizationUserList(context.Background(), 10, 0, filters, false, true)
+
+		require.Nil(t, err)
+		require.Equal(t, 2, resp.TotalResults)
+	})
 }
 
 // An organization unit filter lists what that unit sees, the users of projects included.

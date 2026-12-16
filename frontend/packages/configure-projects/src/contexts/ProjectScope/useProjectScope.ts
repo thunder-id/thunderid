@@ -7,8 +7,8 @@ import ProjectScopeContext, {type ProjectScopeContextType} from './ProjectScopeC
 /**
  * React hook for reading the project the console is working in.
  *
- * Returns the value from the nearest `ProjectScopeProvider`, or an empty object when there is
- * none, in which case `projectId` is undefined and requests should not be scoped to a project.
+ * Returns the value from the nearest `ProjectScopeProvider`, or `includeAll` with no project when there is
+ * none, in which case requests should not be scoped to a project and organization lists include every project.
  *
  * @public
  */

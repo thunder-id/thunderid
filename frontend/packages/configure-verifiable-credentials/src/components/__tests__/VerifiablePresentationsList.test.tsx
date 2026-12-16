@@ -110,7 +110,13 @@ describe('VerifiablePresentationsList', () => {
       </ProjectScopeProvider>,
     );
 
-    expect(useGetVerifiablePresentations).toHaveBeenCalledWith('project-1');
+    expect(useGetVerifiablePresentations).toHaveBeenCalledWith('project-1', undefined);
+  });
+
+  it('lists the presentation definitions of every project in a console without projects', () => {
+    render(<VerifiablePresentationsList />);
+
+    expect(useGetVerifiablePresentations).toHaveBeenCalledWith(undefined, true);
   });
 
   it('hides the edit and delete row actions when the admin may only view', () => {

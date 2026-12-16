@@ -11,6 +11,7 @@ import {
   ResourceDeployStatus,
   useDeployStatusSource,
 } from '@thunderid/components';
+import {useProjectScope} from '@thunderid/configure-projects';
 import {isRecordLocked, useCapabilitiesContext, useConfig, useHiddenResources} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
@@ -39,7 +40,8 @@ export default function ApplicationsList({
   const {t} = useTranslation();
   const logger = useLogger('ApplicationsList');
   const dataGridLocaleText = useDataGridLocaleText();
-  const {data, isLoading, error, refetch} = useGetApplications();
+  const {includeAll} = useProjectScope();
+  const {data, isLoading, error, refetch} = useGetApplications({includeAll});
   const consoleClientId = config?.client?.client_id;
   const {isHiddenApplication} = useHiddenResources();
   const rows = useMemo(

@@ -397,7 +397,7 @@ func (as *applicationService) GetApplicationList(
 // filter, or a caller confined to an organization unit, lists what that unit holds as GetApplicationList does.
 func (as *applicationService) GetOrganizationApplicationList(ctx context.Context, filters map[string]interface{},
 	includeAll bool) (*model.ApplicationListResponse, *tidcommon.ServiceError) {
-	return as.listApplications(ctx, filters, !includeAll && as.projectValidator != nil && !as.projectRequired)
+	return as.listApplications(ctx, filters, !includeAll && !as.projectRequired)
 }
 
 // listApplications lists applications, leaving the applications of a project out of the organization-wide

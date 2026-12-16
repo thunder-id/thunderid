@@ -39,4 +39,12 @@ describe('useGetVerifiablePresentations', () => {
       expect.objectContaining({url: 'https://api.test.com/openid4vp/presentation-definitions?projectId=project-1'}),
     );
   });
+  it('asks for the presentation definitions of every project when includeAll is set', async () => {
+    const {result} = renderHook(() => useGetVerifiablePresentations(undefined, true));
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/openid4vp/presentation-definitions?includeAll=true'}),
+    );
+  });
 });

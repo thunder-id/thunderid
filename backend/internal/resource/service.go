@@ -648,12 +648,12 @@ func (rs *resourceService) GetResourceServerList(
 	return rs.listResourceServers(ctx, limit, offset, false, "")
 }
 
-// GetOrganizationResourceServerList retrieves the organization-view paginated list of resource servers. On a
-// deployment that serves projects, it leaves out the resource servers of a project unless includeAll is set.
+// GetOrganizationResourceServerList retrieves the organization-view paginated list of resource servers. It
+// leaves out the resource servers of a project unless includeAll is set.
 func (rs *resourceService) GetOrganizationResourceServerList(
 	ctx context.Context, limit, offset int, includeAll bool,
 ) (*ResourceServerList, *tidcommon.ServiceError) {
-	return rs.listResourceServers(ctx, limit, offset, !includeAll && rs.projectValidator != nil,
+	return rs.listResourceServers(ctx, limit, offset, !includeAll,
 		utils.IncludeAllQueryParam(includeAll))
 }
 

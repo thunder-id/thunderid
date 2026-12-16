@@ -48,8 +48,8 @@ const loggerComponentName = "UserService"
 type UserServiceInterface interface {
 	GetUserList(ctx context.Context, limit, offset int,
 		filters map[string]interface{}, includeDisplay bool) (*UserListResponse, *tidcommon.ServiceError)
-	// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that
-	// serves projects it leaves out the users of projects unless includeAll is set.
+	// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users
+	// of projects unless includeAll is set.
 	GetOrganizationUserList(ctx context.Context, limit, offset int, filters map[string]interface{},
 		includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError)
 	GetUserListByProject(ctx context.Context, projectID string, limit, offset int,
@@ -186,12 +186,12 @@ func (us *userService) GetUserList(ctx context.Context, limit, offset int,
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, false, "")
 }
 
-// GetOrganizationUserList retrieves the users the organization view lists. On a deployment that serves
-// projects it leaves out the users of projects unless includeAll is set. An organization unit filter, or
+// GetOrganizationUserList retrieves the users the organization view lists. It leaves out the users of
+// projects unless includeAll is set. An organization unit filter, or
 // a caller limited to some organization units, lists what those units hold as GetUserList does.
 func (us *userService) GetOrganizationUserList(ctx context.Context, limit, offset int,
 	filters map[string]interface{}, includeDisplay, includeAll bool) (*UserListResponse, *tidcommon.ServiceError) {
-	excludeProjects := !includeAll && us.projectValidator != nil
+	excludeProjects := !includeAll
 	return us.getUserList(ctx, limit, offset, filters, includeDisplay, excludeProjects,
 		utils.IncludeAllQueryParam(includeAll))
 }

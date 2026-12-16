@@ -935,16 +935,25 @@ func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_IncludeAll() 
 	}
 }
 
-// A deployment that serves no projects lists every layout.
+// A deployment without a project checker also leaves project layouts out unless includeAll is set.
 func (suite *LayoutServiceTestSuite) TestGetOrganizationLayoutList_NoProjectChecker() {
-	suite.mockStore.On("GetLayoutListCount", testCtx()).Return(1, nil)
-	suite.mockStore.On("GetLayoutList", testCtx(), 10, 0).Return([]Layout{{ID: "layout-1"}}, nil)
+	suite.mockStore.On("GetLayoutListCountOutsideProjects", testCtx()).Return(1, nil)
+	suite.mockStore.On("GetLayoutListOutsideProjects", testCtx(), 10, 0).Return([]Layout{{ID: "layout-1"}}, nil)
+	suite.mockStore.On("GetLayoutListCount", testCtx()).Return(2, nil)
+	suite.mockStore.On("GetLayoutList", testCtx(), 10, 0).
+		Return([]Layout{{ID: "layout-1"}, {ID: "layout-2", ProjectID: testProjectID}}, nil)
 
 	result, err := suite.service.GetOrganizationLayoutList(testCtx(), 10, 0, false)
 
 	suite.Nil(err)
 	suite.Require().NotNil(result)
 	suite.Equal(1, result.TotalResults)
+
+	result, err = suite.service.GetOrganizationLayoutList(testCtx(), 10, 0, true)
+
+	suite.Nil(err)
+	suite.Require().NotNil(result)
+	suite.Equal(2, result.TotalResults)
 }
 
 // Where projects are required, every layout is in one, so the organization list holds them all.

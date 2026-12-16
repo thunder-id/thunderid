@@ -348,17 +348,24 @@ func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_ProjectsRequiredList
 		mock.Anything)
 }
 
-func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsListsEveryFlow() {
+// A deployment without a project validator also leaves project flows out unless includeAll is set.
+func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_WithoutProjectsLeavesOutProjectFlows() {
+	s.mockStore.EXPECT().ListFlowsOutsideProjects(mock.Anything, 10, 0, "").
+		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil).Once()
 	s.mockStore.EXPECT().ListFlows(mock.Anything, 10, 0, "").
-		Return([]BasicFlowDefinition{{ID: "flow1"}}, 1, nil)
+		Return([]BasicFlowDefinition{{ID: "flow1"}, {ID: "flow2", ProjectID: "project-1"}}, 2, nil).Once()
 
 	result, err := s.service.ListOrganizationFlows(context.Background(), 10, 0, "", false)
 
 	s.Nil(err)
 	s.Require().NotNil(result)
 	s.Len(result.Flows, 1)
-	s.mockStore.AssertNotCalled(s.T(), "ListFlowsOutsideProjects", mock.Anything, mock.Anything, mock.Anything,
-		mock.Anything)
+
+	result, err = s.service.ListOrganizationFlows(context.Background(), 10, 0, "", true)
+
+	s.Nil(err)
+	s.Require().NotNil(result)
+	s.Len(result.Flows, 2)
 }
 
 func (s *FlowMgtServiceTestSuite) TestListOrganizationFlows_StoreError() {

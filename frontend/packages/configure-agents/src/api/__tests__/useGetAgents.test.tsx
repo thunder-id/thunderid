@@ -95,6 +95,19 @@ describe('useGetAgents', () => {
     expect(callArgs.url).not.toContain('projectId');
   });
 
+  it('should ask for the agents of every project when includeAll is set', async () => {
+    mockHttpRequest.mockResolvedValueOnce({data: mockResponse});
+
+    const {result} = renderHook(() => useGetAgents({includeAll: true}));
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    expect(mockHttpRequest).toHaveBeenCalledWith(
+      expect.objectContaining({url: 'https://api.test.com/agents?limit=30&offset=0&include=display&includeAll=true'}),
+    );
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });

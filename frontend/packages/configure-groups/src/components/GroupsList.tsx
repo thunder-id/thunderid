@@ -30,15 +30,16 @@ export default function GroupsList({
   const routes = useGroupRoutes();
   const {can} = useCapabilitiesContext();
   const [paginationModel, setPaginationModel] = useState<DataGrid.GridPaginationModel>({pageSize: 10, page: 0});
-  const {projectId} = useProjectScope();
+  const {projectId, includeAll} = useProjectScope();
 
   const groupsParams = useMemo(
     () => ({
       limit: paginationModel.pageSize,
       offset: paginationModel.page * paginationModel.pageSize,
       projectId,
+      includeAll,
     }),
-    [paginationModel, projectId],
+    [paginationModel, projectId, includeAll],
   );
   const {data, isLoading, error, refetch} = useGetGroups(groupsParams);
 
