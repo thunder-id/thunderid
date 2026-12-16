@@ -212,6 +212,19 @@ resources:
         handle: update
       - name: Delete
         handle: delete
+  - name: VC settings
+    handle: openid4vcsettings
+    parent: system
+    description: Per-project VC settings management
+    actions:
+      - name: View
+        handle: view
+      - name: Create
+        handle: create
+      - name: Update
+        handle: update
+      - name: Delete
+        handle: delete
   - name: Translations
     handle: i18n
     parent: system

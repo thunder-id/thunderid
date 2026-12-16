@@ -124,6 +124,10 @@ var (
 	ErrOAuthCertificateRequiresClientID = errors.New("certificate requires an OAuth client ID")
 	// ErrOAuthPrivateKeyJWTCannotHaveClientSecret is returned when private_key_jwt is used with a client secret.
 	ErrOAuthPrivateKeyJWTCannotHaveClientSecret = errors.New("private_key_jwt cannot have a client secret")
+	// ErrOAuthAttestationCannotHaveClientSecret is returned when attest_jwt_client_auth is used with a client
+	// secret or as a public client.
+	ErrOAuthAttestationCannotHaveClientSecret = errors.New(
+		"attest_jwt_client_auth cannot have a client secret or be a public client")
 	// ErrOAuthNoneAuthRequiresPublicClient is returned when none auth method is used without a public client.
 	ErrOAuthNoneAuthRequiresPublicClient = errors.New("none auth method requires a public client")
 	// ErrOAuthNoneAuthCannotHaveSecret is returned when none auth method is used with a client secret.

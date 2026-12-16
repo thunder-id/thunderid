@@ -53,24 +53,33 @@ func (ds *discoveryService) GetOAuth2AuthorizationServerMetadata(
 	ctx context.Context,
 ) *OAuth2AuthorizationServerMetadata {
 	metadata := &OAuth2AuthorizationServerMetadata{
-		Issuer:                                     ds.getIssuer(),
-		AuthorizationEndpoint:                      ds.getAuthorizationEndpoint(),
-		TokenEndpoint:                              ds.getTokenEndpoint(),
-		JWKSUri:                                    ds.getJWKSUri(),
-		IntrospectionEndpoint:                      ds.getIntrospectionEndpoint(),
-		PushedAuthorizationRequestEndpoint:         ds.getPAREndpoint(),
-		RequirePushedAuthorizationRequests:         ds.isGlobalPARRequired(),
-		ResponseTypesSupported:                     ds.getAllowedResponseTypes(),
-		GrantTypesSupported:                        ds.getAllowedGrantTypes(),
-		TokenEndpointAuthMethodsSupported:          ds.getAllowedTokenEndpointAuthMethods(),
-		TokenEndpointAuthSigningAlgValuesSupported: ds.getSupportedTokenEndpointAuthSigningAlgs(),
-		CodeChallengeMethodsSupported:              ds.getSupportedCodeChallengeMethods(),
-		AuthorizationResponseIssParameterSupported: true,
-		DPoPSigningAlgValuesSupported:              ds.getSupportedDPoPSigningAlgs(),
-		AuthorizationGrantProfilesSupported:        ds.getSupportedAuthorizationGrantProfiles(),
-		ClientIDMetadataDocumentSupported:          ds.cfg.OAuth.CIMD.IsEnabled(),
-		AuthorizationDetailsTypesSupported:         ds.getSupportedAuthorizationDetailsTypes(ctx),
-		ProtectedResources:                         ds.cfg.OAuth.ProtectedResources,
+		Issuer:                                        ds.getIssuer(),
+		AuthorizationEndpoint:                         ds.getAuthorizationEndpoint(),
+		TokenEndpoint:                                 ds.getTokenEndpoint(),
+		JWKSUri:                                       ds.getJWKSUri(),
+		IntrospectionEndpoint:                         ds.getIntrospectionEndpoint(),
+		PushedAuthorizationRequestEndpoint:            ds.getPAREndpoint(),
+		RequirePushedAuthorizationRequests:            ds.isGlobalPARRequired(),
+		ResponseTypesSupported:                        ds.getAllowedResponseTypes(),
+		GrantTypesSupported:                           ds.getAllowedGrantTypes(),
+		TokenEndpointAuthMethodsSupported:             ds.getAllowedTokenEndpointAuthMethods(),
+		TokenEndpointAuthSigningAlgValuesSupported:    ds.getSupportedTokenEndpointAuthSigningAlgs(),
+		CodeChallengeMethodsSupported:                 ds.getSupportedCodeChallengeMethods(),
+		AuthorizationResponseIssParameterSupported:    true,
+		DPoPSigningAlgValuesSupported:                 ds.getSupportedDPoPSigningAlgs(),
+		ClientAttestationSigningAlgValuesSupported:    ds.getClientAttestationSigningAlgs(),
+		ClientAttestationPoPSigningAlgValuesSupported: ds.getClientAttestationSigningAlgs(),
+		AuthorizationGrantProfilesSupported:           ds.getSupportedAuthorizationGrantProfiles(),
+		ClientIDMetadataDocumentSupported:             ds.cfg.OAuth.CIMD.IsEnabled(),
+		AuthorizationDetailsTypesSupported:            ds.getSupportedAuthorizationDetailsTypes(ctx),
+		ProtectedResources:                            ds.cfg.OAuth.ProtectedResources,
+	}
+
+	// A wallet may redeem a pre-authorized code without a client_id where an anonymous wallet application is
+	// configured for the grant.
+	if ds.cfg.PreAuthorizedCode.AnonymousClientID != "" &&
+		slices.Contains(metadata.GrantTypesSupported, string(providers.GrantTypePreAuthorizedCode)) {
+		metadata.PreAuthorizedGrantAnonymousAccessSupported = true
 	}
 
 	if slices.Contains(metadata.GrantTypesSupported, string(providers.GrantTypeCIBA)) {
@@ -246,6 +255,15 @@ func (ds *discoveryService) getAllowedGrantTypes() []string {
 
 func (ds *discoveryService) getAllowedTokenEndpointAuthMethods() []string {
 	return ds.cfg.OAuth.AllowedAuthMethods
+}
+
+// getClientAttestationSigningAlgs returns the algorithms of client attestations and their proofs of
+// possession, when attest_jwt_client_auth is allowed. HAIP 1.0 requires ES256.
+func (ds *discoveryService) getClientAttestationSigningAlgs() []string {
+	if !slices.Contains(ds.cfg.OAuth.AllowedAuthMethods, string(providers.TokenEndpointAuthMethodAttestJWTClientAuth)) {
+		return nil
+	}
+	return []string{"ES256"}
 }
 
 func (ds *discoveryService) getSupportedCodeChallengeMethods() []string {

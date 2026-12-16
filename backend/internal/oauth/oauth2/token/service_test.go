@@ -472,6 +472,38 @@ func (suite *TokenServiceTestSuite) TestProcessTokenRequest_DPoPProof_VerifyFail
 	assert.Equal(suite.T(), "Invalid DPoP proof", errResp.ErrorDescription)
 }
 
+// A proof without the nonce the deployment requires is answered with use_dpop_nonce and a fresh nonce for
+// the client's retry (RFC 9449 section 8).
+func (suite *TokenServiceTestSuite) TestProcessTokenRequest_DPoPProof_NonceRequired_Challenge() {
+	req := &model.TokenRequest{
+		ClientID:  "test-client-id",
+		GrantType: string(providers.GrantTypeAuthorizationCode),
+		Code:      "test-code",
+		Scope:     "openid",
+	}
+	app := suite.defaultApp()
+
+	suite.mockGrantProvider.ExpectedCalls = nil
+	suite.mockGrantProvider.
+		On("GetGrantHandler", providers.GrantTypeAuthorizationCode).
+		Return(suite.mockGrantHandler, nil)
+	suite.mockGrantHandler.On("ValidateGrant", mock.Anything, mock.Anything, app).Return(nil)
+	suite.mockScopeValidator.On("ValidateScopes", mock.Anything, "openid", "test-client-id").Return("openid", nil)
+
+	suite.mockDPoPVerifier.
+		On("Verify", mock.Anything, mock.MatchedBy(func(p dpop.VerifyParams) bool { return p.RequireNonce })).
+		Return(nil, dpop.ErrUseNonce)
+	suite.mockDPoPVerifier.On("IssueNonce", mock.Anything).Return("server-nonce", nil)
+
+	svc := suite.newService()
+	ctx := dpop.WithProof(context.Background(), "proof-without-nonce")
+	_, errResp := svc.ProcessTokenRequest(ctx, req, app)
+
+	assert.NotNil(suite.T(), errResp)
+	assert.Equal(suite.T(), constants.ErrorUseDPoPNonce, errResp.Error)
+	assert.Equal(suite.T(), "server-nonce", errResp.DPoPNonce)
+}
+
 func (suite *TokenServiceTestSuite) TestProcessTokenRequest_NoDPoPProof_VerifierNotInvoked() {
 	req := &model.TokenRequest{
 		ClientID:  "test-client-id",

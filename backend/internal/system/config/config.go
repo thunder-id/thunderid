@@ -335,10 +335,118 @@ type OpenID4VCIConfig struct {
 	CredentialValiditySeconds int      `yaml:"credential_validity_seconds" json:"credential_validity_seconds"` //nolint:lll
 	BatchSize                 int      `yaml:"batch_size" json:"batch_size"`
 	EnforceScope              bool     `yaml:"enforce_scope" json:"enforce_scope"`
+	// HAIPStrict makes the issuer enforce the OpenID4VC High Assurance Interoperability Profile 1.0 on the
+	// wallets it serves: the credential endpoint accepts only DPoP-bound access tokens, and a token from the
+	// authorization code flow only when its wallet application authenticates with a wallet attestation,
+	// requires pushed authorization requests and gets DPoP-bound tokens. Off by default, so wallets that do
+	// not follow the profile keep working; pre-authorized offers stay served, with DPoP-bound tokens.
+	HAIPStrict bool `yaml:"haip_strict" json:"haip_strict"`
+	// OfferURIScheme is the URI scheme of the credential offer links: "openid-credential-offer" (default) or
+	// "haip-vci", the scheme HAIP 1.0 names. A wallet opens the link only if it registered the scheme, and HAIP
+	// leaves that to the wallet (MAY), so the default stays the standard one.
+	OfferURIScheme string `yaml:"offer_uri_scheme" json:"offer_uri_scheme"`
+	// CredentialEncryption sets whether the credential endpoint takes encrypted requests and returns encrypted
+	// responses (OpenID4VCI 1.0 sections 8.2 and 10): "disabled" (default), "supported" (a wallet may ask for
+	// it) or "required" (a request that is not encrypted, or does not ask for an encrypted response, is
+	// refused). The wallet encrypts its request to EncryptionKeyID and asks for the response to be encrypted
+	// to its own key. HAIP 1.0 does not require it; some profiles do.
+	CredentialEncryption string `yaml:"credential_encryption" json:"credential_encryption"`
+	// EncryptionKeyID is the id of the P-256 crypto key wallets encrypt credential requests to, other than the
+	// signing key. Required unless CredentialEncryption is disabled.
+	EncryptionKeyID string `yaml:"encryption_key_id" json:"encryption_key_id"`
+	// PreAuthorizedCode configures the OpenID4VCI Pre-Authorized Code flow.
+	PreAuthorizedCode PreAuthorizedCodeConfig `yaml:"pre_authorized_code" json:"pre_authorized_code"`
+	// KeyAttestation configures the key attestations wallets attach to their proofs (OpenID4VCI 1.0
+	// Appendix D), with which the issuer learns the holder keys sit in certified secure hardware.
+	KeyAttestation KeyAttestationConfig `yaml:"key_attestation" json:"key_attestation"`
+	// StatusList configures the Token Status Lists (draft-ietf-oauth-status-list) through which the issuer
+	// revokes and suspends the credentials it issued.
+	StatusList StatusListConfig `yaml:"status_list" json:"status_list"`
+	// RegistrationCertificate is the issuer's registration certificate (ETSI TS 119 475, a compact JWS),
+	// published in the credential issuer metadata. The VC settings start from it.
+	RegistrationCertificate string `yaml:"registration_certificate" json:"registration_certificate"`
 	// Store defines the storage mode for credential configurations.
 	// One of: "mutable", "declarative", "composite". Empty inherits the global
 	// declarative_resources setting.
 	Store string `yaml:"store" json:"store"`
+}
+
+// StatusListConfig configures the issuer's Token Status Lists. While enabled, every credential valid for
+// at least MinValiditySeconds references a random position in a status list the issuer publishes.
+type StatusListConfig struct {
+	Enabled bool `yaml:"enabled" json:"enabled"`
+	// ListSize is the number of positions per list, from 1024 to 16777216. Larger lists hide a credential
+	// among more others.
+	ListSize int `yaml:"list_size" json:"list_size"`
+	// TTLSeconds is how long verifiers may cache a status list token (its ttl claim).
+	TTLSeconds int `yaml:"ttl_seconds" json:"ttl_seconds"`
+	// MinValiditySeconds exempts credentials valid for less, which expire before revocation matters; the
+	// ARF exempts attestations valid for 24 hours or less.
+	MinValiditySeconds int `yaml:"min_validity_seconds" json:"min_validity_seconds"`
+}
+
+// KeyAttestationConfig configures key attestations. A key attestation is accepted whenever a wallet sends
+// one signed by a trusted wallet provider; RequiredFor makes it mandatory.
+type KeyAttestationConfig struct {
+	// TrustedCertificates are the wallet provider certificates (PEM, or base64 DER) key attestations must
+	// chain to. Empty uses oauth.client_assertion.attestation.trusted_certificates.
+	TrustedCertificates []string `yaml:"trusted_certificates" json:"trusted_certificates"`
+	// RequiredFor lists the credential configuration handles whose issuance requires a key attestation;
+	// "*" requires one for every configuration.
+	RequiredFor []string `yaml:"required_for" json:"required_for"`
+	// KeyStorage, when set, requires the attestation to claim one of these key_storage levels, such as
+	// iso_18045_high.
+	KeyStorage []string `yaml:"key_storage" json:"key_storage"`
+	// UserAuthentication, when set, requires one of these user_authentication levels.
+	UserAuthentication []string `yaml:"user_authentication" json:"user_authentication"`
+	// MaxAgeSeconds, when set, bounds how old a key attestation may be.
+	MaxAgeSeconds int `yaml:"max_age_seconds" json:"max_age_seconds"`
+}
+
+// PreAuthorizedCodeConfig configures the OpenID4VCI Pre-Authorized Code flow, where an issuer backend that
+// has already identified the holder creates a credential offer the wallet redeems without a login. The flow
+// is served while the pre-authorized_code grant type is in the allowed OAuth grant types.
+type PreAuthorizedCodeConfig struct {
+	// CodeTTLSeconds bounds how long a pre-authorized code can be redeemed.
+	CodeTTLSeconds int `yaml:"code_ttl_seconds" json:"code_ttl_seconds"`
+	// AnonymousClientID, when set, is the wallet application a token request is attributed to when the
+	// wallet presents no client_id, as OpenID4VCI allows for this grant. Empty refuses anonymous requests.
+	AnonymousClientID string `yaml:"anonymous_client_id" json:"anonymous_client_id"`
+	// TxCodeMaxAttempts is the number of wrong transaction codes that withdraws a pre-authorized code.
+	TxCodeMaxAttempts int `yaml:"tx_code_max_attempts" json:"tx_code_max_attempts"`
+	// TxCodeRequired gives every offer a transaction code, even when the issuer backend asks for none.
+	TxCodeRequired bool `yaml:"tx_code_required" json:"tx_code_required"`
+	// TxCodeLength is the length of a transaction code the issuer backend does not size, 4 to 12.
+	TxCodeLength int `yaml:"tx_code_length" json:"tx_code_length"`
+	// TxCodeDelivery says how the user receives the transaction code.
+	TxCodeDelivery TxCodeDeliveryConfig `yaml:"tx_code_delivery" json:"tx_code_delivery"`
+}
+
+// TxCodeDeliveryConfig says how the user receives the transaction code of a pre-authorized offer. OpenID4VCI
+// 1.0 recommends a channel separate from the offer: the server then sends the code by SMS or email to the
+// address in the user's profile and never returns it to the issuer backend.
+type TxCodeDeliveryConfig struct {
+	// Channel is the default channel: "response" (the code is returned to the issuer backend, which shows or
+	// sends it; the default), "sms" or "email". When it is sms or email an offer cannot ask for "response".
+	Channel string `yaml:"channel" json:"channel"`
+	// SMS configures sending the code by SMS; an offer may ask for SMS when SenderID is set.
+	SMS TxCodeChannelConfig `yaml:"sms" json:"sms"`
+	// Email configures sending the code by email; an offer may ask for email when SenderID is set.
+	Email TxCodeChannelConfig `yaml:"email" json:"email"`
+	// RequireVerifiedRecipient sends the code only to a phone number or email address the user verified.
+	RequireVerifiedRecipient bool `yaml:"require_verified_recipient" json:"require_verified_recipient"`
+}
+
+// TxCodeChannelConfig configures one channel that sends transaction codes.
+type TxCodeChannelConfig struct {
+	// SenderID is the notification sender: a message sender for SMS, an email sender for email.
+	SenderID string `yaml:"sender_id" json:"sender_id"`
+	// UserAttribute is the user attribute holding the recipient; mobile_number for SMS, email for email
+	// when empty.
+	UserAttribute string `yaml:"user_attribute" json:"user_attribute"`
+	// TemplateHandle, when set, is the notification template of the message; the server's built-in English
+	// text otherwise. The template receives code, expiresInMinutes and credentialIssuer.
+	TemplateHandle string `yaml:"template_handle" json:"template_handle"`
 }
 
 // AuthnProviderConfig holds the authentication provider configuration details.
@@ -702,6 +810,16 @@ type LayoutConfig struct {
 	Store string `yaml:"store" json:"store"`
 }
 
+// OpenID4VCSettingsConfig holds the configuration of the per-project VC settings (openid4vc_settings resources).
+type OpenID4VCSettingsConfig struct {
+	// Store defines the storage mode for VC settings.
+	// Valid values: "mutable", "declarative", "composite" (hybrid mode)
+	// If not specified, falls back to global DeclarativeResources.Enabled setting:
+	//   - If DeclarativeResources.Enabled = true: behaves as "declarative"
+	//   - If DeclarativeResources.Enabled = false: behaves as "mutable"
+	Store string `yaml:"store" json:"store"`
+}
+
 // TranslationConfig holds the translation service configuration.
 type TranslationConfig struct {
 	// Store defines the storage mode for translations.
@@ -992,6 +1110,7 @@ type Config struct {
 	Role                       RoleConfig                        `yaml:"role"                  json:"role"`
 	Theme                      ThemeConfig                       `yaml:"theme"                 json:"theme"`
 	Layout                     LayoutConfig                      `yaml:"layout"                json:"layout"`
+	OpenID4VCSettings          OpenID4VCSettingsConfig           `yaml:"openid4vc_settings" json:"openid4vc_settings"`
 	Translation                TranslationConfig                 `yaml:"translation"           json:"translation"`
 	Notification               NotificationConfig                `yaml:"notification"          json:"notification"`
 	AttributeCache             engineconfig.AttributeCacheConfig `yaml:"attribute_cache" json:"attribute_cache"`

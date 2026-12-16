@@ -165,3 +165,30 @@ CREATE TABLE "ENTITY_RUNTIME_DATA" (
     PRIMARY KEY (DEPLOYMENT_ID, ENTITY_ID),
     CHECK (json_valid(RUNTIME_ATTRIBUTES) AND json_type(RUNTIME_ATTRIBUTES) = 'object')
 );
+
+-- Table to store the status of issued verifiable credentials (OpenID4VCI) by their position in a Token
+-- Status List (draft-ietf-oauth-status-list). LIST_INDEX is drawn at random per credential, so positions
+-- do not reveal issuance order. Part of the database.runtime_persistent classification: authoritative
+-- revocation state that must survive a runtime database flush. A row is removable once the credential
+-- itself has expired.
+CREATE TABLE "ISSUED_CREDENTIAL" (
+    DEPLOYMENT_ID VARCHAR(255) NOT NULL,
+    ID VARCHAR(36) NOT NULL PRIMARY KEY,
+    LIST_ID VARCHAR(36) NOT NULL,
+    LIST_INDEX INTEGER NOT NULL,
+    SUBJECT_ID VARCHAR(36) NOT NULL,
+    CREDENTIAL_CONFIGURATION VARCHAR(255) NOT NULL,
+    STATUS VARCHAR(20) NOT NULL CHECK (STATUS IN ('valid', 'invalid', 'suspended')),
+    ISSUED_AT DATETIME NOT NULL,
+    UPDATED_AT DATETIME NOT NULL,
+    EXPIRY_TIME DATETIME NOT NULL
+);
+
+-- Unique index allocates each list position once per deployment.
+CREATE UNIQUE INDEX idx_issued_credential_position ON "ISSUED_CREDENTIAL" (DEPLOYMENT_ID, LIST_ID, LIST_INDEX);
+
+-- Index for listing a subject's credentials.
+CREATE INDEX idx_issued_credential_subject ON "ISSUED_CREDENTIAL" (DEPLOYMENT_ID, SUBJECT_ID);
+
+-- Index for expiry time on ISSUED_CREDENTIAL (supports cleanup and expiry checks).
+CREATE INDEX idx_issued_credential_expiry_time ON "ISSUED_CREDENTIAL" (EXPIRY_TIME);

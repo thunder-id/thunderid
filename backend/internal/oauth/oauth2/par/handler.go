@@ -62,7 +62,7 @@ func (h *parHandler) HandlePARRequest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A DPoP proof at the PAR endpoint binds the auth code to the proof's key.
-	dpopHeaderJkt, errCode, errDesc := h.verifyDPoPHeader(ctx, r)
+	dpopHeaderJkt, errCode, errDesc, dpopNonce := h.verifyDPoPHeader(ctx, r)
 	if errCode != "" {
 		statusCode := http.StatusBadRequest
 		if errCode == oauth2const.ErrorServerError {
@@ -79,7 +79,11 @@ func (h *parHandler) HandlePARRequest(w http.ResponseWriter, r *http.Request) {
 				log.String("error", errDesc))
 			errDesc = "Invalid DPoP proof"
 		}
-		utils.WriteJSONError(ctx, w, errCode, errDesc, statusCode, nil)
+		var respHeaders []map[string]string
+		if dpopNonce != "" {
+			respHeaders = []map[string]string{{oauth2const.HeaderDPoPNonce: dpopNonce}}
+		}
+		utils.WriteJSONError(ctx, w, errCode, errDesc, statusCode, respHeaders)
 		return
 	}
 
@@ -120,29 +124,40 @@ func (h *parHandler) HandlePARRequest(w http.ResponseWriter, r *http.Request) {
 	utils.WriteSuccessResponse(ctx, w, http.StatusCreated, resp)
 }
 
-// verifyDPoPHeader verifies the DPoP proof header if present and returns the JKT, error code, and error description.
-func (h *parHandler) verifyDPoPHeader(ctx context.Context, r *http.Request) (string, string, string) {
+// verifyDPoPHeader verifies the DPoP proof header if present and returns the JKT, error code, error
+// description and, for a use_dpop_nonce error, the nonce the client has to use.
+func (h *parHandler) verifyDPoPHeader(ctx context.Context, r *http.Request) (string, string, string, string) {
 	dpopHeaders := r.Header.Values(oauth2const.HeaderDPoP)
 	if len(dpopHeaders) == 0 {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	if len(dpopHeaders) > 1 {
-		return "", oauth2const.ErrorInvalidDPoPProof, "Multiple DPoP headers"
+		return "", oauth2const.ErrorInvalidDPoPProof, "Multiple DPoP headers", ""
 	}
 	if h.dpopVerifier == nil {
 		h.logger.Error(ctx, "DPoP verifier is not configured")
-		return "", oauth2const.ErrorServerError, "Something went wrong"
+		return "", oauth2const.ErrorServerError, "Something went wrong", ""
 	}
 	result, err := h.dpopVerifier.Verify(ctx, dpop.VerifyParams{
 		Proof: dpopHeaders[0],
 		HTM:   http.MethodPost,
 		HTU:   h.parEndpoint,
+		// This handler answers a nonce challenge with the DPoP-Nonce header.
+		RequireNonce: true,
 	})
 	if err != nil {
-		if errors.Is(err, dpop.ErrReplayedProof) {
-			return "", oauth2const.ErrorInvalidDPoPProof, "DPoP proof replayed"
+		if errors.Is(err, dpop.ErrUseNonce) {
+			nonce, nonceErr := h.dpopVerifier.IssueNonce(ctx)
+			if nonceErr != nil {
+				h.logger.Error(ctx, "Failed to issue a DPoP nonce", log.Error(nonceErr))
+				return "", oauth2const.ErrorServerError, "Something went wrong", ""
+			}
+			return "", oauth2const.ErrorUseDPoPNonce, "Authorization server requires nonce in DPoP proof", nonce
 		}
-		return "", oauth2const.ErrorInvalidDPoPProof, err.Error()
+		if errors.Is(err, dpop.ErrReplayedProof) {
+			return "", oauth2const.ErrorInvalidDPoPProof, "DPoP proof replayed", ""
+		}
+		return "", oauth2const.ErrorInvalidDPoPProof, err.Error(), ""
 	}
-	return result.JKT, "", ""
+	return result.JKT, "", "", ""
 }

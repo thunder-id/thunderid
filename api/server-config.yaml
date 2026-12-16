@@ -85,7 +85,7 @@ paths:
         section is cleared by setting it to an empty value. Returns the recomputed layers.
 
         A declarative resource that sets a value makes the
-        `session`, `accountAccess`, `notification`, `defaultResourceServer` or `gateway` section
+        `session`, `accountAccess`, `notification`, `defaultResourceServer`, `gateway` or `openid4vc` section
         read-only (`SCF-1007`), while `flow`, `csp` and `cors` take a write over it. With
         `server_config.store: declarative`, no section can be written (`SCF-1007`), and on a data
         plane neither can one the control plane deployed (`SCF-1006`).
@@ -272,8 +272,8 @@ components:
         The value of a configuration section. Its concrete shape is section-specific and may be any
         valid JSON value (object, array, or scalar). See `AccountAccessConfig` for the shape of the
         `accountAccess` section, `NotificationConfig` for the `notification` section,
-        `SessionConfig` for the `session` section and `GatewaySettingsConfig` for the `gateway`
-        section.
+        `SessionConfig` for the `session` section, `GatewaySettingsConfig` for the `gateway`
+        section and `OpenID4VCConfig` for the `openid4vc` section.
 
     SessionConfig:
       type: object
@@ -370,6 +370,196 @@ components:
             deployment configuration. The API names this setting `maxRuntimes`, and the deployment configuration `gateway.max_gateways`. It counts the
             default gateway, which is never deployed to, so deploying to one other gateway needs 2. Present
             in `merged` only. A `PUT` or declarative document that sets it is rejected with `SCF-1003`.
+
+    OpenID4VCConfig:
+      type: object
+      additionalProperties: false
+      description: |
+        The value of the `openid4vc` section: the OpenID for verifiable credentials policy of the OpenID4VCI
+        issuer, applied without a restart. Each subsection is optional and
+        replaces the matching block of the deployment configuration whole, so write a subsection with
+        every field: one that is left out keeps `deployment.yaml`. `merged` always shows every
+        subsection in effect. Unknown fields are refused (`SCF-1003`). A project can replace
+        subsections for itself with VC settings (`/openid4vc-settings`).
+
+        A declarative `openid4vc` resource makes the section read-only (`SCF-1007`). A control plane deploys
+        only the subsections set on it, and each data plane keeps its own `deployment.yaml` for the
+        rest. On a data plane no token writes the section (`SSE-4030`): it comes from an import with
+        the management API key or from a control plane deployment, and a section the control plane
+        deployed changes only with the next deployment (`SCF-1006`).
+      properties:
+        walletProviders:
+          type: object
+          description: >
+            The wallet providers whose wallet attestations (OAuth 2.0 Attestation-Based Client
+            Authentication, `attest_jwt_client_auth`) and key attestations (OpenID4VCI 1.0) are trusted.
+            Replaces `oauth.client_assertion.attestation.trusted_certificates` and
+            `openid4vci.key_attestation.trusted_certificates`, whose certificates the default lists
+            together.
+          properties:
+            trustedCertificates:
+              type: array
+              maxItems: 64
+              items:
+                type: string
+                description: A PEM or base64 DER certificate, a root or an intermediate.
+        keyAttestation:
+          type: object
+          description: >
+            Which credentials need a key attestation (OpenID4VCI 1.0) and what it must state. A non-empty
+            `requiredFor` needs at least one trusted wallet provider.
+          properties:
+            requiredFor:
+              type: array
+              maxItems: 64
+              items:
+                type: string
+              description: Credential configuration handles, or `*` for all.
+            keyStorage:
+              type: array
+              maxItems: 64
+              items:
+                type: string
+              description: Accepted `key_storage` levels, such as `iso_18045_high`. Empty accepts any.
+            userAuthentication:
+              type: array
+              maxItems: 64
+              items:
+                type: string
+              description: Accepted `user_authentication` levels. Empty accepts any.
+            maxAgeSeconds:
+              type: integer
+              minimum: 0
+              maximum: 2592000
+              description: The oldest key attestation accepted. `0` sets no limit.
+        preAuthorizedCode:
+          type: object
+          description: Pre-authorized credential offers and their transaction code (PIN).
+          properties:
+            codeTtlSeconds:
+              type: integer
+              minimum: 0
+              maximum: 86400
+              description: How long the wallet can redeem an offer.
+            txCodeRequired:
+              type: boolean
+              description: >
+                Gives every offer a transaction code, even when the issuer backend asks none.
+            txCodeLength:
+              type: integer
+              minimum: 0
+              maximum: 12
+              description: >
+                The length of a transaction code the backend does not size, 4 to 12. `0` keeps the
+                deployment value.
+            txCodeMaxAttempts:
+              type: integer
+              minimum: 0
+              maximum: 10
+              description: Wrong codes after which an offer is withdrawn. `0` keeps the deployment value.
+            txCodeDelivery:
+              type: object
+              description: >
+                How the user receives the transaction code. OpenID4VCI 1.0 recommends a channel separate
+                from the offer: with `sms` or `email` the server sends the code to the address in the
+                user's profile and never returns it to the issuer backend.
+              properties:
+                channel:
+                  type: string
+                  enum: [response, sms, email]
+                  description: >
+                    The default channel. `response` (or empty) returns the code to the backend. With `sms`
+                    or `email`, an offer may pick the other configured channel but not `response`.
+                sms:
+                  $ref: '#/components/schemas/OpenID4VCTxCodeChannel'
+                email:
+                  $ref: '#/components/schemas/OpenID4VCTxCodeChannel'
+                requireVerifiedRecipient:
+                  type: boolean
+                  description: Send the code only to a phone number or email address the user verified.
+        statusList:
+          type: object
+          description: >
+            The status lists of issued credentials (IETF Token Status List). `enabled` must match
+            `openid4vci.status_list.enabled` in the deployment configuration, which alone turns them on.
+          properties:
+            enabled:
+              type: boolean
+            ttlSeconds:
+              type: integer
+              minimum: 0
+              maximum: 2592000
+              description: How long a verifier may cache a status list token. Must be positive while `enabled`.
+            minValiditySeconds:
+              type: integer
+              minimum: 0
+              maximum: 2592000
+              description: Credentials valid for less carry no status.
+        conformance:
+          type: object
+          description: The profile credential configurations follow when they name none.
+          properties:
+            defaultProfile:
+              type: string
+              enum: ['', openid, haip, eudi]
+              description: Empty leaves the startup `haip_strict` settings in charge.
+        registrationCertificates:
+          type: object
+          description: >
+            The issuer's registration certificate (EUDI WRPRC, ETSI TS 119 475). A project may set
+            its own block, which replaces this one whole.
+          properties:
+            issuerCertificate:
+              type: string
+              maxLength: 65536
+              description: >
+                The issuer's registration certificate, a compact JWS published in the credential issuer
+                metadata as `registration_certificate`. Saving one that fails a check (signature,
+                validity, subject, entitlement) is refused (`SCF-1003`); a credential configuration it does
+                not list is logged as a warning. The registrar's chain and the certificate's status are left
+                to the wallets. A control plane, which runs no issuer, only checks that it parses.
+      example:
+        preAuthorizedCode:
+          codeTtlSeconds: 300
+          txCodeRequired: true
+          txCodeLength: 6
+          txCodeMaxAttempts: 3
+          txCodeDelivery:
+            channel: sms
+            sms:
+              senderId: 5b2c3a1e-8f7d-4c2a-9e61-0d4b7a9c2f10
+              userAttribute: mobile_number
+              templateHandle: ""
+            email:
+              senderId: ""
+              userAttribute: email
+              templateHandle: ""
+            requireVerifiedRecipient: true
+
+    OpenID4VCTxCodeChannel:
+      type: object
+      description: A channel that sends transaction codes. An empty `senderId` turns it off.
+      properties:
+        senderId:
+          type: string
+          maxLength: 128
+          description: >
+            The notification sender: a connection of category `sms-provider` for SMS, `email-provider`
+            for email.
+        userAttribute:
+          type: string
+          maxLength: 128
+          description: >
+            The user attribute holding the recipient. `mobile_number` for SMS and `email` for email when
+            empty.
+        templateHandle:
+          type: string
+          maxLength: 128
+          description: >
+            A notification template of the channel. It receives `code`, `expiresInMinutes` and
+            `credentialIssuer`. The default resources provide `wallet-tx-code` for both channels, which
+            the default configuration names. Empty sends the built-in English text, as does a missing
+            `wallet-tx-code`; any other missing template fails the offer.
 
     AccountAccessConfig:
       type: object
@@ -606,7 +796,7 @@ components:
         For a section with a default, `merged` lays the configured value over the default field by
         field: a field it sets wins, and one it leaves out keeps the default. The configured value of a
         section that a declarative resource locks (`session`, `accountAccess`, `notification`,
-        `defaultResourceServer`, `gateway`) is that resource when one sets a value, and otherwise the
+        `defaultResourceServer`, `gateway`, `openid4vc`) is that resource when one sets a value, and otherwise the
         writable layer. `flow`, `csp` and `cors` lay the writable layer over the declarative one.
       required:
         - readOnly

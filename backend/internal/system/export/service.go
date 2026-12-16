@@ -56,6 +56,7 @@ const (
 	resourceTypeCredentialConfiguration = "credential_configuration" //nolint:gosec
 	resourceTypePresentationDefinition  = "presentation_definition"
 	resourceTypeNotificationTemplate    = "notification_template"
+	resourceTypeOpenID4VCSettings       = "openid4vc_settings"
 )
 
 // parameterizerInterface defines the interface for template parameterization.
@@ -735,5 +736,6 @@ func selection(request *ExportRequest) map[string][]string {
 		resourceTypeCredentialConfiguration: request.CredentialConfigurations,
 		resourceTypePresentationDefinition:  request.PresentationDefinitions,
 		resourceTypeNotificationTemplate:    request.NotificationTemplates,
+		resourceTypeOpenID4VCSettings:       request.OpenID4VCSettings,
 	}
 }

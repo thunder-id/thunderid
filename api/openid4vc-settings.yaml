@@ -1,0 +1,465 @@
+openapi: 3.0.3
+info:
+  title: VC Settings Management API
+  version: "1.0"
+  description: |
+    Manage the VC settings of a project. VC settings lay blocks over the deployment's `openid4vc` server
+    configuration section (`GET /server-config/openid4vc`): a block the settings record sets replaces the deployment's
+    block whole for that project, and a block it leaves out follows the deployment. `statusList` is set for
+    the whole deployment and cannot be set in a settings record. A project has at most one settings record.
+
+    The Control Plane checks that the project exists; the Data Plane keeps the project a settings record names
+    unchecked. On the Data Plane the `org` permission is enough to read and write settings records, but only those of
+    the project the caller's organization unit is in; the system organization unit is in every project, and the
+    `system` permission and the management API key reach every project. The settings record of another project is
+    reported as not found, and listing it returns nothing.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: https://{host}:{port}
+    variables:
+      host:
+        default: "localhost"
+      port:
+        default: "8090"
+
+tags:
+  - name: VC settings
+    description: Read, create, update, and delete the VC settings of a project.
+
+security:
+  - OAuth2: [system]
+
+paths:
+  /openid4vc-settings:
+    get:
+      tags:
+        - VC settings
+      summary: List VC settings
+      description: Retrieve all VC settings, or the settings record of one project. Each item carries its settings.
+      operationId: listOpenID4VCSettings
+      parameters:
+        - $ref: '#/components/parameters/limitQueryParam'
+        - $ref: '#/components/parameters/offsetQueryParam'
+        - $ref: '#/components/parameters/OpenID4VCSettingsProjectIDQueryParam'
+      responses:
+        "200":
+          description: List of VC settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsListResponse'
+              example:
+                totalResults: 1
+                startIndex: 1
+                count: 1
+                openid4vcSettings:
+                  - id: "019c50f8-c0d6-7055-8e03-e19bac6ef649"
+                    projectId: "01900000-0000-7000-8000-000000000002"
+                    settings:
+                      preAuthorizedCode:
+                        codeTtlSeconds: 300
+                    isReadOnly: false
+                    createdAt: "2026-01-20T14:45:00Z"
+                    updatedAt: "2026-01-20T14:45:00Z"
+                links: []
+        "400":
+          $ref: '#/components/responses/OpenID4VCSettingsBadRequest'
+        "401":
+          $ref: '#/components/responses/OpenID4VCSettingsUnauthorized'
+        "403":
+          $ref: '#/components/responses/OpenID4VCSettingsForbidden'
+        "500":
+          $ref: '#/components/responses/OpenID4VCSettingsInternalServerError'
+
+    post:
+      tags:
+        - VC settings
+      summary: Create VC settings
+      description: >-
+        Create the VC settings of a project. Refused (`OVS-1011`) when VC settings are kept in declarative
+        resources alone.
+      operationId: createOpenID4VCSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenID4VCSettingsRequest'
+            example:
+              projectId: "01900000-0000-7000-8000-000000000002"
+              settings:
+                walletProviders:
+                  trustedCertificates:
+                    - "MIIB..."
+                preAuthorizedCode:
+                  codeTtlSeconds: 300
+                  txCodeLength: 6
+      responses:
+        "201":
+          description: VC settings created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsResponse'
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsError'
+              examples:
+                invalid-settings:
+                  summary: The settings fail validation
+                  value:
+                    code: "OVS-1006"
+                    message:
+                      key: "openid4vcsettings.error.invalid_settings"
+                      defaultValue: "Invalid VC settings"
+                    description:
+                      key: "openid4vcsettings.error.invalid_settings_description"
+                      defaultValue: "openid4vc: invalid settings: statusList is set for the whole deployment, not per project"
+                missing-settings:
+                  summary: No settings, or settings that are not a JSON object
+                  value:
+                    code: "OVS-1005"
+                    message:
+                      key: "openid4vcsettings.error.missing_settings"
+                      defaultValue: "Missing settings"
+                    description:
+                      key: "openid4vcsettings.error.missing_settings_description"
+                      defaultValue: "The settings are required and must be a JSON object"
+                project-required:
+                  summary: No project
+                  value:
+                    code: "OVS-1013"
+                    message:
+                      key: "openid4vcsettings.error.project_required"
+                      defaultValue: "Project required"
+                    description:
+                      key: "openid4vcsettings.error.project_required_description"
+                      defaultValue: "VC settings belong to a project. Set projectId to the project they belong to"
+                invalid-project:
+                  summary: The project does not exist (Control Plane)
+                  value:
+                    code: "OVS-1012"
+                    message:
+                      key: "openid4vcsettings.error.invalid_project"
+                      defaultValue: "Invalid project"
+                    description:
+                      key: "openid4vcsettings.error.invalid_project_description"
+                      defaultValue: "No project exists with the given project ID"
+        "401":
+          $ref: '#/components/responses/OpenID4VCSettingsUnauthorized'
+        "403":
+          $ref: '#/components/responses/OpenID4VCSettingsForbidden'
+        "409":
+          description: The project already has a settings record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsError'
+              example:
+                code: "OVS-1015"
+                message:
+                  key: "openid4vcsettings.error.project_has_settings"
+                  defaultValue: "Project already has VC settings"
+                description:
+                  key: "openid4vcsettings.error.project_has_settings_description"
+                  defaultValue: "A project has at most one set of VC settings. Update the project's settings instead of creating another"
+        "500":
+          $ref: '#/components/responses/OpenID4VCSettingsInternalServerError'
+
+  /openid4vc-settings/{id}:
+    get:
+      tags:
+        - VC settings
+      summary: Get VC settings
+      description: Retrieve VC settings by ID.
+      operationId: getOpenID4VCSettings
+      parameters:
+        - $ref: '#/components/parameters/OpenID4VCSettingsIDPathParam'
+      responses:
+        "200":
+          description: The VC settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsResponse'
+        "401":
+          $ref: '#/components/responses/OpenID4VCSettingsUnauthorized'
+        "403":
+          $ref: '#/components/responses/OpenID4VCSettingsForbidden'
+        "404":
+          $ref: '#/components/responses/OpenID4VCSettingsNotFound'
+        "500":
+          $ref: '#/components/responses/OpenID4VCSettingsInternalServerError'
+
+    put:
+      tags:
+        - VC settings
+      summary: Update VC settings
+      description: |
+        Replace the settings of a settings record. The project of a settings record cannot change: a `projectId`, when given,
+        must be the settings record's own (`OVS-1016` otherwise). A settings record loaded from a declarative resource file
+        (`OVS-1011`) or deployed by the control plane (`OVS-1014`) is read only.
+      operationId: updateOpenID4VCSettings
+      parameters:
+        - $ref: '#/components/parameters/OpenID4VCSettingsIDPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenID4VCSettingsRequest'
+      responses:
+        "200":
+          description: VC settings updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpenID4VCSettingsResponse'
+        "400":
+          $ref: '#/components/responses/OpenID4VCSettingsBadRequest'
+        "401":
+          $ref: '#/components/responses/OpenID4VCSettingsUnauthorized'
+        "403":
+          $ref: '#/components/responses/OpenID4VCSettingsForbidden'
+        "404":
+          $ref: '#/components/responses/OpenID4VCSettingsNotFound'
+        "500":
+          $ref: '#/components/responses/OpenID4VCSettingsInternalServerError'
+
+    delete:
+      tags:
+        - VC settings
+      summary: Delete VC settings
+      description: >-
+        Delete a settings record; the project then follows the deployment's settings. Deleting a settings record that does not
+        exist succeeds. A declarative settings record (`OVS-1011`) or one deployed by the control plane (`OVS-1014`)
+        cannot be deleted.
+      operationId: deleteOpenID4VCSettings
+      parameters:
+        - $ref: '#/components/parameters/OpenID4VCSettingsIDPathParam'
+      responses:
+        "204":
+          description: VC settings deleted
+        "400":
+          $ref: '#/components/responses/OpenID4VCSettingsBadRequest'
+        "401":
+          $ref: '#/components/responses/OpenID4VCSettingsUnauthorized'
+        "403":
+          $ref: '#/components/responses/OpenID4VCSettingsForbidden'
+        "500":
+          $ref: '#/components/responses/OpenID4VCSettingsInternalServerError'
+
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      flows:
+        authorizationCode:
+          authorizationUrl: https://localhost:8090/oauth2/authorize
+          tokenUrl: https://localhost:8090/oauth2/token
+          scopes:
+            system: Access to system management APIs
+        clientCredentials:
+          tokenUrl: https://localhost:8090/oauth2/token
+          scopes:
+            system: Access to system management APIs
+
+  parameters:
+    OpenID4VCSettingsIDPathParam:
+      name: id
+      in: path
+      description: VC settings ID
+      required: true
+      schema:
+        type: string
+
+    limitQueryParam:
+      name: limit
+      in: query
+      description: Maximum number of results to return
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 30
+
+    offsetQueryParam:
+      name: offset
+      in: query
+      description: Number of results to skip
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+
+    OpenID4VCSettingsProjectIDQueryParam:
+      name: projectId
+      in: query
+      description: Lists the settings record of the project. A project without one lists none.
+      required: false
+      schema:
+        type: string
+
+  schemas:
+    OpenID4VCSettingsBlocks:
+      type: object
+      description: |
+        The blocks of the `openid4vc` server configuration section the project replaces, each with the shape and
+        bounds of the same block of `OpenID4VCConfig` in the server configuration API. A block replaces the
+        deployment's whole, so write it with every field. Settings that are not a JSON object fail with
+        `OVS-1005`; unknown fields, `statusList` and values that fail validation fail with `OVS-1006`.
+      additionalProperties: false
+      properties:
+        walletProviders:
+          type: object
+          description: The wallet providers trusted for this project's credentials and wallet clients.
+          properties:
+            trustedCertificates:
+              type: array
+              maxItems: 64
+              items:
+                type: string
+                description: A PEM or base64 DER certificate.
+        keyAttestation:
+          type: object
+          description: The key attestation policy of the project's credentials (OpenID4VCI 1.0).
+        preAuthorizedCode:
+          type: object
+          description: The pre-authorized offers of the project's credentials and their transaction code.
+        conformance:
+          type: object
+          description: The conformance profile (`defaultProfile`: openid, haip, eudi or empty) the project's credentials follow when they name none.
+        registrationCertificates:
+          type: object
+          description: >-
+            The project's issuer registration certificate (ETSI TS 119 475), published in its credential
+            issuer metadata.
+
+    OpenID4VCSettingsRequest:
+      type: object
+      required:
+        - settings
+      properties:
+        projectId:
+          type: string
+          description: The project of the settings record. Required on create.
+        settings:
+          $ref: '#/components/schemas/OpenID4VCSettingsBlocks'
+
+    OpenID4VCSettingsResponse:
+      type: object
+      required: [id, projectId, settings, isReadOnly, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        settings:
+          $ref: '#/components/schemas/OpenID4VCSettingsBlocks'
+        isReadOnly:
+          type: boolean
+          description: The settings record is declarative or was deployed by the control plane, and cannot be changed here.
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    OpenID4VCSettingsListResponse:
+      type: object
+      properties:
+        totalResults:
+          type: integer
+        startIndex:
+          type: integer
+        count:
+          type: integer
+        openid4vcSettings:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpenID4VCSettingsResponse'
+        links:
+          type: array
+          items:
+            type: object
+            properties:
+              href:
+                type: string
+              rel:
+                type: string
+
+    OpenID4VCSettingsError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: "Error code. Prefix: EUP-XXXX."
+        message:
+          $ref: '#/components/schemas/I18nMessage'
+        description:
+          $ref: '#/components/schemas/I18nMessage'
+
+    I18nMessage:
+      type: object
+      required:
+        - key
+        - defaultValue
+      properties:
+        key:
+          type: string
+        defaultValue:
+          type: string
+        params:
+          type: object
+          additionalProperties:
+            type: string
+
+  responses:
+    OpenID4VCSettingsBadRequest:
+      description: >-
+        The request is malformed (`OVS-1001`), the pagination parameters are invalid (`OVS-1007` to `OVS-1010`),
+        the settings are invalid (`OVS-1005`, `OVS-1006`), the project changes (`OVS-1016`), or the settings record is
+        declarative (`OVS-1011`) or deployed by the control plane (`OVS-1014`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OpenID4VCSettingsError'
+    OpenID4VCSettingsUnauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OpenID4VCSettingsError'
+    OpenID4VCSettingsForbidden:
+      description: The caller lacks the permission for the operation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OpenID4VCSettingsError'
+    OpenID4VCSettingsNotFound:
+      description: No VC settings have the ID
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OpenID4VCSettingsError'
+          example:
+            code: "OVS-1003"
+            message:
+              key: "openid4vcsettings.error.not_found"
+              defaultValue: "VC settings not found"
+            description:
+              key: "openid4vcsettings.error.not_found_description"
+              defaultValue: "The requested VC settings were not found"
+    OpenID4VCSettingsInternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OpenID4VCSettingsError'

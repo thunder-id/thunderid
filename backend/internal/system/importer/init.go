@@ -20,6 +20,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/notification"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/role"
@@ -34,6 +35,19 @@ import (
 	"github.com/thunder-id/thunderid/internal/vc/credential"
 	"github.com/thunder-id/thunderid/internal/vc/presentation"
 )
+
+// Option sets an optional collaborator of the importer service.
+type Option func(*importService)
+
+// WithOpenID4VCSettingsService lets the importer read and write the VC settings of projects. Without it a
+// document of that type is refused.
+func WithOpenID4VCSettingsService(svc projectsettings.OpenID4VCSettingsServiceInterface) Option {
+	return func(s *importService) {
+		if svc != nil {
+			s.openID4VCSettingsService = svc
+		}
+	}
+}
 
 // Initialize wires the importer service and registers its HTTP routes. bus is required: the service
 // publishes the audit event of every import, and of every declarative resource file it deletes, on it.
@@ -67,6 +81,7 @@ func Initialize(
 	references *secretresolver.Resolver,
 	bus eventbus.EventBusInterface,
 	runtime RuntimeTarget,
+	options ...Option,
 ) (ImportServiceInterface, error) {
 	if bus == nil {
 		return nil, errNilEventBus
@@ -102,6 +117,9 @@ func Initialize(
 	service.(*importService).httpConnectionService = httpConnectionService
 	service.(*importService).projectService = projectService
 	service.(*importService).runtime = runtime
+	for _, option := range options {
+		option(service.(*importService))
+	}
 	service.(*importService).managed = managedresource.GetStore()
 	importHandler := newImportHandler(service)
 

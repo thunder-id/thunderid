@@ -94,17 +94,26 @@ func (suite *OpenID4VCIStoreTestSuite) TestGetNonceNotFound() {
 	suite.Nil(rec)
 }
 
-func (suite *OpenID4VCIStoreTestSuite) TestDeleteNonce() {
+func (suite *OpenID4VCIStoreTestSuite) TestTakeNonceIsSingleUse() {
 	suite.Require().NoError(
 		suite.store.SaveNonce(suite.ctx, "n1", &nonceRecord{ExpiresAt: time.Now().Add(time.Minute)}))
-	suite.Require().NoError(suite.store.DeleteNonce(suite.ctx, "n1"))
+	rec, ok, err := suite.store.TakeNonce(suite.ctx, "n1")
+	suite.Require().NoError(err)
+	suite.True(ok)
+	suite.NotNil(rec)
 
-	_, ok := suite.store.GetNonce(suite.ctx, "n1")
+	_, ok, err = suite.store.TakeNonce(suite.ctx, "n1")
+	suite.Require().NoError(err)
+	suite.False(ok)
+	_, ok = suite.store.GetNonce(suite.ctx, "n1")
 	suite.False(ok)
 }
 
-func (suite *OpenID4VCIStoreTestSuite) TestDeleteNonceIdempotent() {
-	suite.NoError(suite.store.DeleteNonce(suite.ctx, "missing"))
+func (suite *OpenID4VCIStoreTestSuite) TestTakeNonceNotFound() {
+	rec, ok, err := suite.store.TakeNonce(suite.ctx, "missing")
+	suite.NoError(err)
+	suite.False(ok)
+	suite.Nil(rec)
 }
 
 func (suite *OpenID4VCIStoreTestSuite) TestOfferRoundTrip() {

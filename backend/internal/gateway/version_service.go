@@ -162,7 +162,8 @@ func configurationExport() *export.ExportRequest {
 		OrganizationUnits: all, ResourceServers: all, Roles: all, Flows: all, Translations: all,
 		Layouts: all, Themes: all, ServerConfigs: all, CredentialConfigurations: all,
 		PresentationDefinitions: all, AuthorizationDetailTypes: all, NotificationTemplates: all,
-		Options: &export.ExportOptions{IncludeDependencies: true, Format: "yaml"},
+		OpenID4VCSettings: all,
+		Options:           &export.ExportOptions{IncludeDependencies: true, Format: "yaml"},
 	}
 }
 

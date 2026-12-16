@@ -81,7 +81,7 @@ var (
 		},
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.vci.configuration_unsupported_format_description",
-			DefaultValue: "Only the dc+sd-jwt credential format is supported",
+			DefaultValue: "Only the dc+sd-jwt and mso_mdoc credential formats are supported",
 		},
 	}
 
@@ -279,6 +279,22 @@ var (
 		ErrorDescription: tidcommon.I18nMessage{
 			Key:          "error.vci.invalid_include_all_parameter_description",
 			DefaultValue: "The includeAll parameter must be true or false",
+		},
+	}
+
+	// ErrorConfigurationInvalidDisplay indicates a wallet-facing display value that is malformed or exceeds
+	// its limit.
+	ErrorConfigurationInvalidDisplay = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "VCI-2018",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.vci.configuration_invalid_display",
+			DefaultValue: "Invalid credential display",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.vci.configuration_invalid_display_description",
+			DefaultValue: "The value of '{{param(field)}}' is malformed or too long. Locales must be distinct " +
+				"BCP 47 language tags, images https URIs and colors CSS hexadecimal colors",
 		},
 	}
 )

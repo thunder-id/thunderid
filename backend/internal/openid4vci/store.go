@@ -18,7 +18,8 @@ import (
 type openID4VCIStoreInterface interface {
 	SaveNonce(ctx context.Context, nonce string, rec *nonceRecord) error
 	GetNonce(ctx context.Context, nonce string) (*nonceRecord, bool)
-	DeleteNonce(ctx context.Context, nonce string) error
+	// TakeNonce atomically returns and removes a nonce record, so two requests cannot spend the same nonce.
+	TakeNonce(ctx context.Context, nonce string) (*nonceRecord, bool, error)
 	SaveOffer(ctx context.Context, id string, rec *offerRecord) error
 	GetOffer(ctx context.Context, id string) (*offerRecord, bool)
 }
@@ -67,9 +68,20 @@ func (s *openID4VCIStore) GetNonce(ctx context.Context, nonce string) (*nonceRec
 	return &rec, true
 }
 
-// DeleteNonce removes a nonce record from the runtime store.
-func (s *openID4VCIStore) DeleteNonce(ctx context.Context, nonce string) error {
-	return s.store.Delete(ctx, providers.NamespaceVCINonce, nonce)
+// TakeNonce atomically returns and removes a nonce record, returning false if it is not found.
+func (s *openID4VCIStore) TakeNonce(ctx context.Context, nonce string) (*nonceRecord, bool, error) {
+	data, err := s.store.Take(ctx, providers.NamespaceVCINonce, nonce)
+	if err != nil {
+		return nil, false, fmt.Errorf("failed to take nonce: %w", err)
+	}
+	if data == nil {
+		return nil, false, nil
+	}
+	var rec nonceRecord
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return nil, false, fmt.Errorf("failed to decode nonce record: %w", err)
+	}
+	return &rec, true, nil
 }
 
 // SaveOffer persists a credential offer record to the runtime store.

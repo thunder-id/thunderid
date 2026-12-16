@@ -304,8 +304,13 @@ func (ts *tokenService) verifyDPoPProof(ctx *context.Context, oauthApp *provider
 		Proof: proof,
 		HTM:   "POST",
 		HTU:   ts.expectedHTU(*ctx),
+		// The handler answers a nonce challenge with the DPoP-Nonce header.
+		RequireNonce: true,
 	})
 	if err != nil {
+		if errors.Is(err, dpop.ErrUseNonce) {
+			return ts.nonceChallenge(*ctx)
+		}
 		log.GetLogger().Debug(*ctx, "DPoP proof verification failed", log.Error(err))
 		return &model.ErrorResponse{
 			Error:            constants.ErrorInvalidDPoPProof,
@@ -314,6 +319,23 @@ func (ts *tokenService) verifyDPoPProof(ctx *context.Context, oauthApp *provider
 	}
 	*ctx = dpop.WithJkt(*ctx, result.JKT)
 	return nil
+}
+
+// nonceChallenge asks the client to repeat its request with a fresh DPoP nonce (RFC 9449 section 8).
+func (ts *tokenService) nonceChallenge(ctx context.Context) *model.ErrorResponse {
+	nonce, err := ts.dpopVerifier.IssueNonce(ctx)
+	if err != nil {
+		log.GetLogger().Error(ctx, "Failed to issue a DPoP nonce", log.Error(err))
+		return &model.ErrorResponse{
+			Error:            constants.ErrorServerError,
+			ErrorDescription: "Something went wrong",
+		}
+	}
+	return &model.ErrorResponse{
+		Error:            constants.ErrorUseDPoPNonce,
+		ErrorDescription: "Authorization server requires nonce in DPoP proof",
+		DPoPNonce:        nonce,
+	}
 }
 
 // expectedHTU is the URI a proof presented at this endpoint has to be bound to.

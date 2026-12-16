@@ -6,8 +6,13 @@ package credential
 import (
 	"context"
 	"errors"
+	"net/url"
 	"strings"
+	"unicode/utf8"
 
+	"golang.org/x/text/language"
+
+	"github.com/thunder-id/thunderid/internal/openid4vc/conformance"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/managedresource"
@@ -16,6 +21,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/system/security"
 	"github.com/thunder-id/thunderid/internal/system/sysauthz"
 	"github.com/thunder-id/thunderid/internal/system/utils"
+	"github.com/thunder-id/thunderid/internal/vc/mdoc"
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
@@ -635,13 +641,118 @@ func validateConfiguration(dto *CredentialConfigurationDTO) *tidcommon.ServiceEr
 	if dto.Format == "" {
 		dto.Format = DefaultCredentialFormat
 	}
-	if dto.Format != DefaultCredentialFormat {
+	if dto.Format != DefaultCredentialFormat && dto.Format != mdoc.Format {
 		return &ErrorConfigurationUnsupportedFormat
 	}
 	if dto.ValiditySeconds != nil && *dto.ValiditySeconds <= 0 {
 		return &ErrorConfigurationInvalidRequest
 	}
-	return validateClaims(dto.Claims)
+	profile, err := conformance.Parse(dto.ConformanceProfile)
+	if err != nil {
+		return &ErrorConfigurationInvalidRequest
+	}
+	dto.ConformanceProfile = string(profile)
+	if !validTxCodeSettings(dto.TxCode, dto.TxCodeChannel) {
+		return &ErrorConfigurationInvalidRequest
+	}
+	if svcErr := validateDisplay(dto.Name, dto.Description, dto.Display); svcErr != nil {
+		return svcErr
+	}
+	return validateClaims(dto.Claims, displayLocale(dto.Display))
+}
+
+// displayLocale returns the credential's default display locale, or "" when none is set.
+func displayLocale(d *CredentialDisplay) string {
+	if d == nil {
+		return ""
+	}
+	return strings.TrimSpace(d.Locale)
+}
+
+// validateDisplay checks the wallet-facing display: locales are well-formed BCP 47 language tags and each
+// localization has its own locale and a name, images are https URIs, colors are CSS hexadecimal colors,
+// and every value stays within the display limits.
+func validateDisplay(name, description string, d *CredentialDisplay) *tidcommon.ServiceError {
+	if utf8.RuneCountInString(name) > maxDisplayTextLength {
+		return invalidDisplay("name")
+	}
+	if utf8.RuneCountInString(description) > maxDisplayDescriptionLength {
+		return invalidDisplay("description")
+	}
+	if d == nil {
+		return nil
+	}
+	locales := map[string]bool{}
+	if d.Locale != "" {
+		tag, ok := parseLocale(d.Locale)
+		if !ok {
+			return invalidDisplay("display.locale")
+		}
+		locales[tag] = true
+	}
+	if !isValidDisplayImageURI(d.LogoURI) {
+		return invalidDisplay("display.logoUri")
+	}
+	if !isValidDisplayImageURI(d.BackgroundImageURI) {
+		return invalidDisplay("display.backgroundImageUri")
+	}
+	if utf8.RuneCountInString(d.LogoAltText) > maxDisplayTextLength {
+		return invalidDisplay("display.logoAltText")
+	}
+	if d.BackgroundColor != "" && !displayColorPattern.MatchString(d.BackgroundColor) {
+		return invalidDisplay("display.backgroundColor")
+	}
+	if d.TextColor != "" && !displayColorPattern.MatchString(d.TextColor) {
+		return invalidDisplay("display.textColor")
+	}
+	if len(d.Localizations) > maxDisplayLocalizations {
+		return invalidDisplay("display.localizations")
+	}
+	for _, loc := range d.Localizations {
+		tag, ok := parseLocale(loc.Locale)
+		if !ok || locales[tag] {
+			return invalidDisplay("display.localizations.locale")
+		}
+		locales[tag] = true
+		if strings.TrimSpace(loc.Name) == "" || utf8.RuneCountInString(loc.Name) > maxDisplayTextLength {
+			return invalidDisplay("display.localizations.name")
+		}
+		if utf8.RuneCountInString(loc.Description) > maxDisplayDescriptionLength {
+			return invalidDisplay("display.localizations.description")
+		}
+	}
+	return nil
+}
+
+// parseLocale parses a BCP 47 language tag and returns its canonical form, used to compare locales
+// regardless of case. It reports false for an empty or malformed tag.
+func parseLocale(locale string) (string, bool) {
+	if locale == "" || locale != strings.TrimSpace(locale) {
+		return "", false
+	}
+	tag, err := language.Parse(locale)
+	if err != nil {
+		return "", false
+	}
+	return tag.String(), true
+}
+
+// isValidDisplayImageURI reports whether an image URI is empty or an absolute https URI within the length
+// limit. Wallets fetch these images from the issuer metadata, so no other scheme is accepted.
+func isValidDisplayImageURI(uri string) bool {
+	if uri == "" {
+		return true
+	}
+	if len(uri) > maxDisplayURILength {
+		return false
+	}
+	parsed, err := url.Parse(uri)
+	return err == nil && parsed.Scheme == "https" && parsed.Host != "" && parsed.User == nil
+}
+
+// invalidDisplay returns the invalid display error naming the offending field.
+func invalidDisplay(field string) *tidcommon.ServiceError {
+	return ErrorConfigurationInvalidDisplay.WithParams(map[string]string{"field": field})
 }
 
 // reservedClaimNames are the claim names that cannot be selectively disclosed.
@@ -653,7 +764,7 @@ var reservedClaimNames = map[string]bool{
 
 // validateClaims enforces non-empty, unique and non-reserved claim names. Claim names are compared
 // case-sensitively because they become JSON object keys in the issued credential.
-func validateClaims(claims []ClaimMapping) *tidcommon.ServiceError {
+func validateClaims(claims []ClaimMapping, defaultLocale string) *tidcommon.ServiceError {
 	seen := make(map[string]bool, len(claims))
 	for _, claim := range claims {
 		name := strings.TrimSpace(claim.Name)
@@ -667,6 +778,36 @@ func validateClaims(claims []ClaimMapping) *tidcommon.ServiceError {
 			return ErrorConfigurationDuplicateClaim.WithParams(map[string]string{"claim": name})
 		}
 		seen[name] = true
+		if svcErr := validateClaimLocalizations(claim, defaultLocale); svcErr != nil {
+			return svcErr
+		}
+	}
+	return nil
+}
+
+// validateClaimLocalizations checks a claim's display names: the default one and each translation stay
+// within the length limit, and each translation is keyed by a well-formed BCP 47 language tag other than
+// the credential's default locale, which DisplayName already covers.
+func validateClaimLocalizations(claim ClaimMapping, defaultLocale string) *tidcommon.ServiceError {
+	if utf8.RuneCountInString(claim.DisplayName) > maxDisplayTextLength {
+		return invalidDisplay("claims.displayName")
+	}
+	if len(claim.LocalizedDisplayNames) > maxDisplayLocalizations {
+		return invalidDisplay("claims.localizedDisplayNames")
+	}
+	locales := map[string]bool{}
+	if tag, ok := parseLocale(defaultLocale); ok {
+		locales[tag] = true
+	}
+	for locale, name := range claim.LocalizedDisplayNames {
+		tag, ok := parseLocale(locale)
+		if !ok || locales[tag] {
+			return invalidDisplay("claims.localizedDisplayNames.locale")
+		}
+		locales[tag] = true
+		if strings.TrimSpace(name) == "" || utf8.RuneCountInString(name) > maxDisplayTextLength {
+			return invalidDisplay("claims.localizedDisplayNames.name")
+		}
 	}
 	return nil
 }
@@ -730,4 +871,19 @@ func (s *configurationService) GetResourceDependencies(
 		})
 	}
 	return deps, nil
+}
+
+// validTxCodeSettings checks the transaction code settings of a configuration: the requirement is required, none
+// or empty, and the channel is response, sms, email or empty.
+func validTxCodeSettings(requirement, channel string) bool {
+	switch requirement {
+	case "", TxCodeRequired, TxCodeNone:
+	default:
+		return false
+	}
+	switch channel {
+	case "", "response", "sms", "email":
+		return true
+	}
+	return false
 }

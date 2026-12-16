@@ -19,6 +19,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/idp"
 	"github.com/thunder-id/thunderid/internal/notification"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/role"
@@ -44,6 +45,7 @@ var notFoundErrorCodes = map[string]struct{}{
 	authzdetailmgt.ErrorTypeNotFound.Code:           {},
 	thememgt.ErrorThemeNotFound.Code:                {},
 	layoutmgt.ErrorLayoutNotFound.Code:              {},
+	projectsettings.ErrorNotFound.Code:              {},
 	user.ErrorUserNotFound.Code:                     {},
 	agent.ErrorAgentNotFound.Code:                   {},
 	presentation.ErrorDefinitionNotFound.Code:       {},

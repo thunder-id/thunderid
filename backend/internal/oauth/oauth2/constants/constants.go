@@ -64,11 +64,15 @@ const (
 	// RequestParamAuthorizationDetails is the RFC 9396 authorization request parameter.
 	RequestParamAuthorizationDetails string = systemconst.AuthorizationDetailsParamName
 	RequestParamDeviceCode           string = "device_code"
+	RequestParamPreAuthorizedCode    string = "pre-authorized_code"
+	RequestParamTxCode               string = "tx_code"
 )
 
 // OAuth2 HTTP headers.
 const (
 	HeaderDPoP string = "DPoP"
+	// HeaderDPoPNonce carries the server-provided DPoP nonce (RFC 9449 section 8).
+	HeaderDPoPNonce string = "DPoP-Nonce"
 )
 
 // OAuth2 response modes.
@@ -200,6 +204,7 @@ const (
 	ErrorAccountSelectionRequired string = "account_selection_required"
 	ErrorInteractionRequired      string = "interaction_required"
 	ErrorInvalidDPoPProof         string = "invalid_dpop_proof"
+	ErrorUseDPoPNonce             string = "use_dpop_nonce"
 	ErrorAuthorizationPending     string = "authorization_pending"
 	ErrorSlowDown                 string = "slow_down"
 	ErrorExpiredToken             string = "expired_token" // #nosec G101

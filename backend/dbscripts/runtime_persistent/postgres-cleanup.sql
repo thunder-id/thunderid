@@ -56,6 +56,16 @@ BEGIN
     END IF;
 
     LOOP
+        DELETE FROM "ISSUED_CREDENTIAL"
+        WHERE ctid IN (
+            SELECT ctid FROM "ISSUED_CREDENTIAL" WHERE EXPIRY_TIME < v_now LIMIT p_batch_size
+        );
+        GET DIAGNOSTICS v_deleted = ROW_COUNT;
+        COMMIT;
+        EXIT WHEN v_deleted = 0;
+    END LOOP;
+
+    LOOP
         DELETE FROM "REVOKED_TOKEN"
         WHERE ctid IN (
             SELECT ctid FROM "REVOKED_TOKEN" WHERE EXPIRY_TIME < v_now LIMIT p_batch_size

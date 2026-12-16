@@ -17,6 +17,9 @@ type VerifyParams struct {
 	// ExpectedJkt, when non-empty, requires the proof's computed thumbprint to equal it.
 	// Used to enforce auth-code or refresh-token bindings.
 	ExpectedJkt string
+	// RequireNonce makes the proof need a valid server-provided nonce when the deployment requires them
+	// (oauth.dpop.nonce_required). Only callers that answer ErrUseNonce with a fresh nonce set it.
+	RequireNonce bool
 }
 
 // ProofResult is the outcome of a successful DPoP proof verification.

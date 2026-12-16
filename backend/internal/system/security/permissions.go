@@ -37,6 +37,7 @@ var publicPaths = []string{
 	"/openid4vci/credential-offer/**",
 	"/openid4vci/nonce",
 	"/openid4vci/credential",
+	"/openid4vci/status-lists/*",
 	"/.well-known/authzen-configuration",
 	"/.well-known/openid-configuration/**",
 	"/.well-known/openid-credential-issuer",
@@ -90,6 +91,8 @@ const (
 	ResourceTypeFlow ResourceType = "flow"
 	// ResourceTypeDesign identifies a design (theme or layout) resource.
 	ResourceTypeDesign ResourceType = "design"
+	// ResourceTypeOpenID4VCSettings identifies a project's VC settings (openid4vc_settings) resource.
+	ResourceTypeOpenID4VCSettings ResourceType = "openid4vcsettings"
 	// ResourceTypeI18n identifies a translation resource.
 	ResourceTypeI18n ResourceType = "i18n"
 	// ResourceTypeGateway identifies a gateway resource.
@@ -116,6 +119,7 @@ const (
 	catalogActionCreate = "create"
 	catalogActionUpdate = "update"
 	catalogActionDelete = "delete"
+	catalogActionIssue  = "issue"
 )
 
 // crudActions are the actions declared on a catalog resource unless it lists its own.
@@ -291,6 +295,9 @@ const (
 	ActionDeleteVC Action = "vc:delete"
 	// ActionListVCs lists verifiable credential configurations.
 	ActionListVCs Action = "vc:list"
+	// ActionIssueVC creates a pre-authorized credential offer for a user, vouching that the caller identified
+	// them.
+	ActionIssueVC Action = "vc:issue"
 
 	// ActionCreateDesign creates a new theme or layout.
 	ActionCreateDesign Action = "design:create"
@@ -302,6 +309,17 @@ const (
 	ActionDeleteDesign Action = "design:delete"
 	// ActionListDesigns lists themes or layouts.
 	ActionListDesigns Action = "design:list"
+
+	// ActionCreateOpenID4VCSettings creates a project's VC settings.
+	ActionCreateOpenID4VCSettings Action = "openid4vcsettings:create"
+	// ActionReadOpenID4VCSettings reads a project's VC settings.
+	ActionReadOpenID4VCSettings Action = "openid4vcsettings:read"
+	// ActionUpdateOpenID4VCSettings updates a project's VC settings.
+	ActionUpdateOpenID4VCSettings Action = "openid4vcsettings:update"
+	// ActionDeleteOpenID4VCSettings deletes a project's VC settings.
+	ActionDeleteOpenID4VCSettings Action = "openid4vcsettings:delete"
+	// ActionListOpenID4VCSettings lists VC settings.
+	ActionListOpenID4VCSettings Action = "openid4vcsettings:list"
 
 	// ActionCreateI18n creates a new translation.
 	ActionCreateI18n Action = "i18n:create"
@@ -433,6 +451,7 @@ type SystemPermissions struct {
 	VCCreate                   string
 	VCUpdate                   string
 	VCDelete                   string
+	VCIssue                    string
 	ProjectView                string
 	ProjectCreate              string
 	ProjectUpdate              string
@@ -441,6 +460,10 @@ type SystemPermissions struct {
 	DesignCreate               string
 	DesignUpdate               string
 	DesignDelete               string
+	OpenID4VCSettingsView      string
+	OpenID4VCSettingsCreate    string
+	OpenID4VCSettingsUpdate    string
+	OpenID4VCSettingsDelete    string
 	I18nView                   string
 	I18nCreate                 string
 	I18nUpdate                 string
@@ -581,6 +604,7 @@ func activatePermissions(p *SystemPermissions) {
 		ActionUpdateVC: p.VCUpdate,
 		ActionDeleteVC: p.VCDelete,
 		ActionListVCs:  p.VCView,
+		ActionIssueVC:  p.VCIssue,
 
 		// Design actions.
 		ActionCreateDesign: p.DesignCreate,
@@ -588,6 +612,13 @@ func activatePermissions(p *SystemPermissions) {
 		ActionUpdateDesign: p.DesignUpdate,
 		ActionDeleteDesign: p.DesignDelete,
 		ActionListDesigns:  p.DesignView,
+
+		// VC settings actions.
+		ActionCreateOpenID4VCSettings: p.OpenID4VCSettingsCreate,
+		ActionReadOpenID4VCSettings:   p.OpenID4VCSettingsView,
+		ActionUpdateOpenID4VCSettings: p.OpenID4VCSettingsUpdate,
+		ActionDeleteOpenID4VCSettings: p.OpenID4VCSettingsDelete,
+		ActionListOpenID4VCSettings:   p.OpenID4VCSettingsView,
 
 		// Translation actions.
 		ActionCreateI18n: p.I18nCreate,
@@ -792,6 +823,13 @@ func activatePermissions(p *SystemPermissions) {
 		{"GET /design/layouts/**", p.DesignView},
 		{"PUT /design/layouts/**", p.DesignUpdate},
 		{"DELETE /design/layouts/**", p.DesignDelete},
+
+		// VC settings APIs: the VC settings of a project.
+		{"GET /openid4vc-settings", p.OpenID4VCSettingsView},
+		{"POST /openid4vc-settings", p.OpenID4VCSettingsCreate},
+		{"GET /openid4vc-settings/**", p.OpenID4VCSettingsView},
+		{"PUT /openid4vc-settings/**", p.OpenID4VCSettingsUpdate},
+		{"DELETE /openid4vc-settings/**", p.OpenID4VCSettingsDelete},
 
 		// Translation APIs. Reading translations is public. A POST sets or replaces the override of a
 		// translation the server already has, so it updates rather than creates; a DELETE clears overrides.
@@ -1002,6 +1040,15 @@ func activatePermissions(p *SystemPermissions) {
 			apiPermissionEntry{"DELETE /sessions", p.SessionDelete},
 			apiPermissionEntry{"DELETE /sessions/**", p.SessionDelete},
 		)
+	}
+
+	// Only the Data Plane issues credentials. A plane that declares no issue permission leaves the
+	// pre-authorized offer API out, so it requires the root permission.
+	if p.VCIssue != "" {
+		apiPermissionEntries = append(apiPermissionEntries,
+			apiPermissionEntry{"POST /openid4vci/pre-authorized-offers", p.VCIssue},
+			apiPermissionEntry{"GET /openid4vci/issued-credentials", p.VCIssue},
+			apiPermissionEntry{"PATCH /openid4vci/issued-credentials/*", p.VCIssue})
 	}
 
 	compiled, err := compileAPIPermissions(apiPermissionEntries)

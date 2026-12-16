@@ -193,6 +193,31 @@ func (s *HandlerTestSuite) TestHandlePAR_InvalidDPoPProof_Rejected() {
 	assert.Equal(s.T(), oauth2const.ErrorInvalidDPoPProof, errResp["error"])
 }
 
+func (s *HandlerTestSuite) TestHandlePAR_DPoPNonceRequired_Challenged() {
+	svc := NewPARServiceInterfaceMock(s.T())
+	verifier := dpopmock.NewVerifierInterfaceMock(s.T())
+	verifier.EXPECT().Verify(mock.Anything, mock.MatchedBy(func(p dpop.VerifyParams) bool { return p.RequireNonce })).
+		Return(nil, dpop.ErrUseNonce)
+	verifier.EXPECT().IssueNonce(mock.Anything).Return("server-nonce", nil)
+	handler := newPARHandler(svc, verifier, "https://example.test/oauth2/par")
+
+	req := httptest.NewRequest(http.MethodPost, "/oauth2/par", strings.NewReader(testResponseTypeCodeBody))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(oauth2const.HeaderDPoP, "proof-jwt")
+	app := &providers.OAuthClient{ClientID: "test-client"}
+	clientInfo := &clientauth.OAuthClientInfo{ClientID: "test-client", OAuthApp: app}
+	req = req.WithContext(context.WithValue(req.Context(), clientauth.OAuthClientKey, clientInfo))
+
+	rec := httptest.NewRecorder()
+	handler.HandlePARRequest(rec, req)
+
+	assert.Equal(s.T(), http.StatusBadRequest, rec.Code)
+	assert.Equal(s.T(), "server-nonce", rec.Header().Get(oauth2const.HeaderDPoPNonce))
+	var errResp map[string]string
+	_ = json.NewDecoder(rec.Body).Decode(&errResp)
+	assert.Equal(s.T(), oauth2const.ErrorUseDPoPNonce, errResp["error"])
+}
+
 func (s *HandlerTestSuite) TestHandlePAR_ServerError() {
 	svc := NewPARServiceInterfaceMock(s.T())
 	svc.EXPECT().HandlePushedAuthorizationRequest(mock.Anything, mock.Anything, mock.Anything,

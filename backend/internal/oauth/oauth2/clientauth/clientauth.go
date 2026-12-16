@@ -20,6 +20,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/oauth/oauth2/jti"
 	oauth2utils "github.com/thunder-id/thunderid/internal/oauth/oauth2/utils"
 	serverconst "github.com/thunder-id/thunderid/internal/system/constants"
+	"github.com/thunder-id/thunderid/internal/system/jose/attestation"
 	"github.com/thunder-id/thunderid/internal/system/jose/jwt"
 	"github.com/thunder-id/thunderid/internal/system/log"
 	"github.com/thunder-id/thunderid/internal/system/utils"
@@ -56,33 +57,13 @@ func authenticate(
 	clientSecretFromBody := r.FormValue(constants.RequestParamClientSecret)
 	clientAssertionType := r.FormValue(constants.RequestParamClientAssertionType)
 	clientAssertion := r.FormValue(constants.RequestParamClientAssertion)
+	clientAttestation := r.Header.Get(attestation.HeaderClientAttestation)
+	clientAttestationPoP := r.Header.Get(attestation.HeaderClientAttestationPoP)
 
-	var detectedMethod providers.TokenEndpointAuthMethod
-
-	// Method 1: Basic Auth (header)
-	if hasAuthHeader {
-		detectedMethod = providers.TokenEndpointAuthMethodClientSecretBasic
-	}
-
-	// Method 2: Client credentials in body
-	if clientSecretFromBody != "" {
-		if detectedMethod != "" {
-			return nil, errMultipleAuthMethods
-		}
-		detectedMethod = providers.TokenEndpointAuthMethodClientSecretPost
-	}
-
-	// Method 3: Client assertion (private_key_jwt)
-	if clientAssertionType != "" || clientAssertion != "" {
-		if detectedMethod != "" {
-			return nil, errMultipleAuthMethods
-		}
-		detectedMethod = providers.TokenEndpointAuthMethodPrivateKeyJWT
-	}
-
-	// If no auth method but client_id exists -> public client
-	if detectedMethod == "" && clientIDFromBody != "" {
-		detectedMethod = providers.TokenEndpointAuthMethodNone
+	detectedMethod, authErr := detectAuthMethod(hasAuthHeader, clientIDFromBody, clientSecretFromBody,
+		clientAssertionType, clientAssertion, clientAttestation, clientAttestationPoP)
+	if authErr != nil {
+		return nil, authErr
 	}
 
 	// Now process based on detected method
@@ -115,6 +96,15 @@ func authenticate(
 		}
 		clientID = extracted
 
+	case providers.TokenEndpointAuthMethodAttestJWTClientAuth:
+		// The attestation names the client; a request may also name it with client_id.
+		subject, err := attestation.SubjectOf(clientAttestation)
+		if err != nil {
+			logger.Debug(ctx, "Invalid client attestation: "+err.Error())
+			return nil, errInvalidClientAttestation
+		}
+		clientID = subject
+
 	case providers.TokenEndpointAuthMethodNone:
 		clientID = clientIDFromBody
 
@@ -136,6 +126,13 @@ func authenticate(
 		return nil, errInvalidClientCredentials
 	}
 
+	// A public client gains nothing from an attestation, so one a wallet sends anyway is ignored rather than
+	// refused: wallets attach it to every token request, whatever their registration.
+	if detectedMethod == providers.TokenEndpointAuthMethodAttestJWTClientAuth &&
+		oauthApp.TokenEndpointAuthMethod == providers.TokenEndpointAuthMethodNone {
+		detectedMethod = providers.TokenEndpointAuthMethodNone
+	}
+
 	if oauthApp.TokenEndpointAuthMethod != detectedMethod {
 		// No credentials presented for a client that requires authentication.
 		if detectedMethod == providers.TokenEndpointAuthMethodNone {
@@ -152,6 +149,12 @@ func authenticate(
 			clientAssertion, assertionCfg, jwtLeeway); err != nil {
 			logger.Debug(ctx, "Invalid client assertion: "+err.Error())
 			return nil, errInvalidClientAssertion
+		}
+	case providers.TokenEndpointAuthMethodAttestJWTClientAuth:
+		if err := validateClientAttestation(ctx, oauthApp, jtiStore, issuer, clientID,
+			clientAttestation, clientAttestationPoP, assertionCfg, jwtLeeway); err != nil {
+			logger.Debug(ctx, "Invalid client attestation: "+err.Error())
+			return nil, errInvalidClientAttestation
 		}
 	case providers.TokenEndpointAuthMethodClientSecretBasic,
 		providers.TokenEndpointAuthMethodClientSecretPost:
@@ -181,6 +184,52 @@ func authenticate(
 		ClientSecret: clientSecret,
 		OAuthApp:     oauthApp,
 	}, nil
+}
+
+// detectAuthMethod returns the one client authentication method a request uses, refusing a request that
+// uses several. A request naming only its client_id is a public client.
+func detectAuthMethod(
+	hasAuthHeader bool,
+	clientIDFromBody, clientSecretFromBody, clientAssertionType, clientAssertion,
+	clientAttestation, clientAttestationPoP string,
+) (providers.TokenEndpointAuthMethod, *authError) {
+	var detectedMethod providers.TokenEndpointAuthMethod
+
+	// Method 1: Basic Auth (header)
+	if hasAuthHeader {
+		detectedMethod = providers.TokenEndpointAuthMethodClientSecretBasic
+	}
+
+	// Method 2: Client credentials in body
+	if clientSecretFromBody != "" {
+		if detectedMethod != "" {
+			return "", errMultipleAuthMethods
+		}
+		detectedMethod = providers.TokenEndpointAuthMethodClientSecretPost
+	}
+
+	// Method 3: Client assertion (private_key_jwt)
+	if clientAssertionType != "" || clientAssertion != "" {
+		if detectedMethod != "" {
+			return "", errMultipleAuthMethods
+		}
+		detectedMethod = providers.TokenEndpointAuthMethodPrivateKeyJWT
+	}
+
+	// Method 4: Client attestation (attest_jwt_client_auth), carried in headers
+	if clientAttestation != "" || clientAttestationPoP != "" {
+		if detectedMethod != "" {
+			return "", errMultipleAuthMethods
+		}
+		detectedMethod = providers.TokenEndpointAuthMethodAttestJWTClientAuth
+	}
+
+	// If no auth method but client_id exists -> public client
+	if detectedMethod == "" && clientIDFromBody != "" {
+		detectedMethod = providers.TokenEndpointAuthMethodNone
+	}
+
+	return detectedMethod, nil
 }
 
 // extractBasicAuthCredentials extracts the basic authentication credentials from the request header.

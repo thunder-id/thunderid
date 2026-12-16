@@ -206,6 +206,13 @@ resources:
         handle: view
       - name: Delete
         handle: delete
+  - name: Verifiable Credentials
+    handle: vc
+    parent: org
+    description: Verifiable credentials issued to users of the organization unit the token names
+    actions:
+      - name: Issue
+        handle: issue
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-000000000061
@@ -6628,6 +6635,12 @@ translations:
     otp.email.expiry: "This code will expire in {{ctx(expiryTime)}}."
     otp.email.ignore: "If you did not request this, you can safely ignore this email."
     otp.sms.body: "Your verification code is: {{ctx(otpCode)}}. It expires in {{ctx(expiryTime)}}."
+    walletTxCode.email.subject: "Your code to add a credential to your wallet"
+    walletTxCode.email.heading: "Add a credential to your wallet"
+    walletTxCode.email.intro: "Enter this code in your wallet when it asks for it, to receive your credential:"
+    walletTxCode.email.expiry: "The code is valid for {{ctx(expiresInMinutes)}} minutes and works only for this offer."
+    walletTxCode.email.warning: "<strong>Never share this code.</strong> Nobody from the issuer will ever ask you for it. If you did not ask for a credential, ignore this email."
+    walletTxCode.sms.body: "{{ctx(code)}} is your code to add a credential to your wallet. Valid {{ctx(expiresInMinutes)}} min. Never share it: nobody will ask you for it."
     authenticationMethodLocked.email.subject: "Sign-in was temporarily locked on your account"
     authenticationMethodLocked.email.heading: "Sign-in temporarily locked"
     authenticationMethodLocked.email.intro: "The {{ctx(lockedAuthenticationMethod)}} sign-in method on your account has been temporarily locked due to multiple failed attempts."
@@ -7811,6 +7824,41 @@ displayName: Agent Owner Verification SMS
 description: Sent when an administrator asks an agent's external owner to verify their mobile number.
 content:
   body: "{{t(agentOwnerVerification.sms.body)}}"
+---
+resource_type: notification_template
+id: 01900000-0000-7000-8000-0000000000b8
+channel: email
+handle: wallet-tx-code
+ouHandle: default
+displayName: Wallet Credential Offer Code Email
+description: Sends the PIN (transaction code) of a pre-authorized credential offer, which the user types in the wallet.
+content:
+  subject: "{{t(walletTxCode.email.subject)}}"
+  body: |
+    <!DOCTYPE html>
+    <html>
+    <body style="font-family: Arial, sans-serif; line-height: 1.6; color: {{design(palette.text.primary)}}; background-color: {{design(palette.background.default)}};">
+      <h2>{{t(walletTxCode.email.heading)}}</h2>
+      <p>{{t(walletTxCode.email.intro)}}</p>
+      <table cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: {{design(palette.primary.main)}}; background: {{design(palette.background.paper)}}; border: 1px solid {{design(palette.primary.main)}}; border-radius: 6px; padding: 12px 24px;">{{ctx(code)}}</td>
+        </tr>
+      </table>
+      <p>{{t(walletTxCode.email.expiry)}}</p>
+      <p>{{t(walletTxCode.email.warning)}}</p>
+    </body>
+    </html>
+---
+resource_type: notification_template
+id: 01900000-0000-7000-8000-0000000000b9
+channel: sms
+handle: wallet-tx-code
+ouHandle: default
+displayName: Wallet Credential Offer Code SMS
+description: Sends the PIN (transaction code) of a pre-authorized credential offer, which the user types in the wallet.
+content:
+  body: "{{t(walletTxCode.sms.body)}}"
 ---
 resource_type: flow
 id: 01900000-0000-7000-8000-00000000008a

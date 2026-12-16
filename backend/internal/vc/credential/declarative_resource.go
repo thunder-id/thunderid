@@ -151,6 +151,10 @@ type configurationRequestWithID struct {
 	Claims          []ClaimMapping     `yaml:"claims"`
 	Display         *CredentialDisplay `yaml:"display"`
 	ValiditySeconds *int               `yaml:"validitySeconds"`
+	// ConformanceProfile, TxCode and TxCodeChannel mirror the DTO.
+	ConformanceProfile string `yaml:"conformanceProfile"`
+	TxCode             string `yaml:"txCode"`
+	TxCodeChannel      string `yaml:"txCodeChannel"`
 }
 
 // loadDeclarativeResources loads declarative credential-configuration resources from YAML files
@@ -197,6 +201,10 @@ func parseToConfigurationDTOWrapper(data []byte) (interface{}, error) {
 		Claims:          req.Claims,
 		Display:         req.Display,
 		ValiditySeconds: req.ValiditySeconds,
+
+		ConformanceProfile: req.ConformanceProfile,
+		TxCode:             req.TxCode,
+		TxCodeChannel:      req.TxCodeChannel,
 	}, nil
 }
 

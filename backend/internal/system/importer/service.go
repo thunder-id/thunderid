@@ -33,6 +33,7 @@ import (
 	"github.com/thunder-id/thunderid/internal/notification"
 	ncommon "github.com/thunder-id/thunderid/internal/notification/common"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/revocation"
@@ -278,6 +279,17 @@ type layoutAdapter interface {
 	DeleteLayout(ctx context.Context, id string) *tidcommon.ServiceError
 }
 
+type openID4VCSettingsAdapter interface {
+	CreateSettings(ctx context.Context,
+		profile projectsettings.CreateOpenID4VCSettingsRequestWithID) (*projectsettings.OpenID4VCSettings,
+		*tidcommon.ServiceError)
+	GetSettings(ctx context.Context, id string) (*projectsettings.OpenID4VCSettings, *tidcommon.ServiceError)
+	UpdateSettings(ctx context.Context,
+		id string, profile projectsettings.UpdateOpenID4VCSettingsRequest) (*projectsettings.OpenID4VCSettings,
+		*tidcommon.ServiceError)
+	DeleteSettings(ctx context.Context, id string) *tidcommon.ServiceError
+}
+
 type userAdapter interface {
 	CreateUser(ctx context.Context, user *providers.User) (*providers.User, *tidcommon.ServiceError)
 	GetUser(ctx context.Context, userID string, includeDisplay bool) (*providers.User, *tidcommon.ServiceError)
@@ -368,6 +380,7 @@ type importService struct {
 	resourceService                resourceServerAdapter
 	themeService                   themeAdapter
 	layoutService                  layoutAdapter
+	openID4VCSettingsService       openID4VCSettingsAdapter
 	userService                    userAdapter
 	translationService             translationAdapter
 	agentService                   agentAdapter
@@ -788,6 +801,8 @@ func (s *importService) importDocument(
 		return s.importTheme(ctx, doc, options, dryRun)
 	case resourceTypeLayout:
 		return s.importLayout(ctx, doc, options, dryRun)
+	case resourceTypeOpenID4VCSettings:
+		return s.importOpenID4VCSettings(ctx, doc, options, dryRun)
 	case resourceTypeUser:
 		return s.importUser(ctx, doc, options, dryRun, mandating)
 	case resourceTypeTranslation:
@@ -1533,6 +1548,9 @@ var resourceDependencyOrder = []string{
 	resourceTypeFlow,
 	resourceTypeTheme,
 	resourceTypeLayout,
+	// After the project it belongs to, so a removal takes the profile off before the project, which is not
+	// deleted while it still has one.
+	resourceTypeOpenID4VCSettings,
 	resourceTypeApplication,
 	resourceTypeUser,
 	resourceTypeAgent,

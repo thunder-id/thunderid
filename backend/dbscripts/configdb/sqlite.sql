@@ -128,6 +128,18 @@ CREATE UNIQUE INDEX idx_layout_handle_deployment ON "LAYOUT" (HANDLE, DEPLOYMENT
 -- Composite index for listing the layouts of a project
 CREATE INDEX idx_layout_project ON "LAYOUT" (DEPLOYMENT_ID, PROJECT_ID);
 
+-- Table to store the VC settings of a project (openid4vc_settings). A project has at most one.
+CREATE TABLE "OPENID4VC_SETTINGS" (
+    DEPLOYMENT_ID VARCHAR(255) NOT NULL,
+    ID VARCHAR(36) NOT NULL,
+    PROJECT_ID VARCHAR(36) NOT NULL,
+    SETTINGS TEXT NOT NULL,
+    CREATED_AT TEXT DEFAULT (datetime('now')),
+    UPDATED_AT TEXT DEFAULT (datetime('now')),
+    UNIQUE (DEPLOYMENT_ID, PROJECT_ID),
+    PRIMARY KEY (DEPLOYMENT_ID, ID)
+);
+
 -- Table to store inbound client configurations for an entity.
 CREATE TABLE "INBOUND_CLIENT" (
     DEPLOYMENT_ID VARCHAR(255) NOT NULL,
@@ -467,6 +479,9 @@ CREATE TABLE "CREDENTIAL_CONFIGURATION" (
     CLAIMS TEXT,
     DISPLAY TEXT,
     VALIDITY_SECONDS INTEGER,
+    CONFORMANCE_PROFILE VARCHAR(16) NOT NULL DEFAULT '',
+    TX_CODE VARCHAR(16) NOT NULL DEFAULT '',
+    TX_CODE_CHANNEL VARCHAR(16) NOT NULL DEFAULT '',
     CREATED_AT TEXT DEFAULT (datetime('now')),
     UPDATED_AT TEXT DEFAULT (datetime('now')),
     PRIMARY KEY (DEPLOYMENT_ID, ID)

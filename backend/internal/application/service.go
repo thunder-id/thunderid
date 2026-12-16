@@ -2258,6 +2258,12 @@ func translateOAuthValidationError(err error) *tidcommon.ServiceError {
 			Key:          "error.applicationservice.private_key_jwt_cannot_have_client_secret_description",
 			DefaultValue: "private_key_jwt authentication method cannot have a client secret",
 		})
+	case errors.Is(err, inboundclient.ErrOAuthAttestationCannotHaveClientSecret):
+		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
+			Key: "error.applicationservice.attestation_cannot_have_client_secret_description",
+			DefaultValue: "attest_jwt_client_auth authentication method cannot have a client secret " +
+				"or be a public client",
+		})
 	case errors.Is(err, inboundclient.ErrOAuthNoneAuthRequiresPublicClient):
 		return tidcommon.CustomServiceError(ErrorInvalidOAuthConfiguration, tidcommon.I18nMessage{
 			Key:          "error.applicationservice.none_auth_method_requires_public_client_description",

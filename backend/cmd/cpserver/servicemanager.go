@@ -54,6 +54,8 @@ import (
 	"github.com/thunder-id/thunderid/internal/notification"
 	notificationconfig "github.com/thunder-id/thunderid/internal/notification/config"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/openid4vc"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/project"
 	"github.com/thunder-id/thunderid/internal/resource"
@@ -259,6 +261,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		serverconfig.ConfigNameAccountAccess:         identitygovernance.NewAccountAccessHandler(governanceCfg),
 		serverconfig.ConfigNameNotification:          notificationConfigHandler,
 		serverconfig.ConfigNameGateway:               gateway.NewSettingsConfigHandler(runtime.Config.Gateway),
+		serverconfig.ConfigNameOpenID4VC:             openid4vc.NewHandler(openid4vc.BaseFrom(&runtime.Config)),
 	}
 	serverConfigService, serverConfigExporter, err := serverconfig.Initialize(mux, cacheManager, serverConfigHandlers,
 		observabilitySvc, auditBus, ouAuthzService)
@@ -396,6 +399,16 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	projectService.AddResourceCheck(security.ResourceTypeDesign, layoutMgtService.ProjectHasLayouts)
 	exporters = append(exporters, layoutExporter)
 
+	// The VC settings of each project are authored here and deployed with it. This plane runs no
+	// issuance or verification, so it installs no project source.
+	openID4VCSettingsService, openID4VCSettingsExporter, err := projectsettings.Initialize(mux, auditBus,
+		projectService,
+		ouAuthzService)
+	fatalOnError(ctx, logger, err, "Failed to initialize OpenID4VCSettingsService")
+	projectService.AddResourceCheck(security.ResourceTypeVerifiableCredential,
+		openID4VCSettingsService.ProjectHasSettings)
+	exporters = append(exporters, openID4VCSettingsExporter)
+
 	cimdService := cimd.Initialize(mux, strictOutboundClients)
 	inboundClientService, err := inboundclient.Initialize(
 		cacheManager, certservice, entityProvider,
@@ -507,6 +520,7 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		// What an operator imports other than the projects and gateways goes to the default gateway,
 		// where the configuration is authored.
 		defaultGateway,
+		importer.WithOpenID4VCSettingsService(openID4VCSettingsService),
 	)
 	fatalOnError(ctx, logger, err, "Failed to initialize import service")
 	importer.RegisterMCPTools(mcpServer, importService)

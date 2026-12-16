@@ -23,6 +23,7 @@ import (
 	entitytypemodel "github.com/thunder-id/thunderid/internal/entitytype/model"
 	"github.com/thunder-id/thunderid/internal/group"
 	"github.com/thunder-id/thunderid/internal/notificationtemplate"
+	"github.com/thunder-id/thunderid/internal/openid4vc/projectsettings"
 	"github.com/thunder-id/thunderid/internal/ou"
 	"github.com/thunder-id/thunderid/internal/resource"
 	"github.com/thunder-id/thunderid/internal/role"
@@ -2285,4 +2286,54 @@ func (s *importService) dryRunAuthorizationDetailType(ctx context.Context, t *pr
 			&authzdetailmgt.ErrorTypeIDConflict)
 	}
 	return successOutcome(resourceTypeAuthorizationDetailType, t.ID, t.Name, operationCreate)
+}
+
+// importOpenID4VCSettings imports an openid4vc_settings document: the VC settings of a project. The upsert looks the
+// profile up by its ID rather than attempting an update, so a create is not preceded by an audited failed
+// update.
+func (s *importService) importOpenID4VCSettings(
+	ctx context.Context, doc parsedDocument, options *ImportOptions, dryRun bool) ImportItemOutcome {
+	if s.openID4VCSettingsService == nil {
+		return unsupportedAdapterOutcome(resourceTypeOpenID4VCSettings, "VC settings")
+	}
+
+	id, name := extractDocumentIdentity(doc)
+	req, err := projectsettings.ParseDocument(doc.Node)
+	if err != nil {
+		return decodeErrorOutcome(resourceTypeOpenID4VCSettings, id, name, err)
+	}
+
+	exists := false
+	if options.IsUpsertEnabled() && req.ID != "" {
+		_, svcErr := s.openID4VCSettingsService.GetSettings(ctx, req.ID)
+		if svcErr != nil && !isNotFoundServiceError(svcErr) {
+			return serviceErrorOutcome(resourceTypeOpenID4VCSettings, req.ID, name, operationUpdate, svcErr)
+		}
+		exists = svcErr == nil
+	}
+
+	if dryRun {
+		if exists {
+			return successOutcome(resourceTypeOpenID4VCSettings, req.ID, name, operationUpdate)
+		}
+		return successOutcome(resourceTypeOpenID4VCSettings, req.ID, name, operationCreate)
+	}
+
+	if exists {
+		updated, svcErr := s.openID4VCSettingsService.UpdateSettings(ctx, req.ID,
+			projectsettings.UpdateOpenID4VCSettingsRequest{
+				ProjectID: req.ProjectID,
+				Settings:  req.Settings,
+			})
+		if svcErr != nil {
+			return serviceErrorOutcome(resourceTypeOpenID4VCSettings, req.ID, name, operationUpdate, svcErr)
+		}
+		return successOutcome(resourceTypeOpenID4VCSettings, updated.ID, updated.ProjectID, operationUpdate)
+	}
+
+	created, svcErr := s.openID4VCSettingsService.CreateSettings(ctx, req)
+	if svcErr != nil {
+		return serviceErrorOutcome(resourceTypeOpenID4VCSettings, req.ID, name, operationCreate, svcErr)
+	}
+	return successOutcome(resourceTypeOpenID4VCSettings, created.ID, created.ProjectID, operationCreate)
 }

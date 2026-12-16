@@ -24,6 +24,9 @@ const (
 	ConfigNameNotification ConfigName = "notification"
 	// ConfigNameGateway is the configuration key for how a control plane deploys to its gateways.
 	ConfigNameGateway ConfigName = "gateway"
+	// ConfigNameOpenID4VC is the configuration key for the OpenID for verifiable credentials settings: trusted wallet
+	// providers, key attestation, pre-authorized code and status list policies.
+	ConfigNameOpenID4VC ConfigName = "openid4vc"
 )
 
 // supportedConfigNames lists all the supported server configuration names.
@@ -36,6 +39,7 @@ var supportedConfigNames = []ConfigName{
 	ConfigNameAccountAccess,
 	ConfigNameNotification,
 	ConfigNameGateway,
+	ConfigNameOpenID4VC,
 }
 
 // IsPortable reports whether the section moves with the configuration: it is exported, captured into

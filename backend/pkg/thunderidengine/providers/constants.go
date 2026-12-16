@@ -159,6 +159,9 @@ const (
 	// GrantTypeJWTBearer represents the JWT bearer grant type used to present an ID-JAG assertion
 	// (draft-ietf-oauth-identity-assertion-authz-grant) issued by a trusted external IdP.
 	GrantTypeJWTBearer GrantType = "urn:ietf:params:oauth:grant-type:jwt-bearer" //nolint:gosec
+	// GrantTypePreAuthorizedCode represents the OpenID4VCI Pre-Authorized Code grant type, used by a
+	// wallet to redeem the pre-authorized_code of an issuer-initiated credential offer.
+	GrantTypePreAuthorizedCode GrantType = "urn:ietf:params:oauth:grant-type:pre-authorized_code" //nolint:gosec
 )
 
 // DefaultIDJAGValidityPeriod is the default validity period, in seconds, of an issued ID-JAG when the
@@ -188,6 +191,11 @@ const (
 	TokenEndpointAuthMethodPrivateKeyJWT TokenEndpointAuthMethod = "private_key_jwt"
 	// TokenEndpointAuthMethodNone represents no authentication method.
 	TokenEndpointAuthMethodNone TokenEndpointAuthMethod = "none"
+	// TokenEndpointAuthMethodAttestJWTClientAuth represents OAuth 2.0 Attestation-Based Client
+	// Authentication: a wallet instance presents a client attestation from its wallet provider and a proof
+	// of possession of the attested key.
+	// #nosec G101 - This is not a hardcoded credential, but a constant representing an authentication method.
+	TokenEndpointAuthMethodAttestJWTClientAuth TokenEndpointAuthMethod = "attest_jwt_client_auth"
 )
 
 // SupportedGrantTypes lists all the supported grant types.
@@ -199,6 +207,7 @@ var SupportedGrantTypes = []GrantType{
 	GrantTypeCIBA,
 	GrantTypeDeviceCode,
 	GrantTypeJWTBearer,
+	GrantTypePreAuthorizedCode,
 }
 
 // IsValid checks if the GrantType is valid.
@@ -251,6 +260,7 @@ var SupportedTokenEndpointAuthMethods = []TokenEndpointAuthMethod{
 	TokenEndpointAuthMethodClientSecretPost,
 	TokenEndpointAuthMethodPrivateKeyJWT,
 	TokenEndpointAuthMethodNone,
+	TokenEndpointAuthMethodAttestJWTClientAuth,
 }
 
 // IsValid checks if the TokenEndpointAuthMethod is valid.
@@ -763,8 +773,10 @@ const (
 	NamespaceCIBA           RuntimeStoreNamespace = "ciba:req"
 	NamespaceDeviceAuth     RuntimeStoreNamespace = "device:req"
 	NamespaceJTI            RuntimeStoreNamespace = "jti:token"
+	NamespaceDPoPNonce      RuntimeStoreNamespace = "dpop:nonce"
 	NamespaceVCINonce       RuntimeStoreNamespace = "vci:nonce"
 	NamespaceVCIOffer       RuntimeStoreNamespace = "vci:offer"
+	NamespaceVCIPreAuthCode RuntimeStoreNamespace = "vci:preauth"
 	NamespaceVPState        RuntimeStoreNamespace = "vp:state"
 	NamespaceWebAuthn       RuntimeStoreNamespace = "webauthn:session"
 )
