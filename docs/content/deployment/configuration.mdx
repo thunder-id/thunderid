@@ -68,7 +68,7 @@ When `server.public_url` is set, the `gate_client` settings below default to the
 
 ### Trusted Proxies
 
-Behind a reverse proxy, the connecting address of every request is the proxy's. To record the real client IP on SSO sessions and in the access log, list the proxies that report it under `server.trusted_proxies`. The list is empty by default, so the client IP is the connecting address.
+Behind a reverse proxy, the connecting address of every request is the proxy's. To record the real client IP on sessions and in the access log, list the proxies that report it under `server.trusted_proxies`. The list is empty by default, so the client IP is the connecting address.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
