@@ -1,4 +1,4 @@
-// Copyright 2025 The ThunderID Authors
+// Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
 package role
@@ -62,6 +62,29 @@ func (suite *RoleStoreTestSuite) SetupTest() {
 	suite.mockTx = modelmock.NewTxInterfaceMock(suite.T())
 	suite.store = &roleStore{
 		dbProvider: suite.mockDBProvider,
+	}
+}
+
+func (suite *RoleStoreTestSuite) TestRoleListOrdering() {
+	const assignmentOrder = " ORDER BY CREATED_AT, ASSIGNMENT_OU_ID, ASSIGNEE_TYPE, " +
+		"ASSIGNEE_ID, SHARING_POLICY_ID LIMIT "
+
+	for _, tc := range []struct {
+		query dbmodel.DBQuery
+		order string
+	}{
+		{queryGetRoleList, " ORDER BY CREATED_AT DESC, ID DESC LIMIT "},
+		{queryGetRoleListOutsideProjects, " ORDER BY CREATED_AT DESC, ID DESC LIMIT "},
+		{queryGetRoleListByOUID, " ORDER BY CREATED_AT DESC, ID DESC LIMIT "},
+		{queryGetRolePermissions, " ORDER BY CREATED_AT, RESOURCE_SERVER_ID, PERMISSION"},
+		{queryGetRoleAssignments, assignmentOrder},
+		{queryGetRoleAssignmentsByType, assignmentOrder},
+		{queryGetRoleAssignmentsInOU, assignmentOrder},
+		{queryGetRoleAssignmentsByTypeInOU, assignmentOrder},
+	} {
+		suite.Run(tc.query.ID, func() {
+			suite.Contains(strings.Join(strings.Fields(tc.query.Query), " "), tc.order)
+		})
 	}
 }
 

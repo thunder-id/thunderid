@@ -21,6 +21,10 @@ func TestStoreConstantsTestSuite(t *testing.T) {
 	suite.Run(t, new(StoreConstantsTestSuite))
 }
 
+func (s *StoreConstantsTestSuite) TestGroupsForEntityOrdering() {
+	s.Contains(QueryGetGroupsForEntity.Query, " ORDER BY G.NAME, G.ID LIMIT ")
+}
+
 const testDeploymentID = "test-deployment"
 
 func (s *StoreConstantsTestSuite) TestAppendOUIDsINClause_EmptyOUIDs() {
