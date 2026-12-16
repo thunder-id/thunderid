@@ -5,6 +5,7 @@ package ouresource
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/thunder-id/thunderid/tests/integration/testutils"
@@ -102,10 +103,11 @@ func (ts *OUResourceTestSuite) TestFlowOwnedReadsAsOwned() {
 	ts.True(*read.IsOwnedByOU)
 }
 
-// A flow shared into the administrator's OU stays read only, but the OU sets the variables the policy lets it set,
-// for itself only.
-func (ts *OUResourceTestSuite) TestSharedFlowVariablesAreSetInTheUnit() {
-	flow := ouResourceFlow("ou-resource-variables-flow", ts.parentID)
+// shareFlowWithEditableVariable creates a flow in the parent OU with one variable, shares it with every child unit
+// with that variable editable, and returns the flow's ID and the created policy.
+func (ts *OUResourceTestSuite) shareFlowWithEditableVariable(handle string) (string, []byte) {
+	ts.T().Helper()
+	flow := ouResourceFlow(handle, ts.parentID)
 	flow.Nodes = []map[string]interface{}{
 		{"id": "start", "type": "START", "onSuccess": "resolve_ou"},
 		{"id": "resolve_ou", "type": "TASK_EXECUTION", "onSuccess": "vars",
@@ -130,6 +132,13 @@ func (ts *OUResourceTestSuite) TestSharedFlowVariablesAreSetInTheUnit() {
 	})
 	ts.Require().Equalf(http.StatusCreated, status, "share the flow: %s", created)
 	ts.cleanup("/flows/" + flowID + "/sharing-policies/" + idOf(created))
+	return flowID, created
+}
+
+// A flow shared into the administrator's OU stays read only, but the OU sets the variables the policy lets it set,
+// for itself only.
+func (ts *OUResourceTestSuite) TestSharedFlowVariablesAreSetInTheUnit() {
+	flowID, _ := ts.shareFlowWithEditableVariable("ou-resource-variables-flow")
 
 	variables := "/flows/" + flowID + "/variables"
 	set := func(ouID string) map[string]interface{} {
@@ -144,4 +153,73 @@ func (ts *OUResourceTestSuite) TestSharedFlowVariablesAreSetInTheUnit() {
 	ts.Equal(map[string]interface{}{"supportEmail": "help@ou1.example"}, read.Values)
 
 	ts.requireStatus(http.StatusForbidden, http.MethodPut, variables, set(ts.parentID))
+}
+
+// Changing a unit's variable, editing the sharing policy and removing the variable from the flow each record when the
+// row changed. The configuration database is readable from the harness on SQLite only.
+func (ts *OUResourceTestSuite) TestSharingWritesSetUpdatedAt() {
+	if testutils.GetDBType() != "sqlite" {
+		ts.T().Skip("the configuration database is readable from the harness on SQLite only")
+	}
+	flowID, created := ts.shareFlowWithEditableVariable("ou-resource-updated-at-flow")
+	var policy struct {
+		ID      string `json:"id"`
+		Version int    `json:"version"`
+	}
+	ts.Require().NoError(json.Unmarshal(created, &policy), string(created))
+
+	variables := "/flows/" + flowID + "/variables"
+	setEmail := func(email string) map[string]interface{} {
+		return map[string]interface{}{"ouId": ts.ou1ID, "values": map[string]interface{}{"supportEmail": email}}
+	}
+	ts.requireStatus(http.StatusOK, http.MethodPut, variables, setEmail("help@ou1.example"))
+
+	// Both IDs are server-generated UUIDs, so they are safe to inline.
+	type row struct{ table, where string }
+	policyRow := row{"RESOURCE_SHARING_POLICY", fmt.Sprintf("ID = '%s'", policy.ID)}
+	valueRow := row{"RESOURCE_OVERLAY_VALUE", fmt.Sprintf("RESOURCE_ID = '%s' AND OU_ID = '%s'", flowID, ts.ou1ID)}
+	query := func(statement string, r row) string {
+		out, err := testutils.QueryConfigDB(fmt.Sprintf(statement, r.table, r.where))
+		ts.Require().NoError(err)
+		return out
+	}
+	updatedSinceCreated := func(r row) string {
+		return query(`SELECT UPDATED_AT >= CREATED_AT FROM "%s" WHERE %s;`, r)
+	}
+	// Moving UPDATED_AT before CREATED_AT makes a later write visible without waiting out SQLite's one-second clock.
+	backdate := func(r row) {
+		ts.Require().Equal("1", query(`UPDATE "%s" SET UPDATED_AT = '2000-01-01 00:00:00' WHERE %s; SELECT changes();`, r))
+		ts.Require().Equal("0", updatedSinceCreated(r))
+	}
+	backdate(policyRow)
+	backdate(valueRow)
+
+	ts.requireStatus(http.StatusOK, http.MethodPut, variables, setEmail("desk@ou1.example"))
+	ts.Equal("1", updatedSinceCreated(valueRow), "changing the variable sets UPDATED_AT")
+
+	status, body := ts.root(http.MethodPut, "/flows/"+flowID+"/sharing-policies/"+policy.ID, map[string]interface{}{
+		"version": policy.Version,
+		"childUnits": map[string]interface{}{
+			"mode":         "all",
+			"overlayRules": map[string]interface{}{"variables.supportEmail": map[string]interface{}{"editable": true}},
+		},
+	})
+	ts.Require().Equalf(http.StatusOK, status, "edit the policy: %s", body)
+	ts.Equal("1", updatedSinceCreated(policyRow), "editing the policy sets UPDATED_AT")
+
+	// Taking the variable out of the flow drops the policy's rule for it, which changes the policy too.
+	backdate(policyRow)
+	withoutVariable := ouResourceFlow("ou-resource-updated-at-flow", ts.parentID)
+	withoutVariable.Nodes = []map[string]interface{}{
+		{"id": "start", "type": "START", "onSuccess": "resolve_ou"},
+		{"id": "resolve_ou", "type": "TASK_EXECUTION", "onSuccess": "auth_assert",
+			"executor":   map[string]interface{}{"name": "OUResolverExecutor"},
+			"properties": map[string]interface{}{"resolveFrom": "prompt", "parentOuId": ts.parentID}},
+		{"id": "auth_assert", "type": "TASK_EXECUTION",
+			"executor": map[string]interface{}{"name": "AuthAssertExecutor"}, "onSuccess": "end"},
+		{"id": "end", "type": "END"},
+	}
+	status, body = ts.root(http.MethodPut, "/flows/"+flowID, withoutVariable)
+	ts.Require().Equalf(http.StatusOK, status, "remove the variable: %s", body)
+	ts.Equal("1", updatedSinceCreated(policyRow), "removing the variable sets UPDATED_AT")
 }
