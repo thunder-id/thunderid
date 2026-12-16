@@ -5,6 +5,8 @@ package gateway
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -64,8 +66,10 @@ type projectScope struct {
 	others map[string]bool
 	owners map[string]string
 	needs  map[string][]string
-	// lacking is the changes that write what the gateway does not hold, or holds refused.
+	// lacking is the changes whose resource the gateway does not hold, or holds refused, removals included.
 	lacking map[string]bool
+	// mustSend is the lacking changes that write their resource, as lacks() reports.
+	mustSend map[string]bool
 }
 
 // ownersOf maps each resource that belongs to a project to that project, by key: a project's own
@@ -152,11 +156,15 @@ func soleNeeders(resources []bundleResource) map[string]string {
 // it is only added, and one the gateway holds stays that project's to deploy.
 func scopeToProject(projectID string, owners map[string]string, diff *Diff) projectScope {
 	scope := projectScope{projectID: projectID, required: map[string]bool{}, others: map[string]bool{},
-		owners: owners, needs: map[string][]string{}, lacking: map[string]bool{}}
+		owners: owners, needs: map[string][]string{}, lacking: map[string]bool{},
+		mustSend: map[string]bool{}}
 	for _, change := range diff.Changes {
 		scope.needs[change.Key] = change.Needs
 		if change.Change == ChangeAdded || change.Failed {
 			scope.lacking[change.Key] = true
+		}
+		if lacks(change) {
+			scope.mustSend[change.Key] = true
 		}
 	}
 	var own []string
@@ -165,7 +173,7 @@ func scopeToProject(projectID string, owners map[string]string, diff *Diff) proj
 			own = append(own, key)
 		}
 	}
-	needed := scope.reach(own)
+	needed := scope.reach(own, nil)
 	for i := range diff.Changes {
 		change := &diff.Changes[i]
 		owner := owners[change.Key]
@@ -205,8 +213,8 @@ func scopeToProject(projectID string, owners map[string]string, diff *Diff) proj
 }
 
 // reach follows what the given keys need, through what that needs in turn, leaving out the project's
-// own resources.
-func (s projectScope) reach(from []string) map[string]bool {
+// own resources. A promotion does not follow a change the target lacks and the source does not run.
+func (s projectScope) reach(from []string, promotable map[string]bool) map[string]bool {
 	reached := map[string]bool{}
 	queue := append([]string{}, from...)
 	for len(queue) > 0 {
@@ -216,7 +224,8 @@ func (s projectScope) reach(from []string) map[string]bool {
 			// What a project owns is its own to deploy, so what it names is not followed either, unless the
 			// gateway does not hold it: then nothing of that project's runs there yet for this one to change.
 			owner := s.owners[need]
-			if reached[need] || owner == s.projectID || (owner != "" && !s.lacking[need]) {
+			if reached[need] || owner == s.projectID || (owner != "" && !s.lacking[need]) ||
+				(promotable != nil && s.lacking[need] && !promotable[need]) {
 				continue
 			}
 			reached[need] = true
@@ -226,9 +235,9 @@ func (s projectScope) reach(from []string) map[string]bool {
 	return reached
 }
 
-// check refuses a selection that names another project's own resource, or that leaves out a required
-// change a selected resource of the project needs.
-func (s projectScope) check(selection []string) *tidcommon.ServiceError {
+// check refuses a selection that names another project's resource, or leaves out a change that a selected
+// change needs. A promotion's promotable is what its source runs; the rest is refused later, as GTW-1042.
+func (s projectScope) check(selection []string, promotable map[string]bool) *tidcommon.ServiceError {
 	selected := toSet(selection)
 	var others, own []string
 	for _, key := range selection {
@@ -249,21 +258,39 @@ func (s projectScope) check(selection []string) *tidcommon.ServiceError {
 				strings.Join(others, ", ")+" belong to other projects, which deploy them themselves. "+
 					"Leave them out of the selection.")})
 	}
-	var missing []string
-	for key := range s.reach(own) {
-		if s.required[key] && !selected[key] {
-			missing = append(missing, key)
+	missing := func(key string) bool { return !selected[key] && (promotable == nil || promotable[key]) }
+	leftOut := map[string]bool{}
+	for key := range s.reach(own, promotable) {
+		if s.required[key] && missing(key) {
+			leftOut[key] = true
 		}
 	}
-	if len(missing) == 0 {
+	elsewhere := map[string]bool{}
+	for _, key := range selection {
+		for _, need := range s.needs[key] {
+			if !s.mustSend[need] || !missing(need) {
+				continue
+			}
+			if s.others[need] {
+				elsewhere[need] = true
+			} else {
+				leftOut[need] = true
+			}
+		}
+	}
+	if len(elsewhere) > 0 {
+		return tidcommon.CustomServiceError(ErrorSelectionOfOtherProject, tidcommon.I18nMessage{
+			Key: "error.gatewayservice.selection_needs_other_project.description",
+			DefaultValue: "The selected resources need ones other projects have not deployed to the gateway, " +
+				"or that it refused: {{param(missing)}}. Deploy those projects first, or leave out what " +
+				"needs them.",
+			Params: map[string]string{"missing": strings.Join(slices.Sorted(maps.Keys(elsewhere)), "; ")}})
+	}
+	if len(leftOut) == 0 {
 		return nil
 	}
-	sort.Strings(missing)
-	return tidcommon.CustomServiceError(ErrorProjectNeedsLeftOut, tidcommon.I18nMessage{
-		Key: ErrorProjectNeedsLeftOut.ErrorDescription.Key,
-		DefaultValue: "The project's resources need " + strings.Join(missing, ", ") + byCount(len(missing),
-			", which the gateway does not hold. Select it as well.",
-			", which the gateway does not hold. Select them as well.")})
+	return ErrorProjectNeedsLeftOut.WithParams(
+		map[string]string{"missing": strings.Join(slices.Sorted(maps.Keys(leftOut)), "; ")})
 }
 
 // byCount is the message for one, or the one for several.
@@ -339,8 +366,9 @@ func scopedSelection(scope projectScope, requested *[]string, promotable *[]stri
 	if requested != nil {
 		wanted = *requested
 	}
+	var allowed map[string]bool
 	if promotable != nil {
-		allowed := toSet(*promotable)
+		allowed = toSet(*promotable)
 		narrowed := []string{}
 		for _, key := range wanted {
 			if allowed[key] {
@@ -352,7 +380,7 @@ func scopedSelection(scope projectScope, requested *[]string, promotable *[]stri
 	if wanted == nil {
 		wanted = []string{}
 	}
-	if svcErr := scope.check(wanted); svcErr != nil {
+	if svcErr := scope.check(wanted, allowed); svcErr != nil {
 		return nil, svcErr
 	}
 	return wanted, nil
