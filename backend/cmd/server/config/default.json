@@ -37,7 +37,8 @@
         "source": "db",
         "sync_interval_seconds": 60
       },
-      "direct_auth_secret": ""
+      "direct_auth_secret": "",
+      "authzen_auth_mode": "direct_auth_secret"
     }
   },
   "gate_client": {

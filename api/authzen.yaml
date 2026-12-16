@@ -24,6 +24,7 @@ tags:
 
 security:
   - DirectAuthSecret: []
+  - BearerAuth: []
 
 paths:
   /.well-known/authzen-configuration:
@@ -208,7 +209,16 @@ components:
       type: apiKey
       in: header
       name: Direct-Auth-Secret
-      description: Server-level secret required to call AuthZEN access endpoints.
+      description: |
+        Server-level secret required to call AuthZEN access endpoints when `server.security.authzen_auth_mode`
+        is `direct_auth_secret` (the default).
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        Access token carrying the `authzen:access` scope, required when `server.security.authzen_auth_mode`
+        is `bearer`. A missing or invalid token returns `401`; a token without the scope returns `403`.
 
   responses:
     AuthZENClientError:

@@ -126,6 +126,16 @@ func (suite *ValidateTestSuite) TestTrustedIssuerConfig_Validate() {
 // ----- SecurityConfig -----
 
 func (suite *ValidateTestSuite) TestSecurityConfig_Validate() {
+	suite.T().Run("authzen_auth_mode accepts known values", func(t *testing.T) {
+		for _, mode := range []string{"", AuthZENAuthModeDirectAuthSecret, AuthZENAuthModeBearer} {
+			assert.NoError(t, (&SecurityConfig{AuthZENAuthMode: mode}).Validate())
+		}
+	})
+
+	suite.T().Run("authzen_auth_mode rejects unknown value", func(t *testing.T) {
+		assert.ErrorContains(t, (&SecurityConfig{AuthZENAuthMode: "both"}).Validate(), "authzen_auth_mode")
+	})
+
 	suite.T().Run("negative JWKSCacheTTL fails", func(t *testing.T) {
 		assert.ErrorContains(t, (&SecurityConfig{JWKSCacheTTL: -1}).Validate(), "jwks_cache_ttl")
 	})
