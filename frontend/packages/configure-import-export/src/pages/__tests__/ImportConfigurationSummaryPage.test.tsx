@@ -941,6 +941,20 @@ describe('ImportConfigurationSummaryPage', () => {
       expect(screen.getByText('pd-1')).toBeInTheDocument();
     });
 
+    it('renders notification templates with their channel and handle', () => {
+      mockLocationState.configData = {
+        notification_template: [{handle: 'invite-sms', displayName: 'Invite SMS', channel: 'sms'}, {}],
+      } as ProductConfig;
+
+      render(<ImportConfigurationSummaryPage />);
+
+      expect(screen.getByText('Notification templates: 2')).toBeInTheDocument();
+      expect(screen.getByText('Invite SMS')).toBeInTheDocument();
+      expect(screen.getByText('sms')).toBeInTheDocument();
+      expect(screen.getByText('invite-sms')).toBeInTheDocument();
+      expect(screen.getByText('Unnamed template')).toBeInTheDocument();
+    });
+
     it('falls back to unnamed labels for credential configurations and presentation definitions', () => {
       mockLocationState.configData = {
         credential_configuration: [{}],
