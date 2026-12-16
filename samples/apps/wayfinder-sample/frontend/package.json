@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "dompurify": "3.5.0"
   },
   "dependencies": {
     "@thunderid/react": "0.13.0",
@@ -17,7 +17,7 @@
     "qrcode.react": "^4.2.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router": "8.3.0"
+    "react-router": "8.5.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.0.4",
