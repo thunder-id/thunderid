@@ -18,7 +18,7 @@ This specification adds:
 - a **`DECISION` node** that routes a flow to one of several next nodes by evaluating ordered rules;
 - a **rule engine** that validates the rules when a flow is saved, compiles them into an immutable plan, and evaluates the plan when a flow reaches the node;
 - the **deprecation of the skip guard** (`condition`), which the decision node replaces: no flow can gain a new guard, and existing guards keep running until a later release migrates them;
-- a **signal registry** that names every value a rule can use and where it comes from: the platform, user type and agent type schemas, user inputs, flow variables, request headers, and the answers of extension steps;
+- a **signal registry** that names every value a rule can use and where it comes from: the platform, user type and agent type schemas, user inputs, flow variables, request headers, the answers of extension steps, and values that a step writes to the flow context for later steps;
 - a **signal availability analysis** that tells, for each decision node, which signals exist on every path that reaches it, on some paths, or on none;
 - three **rule endpoints** under `/flows/rules`, and matching MCP tools, that the Console and agents use to discover operators and signals and to validate drafts.
 
@@ -29,7 +29,7 @@ This specification adds:
 - the `DECISION` node in flows of every type, through the management API, the `create_flow` and `update_flow` MCP tools, declarative resources and the Console;
 - refusing new skip guards while existing ones keep running, and moving the flows the product ships with guards to decision nodes;
 - the rule format, 12 operators and 5 comparators;
-- built-in, schema, input, variable, request-header and extension-output signals, for users and agents, including runtime signals for the values the product's guards route on;
+- built-in, schema, input, variable, request-header, extension-output and context signals, for users and agents, including runtime signals for the values the product's guards route on;
 - save-time validation, availability analysis and node tests;
 - the `meta`, `signals` and `validate` rule endpoints and their MCP tools;
 - decision fields on the node execution event, and metrics.
@@ -43,7 +43,7 @@ This specification adds:
 - hit policies other than `FIRST`;
 - the client IP address as a signal, and the `ipInRange` and `matches` operators;
 - external decision services (AuthZEN) and risk events (CAEP);
-- outputs on `HTTPRequestExecutor`. Values from external services come through extension steps;
+- context outputs of executors other than `HTTPRequestExecutor`. Such an executor joins later through the same declaration and hook (see *Context signals*);
 - a `scale` comparator for declared ordered values such as `aal1 < aal2 < aal3`;
 - removing the skip guard and migrating the flows that still have one. A later release does this; this release prepares it (see *Deprecating the skip guard*);
 - what happens when a flow's active version changes while an execution is paused. Today an execution resumes on the active version; this specification does not change that, for decision nodes or any other node.
@@ -368,7 +368,7 @@ Adding an operator registers one specification. The validator, compiler, `meta` 
 
 ### Signals
 
-A signal is a named value a rule can use. Rules can name declared signals only. Raw runtime-data keys are not reachable. A runtime value an executor writes becomes usable only by being declared as a built-in signal with its producer, as `session.authTime` and the runtime signals below are.
+A signal is a named value a rule can use. Rules can name declared signals only. Raw runtime-data keys are not reachable. A runtime value an executor writes becomes usable only by being declared: as a built-in signal with its producer, as `session.authTime` and the runtime signals below are, or, for a key that a step's own properties name, as an output of that step (see *Context signals*).
 
 Every signal is declared with:
 
@@ -384,7 +384,7 @@ Every signal is declared with:
 | `trust` | `system`, `directory`, `external` or `subject` (typed or sent by the client) |
 | `sensitivity` | `public`, `internal` or `pii` |
 | `flowTypes` | Flow types the signal can exist in; empty means all |
-| `producedBy` | What makes the value exist: an executor, an input, an extension step, or always |
+| `producedBy` | What makes the value exist: an executor, an input, an extension step, a step that writes the key to the flow context, or always |
 
 **Three layers.**
 
@@ -392,7 +392,7 @@ Every signal is declared with:
 |---|---|---|---|
 | `BUILT_IN` | Declarations in server code | A server upgrade | Every flow |
 | `SCHEMA` | User type and agent type schemas (`ENTITY_TYPES.SCHEMA_DEF`) | An attribute is added to a schema. A change that would break the signal of an attribute a rule uses is refused (see *Attribute changes*) | Flows whose organization unit uses the type |
-| `FLOW` | Inputs, variables and extension steps in the flow | The flow is saved | That flow only |
+| `FLOW` | Inputs, variables, extension steps and context outputs in the flow | The flow is saved | That flow only |
 
 **Built-in signals in phase 1:**
 
@@ -487,7 +487,39 @@ The prefix keeps a value the user typed apart from a stored attribute: `input.em
 - The node ID becomes part of the signal name, so the ID of an extension step whose outputs a rule uses must match `^[a-z][a-z0-9_]*$`.
 - A computed value is never named `user.*` or `agent.*`. An extension answer may carry a field with the same name as a profile attribute; it is stored under `extension.<nodeId>.`, and that prefix is what keeps it apart from `user.<attribute>`. The registry generates extension signals only under that prefix.
 
-**Reserved prefixes.** `flow.`, `application.`, `user.`, `agent.`, `session.`, `request.` and `input.` belong to the built-in, schema and input layers. `var.` belongs to variables, and `extension.` to extension outputs. `derived.` is reserved for the derivation node in a later phase. No two signals have the same name.
+**Context signals.** A step can write values into the flow context for the steps after it. Today the HTTP request step does this: each entry of its `responseMapping` stores a field of the service's answer in runtime data under a key the author chooses, and later steps read it with the `{{ctx(key)}}` placeholder. A rule reaches such a value only when the step that writes it declares the key in an `outputs` property, in the same shape as an extension step's outputs. For each declared key, the registry generates a `FLOW` signal `ctx.<key>`, the name later steps already use in `{{ctx(key)}}`:
+
+```yaml
+- id: lookup_unit
+  type: TASK_EXECUTION
+  executor: { name: HTTPRequestExecutor }
+  properties:
+    url: https://hr.example.com/units/{{ctx(ouId)}}
+    method: GET
+    responseMapping:
+      unitTier: response.data.tier
+      mfaMethods: response.data.mfaMethods
+    outputs:
+      unitTier: { display: Unit tier, comparator: text }
+      mfaMethods: { display: MFA methods, multi: true }
+  onSuccess: choose_mfa
+```
+
+A decision node after `lookup_unit` can then route on `{"op": "eq", "signal": "ctx.unitTier", "value": "gold"}`. The rule format does not change; only the registry learns the new signals.
+
+- Category `RUNTIME`, cost `local`, trust `external`, sensitivity `internal` unless the output says otherwise. The value comes from a service the flow calls, as an extension step's answer does. If the service echoes a value the client sent, the client chooses it; the server cannot tell, so the author must not treat such a value as trusted.
+- Only declared keys are signals. A `responseMapping` entry without an `outputs` entry works as today for `{{ctx(key)}}`, and a rule that names it is refused with `E_UNKNOWN_SIGNAL`, as for any raw runtime-data key.
+- Every key of `outputs` must also be a key of `responseMapping`, or the save is refused with `E_OUTPUT_NOT_STORED`. A key must match `^[A-Za-z][A-Za-z0-9_]{0,63}$`, or the save is refused with `E_OUTPUT_NAME`.
+- **One name, several writers.** A context key belongs to the flow, not to a step: two steps on different branches can both write `unitTier`, and a decision node after the branches join reads one signal. Each step that declares the key is a producer of `ctx.unitTier` in the availability analysis, so the signal is in **must** at the join when every path passes a writer. The declarations must agree on `comparator` and `multi`, or the save is refused with `E_CONTEXT_OUTPUT_CONFLICT`. The signal's sensitivity is the highest any writer declares, and its display name is the first writer's in node order.
+- **Every writer declares.** When any step declares a key, every step that writes that key must declare it too, or the save is refused with `E_CONTEXT_OUTPUT_UNDECLARED`. A writer that does not declare would store the value in today's untyped form, and the analysis would not count it.
+- **Reserved keys.** The platform keeps its own state in runtime data, under keys such as `userId`, `ouId`, `ssoAuthTime`, `recipientType` and `entityState`, and several built-in signals read those keys. A step must not write one: in a flow with a decision node, an `outputs` or `responseMapping` key that is a reserved key is refused with `E_CONTEXT_KEY_RESERVED`, because the step could overwrite a value a built-in signal reads. The reserved keys are one list in `internal/flow/common`, the `RuntimeKey*` constants and the keys executors write directly, and a test fails if an executor writes a runtime-data key that is not on the list.
+- **When the value exists.** `HTTPRequestExecutor` writes its mapped fields only when the service answers successfully, so a declared output is produced on `onSuccess`. With `errorHandling.failOnError` unset, a failed request also leaves by `onSuccess` but writes nothing; the signal is then absent, the rule is unknown with reason `ABSENT`, and the `undecided` exit decides. A mapped field that the answer does not contain is absent in the same way. The analysis still counts the output as produced on `onSuccess`, because it exists whenever the service answers.
+- **The latest write wins.** A decision node reads the value in the flow context when it runs. If a later writer, such as a step inside a loop, writes the key again, the next decision reads the new value.
+- **Values.** For a declared output, `HTTPRequestExecutor` converts the answer as the extension executor does (see *Extension output signals*): it decodes the body keeping numbers in their source text, checks each field against its declaration, stores one value for a single field and one value per element for a `multi` field, and records a mismatch in the flow context so the resolver does not read the stored text. Undeclared mappings keep today's storage, so `{{ctx(key)}}` readers see no change.
+- **Other writers.** An executor that writes runtime-data keys named in its node's properties reports them through a new `ExecutorMeta` hook, `ContextWrites(properties) []string`, which the validator and the analysis use to find every writer of a key. In phase 1 only `HTTPRequestExecutor` implements it, returning the keys of `responseMapping`. Steps of an executor without the hook cannot declare outputs; their writes stay reachable through `{{ctx(key)}}` only.
+- A context value is never named `user.*`, `agent.*` or `var.*`. The `ctx.` prefix keeps a mapped field such as `email` apart from `user.email` and `input.email`, and from the flow's variables, which organization units set and which always have a value.
+
+**Reserved prefixes.** `flow.`, `application.`, `user.`, `agent.`, `session.`, `request.` and `input.` belong to the built-in, schema and input layers. `var.` belongs to variables, `extension.` to extension outputs, and `ctx.` to context outputs. `derived.` is reserved for the derivation node in a later phase. No two signals have the same name.
 
 ### Executor outputs
 
@@ -514,7 +546,7 @@ The availability analysis uses it to know what each step produces. In phase 1:
 At save time, the analysis computes for each decision node which signals exist on every path that reaches it, on some paths, or on none.
 
 1. Build the flow graph from `START`, with every node's exits, including the exits of other decision nodes, from the same adjacency the flow validator builds.
-2. For each node, take the signals it produces: inputs of a prompt on the action that leaves it, executor outputs on the matching exit, extension outputs on `onSuccess` and `onIncomplete`, and the flow's variables on a `VARIABLES` node's `onSuccess`.
+2. For each node, take the signals it produces: inputs of a prompt on the action that leaves it, executor outputs on the matching exit, extension outputs on `onSuccess` and `onIncomplete`, declared context outputs on the exit their executor writes them on (`onSuccess` for `HTTPRequestExecutor`), and the flow's variables on a `VARIABLES` node's `onSuccess`.
 3. Run a forward dataflow pass with two bitsets per node: **must**, the intersection over all incoming edges (on every path), and **may**, the union (on some path). Loops are iterated until neither set changes.
 4. A `CALL` node produces the built-in signals its callee produces on every path to its `END`, computed for the callee the same way. `FLOW` and input signals produced inside a callee are not visible to the caller in phase 1.
 5. Filter by context: the flow type, and the user types and agent types of the owner's organization unit for schema signals (see *Shared flows*). Built-in signals with no `producedBy` exist everywhere.
@@ -563,8 +595,11 @@ The rule validator collects every diagnostic rather than stopping at the first. 
 | `E_FORBIDDEN_FIELD` | error | A field a decision node must not have |
 | `E_LIMIT` | error | A limit exceeded |
 | `E_SIGNAL_UNAVAILABLE` | error | The signal exists on no path into the node |
-| `E_OUTPUT_NAME` | error | An extension step's node ID or field does not form a valid signal name |
-| `E_OUTPUT_NOT_STORED` | error | An `outputs` key that is not in `responseKeys` |
+| `E_OUTPUT_NAME` | error | An extension step's node ID or field, or a context output key, does not form a valid signal name |
+| `E_OUTPUT_NOT_STORED` | error | An `outputs` key that is not in the step's `responseKeys` or `responseMapping` |
+| `E_CONTEXT_OUTPUT_CONFLICT` | error | Two steps declare the same context key with a different `comparator` or `multi` |
+| `E_CONTEXT_OUTPUT_UNDECLARED` | error | A step writes a context key that another step declares, without declaring it |
+| `E_CONTEXT_KEY_RESERVED` | error | A step in a flow with a decision node declares or maps a key the platform keeps its own state in |
 | `E_TEST_FAILED` | error | A node test failed |
 | `E_DECISION_CYCLE` | error | A cycle through a decision node with no `PROMPT` node in it |
 | `W_SIGNAL_SOMETIMES_ABSENT` | warning | The signal exists on some paths only |
@@ -688,11 +723,11 @@ No table changes. The feature reuses existing tables:
 
 | Table | Use |
 |---|---|
-| `FLOW_VERSION.NODES` (configuration database) | Decision nodes, their rules and tests, and the `outputs` property of extension steps, inside the existing JSON. Each save creates a version as today, so rules are versioned, restored and exported with the flow. |
+| `FLOW_VERSION.NODES` (configuration database) | Decision nodes, their rules and tests, and the `outputs` property of extension and HTTP request steps, inside the existing JSON. Each save creates a version as today, so rules are versioned, restored and exported with the flow. |
 | Declarative flow files (file-based store) | Decision nodes inside the flow file. The file-based store has no versions or restore, so the rules of a declarative flow are versioned only by the source control that holds the file. |
 | `ENTITY_TYPES.SCHEMA_DEF` (configuration database) | Read to generate schema signals for user types and agent types. |
 | `ENTITY.ATTRIBUTES`, `ENTITY.TYPE`, `GROUP`, `GROUP_MEMBER_REFERENCE` (entity database) | Read at run time for `user.*` signals. Never written by the engine. |
-| `RUNTIME_STORE`, namespace `flow:state` (runtime database) | Holds extension answers and user inputs inside the existing flow context. No new fields. |
+| `RUNTIME_STORE`, namespace `flow:state` (runtime database) | Holds extension answers, context outputs and user inputs inside the existing flow context. No new fields. |
 
 Compiled plans, registries and evaluation frames live in memory only and are rebuilt on first use after a restart.
 
@@ -771,6 +806,8 @@ Category  [User attributes collected ▾]
 **Validation and tests.** The panel lists diagnostics with the field highlighted, and a Tests tab lists each scenario with pass or fail, expected and actual next node. Tests are added by name, values and expected next node.
 
 **Flow builder, extension step.** The step gains an Outputs list under Stored fields, where each stored field can be given a display name, a comparator, a sensitivity and whether it holds a list.
+
+**Flow builder, HTTP request step.** The step gains the same Outputs list under its response mapping, with one row per mapped key. A key with an output appears in the signal picker under Runtime values with its display name, and the picker shows `ctx.<key>` as its name.
 
 ### Configuration
 
@@ -853,9 +890,9 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 - **AC4.5:** Given a rule `exists user.department` and an unavailable entity store, when evaluated, then the result is unknown, not false.
 - **AC4.6:** Given a first rule on `user.groups` and a second rule decided true by local signals, when the node is evaluated, then the store stage runs before the outcome is chosen, and the local stage alone never selects the `undecided` exit.
 
-### R5. Rules can use platform, user, input, request and extension values
+### R5. Rules can use platform, user, input, request, extension and context values
 
-**Requirement:** Rules can name built-in signals, schema attributes of the identified user's or agent's type, values the user entered, the flow's variables, request headers and query parameters, and declared outputs of extension steps.
+**Requirement:** Rules can name built-in signals, schema attributes of the identified user's or agent's type, values the user entered, the flow's variables, request headers and query parameters, declared outputs of extension steps, and declared values that a step writes to the flow context.
 
 **Acceptance criteria:**
 
@@ -876,6 +913,11 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 - **AC5.15:** Given `IdentifyingExecutor` in `check_state` mode that finds two matching accounts, when a later rule evaluates `flow.entityState eq ambiguous`, then it is true.
 - **AC5.16:** Given a federated sign-in after which the executor did not set `userEligibleForProvisioning`, when `flow.userEligibleForProvisioning eq true` is evaluated, then it is false, not unknown.
 - **AC5.17:** Given a shared flow with a boolean variable `requireMfa` that organization unit A sets to `true` and unit B leaves at the default `false`, when a user of unit A reaches a decision node after the `VARIABLES` node and `var.requireMfa eq true` is evaluated, then it is true; for a user of unit B, then it is false.
+- **AC5.18:** Given an HTTP request step that maps `unitTier` and declares it in `outputs`, when signals for a later node are requested, then `ctx.unitTier` is listed with category `RUNTIME` and trust `external`; given the same mapping without an `outputs` entry, then a rule naming `ctx.unitTier` is refused with `E_UNKNOWN_SIGNAL`, and `{{ctx(unitTier)}}` in a later step still resolves.
+- **AC5.19:** Given two steps on different branches that both declare `unitTier` as `text`, when a decision node after the branches join reads `ctx.unitTier`, then the save succeeds without `W_SIGNAL_SOMETIMES_ABSENT`; when one of them declares it `number`, then the save is refused with `E_CONTEXT_OUTPUT_CONFLICT`; when one of them maps it without declaring it, then the save is refused with `E_CONTEXT_OUTPUT_UNDECLARED`.
+- **AC5.20:** Given an HTTP request step without `failOnError` whose request fails, when a later decision node evaluates `ctx.unitTier eq gold`, then the leaf is unknown with reason `ABSENT` and the flow takes the `undecided` exit.
+- **AC5.21:** Given a flow with a decision node and an HTTP request step that maps a field to `ssoAuthTime`, when the flow is saved, then it is refused with `E_CONTEXT_KEY_RESERVED`.
+- **AC5.22:** Given an output `mfaMethods` declared `multi: true` and an answer whose `mfaMethods` is `["passkey", "email"]`, when `ctx.mfaMethods eq email` is evaluated, then it is true; given an output without `multi` and the same answer, then it is unknown with reason `UNRESOLVED`.
 
 ### R6. Rules only use signals that can exist at the node
 
@@ -968,6 +1010,7 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 - **AC12.4:** Given an administrator who chooses *is not*, when the rule is saved, then the stored condition is `not` around `eq`.
 - **AC12.5:** Given a decision node with diagnostics, when the administrator opens it, then each diagnostic is shown at its field, and the Tests tab shows each test's result.
 - **AC12.6:** Given an extension step, when an administrator adds an output with a display name and a comparator, then `outputs` is stored and the signal appears in the picker under Runtime values with that display name.
+- **AC12.7:** Given an HTTP request step with a response mapping, when an administrator adds an output for a mapped key, then `outputs` is stored and `ctx.<key>` appears in the picker under Runtime values with that display name.
 
 ## Change log
 
@@ -976,3 +1019,4 @@ The list-literal cap of 1000 values, the test limits, the comparator inference o
 | 0.1 | 2026-11-04 | Initial specification, from design discussion #6298. |
 | 0.2 | 2026-11-30 | Review changes: absent and unresolved signals, cycle check, group IDs, agent signals, client-controlled signals in the trace, time and multi-value semantics, `scale` deferred, dependency registry in place of the schema fingerprint, store timeout, decision fields on the node execution event, MCP tools, one `rules` package, open questions resolved, the skip guard removed. |
 | 0.3 | 2026-12-11 | Equality on an undeclared signal compares text. Runtime signals `flow.recipientType`, `flow.entityState` and `flow.userEligibleForProvisioning`. The skip guard is deprecated instead of removed: new guards are refused, existing guards keep running, and the migration moves to a later release. The product's own flows and templates move to decision nodes. Review changes: the `unknown` arm renamed to the `undecided` exit and "arm" replaced by "exit", error codes renumbered to `FLM-1051`–`FLM-1054`, attribute-level dependency checks, variable signals, shared flows, and an example that does not rely on a client-controlled header. |
+| 0.4 | 2026-12-16 | Context signals: values that a step writes to the flow context, starting with the HTTP request step's `responseMapping`, become `ctx.<key>` signals when the step declares them in `outputs`. One key can have several writers. Reserved runtime-data keys cannot be written in flows with decision nodes. Outputs on `HTTPRequestExecutor` move into scope. |
