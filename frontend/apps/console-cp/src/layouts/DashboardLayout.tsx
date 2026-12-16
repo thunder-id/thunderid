@@ -550,6 +550,19 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
       children: [
         {...credentials, badge: badgeOf(undeployed.credential_configuration)},
         {...presentations, badge: badgeOf(undeployed.presentation_definition)},
+        // The settings of the issuer (wallet providers, PIN, status lists) belong to a project, so only one lists them.
+        ...(project
+          ? [
+              {
+                id: 'vcsettings',
+                resource: 'vc',
+                text: t('navigation:pages.vcSettings', 'VC Settings'),
+                icon: <Settings />,
+                path: RouteConfig.projects.home(project.handle, '/vcsettings'),
+                badge: badgeOf(undeployed.openid4vc_settings),
+              },
+            ]
+          : []),
       ],
     };
     // Roles grant permissions, and authorization intents define the fine-grained permissions a client asks a user to
@@ -721,6 +734,7 @@ function ScopedDashboardLayout({collapseSidebar = false, fitPage = false}: Dashb
     undeployed.theme,
     undeployed.notification_template,
     undeployed.presentation_definition,
+    undeployed.openid4vc_settings,
     undeployed.credential_configuration,
     undeployed.organization_unit,
     gateway,

@@ -14,18 +14,35 @@ import {Trans} from 'react-i18next';
 export interface SectionLockNoticeProps {
   /** The section's name, which also names the declarative resource file that sets it. */
   section: string;
+  /**
+   * Why the section is locked: a declarative resource sets it (the default), or this server doesn't accept
+   * server-config changes, which then come from the control plane.
+   */
+  reason?: 'declarative' | 'controlPlane';
 }
 
 /**
- * Says that a declarative resource sets a server-config section, so it can't be changed here, and
- * names the file where it is changed instead.
+ * Says that a server-config section can't be changed here. When a declarative resource sets it, names the
+ * file where it is changed instead. When the server takes no server-config changes at all (a data plane),
+ * says they are made on the control plane.
  *
- * @param props - The section a declarative resource sets
+ * @param props - The section, and why it is locked
  * @returns The rendered notice
  *
  * @public
  */
-export default function SectionLockNotice({section}: SectionLockNoticeProps): JSX.Element {
+export default function SectionLockNotice({section, reason = 'declarative'}: SectionLockNoticeProps): JSX.Element {
+  if (reason === 'controlPlane') {
+    return (
+      <Alert severity="info" icon={<Lock size={20} />}>
+        <Trans
+          i18nKey="settings:lock.controlPlane"
+          defaults="This server doesn't accept changes to these settings, so they are read-only here. Change them on the control plane, or in the startup configuration."
+        />
+      </Alert>
+    );
+  }
+
   return (
     <Alert severity="info" icon={<Lock size={20} />}>
       <Trans

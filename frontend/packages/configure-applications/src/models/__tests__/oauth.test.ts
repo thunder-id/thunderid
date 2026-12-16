@@ -167,6 +167,7 @@ describe('OAuth Models', () => {
         'CLIENT_SECRET_JWT',
         'PRIVATE_KEY_JWT',
         'NONE',
+        'ATTEST_JWT_CLIENT_AUTH',
       ];
 
       expect(Object.keys(TokenEndpointAuthMethods)).toEqual(expectedKeys);

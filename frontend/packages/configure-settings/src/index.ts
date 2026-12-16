@@ -6,6 +6,8 @@ export {default as useGetAccountAccessConfig} from './api/useGetAccountAccessCon
 export {default as useGetAccountLifecycleFlows} from './api/useGetAccountLifecycleFlows';
 export {default as useGetCorsConfig} from './api/useGetCorsConfig';
 export {default as useGetCspConfig} from './api/useGetCspConfig';
+export {useGetOpenID4VCSettings, useSaveOpenID4VCSettings} from './api/useOpenID4VCSettings';
+export type {OpenID4VCSettings, SaveOpenID4VCSettingsVariables} from './api/useOpenID4VCSettings';
 export {default as useGetServerConfigSection} from './api/useGetServerConfigSection';
 export {default as useGetServerConfigSections} from './api/useGetServerConfigSections';
 export {default as useUpdateAccountAccessConfig} from './api/useUpdateAccountAccessConfig';
@@ -27,6 +29,8 @@ export type {LockLadderRowsProps} from './components/accountSecurity/LockLadderR
 export {default as AllowedOriginRow} from './components/cors/AllowedOriginRow';
 export type {AllowedOriginRowProps} from './components/cors/AllowedOriginRow';
 export {default as CorsSection} from './components/cors/CorsSection';
+export {default as OpenID4VCSection} from './components/openid4vc/OpenID4VCSection';
+export type {OpenID4VCSectionProps} from './components/openid4vc/OpenID4VCSection';
 export {default as SectionLockNotice} from './components/common/SectionLockNotice';
 export type {SectionLockNoticeProps} from './components/common/SectionLockNotice';
 export {default as SettingField} from './components/common/SettingField';

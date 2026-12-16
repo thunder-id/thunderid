@@ -25,6 +25,12 @@ const ACRONYMS: Record<string, string> = {
   uri: 'URI',
   uris: 'URIs',
   api: 'API',
+  vc: 'VC',
+  pid: 'PID',
+  pin: 'PIN',
+  sms: 'SMS',
+  cors: 'CORS',
+  csp: 'CSP',
 };
 
 /** Spells a key out as words: `redirectUris` and `redirect_uris` both read "Redirect URIs". */

@@ -21,7 +21,7 @@ import {
   Tooltip,
   Typography,
 } from '@wso2/oxygen-ui';
-import {Check, Copy} from '@wso2/oxygen-ui-icons-react';
+import {Check, Copy, Plus, Trash2} from '@wso2/oxygen-ui-icons-react';
 import {
   useCallback,
   useEffect,
@@ -38,11 +38,43 @@ import ClaimsEditor from './CredentialClaimsEditor';
 import {
   claimRowsToRequest,
   credentialToClaimRows,
+  findClaimDisplayErrors,
   findClaimNameErrors,
+  hasClaimDisplayErrors,
   type ClaimRow,
 } from '../models/credential-claims';
+import {
+  credentialToDisplayState,
+  displayErrorText,
+  displayStateToRequest,
+  emptyLocalizationRow,
+  findDisplayErrors,
+  hasDisplayErrors,
+  type DisplayError,
+  type DisplayFormState,
+  type LocalizationRow,
+} from '../models/credential-display';
 import type {CreateVerifiableCredentialRequest} from '../models/credential-requests';
-import type {VerifiableCredential} from '../models/vc';
+import {
+  CONFORMANCE_OPTION_LABELS,
+  CONFORMANCE_PROFILES,
+  TX_CODE_CHANNEL_LABELS,
+  TX_CODE_CHANNELS,
+  TX_CODE_OPTION_LABELS,
+  TX_CODE_SETTINGS,
+  type ConformanceProfile,
+  type TxCodeChannelSetting,
+  type TxCodeSetting,
+  type VerifiableCredential,
+} from '../models/vc';
+
+/** What each conformance profile asks of the issuance of a credential, in English until a locale provides it. */
+const CREDENTIAL_CONFORMANCE_HINTS: Record<string, string> = {
+  default: 'The credential follows the profile set in VC Settings.',
+  openid: 'OpenID4VCI as specified, without the HAIP restrictions.',
+  haip: 'OpenID4VC HAIP 1.0: the access token must be DPoP-bound, and the wallet registered as HAIP asks.',
+  eudi: 'HAIP, plus a key attestation on every request and a status list entry on every credential.',
+};
 
 export interface VerifiableCredentialFormProps {
   initial?: VerifiableCredential;
@@ -111,8 +143,10 @@ export default function VerifiableCredentialForm({
   const [ouId, setOuId] = useState<string>(initial?.ouId ?? '');
   const [vct, setVct] = useState<string>(initial?.vct ?? '');
   const [format, setFormat] = useState<string>(initial?.format ?? 'dc+sd-jwt');
-  const [locale, setLocale] = useState<string>(initial?.display?.locale ?? '');
-  const [logoUri, setLogoUri] = useState<string>(initial?.display?.logoUri ?? '');
+  const [conformanceProfile, setConformanceProfile] = useState<ConformanceProfile>(initial?.conformanceProfile ?? '');
+  const [txCode, setTxCode] = useState<TxCodeSetting>(initial?.txCode ?? '');
+  const [txCodeChannel, setTxCodeChannel] = useState<TxCodeChannelSetting>(initial?.txCodeChannel ?? '');
+  const [display, setDisplay] = useState<DisplayFormState>(credentialToDisplayState(initial));
   const [claims, setClaims] = useState<ClaimRow[]>(credentialToClaimRows(initial));
 
   // A save error is stale once the form's data changes.
@@ -128,14 +162,28 @@ export default function VerifiableCredentialForm({
     onErrorClear?.();
     setFormat(v);
   };
-  const handleLocaleChange = (v: string): void => {
+  const handleConformanceProfileChange = (v: ConformanceProfile): void => {
     onErrorClear?.();
-    setLocale(v);
+    setConformanceProfile(v);
   };
-  const handleLogoUriChange = (v: string): void => {
+  const handleTxCodeChange = (v: TxCodeSetting): void => {
     onErrorClear?.();
-    setLogoUri(v);
+    setTxCode(v);
   };
+  const handleTxCodeChannelChange = (v: TxCodeChannelSetting): void => {
+    onErrorClear?.();
+    setTxCodeChannel(v);
+  };
+  const handleDisplayChange = (patch: Partial<DisplayFormState>): void => {
+    onErrorClear?.();
+    setDisplay((current: DisplayFormState): DisplayFormState => ({...current, ...patch}));
+  };
+  const updateLocalization = (id: string, patch: Partial<LocalizationRow>): void =>
+    handleDisplayChange({
+      localizations: display.localizations.map(
+        (row: LocalizationRow): LocalizationRow => (row.id === id ? {...row, ...patch} : row),
+      ),
+    });
   const handleClaimsChange = (v: ClaimRow[]): void => {
     onErrorClear?.();
     setClaims(v);
@@ -165,18 +213,18 @@ export default function VerifiableCredentialForm({
   const effectiveOuId = ouId !== '' ? ouId : !hasMultipleOUs && ouList.length === 1 ? ouList[0].id : '';
 
   const claimNameErrors = findClaimNameErrors(claims);
+  const displayErrors = findDisplayErrors(display);
+  const claimDisplayErrors = findClaimDisplayErrors(claims, display.locale);
 
   const valid =
-    handle.trim() !== '' && vct.trim() !== '' && effectiveOuId !== '' && Object.keys(claimNameErrors).length === 0;
+    handle.trim() !== '' &&
+    vct.trim() !== '' &&
+    effectiveOuId !== '' &&
+    Object.keys(claimNameErrors).length === 0 &&
+    !hasDisplayErrors(displayErrors) &&
+    !hasClaimDisplayErrors(claimDisplayErrors);
 
   const buildRequest = (): CreateVerifiableCredentialRequest => {
-    const display =
-      locale.trim() || logoUri.trim()
-        ? {
-            locale: locale.trim() || undefined,
-            logoUri: logoUri.trim() || undefined,
-          }
-        : undefined;
     return {
       handle: handle.trim(),
       ouId: effectiveOuId,
@@ -184,15 +232,16 @@ export default function VerifiableCredentialForm({
       description: description.trim() || undefined,
       vct: vct.trim(),
       format: format.trim() || undefined,
+      conformanceProfile,
+      txCode,
+      txCodeChannel,
       claims: claimRowsToRequest(claims),
-      display,
+      display: displayStateToRequest(display),
     };
   };
 
   const snapshot = (req: CreateVerifiableCredentialRequest): string => JSON.stringify(req);
   const initialSnapshot = useMemo(() => {
-    const loc = (initial?.display?.locale ?? '').trim();
-    const logo = (initial?.display?.logoUri ?? '').trim();
     return snapshot({
       handle: (initial?.handle ?? '').trim(),
       ouId: initial?.ouId ?? '',
@@ -200,8 +249,11 @@ export default function VerifiableCredentialForm({
       description: (initial?.description ?? '').trim() || undefined,
       vct: (initial?.vct ?? '').trim(),
       format: (initial?.format ?? '').trim() || undefined,
+      conformanceProfile: initial?.conformanceProfile ?? '',
+      txCode: initial?.txCode ?? '',
+      txCodeChannel: initial?.txCodeChannel ?? '',
       claims: claimRowsToRequest(credentialToClaimRows(initial)),
-      display: loc || logo ? {locale: loc || undefined, logoUri: logo || undefined} : undefined,
+      display: displayStateToRequest(credentialToDisplayState(initial)),
     });
   }, [initial]);
   const dirty = snapshot(buildRequest()) !== initialSnapshot;
@@ -213,8 +265,10 @@ export default function VerifiableCredentialForm({
     onDescriptionChange(initial?.description ?? '');
     setVct(initial?.vct ?? '');
     setFormat(initial?.format ?? 'dc+sd-jwt');
-    setLocale(initial?.display?.locale ?? '');
-    setLogoUri(initial?.display?.logoUri ?? '');
+    setConformanceProfile(initial?.conformanceProfile ?? '');
+    setTxCode(initial?.txCode ?? '');
+    setTxCodeChannel(initial?.txCodeChannel ?? '');
+    setDisplay(credentialToDisplayState(initial));
     setClaims(credentialToClaimRows(initial));
     onErrorClear?.();
   };
@@ -227,6 +281,7 @@ export default function VerifiableCredentialForm({
     placeholder?: string,
     required?: boolean,
     helperText?: string,
+    fieldError?: DisplayError,
   ): JSX.Element => (
     <TextField
       labelPlacement="top"
@@ -236,7 +291,8 @@ export default function VerifiableCredentialForm({
       id={id}
       value={value}
       placeholder={placeholder}
-      helperText={helperText}
+      error={fieldError !== undefined}
+      helperText={displayErrorText(t, fieldError) ?? helperText}
       onChange={(e: ChangeEvent<HTMLInputElement>): void => setValue(e.target.value)}
     />
   );
@@ -411,45 +467,296 @@ export default function VerifiableCredentialForm({
       </TabPanel>
 
       <TabPanel value={tab} index={1} disabled={readOnly}>
-        <SettingsCard title={t('form.protocol.title')} description={t('form.protocol.description')}>
-          <Stack spacing={3}>
-            {text('vc-vct', t('form.vct.label'), vct, handleVctChange, 'urn:eudi:pid:de:1', true, t('form.vct.hint'))}
+        <Stack spacing={3}>
+          <SettingsCard title={t('form.protocol.title')} description={t('form.protocol.description')}>
+            <Stack spacing={3}>
+              {text('vc-vct', t('form.vct.label'), vct, handleVctChange, 'urn:eudi:pid:de:1', true, t('form.vct.hint'))}
+              <FormControl fullWidth>
+                <FormLabel htmlFor="vc-format">{t('form.format.label')}</FormLabel>
+                <Select
+                  id="vc-format"
+                  value={format}
+                  disabled={readOnly}
+                  onChange={(e): void => handleFormatChange(e.target.value)}
+                >
+                  <MenuItem value="dc+sd-jwt">{t('form.format.sdJwt')}</MenuItem>
+                  <MenuItem value="mso_mdoc">{t('form.format.mdoc', 'ISO mdoc (mso_mdoc)')}</MenuItem>
+                </Select>
+                <FormHelperText>{t('form.format.hint')}</FormHelperText>
+              </FormControl>
+              {text(
+                'vc-locale',
+                t('form.display.locale'),
+                display.locale,
+                (v: string): void => handleDisplayChange({locale: v}),
+                'en-US',
+                false,
+                t('form.display.localeHint'),
+                displayErrors.fields.locale,
+              )}
+            </Stack>
+          </SettingsCard>
+
+          <SettingsCard
+            title={t('form.conformance.title', 'Conformance')}
+            description={t(
+              'form.conformance.description',
+              'The norm this credential follows when it is issued. It replaces the VC Settings default for this credential only.',
+            )}
+          >
             <FormControl fullWidth>
-              <FormLabel htmlFor="vc-format">{t('form.format.label')}</FormLabel>
+              <FormLabel htmlFor="vc-conformance">{t('form.conformance.label', 'Conformance profile')}</FormLabel>
               <Select
-                id="vc-format"
-                value={format}
+                id="vc-conformance"
+                inputProps={{'aria-label': t('form.conformance.label', 'Conformance profile')}}
+                value={conformanceProfile}
                 disabled={readOnly}
-                onChange={(e): void => handleFormatChange(e.target.value)}
+                displayEmpty
+                onChange={(e): void => handleConformanceProfileChange(e.target.value as ConformanceProfile)}
               >
-                <MenuItem value="dc+sd-jwt">{t('form.format.sdJwt')}</MenuItem>
+                {CONFORMANCE_PROFILES.map(
+                  (profile: ConformanceProfile): JSX.Element => (
+                    <MenuItem key={profile || 'default'} value={profile}>
+                      {t(
+                        `form.conformance.options.${profile || 'default'}`,
+                        CONFORMANCE_OPTION_LABELS[profile || 'default'],
+                      )}
+                    </MenuItem>
+                  ),
+                )}
               </Select>
-              <FormHelperText>{t('form.format.hint')}</FormHelperText>
+              <FormHelperText>
+                {t(
+                  `form.conformance.hints.${conformanceProfile || 'default'}`,
+                  CREDENTIAL_CONFORMANCE_HINTS[conformanceProfile || 'default'],
+                )}
+              </FormHelperText>
             </FormControl>
-            {text(
-              'vc-locale',
-              t('form.display.locale'),
-              locale,
-              handleLocaleChange,
-              'en-US',
-              false,
-              t('form.display.localeHint'),
+          </SettingsCard>
+
+          <SettingsCard
+            title={t('form.offer.title', 'Pre-authorized offers')}
+            description={t(
+              'form.offer.description',
+              'Whether an offer of this credential asks for a PIN, and how the PIN reaches the user. It replaces the VC Settings default for this credential only.',
             )}
-            {text(
-              'vc-logo',
-              t('form.display.logo'),
-              logoUri,
-              handleLogoUriChange,
-              'https://example.com/logo.png',
-              false,
-              t('form.display.logoHint'),
+          >
+            <Stack spacing={3}>
+              <FormControl fullWidth>
+                <FormLabel htmlFor="vc-tx-code">{t('form.offer.txCode.label', 'PIN')}</FormLabel>
+                <Select
+                  id="vc-tx-code"
+                  inputProps={{'aria-label': t('form.offer.txCode.label', 'PIN')}}
+                  value={txCode}
+                  disabled={readOnly}
+                  displayEmpty
+                  onChange={(e): void => handleTxCodeChange(e.target.value as TxCodeSetting)}
+                >
+                  {TX_CODE_SETTINGS.map(
+                    (setting: TxCodeSetting): JSX.Element => (
+                      <MenuItem key={setting || 'default'} value={setting}>
+                        {t(
+                          `form.offer.txCode.options.${setting || 'default'}`,
+                          TX_CODE_OPTION_LABELS[setting || 'default'],
+                        )}
+                      </MenuItem>
+                    ),
+                  )}
+                </Select>
+              </FormControl>
+              <FormControl fullWidth>
+                <FormLabel htmlFor="vc-tx-code-channel">{t('form.offer.channel.label', 'PIN delivery')}</FormLabel>
+                <Select
+                  id="vc-tx-code-channel"
+                  inputProps={{'aria-label': t('form.offer.channel.label', 'PIN delivery')}}
+                  value={txCodeChannel}
+                  disabled={readOnly}
+                  displayEmpty
+                  onChange={(e): void => handleTxCodeChannelChange(e.target.value as TxCodeChannelSetting)}
+                >
+                  {TX_CODE_CHANNELS.map(
+                    (channel: TxCodeChannelSetting): JSX.Element => (
+                      <MenuItem key={channel || 'default'} value={channel}>
+                        {t(
+                          `form.offer.channel.options.${channel || 'default'}`,
+                          TX_CODE_CHANNEL_LABELS[channel || 'default'],
+                        )}
+                      </MenuItem>
+                    ),
+                  )}
+                </Select>
+                <FormHelperText>
+                  {t(
+                    'form.offer.channel.hint',
+                    'The server sends the PIN by SMS or email only when VC Settings has a provider for that channel.',
+                  )}
+                </FormHelperText>
+              </FormControl>
+            </Stack>
+          </SettingsCard>
+
+          <SettingsCard
+            title={t('form.appearance.title', 'Wallet appearance')}
+            description={t(
+              'form.appearance.description',
+              'How wallets draw the credential card. These values apply to every language.',
             )}
-          </Stack>
-        </SettingsCard>
+          >
+            <Stack spacing={3}>
+              {text(
+                'vc-logo',
+                t('form.display.logo'),
+                display.logoUri,
+                (v: string): void => handleDisplayChange({logoUri: v}),
+                'https://example.com/logo.png',
+                false,
+                t('form.display.logoHint'),
+                displayErrors.fields.logoUri,
+              )}
+              {text(
+                'vc-logo-alt',
+                t('form.appearance.logoAltText', 'Logo alternative text'),
+                display.logoAltText,
+                (v: string): void => handleDisplayChange({logoAltText: v}),
+                undefined,
+                false,
+                t('form.appearance.logoAltTextHint', 'Describes the logo for screen readers in the wallet.'),
+                displayErrors.fields.logoAltText,
+              )}
+              {text(
+                'vc-background-image',
+                t('form.appearance.backgroundImage', 'Background image URI'),
+                display.backgroundImageUri,
+                (v: string): void => handleDisplayChange({backgroundImageUri: v}),
+                'https://example.com/card.png',
+                false,
+                t('form.appearance.backgroundImageHint', 'A hosted https image drawn behind the credential card.'),
+                displayErrors.fields.backgroundImageUri,
+              )}
+              {text(
+                'vc-background-color',
+                t('form.appearance.backgroundColor', 'Background color'),
+                display.backgroundColor,
+                (v: string): void => handleDisplayChange({backgroundColor: v}),
+                '#12107C',
+                false,
+                t('form.appearance.backgroundColorHint', 'The card color as a hex value.'),
+                displayErrors.fields.backgroundColor,
+              )}
+              {text(
+                'vc-text-color',
+                t('form.appearance.textColor', 'Text color'),
+                display.textColor,
+                (v: string): void => handleDisplayChange({textColor: v}),
+                '#FFFFFF',
+                false,
+                t('form.appearance.textColorHint', 'The color of text on the card as a hex value.'),
+                displayErrors.fields.textColor,
+              )}
+            </Stack>
+          </SettingsCard>
+
+          <SettingsCard
+            title={t('form.localizations.title', 'Translations')}
+            description={t(
+              'form.localizations.description',
+              'The credential name and description in further languages. Wallets show the one matching the device language, and some show raw identifiers when none matches.',
+            )}
+          >
+            <Stack spacing={2}>
+              {display.localizations.map((row: LocalizationRow): JSX.Element => {
+                const rowErrors = displayErrors.localizations[row.id] ?? {};
+                return (
+                  <Box
+                    key={row.id}
+                    sx={{
+                      display: 'grid',
+                      gridTemplateColumns: {xs: '1fr', sm: '1fr 2fr 3fr auto'},
+                      gap: 2,
+                      alignItems: 'start',
+                    }}
+                  >
+                    <TextField
+                      labelPlacement="top"
+                      label={t('form.localizations.locale', 'Locale')}
+                      size="small"
+                      value={row.locale}
+                      placeholder="fr-FR"
+                      error={rowErrors.locale !== undefined}
+                      helperText={displayErrorText(t, rowErrors.locale)}
+                      onChange={(e: ChangeEvent<HTMLInputElement>): void =>
+                        updateLocalization(row.id, {locale: e.target.value})
+                      }
+                    />
+                    <TextField
+                      labelPlacement="top"
+                      label={t('form.localizations.name', 'Name')}
+                      size="small"
+                      value={row.name}
+                      error={rowErrors.name !== undefined}
+                      helperText={displayErrorText(t, rowErrors.name)}
+                      onChange={(e: ChangeEvent<HTMLInputElement>): void =>
+                        updateLocalization(row.id, {name: e.target.value})
+                      }
+                    />
+                    <TextField
+                      labelPlacement="top"
+                      label={t('form.localizations.descriptionLabel', 'Description')}
+                      size="small"
+                      value={row.description}
+                      error={rowErrors.description !== undefined}
+                      helperText={displayErrorText(t, rowErrors.description)}
+                      onChange={(e: ChangeEvent<HTMLInputElement>): void =>
+                        updateLocalization(row.id, {description: e.target.value})
+                      }
+                    />
+                    <Tooltip title={t('form.localizations.remove', 'Remove translation')}>
+                      <IconButton
+                        aria-label={t('form.localizations.remove', 'Remove translation')}
+                        size="small"
+                        color="error"
+                        onClick={(): void =>
+                          handleDisplayChange({
+                            localizations: display.localizations.filter(
+                              (r: LocalizationRow): boolean => r.id !== row.id,
+                            ),
+                          })
+                        }
+                        sx={{mt: 3.5}}
+                      >
+                        <Trash2 size={16} />
+                      </IconButton>
+                    </Tooltip>
+                  </Box>
+                );
+              })}
+              {displayErrors.fields.localizations && (
+                <FormHelperText error>{displayErrorText(t, displayErrors.fields.localizations)}</FormHelperText>
+              )}
+              <Box>
+                <Button
+                  variant="text"
+                  size="small"
+                  startIcon={<Plus size={16} />}
+                  onClick={(): void =>
+                    handleDisplayChange({localizations: [...display.localizations, emptyLocalizationRow()]})
+                  }
+                >
+                  {t('form.localizations.add', 'Add translation')}
+                </Button>
+              </Box>
+            </Stack>
+          </SettingsCard>
+        </Stack>
       </TabPanel>
 
       <TabPanel value={tab} index={2} disabled={readOnly}>
-        <ClaimsEditor claims={claims} onChange={handleClaimsChange} nameErrors={claimNameErrors} />
+        <ClaimsEditor
+          claims={claims}
+          onChange={handleClaimsChange}
+          nameErrors={claimNameErrors}
+          displayErrors={claimDisplayErrors}
+        />
       </TabPanel>
 
       {initial?.id && onDelete && can('vc', 'delete') && (

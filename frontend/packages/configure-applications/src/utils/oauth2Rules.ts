@@ -178,7 +178,8 @@ export function applyPublicClientChange(current: OAuth2Config, checked: boolean)
  * Selecting 'none' promotes the client to public and forces PKCE on; switching away
  * from 'none' demotes it to confidential.
  * Switching away from 'private_key_jwt' clears the certificate since the cert is only
- * valid for that auth method in the current console configuration.
+ * valid for that auth method in the current console configuration, except to 'attest_jwt_client_auth',
+ * where it lists the wallet provider's keys.
  */
 export function applyTokenEndpointAuthMethodChange(current: OAuth2Config, method: string): Partial<OAuth2Config> {
   const updates: Partial<OAuth2Config> = {tokenEndpointAuthMethod: method};
@@ -190,7 +191,8 @@ export function applyTokenEndpointAuthMethodChange(current: OAuth2Config, method
   }
   if (
     current.tokenEndpointAuthMethod === TokenEndpointAuthMethods.PRIVATE_KEY_JWT &&
-    method !== TokenEndpointAuthMethods.PRIVATE_KEY_JWT
+    method !== TokenEndpointAuthMethods.PRIVATE_KEY_JWT &&
+    method !== TokenEndpointAuthMethods.ATTEST_JWT_CLIENT_AUTH
   ) {
     updates.certificate = null;
   }

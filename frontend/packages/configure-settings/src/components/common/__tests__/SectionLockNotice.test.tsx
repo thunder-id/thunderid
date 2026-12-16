@@ -14,4 +14,12 @@ describe('SectionLockNotice', () => {
     );
     expect(screen.getByText('server_configs/session.yaml').tagName).toBe('CODE');
   });
+
+  it('points to the control plane when the server takes no server-config changes', () => {
+    render(<SectionLockNotice section="openid4vc" reason="controlPlane" />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "This server doesn't accept changes to these settings, so they are read-only here. Change them on the control plane, or in the startup configuration.",
+    );
+  });
 });

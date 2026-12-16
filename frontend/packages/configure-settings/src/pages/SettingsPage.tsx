@@ -107,7 +107,7 @@ export default function SettingsPage(): JSX.Element {
               label={tab.label}
               id={`settings-tab-${tab.value}`}
               aria-controls={`settings-tabpanel-${tab.value}`}
-              sx={{textTransform: 'none'}}
+              sx={{textTransform: 'none', minWidth: 'auto'}}
             />
           ))}
         </Tabs>

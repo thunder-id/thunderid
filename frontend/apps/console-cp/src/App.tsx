@@ -138,6 +138,7 @@ const GroupsListPage = lazy(() => import('@thunderid/configure-groups/pages/Grou
 const OrganizationHomePage = lazy(() => import('./pages/OrganizationHomePage'));
 const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'));
 const ProjectPipelinePage = lazy(() => import('./pages/ProjectPipelinePage'));
+const ProjectVCSettingsPage = lazy(() => import('./pages/ProjectVCSettingsPage'));
 const OrganizationGatewayPage = lazy(() => import('./pages/OrganizationGatewayPage'));
 const OrganizationExplorerPage = lazy(() => import('./pages/OrganizationExplorerPage'));
 const ExportPage = lazy(() =>
@@ -633,6 +634,9 @@ export default function App(): JSX.Element {
                   <Route element={<DashboardLayout />}>
                     <Route index element={<ProjectHomePage />} />
                     <Route path="pipeline" element={<ProjectPipelinePage />} />
+                    <Route path="vcsettings" element={<ProjectVCSettingsPage />} />
+                    {/* The page was called eudi before; keep old links working. */}
+                    <Route path="eudi" element={<Navigate to="../vcsettings" replace relative="path" />} />
                     {projectDashboardRoutes(projectsRequired)}
                   </Route>
                   {projectFullScreenRoutes(projectsRequired)}

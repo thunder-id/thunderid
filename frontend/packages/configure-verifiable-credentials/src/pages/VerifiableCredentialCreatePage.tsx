@@ -35,9 +35,12 @@ import useVerifiableCredentialRoutes from '../hooks/useVerifiableCredentialRoute
 import {
   claimRowsToRequest,
   credentialToClaimRows,
+  findClaimDisplayErrors,
   findClaimNameErrors,
+  hasClaimDisplayErrors,
   type ClaimRow,
 } from '../models/credential-claims';
+import {CONFORMANCE_OPTION_LABELS, CONFORMANCE_PROFILES, type ConformanceProfile} from '../models/vc';
 
 type Step = 'ORGANIZATION_UNIT' | 'NAME' | 'DETAILS' | 'CLAIMS';
 
@@ -82,6 +85,7 @@ export default function VerifiableCredentialCreatePage({
   const [ouId, setOuId] = useState<string>('');
   const [vct, setVct] = useState<string>('');
   const [format, setFormat] = useState<string>('dc+sd-jwt');
+  const [conformanceProfile, setConformanceProfile] = useState<ConformanceProfile>('');
   const [claims, setClaims] = useState<ClaimRow[]>(credentialToClaimRows(undefined));
 
   const effectiveOuId: string =
@@ -111,6 +115,10 @@ export default function VerifiableCredentialCreatePage({
   const handleFormatChange = (v: string): void => {
     clearCreateError();
     setFormat(v);
+  };
+  const handleConformanceProfileChange = (v: ConformanceProfile): void => {
+    clearCreateError();
+    setConformanceProfile(v);
   };
   const handleClaimsChange = (v: ClaimRow[]): void => {
     clearCreateError();
@@ -144,12 +152,17 @@ export default function VerifiableCredentialCreatePage({
   };
 
   const claimNameErrors = findClaimNameErrors(claims);
+  // The wizard sets no display locale, so every translation locale is free to use.
+  const claimDisplayErrors = findClaimDisplayErrors(claims, '');
 
   const stepReady: Record<Step, boolean> = {
     ORGANIZATION_UNIT: effectiveOuId !== '',
     NAME: name.trim() !== '' && handle.trim() !== '',
     DETAILS: vct.trim() !== '' && (isInProject || effectiveOuId !== ''),
-    CLAIMS: claims.some((c) => c.name.trim() !== '') && Object.keys(claimNameErrors).length === 0,
+    CLAIMS:
+      claims.some((c) => c.name.trim() !== '') &&
+      Object.keys(claimNameErrors).length === 0 &&
+      !hasClaimDisplayErrors(claimDisplayErrors),
   };
 
   const stepIndex = stepOrder.indexOf(effectiveStep);
@@ -166,6 +179,7 @@ export default function VerifiableCredentialCreatePage({
     name: name.trim() || undefined,
     vct: vct.trim(),
     format: format.trim() || undefined,
+    ...(conformanceProfile ? {conformanceProfile} : {}),
     claims: claimRowsToRequest(claims),
   });
 
@@ -251,8 +265,36 @@ export default function VerifiableCredentialCreatePage({
             <FormLabel htmlFor="vc-format">{t('form.format.label')}</FormLabel>
             <Select id="vc-format" value={format} onChange={(e): void => handleFormatChange(e.target.value)}>
               <MenuItem value="dc+sd-jwt">{t('form.format.sdJwt')}</MenuItem>
+              <MenuItem value="mso_mdoc">{t('form.format.mdoc', 'ISO mdoc (mso_mdoc)')}</MenuItem>
             </Select>
             <FormHelperText>{t('form.format.hint')}</FormHelperText>
+          </FormControl>
+          <FormControl fullWidth>
+            <FormLabel htmlFor="vc-conformance">{t('form.conformance.label', 'Conformance profile')}</FormLabel>
+            <Select
+              id="vc-conformance"
+              inputProps={{'aria-label': t('form.conformance.label', 'Conformance profile')}}
+              value={conformanceProfile}
+              displayEmpty
+              onChange={(e): void => handleConformanceProfileChange(e.target.value as ConformanceProfile)}
+            >
+              {CONFORMANCE_PROFILES.map(
+                (profile: ConformanceProfile): JSX.Element => (
+                  <MenuItem key={profile || 'default'} value={profile}>
+                    {t(
+                      `form.conformance.options.${profile || 'default'}`,
+                      CONFORMANCE_OPTION_LABELS[profile || 'default'],
+                    )}
+                  </MenuItem>
+                ),
+              )}
+            </Select>
+            <FormHelperText>
+              {t(
+                'form.conformance.createHint',
+                'The norm this credential follows when it is issued. It can be changed later in the credential settings.',
+              )}
+            </FormHelperText>
           </FormControl>
         </Stack>
       );
@@ -262,7 +304,12 @@ export default function VerifiableCredentialCreatePage({
         <Typography variant="body2" sx={{color: 'text.secondary'}}>
           {t('create.claims.help')}
         </Typography>
-        <ClaimsEditor claims={claims} onChange={handleClaimsChange} nameErrors={claimNameErrors} />
+        <ClaimsEditor
+          claims={claims}
+          onChange={handleClaimsChange}
+          nameErrors={claimNameErrors}
+          displayErrors={claimDisplayErrors}
+        />
       </Stack>
     );
   };
