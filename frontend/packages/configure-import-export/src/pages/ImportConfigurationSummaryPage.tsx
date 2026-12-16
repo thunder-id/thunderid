@@ -30,6 +30,7 @@ import {
   Layout as LayoutIcon,
   Layers,
   ListChecks,
+  Mail,
   Palette,
   Server,
   Settings,
@@ -151,6 +152,7 @@ interface ResourceItem {
   allow_self_registration?: boolean;
   displayName?: string;
   vct?: string;
+  channel?: string;
   display?: {name?: string};
   attributes?: {username?: string; email?: string; name?: string; [key: string]: unknown};
   inbound_auth_config?: {type?: string; config?: {client_id?: string}}[];
@@ -457,6 +459,16 @@ const RESOURCE_VIEWS: ResourceView[] = [
     getKey: (item, idx) => item.id ?? item.name ?? `group-${idx}`,
     getName: (item, t) => item.name ?? t('configureExport.fallback.unnamedGroup'),
     renderDetails: (item) => (item.description ? detailLine(item.description) : null),
+  },
+  {
+    type: 'notification_template',
+    id: 'notification-templates',
+    icon: Mail,
+    getLabel: (t) => t('configureExport.labels.notificationTemplates'),
+    getKey: (item, idx) => `${item.channel ?? ''}:${item.handle ?? item.id ?? `notification-template-${idx}`}`,
+    getName: (item, t) => item.displayName ?? item.handle ?? t('configureExport.fallback.unnamedNotificationTemplate'),
+    renderChip: (item) => (item.channel ? smallChip(item.channel) : null),
+    renderDetails: (item) => (item.handle && item.displayName !== item.handle ? detailLine(item.handle, true) : null),
   },
   {
     type: 'server_config',
