@@ -261,7 +261,7 @@ Each role must also meet these requirements:
 - The role is owned by, or shared with, the receiving organization unit. Otherwise the request fails with `ROL-1035`. <ProductName /> never shares the role for you.
 - You hold every permission the role grants, the same rule as for adding a role assignment. Otherwise the request fails with `403 Forbidden` and the code `SAZ-4030`. See [Permission Requirements](./manage-roles.mdx#permission-requirements).
 
-Mandating roles needs only the permission to manage users (`system:user`), not the permission to manage roles. An administrator who can share a user can therefore assign that user roles in the child organization units the share names, limited to roles that grant nothing the administrator lacks.
+Mandating roles needs only the permission to manage users (`system:user:update` or `system:user` on the Control Plane, `org:user:update`, `org:user`, or `system` on the Data Plane), not the permission to manage roles. An administrator who can share a user can therefore assign that user roles in the child organization units the share names, limited to roles that grant nothing the administrator lacks.
 
 ### How a Mandate Behaves
 

@@ -59,9 +59,9 @@ paths:
                 resources:
                   app:
                     view: true
-                    create: false
+                    create: true
                     update: true
-                    delete: false
+                    delete: true
                   serverconfig:
                     view: false
                     update: false
@@ -94,7 +94,8 @@ components:
         clientCredentials:
           tokenUrl: https://localhost:8090/oauth2/token
           scopes:
-            system: Access to system management APIs
+            system: Access to system management APIs across the deployment
+            org: Access to management APIs for the organization unit the token names (Data Plane)
 
   schemas:
     CapabilitiesResponse:
@@ -150,7 +151,9 @@ components:
           enum: [deployment, ou]
           description: >-
             `deployment` when the actions apply to every organization unit in the deployment.
-            `ou` when they apply only to the organization unit in `ouId`.
+            `ou` when they apply only to the organization unit in `ouId`. It reports the plane's
+            boundary: on the Data Plane it is `ou` even for a token with the root `system`
+            permission, which can still act on every organization unit.
         ouId:
           type: string
           description: >-
