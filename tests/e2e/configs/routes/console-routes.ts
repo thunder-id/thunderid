@@ -67,6 +67,12 @@ export const ConsoleRoutes = {
   /** Role details page, by role id */
   roleDetails: (roleId: string) => `/console/roles/${roleId}`,
 
+  /** Resource server details page, by resource server id */
+  resourceServerDetails: (resourceServerId: string) => `/console/resource-servers/${resourceServerId}`,
+
+  /** Flow editor, by flow id */
+  flowEditor: (flowId: string) => `/console/flows/${flowId}`,
+
   /** User types list page */
   userTypes: "/console/user-types",
 

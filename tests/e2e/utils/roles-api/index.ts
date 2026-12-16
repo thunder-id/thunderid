@@ -7,12 +7,14 @@
  * Thin wrapper over the backend `/roles` endpoint for E2E setup, verification and teardown.
  */
 
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, APIResponse } from "@playwright/test";
 import { send, sendOk } from "../api-request";
 
 export type ApiRoleAssignment = {
   id: string;
   type: "user" | "group" | "app" | "agent";
+  /** The organization unit the assignment holds in. */
+  ouId?: string;
   isReadOnly?: boolean;
 };
 
@@ -36,6 +38,15 @@ export class RolesApi {
     const response = await sendOk(this.request, "GET", `/roles/${roleId}/assignments?limit=100`);
     const body = (await response.json()) as { assignments?: ApiRoleAssignment[] };
     return body.assignments ?? [];
+  }
+
+  /** Remove assignments the role holds in `ouId`. Returns the response as-is, so a refusal can be checked. */
+  async removeAssignments(
+    roleId: string,
+    ouId: string,
+    assignments: Pick<ApiRoleAssignment, "id" | "type">[]
+  ): Promise<APIResponse> {
+    return send(this.request, "POST", `/roles/${roleId}/assignments/remove`, { ouId, assignments });
   }
 
   /**

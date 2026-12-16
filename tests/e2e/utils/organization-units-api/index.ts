@@ -22,6 +22,12 @@ export type ApiOrganizationUnit = {
 export class OrganizationUnitsApi {
   constructor(private readonly request: APIRequestContext) {}
 
+  /** Read a unit by its handle path, such as `default` or `default/child`. */
+  async getByPath(path: string): Promise<ApiOrganizationUnit> {
+    const response = await sendOk(this.request, "GET", `/organization-units/tree/${path}`);
+    return (await response.json()) as ApiOrganizationUnit;
+  }
+
   /** Create a unit under `parent`, or a root unit when `parent` is null. */
   async create(handle: string, name: string, parent: string | null): Promise<ApiOrganizationUnit> {
     const response = await sendOk(this.request, "POST", "/organization-units", { handle, name, parent });
