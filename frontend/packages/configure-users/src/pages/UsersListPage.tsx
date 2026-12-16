@@ -6,7 +6,7 @@ import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useLogger} from '@thunderid/logger/react';
 import {Button, PageContent, PageTitle} from '@wso2/oxygen-ui';
 import {Plus} from '@wso2/oxygen-ui-icons-react';
-import type {JSX, ReactNode} from 'react';
+import {useState, type JSX, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import UsersList from '../components/UsersList';
@@ -22,9 +22,27 @@ export interface UsersListPageProps {
 export default function UsersListPage({title = undefined, notice = undefined}: UsersListPageProps = {}): JSX.Element {
   const navigate = useNavigate();
   const {t} = useTranslation();
+  const [isListEmpty, setIsListEmpty] = useState(false);
   const logger = useLogger('UsersListPage');
   const routes = useUserRoutes();
   const {can} = useCapabilitiesContext();
+
+  // The create action. While the list is empty it moves from the page title into the empty notice.
+  const addAction = can('user', 'create') ? (
+    <Button
+      variant="contained"
+      startIcon={<Plus size={20} />}
+      onClick={() => {
+        (async () => {
+          await navigate(routes.add());
+        })().catch((error: unknown) => {
+          logger.error('Failed to navigate to add user page', {error});
+        });
+      }}
+    >
+      {t('users:addUser')}
+    </Button>
+  ) : undefined;
 
   return (
     <PageContent>
@@ -35,27 +53,11 @@ export default function UsersListPage({title = undefined, notice = undefined}: U
         <PageTitle.SubHeader>
           {t('users:subtitle')} <ExternalLink docKey="users" />
         </PageTitle.SubHeader>
-        <PageTitle.Actions>
-          {can('user', 'create') && (
-            <Button
-              variant="contained"
-              startIcon={<Plus size={20} />}
-              onClick={() => {
-                (async () => {
-                  await navigate(routes.add());
-                })().catch((error: unknown) => {
-                  logger.error('Failed to navigate to add user page', {error});
-                });
-              }}
-            >
-              {t('users:addUser')}
-            </Button>
-          )}
-        </PageTitle.Actions>
+        <PageTitle.Actions>{!isListEmpty && addAction}</PageTitle.Actions>
       </PageTitle>
 
       {notice}
-      <UsersList />
+      <UsersList emptyAction={addAction} onEmptyChange={setIsListEmpty} />
     </PageContent>
   );
 }

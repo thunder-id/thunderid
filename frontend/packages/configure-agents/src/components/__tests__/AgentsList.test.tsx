@@ -40,6 +40,8 @@ vi.mock('@wso2/oxygen-ui', async (importOriginal) => {
   return {
     ...actual,
     OxygenUIThemeProvider: ({children}: {children: React.ReactNode}) => children,
+    // The theme provider is stubbed out, and the empty notice's illustration reads theme colors.
+    StatusIllustration: () => null,
     ListingTable: {
       Provider: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
       Container: ({children}: {children: React.ReactNode}): React.ReactElement => children as React.ReactElement,
@@ -564,7 +566,7 @@ describe('AgentsList', () => {
     });
   });
 
-  it('should handle empty agents list', () => {
+  it('should render the empty notice in place of the grid for an empty agents list', () => {
     vi.mocked(useGetAgents).mockReturnValue({
       data: {totalResults: 0, startIndex: 0, count: 0, agents: []},
       isLoading: false,
@@ -573,7 +575,8 @@ describe('AgentsList', () => {
 
     renderComponent();
 
-    expect(screen.getByRole('grid')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('shows where each agent is along the deploy path only where the app says so, in the grid focus', () => {
@@ -648,6 +651,22 @@ describe('AgentsList', () => {
 
       await user.click(screen.getByRole('tab', {name: 'All'}));
       expect(vi.mocked(useGetAgents)).toHaveBeenLastCalledWith(undefined);
+    });
+
+    it('shows the personal empty notice, with the create action, when no personal agents exist', async () => {
+      const user = userEvent.setup();
+      vi.mocked(useGetAgents).mockReturnValue({
+        data: {totalResults: 0, startIndex: 0, count: 0, agents: []},
+        isLoading: false,
+        error: null,
+      } as unknown as ReturnType<typeof useGetAgents>);
+      render(<AgentsList emptyAction={<button type="button">Add agent</button>} />);
+
+      await user.click(screen.getByRole('tab', {name: 'Personal agents'}));
+
+      expect(screen.getByRole('heading', {level: 2, name: 'No personal agents yet'})).toBeInTheDocument();
+      expect(screen.getByText('Agents that users own appear here.')).toBeInTheDocument();
+      expect(screen.getByRole('button', {name: 'Add agent'})).toBeInTheDocument();
     });
 
     it('offers no personal view inside a project, whose list filters only by organization unit', () => {

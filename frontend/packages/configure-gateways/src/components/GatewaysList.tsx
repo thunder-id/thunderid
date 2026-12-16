@@ -1,13 +1,13 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Chip, DataGrid, IconButton, ListingTable, Stack, Tooltip, Typography} from '@wso2/oxygen-ui';
 import {Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import GatewayDeleteDialog from './GatewayDeleteDialog';
@@ -17,7 +17,10 @@ import useGatewayRoutes from '../hooks/useGatewayRoutes';
 import type {Gateway} from '../models/gateway';
 import formatTimestamp from '../utils/formatTimestamp';
 
-export default function GatewaysList(): JSX.Element {
+export default function GatewaysList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const routes = useGatewayRoutes();
   const {t} = useTranslation();
@@ -112,6 +115,14 @@ export default function GatewaysList(): JSX.Element {
     [can, t, openDetail],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && !data?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   // A refetch that fails keeps the gateways already read, so the list stays and says so above it.
   if (error && !data) {
     return (
@@ -128,26 +139,34 @@ export default function GatewaysList(): JSX.Element {
   return (
     <>
       {error && <QueryErrorNotice error={error} t={tForErrors} variant="inline" onRetry={() => void refetch()} />}
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={data ?? []}
-            columns={columns}
-            getRowId={(row) => (row as Gateway).id}
-            onRowClick={(params) => openDetail((params.row as Gateway).id)}
-            disableRowSelectionOnClick
-            disableColumnFilter
-            localeText={{
-              ...dataGridLocaleText,
-              noRowsLabel: t('gateways:list.empty', 'No runtimes are registered yet.'),
-            }}
-            initialState={{pagination: {paginationModel: {pageSize: 10}}}}
-            pageSizeOptions={[5, 10, 25]}
-            autoHeight
-            sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('gateways:listing.empty.title', 'No runtimes yet')}
+          description={t('gateways:listing.empty.description', 'Register a runtime so this console can administer it.')}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={data ?? []}
+              columns={columns}
+              getRowId={(row) => (row as Gateway).id}
+              onRowClick={(params) => openDetail((params.row as Gateway).id)}
+              disableRowSelectionOnClick
+              disableColumnFilter
+              localeText={{
+                ...dataGridLocaleText,
+                noRowsLabel: t('gateways:list.empty', 'No runtimes are registered yet.'),
+              }}
+              initialState={{pagination: {paginationModel: {pageSize: 10}}}}
+              pageSizeOptions={[5, 10, 25]}
+              autoHeight
+              sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <GatewayDeleteDialog
         open={deleteTarget !== null}

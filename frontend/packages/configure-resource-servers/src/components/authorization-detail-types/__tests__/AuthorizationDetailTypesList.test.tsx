@@ -113,7 +113,7 @@ describe('AuthorizationDetailTypesList', () => {
     });
   });
 
-  it('shows the shared message when there are no types', () => {
+  it('shows the empty notice in place of the grid when there are no types', () => {
     mockUseGetTypes.mockReturnValue({
       data: {totalResults: 0, startIndex: 0, count: 0, types: []},
       isLoading: false,
@@ -122,7 +122,8 @@ describe('AuthorizationDetailTypesList', () => {
     });
     renderWithProviders(<AuthorizationDetailTypesList />);
 
-    expect(screen.getByText('No rows')).toBeInTheDocument();
+    expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
+    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
   });
 
   it('opens the edit page of a type from its edit action', async () => {

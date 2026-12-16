@@ -708,6 +708,8 @@ const translations = {
   // Users namespace - User management feature translations
   // ============================================================================
   users: {
+    'listing.empty.title': 'No users yet',
+    'listing.empty.description': 'Add a user so they can sign in to your applications.',
     // Listing page
     title: 'Users',
     subtitle: 'Manage users, roles, and permissions across your organization',
@@ -924,6 +926,8 @@ const translations = {
   // User Types namespace - User types feature translations
   // ============================================================================
   userTypes: {
+    'listing.empty.title': 'No user types yet',
+    'listing.empty.description': 'Create a user type to define the attributes your users have.',
     // Listing page
     title: 'User types',
     subtitle: 'Define and manage user types with custom schemas',
@@ -1102,6 +1106,8 @@ const translations = {
   // Agent Types namespace - Agent types feature translations
   // ============================================================================
   agentTypes: {
+    'listing.empty.title': 'No agent types yet',
+    'listing.empty.description': 'Create an agent type to define the attributes your agents have.',
     // Listing page
     title: 'Agent types',
     subtitle: 'Define and manage agent types with custom schemas',
@@ -1279,6 +1285,10 @@ const translations = {
   // Agents namespace - Agent management feature translations
   // ============================================================================
   agents: {
+    'listing.empty.title': 'No agents yet',
+    'listing.empty.description': 'Create an agent to give a service or machine client its own identity.',
+    'listing.empty.personal.title': 'No personal agents yet',
+    'listing.empty.personal.description': 'Agents that users own appear here.',
     // Listing page
     addAgent: 'Add agent',
     'listing.title': 'Agents',
@@ -2100,6 +2110,9 @@ const translations = {
   // Groups namespace - Group management feature translations
   // ============================================================================
   groups: {
+    'listing.empty.title': 'No groups yet',
+    'listing.empty.description':
+      'Create a group, add users to it, then give the group a role. Everyone in it gets the same access.',
     // List page
     'listing.title': 'Groups',
     'listing.subtitle': 'Manage groups and their members across organization units',
@@ -2225,6 +2238,9 @@ const translations = {
   // Roles namespace - Role management feature translations
   // ============================================================================
   roles: {
+    'listing.empty.title': 'No roles yet',
+    'listing.empty.description':
+      'Create a role to bundle permissions, then assign it to users and groups so they get the same access.',
     // List page
     'listing.title': 'Roles',
     'listing.subtitle': 'Manage roles and their permissions across organization units',
@@ -3220,6 +3236,8 @@ const translations = {
   // Applications - Applications feature translations
   // ============================================================================
   applications: {
+    'listing.empty.title': 'No applications yet',
+    'listing.empty.description': 'Create an application to add sign-in to your app or service.',
     'create.flowOrganizationUnitFailed': 'Could not read the organization unit for the sign-in flow.',
     'listing.title': 'Applications',
     'listing.subtitle': 'Manage your applications and services',
@@ -4732,6 +4750,8 @@ const translations = {
   // Flows - Flow builder feature translations
   // ============================================================================
   flows: {
+    'listing.empty.title': 'No flows yet',
+    'listing.empty.description': 'Create a flow to define how users sign in to or register for your applications.',
     // Flow listing page
     'listing.title': 'Flows',
     'listing.subtitle': 'Manage authentication and registration flows for your applications',
@@ -5857,6 +5877,8 @@ const translations = {
   // Translations namespace - Text & Translations feature
   // ============================================================================
   translations: {
+    'listing.empty.title': 'No languages yet',
+    'listing.empty.description': 'Add a language to translate the text users see on sign-in and registration screens.',
     'page.title': 'Translations',
     'page.subtitle': 'Manage and customize UI text and translations for your application.',
 
@@ -6459,6 +6481,8 @@ const translations = {
     loginApp: 'Login app',
   },
   notificationTemplates: {
+    'listing.empty.title': 'No templates yet',
+    'listing.empty.description': 'Create a template to customize the messages sent to users.',
     'listing.title.email': 'Email templates',
     'listing.title.sms': 'SMS templates',
     'listing.subtitle.email': 'Create, customize, and localize the email notifications your applications send.',
@@ -6565,6 +6589,9 @@ const translations = {
     'errors.NTM-1022': 'Select a valid organization unit.',
   },
   resourceServers: {
+    'listing.empty.title': 'No resource servers yet',
+    'listing.empty.description':
+      'Add a resource server to define the resources and actions applications can request access to.',
     'listing.title': 'Resource servers',
     'listing.subtitle': 'Manage resource servers and the resources they protect',
     'listing.addResourceServer': 'Add resource server',
@@ -6844,6 +6871,9 @@ const translations = {
   // Authorization Detail Types namespace - RFC 9396 authorization details types
   // ============================================================================
   authorizationDetailTypes: {
+    'listing.empty.title': 'No authorization intents yet',
+    'listing.empty.description':
+      'Create an authorization intent to describe the fine-grained access clients can ask users to approve.',
     'composer.add.arrayHint': 'Several values',
     'composer.add.booleanHint': 'On or off',
     'composer.add.button': 'Add field',
@@ -7266,6 +7296,9 @@ const translations = {
   // Verifiable Presentations namespace - OpenID4VP presentation definitions
   // ============================================================================
   'verifiable-presentations': {
+    'listing.empty.title': 'No verification profiles yet',
+    'listing.empty.description':
+      'Create a verification profile to define which credentials wallets must present, and the issuers you trust.',
     // List page
     'listing.title': 'Verification profiles',
     'listing.specTerm': 'Presentation definitions',
@@ -7434,6 +7467,8 @@ const translations = {
     'errors.EUDI-1004': 'This verification profile is not registered for verification.',
   },
   'verifiable-credentials': {
+    'listing.empty.title': 'No issuance profiles yet',
+    'listing.empty.description': 'Create an issuance profile to define the credentials your issuer offers to wallets.',
     // List page
     'listing.title': 'Issuance profiles',
     'listing.specTerm': 'Credential configurations',
@@ -7626,6 +7661,8 @@ const translations = {
   // Gateways namespace - Gateway management translations
   // ============================================================================
   gateways: {
+    'listing.empty.title': 'No runtimes yet',
+    'listing.empty.description': 'Register a runtime so this console can administer it.',
     'dataPlane.unavailable.action': 'Open runtimes',
     'dataPlane.unavailable.description':
       'This page works on what the default runtime holds. Register a default runtime to use it.',

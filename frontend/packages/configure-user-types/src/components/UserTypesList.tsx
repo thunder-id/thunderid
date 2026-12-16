@@ -1,7 +1,7 @@
 // Copyright 2025-2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useCapabilitiesContext} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
@@ -23,7 +23,7 @@ import {
   DataGrid,
 } from '@wso2/oxygen-ui';
 import {Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState} from 'react';
+import {useCallback, useMemo, useState, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import useDeleteUserType from '../api/useDeleteUserType';
@@ -35,7 +35,7 @@ type GridColDef<R extends DataGrid.GridValidRowModel = DataGrid.GridValidRowMode
 type GridRenderCellParams<R extends DataGrid.GridValidRowModel = DataGrid.GridValidRowModel> =
   DataGrid.GridRenderCellParams<R>;
 
-export default function UserTypesList() {
+export default function UserTypesList({emptyAction = undefined, onEmptyChange = undefined}: EmptyListActionProps) {
   const navigate = useNavigate();
   const {t} = useTranslation();
   const logger = useLogger('UserTypesList');
@@ -183,6 +183,14 @@ export default function UserTypesList() {
     [can, t, handleDeleteClick, handleViewClick],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !userTypesRequestError && !userTypesData?.types?.length;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (userTypesRequestError) {
     return (
       <QueryErrorNotice
@@ -197,34 +205,45 @@ export default function UserTypesList() {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={userTypesData?.types ?? []}
-            columns={columns}
-            getRowId={(row) => (row as UserTypeListItem).id}
-            onRowClick={(params) => {
-              handleViewClick((params.row as UserTypeListItem).id);
-            }}
-            initialState={{
-              pagination: {
-                paginationModel: {pageSize: 10},
-              },
-            }}
-            pageSizeOptions={[5, 10, 25, 50]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{
-              '& .MuiDataGrid-row': {
-                cursor: 'pointer',
-              },
-            }}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('userTypes:listing.empty.title', 'No user types yet')}
+          description={t(
+            'userTypes:listing.empty.description',
+            'Create a user type to define the attributes your users have.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={userTypesData?.types ?? []}
+              columns={columns}
+              getRowId={(row) => (row as UserTypeListItem).id}
+              onRowClick={(params) => {
+                handleViewClick((params.row as UserTypeListItem).id);
+              }}
+              initialState={{
+                pagination: {
+                  paginationModel: {pageSize: 10},
+                },
+              }}
+              pageSizeOptions={[5, 10, 25, 50]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{
+                '& .MuiDataGrid-row': {
+                  cursor: 'pointer',
+                },
+              }}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       {/* Delete Confirmation Dialog */}
       <Dialog open={deleteDialogOpen} onClose={handleDeleteCancel}>

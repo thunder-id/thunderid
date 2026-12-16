@@ -523,7 +523,7 @@ describe('UsersList', () => {
     });
   });
 
-  it('renders empty grid when no data', async () => {
+  it('renders the empty notice in place of the grid when no data', async () => {
     mockUseGetUsers.mockReturnValue({
       data: {
         totalResults: 0,
@@ -538,9 +538,9 @@ describe('UsersList', () => {
     render(<UsersList />);
 
     await waitFor(() => {
-      const grid = screen.getByTestId('data-grid');
-      expect(grid).toBeInTheDocument();
+      expect(screen.getByRole('heading', {level: 2})).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('data-grid')).not.toBeInTheDocument();
   });
 
   it('falls back to user ID when display is not set', async () => {

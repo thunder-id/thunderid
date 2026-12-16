@@ -1,14 +1,14 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {EditOrViewAction, QueryErrorNotice} from '@thunderid/components';
+import {EditOrViewAction, type EmptyListActionProps, EmptyListNotice, QueryErrorNotice} from '@thunderid/components';
 import {useProjectScope} from '@thunderid/configure-projects';
 import {useCapabilitiesContext, useHiddenResources} from '@thunderid/contexts';
 import {useDataGridLocaleText} from '@thunderid/hooks';
 import {useLogger} from '@thunderid/logger/react';
 import {Box, Chip, DataGrid, IconButton, ListingTable, Menu, MenuItem, Tooltip, Typography} from '@wso2/oxygen-ui';
 import {EllipsisVertical, Eye, Trash2} from '@wso2/oxygen-ui-icons-react';
-import {useCallback, useMemo, useState, type JSX} from 'react';
+import {useCallback, useMemo, useState, type JSX, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useNavigate} from 'react-router';
 import ResourceServerDeleteDialog from './ResourceServerDeleteDialog';
@@ -19,7 +19,10 @@ import {getResourceServerTypeLabel} from '../config/resource-server-types';
 import useResourceServerRoutes from '../hooks/useResourceServerRoutes';
 import {isDefaultEligibleType, type ResourceServer} from '../models/resource-server';
 
-export default function ResourceServersList(): JSX.Element {
+export default function ResourceServersList({
+  emptyAction = undefined,
+  onEmptyChange = undefined,
+}: EmptyListActionProps): JSX.Element {
   const navigate = useNavigate();
   const routes = useResourceServerRoutes();
   const {t} = useTranslation();
@@ -247,6 +250,14 @@ export default function ResourceServersList(): JSX.Element {
     [can, t, navigate, routes, logger, defaultId, handleMenuOpen],
   );
 
+  // An empty list shows what is missing and why it is useful, in place of an empty grid.
+  const isEmpty = !isLoading && !error && rowCount <= 0;
+
+  // The page hides its own create action while the empty notice offers it.
+  useEffect(() => {
+    onEmptyChange?.(isEmpty);
+  }, [isEmpty, onEmptyChange]);
+
   if (error) {
     return (
       <QueryErrorNotice
@@ -261,33 +272,44 @@ export default function ResourceServersList(): JSX.Element {
 
   return (
     <>
-      <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
-        <ListingTable.Container disablePaper>
-          <ListingTable.DataGrid
-            rows={rows}
-            columns={columns}
-            getRowId={(row) => (row as ResourceServer).id}
-            onRowClick={(params) => {
-              (async (): Promise<void> => {
-                await navigate(routes.detail((params.row as ResourceServer).id));
-              })().catch((err: unknown) => {
-                logger.error('Failed to navigate to resource server detail', {error: err});
-              });
-            }}
-            rowCount={rowCount}
-            paginationMode="server"
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            // Filtering is not wired end to end, so the column filter panel stays hidden.
-            disableColumnFilter
-            localeText={dataGridLocaleText}
-            autoHeight
-            sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
-          />
-        </ListingTable.Container>
-      </ListingTable.Provider>
+      {isEmpty ? (
+        <EmptyListNotice
+          action={emptyAction}
+          title={t('resourceServers:listing.empty.title', 'No resource servers yet')}
+          description={t(
+            'resourceServers:listing.empty.description',
+            'Add a resource server to define the resources and actions applications can request access to.',
+          )}
+        />
+      ) : (
+        <ListingTable.Provider variant="data-grid-card" loading={isLoading}>
+          <ListingTable.Container disablePaper>
+            <ListingTable.DataGrid
+              rows={rows}
+              columns={columns}
+              getRowId={(row) => (row as ResourceServer).id}
+              onRowClick={(params) => {
+                (async (): Promise<void> => {
+                  await navigate(routes.detail((params.row as ResourceServer).id));
+                })().catch((err: unknown) => {
+                  logger.error('Failed to navigate to resource server detail', {error: err});
+                });
+              }}
+              rowCount={rowCount}
+              paginationMode="server"
+              paginationModel={paginationModel}
+              onPaginationModelChange={setPaginationModel}
+              pageSizeOptions={[5, 10, 25]}
+              disableRowSelectionOnClick
+              // Filtering is not wired end to end, so the column filter panel stays hidden.
+              disableColumnFilter
+              localeText={dataGridLocaleText}
+              autoHeight
+              sx={{'& .MuiDataGrid-row': {cursor: 'pointer'}}}
+            />
+          </ListingTable.Container>
+        </ListingTable.Provider>
+      )}
 
       <Menu
         anchorEl={menuAnchor}
