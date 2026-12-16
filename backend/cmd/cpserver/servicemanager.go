@@ -453,22 +453,24 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 	// Capabilities are answered by the authorization service the management APIs use.
 	capability.Initialize(mux, ouAuthzService, projectsRequired)
 
-	// Initialize export service with collected exporters
-	// This plane authors configuration and does not hold the values it refers to, so an export
-	// carries references naming where each value lives rather than the values themselves.
-	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus, projectService)
-	fatalOnError(ctx, logger, err, "Failed to initialize export service")
-
 	// The gateways this control plane administers. Registration is bounded by gateway.max_gateways.
 	// Versions are captured from the default gateway, where the configuration is authored, so no
 	// exporter or value capture of this plane's own is given.
-	gatewayService, gatewayStopper, err := gateway.Initialize(mux, mcpServer, nil, true, nil, exporters,
+	gatewayService, gatewayStopper, defaultGateway, err := gateway.Initialize(mux, mcpServer, nil, true, nil, exporters,
 		serverConfigService, projectService, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
 	// The console works on each gateway's management API from the browser, so the page may connect to
 	// every gateway registered, including one registered after the server started.
 	csp.InitializeConnectSources("/console/", gatewayOrigins(gatewayService))
+
+	// Initialize export service with collected exporters
+	// This plane authors configuration and does not hold the values it refers to, so an export
+	// carries references naming where each value lives rather than the values themselves. What an
+	// operator exports other than the projects is read from the default gateway, where it is authored.
+	exportService, err := export.Initialize(mux, exporters, export.ValueReferences, auditBus, projectService,
+		defaultGateway)
+	fatalOnError(ctx, logger, err, "Failed to initialize export service")
 
 	// Initialize import service
 	importService, err := importer.Initialize(
@@ -502,6 +504,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		// A control plane keeps configuration as references and holds no values, so none are resolved.
 		nil,
 		auditBus,
+		// What an operator imports other than the projects and gateways goes to the default gateway,
+		// where the configuration is authored.
+		defaultGateway,
 	)
 	fatalOnError(ctx, logger, err, "Failed to initialize import service")
 	importer.RegisterMCPTools(mcpServer, importService)

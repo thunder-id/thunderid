@@ -189,7 +189,7 @@ func TestACapturedCredentialIsNamedAsTheExportNamesIt(t *testing.T) {
 		&providers.User{ID: "user-1", Type: "person"}, json.RawMessage(`{"username":"alice"}`),
 		map[string]string{"password": "s3cret"})
 	values, err := export.Initialize(http.NewServeMux(), []declarativeresource.ResourceExporter{c.exporter},
-		export.ValueReferences, discardingBus{}, nil)
+		export.ValueReferences, discardingBus{}, nil, nil)
 	require.NoError(t, err)
 
 	variables, secrets, err := values.PlaceholderValues(context.Background(), resourceTypeUser,

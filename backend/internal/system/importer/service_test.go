@@ -7903,6 +7903,20 @@ func (s *ImportRoleSharingTestSuite) TestDocumentWithoutPoliciesAsksTheAdapterNo
 	s.Empty(s.sharingSvc.calls)
 }
 
+func (s *ImportRoleSharingTestSuite) TestDryRunFailsARoleWithoutAName() {
+	content := strings.Join([]string{
+		"resource_type: role", "id: role-unnamed", "ouId: ou-owner", "permissions: []", "",
+	}, "\n")
+
+	resp, err := s.svc.ImportResources(context.Background(), &ImportRequest{Content: content, DryRun: true})
+
+	s.Require().Nil(err)
+	s.Require().Len(resp.Results, 1)
+	s.Equal(statusFailed, resp.Results[0].Status)
+	s.Equal(role.ErrorInvalidRequestFormat.Code, resp.Results[0].Code)
+	s.Empty(s.roleSvc.created)
+}
+
 // A misspelled policy field fails the document rather than being dropped, which would share the
 // role with the organization unit the document meant to exclude.
 func (s *ImportRoleSharingTestSuite) TestMisspelledPolicyFieldFailsTheDocument() {

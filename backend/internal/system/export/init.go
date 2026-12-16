@@ -22,7 +22,8 @@ import (
 // project an export is limited to; a deployment that serves no projects passes nil, and refuses such an
 // export.
 func Initialize(mux *http.ServeMux, exporters []declarativeresource.ResourceExporter,
-	style PlaceholderStyle, bus eventbus.EventBusInterface, projects projectChecker) (ExportServiceInterface, error) {
+	style PlaceholderStyle, bus eventbus.EventBusInterface, projects projectChecker,
+	runtime RuntimeSource) (ExportServiceInterface, error) {
 	if bus == nil {
 		return nil, errNilEventBus
 	}
@@ -34,7 +35,7 @@ func Initialize(mux *http.ServeMux, exporters []declarativeresource.ResourceExpo
 	}
 
 	// Create the export service with exporters
-	exportService := newExportService(exporters, parameterizerInstance, bus, projects)
+	exportService := newExportService(exporters, parameterizerInstance, bus, projects, runtime)
 
 	// Create the handler
 	exportHandler := newExportHandler(exportService)

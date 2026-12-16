@@ -485,4 +485,33 @@ var (
 			DefaultValue: "Select fewer resources to capture, such as leaving out users, then try again.",
 		},
 	}
+	// ErrorDefaultGatewayRefused is returned when the default gateway refuses an export or an import a
+	// control plane makes on its operator's behalf.
+	ErrorDefaultGatewayRefused = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1051",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_refused",
+			DefaultValue: "The default gateway refused the request",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key: "error.gatewayservice.default_gateway_refused.description",
+			DefaultValue: "The default gateway answered {{param(reason)}}. Check that you may export and import " +
+				"there, and what the request selects or carries.",
+		},
+	}
+	// ErrorDefaultGatewayDeniedImport is returned when the default gateway denies the operator an import a
+	// control plane makes on their behalf.
+	ErrorDefaultGatewayDeniedImport = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1052",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_import",
+			DefaultValue: "The default gateway denied the import",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_import.description",
+			DefaultValue: "You do not have permission to import to the default gateway.",
+		},
+	}
 )

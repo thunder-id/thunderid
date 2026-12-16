@@ -76,6 +76,12 @@ describe('ExportPage', () => {
         }),
       );
     });
+
+    it('exports through the default gateway, so the export is the whole solution', () => {
+      render(<ExportPage />);
+
+      expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({options: {throughDefaultGateway: true}}));
+    });
   });
 
   describe('opened from a project', () => {

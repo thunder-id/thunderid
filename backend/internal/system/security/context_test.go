@@ -557,3 +557,9 @@ func (s *SecurityContextTestSuite) TestIsRecordedCaller_FalseForAPresentedCreden
 	s.False(IsRecordedCaller(withSecurityContext(context.Background(),
 		newSecurityContext("admin-1", "ou-a", "token", []string{"system"}, nil))))
 }
+
+func (s *SecurityContextTestSuite) TestGetToken() {
+	authCtx := newSecurityContext(testUserID, "ou456", "the-token", nil, nil)
+	s.Equal("the-token", GetToken(withSecurityContext(context.Background(), authCtx)))
+	s.Empty(GetToken(context.Background()))
+}

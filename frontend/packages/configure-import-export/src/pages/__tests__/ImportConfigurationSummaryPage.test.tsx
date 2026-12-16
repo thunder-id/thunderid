@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {UseMutationResult} from '@tanstack/react-query';
+import {ProjectScopeProvider} from '@thunderid/configure-projects';
 import {render, screen, userEvent, waitFor, fireEvent} from '@thunderid/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type {ConfigSummaryItem, ImportResponse, ProductConfig} from '../../models/import-configuration';
@@ -997,6 +998,42 @@ describe('ImportConfigurationSummaryPage', () => {
 
       mockLocationState.configContent = originalConfigContent;
       mockLocationState.envData = originalEnvData;
+    });
+  });
+
+  describe('project scope', () => {
+    beforeEach(() => {
+      mockMutateAsync.mockResolvedValue({
+        results: [],
+        summary: {imported: 0, totalDocuments: 0, failed: 0, importedAt: new Date(0).toISOString()},
+      });
+    });
+
+    it('imports into the project it is opened in', async () => {
+      render(
+        <ProjectScopeProvider project={{id: 'p-shop'}}>
+          <ImportConfigurationSummaryPage />
+        </ProjectScopeProvider>,
+      );
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({
+            projectId: 'p-shop',
+            dryRun: true,
+            options: expect.objectContaining({throughDefaultGateway: true}) as unknown,
+          }),
+        );
+      });
+    });
+
+    it('names no project at the organization level', async () => {
+      render(<ImportConfigurationSummaryPage />);
+
+      await waitFor(() => {
+        expect(mockMutateAsync).toHaveBeenCalled();
+      });
+      expect(mockMutateAsync.mock.calls[0][0]).not.toHaveProperty('projectId');
     });
   });
 

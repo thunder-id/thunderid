@@ -385,6 +385,10 @@ type importService struct {
 	references *secretresolver.Resolver
 	// managed records what a managed import writes as deployed by a control plane. Nil marks nothing.
 	managed managedresource.StoreInterface
+	// runtime imports what a control plane's operator imports, other than what the control plane keeps
+	// itself, to the default gateway, where the configuration is authored. Nil where this deployment holds
+	// the configuration it imports.
+	runtime RuntimeTarget
 }
 
 func newImportService(
@@ -447,7 +451,19 @@ func newImportService(
 func (s *importService) ImportResources(
 	ctx context.Context, request *ImportRequest,
 ) (*ImportResponse, *tidcommon.ServiceError) {
-	response, svcErr := s.importResources(ctx, request)
+	var response *ImportResponse
+	var svcErr *tidcommon.ServiceError
+	switch {
+	case s.runtime != nil && request != nil && !request.Managed && security.GetToken(ctx) != "" &&
+		(request.ProjectID != "" || (request.Options != nil && request.Options.ThroughDefaultGateway)):
+		response, svcErr = s.importThroughRuntime(ctx, request)
+	case request != nil && request.ProjectID != "":
+		svcErr = &ErrorProjectImportNotServed
+	case s.runtime != nil && request != nil && request.Options != nil && request.Options.ThroughDefaultGateway:
+		svcErr = &ErrorForwardingNeedsToken
+	default:
+		response, svcErr = s.importResources(ctx, request)
+	}
 	itemFailed := response != nil && response.Summary != nil && response.Summary.Failed > 0
 	dryRun := request != nil && request.DryRun
 	s.publishConfigurationEvent(ctx, audit.EventConfigurationImport, audit.ActionImport, svcErr, itemFailed,
@@ -495,12 +511,17 @@ func listRemovedSharing(outcome *ImportItemOutcome, report *sharing.ReplayReport
 	}
 }
 
+// emptyContentError is returned for an import that carries nothing to import or remove.
+func emptyContentError() *tidcommon.ServiceError {
+	return tidcommon.CustomServiceError(ErrorInvalidImportRequest,
+		tidcommon.I18nMessage{Key: "error.import.emptyContent", DefaultValue: "import content cannot be empty"})
+}
+
 func (s *importService) importResources(
 	ctx context.Context, request *ImportRequest,
 ) (*ImportResponse, *tidcommon.ServiceError) {
 	if request == nil || (request.Content == "" && len(request.Deletions) == 0) {
-		return nil, tidcommon.CustomServiceError(ErrorInvalidImportRequest,
-			tidcommon.I18nMessage{Key: "error.import.emptyContent", DefaultValue: "import content cannot be empty"})
+		return nil, emptyContentError()
 	}
 
 	options := withImportDefaults(request.Options)

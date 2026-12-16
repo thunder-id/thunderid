@@ -60,7 +60,7 @@ func (suite *HandlerTestSuite) SetupTest() {
 		entitytype.NewEntityTypeExporterForTest(suite.mockEntityTypeService, entitytype.TypeCategoryUser),
 	}
 	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
-	suite.exportService = newExportService(exporters, parameterizer, discardingBus{}, nil)
+	suite.exportService = newExportService(exporters, parameterizer, discardingBus{}, nil, nil)
 	suite.handler = newExportHandler(suite.exportService)
 }
 
@@ -85,7 +85,7 @@ func TestNewExportHandler(t *testing.T) {
 		entitytype.NewEntityTypeExporterForTest(mockEntityTypeService, entitytype.TypeCategoryUser),
 	}
 	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
-	exportService := newExportService(exporters, parameterizer, discardingBus{}, nil)
+	exportService := newExportService(exporters, parameterizer, discardingBus{}, nil, nil)
 
 	handler := newExportHandler(exportService)
 
@@ -136,6 +136,42 @@ func (suite *HandlerTestSuite) TestHandleExportRequest_Success() {
 	assert.Contains(suite.T(), response.Resources, "resource_type: application")
 	assert.Contains(suite.T(), response.Resources, "name: Test App 1")
 	assert.Equal(suite.T(), "", response.EnvironmentVariables)
+}
+
+func (suite *HandlerTestSuite) TestHandleExportRequestReportsTheResourcesItCouldNotExport() {
+	suite.mockAppService.EXPECT().GetApplication(mock.Anything, "app1").Return(&providers.Application{
+		ID: "app1", Name: "Test App 1",
+	}, nil).Once()
+	suite.mockAppService.EXPECT().GetApplication(mock.Anything, "app-missing").Return(nil,
+		&tidcommon.ServiceError{Code: "APP-1001", Error: tidcommon.I18nMessage{DefaultValue: "not found"}}).Once()
+	requestJSON, _ := json.Marshal(&ExportRequest{Applications: []string{"app1", "app-missing"}})
+	req := httptest.NewRequest("POST", "/export", bytes.NewReader(requestJSON))
+	w := httptest.NewRecorder()
+
+	suite.handler.HandleExportRequest(w, req)
+
+	assert.Equal(suite.T(), http.StatusOK, w.Code)
+	var response JSONExportResponse
+	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
+	assert.Contains(suite.T(), response.Resources, "name: Test App 1")
+	suite.Require().NotNil(response.Summary, "a partial export reports what it left out")
+	suite.Require().Len(response.Summary.Errors, 1)
+	assert.Equal(suite.T(), "app-missing", response.Summary.Errors[0].ResourceID)
+}
+
+func (suite *HandlerTestSuite) TestHandleExportRequestAnswersNoSummaryForACompleteExport() {
+	suite.mockAppService.EXPECT().GetApplication(mock.Anything, "app1").Return(&providers.Application{
+		ID: "app1", Name: "Test App 1",
+	}, nil).Once()
+	requestJSON, _ := json.Marshal(&ExportRequest{Applications: []string{"app1"}})
+	req := httptest.NewRequest("POST", "/export", bytes.NewReader(requestJSON))
+	w := httptest.NewRecorder()
+
+	suite.handler.HandleExportRequest(w, req)
+
+	var response JSONExportResponse
+	suite.Require().NoError(json.Unmarshal(w.Body.Bytes(), &response))
+	assert.Nil(suite.T(), response.Summary)
 }
 
 // TestHandleExportRequest_InvalidJSON tests invalid JSON request handling.
@@ -442,7 +478,7 @@ func setupBenchmarkTest(b *testing.B) (*exportHandler, []byte) {
 		entitytype.NewEntityTypeExporterForTest(mockEntityTypeService, entitytype.TypeCategoryUser),
 	}
 	parameterizer := newParameterizer(templatingRules{}, TemplatePlaceholders)
-	exportService := newExportService(exporters, parameterizer, discardingBus{}, nil)
+	exportService := newExportService(exporters, parameterizer, discardingBus{}, nil, nil)
 	handler := newExportHandler(exportService)
 
 	// Setup mock expectation
@@ -484,4 +520,14 @@ func BenchmarkHandleExportJSONRequest(b *testing.B) {
 		w := httptest.NewRecorder()
 		handler.HandleExportRequest(w, req)
 	}
+}
+
+// TestHandleError_DefaultGatewayDenied answers 403 when the default gateway denies the caller the export.
+func (suite *HandlerTestSuite) TestHandleError_DefaultGatewayDenied() {
+	w := httptest.NewRecorder()
+
+	suite.handler.handleError(context.Background(), w, &ErrorDefaultGatewayDeniedExport)
+
+	assert.Equal(suite.T(), http.StatusForbidden, w.Code)
+	assert.Contains(suite.T(), w.Body.String(), ErrorDefaultGatewayDeniedExport.Code)
 }

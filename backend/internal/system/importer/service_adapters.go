@@ -348,6 +348,9 @@ func (s *importService) importRole(
 		return serviceErrorOutcome(resourceTypeRole, req.ID, req.Name, operationCreate, svcErr)
 	}
 	req.OUID = resolvedOUID
+	if req.Name == "" {
+		return serviceErrorOutcome(resourceTypeRole, req.ID, req.Name, operationCreate, &role.ErrorInvalidRequestFormat)
+	}
 
 	// Assignments are added by linkRoleAssignments, after the applications they may name, so a flow imported in
 	// between can name the role.

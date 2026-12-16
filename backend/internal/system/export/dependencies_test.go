@@ -92,7 +92,7 @@ func (s *DependenciesTestSuite) SetupTest() {
 			"session": "id: session\nname: Session\n",
 		}},
 	}
-	s.service = newExportService(exporters, documentParameterizer{}, discardingBus{}, nil)
+	s.service = newExportService(exporters, documentParameterizer{}, discardingBus{}, nil, nil)
 }
 
 func (s *DependenciesTestSuite) ids(response *ExportResponse) []string {

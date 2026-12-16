@@ -9,8 +9,8 @@ import {ROUTE_SEGMENTS} from '../configs/RouteConfig';
 /**
  * The first path segment of each page that works on what the chosen runtime holds: its applications, users,
  * flows and the rest. What only this deployment holds (projects, gateways, versions) is not among them. Import and
- * export are, for what the gateway holds; project documents are only in the control plane, and a runtime's import
- * skips them.
+ * export are not either: this deployment holds the projects and reads and writes the rest on the default gateway, so
+ * an export carries the whole solution and an import puts each resource where it is kept.
  */
 const DATA_PLANE_SEGMENTS: ReadonlySet<string> = new Set<string>([
   ROUTE_SEGMENTS.applications,
@@ -32,23 +32,16 @@ const DATA_PLANE_SEGMENTS: ReadonlySet<string> = new Set<string>([
   ROUTE_SEGMENTS.verifiableCredentials,
   ROUTE_SEGMENTS.verifiablePresentations,
   ROUTE_SEGMENTS.settings,
-  ROUTE_SEGMENTS.importExport,
-  ROUTE_SEGMENTS.export,
-  ROUTE_SEGMENTS.importConfiguration,
 ]);
 
 /**
- * Reports whether a page works on what the chosen runtime holds, at the organization or in a project. A project's
- * export is the exception: only this deployment serves projects, so it exports the project's own resources from here.
+ * Reports whether a page works on what the chosen runtime holds, at the organization or in a project.
  */
 export function isDataPlanePath(path: string): boolean {
   const segments = path.split('/').filter(Boolean);
   const inProject = segments[0] === ROUTE_SEGMENTS.project;
   const inPage = inProject ? segments.slice(2) : segments;
 
-  if (inProject && inPage[0] === ROUTE_SEGMENTS.export) {
-    return false;
-  }
   return inPage.length > 0 && DATA_PLANE_SEGMENTS.has(inPage[0]);
 }
 

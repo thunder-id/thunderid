@@ -46,6 +46,11 @@ type ExportOptions struct {
 	// Only the management API key asks for it, and the key asks for nothing else.
 	ValueReferences bool `json:"valueReferences,omitempty"`
 
+	// ThroughDefaultGateway exports, on a Control Plane, what the Control Plane does not hold from its default
+	// gateway, where the configuration is authored, as the caller. A deployment that holds the configuration it
+	// exports ignores it.
+	ThroughDefaultGateway bool `json:"throughDefaultGateway,omitempty"`
+
 	// Format specifies the output format for individual files (yaml, json)
 	Format string `json:"format,omitempty"` // Default: "yaml"
 

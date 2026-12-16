@@ -61,12 +61,19 @@ export interface ProductConfig {
  */
 export interface ImportRequest {
   content: string;
+  /** The project to import the resources into: each one is given it. Only a control plane serves projects. */
+  projectId?: string;
   variables?: Record<string, string | string[]>;
   dryRun?: boolean;
   options?: {
     upsert?: boolean;
     continueOnError?: boolean;
     target?: 'runtime';
+    /**
+     * On a control plane, imports what it does not keep to its default gateway. A deployment that holds its own
+     * configuration ignores it.
+     */
+    throughDefaultGateway?: boolean;
   };
 }
 
