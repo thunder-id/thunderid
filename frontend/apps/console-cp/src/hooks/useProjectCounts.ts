@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import {useQuery} from '@tanstack/react-query';
+import {useHiddenResources} from '@thunderid/contexts';
 import {useThunderID} from '@thunderid/react';
 import {useTranslation} from 'react-i18next';
 import useDataPlane from './useDataPlane';
@@ -9,6 +10,7 @@ import useDataPlane from './useDataPlane';
 /**
  * Reads how many of a listed resource there are, from a list of one, through the runtime chosen to work on: that is
  * where the applications, agents and users are held. Until the runtime is known there is nothing to read from.
+ * Applications the console hides from its views are not counted.
  */
 export function useCountReader(): {
   read: (path: string) => Promise<number>;
@@ -18,13 +20,19 @@ export function useCountReader(): {
 } {
   const {http} = useThunderID();
   const {status, gatewayId, serverUrl} = useDataPlane();
+  const {isHiddenApplication} = useHiddenResources();
   const read = async (path: string): Promise<number> => {
     const separator = path.includes('?') ? '&' : '?';
     const response = (await http.request({
       url: `${serverUrl ?? ''}${path}${separator}limit=1&offset=0`,
       method: 'GET',
-    } as unknown as Parameters<typeof http.request>[0])) as {data: {totalResults?: number}};
-    return response.data.totalResults ?? 0;
+    } as unknown as Parameters<typeof http.request>[0])) as {
+      data: {totalResults?: number; applications?: {clientId?: string}[]};
+    };
+    const hidden = (response.data.applications ?? []).filter((application) =>
+      isHiddenApplication(application.clientId),
+    ).length;
+    return Math.max((response.data.totalResults ?? 0) - hidden, 0);
   };
   return {read, runtimeId: gatewayId, ready: status === 'ready' && serverUrl !== undefined};
 }

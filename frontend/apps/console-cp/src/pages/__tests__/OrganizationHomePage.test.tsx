@@ -1,7 +1,7 @@
 // Copyright 2026 The ThunderID Authors
 // SPDX-License-Identifier: Apache-2.0
 
-import {CapabilitiesProvider} from '@thunderid/contexts';
+import {CapabilitiesProvider, HiddenResourcesProvider} from '@thunderid/contexts';
 import {render, screen, userEvent, waitFor, within} from '@thunderid/test-utils';
 import type {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -188,6 +188,24 @@ describe('OrganizationHomePage', () => {
 
     await waitFor(() => expect(screen.getByTestId('organization-applications')).toHaveTextContent('3Applications'));
     expect(screen.getByTestId('organization-agents')).toHaveTextContent('1Agents');
+  });
+
+  it('leaves the applications the console hides out of the count', async () => {
+    request.mockImplementation((call: {url: string}) => {
+      if (call.url.includes('/applications?includeAll=true')) {
+        return Promise.resolve({
+          data: {totalResults: 3, applications: [{clientId: 'CONSOLE'}, {clientId: 'cp_console'}, {clientId: 'shop'}]},
+        });
+      }
+      return Promise.resolve({data: {totalResults: 0}});
+    });
+    render(
+      <HiddenResourcesProvider hidden={{applicationClientIds: ['CONSOLE', 'CP_CONSOLE']}}>
+        <OrganizationHomePage />
+      </HiddenResourcesProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('organization-applications')).toHaveTextContent('1Applications'));
   });
 
   it('counts the applications and agents across the projects when projects are required', async () => {
