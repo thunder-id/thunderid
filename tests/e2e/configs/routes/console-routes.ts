@@ -22,6 +22,9 @@ export const ConsoleRoutes = {
   /** Sign-out page route */
   signout: "/gate/signout",
 
+  /** Sign-up page route, which starts the sign-up of the application named by its `applicationId` query parameter */
+  signup: "/gate/signup",
+
   /** Console home page */
   home: "/console",
 

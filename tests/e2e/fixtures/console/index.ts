@@ -32,6 +32,7 @@ export { ApplicationDetailsPage } from "../../pages/applications";
 export { ResourceServerDetailsPage } from "../../pages/resource-servers";
 export { ConnectionDetailsPage } from "../../pages/connections";
 export { FlowEditorPage } from "../../pages/flows";
+export { OrganizationSignInPage } from "../../pages/organization-sign-in";
 
 // Re-export API helpers so hooks can construct them without reaching into utils/
 export { UsersApi, type ApiUser } from "../../utils/users-api";

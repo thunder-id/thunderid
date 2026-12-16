@@ -19,6 +19,7 @@ import { ApplicationDetailsPage } from "../../pages/applications";
 import { ResourceServerDetailsPage } from "../../pages/resource-servers";
 import { ConnectionDetailsPage } from "../../pages/connections";
 import { FlowEditorPage } from "../../pages/flows";
+import { OrganizationSignInPage } from "../../pages/organization-sign-in";
 
 const baseUrl = process.env.BASE_URL || "";
 
@@ -32,6 +33,7 @@ type POMFixtures = {
   resourceServerDetailsPage: ResourceServerDetailsPage;
   connectionDetailsPage: ConnectionDetailsPage;
   flowEditorPage: FlowEditorPage;
+  organizationSignInPage: OrganizationSignInPage;
 };
 
 export const test = base.extend<POMFixtures>({
@@ -75,6 +77,11 @@ export const test = base.extend<POMFixtures>({
   flowEditorPage: async ({ authenticatedPage }, use) => {
     await use(new FlowEditorPage(authenticatedPage, baseUrl));
   },
+
+  // The Gate's organization screens need no Console session, so they use the raw page
+  organizationSignInPage: async ({ page }, use) => {
+    await use(new OrganizationSignInPage(page));
+  },
 });
 
 export { expect } from "@playwright/test";
@@ -86,3 +93,4 @@ export { ApplicationDetailsPage } from "../../pages/applications";
 export { ResourceServerDetailsPage } from "../../pages/resource-servers";
 export { ConnectionDetailsPage } from "../../pages/connections";
 export { FlowEditorPage } from "../../pages/flows";
+export { OrganizationSignInPage } from "../../pages/organization-sign-in";

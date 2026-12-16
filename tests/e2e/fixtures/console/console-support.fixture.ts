@@ -13,6 +13,7 @@
  *   test-scoped fixtures, so they construct `new UsersApi(request)` (etc.) themselves - same
  *   class, so no logic lives in two places.
  * - `teardown`: removals a test records as it creates things, run newest first once the test ends.
+ * - `organizationSetup`: builds the units, users, flows and clients of a sign-in to an organization unit, on `teardown`.
  * - `isolatedPage`: a page in a throwaway browser context, closed on teardown. For
  *   flows that must not run inside the admin session (e.g. accepting an invite).
  */
@@ -30,6 +31,7 @@ import { SessionsApi } from "../../utils/sessions-api";
 import { ResourceServersApi } from "../../utils/resource-servers-api";
 import { SharingPoliciesApi } from "../../utils/sharing-policies-api";
 import { TeardownList } from "../../utils/teardown";
+import { OrganizationSignInSetup } from "../../utils/organization-sign-in";
 
 type SupportFixtures = {
   usersApi: UsersApi;
@@ -44,6 +46,7 @@ type SupportFixtures = {
   resourceServersApi: ResourceServersApi;
   sharingPoliciesApi: SharingPoliciesApi;
   teardown: TeardownList;
+  organizationSetup: OrganizationSignInSetup;
   isolatedPage: Page;
 };
 
@@ -98,6 +101,10 @@ export const test = base.extend<SupportFixtures>({
     const list = new TeardownList();
     await use(list);
     await list.run();
+  },
+
+  organizationSetup: async ({ request, teardown }, use) => {
+    await use(new OrganizationSignInSetup(request, teardown));
   },
 
   isolatedPage: async ({ browser }, use) => {

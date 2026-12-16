@@ -81,6 +81,11 @@ export class FlowsApi {
     await sendOk(this.request, "PUT", `/flows/${id}`, data);
   }
 
+  /** Set the values an organization unit the flow is shared with holds for the flow's variables. */
+  async setVariables(id: string, ouId: string, values: Record<string, unknown>): Promise<void> {
+    await sendOk(this.request, "PUT", `/flows/${id}/variables`, { ouId, values });
+  }
+
   /**
    * Delete by id. A 404 counts as success so retries and double-teardown stay idempotent.
    *

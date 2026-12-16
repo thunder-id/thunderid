@@ -135,4 +135,20 @@ export const UIMessages = {
     stopSharing: "Stop sharing",
     sharedMarker: "Shared",
   },
+  /** The Gate's organization screens and the errors they show, as the shipped B2B flow templates draw them. */
+  organizationSignIn: {
+    signIn: "Sign In",
+    signInWithSso: "Sign in with SSO",
+    organization: "Organization",
+    continue: "Continue",
+    createOrganization: "Create Organization",
+    userNotFound: "The user could not be found",
+    invalidOrganization: "Selected organization unit is invalid",
+    applicationNotInOrganization: "This application isn't available in that organization",
+    identityProviderNotSet: "Identity provider not found",
+    handleTaken: "Organization unit with the same handle already exists",
+    /** The error descriptions the client is called back with. */
+    noAccessToApplication: "None of your organization units can use this application",
+    clientNotInOrganization: "Client is not authorized for the requested organization unit",
+  },
 } as const;
