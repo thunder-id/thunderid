@@ -124,4 +124,15 @@ export const UIMessages = {
     fromUserBody: (role: string) => `Are you sure you want to remove the ${role} role from this user?`,
     fromUserRemoveLabel: (role: string) => `Remove ${role}`,
   },
+  /** The Organization Access screen a shared resource shows, and what a unit sees of a resource shared with it. */
+  organizationAccess: {
+    /** The scope choices are titled after the owning unit: "<unit> organization unit only" and "<unit> and chosen organization units". */
+    ownerOnly: /^.+ organization unit only\b/,
+    chosenUnits: /^.+ and chosen organization units\b/,
+    allChildUnits: "All child organization units",
+    selectedChildUnits: "Selected child organization units",
+    selectedTrees: "Selected trees",
+    stopSharing: "Stop sharing",
+    sharedMarker: "Shared",
+  },
 } as const;

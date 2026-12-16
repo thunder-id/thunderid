@@ -8,9 +8,11 @@
  * (same shape as `console-routes.fixture.ts`).
  *
  * - `usersApi` / `userTypesApi` / `applicationsApi` / `flowsApi` / `connectionsApi` / `agentsApi` /
- *   `organizationUnitsApi` / `sessionsApi`: the shared API helpers bound to the test's request context. `beforeAll`/`afterAll` cannot take
+ *   `organizationUnitsApi` / `sessionsApi` / `resourceServersApi` / `sharingPoliciesApi`: the shared API helpers
+ *   bound to the test's request context. `beforeAll`/`afterAll` cannot take
  *   test-scoped fixtures, so they construct `new UsersApi(request)` (etc.) themselves - same
  *   class, so no logic lives in two places.
+ * - `teardown`: removals a test records as it creates things, run newest first once the test ends.
  * - `isolatedPage`: a page in a throwaway browser context, closed on teardown. For
  *   flows that must not run inside the admin session (e.g. accepting an invite).
  */
@@ -25,6 +27,9 @@ import { ConnectionsApi } from "../../utils/connections-api";
 import { AgentsApi } from "../../utils/agents-api";
 import { OrganizationUnitsApi } from "../../utils/organization-units-api";
 import { SessionsApi } from "../../utils/sessions-api";
+import { ResourceServersApi } from "../../utils/resource-servers-api";
+import { SharingPoliciesApi } from "../../utils/sharing-policies-api";
+import { TeardownList } from "../../utils/teardown";
 
 type SupportFixtures = {
   usersApi: UsersApi;
@@ -36,6 +41,9 @@ type SupportFixtures = {
   agentsApi: AgentsApi;
   organizationUnitsApi: OrganizationUnitsApi;
   sessionsApi: SessionsApi;
+  resourceServersApi: ResourceServersApi;
+  sharingPoliciesApi: SharingPoliciesApi;
+  teardown: TeardownList;
   isolatedPage: Page;
 };
 
@@ -74,6 +82,22 @@ export const test = base.extend<SupportFixtures>({
 
   sessionsApi: async ({ request }, use) => {
     await use(new SessionsApi(request));
+  },
+
+  resourceServersApi: async ({ request }, use) => {
+    await use(new ResourceServersApi(request));
+  },
+
+  sharingPoliciesApi: async ({ request }, use) => {
+    await use(new SharingPoliciesApi(request));
+  },
+
+  // Depends on `request`, so it is torn down first, while the API helpers its removals use can still call out.
+  teardown: async ({ request }, use) => {
+    void request;
+    const list = new TeardownList();
+    await use(list);
+    await list.run();
   },
 
   isolatedPage: async ({ browser }, use) => {

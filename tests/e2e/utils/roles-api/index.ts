@@ -13,6 +13,8 @@ import { send, sendOk } from "../api-request";
 export type ApiRoleAssignment = {
   id: string;
   type: "user" | "group" | "app" | "agent";
+  /** The organization unit the assignment holds in. */
+  ouId?: string;
   isReadOnly?: boolean;
 };
 

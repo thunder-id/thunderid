@@ -51,6 +51,9 @@ export const TestTags = {
   /** Session listing and revocation tests */
   SESSIONS: "@sessions",
 
+  /** Organization unit (B2B) tests: sharing resources into organization units and what a unit sees of them */
+  B2B: "@b2b",
+
   /** Wayfinder sample setup related tests */
   WAYFINDER: "@wayfinder",
 } as const;
