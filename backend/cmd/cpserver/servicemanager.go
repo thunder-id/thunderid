@@ -460,6 +460,9 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		serverConfigService, projectService, auditBus, outboundClients,
 		httpservice.Initialize(runtime.Config.Gateway.AllowPrivateAddresses))
 	fatalOnError(ctx, logger, err, "Failed to initialize gateway service")
+	// The configuration is authored on the default gateway, which keeps no projects. A project is not deleted,
+	// nor a type removed from it, while the default gateway still holds a resource of that type in the project.
+	projectService.AddResourceTypesCheck(defaultGateway.ProjectHasResources)
 	// The console works on each gateway's management API from the browser, so the page may connect to
 	// every gateway registered, including one registered after the server started.
 	csp.InitializeConnectSources("/console/", gatewayOrigins(gatewayService))

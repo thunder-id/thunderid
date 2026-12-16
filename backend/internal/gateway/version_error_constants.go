@@ -514,4 +514,18 @@ var (
 			DefaultValue: "You do not have permission to import to the default gateway.",
 		},
 	}
+	// ErrorDefaultGatewayDeniedList is returned when the default gateway denies the operator a list a
+	// control plane reads on their behalf, such as of a project's resources before the project is deleted.
+	ErrorDefaultGatewayDeniedList = tidcommon.ServiceError{
+		Type: tidcommon.ClientErrorType,
+		Code: "GTW-1053",
+		Error: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_list",
+			DefaultValue: "The default gateway denied reading the project's resources",
+		},
+		ErrorDescription: tidcommon.I18nMessage{
+			Key:          "error.gatewayservice.default_gateway_denied_list.description",
+			DefaultValue: "You do not have permission to list the project's resources on the default gateway.",
+		},
+	}
 )

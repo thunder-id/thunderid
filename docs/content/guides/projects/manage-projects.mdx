@@ -106,7 +106,7 @@ When projects are optional, you can change the resource types a project manages 
 
 Through the REST API, send `managedTypes` in the `PUT /projects/{id}` request. The list replaces the types the project manages. A request without `managedTypes` keeps them as they are.
 
-You can remove a type only while the project has no resources of that type. Otherwise, the request fails with `409` (`PRJ-1016`). Delete the project's resources of that type first. When projects are required, every project manages every type, so a change to `managedTypes` has no effect.
+You can remove a type only while the project has no resources of that type. Otherwise, the request fails with `409` (`PRJ-1016`). Delete the project's resources of that type first, including those on the default gateway. When projects are required, every project manages every type, so a change to `managedTypes` has no effect.
 
 ## Delete a Project
 
@@ -132,6 +132,8 @@ A project that still holds resources cannot be deleted. The request fails with `
 - Notification templates
 - Intents
 - Credential configurations or presentation definitions
+
+The control plane also checks the resources of the project on the default gateway, where its configuration is authored. It lists them there with your own access token, so you need permission to list each type of resource on the default gateway, and it sees only the resources you can see there. If the default gateway denies a list, the request fails with `400` (`GTW-1053`). If the control plane cannot reach the default gateway, the request fails with `500` (`GTW-5001`).
 
 Delete these resources or move them to another project first. A resource defined in a declarative resource file cannot be deleted or moved through the API, so remove it from the file or change its `projectId` there, and restart the server. See each resource's guide, for example [Organization Units in Projects](../organization-units/manage-organization-units.mdx#organization-units-in-projects).
 
@@ -185,6 +187,8 @@ The project APIs and MCP tools accept the root `system` permission or a project 
 | `PRJ-1012` | `409` | Another project already has the handle. |
 | `PRJ-1013` | `409` | The project still holds resources that block a delete. |
 | `PRJ-1014` | `403` | A control plane deployed the project, so it can change only there. |
+| `GTW-1053` | `400` | The default gateway denied a list of the project's resources, checked before a delete or the removal of a managed type. |
+| `GTW-5001` | `500` | The control plane cannot reach the default gateway to check the project's resources. |
 
 ## Next Steps
 

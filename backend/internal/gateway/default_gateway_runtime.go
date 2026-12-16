@@ -14,11 +14,12 @@ import (
 	tidcommon "github.com/thunder-id/thunderid/pkg/thunderidengine/common"
 )
 
-// defaultGatewayClientInterface calls the default gateway's export and import as the operator.
+// defaultGatewayClientInterface calls the default gateway's export, import and lists as the operator.
 type defaultGatewayClientInterface interface {
 	ExportAs(ctx context.Context, gw *Gateway, token string, req *export.ExportRequest) (
 		*export.JSONExportResponse, error)
 	ImportAs(ctx context.Context, gw *Gateway, token string, body []byte) ([]byte, error)
+	CountAs(ctx context.Context, gw *Gateway, token, path string) (int, error)
 }
 
 // defaultGatewayRuntime exports from and imports to the default gateway, where a control plane's
@@ -48,6 +49,10 @@ type DefaultGatewayInterface interface {
 	// bodies to that gateway. Every body goes to the gateway found, at the address it had, so a dry run and
 	// the import it precedes reach the same gateway however the gateways change meanwhile.
 	DefaultImporter(ctx context.Context) (ImportSenderInterface, *tidcommon.ServiceError)
+	// ProjectHasResources reports whether the default gateway holds a resource of one of the given types
+	// that belongs to the project.
+	ProjectHasResources(ctx context.Context, projectID string, resourceTypes []security.ResourceType) (bool,
+		*tidcommon.ServiceError)
 }
 
 // ImportSenderInterface sends import bodies to the gateway it was made for, as the caller, and answers
@@ -116,23 +121,37 @@ func (r *defaultGatewayRuntime) importTo(ctx context.Context, gw *Gateway, token
 
 // target reads the default gateway and the operator's token.
 func (r *defaultGatewayRuntime) target(ctx context.Context) (*Gateway, string, *tidcommon.ServiceError) {
+	token, svcErr := r.operatorToken(ctx)
+	if svcErr != nil {
+		return nil, "", svcErr
+	}
+	gw, svcErr := r.defaultGateway(ctx)
+	return gw, token, svcErr
+}
+
+// operatorToken reads the operator's token, which every call to the default gateway presents.
+func (r *defaultGatewayRuntime) operatorToken(ctx context.Context) (string, *tidcommon.ServiceError) {
 	token := security.GetToken(ctx)
 	if token == "" {
 		r.logger.Error(ctx, "A call to the default gateway was asked for without the operator's token")
-		return nil, "", &tidcommon.InternalServerError
+		return "", &tidcommon.InternalServerError
 	}
+	return token, nil
+}
+
+// defaultGateway reads the default gateway, or ErrorNoSourceGateway when none is registered.
+func (r *defaultGatewayRuntime) defaultGateway(ctx context.Context) (*Gateway, *tidcommon.ServiceError) {
 	gateways, err := r.gateways.List(ctx)
 	if err != nil {
 		r.logger.Error(ctx, "Failed to read the gateways", log.Error(err))
-		return nil, "", &tidcommon.InternalServerError
+		return nil, &tidcommon.InternalServerError
 	}
 	for _, gw := range gateways {
 		if gw.IsDefault {
-			found, svcErr := findGateway(ctx, r.gateways, r.logger, gw.ID)
-			return found, token, svcErr
+			return findGateway(ctx, r.gateways, r.logger, gw.ID)
 		}
 	}
-	return nil, "", &ErrorNoSourceGateway
+	return nil, &ErrorNoSourceGateway
 }
 
 // failed reads why a call to the default gateway did not succeed. An answer that refuses the request is

@@ -1197,6 +1197,8 @@ var defaultMessages = map[string]string{
 	"error.gatewayservice.connection_required": "A base URL is required to reach the gateway",
 	"error.gatewayservice.default_gateway_denied_import": "The default gateway denied the import",
 	"error.gatewayservice.default_gateway_denied_import.description": "You do not have permission to import to the default gateway.",
+	"error.gatewayservice.default_gateway_denied_list": "The default gateway denied reading the project's resources",
+	"error.gatewayservice.default_gateway_denied_list.description": "You do not have permission to list the project's resources on the default gateway.",
 	"error.gatewayservice.default_gateway_refused": "The default gateway refused the request",
 	"error.gatewayservice.default_gateway_refused.description": "The default gateway answered {{param(reason)}}. Check that you may export and import there, and what the request selects or carries.",
 	"error.gatewayservice.dependency_held_back.description": "{{param(missing)}}. This gateway holds that back: select it as well to send it, or leave out what needs it.",

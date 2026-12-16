@@ -52,10 +52,16 @@ type ProjectServiceInterface interface {
 	PreviewImportProject(ctx context.Context, id, handle, displayName, description string, managedTypes []string,
 		upsert bool) ([]string, bool, *tidcommon.ServiceError)
 	AddResourceCheck(resourceType security.ResourceType, check ResourceCheck)
+	AddResourceTypesCheck(check ResourceTypesCheck)
 }
 
 // ResourceCheck reports whether any resource of one type, such as a theme, still belongs to a project.
 type ResourceCheck func(ctx context.Context, projectID string) (bool, *tidcommon.ServiceError)
+
+// ResourceTypesCheck reports whether any resource of the given types still belongs to a project. It covers
+// several types in one call, for resources that are costly to reach, such as those on another plane.
+type ResourceTypesCheck func(ctx context.Context, projectID string, resourceTypes []security.ResourceType) (bool,
+	*tidcommon.ServiceError)
 
 // projectEntityReader reports whether entities, such as applications or agents, are in a project.
 type projectEntityReader interface {
@@ -89,8 +95,10 @@ type projectService struct {
 	// resourceChecks cover the resources kept outside the entity store, which the delete
 	// transaction cannot see.
 	resourceChecks []typedResourceCheck
-	logger         *log.Logger
-	bus            eventbus.EventBusInterface
+	// typesChecks cover several types each. A delete runs them once, for the types the project manages.
+	typesChecks []ResourceTypesCheck
+	logger      *log.Logger
+	bus         eventbus.EventBusInterface
 	// managed says which projects a control plane deployed, which stay read only here. Nil where
 	// nothing is deployed from one.
 	managed managedresource.StoreInterface
@@ -297,11 +305,11 @@ func (s *projectService) updateProject(
 }
 
 // DeleteProject deletes a project. It is refused while an application or agent is still in the project,
-// or while a registered resource check finds resources of another type in it. The application and agent
-// check and the delete run in one transaction in the entity database. The resource checks run before that
-// transaction: their resources are in other databases, which it cannot cover, so a resource created
-// between a check and the delete keeps the ID of the deleted project. Deleting a project that does not
-// exist succeeds.
+// or while a registered resource check finds resources of any type in it, such as those a control plane's
+// default gateway holds. The application and agent check and the delete run in one transaction in the
+// entity database. The resource checks run before that transaction: their resources are in other
+// databases, which it cannot cover, so a resource created between a check and the delete keeps the ID of
+// the deleted project. Deleting a project that does not exist succeeds.
 func (s *projectService) DeleteProject(ctx context.Context, id string) *tidcommon.ServiceError {
 	svcErr := s.deleteProject(ctx, id)
 	// A delete that found nothing to remove succeeds without an event, so no caller can record a
@@ -317,10 +325,11 @@ func (s *projectService) DeleteProject(ctx context.Context, id string) *tidcommo
 // project: it returns nil when it would, and the error DeleteProject would return when it would not.
 // A project that does not exist is ErrorProjectNotFound.
 func (s *projectService) CheckProjectDeletion(ctx context.Context, id string) *tidcommon.ServiceError {
-	if _, svcErr := s.GetProject(ctx, id); svcErr != nil {
+	project, svcErr := s.GetProject(ctx, id)
+	if svcErr != nil {
 		return svcErr
 	}
-	if svcErr := s.checkDeletable(ctx, id); svcErr != nil {
+	if svcErr := s.checkDeletable(ctx, id, project.ManagedTypes); svcErr != nil {
 		return svcErr
 	}
 	return s.checkEntities(ctx, id)
@@ -328,7 +337,23 @@ func (s *projectService) CheckProjectDeletion(ctx context.Context, id string) *t
 
 // deleteProject deletes a project without publishing its audit event.
 func (s *projectService) deleteProject(ctx context.Context, id string) *tidcommon.ServiceError {
-	if svcErr := s.checkDeletable(ctx, id); svcErr != nil {
+	// A resource check can call another plane, which can fail, so a project that does not exist is not
+	// checked: its delete succeeds as it would without the checks. The project's managed types say which
+	// types the checks that cover several types read.
+	var managedTypes []string
+	if len(s.resourceChecks) > 0 || len(s.typesChecks) > 0 {
+		project, err := s.store.GetProject(ctx, id)
+		if err != nil {
+			if errors.Is(err, errProjectNotFound) {
+				return errProjectNotFoundNoop
+			}
+			s.logger.Error(ctx, "Failed to read the project to delete", log.String("projectID", id),
+				log.Error(err))
+			return &tidcommon.InternalServerError
+		}
+		managedTypes = s.withEffectiveTypes(project).ManagedTypes
+	}
+	if svcErr := s.checkDeletable(ctx, id, managedTypes); svcErr != nil {
 		return svcErr
 	}
 
@@ -355,22 +380,55 @@ func (s *projectService) deleteProject(ctx context.Context, id string) *tidcommo
 }
 
 // checkDeletable refuses deleting a project a control plane deployed, or one a registered resource
-// check finds resources in. The application and agent check is left to the caller.
-func (s *projectService) checkDeletable(ctx context.Context, id string) *tidcommon.ServiceError {
+// check finds resources in. The checks that cover several types read the types the project manages, since a
+// project holds resources of no other type. The application and agent check is left to the caller. A check
+// that fails returns its own error, which it has logged where it is the server's.
+func (s *projectService) checkDeletable(ctx context.Context, id string,
+	managedTypes []string) *tidcommon.ServiceError {
 	if svcErr := s.refuseManaged(ctx, id); svcErr != nil {
 		return svcErr
 	}
 	for _, entry := range s.resourceChecks {
 		hasResources, svcErr := entry.check(ctx, id)
 		if svcErr != nil {
-			s.logger.Error(ctx, "Failed to check the resources of a project", log.String("projectID", id))
-			return &tidcommon.InternalServerError
+			return svcErr
 		}
 		if hasResources {
 			return &ErrorProjectNotEmpty
 		}
 	}
+	hasResources, svcErr := s.runTypesChecks(ctx, id, resourceTypesOf(managedTypes))
+	if svcErr != nil {
+		return svcErr
+	}
+	if hasResources {
+		return &ErrorProjectNotEmpty
+	}
 	return nil
+}
+
+// runTypesChecks runs the checks that cover several types for the given types.
+func (s *projectService) runTypesChecks(ctx context.Context, id string,
+	resourceTypes []security.ResourceType) (bool, *tidcommon.ServiceError) {
+	if len(resourceTypes) == 0 {
+		return false, nil
+	}
+	for _, check := range s.typesChecks {
+		hasResources, svcErr := check(ctx, id, resourceTypes)
+		if svcErr != nil || hasResources {
+			return hasResources, svcErr
+		}
+	}
+	return false, nil
+}
+
+// resourceTypesOf returns the resource types the given managed type names name.
+func resourceTypesOf(managedTypes []string) []security.ResourceType {
+	resourceTypes := make([]security.ResourceType, 0, len(managedTypes))
+	for _, managedType := range managedTypes {
+		resourceTypes = append(resourceTypes, security.ResourceType(managedType))
+	}
+	return resourceTypes
 }
 
 // checkEntities refuses deleting a project an application or agent is still in.
@@ -392,6 +450,13 @@ func (s *projectService) checkEntities(ctx context.Context, id string) *tidcommo
 // serves requests.
 func (s *projectService) AddResourceCheck(resourceType security.ResourceType, check ResourceCheck) {
 	s.resourceChecks = append(s.resourceChecks, typedResourceCheck{resourceType: resourceType, check: check})
+}
+
+// AddResourceTypesCheck adds a check that covers several types: it refuses to delete a project while
+// resources of a type the project manages still belong to it, or to stop managing a type it finds resources
+// of. Checks are added while the server starts, before it serves requests.
+func (s *projectService) AddResourceTypesCheck(check ResourceTypesCheck) {
+	s.typesChecks = append(s.typesChecks, check)
 }
 
 // checkRemovedTypes refuses to stop managing a resource type while the project still has resources of
@@ -425,7 +490,9 @@ func (s *projectService) projectHasResourcesOfType(ctx context.Context, id strin
 				log.Error(err))
 			return false, &tidcommon.InternalServerError
 		}
-		return count > 0, nil
+		if count > 0 {
+			return true, nil
+		}
 	}
 	for _, entry := range s.resourceChecks {
 		if entry.resourceType != resourceType {
@@ -433,14 +500,13 @@ func (s *projectService) projectHasResourcesOfType(ctx context.Context, id strin
 		}
 		hasResources, svcErr := entry.check(ctx, id)
 		if svcErr != nil {
-			s.logger.Error(ctx, "Failed to check the resources of a project", log.String("projectID", id))
-			return false, &tidcommon.InternalServerError
+			return false, svcErr
 		}
 		if hasResources {
 			return true, nil
 		}
 	}
-	return false, nil
+	return s.runTypesChecks(ctx, id, []security.ResourceType{resourceType})
 }
 
 // ProjectExists reports whether a project with the given ID exists.
