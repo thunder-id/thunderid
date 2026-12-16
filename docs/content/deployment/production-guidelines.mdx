@@ -359,7 +359,7 @@ openssl req -new -x509 -days 365 \
   -addext "subjectAltName=DNS:id.example.com,URI:https://id.example.com"
 ```
 
-Replace `id.example.com` with the production hostname. The URI SAN of the ECDSA certificate must equal the server's public URL, including any port or path, because credentials the server issues carry that URL as their issuer. Without it, a credential issuer connection cannot trust those credentials. Confirm `deployment.yaml` references the generated files:
+Replace `id.example.com` with the production hostname. Credentials the server issues carry its public URL as their issuer unless `openid4vci.credential_issuer` sets another one, and a credential issuer connection trusts them only when the ECDSA certificate names that issuer. A DNS SAN names only `https://<host>`, so when the public URL has a port or a path, add a URI SAN equal to it, including the port or path. Confirm `deployment.yaml` references the generated files:
 
 ```yaml
 crypto:
