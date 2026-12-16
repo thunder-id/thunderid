@@ -87,6 +87,9 @@ type FlowMgtServiceInterface interface {
 	ResolveEffectiveFlowID(ctx context.Context, overriddenFlowID, ouID string, flowType providers.FlowType) (
 		string, *tidcommon.ServiceError)
 	GetSystemFlow(ctx context.Context, handle string) (*providers.CompleteFlowDefinition, *tidcommon.ServiceError)
+	// GetSelfAttributeVerificationFlowHandle returns the handle of the SELF flow applications start to verify an
+	// attribute, or "" if none is configured.
+	GetSelfAttributeVerificationFlowHandle(ctx context.Context) string
 	ResolveFlowOU(ctx context.Context, flowDef *FlowDefinition) *tidcommon.ServiceError
 
 	// ListFlowsForOU lists the flows an organization unit owns and the ones shared with it.
@@ -1510,6 +1513,12 @@ func (s *flowMgtService) resolveDefaultFlowHandle(ctx context.Context, flowType 
 	default:
 		return ""
 	}
+}
+
+// GetSelfAttributeVerificationFlowHandle returns selfAttributeVerificationFlow.defaultHandle, or "" if unset or
+// unreadable.
+func (s *flowMgtService) GetSelfAttributeVerificationFlowHandle(ctx context.Context) string {
+	return flowconfig.ReadFlowSectionConfig(ctx, s.serverConfigSvc).SelfAttributeVerificationFlow.DefaultHandle
 }
 
 // buildPaginationLinks constructs pagination links for the flow list response.

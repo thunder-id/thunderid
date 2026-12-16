@@ -573,6 +573,57 @@ func (_c *ConfigurableUserServiceMock_GetOrganizationUserList_Call) RunAndReturn
 	return _c
 }
 
+// GetSelfFlows provides a mock function for the type ConfigurableUserServiceMock
+func (_mock *ConfigurableUserServiceMock) GetSelfFlows(ctx context.Context) SelfFlows {
+	ret := _mock.Called(ctx)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetSelfFlows")
+	}
+
+	var r0 SelfFlows
+	if returnFunc, ok := ret.Get(0).(func(context.Context) SelfFlows); ok {
+		r0 = returnFunc(ctx)
+	} else {
+		r0 = ret.Get(0).(SelfFlows)
+	}
+	return r0
+}
+
+// ConfigurableUserServiceMock_GetSelfFlows_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetSelfFlows'
+type ConfigurableUserServiceMock_GetSelfFlows_Call struct {
+	*mock.Call
+}
+
+// GetSelfFlows is a helper method to define mock.On call
+//   - ctx context.Context
+func (_e *ConfigurableUserServiceMock_Expecter) GetSelfFlows(ctx any) *ConfigurableUserServiceMock_GetSelfFlows_Call {
+	return &ConfigurableUserServiceMock_GetSelfFlows_Call{Call: _e.mock.On("GetSelfFlows", ctx)}
+}
+
+func (_c *ConfigurableUserServiceMock_GetSelfFlows_Call) Run(run func(ctx context.Context)) *ConfigurableUserServiceMock_GetSelfFlows_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		run(
+			arg0,
+		)
+	})
+	return _c
+}
+
+func (_c *ConfigurableUserServiceMock_GetSelfFlows_Call) Return(selfFlows SelfFlows) *ConfigurableUserServiceMock_GetSelfFlows_Call {
+	_c.Call.Return(selfFlows)
+	return _c
+}
+
+func (_c *ConfigurableUserServiceMock_GetSelfFlows_Call) RunAndReturn(run func(ctx context.Context) SelfFlows) *ConfigurableUserServiceMock_GetSelfFlows_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetSharingPolicy provides a mock function for the type ConfigurableUserServiceMock
 func (_mock *ConfigurableUserServiceMock) GetSharingPolicy(ctx context.Context, userID string, policyID string) (sharing.Policy, *common.ServiceError) {
 	ret := _mock.Called(ctx, userID, policyID)

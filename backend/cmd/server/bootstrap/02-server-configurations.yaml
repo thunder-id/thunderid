@@ -26,6 +26,8 @@ value:
     defaultHandle: default-admin-user-credential-reset-flow
   adminAgentOwnerVerificationFlow:
     defaultHandle: default-admin-agent-owner-verification-flow
+  selfAttributeVerificationFlow:
+    defaultHandle: default-self-attribute-verification-flow
   userUnlockFlow:
     defaultHandle: default-user-unlock-flow
   userSuspendFlow:

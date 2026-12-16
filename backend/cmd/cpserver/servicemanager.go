@@ -375,6 +375,8 @@ func registerServices(mux *http.ServeMux, cacheManager cache.CacheManagerInterfa
 		groupService, roleService, false, sharingService, auditBus, projectService, projectsRequired,
 		ouAuthzService)
 	fatalOnError(ctx, logger, err, "Failed to initialize FlowMgtService")
+	err = user.SetSelfFlowHandleProvider(userService, flowMgtService)
+	fatalOnError(ctx, logger, err, "Failed to inject the self flow handle provider into the user service")
 	projectService.AddResourceCheck(security.ResourceTypeFlow, flowMgtService.ProjectHasFlows)
 
 	exporters = append(exporters, flowMgtExporter)
