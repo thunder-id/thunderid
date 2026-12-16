@@ -79,14 +79,14 @@ Revoking one token of a grant usually should not leave its siblings working. Fiv
 | A client revokes a token that carries a `tfid` | `oauth.revocation.token_family.on_explicit_revoke` | `true` |
 | A rotated-out refresh token is presented again (replay) | `oauth.revocation.token_family.on_refresh_replay` | `true` |
 | An authorization code is redeemed twice (replay) | `oauth.revocation.token_family.on_code_replay` | `true` |
-| The user signs out through RP-Initiated Logout | Always on | Not configurable |
+| The user signs out of an SSO session through RP-Initiated Logout | Always on | Not configurable |
 | A session is revoked through the session management API | Always on | Not configurable |
 
 :::note
 Refresh-token replay detection depends on rotation, since a token can only be replayed once it has been rotated out. Enable `oauth.refresh_token.renew_on_grant` to use it.
 :::
 
-Session **sign-out** and **revocation** revoke the family. Session **expiry** does not: a session that simply times out leaves its tokens valid until they expire on their own.
+Session **sign-out** and **revocation** revoke the family. Session **expiry** revokes nothing: the session's access tokens stay valid until they expire, which is no later than its absolute deadline, and its refresh tokens stop working, since a refresh needs a live session. See [Session Lifetime](../../../../key-concepts/authentication/sessions#session-lifetime). With `oauth.token_revocation.enabled` set to `false`, sign-out and revocation still record the family, but the authorization server does not check it, so introspection and token exchange keep accepting its access tokens until they expire. <ProductName />'s own APIs still refuse them, unless `server.security.token_revocation.enabled` is also `false`. The refresh tokens stop working either way, since their session is gone. See [Where Revocation Is Enforced](#where-revocation-is-enforced).
 
 A client that revokes the family of one of its grants through `/oauth2/revoke` also takes the grant out of its session, since the grant has ended. The session no longer lists the application under that grant's organization unit. A [direct session](../../../../key-concepts/authentication/sessions#sign-ins-without-sso) ends once its last grant is revoked. An SSO session continues: the application can sign in again through it, under a new family. A revocation that revokes only the one token, with `on_explicit_revoke` set to `false`, leaves the session as it is. The response does not confirm that the grant left its session. If that step fails, the revocation still succeeds, since the family is revoked, and the session lists the application until it ends or expires.
 
@@ -302,6 +302,6 @@ Revocation enforcement on resource-server requests, part of [Security Configurat
 
 - [Token Introspection](../token-introspection), for checking revocation state immediately
 - [Refresh Token](../refresh-token), for rotation and its relationship to replay detection
-- [RP-Initiated Logout](../rp-initiated-logout), which revokes the session's token family
-- [Token Exchange](../token-exchange), for how exchanged tokens inherit or escape a family
+- [RP-Initiated Logout](../rp-initiated-logout), which revokes the token families of the SSO session it ends
+- [Token Exchange](../token-exchange), for how an exchanged token inherits its subject token's family
 - [Configuration](../../../../deployment/configuration), for where these settings live

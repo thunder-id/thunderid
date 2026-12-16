@@ -210,6 +210,16 @@ An agent that acts for a user can also renew that access without a new sign-in, 
 
 The exchange call, and the rules for narrowing scope and preserving the resource binding, are the same as for any client. See [Refresh Token](../../../protocols/oauth-oidc/refresh-token) for the request and its rules. The reissued token keeps the agent as the actor.
 
+## When the user's access ends
+
+An agent that signs a user in with the authorization code, CIBA, or Device Code grant joins the session the sign-in records. The user's **Sessions** tab lists the agent among the session's participants. The agent's tokens end as follows:
+
+- **Sign-out and revocation**: signing the session out or revoking it revokes the agent's tokens from it.
+- **Expiry**: nothing is revoked. The agent's refresh tokens stop working, and its access tokens stay valid until they expire, which is no later than the session's absolute deadline.
+- **Exchanged tokens**: a token the agent gets by exchanging a token <ProductName /> issued carries that token's family (`tfid`), so it is revoked with that grant. A token exchanged from another issuer's token, or from a token with no `tfid`, has no family. It lasts until it expires or is revoked.
+
+When direct sessions are turned off by setting `session.tracking.enabled` to `false`, a sign-in through a flow without the session nodes records no session. The agent then joins none, and its tokens last until they expire or are revoked. See [Manage Sessions](../../../users/manage-sessions) and [Token Exchange](../../../protocols/oauth-oidc/token-exchange).
+
 ## Use identity assertions
 
 An agent that acts for a user can also take part in an Identity Assertion JWT Authorization Grant (ID-JAG) exchange. To let the agent obtain an ID-JAG for the signed-in user that an external service accepts, see [Issue Identity Assertions (ID-JAG)](../../../protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions). To let the agent redeem an ID-JAG issued by an external identity provider with the JWT bearer grant, see [Accept Identity Assertions from an External IdP](../../../protocols/oauth-oidc/identity-assertion-grant/accept-identity-assertions).

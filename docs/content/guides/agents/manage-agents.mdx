@@ -333,6 +333,10 @@ The **Advanced** tab gathers the agent's OAuth and operational settings:
 - **Default audience** is the `aud` the agent's own token carries when a request names no `resource` and no scopes. See [Agent Token](../authentication/agent-own-token).
 - **Identity assertions (ID-JAG)** lets the agent issue an Identity Assertion JWT Authorization Grant for the signed-in user that an external authorization server accepts. The card appears after the grant settings, only while Delegated mode is on. Set the **Allowed audiences** and the **Assertion validity**. Turning it on also enables the token exchange grant, which you cannot remove while identity assertions are on. See [Issue Identity Assertions (ID-JAG)](../../protocols/oauth-oidc/identity-assertion-grant/issue-identity-assertions).
 
+### Sessions
+
+The **Sessions** tab lists the sessions the agent signed in to as itself, and lets an administrator revoke them. A session the agent joined while acting for a user belongs to that user, and appears on the user's **Sessions** tab with the agent among its participants. See [Manage Sessions](../../users/manage-sessions).
+
 ## Agent schema
 
 The custom attributes an agent carries come from its agent type's schema. Each agent type has its own schema, shared by the agents of that type. See [Agent Schema](../agent-schema) to view the default attributes and change what an agent holds.
