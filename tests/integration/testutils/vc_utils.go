@@ -552,6 +552,10 @@ type VPWallet struct {
 	issuerCertDER []byte
 	holderKey     *DPoPKey
 	omitIssuer    bool
+	// credentialClaims replaces claims of the issuer-signed JWT; a nil value removes the claim.
+	credentialClaims map[string]any
+	// keyBindingIAT, when set, replaces the iat claim of the Key Binding JWT.
+	keyBindingIAT any
 }
 
 // NewVPWallet builds a wallet with a fresh self-signed ES256 issuer certificate
@@ -598,6 +602,15 @@ func NewVPWalletForIssuer(issuer string) (*VPWallet, error) {
 
 // OmitIssuer makes the wallet issue credentials without an "iss" claim, which SD-JWT VC allows.
 func (w *VPWallet) OmitIssuer() { w.omitIssuer = true }
+
+// OverrideCredentialClaims makes the wallet issue credentials with claims replacing the plain
+// claims of the issuer-signed JWT, such as exp, nbf, or iat. A nil value removes the claim.
+// Passing nil restores the defaults.
+func (w *VPWallet) OverrideCredentialClaims(claims map[string]any) { w.credentialClaims = claims }
+
+// OverrideKeyBindingIAT makes the wallet sign Key Binding JWTs with iat as their iat claim.
+// Passing nil restores the current time.
+func (w *VPWallet) OverrideKeyBindingIAT(iat any) { w.keyBindingIAT = iat }
 
 // Issuer returns the "iss" claim of the wallet's credentials.
 func (w *VPWallet) Issuer() string { return w.issuer }
@@ -811,6 +824,13 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 	if w.omitIssuer {
 		delete(payload, "iss")
 	}
+	for name, value := range w.credentialClaims {
+		if value == nil {
+			delete(payload, name)
+			continue
+		}
+		payload[name] = value
+	}
 	issuerJWT, err := signCompactJWS(header, payload, w.issuerKey, "ES256")
 	if err != nil {
 		return "", fmt.Errorf("sign issuer JWT: %w", err)
@@ -829,6 +849,9 @@ func (w *VPWallet) BuildPresentation(req *VPRequestObject, claims map[string]any
 		"nonce":   req.Nonce,
 		"iat":     now.Unix(),
 		"sd_hash": base64.RawURLEncoding.EncodeToString(sdHashSum[:]),
+	}
+	if w.keyBindingIAT != nil {
+		kbPayload["iat"] = w.keyBindingIAT
 	}
 	kbJWT, err := signCompactJWS(kbHeader, kbPayload, w.holderKey.Private, "ES256")
 	if err != nil {

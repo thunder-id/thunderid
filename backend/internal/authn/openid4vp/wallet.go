@@ -491,6 +491,10 @@ func verifySDJWTPresentation(
 		return nil, fmt.Errorf("%w: %w", ErrInvalidPresentation, err)
 	}
 
+	if err := sdjwt.VerifyValidity(cred, sdjwt.VerifyOptions{Leeway: leeway}); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidPresentation, err)
+	}
+
 	if enforceKeyBinding || p.HasKeyBinding() {
 		if err := sdjwt.VerifyKeyBinding(p, cred, sdjwt.VerifyOptions{
 			ExpectedAudience: expectedAudience,
