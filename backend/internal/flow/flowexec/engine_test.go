@@ -984,6 +984,33 @@ func (s *EngineTestSuite) TestClearSensitiveInputs_RegistrationFlowRetainsPasswo
 	s.Equal("secret123", ctx.UserInputs["password"])
 }
 
+// A self flow and the flows it calls drop a checked password, so a later prompt for a new one still asks.
+func (s *EngineTestSuite) TestClearSensitiveInputs_SelfFlowRemovesPassword() {
+	tests := []struct {
+		name     string
+		flowType providers.FlowType
+		frames   []*frame
+	}{
+		{name: "in the self flow", flowType: providers.FlowTypeSelf},
+		{name: "in a recovery flow it called", flowType: providers.FlowTypeRecovery,
+			frames: []*frame{{flowType: providers.FlowTypeSelf}}},
+	}
+	for _, tt := range tests {
+		s.Run(tt.name, func() {
+			mockNode := coremock.NewExecutorBackedNodeInterfaceMock(s.T())
+			mockNode.On("GetInputs").Return([]providers.Input{
+				{Identifier: "password", Type: providers.InputTypePassword, Required: true},
+			})
+			ctx := &EngineContext{FlowType: tt.flowType, frameStack: tt.frames,
+				UserInputs: map[string]string{"password": "secret123", "email": "user@example.com"}}
+
+			(&flowEngine{}).clearSensitiveInputs(ctx, mockNode)
+
+			s.Equal(map[string]string{"email": "user@example.com"}, ctx.UserInputs)
+		})
+	}
+}
+
 func (s *EngineTestSuite) TestClearSensitiveInputs_NoNodeInputs() {
 	mockNode := coremock.NewNodeInterfaceMock(s.T())
 
@@ -3403,6 +3430,36 @@ func (s *EngineTestSuite) TestExecuteNodePackage_CarriesRequiredSubjectOnAuthent
 	s.Equal("owner-1", constraints.RequiredSubjectID)
 }
 
+// A self flow, and every flow it calls, accepts only its bound user, whatever its type; other flows that sign no one
+// in to an application carry no constraints.
+func (s *EngineTestSuite) TestExecuteNodePackage_CarriesTheBoundUserAsRequiredSubjectInSelfFlows() {
+	underSelf := func(ctx *EngineContext) { ctx.frameStack = []*frame{{flowType: providers.FlowTypeSelf}} }
+	bind := func(ctx *EngineContext) { ctx.boundSubject = "u1" }
+	for name, tc := range map[string]struct {
+		flowType providers.FlowType
+		mutate   []func(*EngineContext)
+	}{
+		"a self flow":            {providers.FlowTypeSelf, nil},
+		"a called sign-in flow":  {providers.FlowTypeAuthentication, []func(*EngineContext){underSelf}},
+		"a called recovery flow": {providers.FlowTypeRecovery, []func(*EngineContext){underSelf}},
+		"a called registration":  {providers.FlowTypeRegistration, []func(*EngineContext){underSelf}},
+	} {
+		s.Run(name, func() {
+			nodeCtx := s.executeNodePackageCapturingContext(tc.flowType, providers.Application{}, "",
+				append(tc.mutate, bind)...)
+
+			constraints, ok := authnprovidercm.SubjectTypeConstraintsFrom(nodeCtx)
+			s.True(ok)
+			s.Equal(authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "u1", RefuseUnresolvedSubject: true,
+				AllowedAgentTypes: []string{providers.AnyAgentType}}, constraints)
+		})
+	}
+
+	_, ok := authnprovidercm.SubjectTypeConstraintsFrom(s.executeNodePackageCapturingContext(
+		providers.FlowTypeAdminInitiated, providers.Application{}, "", bind))
+	s.False(ok, "an administrator-initiated flow")
+}
+
 // The user a CIBA request names reaches the authn providers as a subject they accept, next to the required one.
 func (s *EngineTestSuite) TestExecuteNodePackage_CarriesTheRequestedSubjectOnAuthenticationFlow() {
 	nodeCtx := s.executeNodePackageCapturingContext(providers.FlowTypeAuthentication, providers.Application{},
@@ -3456,6 +3513,14 @@ func (s *EngineTestSuite) TestExecuteNodePackage_DoesNotMarkOtherFlowsAsRecovery
 
 		s.False(authnprovidercm.IsRecoveryProof(nodeCtx), string(flowType))
 	}
+}
+
+// A recovery flow a self flow calls checks the signed-in user as in sign-in, so it is not marked.
+func (s *EngineTestSuite) TestExecuteNodePackage_DoesNotMarkARecoveryFlowASelfFlowCalls() {
+	nodeCtx := s.executeNodePackageCapturingContext(providers.FlowTypeRecovery, providers.Application{}, "",
+		func(ctx *EngineContext) { ctx.frameStack = []*frame{{flowType: providers.FlowTypeSelf}} })
+
+	s.False(authnprovidercm.IsRecoveryProof(nodeCtx))
 }
 
 func (s *EngineTestSuite) TestExecuteNodePackage_CompletesAndReturnsNilNextNode() {
@@ -6709,4 +6774,149 @@ func (s *EngineTestSuite) TestSwitchContextToCallee_RequestNamingNoUserCarriesNo
 		providers.FlowTypeAuthentication)
 
 	s.NotContains(ctx.RuntimeData, common.RuntimeKeyRequestedSubjectID)
+}
+
+// A self flow, and every flow it calls, acts only for its bound user: a node that sets userID to anyone else fails
+// and changes nothing; other flows and the bound user pass unchanged.
+func (s *EngineTestSuite) TestRefuseAnotherSelfSubject() {
+	underSelf := []*frame{{flowType: providers.FlowTypeSelf}}
+	cases := map[string]struct {
+		flowType providers.FlowType
+		frames   []*frame
+		userID   string
+		refused  bool
+	}{
+		"bound user":   {providers.FlowTypeSelf, nil, "u1", false},
+		"no user":      {providers.FlowTypeSelf, nil, "", false},
+		"another user": {providers.FlowTypeSelf, nil, "u2", true},
+		"another user in a flow a self flow calls":        {providers.FlowTypeAuthentication, underSelf, "u2", true},
+		"another user in a sign-in flow":                  {providers.FlowTypeAuthentication, nil, "u2", false},
+		"another user in an administrator-initiated flow": {providers.FlowTypeAdminInitiated, nil, "u2", false},
+	}
+	for name, tc := range cases {
+		s.Run(name, func() {
+			ctx := &EngineContext{FlowType: tc.flowType, frameStack: tc.frames, boundSubject: "u1",
+				RuntimeData: map[string]string{}}
+			rollback := []providers.RollbackAction{{Action: "create", Ref: "ou-1"}}
+			nodeResp := &common.NodeResponse{Status: common.NodeStatusComplete, NextNodeID: "next",
+				RuntimeData: map[string]string{authnprovidercm.UserAttributeUserID: tc.userID}, Assertion: "assertion",
+				RollbackActions: rollback}
+
+			got := refuseAnotherSelfSubject(ctx, nodeResp)
+
+			if !tc.refused {
+				s.Same(nodeResp, got)
+				return
+			}
+			s.Equal(common.NodeStatusFailure, got.Status)
+			s.Require().NotNil(got.Error)
+			s.Equal(ErrorSelfFlowSubjectNotAllowed.Code, got.Error.Code)
+			s.Empty(got.NextNodeID)
+			s.Empty(got.Assertion)
+			s.Equal(rollback, got.RollbackActions, "what the step changed is still rolled back")
+
+			(&flowEngine{}).updateContextWithNodeResponse(ctx, got)
+			s.Empty(ctx.RuntimeData[authnprovidercm.UserAttributeUserID], "no other user is kept as the resolved user")
+		})
+	}
+}
+
+// selfFlowTestNode is a task node returning resp, which records the node context it ran with in nodeCtx.
+func selfFlowTestNode(t *testing.T, resp *common.NodeResponse,
+	nodeCtx **providers.NodeContext) *coremock.ExecutorBackedNodeInterfaceMock {
+	mockNode := coremock.NewExecutorBackedNodeInterfaceMock(t)
+	mockNode.On("GetID").Return("authenticate").Maybe()
+	mockNode.On("GetType").Return(common.NodeTypeTaskExecution).Maybe()
+	mockNode.On("GetProperties").Return(map[string]interface{}(nil)).Maybe()
+	mockNode.On("GetExecutionPolicy").Return((*providers.ExecutionPolicy)(nil)).Maybe()
+	mockExecutor := coremock.NewExecutorInterfaceMock(t)
+	mockExecutor.On("GetName").Return("CredentialsAuthExecutor").Maybe()
+	mockExecutor.On("GetType").Return(providers.ExecutorTypeAuthentication).Maybe()
+	mockExecutor.On("GetDefaultInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("GetExecutor").Return(mockExecutor).Maybe()
+	mockNode.On("GetMode").Return("").Maybe()
+	mockNode.On("GetInputs").Return([]providers.Input{}).Maybe()
+	mockNode.On("ShouldExecute", mock.Anything).Return(true)
+	mockNode.On("Execute", mock.Anything).Run(func(args mock.Arguments) {
+		*nodeCtx = args.Get(0).(*providers.NodeContext)
+	}).Return(resp, nil).Once()
+	return mockNode
+}
+
+// selfFlowTestEngine runs node as the current node of an execution of flowType bound to u1, under frames.
+func selfFlowTestEngine(t *testing.T, flowType providers.FlowType, frames []*frame,
+	node core.NodeInterface) (*flowEngine, *EngineContext) {
+	mockGraph := coremock.NewGraphInterfaceMock(t)
+	mockGraph.On("HasSegments").Return(false).Maybe()
+	mockGraph.On("GetID").Return("self-flow").Maybe()
+	mockGraph.On("GetInterceptors", mock.Anything).Return([]core.InterceptorUnitInterface{}).Maybe()
+	mockRunner := NewInterceptorRunnerInterfaceMock(t)
+	mockRunner.On("runInterceptors", mock.Anything, mock.Anything).
+		Return(&common.InterceptorResponse{Status: common.InterceptorStatusComplete}, nil)
+
+	fe := &flowEngine{logger: log.GetLogger(), observabilitySvc: setupNodePackageMockObs(t),
+		interceptorRunner: mockRunner}
+	ctx := &EngineContext{
+		Context:          context.Background(),
+		ExecutionID:      "exec-self",
+		FlowType:         flowType,
+		boundSubject:     "u1",
+		frameStack:       frames,
+		Graph:            mockGraph,
+		CurrentNode:      node,
+		UserInputs:       map[string]string{},
+		RuntimeData:      map[string]string{},
+		ExecutionHistory: map[string]*providers.NodeExecutionRecord{},
+	}
+	return fe, ctx
+}
+
+// A self flow, and every flow it calls, gives its nodes the bound user as the self flow user; other flows give none.
+func (s *EngineTestSuite) TestExecute_NodeContextCarriesTheSelfFlowUser() {
+	for name, tc := range map[string]struct {
+		flowType providers.FlowType
+		frames   []*frame
+		want     string
+	}{
+		"a self flow": {providers.FlowTypeSelf, nil, "u1"},
+		"a flow that a self flow calls": {providers.FlowTypeAuthentication,
+			[]*frame{{flowType: providers.FlowTypeSelf}}, "u1"},
+		"an administrator-initiated flow": {providers.FlowTypeAdminInitiated, nil, ""},
+		"a flow an administrator flow calls": {providers.FlowTypeAuthentication,
+			[]*frame{{flowType: providers.FlowTypeAdminInitiated}}, ""},
+	} {
+		s.Run(name, func() {
+			var nodeCtx *providers.NodeContext
+			node := selfFlowTestNode(s.T(), &common.NodeResponse{Status: common.NodeStatusIncomplete,
+				Type: common.NodeResponseTypeView, RuntimeData: map[string]string{},
+				Inputs: []providers.Input{{Identifier: "password", Type: "PASSWORD_INPUT", Required: true}}}, &nodeCtx)
+			fe, ctx := selfFlowTestEngine(s.T(), tc.flowType, tc.frames, node)
+
+			_, _ = fe.Execute(ctx)
+
+			s.Require().NotNil(nodeCtx)
+			s.Equal(tc.want, nodeCtx.GetSelfFlowUser())
+			s.Empty(nodeCtx.RuntimeData[authnprovidercm.UserAttributeUserID], "no step is given a signed-in user")
+		})
+	}
+}
+
+// A node of a self flow that names another user ends the flow with the engine's refusal; the engine
+// neither adopts that user nor moves to the node's next node, and records the node as failed.
+func (s *EngineTestSuite) TestExecute_SelfFlowNodeNamingAnotherUserEndsTheFlow() {
+	var nodeCtx *providers.NodeContext
+	node := selfFlowTestNode(s.T(), &common.NodeResponse{Status: common.NodeStatusComplete, NextNodeID: "next",
+		RuntimeData: map[string]string{authnprovidercm.UserAttributeUserID: "u2"}, Assertion: "assertion"}, &nodeCtx)
+	fe, ctx := selfFlowTestEngine(s.T(), providers.FlowTypeSelf, nil, node)
+
+	flowStep, err := fe.Execute(ctx)
+
+	s.Nil(err)
+	s.Equal(providers.FlowStatusError, flowStep.Status)
+	s.Require().NotNil(flowStep.Error)
+	s.Equal(ErrorSelfFlowSubjectNotAllowed.Code, flowStep.Error.Code)
+	s.Empty(ctx.Assertion)
+	s.Empty(ctx.RuntimeData[authnprovidercm.UserAttributeUserID])
+	s.Require().Contains(ctx.ExecutionHistory, "authenticate")
+	s.Equal(providers.FlowStatusError, ctx.ExecutionHistory["authenticate"].Status)
 }

@@ -6,6 +6,7 @@ package executor
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -3286,6 +3287,70 @@ func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_NotEnabled_Regis
 	assert.Equal(suite.T(), providers.ExecUserInputRequired, resp.Status)
 	assert.Equal(suite.T(), "The user already exists", resp.Error.Error.String())
 	assert.NotEmpty(suite.T(), resp.Inputs, "Inputs should be populated so the user can correct their input")
+}
+
+// A registration flow a self flow calls creates no user, and asks for no attributes first.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_RegistrationFlowASelfFlowCallsCreatesNoUser() {
+	suite.expectSchemaForProvisioning()
+	ctx := &providers.NodeContext{
+		ExecutionID: "flow-123",
+		FlowType:    providers.FlowTypeRegistration,
+		UserInputs:  map[string]string{"sub": "user-sub-123"},
+		RuntimeData: map[string]string{
+			ouIDKey:         testOUID,
+			categoryTypeKey: testUserType,
+		},
+		NodeProperties: map[string]interface{}{},
+	}
+	ctx.SetSelfFlowUser("self-user")
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Require().NotNil(resp.Error)
+	suite.Equal(ErrProvisioningFailed.Code, resp.Error.Code)
+	suite.Empty(resp.Inputs)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
+// In a sign-in flow a self flow calls, provisioning refuses a user it would create, and passes for one an earlier
+// step resolved.
+func (suite *ProvisioningExecutorTestSuite) TestExecute_SignInFlowASelfFlowCalls() {
+	for name, tc := range map[string]struct {
+		runtimeData map[string]string
+		status      providers.ExecutorStatus
+	}{
+		"user eligible for provisioning": {map[string]string{
+			common.RuntimeKeyUserEligibleForProvisioning: dataValueTrue}, providers.ExecFailure},
+		"user already resolved": {map[string]string{userAttributeUserID: "self-user"},
+			providers.ExecComplete},
+		"user not eligible for provisioning": {map[string]string{}, providers.ExecComplete},
+	} {
+		suite.Run(name, func() {
+			suite.expectSchemaForProvisioning()
+			runtimeData := map[string]string{ouIDKey: testOUID, categoryTypeKey: testUserType}
+			maps.Copy(runtimeData, tc.runtimeData)
+			ctx := &providers.NodeContext{
+				ExecutionID:    "flow-123",
+				FlowType:       providers.FlowTypeAuthentication,
+				UserInputs:     map[string]string{"sub": "user-sub-123"},
+				RuntimeData:    runtimeData,
+				NodeProperties: map[string]interface{}{},
+			}
+			ctx.SetSelfFlowUser("self-user")
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.NoError(err)
+			suite.Equal(tc.status, resp.Status)
+			if tc.status == providers.ExecFailure {
+				suite.Require().NotNil(resp.Error)
+				suite.Equal(ErrProvisioningFailed.Code, resp.Error.Code)
+				suite.Empty(resp.Inputs)
+			}
+		})
+	}
 }
 
 func (suite *ProvisioningExecutorTestSuite) TestExecute_CrossOU_SameOU_AuthnFlow_ReturnsFailure() {

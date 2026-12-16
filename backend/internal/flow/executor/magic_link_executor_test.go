@@ -552,6 +552,72 @@ func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_HeldStatesTheH
 	suite.mockMagicLinkService.AssertNotCalled(suite.T(), "GenerateMagicLink")
 }
 
+// A recovery flow a self flow calls checks the link at the dispatch plane, as the self flow does.
+func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_RecoveryFlowASelfFlowCallsChecksTheDispatchPlane() {
+	suite.executor.accessGuard = newAccessGuard(suite.dispatchDecision(
+		providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}, nil))
+	ctx := &providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeRecovery,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{userAttributeEmail: magicLinkTestEmail},
+		RuntimeData:  make(map[string]string),
+	}
+	ctx.SetSelfFlowUser(magicLinkTestUserID)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrAccountLocked.Code, resp.Error.Code)
+	suite.mockMagicLinkService.AssertNotCalled(suite.T(), "GenerateMagicLink")
+}
+
+// A self flow generates the link for the self flow user and never looks up a user from inputs.
+func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_SelfFlowActsForTheSelfFlowUser() {
+	suite.executor.accessGuard = newAccessGuard(suite.dispatchDecision(providers.AccessDecision{Admitted: true}, nil))
+	suite.mockMagicLinkService.On("GenerateMagicLink", mock.Anything, magicLinkTestUserID, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything).Return("https://example.com/verify", nil).Once()
+	ctx := &providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeSelf,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{userAttributeEmail: "someone-else@example.com"},
+		RuntimeData:  make(map[string]string),
+	}
+	ctx.SetSelfFlowUser(magicLinkTestUserID)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.NotContains(resp.RuntimeData, userAttributeUserID, "an unverified link identifies nobody")
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+}
+
+// A registration flow a self flow calls issues no link, since it would go to a submitted address.
+func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_RegistrationFlowASelfFlowCallsIssuesNoLink() {
+	ctx := &providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeRegistration,
+		ExecutorMode: ExecutorModeGenerate,
+		UserInputs:   map[string]string{userAttributeEmail: magicLinkTestEmail},
+		RuntimeData:  make(map[string]string),
+	}
+	ctx.SetSelfFlowUser(magicLinkTestUserID)
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Equal(ErrMagicLinkGeneration.Code, resp.Error.Code)
+	suite.mockEntityProvider.AssertNotCalled(suite.T(), "IdentifyEntity", mock.Anything, mock.Anything)
+	suite.mockMagicLinkService.AssertNotCalled(suite.T(), "GenerateMagicLink")
+}
+
 // A recovery flow checks the link at the recovery plane, where a lock gives way, so it is generated.
 func (suite *MagicLinkExecutorTestSuite) TestExecute_GenerateMode_RecoveryFlowChecksTheRecoveryPlane() {
 	suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), magicLinkTestUserID,
@@ -936,6 +1002,28 @@ func (suite *MagicLinkExecutorTestSuite) TestExecute_VerifyMode_Success_Replaces
 	assert.Equal(suite.T(), providers.ExecComplete, resp.Status)
 	assert.Equal(suite.T(), "jti-new", resp.RuntimeData[common.RuntimeKeyMagicLinkUsedJti])
 	suite.mockAuthnProvider.AssertExpectations(suite.T())
+}
+
+// A link of a user the flow does not accept fails the step instead of the request.
+func (suite *MagicLinkExecutorTestSuite) TestExecute_VerifyMode_SubjectNotAllowedFailsTheStep() {
+	suite.mockAuthnProvider.On("AuthenticateUser", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything).Return(
+		providers.AuthUser{}, (providers.AuthenticatedClaims)(nil), &authnprovidermgr.ErrorSubjectNotAllowed)
+
+	resp, err := suite.executor.Execute(&providers.NodeContext{
+		Context:      context.Background(),
+		ExecutionID:  magicLinkTestExecutionID,
+		FlowType:     providers.FlowTypeAuthentication,
+		ExecutorMode: ExecutorModeVerify,
+		UserInputs: map[string]string{
+			userInputMagicLinkToken: createTestJWTWithClaims(magicLinkTestExecutionID, "jti-other")},
+		RuntimeData: map[string]string{},
+	})
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecFailure, resp.Status)
+	suite.Require().NotNil(resp.Error)
+	suite.Equal(ErrEntityAuthFailed.Code, resp.Error.Code)
 }
 
 func (suite *MagicLinkExecutorTestSuite) TestExecute_VerifyMode_Failure_AuthenticateUserServerError() {

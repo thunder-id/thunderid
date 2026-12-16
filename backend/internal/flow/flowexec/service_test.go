@@ -3092,6 +3092,20 @@ func (s *ServiceTestSuite) TestSetApplicationToContext_ActorNotFound() {
 	s.Equal(ErrorInvalidAppID.Code, svcErr.Code)
 }
 
+// A recovery flow a self flow called is continued without an application, as the self flow is.
+func (s *ServiceTestSuite) TestSetApplicationToContext_FlowASelfFlowCalledSkipped() {
+	service := &flowExecService{cfg: testFlowExecCfg}
+	engineCtx := &EngineContext{
+		Context:    context.Background(),
+		FlowType:   providers.FlowTypeRecovery,
+		frameStack: []*frame{{flowType: providers.FlowTypeSelf}},
+	}
+
+	svcErr := service.setApplicationToContext(engineCtx, log.GetLogger())
+
+	s.Nil(svcErr)
+}
+
 func (s *ServiceTestSuite) TestSetApplicationToContext_UserOnboardingSkipped() {
 	service := &flowExecService{cfg: testFlowExecCfg}
 	engineCtx := &EngineContext{

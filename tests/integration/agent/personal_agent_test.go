@@ -1230,6 +1230,66 @@ func (ts *PersonalAgentTestSuite) TestAnotherUserIsRefused() {
 	ts.Empty(step.Assertion, "no assertion is issued for another user")
 }
 
+// A sign-in flow that identifies the user first finds only the agent's owner, and answers another user as it answers
+// an unknown one.
+func (ts *PersonalAgentTestSuite) TestIdentifyUserFindsOnlyTheOwner() {
+	username := []map[string]interface{}{
+		{"ref": "input_username", "identifier": "username", "type": "TEXT_INPUT", "required": true}}
+	password := []map[string]interface{}{
+		{"ref": "input_password", "identifier": "password", "type": "PASSWORD_INPUT", "required": true}}
+	flowID, err := testutils.CreateFlow(testutils.Flow{
+		Name:     "Personal Agent Identify First",
+		FlowType: "AUTHENTICATION",
+		Handle:   "pa-identify-first",
+		Nodes: []map[string]interface{}{
+			{"id": "start", "type": "START", "onSuccess": "prompt_username"},
+			{"id": "prompt_username", "type": "PROMPT", "prompts": []map[string]interface{}{{"inputs": username,
+				"action": map[string]interface{}{"ref": "action_username", "nextNode": "identify"}}}},
+			{"id": "identify", "type": "TASK_EXECUTION", "onSuccess": "prompt_password",
+				"onIncomplete": "prompt_username",
+				"executor":     map[string]interface{}{"name": "IdentifyingExecutor", "inputs": username}},
+			{"id": "prompt_password", "type": "PROMPT", "prompts": []map[string]interface{}{{"inputs": password,
+				"action": map[string]interface{}{"ref": "action_password", "nextNode": "authenticate"}}}},
+			{"id": "authenticate", "type": "TASK_EXECUTION", "onSuccess": "auth_assert",
+				"onIncomplete": "prompt_password",
+				"executor": map[string]interface{}{"name": "CredentialsAuthExecutor",
+					"inputs": append(username, password...)}},
+			{"id": "auth_assert", "type": "TASK_EXECUTION", "onSuccess": "end",
+				"executor": map[string]interface{}{"name": "AuthAssertExecutor"}},
+			{"id": "end", "type": "END"},
+		},
+	})
+	ts.Require().NoError(err)
+	request := ts.personalAgentRequest(ts.ownerID, "authorization_code")
+	request["authFlowId"] = flowID
+	agent := ts.createAgent(request)
+	ts.T().Cleanup(func() {
+		ts.NoError(deleteAgent(agent.id))
+		ts.NoError(testutils.DeleteFlow(flowID))
+	})
+	defer ts.actAs(agent)()
+
+	_, executionID := ts.authorize(testutils.GenerateCodeChallenge(paCodeVerifier))
+	step, err := testutils.ExecuteAuthenticationFlow(executionID, nil, "")
+	ts.Require().NoError(err)
+	for _, name := range []string{ts.otherUsername, "pa_unknown_user"} {
+		step, err = testutils.ExecuteAuthenticationFlow(executionID, map[string]string{"username": name},
+			"action_username", step.ChallengeToken)
+		ts.Require().NoError(err)
+		ts.Equal("INCOMPLETE", step.FlowStatus, "the username is asked for again")
+		ts.Require().NotNil(step.Error, name)
+		ts.Equal("FET-1001", step.Error.Code, name)
+	}
+	step, err = testutils.ExecuteAuthenticationFlow(executionID, map[string]string{"username": ts.ownerUsername},
+		"action_username", step.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Require().Nil(step.Error, "the owner is found")
+	step, err = testutils.ExecuteAuthenticationFlow(executionID, map[string]string{"password": paPassword},
+		"action_password", step.ChallengeToken)
+	ts.Require().NoError(err)
+	ts.Equal("COMPLETE", step.FlowStatus, "the owner signs in")
+}
+
 // A personal agent that signs in with the default login flow and uses the default Device Grant flow: the owner
 // enters the user code and signs in, and the token names the owner as the subject and the agent as the actor.
 func (ts *PersonalAgentTestSuite) TestOwnerGetsATokenThroughTheDeviceGrant() {

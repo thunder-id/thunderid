@@ -1080,8 +1080,10 @@ func (s *flowExecService) loadContextFromStore(ctx context.Context, executionID 
 // any entity (application, agent, ...) that has an inbound-client row.
 func (s *flowExecService) setApplicationToContext(engineCtx *EngineContext,
 	logger *log.Logger) *tidcommon.ServiceError {
-	// Skip application loading for app-independent flows
-	if engineCtx.FlowType == providers.FlowTypeUserOnboarding ||
+	// Skip application loading for app-independent flows. A self flow starts without an application, so a flow it
+	// calls has none to load either.
+	if engineCtx.rootFlowType() == providers.FlowTypeSelf ||
+		engineCtx.FlowType == providers.FlowTypeUserOnboarding ||
 		engineCtx.FlowType == providers.FlowTypeSelf ||
 		engineCtx.FlowType == providers.FlowTypeAdminInitiated ||
 		engineCtx.FlowType == providers.FlowTypeAdministration ||

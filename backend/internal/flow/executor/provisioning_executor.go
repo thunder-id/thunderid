@@ -209,6 +209,14 @@ func (p *provisioningExecutor) Execute(ctx *providers.NodeContext) (*providers.E
 		}
 	}
 
+	// A new entity is never the self flow user, so a flow a self flow calls creates none.
+	if ctx.GetSelfFlowUser() != "" {
+		logger.Debug(ctx.Context, "Provisioning refused in a flow a self flow called")
+		execResp.Status = providers.ExecFailure
+		execResp.Error = errForEntityCategory(ErrProvisioningFailed, category)
+		return execResp, nil
+	}
+
 	attributes, proceed, err := p.prepareProvisioning(ctx, category, execResp, logger)
 	if err != nil {
 		return nil, err

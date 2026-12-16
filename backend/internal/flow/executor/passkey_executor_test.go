@@ -173,6 +173,57 @@ func (suite *PasskeyAuthExecutorTestSuite) TestExecuteChallenge_Success() {
 	assert.NotEmpty(suite.T(), resp.AdditionalData[runtimePasskeyChallenge])
 }
 
+// In a self flow the challenge names the self flow user, not a user the flow resolved, and is checked at the
+// dispatch plane, as in sign-in. With no relying party on the node and no application, it uses the gate host and the
+// deployment's allowed origins.
+func (suite *PasskeyAuthExecutorTestSuite) TestExecuteChallenge_SelfFlowNamesTheSelfFlowUser() {
+	ctx := createPasskeyNodeContext(passkeyExecutorModeChallenge, providers.FlowTypeSelf)
+	delete(ctx.NodeProperties, "relyingPartyId")
+	ctx.SetSelfFlowUser(testPasskeyUserID)
+	ctx.RuntimeData[userAttributeUserID] = "identified-user"
+	ctx.UserInputs["username"] = "not-the-self-flow-user"
+	suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), testPasskeyUserID,
+		providers.AccessPlaneDispatch, providers.AuthenticationMethodPasskey,
+		providers.AccessDecision{Admitted: true}, nil))
+
+	suite.mockAuthnProvider.On("InitiateAuthentication", mock.Anything, passkey.CredentialType, mock.MatchedBy(
+		func(req *passkey.PasskeyAuthenticationStartRequest) bool {
+			return req.UserID == testPasskeyUserID && req.RelyingPartyID == testGateHostname &&
+				len(req.AllowedOrigins) == 0
+		}), mock.Anything).Return(&passkey.PasskeyAuthenticationStartData{SessionToken: testSessionToken}, nil).Once()
+
+	resp, err := suite.executor.Execute(ctx)
+
+	suite.Require().NoError(err)
+	suite.Equal(providers.ExecComplete, resp.Status)
+	suite.Equal(testSessionToken, resp.RuntimeData[runtimePasskeySessionToken])
+}
+
+func (suite *PasskeyAuthExecutorTestSuite) TestExecuteChallenge_SelfFlowUserLockedAtDispatch() {
+	for name, flowType := range map[string]providers.FlowType{
+		"a self flow":                  providers.FlowTypeSelf,
+		"a recovery flow it calls":     providers.FlowTypeRecovery,
+		"a registration flow it calls": providers.FlowTypeRegistration,
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			ctx := createPasskeyNodeContext(passkeyExecutorModeChallenge, flowType)
+			ctx.SetSelfFlowUser(testPasskeyUserID)
+			suite.executor.accessGuard = newAccessGuard(expectAccess(suite.T(), testPasskeyUserID,
+				providers.AccessPlaneDispatch, providers.AuthenticationMethodPasskey,
+				providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}, nil))
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(ErrAccountLocked.Code, resp.Error.Code)
+			suite.mockAuthnProvider.AssertNotCalled(suite.T(), "InitiateAuthentication",
+				mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+		})
+	}
+}
+
 func (suite *PasskeyAuthExecutorTestSuite) TestExecuteChallenge_MissingUserID() {
 	ctx := createPasskeyNodeContext(passkeyExecutorModeChallenge, providers.FlowTypeAuthentication)
 	// Not setting userID in RuntimeData - this triggers usernameless flow

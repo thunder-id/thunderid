@@ -504,6 +504,8 @@ Verifies a provided identifier and a password against stored values. This is the
 
 **View pairing:** Requires the **Username + Password** View (Step or Widget). Configure the identifier field in the View to match your chosen identifier type (e.g., `username` or `email`).
 
+**How it works in a Self flow:** The executor checks the password of the signed-in user the flow was started for, also in a flow that the Self flow calls, and asks only for the credential. A submitted `userID` does not change the user. In a Registration flow, the executor checks no password and only looks for a matching user, as in any Registration flow, so it always fails there with `FET-1007`. In a Recovery flow that the Self flow calls, a lock on the user holds the password check, as in sign-in.
+
 **How it works in registration flows:** When used in a registration flow, the executor checks whether the user already exists. If found, it fails with "User already exists." If not found, it returns complete without authenticating, allowing the flow to proceed to provisioning. If a user ID was pre-resolved earlier in the flow (e.g., via the **Resolve User** executor), the executor skips the identifier prompt and only requests the password.
 
 **Input Configuration:**
@@ -841,8 +843,10 @@ Issues a WebAuthn authentication challenge. The browser forwards it to the user'
 **When to use:** First executor in a passkey sign-in step, immediately before the Passkey View. Always paired with **Verify Passkey**.
 
 **Prerequisites:**
-- `userID` (optional): if present in runtime data, the challenge targets only passkeys registered for that user. If absent, a usernameless challenge is issued and any registered passkey can respond. Populated by any prior authentication executor.
+- `userID` (optional): if present in runtime data, the challenge targets only passkeys registered for that user. If absent, a usernameless challenge is issued and any registered passkey can respond. Populated by any prior authentication executor. In a Self flow, and in a flow that the Self flow calls, the challenge targets only the passkeys of the signed-in user the flow was started for, and a lock on that user holds it, also in a Recovery or Registration flow that the Self flow calls.
 - `relyingPartyId` node property: the domain where the passkey is used (e.g., `app.example.com`). If it is not set, the executor uses the host of the sign-in page (the `gate_client` host). Set it when your application runs the passkey ceremony on its own pages (an embedded or app-native integration), since the browser accepts only a relying party ID that matches the page's domain.
+
+A Self flow runs for no application, so a passkey step in it accepts only the origins in the deployment's `passkey.allowed_origins`.
 
 **View pairing:** Must be followed by the **Passkey View**, which collects the signed authenticator response.
 
@@ -1033,6 +1037,8 @@ The executor resolves the OTP recipient in this order:
 2. **UserID from declared inputs**: if the user is not yet authenticated, the executor uses the declared node inputs (e.g., `mobile_number`) to look up the user in the user store.
 3. **Registration flows**: if no user is found and the flow type is registration, the first declared phone or email input value is used directly as the OTP recipient (since no user exists yet).
 
+In a Self flow, and in a flow that the Self flow calls, the user is always the signed-in user the flow was started for, so the executor never identifies a user from inputs. Unless **Prepare Verification** pinned the contact, a lock on that user holds the code, also in a Recovery or Registration flow that the Self flow calls.
+
 **With a pinned contact:** After **Prepare Verification** pins an email address or mobile number, in any flow type, each code this node generates replaces the earlier one for that contact. An automatic lock on the user's one-time password does not hold back the code, and a suspension does. Without a pin, the node behaves as described above.
 
 **Input Configuration:**
@@ -1127,6 +1133,8 @@ Generates a time-limited magic link token and forwards it to a delivery executor
 
 **Input Configuration:** None. The destination email or phone is resolved from prior user inputs or user store. This executor has no registered node input default. A **Send Email** or **Send SMS** executor must follow this one to deliver the generated link.
 
+In a Self flow, and in a flow that the Self flow calls, this executor generates the link for the signed-in user the flow was started for and never identifies a user from inputs. In a Registration flow that a Self flow calls, it generates no link and the step fails with `FET-1011`, since a registration link goes to an address from the request.
+
 **Executor properties:**
 
 | Property | UI Label | Required | Description |
@@ -1200,6 +1208,8 @@ Validates the magic link token the user received and authenticates them. Runs in
 Creates a user or agent through its management service. User Type Resolver and Agent Type Resolver write the category to `categoryName` and the type handle to `categoryType` in runtime data. Provisioning uses these values to select the management service and schema. If `categoryName` is absent or empty, provisioning defaults to users. An unknown non-empty category fails.
 
 **When to use:** User registration and onboarding, Administration flows for agent onboarding, or authentication flows that provision a first-time federated user. Agent self-registration through a Registration flow is not supported.
+
+In a flow that a Self flow calls, Provisioning creates no user or agent, since a new entity is never the signed-in user the flow was started for. Where it would create one, it fails with `FET-1021` before asking for any attribute. Where it creates nothing, as for a user an earlier step resolved in a sign-in flow, it passes.
 
 **Runtime values for registration and administrative onboarding:**
 
@@ -1479,6 +1489,8 @@ Looks up an existing user in the store by a submitted identifier (email, usernam
 - No user found matching the submitted identifier (routes to **incomplete**: use this path to branch to registration)
 - Multiple users match (ambiguous match: hard failure, routes to failure)
 - User store lookup error
+
+**Flows that accept one user:** In a Self flow, or a flow it calls, **Identify User** and **Resolve User** find only the signed-in user. In a personal agent's sign-in flow, they find only the agent's owner. Any other user's identifier is answered as if no user matched, so a flow that continues to registration when no user matches does so for them too.
 
 </details>
 
@@ -2073,7 +2085,7 @@ Sends a transactional email using a configured template. Runs in the background:
 - **Recovery flows:** Send a password reset link to the user's registered email.
 
 **Prerequisites:**
-- `email` (required): the recipient email address must be resolvable before this executor runs. Resolved in priority order: the address **Prepare Verification** pinned → a constant node input → the user's address in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the address their external identity provider asserted, or else the address in user inputs if that user is the one signed in. When the flow knows the user, no other source is read, so an address an earlier step forwards (such as Generate Invite) or any other submitted address is not used. Otherwise: forwarded data from prior executors (e.g., Generate Invite, Magic Link) → runtime data → user inputs → claims from an external identity provider. The executor fails if none of these resolve to a non-empty address.
+- `email` (required): the recipient email address must be resolvable before this executor runs. Resolved in priority order: the address **Prepare Verification** pinned → a constant node input → the user's address in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the address their external identity provider asserted, or else the address in user inputs if that user is the one signed in, except in a Self flow or a flow that it calls, which never sends to an address from user inputs. When the flow knows the user, no other source is read, so an address an earlier step forwards (such as Generate Invite) or any other submitted address is not used. Otherwise: forwarded data from prior executors (e.g., Generate Invite, Magic Link) → runtime data → user inputs → claims from an external identity provider. The executor fails if none of these resolve to a non-empty address.
 - `senderId` (required at runtime): the ID of the email provider the step sends through. A flow step does not use the server-wide default sender in [Notification Defaults](../../../deployment/configuration#notification-defaults); each step names its own provider. See [Configure an Email Provider](../../notifications/email-providers).
 
 **Skip delivery:** If `skipDelivery` is set to `true`, the executor returns complete immediately without sending anything. Use this in test environments. A skipped delivery does not count as a delivery for **Record Verification**.
@@ -2138,7 +2150,7 @@ Sends a transactional SMS using a configured template and sender. Runs in the ba
 **Recipient resolution order:**
 1. The number **Prepare Verification** pinned
 2. A constant node input
-3. The user's number in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the number their external identity provider asserted, or else the number in user inputs if that user is the one signed in. When the flow knows the user, no other source is read.
+3. The user's number in the user store, when the flow knows the user (from `userID`, or the signed-in user), or else the number their external identity provider asserted, or else the number in user inputs if that user is the one signed in, except in a Self flow or a flow that it calls, which never sends to a number from user inputs. When the flow knows the user, no other source is read.
 4. Otherwise, user inputs, then runtime data, then claims from an external identity provider
 
 The number is read from the attribute named by the node's phone-type input, `mobile_number` by default.
@@ -2494,6 +2506,8 @@ Pins the email address or mobile number to verify, so that every later node acts
 - **Administrator-initiated:** at the start of the flow, after Validate Permission. The user is the one the administrator names in the `subject` input of the request that starts the flow. The flow keeps that user to the end, so a later request cannot change it. The node refuses a user the administrator may not update, such as a user outside an organization unit administrator's units. When `subject` names an agent and the attribute is `owner`, the node pins the agent's external owner instead, and refuses an agent the administrator may not update. `default-admin-agent-owner-verification-flow` does this.
 - **Recovery:** after Identify User. The user is the one the flow identified.
 - **Registration** and **User Onboarding:** the user is the one the flow established. Before Provisioning creates the user, the node pins the value the flow collected for the attribute, such as the address entered on the sign-up form or the invited address, and **Record Verification** after Provisioning records it for the new user.
+
+In a Recovery or Registration flow that a Self flow calls, the user is always the signed-in user the Self flow was started for, and the node pins that user's stored contact.
 
 A resend action points back at this node, which pins the current value again before the flow issues a new code or link.
 

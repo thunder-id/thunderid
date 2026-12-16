@@ -1821,6 +1821,51 @@ func (suite *EmailExecutorTestSuite) TestExecute_SendMode_SignedInUserWithoutAnE
 	}
 }
 
+func (suite *EmailExecutorTestSuite) TestExecute_SendMode_SelfFlowIgnoresASubmittedEmail() {
+	for name, test := range map[string]struct {
+		flowType providers.FlowType
+		profile  string
+		want     string
+	}{
+		"the stored address over the submitted one": {providers.FlowTypeSelf,
+			`{"username":"testuser","email":"` + testDeliveryEmail + `"}`, testDeliveryEmail},
+		"nothing without a stored address": {providers.FlowTypeSelf, `{"username":"testuser"}`, ""},
+		"nothing without a stored address in a flow that a self flow calls": {providers.FlowTypeAuthentication,
+			`{"username":"testuser"}`, ""},
+	} {
+		suite.Run(name, func() {
+			suite.SetupTest()
+			ctx := &providers.NodeContext{
+				ExecutionID:    "test-execution-id",
+				FlowType:       test.flowType,
+				ExecutorMode:   ExecutorModeSend,
+				AuthUser:       newAuthenticatedAuthUser(),
+				UserInputs:     map[string]string{userAttributeEmail: testOtherEmail},
+				RuntimeData:    map[string]string{},
+				NodeProperties: map[string]interface{}{propertyKeyEmailTemplate: "otp"},
+			}
+			ctx.SetSelfFlowUser("test-user-id")
+			suite.mockEntityProvider.On("GetEntityProfile", mock.Anything, "test-user-id").Return(
+				&providers.Entity{ID: "test-user-id", Attributes: []byte(test.profile)}, nil)
+			if test.want != "" {
+				suite.expectEmail(test.want)
+			}
+
+			resp, err := suite.executor.Execute(ctx)
+
+			suite.Require().NoError(err)
+			if test.want != "" {
+				suite.Equal(providers.ExecComplete, resp.Status)
+				return
+			}
+			suite.Equal(providers.ExecFailure, resp.Status)
+			suite.Equal(ErrEmailRecipientMissing.Code, resp.Error.Code)
+			suite.mockNotifSenderSvc.AssertNumberOfCalls(suite.T(), "SendEmail", 0)
+			suite.mockAuthnProvider.AssertNotCalled(suite.T(), "GetEntityReference", mock.Anything, mock.Anything)
+		})
+	}
+}
+
 func (suite *EmailExecutorTestSuite) TestExecute_SendMode_AuthenticatedUserGetsTheStoredEmail() {
 	for name, test := range map[string]struct {
 		entityRef *providers.EntityReference

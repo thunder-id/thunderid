@@ -168,7 +168,7 @@ func (e *otpExecutor) executeGenerate(ctx *providers.NodeContext,
 	// code does.
 	skipDelivery := false
 	if recipientAttr == authnprovidercm.UserAttributeUserID {
-		plane := dispatchPlaneFor(ctx.FlowType)
+		plane := dispatchPlaneFor(challengeFlowType(ctx))
 		// A pinned contact's code is a contact proof, which an automatic lock does not hold.
 		if proof != nil {
 			plane = providers.AccessPlaneVerification
@@ -316,10 +316,13 @@ func (e *otpExecutor) failedVerifyCount(ctx *providers.NodeContext) (int, error)
 }
 
 // resolveUserID identifies the user from the declared node inputs.
-// For authenticated flows the userID is read directly from the AuthUser context.
+// A self flow acts for its user, and for authenticated flows the userID is read directly from the AuthUser context.
 // Otherwise all declared node inputs are collected and used to search the entity store.
 func (e *otpExecutor) resolveUserID(ctx *providers.NodeContext,
 	execResp *providers.ExecutorResponse) (string, error) {
+	if userID := ctx.GetSelfFlowUser(); userID != "" {
+		return userID, nil
+	}
 	if userID := ctx.RuntimeData[userAttributeUserID]; userID != "" {
 		return userID, nil
 	}
@@ -446,6 +449,12 @@ func (e *otpExecutor) getAuthenticatedUser(authnCtx context.Context, ctx *provid
 			execResp.Status = providers.ExecUserInputRequired
 			execResp.Inputs = e.GetRequiredInputs(ctx)
 			execResp.Error = &ErrInvalidOTP
+			return providers.AuthUser{}, nil, nil
+		}
+		if svcErr.Code == authnprovidermgr.ErrorSubjectNotAllowed.Code {
+			logger.Debug(ctx.Context, "OTP refused for a subject the flow does not accept")
+			execResp.Status = providers.ExecFailure
+			execResp.Error = errForEntityCategory(ErrEntityAuthFailed, categoryUnscoped)
 			return providers.AuthUser{}, nil, nil
 		}
 		return providers.AuthUser{}, nil, fmt.Errorf("failed to verify OTP: %s", svcErr.ErrorDescription.DefaultValue)

@@ -494,6 +494,15 @@ func (s *ExecutorTestSuite) TestValidatePrerequisites() {
 	}
 }
 
+func (s *ExecutorTestSuite) TestGetUserIDFromContext_LeavesOutTheSelfFlowUser() {
+	exec := newExecutor("test-executor", providers.ExecutorTypeUtility, nil, nil, nil)
+	ctx := &providers.NodeContext{}
+	ctx.SetSelfFlowUser("self-user")
+
+	s.Empty(exec.GetUserIDFromContext(ctx, &providers.ExecutorResponse{}, nil),
+		"a step that changes the user needs an earlier sign-in")
+}
+
 func (s *ExecutorTestSuite) TestGetUserIDFromContext() {
 	tests := []struct {
 		name           string

@@ -744,3 +744,91 @@ func (s *TOTPAuthExecutorTestSuite) TestIsRecordedAsTheTOTPAuthenticator() {
 func providerRefusal(code string) *tidcommon.ServiceError {
 	return &tidcommon.ServiceError{Type: tidcommon.ClientErrorType, Code: code}
 }
+
+// selfFlowContext returns a step of a self flow for the test user with no earlier sign-in.
+func (s *TOTPAuthExecutorTestSuite) selfFlowContext(mode string, inputs map[string]string) *providers.NodeContext {
+	ctx := s.nodeContext(mode, inputs, nil)
+	ctx.FlowType = providers.FlowTypeSelf
+	ctx.AuthUser = providers.AuthUser{}
+	ctx.SetSelfFlowUser(testTOTPUserID)
+	return ctx
+}
+
+// A self flow checks the self flow user's code with no earlier sign-in: the token is the first factor.
+func (s *TOTPAuthExecutorTestSuite) TestSelfFlowVerifiesTheSelfFlowUsersCode() {
+	s.verifies(nil)
+
+	s.executor.accessGuard = newAccessGuard(expectAccess(s.T(), testTOTPUserID, providers.AccessPlaneDispatch,
+		providers.AuthenticationMethodTOTP, providers.AccessDecision{Admitted: true}, nil))
+
+	resp, err := s.executor.Execute(s.selfFlowContext(ExecutorModeVerify, withCode()))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecComplete, resp.Status)
+	s.Equal(totpAuthenticatedUser(), resp.AuthUser)
+	s.authnProvider.AssertNotCalled(s.T(), "GetEntityReference", mock.Anything, mock.Anything)
+}
+
+// Enrolling changes the user, so a self flow with no earlier sign-in starts no enrollment.
+func (s *TOTPAuthExecutorTestSuite) TestSelfFlowEnrollsOnlyAfterASignIn() {
+	s.Run("register", func() {
+		s.SetupTest()
+		resp, err := s.executor.Execute(s.selfFlowContext(ExecutorModeRegister, nil))
+
+		s.Require().NoError(err)
+		s.Equal(providers.ExecFailure, resp.Status)
+		s.Equal(ErrTOTPFirstFactorRequired.Code, resp.Error.Code)
+		s.assertNoEnrollmentStarted()
+	})
+	s.Run("challenge for a user with no app", func() {
+		s.SetupTest()
+		s.enrolled(false)
+		resp, err := s.executor.Execute(s.selfFlowContext(ExecutorModeChallenge, nil))
+
+		s.Require().NoError(err)
+		s.Equal(providers.ExecFailure, resp.Status)
+		s.Equal(ErrTOTPFirstFactorRequired.Code, resp.Error.Code)
+		s.assertNoEnrollmentStarted()
+	})
+}
+
+// A self flow checks a lock on the self flow user at the dispatch plane before the code.
+func (s *TOTPAuthExecutorTestSuite) TestSelfFlowUserLockedAtDispatch() {
+	s.executor.accessGuard = newAccessGuard(expectAccess(s.T(), testTOTPUserID, providers.AccessPlaneDispatch,
+		providers.AuthenticationMethodTOTP, providers.AccessDecision{Reason: providers.AccessRefusalReasonLocked}, nil))
+
+	resp, err := s.executor.Execute(s.selfFlowContext(ExecutorModeVerify, withCode()))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Equal(ErrAccountLocked.Code, resp.Error.Code)
+	s.authnProvider.AssertNotCalled(s.T(), "AuthenticateUser", mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything, mock.Anything)
+}
+
+// A self flow with no earlier sign-in asks a user with no app to sign in first, since setting one up needs it.
+func (s *TOTPAuthExecutorTestSuite) TestSelfFlowVerifyForAUserWithNoApp() {
+	s.enrolled(false)
+
+	resp, err := s.executor.Execute(s.selfFlowContext(ExecutorModeVerify, nil))
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Require().NotNil(resp.Error)
+	s.Equal(ErrTOTPFirstFactorRequired.Code, resp.Error.Code)
+}
+
+// A setup a self flow started after a sign-in does not finish once the flow no longer holds that sign-in.
+func (s *TOTPAuthExecutorTestSuite) TestSelfFlowEnrollmentFinishesOnlyWhileSignedIn() {
+	ctx := s.selfFlowContext(ExecutorModeRegister, withCode())
+	ctx.RuntimeData[common.RuntimeKeyTOTPEnrollmentSession] = testTOTPSession
+
+	resp, err := s.executor.Execute(ctx)
+
+	s.Require().NoError(err)
+	s.Equal(providers.ExecFailure, resp.Status)
+	s.Equal(ErrTOTPFirstFactorRequired.Code, resp.Error.Code)
+	s.Equal("", resp.RuntimeData[common.RuntimeKeyTOTPEnrollmentSession], "the pending setup is dropped")
+	s.authnProvider.AssertNotCalled(s.T(), "Enroll", mock.Anything, mock.Anything, mock.Anything, mock.Anything,
+		mock.Anything, mock.Anything)
+}

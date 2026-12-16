@@ -210,23 +210,17 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 		FlowID:      ssoFlowID(ctx),
 		FlowVersion: ctx.SSOFlowVersion,
 	})
-	// The application's subject type constraints ride on the context for the same reason: the authn
-	// providers enforce them below the flow graph, so no node has to carry or check them. Only a flow that
-	// identifies the subject a sign-in to the application is for carries them; the other flow types resolve the
-	// eligible entity types through their own executors.
+	// The subject constraints ride on the context for the same reason: the authn providers enforce them below the
+	// flow graph, so no node has to carry or check them.
 	nodeCtxContext := ssoCtx
-	if identifiesSignInSubject(ctx.FlowType) {
-		nodeCtxContext = authnprovidercm.WithSubjectTypeConstraints(ssoCtx, authnprovidercm.SubjectTypeConstraints{
-			AllowedUserTypes:   ctx.Application.AllowedUserTypes,
-			AllowedAgentTypes:  ctx.Application.AllowedAgentTypes,
-			RequiredSubjectID:  ctx.RequiredSubjectID,
-			RequestedSubjectID: ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID],
-		})
+	if constraints, ok := subjectConstraints(ctx); ok {
+		nodeCtxContext = authnprovidercm.WithSubjectTypeConstraints(ssoCtx, constraints)
 	}
 	// A recovery flow is marked too, so the default provider checks its proofs at the recovery plane. So is an
 	// administrator-initiated flow, whose user recovers access through it, as in an administrator-started
-	// credential reset.
-	if ctx.FlowType == providers.FlowTypeRecovery || ctx.FlowType == providers.FlowTypeAdminInitiated {
+	// credential reset. A flow a self flow calls is not, so the signed-in user's checks run as in sign-in.
+	if ctx.rootFlowType() != providers.FlowTypeSelf &&
+		(ctx.FlowType == providers.FlowTypeRecovery || ctx.FlowType == providers.FlowTypeAdminInitiated) {
 		nodeCtxContext = authnprovidercm.WithRecoveryProof(nodeCtxContext)
 	}
 	// A bounded flow carries its sign-in boundary the same way. It is read now so an ouId or a subject an
@@ -255,6 +249,9 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	}
 	nodeCtx.SetInitiatorRequest(ctx.GetInitiatorRequest())
 	nodeCtx.SetBoundSubject(ctx.boundSubject)
+	if ctx.rootFlowType() == providers.FlowTypeSelf {
+		nodeCtx.SetSelfFlowUser(ctx.boundSubject)
+	}
 	if nodeCtx.NodeInputs == nil {
 		nodeCtx.NodeInputs = make([]providers.Input, 0)
 	}
@@ -315,6 +312,9 @@ func (fe *flowEngine) executeNodePackage(ctx *EngineContext,
 	nodeResp, nodeErr := currentNode.Execute(nodeCtx)
 	if nodeErr == nil {
 		nodeErr = fe.applyVariableValues(ctx, currentNode, nodeResp, logger)
+	}
+	if nodeErr == nil {
+		nodeResp = refuseAnotherSelfSubject(ctx, nodeResp)
 	}
 	executionEndTime := time.Now().UnixMilli()
 
@@ -705,9 +705,10 @@ func (fe *flowEngine) getExecutorByName(executorName string) (providers.Executor
 }
 
 // clearSensitiveInputs removes sensitive user inputs from the engine context after a node has executed.
-// This cleanup is only applied for authentication flows.
+// This cleanup is only applied for authentication flows, and for self flows with the flows they call, so a password
+// or code that checked the user never answers a later prompt.
 func (fe *flowEngine) clearSensitiveInputs(ctx *EngineContext, node core.NodeInterface) {
-	if ctx.FlowType != providers.FlowTypeAuthentication {
+	if ctx.FlowType != providers.FlowTypeAuthentication && ctx.rootFlowType() != providers.FlowTypeSelf {
 		return
 	}
 
@@ -1975,6 +1976,43 @@ func subjectAuthUser(ctx *EngineContext, nodeResp *common.NodeResponse) provider
 		}
 	}
 	return ctx.AuthUser
+}
+
+// subjectConstraints returns the subject constraints the steps of the running flow authenticate under, if any. A self
+// flow, and every flow it calls, accepts only its bound user; it has no application, so no type constraint applies.
+// Otherwise only a flow that identifies the subject a sign-in to the application is for carries the application's;
+// the other flow types resolve the eligible entity types through their own executors.
+func subjectConstraints(ctx *EngineContext) (authnprovidercm.SubjectTypeConstraints, bool) {
+	if ctx.rootFlowType() == providers.FlowTypeSelf {
+		return authnprovidercm.SubjectTypeConstraints{
+			AllowedAgentTypes:       []string{providers.AnyAgentType},
+			RequiredSubjectID:       ctx.boundSubject,
+			RefuseUnresolvedSubject: true,
+		}, true
+	}
+	if !identifiesSignInSubject(ctx.FlowType) {
+		return authnprovidercm.SubjectTypeConstraints{}, false
+	}
+	return authnprovidercm.SubjectTypeConstraints{
+		AllowedUserTypes:   ctx.Application.AllowedUserTypes,
+		AllowedAgentTypes:  ctx.Application.AllowedAgentTypes,
+		RequiredSubjectID:  ctx.RequiredSubjectID,
+		RequestedSubjectID: ctx.RuntimeData[common.RuntimeKeyRequestedSubjectID],
+	}, true
+}
+
+// refuseAnotherSelfSubject fails a node of a self flow, or of a flow it called, that set userID to anyone but the
+// bound user, and drops what it returned except the changes to roll back. The subject constraints already refuse
+// another user's sign-in; this covers a step that names a user without one, such as an HTTP request that maps a
+// response field to userID.
+func refuseAnotherSelfSubject(ctx *EngineContext, nodeResp *common.NodeResponse) *common.NodeResponse {
+	userID := nodeResp.RuntimeData[authnprovidercm.UserAttributeUserID]
+	if ctx.rootFlowType() != providers.FlowTypeSelf || userID == "" || userID == ctx.boundSubject {
+		return nodeResp
+	}
+	return &common.NodeResponse{Status: common.NodeStatusFailure, Error: &ErrorSelfFlowSubjectNotAllowed,
+		RuntimeData: map[string]string{}, AdditionalData: map[string]string{},
+		RollbackActions: nodeResp.RollbackActions}
 }
 
 // authenticatedSubject returns the entity id and category of the subject an authentication resolved,

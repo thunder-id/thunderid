@@ -319,6 +319,28 @@ func (s *AttributeVerificationExecutorTestSuite) TestPrepareTakesTheEstablishedU
 	}
 }
 
+// In a flow a self flow calls, prepare pins the self flow user's stored contact, never a value the flow collected.
+func (s *AttributeVerificationExecutorTestSuite) TestPrepareInAFlowASelfFlowCallsPinsItsUser() {
+	for _, flowType := range []providers.FlowType{providers.FlowTypeRecovery, providers.FlowTypeRegistration} {
+		s.Run(string(flowType), func() {
+			s.SetupTest()
+			pin := emailPin()
+			s.verification.On("PrepareAttributeVerification", mock.Anything, existingRequest("user-a", "email")).
+				Return(pin, nil).Once()
+			ctx := flowPrepareContext(flowType, map[string]string{"attribute": "email", "email": "other@example.com"},
+				map[string]string{categoryTypeKey: "Customer"})
+			ctx.SetSelfFlowUser("user-a")
+
+			prepared, err := s.executor.Execute(ctx)
+
+			s.Require().NoError(err)
+			s.Require().Equal(providers.ExecComplete, prepared.Status)
+			s.Equal(pin.Value, prepared.RuntimeData[common.RuntimeKeyExpectedRecipient])
+			s.Equal("user-a", prepared.RuntimeData[userAttributeUserID])
+		})
+	}
+}
+
 // The authenticated user is the established user when no node published a user ID.
 func (s *AttributeVerificationExecutorTestSuite) TestPrepareTakesTheAuthenticatedUser() {
 	pin := emailPin()

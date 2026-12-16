@@ -316,6 +316,48 @@ func (s *ManagerTestSuite) TestAuthenticateUser_ResolvedAgentAllowedByConstraint
 	s.Equal(entityRef, st.EntityReference)
 }
 
+// A flow that refuses unresolved subjects, as a self flow does, takes no sign-in or enrollment that names no entity,
+// and the user already signed in stays.
+func (s *ManagerTestSuite) TestUnresolvedSubjectRefused() {
+	ctx := authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+		authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "user-1", RefuseUnresolvedSubject: true})
+	credentials := map[string]interface{}{"password": "secret"}
+	result := &providers.AuthnResult{EntityReferenceToken: "opaque", AttributeToken: "opaque"}
+	s.mockProvider.On("Authenticate", ctx, mock.Anything, credentials, mock.Anything).
+		Return(result, (*tidcommon.ServiceError)(nil))
+	s.mockProvider.On("Enroll", ctx, mock.Anything, credentials, mock.Anything).
+		Return(result, (*tidcommon.ServiceError)(nil))
+	var signedIn providers.AuthUser
+	signedIn.SetStateFor(defaultProviderName, providers.AuthState{
+		EntityReference: &providers.EntityReference{EntityID: "user-1"}, Attributes: &providers.AttributesResponse{}})
+
+	_, _, authnErr := s.mgr.AuthenticateUser(ctx, nil, credentials, nil, nil, signedIn)
+	_, _, enrollErr := s.mgr.Enroll(ctx, nil, credentials, nil, nil, signedIn)
+
+	s.Require().NotNil(authnErr)
+	s.Equal(ErrorSubjectNotAllowed.Code, authnErr.Code)
+	s.Require().NotNil(enrollErr)
+	s.Equal(ErrorSubjectNotAllowed.Code, enrollErr.Code)
+	state, _ := signedIn.StateFor(defaultProviderName)
+	s.Equal("user-1", state.EntityReference.EntityID)
+	s.Nil(state.EntityReferenceToken)
+}
+
+func (s *ManagerTestSuite) TestEnroll_RequiredSubjectMismatch() {
+	ctx := authnprovidercm.WithSubjectTypeConstraints(context.Background(),
+		authnprovidercm.SubjectTypeConstraints{RequiredSubjectID: "user-1"})
+	credentials := map[string]interface{}{"password": "secret"}
+	s.mockProvider.On("Enroll", ctx, mock.Anything, credentials, mock.Anything).
+		Return(&providers.AuthnResult{EntityReference: &providers.EntityReference{EntityID: "user-2"},
+			Attributes: &providers.AttributesResponse{}}, (*tidcommon.ServiceError)(nil))
+
+	authUser, _, svcErr := s.mgr.Enroll(ctx, nil, credentials, nil, nil, providers.AuthUser{})
+
+	s.Require().NotNil(svcErr)
+	s.Equal(ErrorSubjectNotAllowed.Code, svcErr.Code)
+	s.False(authUser.IsAuthenticated())
+}
+
 // A personal agent accepts only its owner. Correct credentials for another user are refused.
 func (s *ManagerTestSuite) TestAuthenticateUser_RequiredSubjectMismatch() {
 	credentials := map[string]interface{}{"password": "secret"}

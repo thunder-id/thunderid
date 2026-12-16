@@ -503,3 +503,18 @@ var ErrorFlowRestartRequired = tidcommon.ServiceError{
 		DefaultValue: "This flow was started by an earlier server version. Start the flow again",
 	},
 }
+
+// ErrorSelfFlowSubjectNotAllowed is returned when a node of a self flow, or of a flow it calls, sets
+// userID to a user other than the one the flow was started for.
+var ErrorSelfFlowSubjectNotAllowed = tidcommon.ServiceError{
+	Code: "FES-1035",
+	Type: tidcommon.ClientErrorType,
+	Error: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.self_flow_subject_not_allowed",
+		DefaultValue: "User not allowed",
+	},
+	ErrorDescription: tidcommon.I18nMessage{
+		Key:          "error.flowexecservice.self_flow_subject_not_allowed_description",
+		DefaultValue: "A self flow can act only for the signed-in user it was started for",
+	},
+}
