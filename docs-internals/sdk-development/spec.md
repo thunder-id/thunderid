@@ -1,7 +1,7 @@
 # SDK Development Specification
 
 - **Status:** Draft
-- **Version:** 0.18
+- **Version:** 0.19
 - **Related documents:**
   [threat-model.md](threat-model.md),
   [#5305](https://github.com/thunder-id/thunderid/issues/5305),
@@ -1419,11 +1419,16 @@ callback. A mismatch fails authentication.
 `code` and `state` to the flow with the step's `executionId` and challenge token. A browser SDK
 MUST accept a callback only from the popup it opened, either posted with the application's
 origin or read from the popup's same-origin URL. No SDK may submit a callback that lacks a
-`code` or a `state`: the server checks the state only when the client sends one, so a callback
-submitted without one is checked nowhere. On mobile, the SDK MUST also reject, with
-`invalidGrant`, a callback whose `state` differs from the `state` in `redirectURL`. It MUST
-likewise reject every callback to a `redirectURL` that has no `state` or an empty one. After a
-match, it resubmits the `state` from `redirectURL`. On Android any installed app can open the
+`state`, or one that carries neither a `code` nor an `error`: the server checks the state only
+when the client sends one, so a callback submitted without one is checked nowhere. A browser
+SDK that receives the provider's `error` in place of a `code` holds it to the same checks, then
+submits its `error`, with `error_description` when present, so the server fails the step. A
+flow that an authorization request started then ends with an OAuth error at the client's
+`redirect_uri`, which the SDK follows. A callback that fails the checks is never submitted, and
+the SDK says in plain language that the sign-in can't continue. On mobile, the SDK MUST also
+reject, with `invalidGrant`, a callback whose `state` differs from the `state` in `redirectURL`.
+It MUST likewise reject every callback to a `redirectURL` that has no `state` or an empty one.
+After a match, it resubmits the `state` from `redirectURL`. On Android any installed app can open the
 callback scheme. On iOS, `ASWebAuthenticationSession` hands the callback straight to the
 session, and iOS applies the same rules so the mobile SDKs follow one rule. The server always
 issues a state, so neither rule rejects a genuine callback. The response to a submitted callback
@@ -1873,6 +1878,10 @@ and identical, so a platform cannot quietly ship a weaker default.
 - **AC4.15:** Given a submitted callback whose response is another `REDIRECTION`, in sign-in or
   sign-up, when the SDK handles it, then it opens the new `redirectURL` rather than rendering an
   empty step.
+- **AC4.16:** Given a browser SDK and a `REDIRECTION` step whose callback carries an `error`
+  and passes the callback checks, when the SDK handles it, then it submits the `error` to the flow rather than
+  starting the flow again, and follows the client redirect that a failed authorization request
+  returns.
 - **AC4.7:** Given concurrent calls arrive while a token refresh is in flight, when they are
   served, then only one refresh request was issued.
 
@@ -2211,3 +2220,4 @@ without reverse engineering the product's API calls.
 | 0.16 | 2026-12-07 | Each SDK repository takes its own vulnerability reports: a `SECURITY.md` pointing to its Security Advisories page with private vulnerability reporting enabled, and the `handle-security-report` and `sdk-security-review` agent skills. |
 | 0.17 | 2026-12-07 | `baseUrl` is optional in redirect mode when `endpoints.wellKnown` names a standard OpenID Connect provider's discovery document, for sign-in without a ThunderID server (AC4.6c, AC4.6d). |
 | 0.18 | 2026-12-14 | The Admin Console is removed, so the Console and Gate are the product frontends named. |
+| 0.19 | 2026-12-17 | In a browser SDK, a federated callback that carries the provider's `error` passes the callback checks and is submitted to the flow, so a sign-in an authorization request started ends with an OAuth error at the client (AC4.16). |

@@ -484,7 +484,8 @@ An embedded flow can hand the user to an external identity provider. The flow ex
 endpoint returns a `REDIRECTION` step whose `redirectURL` carries a `state` the server issued.
 The SDK opens that URL in a browser session (`ASWebAuthenticationSession` on iOS, Custom Tabs
 on Android, a popup in a browser), captures the provider's callback, and resubmits its `code`
-and `state` to the flow with the step's `executionId` and challenge token. The response can be
+and `state` to the flow with the step's `executionId` and challenge token, or its `error` when the
+provider refused or the user cancelled. The response can be
 another `REDIRECTION`, for example when a federated sign-up leads into an account-linking
 verification that signs in at a provider again. The server always issues a `state`, and checks
 it only when the client sends one.
@@ -510,7 +511,7 @@ sequenceDiagram
   P->>B: redirect to callback with code and state
   B->>S: callback
   S->>S: require code and state, compare with redirectURL state
-  S->>F: executionId, challenge token, code, state
+  S->>F: executionId, challenge token, code and state, or error
   F->>S: next step, another REDIRECTION, completion, or failure
 ```
 
@@ -534,6 +535,7 @@ sequenceDiagram
 | 3 | [Tampering] | The SDK sends back the `state` from the callback rather than the one it compared, so a later change to the comparison silently lets a forged value through | [No] | A mobile SDK resubmits the `state` taken from `redirectURL` once the callback matched it |
 | 4 | [Denial of Service] | A `REDIRECTION` returned for a submitted callback is rendered as an empty step, so a federated sign-up that leads into account-linking verification cannot finish | [No] | The SDK follows every `REDIRECTION` step, including one returned for a callback it submitted, in sign-in and sign-up alike (AC4.15) |
 | 5 | [Information Disclosure] | The provider's authorization code, or the callback URL that carries it, reaches a log or a crash report, where a reader can redeem it before the flow does | [No] | Authorization codes and the callback URLs that carry them are never logged, at any level, and the rule applies before any caller-supplied logger. The same values are kept out of the error messages and crash reports the SDK produces |
+| 6 | [Denial of Service] | A forged callback carrying an `error` ends the user's sign-in at the client, since a submitted error fails the step | [No] | A browser SDK submits an error callback only after it passes the same checks as a code, which it forwards only for a `state` the tab issued (AC4.16) |
 
 #### 08: Starting a self user attribute verification
 
@@ -1156,3 +1158,4 @@ identifiers a user supplies during authentication and recovery.
 | 0.6 | 2026-11-27 | Interaction 09 added for serving the BFF contract to a browser: the encrypted session cookie, sessions kept in `storage`, the request rules and the proxy (#7095). |
 | 0.7 | 2026-12-03 | Interactions 10 to 14 added for what specification 0.15 introduced: access evaluation with the server's `Direct-Auth-Secret`, the device side of device authorization and its `deviceCode`, token introspection with client credentials, dynamic client registration and its once-returned `client_secret`, and signing in to and switching organization units. Each states what is expected of every SDK. |
 | 0.8 | 2026-12-03 | Interaction 15 added for sign-in on a backend the application owns (specification 0.14): the session cookie and its cross-site defence, the mobile `session_code` handoff and session handle, the opt-in `token` endpoint and `bypass`, and refusing URLs outside the proxy. |
+| 0.9 | 2026-12-17 | Interaction 07: a callback carrying the provider's `error` is submitted to the flow once it passes the callback checks (specification 0.19), and threat 6 records why a forged one cannot end the user's sign-in. |
